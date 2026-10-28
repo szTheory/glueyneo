@@ -594,6 +594,8 @@ def stage_consumer_project(destination: Path) -> None:
     shutil.copy2(ROOT / "tests/fixture/public_sound_guest.c", destination / "public_sound_guest.c")
     shutil.copy2(ROOT / "examples/continuation.c", destination / "continuation.c")
     shutil.copy2(ROOT / "examples/persistence.c", destination / "persistence.c")
+    shutil.copy2(ROOT / "examples/persistence_host.c", destination / "persistence_host.c")
+    shutil.copy2(ROOT / "examples/persistence_host.h", destination / "persistence_host.h")
     shutil.copy2(ROOT / "tests/fixture/public_persistence_guest.c",
                  destination / "public_persistence_guest.c")
     (destination / "save_api_consumer.c").write_text(
@@ -608,6 +610,57 @@ def parse_consumer_record(output: str, marker: str) -> dict[str, object]:
     if result.get("outcome") != "pass":
         raise CheckError(f"Consumer reported failure: {result}")
     return result
+
+
+def validate_persistence_result_record(record: dict[str, object]) -> str:
+    """Reject empty evidence and any portable-to-durable host claim."""
+    schema_version = record.get("schema_version")
+    if not isinstance(schema_version, int) or isinstance(schema_version, bool) or schema_version != 1:
+        raise CheckError("Persistence result has an unsupported schema version")
+    assertions = record.get("assertions")
+    if not isinstance(assertions, int) or isinstance(assertions, bool) or assertions <= 0:
+        raise CheckError("Persistence result must report a positive assertion count")
+    case_id = record.get("case_id")
+    outcome = record.get("outcome")
+    host_commit = record.get("host_file_commit")
+    acked = record.get("receipt_acked")
+    if case_id == "sdk.persistence.portable":
+        if outcome != "pass" or host_commit != "not_claimed":
+            raise CheckError("Portable persistence pass cannot claim a durable host-file commit")
+        return "portable"
+    if case_id != "sdk.persistence.host":
+        raise CheckError(f"Unknown persistence result case: {case_id!r}")
+    if not isinstance(acked, int) or isinstance(acked, bool) or acked not in (0, 1):
+        raise CheckError("Host persistence result must report an integer receipt ACK bit")
+    role = record.get("role")
+    if outcome == "unsupported":
+        if host_commit != "unsupported" or not isinstance(record.get("reason"), str) or not record["reason"]:
+            raise CheckError("Unsupported host result needs an explicit reason")
+    elif outcome == "pass":
+        if role == "producer":
+            if host_commit != "committed_darwin_apfs" or acked != 1:
+                raise CheckError("Host producer pass requires completed Darwin/APFS publication and ACK")
+        elif role == "reader":
+            if host_commit != "read_only_reopen" or acked != 0:
+                raise CheckError("Host reader pass must identify a read-only explicit reopen")
+        else:
+            raise CheckError("Host persistence result has an unknown role")
+    elif outcome == "invalid":
+        reason = record.get("reason")
+        if host_commit != "not_committed" or not isinstance(reason, str) or not reason:
+            raise CheckError("Invalid host target must remain not committed with a reason")
+    elif outcome == "not_committed":
+        if host_commit != "not_committed" or acked != 0:
+            raise CheckError("Unpublished host result cannot ACK")
+    elif outcome == "uncertain":
+        if host_commit != "outcome_uncertain" or acked != 0:
+            raise CheckError("Uncertain host result must retain the unacknowledged receipt")
+    elif outcome == "discarded":
+        if host_commit != "discarded" or acked != 0:
+            raise CheckError("Explicit discard must not claim a host commit or ACK")
+    else:
+        raise CheckError(f"Unknown host persistence outcome: {outcome!r}")
+    return "host"
 
 
 def require_public_cli_output(output: str, local_paths: tuple[Path, ...]) -> None:

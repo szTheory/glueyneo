@@ -14,16 +14,21 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 from check_package import (
     ROOT,
     build_package,
+    CheckError,
+    clean_environment,
     installed_layout,
     new_work_dir,
     run,
     run_with_loader_trace,
     stage_consumer_project,
+    validate_persistence_result_record,
 )
 
 
@@ -34,14 +39,28 @@ def _exe(build: Path, name: str) -> Path:
 class PersistenceInstallTests(unittest.TestCase):
     variant = "static"
     mode = "portable"
+    assertion_count = 0
+    completed_tests = 0
+
+    def __getattribute__(self, name: str):
+        attribute = super().__getattribute__(name)
+        if name.startswith("assert") and callable(attribute):
+            def count_assertion(*args, **kwargs):
+                type(self).assertion_count += 1
+                return attribute(*args, **kwargs)
+            return count_assertion
+        return attribute
 
     @classmethod
     def setUpClass(cls) -> None:
-        if cls.mode not in {"portable", "host", "faults"}:
+        if cls.mode not in {"portable", "host", "faults", "full"}:
             raise ValueError(f"unknown persistence mode: {cls.mode}")
+        cls.assertion_count = 0
+        cls.completed_tests = 0
         cls.work = new_work_dir(f"persistence-{cls.variant}-{cls.mode}")
         package = build_package(cls.variant, cls.work)
         old_prefix = package["prefix"]
+        cls.original_prefix = old_prefix
         cls.relocated_prefix = cls.work / "relocated" / "sdk-prefix"
         cls.relocated_prefix.parent.mkdir(parents=True)
         shutil.move(str(old_prefix), str(cls.relocated_prefix))
@@ -51,10 +70,6 @@ class PersistenceInstallTests(unittest.TestCase):
         cls.layout = installed_layout(cls.relocated_prefix, cls.variant)
         cls.consumer_source = cls.work / "consumer-source"
         stage_consumer_project(cls.consumer_source)
-        shutil.copy2(ROOT / "examples" / "persistence_host.c",
-                     cls.consumer_source / "persistence_host.c")
-        shutil.copy2(ROOT / "examples" / "persistence_host.h",
-                     cls.consumer_source / "persistence_host.h")
         cls.consumer_build = cls.work / "consumer-build"
         cmake = shutil.which("cmake") or "cmake"
         run([
@@ -74,18 +89,119 @@ class PersistenceInstallTests(unittest.TestCase):
         return run([str(self.persistence), *args]).stdout
 
     def _run_process(self, *args: str) -> tuple[int, int, str]:
+        env = clean_environment()
+        library: Path | None = None
+        if self.variant == "shared":
+            for name in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
+                         "LD_LIBRARY_PATH"):
+                env.pop(name, None)
+            library = self.layout["library"].resolve()
+            if sys.platform == "win32":
+                env["PATH"] = str(library.parent) + os.pathsep + env.get("PATH", "")
+            elif sys.platform == "darwin":
+                env["DYLD_PRINT_LIBRARIES"] = "1"
+            elif sys.platform.startswith("linux"):
+                env["LD_DEBUG"] = "libs"
+            else:
+                self.fail(f"relocated shared loader check is unsupported on {sys.platform}")
         child = subprocess.Popen(
             [str(self.persistence), *args],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, env=env,
+            cwd=self.work,
         )
-        try:
-            output, _ = child.communicate(timeout=30)
-        except subprocess.TimeoutExpired:
-            child.kill()
-            output, _ = child.communicate()
-            self.fail(f"persistence child exceeded 30 seconds: {output[-2000:]}")
-        self.assertLessEqual(len(output.encode("utf-8")), 64 * 1024)
+        limit = 64 * 1024
+        diagnostic_limit = 16 * 1024
+        captured = bytearray()
+        diagnostics = bytearray()
+        overflow = threading.Event()
+        loaded = threading.Event()
+        expected_library = str(library).encode("utf-8") if library is not None else b""
+
+        def drain(stream, *, keep_output: bool) -> None:
+            assert stream is not None
+            scan_tail = b""
+            while True:
+                chunk = stream.read(8192)
+                if not chunk:
+                    return
+                if expected_library:
+                    combined = scan_tail + chunk
+                    if sys.platform == "darwin" and expected_library in combined:
+                        loaded.set()
+                    if sys.platform.startswith("linux"):
+                        lines = combined.split(b"\n")
+                        scan_tail = lines.pop()
+                        for line in lines:
+                            match = re.match(rb"^\s*\d+:\s*calling init:\s*(.+?)\s*$", line)
+                            if match is not None:
+                                try:
+                                    if Path(match.group(1).decode()).resolve() == library:
+                                        loaded.set()
+                                except (OSError, UnicodeDecodeError):
+                                    pass
+                    else:
+                        scan_tail = combined[-len(expected_library):]
+                if keep_output:
+                    remaining = limit - len(captured)
+                    if remaining > 0:
+                        captured.extend(chunk[:remaining])
+                    if len(chunk) > remaining:
+                        overflow.set()
+                else:
+                    diagnostics.extend(chunk)
+                    if len(diagnostics) > diagnostic_limit:
+                        del diagnostics[:-diagnostic_limit]
+
+        readers = [
+            threading.Thread(target=drain, args=(child.stdout,), kwargs={"keep_output": True},
+                             daemon=True),
+            threading.Thread(target=drain, args=(child.stderr,), kwargs={"keep_output": False},
+                             daemon=True),
+        ]
+        for reader in readers:
+            reader.start()
+        deadline = time.monotonic() + 30
+        timed_out = False
+        while child.poll() is None:
+            if overflow.is_set():
+                break
+            if time.monotonic() >= deadline:
+                timed_out = True
+                break
+            time.sleep(0.005)
+        if child.poll() is None and (timed_out or overflow.is_set()):
+            child.terminate()
+            try:
+                child.wait(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+        child.wait()
+        for reader in readers:
+            reader.join(timeout=1.0)
+        output = (bytes(captured) + b"\n" + bytes(diagnostics)).decode(
+            "utf-8", errors="replace")
+        self.assertFalse(timed_out, f"persistence child exceeded 30 seconds: {output[-2000:]}")
+        self.assertFalse(overflow.is_set(), "persistence child stdout exceeded the 64 KiB output cap")
+        if self.variant == "shared" and sys.platform != "win32":
+            self.assertTrue(loaded.is_set(),
+                            "shared consumer did not load the relocated runtime library")
+        for line in output.splitlines():
+            if line.startswith("SDK_PERSISTENCE "):
+                print(line)
         return child.returncode, child.pid, output
+
+    def setUp(self) -> None:
+        type(self).completed_tests += 1
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        print("SDK_PERSISTENCE_TESTS " + json.dumps({
+            "variant": cls.variant,
+            "mode": cls.mode,
+            "tests": cls.completed_tests,
+            "assertions": cls.assertion_count,
+        }, sort_keys=True))
 
     @staticmethod
     def _scope() -> str:
@@ -98,6 +214,7 @@ class PersistenceInstallTests(unittest.TestCase):
         self.assertEqual(len(records), 1, f"{role} must emit one public persistence result")
         record = json.loads(records[0])
         self.assertEqual(record.get("role"), role)
+        validate_persistence_result_record(record)
         return record
 
     def _portable_pair(self, value: str, suffix: str) -> tuple[dict[str, object], dict[str, object], int, int]:
@@ -398,10 +515,11 @@ class PersistenceInstallTests(unittest.TestCase):
 
     def test_exact_persistence_membership(self) -> None:
         cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-        actual = re.findall(
-            r"add_test\s*\(\s*NAME\s+(sdk_example_persistence_[A-Za-z0-9_]+)",
-            cmake,
-        )
+        matches = list(re.finditer(
+            r"add_test\s*\(\s*NAME\s+(sdk_example_persistence_[A-Za-z0-9_]+)(.*?)\)",
+            cmake, re.DOTALL,
+        ))
+        actual = [match.group(1) for match in matches]
         expected = {
             "sdk_example_persistence_static",
             "sdk_example_persistence_shared",
@@ -409,12 +527,91 @@ class PersistenceInstallTests(unittest.TestCase):
         }
         self.assertEqual(Counter(actual), Counter(expected),
                          "persistence CTest membership must be exact and unique")
+        route_modes = {
+            "sdk_example_persistence_static": ("static", "full"),
+            "sdk_example_persistence_shared": ("shared", "full"),
+            "sdk_example_persistence_faults": ("static", "faults"),
+        }
+        for match in matches:
+            name, body = match.group(1), match.group(2)
+            variant, mode = route_modes[name]
+            self.assertRegex(body, rf"--variant\s+{variant}\b")
+            self.assertRegex(body, rf"--mode\s+{mode}\b")
+            selected = default_test_names(mode)
+            self.assertGreater(len(selected), 0, f"{name} must select at least one test")
+            self.assertEqual(len(selected), len(set(selected)),
+                             f"{name} must not select duplicate tests")
+            for test_name in selected:
+                self.assertTrue(hasattr(PersistenceInstallTests, test_name),
+                                f"{name} selects missing test {test_name}")
+
+    def test_wrong_host_claim(self) -> None:
+        portable = {
+            "schema_version": 1, "assertions": 1,
+            "case_id": "sdk.persistence.portable", "outcome": "pass",
+            "host_file_commit": "not_claimed",
+        }
+        unsupported = {
+            "schema_version": 1, "assertions": 1,
+            "case_id": "sdk.persistence.host", "role": "producer",
+            "outcome": "unsupported", "host_file_commit": "unsupported",
+            "reason": "host filesystem is outside the tested durability contract",
+            "receipt_acked": 0,
+        }
+        self.assertEqual(validate_persistence_result_record(portable), "portable")
+        self.assertEqual(validate_persistence_result_record(unsupported), "host")
+        forged_portable = dict(portable, host_file_commit="committed_darwin_apfs")
+        with self.assertRaises(CheckError):
+            validate_persistence_result_record(forged_portable)
+        forged_host = dict(unsupported, outcome="pass", host_file_commit="unsupported")
+        with self.assertRaises(CheckError):
+            validate_persistence_result_record(forged_host)
+        zero_denominator = dict(portable, assertions=0)
+        with self.assertRaises(CheckError):
+            validate_persistence_result_record(zero_denominator)
+
+    def test_relocated_examples(self) -> None:
+        self.assertFalse(str(self.work).startswith(str(ROOT) + os.sep))
+        self.assertFalse(self.original_prefix.exists(),
+                         "original install prefix must be hidden after relocation")
+        build_manifest = (self.consumer_build / "build.ninja").read_text(encoding="utf-8")
+        for forbidden in (str(ROOT), str(self.package_build), str(self.original_prefix)):
+            self.assertNotIn(forbidden, build_manifest)
+        producer, reader, producer_pid, reader_pid = self._portable_pair("A", "relocated")
+        self.assertNotEqual(producer_pid, reader_pid)
+        self.assertEqual(producer.get("outcome"), "pass")
+        self.assertEqual(reader.get("outcome"), "pass")
+
+
+def default_test_names(mode: str) -> tuple[str, ...]:
+    if mode == "portable":
+        return (
+            "test_portable_fresh_process_consumes_save",
+            "test_omitted_and_wrong_import_are_detected",
+            "test_public_example_uses_only_the_relocated_public_consumer",
+        )
+    if mode == "host":
+        return (
+            "test_publish_before_ack", "test_invalid_existing_slot",
+            "test_repeat_refuses_slot", "test_explicit_reopen",
+            "test_host_route_unsupported",
+        )
+    if mode == "faults":
+        return (
+            "test_publish_before_ack", "test_uncertain_blocks_transitions",
+            "test_discard_has_no_flush", "test_fault_stage_matrix",
+        )
+    if mode == "full":
+        return (*default_test_names("portable"), *default_test_names("host"),
+                "test_exact_persistence_membership", "test_relocated_examples",
+                "test_wrong_host_claim")
+    raise ValueError(f"unknown persistence mode: {mode}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", choices=("static", "shared"), required=True)
-    parser.add_argument("--mode", choices=("portable", "host", "faults"), required=True)
+    parser.add_argument("--mode", choices=("portable", "host", "faults", "full"), required=True)
     parser.add_argument("--test", choices=(
         "test_portable_fresh_process_consumes_save",
         "test_omitted_and_wrong_import_are_detected",
@@ -428,29 +625,16 @@ def main() -> int:
         "test_host_route_unsupported",
         "test_fault_stage_matrix",
         "test_exact_persistence_membership",
+        "test_relocated_examples",
+        "test_wrong_host_claim",
     ))
     args = parser.parse_args()
     PersistenceInstallTests.variant = args.variant
     PersistenceInstallTests.mode = args.mode
     if args.test:
         names = (args.test,)
-    elif args.mode == "portable":
-        names = (
-            "test_portable_fresh_process_consumes_save",
-            "test_omitted_and_wrong_import_are_detected",
-            "test_public_example_uses_only_the_relocated_public_consumer",
-        )
-    elif args.mode == "host":
-        names = (
-            "test_publish_before_ack", "test_invalid_existing_slot",
-            "test_repeat_refuses_slot", "test_explicit_reopen",
-            "test_host_route_unsupported",
-        )
     else:
-        names = (
-            "test_publish_before_ack", "test_uncertain_blocks_transitions",
-            "test_discard_has_no_flush", "test_fault_stage_matrix",
-        )
+        names = default_test_names(args.mode)
     suite = unittest.TestSuite(
         unittest.defaultTestLoader.loadTestsFromName(
             f"PersistenceInstallTests.{name}", module=sys.modules[__name__])

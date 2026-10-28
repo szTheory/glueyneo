@@ -1658,6 +1658,21 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
             --variant shared --mode process)
   set_tests_properties(sdk_example_continuation_static sdk_example_continuation_shared
     PROPERTIES LABELS "sdk-example-continuation" TIMEOUT 600)
+  add_test(NAME sdk_example_persistence_static
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_persistence_install.py
+            --variant static --mode full)
+  add_test(NAME sdk_example_persistence_shared
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_persistence_install.py
+            --variant shared --mode full)
+  add_test(NAME sdk_example_persistence_faults
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_persistence_install.py
+            --variant static --mode faults)
+  set_tests_properties(sdk_example_persistence_static sdk_example_persistence_shared
+    sdk_example_persistence_faults
+    PROPERTIES LABELS "sdk-example-persistence" TIMEOUT 900)
   add_test(NAME sdk_package_docs_static
     COMMAND ${Python3_EXECUTABLE} "${GLUEYNEO_CONSUMER_CHECK}"
             --case docs-static)
