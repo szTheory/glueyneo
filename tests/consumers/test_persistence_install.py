@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -395,6 +396,20 @@ class PersistenceInstallTests(unittest.TestCase):
                 observed.append(stage)
         self.assertEqual(list(stages), observed)
 
+    def test_exact_persistence_membership(self) -> None:
+        cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        actual = re.findall(
+            r"add_test\s*\(\s*NAME\s+(sdk_example_persistence_[A-Za-z0-9_]+)",
+            cmake,
+        )
+        expected = {
+            "sdk_example_persistence_static",
+            "sdk_example_persistence_shared",
+            "sdk_example_persistence_faults",
+        }
+        self.assertEqual(Counter(actual), Counter(expected),
+                         "persistence CTest membership must be exact and unique")
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -412,6 +427,7 @@ def main() -> int:
         "test_discard_has_no_flush",
         "test_host_route_unsupported",
         "test_fault_stage_matrix",
+        "test_exact_persistence_membership",
     ))
     args = parser.parse_args()
     PersistenceInstallTests.variant = args.variant
