@@ -30,16 +30,18 @@ set_target_properties(glueyneo-installed-cxx PROPERTIES
   CXX_EXTENSIONS NO
 )
 
-# The sanitizer export control uses this separate C++17 consumer to reach the
-# real loaded YM2610 path; the header-only lifecycle smoke above remains small.
-add_executable(glueyneo-installed-cxx-runtime sanitizer_runtime.cpp)
-target_link_libraries(glueyneo-installed-cxx-runtime PRIVATE Glueyneo::glueyneo)
-target_compile_features(glueyneo-installed-cxx-runtime PRIVATE cxx_std_17)
-set_target_properties(glueyneo-installed-cxx-runtime PROPERTIES
-  CXX_STANDARD 17
-  CXX_STANDARD_REQUIRED YES
-  CXX_EXTENSIONS NO
-)
+# The sanitizer export control stages this separate C++17 loaded-media
+# consumer; generic package/docs projects may stage only the header smoke.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/sanitizer_runtime.cpp")
+  add_executable(glueyneo-installed-cxx-runtime sanitizer_runtime.cpp)
+  target_link_libraries(glueyneo-installed-cxx-runtime PRIVATE Glueyneo::glueyneo)
+  target_compile_features(glueyneo-installed-cxx-runtime PRIVATE cxx_std_17)
+  set_target_properties(glueyneo-installed-cxx-runtime PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED YES
+    CXX_EXTENSIONS NO
+  )
+endif()
 
 if(NOT DEFINED GLUEYNEO_SOUND_FIXTURE_SOURCE)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/public_sound_guest.c")
@@ -53,24 +55,30 @@ target_link_libraries(glueyneo-installed-sound PRIVATE Glueyneo::glueyneo)
 set_target_properties(glueyneo-installed-sound PROPERTIES
   C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 
-add_executable(glueyneo-installed-continuation continuation.c)
-target_link_libraries(glueyneo-installed-continuation PRIVATE Glueyneo::glueyneo)
-target_compile_features(glueyneo-installed-continuation PRIVATE c_std_17)
-set_target_properties(glueyneo-installed-continuation PROPERTIES
-  C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/continuation.c")
+  add_executable(glueyneo-installed-continuation continuation.c)
+  target_link_libraries(glueyneo-installed-continuation PRIVATE Glueyneo::glueyneo)
+  target_compile_features(glueyneo-installed-continuation PRIVATE c_std_17)
+  set_target_properties(glueyneo-installed-continuation PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+endif()
 
-add_executable(glueyneo-installed-persistence
-  persistence.c persistence_host.c public_persistence_guest.c public_sound_guest.c)
-target_link_libraries(glueyneo-installed-persistence PRIVATE Glueyneo::glueyneo)
-target_compile_features(glueyneo-installed-persistence PRIVATE c_std_17)
-set_target_properties(glueyneo-installed-persistence PROPERTIES
-  C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/persistence.c" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/persistence_host.c" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/public_persistence_guest.c")
+  add_executable(glueyneo-installed-persistence
+    persistence.c persistence_host.c public_persistence_guest.c public_sound_guest.c)
+  target_link_libraries(glueyneo-installed-persistence PRIVATE Glueyneo::glueyneo)
+  target_compile_features(glueyneo-installed-persistence PRIVATE c_std_17)
+  set_target_properties(glueyneo-installed-persistence PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 
-add_executable(glueyneo-installed-persistence-faults
-  persistence.c persistence_host.c public_persistence_guest.c public_sound_guest.c)
-target_link_libraries(glueyneo-installed-persistence-faults PRIVATE Glueyneo::glueyneo)
-target_compile_features(glueyneo-installed-persistence-faults PRIVATE c_std_17)
-target_compile_definitions(glueyneo-installed-persistence-faults PRIVATE
-  GLUEYNEO_PERSISTENCE_TESTING=1)
-set_target_properties(glueyneo-installed-persistence-faults PROPERTIES
-  C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_executable(glueyneo-installed-persistence-faults
+    persistence.c persistence_host.c public_persistence_guest.c public_sound_guest.c)
+  target_link_libraries(glueyneo-installed-persistence-faults PRIVATE Glueyneo::glueyneo)
+  target_compile_features(glueyneo-installed-persistence-faults PRIVATE c_std_17)
+  target_compile_definitions(glueyneo-installed-persistence-faults PRIVATE
+    GLUEYNEO_PERSISTENCE_TESTING=1)
+  set_target_properties(glueyneo-installed-persistence-faults PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+endif()

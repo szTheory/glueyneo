@@ -19,9 +19,10 @@ runtime status are reported separately. A startup-only pass is not a suite pass.
 ## Executed sanitizer lanes
 
 Evidence recorded on AppleClang 21.0.0.21000101, Debug, arm64 Darwin 25.6.0.
-Both lanes compiled and linked with lane-private flags. The installed
-`GlueyneoTargets.cmake` export contains no sanitizer flag; the normal consumer
-target receives no sanitizer or test usage requirement.
+Both in-tree lanes compiled and linked with lane-private flags. Instrumented
+static package exports carry only the selected sanitizer runtime link option;
+compile instrumentation and warning, frame-pointer, and recovery policy remain
+private. Ordinary `NONE` static and shared exports carry no sanitizer usage.
 
 | Lane | Startup probe | Runtime suite | SDK cases / assertions | Runtime wall time |
 | --- | --- | --- | ---: | ---: |
@@ -56,6 +57,37 @@ seconds for TSan; configure took 1.23 and 0.91 seconds, respectively. Peak RSS
 is **unmeasured**: this host denied process inspection (`ps`: “Operation not
 permitted”), so the supervisor records the memory measurement as unsupported.
 These timings describe this local diagnostic suite only.
+
+## Installed sanitizer consumer controls (2026-10-28)
+
+`python3 tools/verify_sdk.py --suite sanitizer` also performs actual relocated
+static package checks in separate `ADDRESS_UNDEFINED` and `THREAD` build
+prefixes. For each mode it builds and installs the package, links a C17 sound
+consumer and a separate C++17 loaded-media consumer through
+`Glueyneo::glueyneo`, then runs the same public fixture and compares the full
+video/PCM trace. Consumer compile commands contain no sanitizer flags; final
+link commands inherit only the selected runtime selector. A copied install has
+that one exported option removed, after which both language final links must
+fail on the corresponding sanitizer runtime symbols.
+
+Each mode also builds and relocates ordinary `NONE` static and shared packages.
+Their installed targets, consumer compile commands, and final links contain no
+sanitizer usage. Both C/C++ consumer pairs run and produce matching fixture
+traces. The existing Linux Clang matrix job continues to run the ordinary
+installed consumers; the existing `linux-clang-sanitizer` matrix lane runs the
+new two-mode installed checks and requires positive rows when invoked with that
+named lane. `build/installed-sanitizer-controls/<MODE>/<run-id>/report.json`
+records per-case mode, linkage, compiler/linker identity, duration, assertion
+count, and outcome without claiming other operating systems or instrumented
+shared-library support.
+
+The direct installed route passed on AppleClang 21.0.0.21000101 / arm64 / Darwin
+25.6.0. ASan + UBSan passed 4/4 cases and 158 assertions in 22.63 seconds;
+TSan passed 4/4 cases and 158 assertions in 26.36 seconds. Each four-case
+inventory includes `ordinary_none_export`, `installed_c_chip`,
+`installed_cxx_chip`, and `removed_runtime_usage`. The named Linux Clang CI lane
+has not executed for this source revision here, so its required result remains
+pending and these local rows do not complete BUILD-05.
 
 ## Native state continuation lanes (2026-10-26)
 

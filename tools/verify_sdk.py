@@ -981,6 +981,113 @@ def marker_records(output: str, marker: str) -> list[dict[str, Any]]:
     return records
 
 
+INSTALLED_SANITIZER_CASES = {
+    "ordinary_none_export", "installed_c_chip", "installed_cxx_chip",
+    "removed_runtime_usage",
+}
+INSTALLED_SANITIZER_MODES = {"ADDRESS_UNDEFINED", "THREAD"}
+
+
+def validate_installed_sanitizer_inventory(
+        rows: list[dict[str, Any]], *, require_supported: bool = False) -> None:
+    """Require exact installed consumer evidence for separate sanitizer builds."""
+    if not isinstance(rows, list) or len(rows) != len(INSTALLED_SANITIZER_CASES) * len(
+            INSTALLED_SANITIZER_MODES):
+        raise VerificationError("installed sanitizer inventory is missing or duplicates required cases")
+    grouped: dict[str, list[dict[str, Any]]] = {mode: [] for mode in INSTALLED_SANITIZER_MODES}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("mode") not in grouped:
+            raise VerificationError("installed sanitizer row has an unknown mode or malformed shape")
+        grouped[row["mode"]].append(row)
+
+    mode_ids: set[str] = set()
+    prefix_ids: set[str] = set()
+    for mode, mode_rows in grouped.items():
+        case_ids = [row.get("case_id") for row in mode_rows]
+        if len(mode_rows) != len(INSTALLED_SANITIZER_CASES) or set(case_ids) != INSTALLED_SANITIZER_CASES:
+            raise VerificationError(f"installed sanitizer {mode} inventory is missing, duplicated, or extra")
+        run_ids = {row.get("run_id") for row in mode_rows}
+        prefixes = {row.get("prefix_id") for row in mode_rows}
+        if len(run_ids) != 1 or len(prefixes) != 1:
+            raise VerificationError(f"installed sanitizer {mode} rows do not share one isolated run prefix")
+        run_id, prefix_id = next(iter(run_ids)), next(iter(prefixes))
+        if (not isinstance(run_id, str) or not run_id or not isinstance(prefix_id, str) or
+                not prefix_id.startswith(f"installed/{mode}/") or prefix_id.endswith("/") or
+                Path(prefix_id).is_absolute()):
+            raise VerificationError(f"installed sanitizer {mode} prefix identity is malformed")
+        mode_ids.add(run_id)
+        prefix_ids.add(prefix_id)
+        compiler_identities = set()
+        platform_identities = set()
+        for row in mode_rows:
+            case_id = row["case_id"]
+            expected_tested_mode = "NONE" if case_id == "ordinary_none_export" else mode
+            expected_linkage = "static_shared" if case_id == "ordinary_none_export" else "static"
+            if (row.get("tested_mode") != expected_tested_mode or
+                    row.get("linkage") != expected_linkage or
+                    row.get("configuration") != "Debug"):
+                raise VerificationError(f"installed sanitizer {mode}/{case_id} has the wrong mode or linkage")
+            if case_id == "ordinary_none_export":
+                prefixes = row.get("prefixes")
+                if (not isinstance(prefixes, list) or len(prefixes) != 2 or
+                        any(not isinstance(value, str) or Path(value).is_absolute()
+                            for value in prefixes) or
+                        not any(value.startswith("installed/NONE/static/") and value.endswith("/" + run_id)
+                                for value in prefixes) or
+                        not any(value.startswith("installed/NONE/shared/") and value.endswith("/" + run_id)
+                                for value in prefixes) or
+                        len(set(prefixes)) != 2):
+                    raise VerificationError("ordinary NONE export evidence lacks distinct static/shared prefixes")
+            compiler = row.get("compiler")
+            platform_value = row.get("platform")
+            required_compiler = ("c_id", "c_version", "c_path", "cxx_id", "cxx_version",
+                                 "cxx_path", "linker", "sanitizer")
+            if (not isinstance(compiler, dict) or any(
+                    not isinstance(compiler.get(key), str) or not compiler[key]
+                    for key in required_compiler) or
+                    not isinstance(platform_value, dict) or any(
+                    not isinstance(platform_value.get(key), str) or not platform_value[key]
+                    for key in ("system", "release", "machine"))):
+                raise VerificationError(f"installed sanitizer {mode}/{case_id} lacks toolchain identity")
+            if compiler.get("sanitizer") != expected_tested_mode:
+                raise VerificationError(f"installed sanitizer {mode}/{case_id} has a mismatched runtime identity")
+            compiler_identities.add(tuple(
+                compiler[key] for key in required_compiler if key != "sanitizer"))
+            platform_identities.add(tuple(platform_value[key] for key in ("system", "release", "machine")))
+            duration = row.get("duration_seconds")
+            if (isinstance(duration, bool) or not isinstance(duration, (int, float)) or
+                    duration < 0):
+                raise VerificationError(f"installed sanitizer {mode}/{case_id} has an invalid duration")
+            outcome = row.get("outcome")
+            detail = row.get("detail")
+            if outcome == "pass":
+                if (not isinstance(row.get("cases"), int) or row["cases"] < 1 or
+                        not isinstance(row.get("assertions"), int) or row["assertions"] < 1 or
+                        duration <= 0 or
+                        any(compiler.get(key) == "unknown" for key in required_compiler) or
+                        not isinstance(detail, str) or not detail.strip()):
+                    raise VerificationError(f"installed sanitizer {mode}/{case_id} lacks positive evidence")
+            elif outcome == "unsupported":
+                reason = row.get("unsupported_reason")
+                if not isinstance(reason, str) or not reason.strip():
+                    raise VerificationError(f"installed sanitizer {mode}/{case_id} omitted its unsupported reason")
+                if require_supported:
+                    raise VerificationError(
+                        f"required installed sanitizer {mode}/{case_id} is unsupported: {reason}")
+            elif outcome == "failed":
+                if not isinstance(detail, str) or not detail.strip():
+                    raise VerificationError(f"failed installed sanitizer {mode}/{case_id} omitted its failure")
+                if require_supported:
+                    raise VerificationError(
+                        f"required installed sanitizer {mode}/{case_id} failed: {detail}")
+            else:
+                raise VerificationError(f"installed sanitizer {mode}/{case_id} has unknown outcome {outcome!r}")
+        if len(compiler_identities) != 1 or len(platform_identities) != 1:
+            raise VerificationError(f"installed sanitizer {mode} mixes compiler or platform identities")
+    if len(mode_ids) != 2 or len(prefix_ids) != 2:
+        raise VerificationError("ASan+UBSan and TSan did not use separate installed build prefixes")
+
+
 def validate_state_ctest_output(output: str) -> dict[str, Any]:
     """Require the complete state CTest inventory and positive evidence per case."""
     total = ctest_denominator(output)
@@ -1747,9 +1854,11 @@ def previous_tsan_failure_history(receipt_path: Path) -> list[dict[str, Any]]:
     }]
 
 
-def sanitizer_summary(identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
+def sanitizer_summary(identity: dict[str, Any], *,
+                      required_lane: str | None = None) -> tuple[dict[str, Any], str]:
     cache_path = TREE / "sanitizer-failure-context.json"
     reused = False
+    installed_rows: list[dict[str, Any]] = []
     if cache_path.is_file():
         cache = evidence.load_canonical_json(cache_path.read_bytes(), label="retained sanitizer failure context")
         cached_identity = cache.get("source_identity", {})
@@ -1758,6 +1867,15 @@ def sanitizer_summary(identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
         changed = [path for path in prior_files.keys() | current_files.keys()
                    if path != "tools/verify_sdk.py" and prior_files.get(path) != current_files.get(path)]
         cache_matches = cached_identity.get("source_revision") == identity.get("source_revision") and not changed
+        cached_installed = cache.get("installed_sanitizer_rows")
+        if not isinstance(cached_installed, list):
+            cache_matches = False
+        else:
+            try:
+                validate_installed_sanitizer_inventory(
+                    cached_installed, require_supported=required_lane == "linux-clang-sanitizer")
+            except VerificationError:
+                cache_matches = False
         for path, digest in cache.get("binaries", {}).items():
             binary = BUILD.parent / path
             if not binary.is_file() or evidence.sha256_file(binary) != digest:
@@ -1768,6 +1886,7 @@ def sanitizer_summary(identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
                     evidence.sha256_file(runtime_log) != row.get("runtime_log_sha256")):
                 cache_matches = False
         if cache_matches:
+            installed_rows = [dict(row) for row in cached_installed]
             output = "reused exact retained sanitizer reports after matching source-file, commit, binary, and log digests\n"
             rows = []
             for key, report in cache["lanes"].items():
@@ -1785,15 +1904,26 @@ def sanitizer_summary(identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
         result = run([sys.executable, "tests/sdk/controls.py", "--sanitizers"], timeout=1800, check=False)
         output = result.stdout
         rows = marker_records(output, "SANITIZER_LANE")
+        installed_rows = marker_records(output, "SDK_INSTALLED_SANITIZER")
         for row in rows:
             row["matrix_exit_code"] = result.returncode
             row["result_source_revision"] = identity["source_revision"]
             row["result_relevant_source_sha256"] = identity["relevant_source_sha256"]
+        result_identity = evidence.current_identity(ROOT)
+        if any(identity.get(field) != result_identity.get(field) for field in
+               ("source_revision", "relevant_source_sha256", "working_tree_dirty")):
+            raise VerificationError("source identity changed while installed sanitizer controls were running")
+    validate_installed_sanitizer_inventory(
+        installed_rows, require_supported=required_lane == "linux-clang-sanitizer")
+    for row in installed_rows:
+        row["result_source_revision"] = identity.get("source_revision")
+        row["result_relevant_source_sha256"] = identity.get("relevant_source_sha256")
     expected = SANITIZER_EXPECTED_TESTS
     if {row.get("lane") for row in rows} != set(expected) or len(rows) != len(expected):
         raise VerificationError("sanitizer matrix omitted or duplicated ASan+UBSan or TSan")
     unsupported = []
     safe_rows = []
+    safe_installed_rows = []
     cases = assertions = attempted_tests = reported_failed_assertions = 0
     failed = []
     for row in rows:
@@ -1905,10 +2035,46 @@ def sanitizer_summary(identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
             "reported_failed_assertions",
             "rss_measurement_status", "rss_measurement_reason",
             "peak_process_tree_rss_kib_sampled_lower_bound") if key in row})
+    for row in installed_rows:
+        case_id = row["case_id"]
+        mode = row["mode"]
+        outcome = row["outcome"]
+        if outcome == "pass":
+            cases += row["cases"]
+            assertions += row["assertions"]
+        elif outcome == "unsupported":
+            unsupported.append({
+                "lane": f"installed-{mode.lower()}:{case_id}",
+                "outcome": "unsupported",
+                "reason": redacted_failure_diagnostic(row["unsupported_reason"]),
+            })
+        else:
+            failure_detail = redacted_failure_diagnostic(row["detail"])
+            failed.append({
+                "lane": f"installed-{mode.lower()}:{case_id}",
+                "outcome": "fail", "reason": failure_detail,
+                "stage": "installed-consumer", "failure_diagnostic": failure_detail,
+                "failed_tests": [], "attempted_tests": 0, "passed_tests": 0,
+                "source_revision": row.get("result_source_revision"),
+                "relevant_source_sha256": row.get("result_relevant_source_sha256"),
+            })
+        safe_row = {key: row.get(key) for key in (
+            "case_id", "mode", "tested_mode", "run_id", "prefix_id", "prefixes",
+            "linkage", "configuration", "outcome", "cases", "assertions",
+            "duration_seconds", "compiler", "platform", "result_source_revision",
+            "result_relevant_source_sha256") if key in row}
+        safe_row["detail"] = (row["detail"] if outcome == "pass" else
+                               redacted_failure_diagnostic(row["detail"]))
+        if "unsupported_reason" in row:
+            safe_row["unsupported_reason"] = redacted_failure_diagnostic(row["unsupported_reason"])
+        safe_installed_rows.append(safe_row)
     return ({"outcome": "fail" if failed else "pass", "cases": cases,
              "attempted_tests": attempted_tests, "assertions": assertions,
              "reported_failed_assertions": reported_failed_assertions,
              "lanes": safe_rows, "unsupported": unsupported, "failed": failed,
+             "installed_consumer_cases": sum(row.get("cases", 0) for row in installed_rows),
+             "installed_consumer_assertions": sum(row.get("assertions", 0) for row in installed_rows),
+             "installed_consumers": safe_installed_rows,
              "evidence_reused": reused,
              "output_sha256": preserve_output("sanitizers", output)}, output)
 
@@ -1963,7 +2129,8 @@ def suite_all() -> dict[str, Any]:
     lane_case_count = (evidence_lane["cases"] + provenance_report["cases"] + baseline["control_case_count"] +
                        sum(lane.get("ctest_cases", 0) for lane in focused.values()) +
                        sum(lane.get("ctest_cases", 0) for lane in packages.values()) +
-                       release_recovery["cases"] + sanitizers["attempted_tests"])
+                       release_recovery["cases"] + sanitizers["attempted_tests"] +
+                       sanitizers["installed_consumer_cases"])
     lane_assertion_count = (evidence_lane["assertions"] + provenance_report["assertions"] +
                             baseline["control_assertion_count"] +
                             sum(lane.get("assertions", 0) for lane in focused.values()) +
@@ -2481,11 +2648,12 @@ def main() -> int:
         elif args.suite == "sanitizer":
             cold_build_seconds = ensure_debug_build()
             identity = evidence.current_identity(ROOT)
-            sanitizers, _ = sanitizer_summary(identity)
+            sanitizers, _ = sanitizer_summary(identity, required_lane=args.lane)
             native_calls = collect_sanitized_audio_calls(sanitizers)
             report = {"suite": "sanitizer", "outcome": sanitizers["outcome"],
                       "identity": identity, "aggregate": {
-                          "lane_execution_count": sanitizers["attempted_tests"] + native_calls["ctest_cases"],
+                          "lane_execution_count": (sanitizers["attempted_tests"] + native_calls["ctest_cases"] +
+                                                   sanitizers["installed_consumer_cases"]),
                           "assertion_count": sanitizers["assertions"]}, "lanes": sanitizers,
                       "cold_build_seconds": cold_build_seconds}
             report["native_audio_calls"] = native_calls

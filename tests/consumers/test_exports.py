@@ -12,8 +12,10 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests" / "consumers"))
 import check_package
+from tools import verify_sdk
 
 
 WINDOWS_EXPORTS = """
@@ -169,6 +171,81 @@ class SharedExportTests(unittest.TestCase):
             sanitizer_function,
             "instrumented static exports must select only the sanitizer runtime",
         )
+
+
+class InstalledSanitizerInventoryTests(unittest.TestCase):
+    def validate(self, rows: list[dict[str, object]], *, require_supported: bool = False) -> None:
+        validator = getattr(verify_sdk, "validate_installed_sanitizer_inventory", None)
+        self.assertTrue(callable(validator),
+                        "sanitizer verifier must expose exact installed case validation")
+        if callable(validator):
+            validator(rows, require_supported=require_supported)
+
+    def rows(self) -> list[dict[str, object]]:
+        rows = []
+        case_ids = ("ordinary_none_export", "installed_c_chip",
+                    "installed_cxx_chip", "removed_runtime_usage")
+        for mode, run_id in (("ADDRESS_UNDEFINED", "asan-100"), ("THREAD", "tsan-200")):
+            for case_id in case_ids:
+                none_case = case_id == "ordinary_none_export"
+                rows.append({
+                    "schema_version": 1,
+                    "case_id": case_id,
+                    "mode": mode,
+                    "tested_mode": "NONE" if none_case else mode,
+                    "run_id": run_id,
+                    "prefix_id": f"installed/{mode}/{run_id}",
+                    "prefixes": ([f"installed/NONE/static/{run_id}",
+                                  f"installed/NONE/shared/{run_id}"] if none_case else None),
+                    "linkage": "static_shared" if none_case else "static",
+                    "configuration": "Debug",
+                    "outcome": "pass",
+                    "cases": 1,
+                    "assertions": 8,
+                    "duration_seconds": 0.1,
+                    "detail": "synthetic positive consumer record",
+                    "compiler": {"c_id": "Clang", "cxx_id": "Clang",
+                                 "c_version": "18.1.3", "cxx_version": "18.1.3",
+                                 "c_path": "/usr/bin/clang", "cxx_path": "/usr/bin/clang++",
+                                 "linker": "/usr/bin/ld.lld", "sanitizer": "NONE" if none_case else mode},
+                    "platform": {"system": "Linux", "release": "6.8", "machine": "x86_64"},
+                })
+        return rows
+
+    def test_accepts_exact_distinct_positive_mode_inventories(self) -> None:
+        self.validate(self.rows())
+
+    def test_rejects_missing_duplicate_and_zero_denominator_records(self) -> None:
+        valid = self.rows()
+        for broken in (
+            valid[:-1],
+            valid + [dict(valid[1])],
+            [dict(row, cases=0) if row["case_id"] == "installed_c_chip" else row
+             for row in valid],
+            [dict(row, assertions=0) if row["case_id"] == "installed_cxx_chip" else row
+             for row in valid],
+        ):
+            with self.subTest(rows=len(broken)):
+                with self.assertRaises(verify_sdk.VerificationError):
+                    self.validate(broken)
+
+    def test_rejects_prefix_reuse_and_unsupported_required_ci_rows(self) -> None:
+        reused_prefix = self.rows()
+        for row in reused_prefix:
+            if row["mode"] == "THREAD":
+                row["prefix_id"] = "installed/ADDRESS_UNDEFINED/asan-100"
+        with self.assertRaises(verify_sdk.VerificationError):
+            self.validate(reused_prefix)
+
+        unsupported = self.rows()
+        target = next(row for row in unsupported
+                      if row["mode"] == "ADDRESS_UNDEFINED" and
+                      row["case_id"] == "installed_cxx_chip")
+        target.update(outcome="unsupported", cases=0, assertions=0,
+                      unsupported_reason="C++ sanitizer runtime unavailable")
+        self.validate(unsupported)
+        with self.assertRaises(verify_sdk.VerificationError):
+            self.validate(unsupported, require_supported=True)
 
     def test_windows_version_is_bound_to_successful_dll_inspection(self) -> None:
         library = Path("glueyneo.dll")

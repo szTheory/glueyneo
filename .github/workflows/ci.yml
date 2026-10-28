@@ -92,7 +92,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Record matrix lane and measured identity
+      - name: Record matrix lane and measured identity (sanitizer lane verifies installed consumers)
         if: runner.os != 'Windows'
         shell: bash
         env:
