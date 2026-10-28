@@ -154,8 +154,7 @@ passed, and [release run
 40222108594](https://github.com/szTheory/glueyneo/actions/runs/40222108594)
 published [v0.2.1](https://github.com/szTheory/glueyneo/releases/tag/v0.2.1)
 after all three downloaded platform consumers, the publisher, and release-policy
-job passed. Exact observations and failed attempts are recorded in the
-[hosted qualification receipt](../.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-phases/03-distributable-release-qualification/03-HOSTED-QUALIFICATION.md).
+job passed. Exact observed job outcomes are preserved in the linked run records.
 Recovery evidence also includes a one-of-five-asset partial-draft resume and two
 native job reruns in [workflow run
 40220803583](https://github.com/szTheory/glueyneo/actions/runs/40220803583),
