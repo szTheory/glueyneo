@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 from pathlib import Path
 import subprocess
@@ -14,6 +15,7 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import sdk_evidence as evidence  # noqa: E402
+import verify_sdk as verifier  # noqa: E402
 
 
 def valid_identity() -> dict[str, Any]:
@@ -445,6 +447,223 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
                              "unsorted": "importer-identity-order",
                              "duplicate": "duplicate-identity-row"}}
 
+    def row_shape_manifest_source() -> dict[str, Any]:
+        case_id = "evidence.row-shape-manifest-source"
+        original = evidence.load_canonical_json(
+            (ROOT / evidence.MANIFEST_PATH).read_bytes(), label="fixture manifest")
+        valid_rows = original["source_inputs"]
+        def validate_rows(rows: list[Any]) -> None:
+            manifest = copy.deepcopy(original)
+            manifest["source_inputs"] = rows
+            evidence.validate_manifest_document(manifest)
+        row_result = expect_rejections(
+            case_id, row_shape_actions(case_id, validate_rows, valid_rows), "manifest-identity")
+        evidence.validate_manifest_document(copy.deepcopy(original))
+        cardinalities = []
+        for label, rows, reason in (
+                ("empty", [], "manifest-empty"),
+                ("singleton", valid_rows[:1], "manifest-identity"),
+                ("minus-one", valid_rows[:-1], "manifest-identity"),
+                ("plus-one", [*valid_rows, dict(valid_rows[-1])], "manifest-identity")):
+            cardinalities.append(expect_rejection(
+                f"{case_id}.{label}", lambda rows=rows: validate_rows(rows), reason))
+        unsorted = expect_rejection(
+            f"{case_id}.unsorted", lambda: validate_rows(list(reversed(valid_rows))),
+            "manifest-empty")
+        duplicate_rows = [dict(valid_rows[0]), dict(valid_rows[0]), dict(valid_rows[2])]
+        duplicate_rows.sort(key=lambda row: row["path"])
+        duplicate = expect_rejection(
+            f"{case_id}.duplicate", lambda: validate_rows(duplicate_rows), "manifest-identity")
+        return {"case_id": case_id, "outcome": "pass",
+                "assertions": row_result["assertions"] +
+                              sum(row["assertions"] for row in cardinalities) +
+                              unsorted["assertions"] + duplicate["assertions"] + 2,
+                "expected": {"row": "manifest-identity", "empty": "manifest-empty",
+                             "singleton": "manifest-identity", "minus_one": "manifest-identity",
+                             "plus_one": "manifest-identity", "unsorted": "manifest-empty",
+                             "duplicate": "manifest-identity"},
+                "observed": {"row": "manifest-identity", "empty": "manifest-empty",
+                             "singleton": "manifest-identity", "minus_one": "manifest-identity",
+                             "plus_one": "manifest-identity", "unsorted": "manifest-empty",
+                             "duplicate": "manifest-identity"}}
+
+    def row_shape_manifest_dependency() -> dict[str, Any]:
+        case_id = "evidence.row-shape-manifest-dependency"
+        original = evidence.load_canonical_json(
+            (ROOT / evidence.MANIFEST_PATH).read_bytes(), label="fixture manifest")
+        dependency = original["dependencies"][0]
+        def validate_rows(rows: list[Any]) -> None:
+            manifest = copy.deepcopy(original)
+            manifest["dependencies"] = rows
+            evidence.validate_manifest_document(manifest)
+        row_result = expect_rejections(
+            case_id, row_shape_actions(case_id, validate_rows,
+                                       [copy.deepcopy(dependency) for _ in range(3)]),
+            "manifest-dependency")
+        evidence.validate_manifest_document(copy.deepcopy(original))
+        cardinality = expect_rejection(
+            f"{case_id}.empty", lambda: validate_rows([]), "manifest-dependency")
+        plus_one = expect_rejection(
+            f"{case_id}.plus-one",
+            lambda: validate_rows([copy.deepcopy(dependency), copy.deepcopy(dependency)]),
+            "manifest-dependency")
+        return {"case_id": case_id, "outcome": "pass",
+                "assertions": row_result["assertions"] + cardinality["assertions"] +
+                              plus_one["assertions"] + 2,
+                "expected": {"row": "manifest-dependency", "empty": "manifest-dependency",
+                             "plus_one": "manifest-dependency"},
+                "observed": {"row": "manifest-dependency", "empty": "manifest-dependency",
+                             "plus_one": "manifest-dependency"}}
+
+    def row_shape_manifest_dependency_file() -> dict[str, Any]:
+        case_id = "evidence.row-shape-manifest-dependency-file"
+        original = evidence.load_canonical_json(
+            (ROOT / evidence.MANIFEST_PATH).read_bytes(), label="fixture manifest")
+        valid_rows = original["dependencies"][0]["files"]
+        def validate_rows(rows: list[Any]) -> None:
+            manifest = copy.deepcopy(original)
+            manifest["dependencies"][0]["files"] = rows
+            evidence.validate_manifest_document(manifest)
+        row_result = expect_rejections(
+            case_id, row_shape_actions(case_id, validate_rows, valid_rows[:3]),
+            "manifest-dependency")
+        evidence.validate_manifest_document(copy.deepcopy(original))
+        empty = expect_rejection(f"{case_id}.empty", lambda: validate_rows([]),
+                                 "manifest-dependency")
+        singleton = expect_rejection(f"{case_id}.singleton",
+                                     lambda: validate_rows(valid_rows[:1]),
+                                     "manifest-dependency")
+        minus_one = expect_rejection(f"{case_id}.minus-one",
+                                     lambda: validate_rows(valid_rows[:-1]),
+                                     "manifest-dependency")
+        duplicate_rows = sorted([*valid_rows, dict(valid_rows[0])],
+                                key=lambda row: row["path"])
+        duplicate = expect_rejection(f"{case_id}.duplicate",
+                                     lambda: validate_rows(duplicate_rows),
+                                     "manifest-dependency")
+        unsorted = expect_rejection(f"{case_id}.unsorted",
+                                    lambda: validate_rows(list(reversed(valid_rows))),
+                                    "manifest-order")
+        return {"case_id": case_id, "outcome": "pass",
+                "assertions": row_result["assertions"] + sum(
+                    row["assertions"] for row in (empty, singleton, minus_one, duplicate, unsorted)) + 2,
+                "expected": {"row": "manifest-dependency", "empty": "manifest-dependency",
+                             "singleton": "manifest-dependency", "minus_one": "manifest-dependency",
+                             "duplicate": "manifest-dependency", "unsorted": "manifest-order"},
+                "observed": {"row": "manifest-dependency", "empty": "manifest-dependency",
+                             "singleton": "manifest-dependency", "minus_one": "manifest-dependency",
+                             "duplicate": "manifest-dependency", "unsorted": "manifest-order"}}
+
+    def row_shape_manifest_fixture() -> dict[str, Any]:
+        case_id = "evidence.row-shape-manifest-fixture"
+        original = evidence.load_canonical_json(
+            (ROOT / evidence.MANIFEST_PATH).read_bytes(), label="fixture manifest")
+        valid_rows = original["fixtures"]
+        def validate_rows(rows: list[Any]) -> None:
+            manifest = copy.deepcopy(original)
+            manifest["fixtures"] = rows
+            evidence.validate_manifest_document(manifest)
+        row_result = expect_rejections(
+            case_id, row_shape_actions(case_id, validate_rows,
+                                       [copy.deepcopy(valid_rows[0]) for _ in range(3)]),
+            "manifest-fixture")
+        evidence.validate_manifest_document(copy.deepcopy(original))
+        empty = expect_rejection(f"{case_id}.empty", lambda: validate_rows([]), "manifest-empty")
+        singleton = expect_rejection(f"{case_id}.singleton",
+                                     lambda: validate_rows(valid_rows[:1]), "manifest-order")
+        plus_one = expect_rejection(
+            f"{case_id}.plus-one", lambda: validate_rows([*valid_rows, copy.deepcopy(valid_rows[0])]),
+            "manifest-order")
+        unsorted = expect_rejection(f"{case_id}.unsorted",
+                                    lambda: validate_rows(list(reversed(valid_rows))),
+                                    "manifest-order")
+        return {"case_id": case_id, "outcome": "pass",
+                "assertions": row_result["assertions"] + sum(
+                    row["assertions"] for row in (empty, singleton, plus_one, unsorted)) + 2,
+                "expected": {"row": "manifest-fixture", "empty": "manifest-empty",
+                             "singleton": "manifest-order", "plus_one": "manifest-order",
+                             "unsorted": "manifest-order"},
+                "observed": {"row": "manifest-fixture", "empty": "manifest-empty",
+                             "singleton": "manifest-order", "plus_one": "manifest-order",
+                             "unsorted": "manifest-order"}}
+
+    def manifest_source_size_precision() -> dict[str, Any]:
+        case_id = "evidence.manifest-source-size-precision"
+        original = evidence.load_canonical_json(
+            (ROOT / evidence.MANIFEST_PATH).read_bytes(), label="fixture manifest")
+        sizes = [1, (1 << 53) - 1, 1 << 53, (1 << 53) + 1, (1 << 53) + 2]
+        canonical_rows = []
+        for size in sizes:
+            manifest = copy.deepcopy(original)
+            manifest["source_inputs"][0]["bytes"] = size
+            evidence.validate_manifest_document(manifest)
+            encoded = evidence.canonical_bytes(manifest)
+            decoded = evidence.load_canonical_json(encoded, label="precision manifest")
+            observed = decoded["source_inputs"][0]["bytes"]
+            if type(observed) is not int or observed != size:
+                raise AssertionError(f"source size precision changed: expected {size}, observed {observed!r}")
+            if evidence.canonical_bytes(decoded) != encoded:
+                raise AssertionError(f"source size canonical encoding changed at {size}")
+            canonical_rows.append({"size": size, "sha256": evidence.sha256_bytes(encoded)})
+        invalid = []
+        for size in (0, -1):
+            manifest = copy.deepcopy(original)
+            manifest["source_inputs"][0]["bytes"] = size
+            invalid.append(expect_rejection(
+                f"{case_id}.{size}", lambda manifest=manifest: evidence.validate_manifest_document(manifest),
+                "manifest-identity"))
+        return {"case_id": case_id, "outcome": "pass",
+                "assertions": len(sizes) * 2 + sum(row["assertions"] for row in invalid),
+                "expected": {"positive_sizes": sizes, "zero": "manifest-identity",
+                             "negative": "manifest-identity"},
+                "observed": {"positive_sizes": [row["size"] for row in canonical_rows],
+                             "canonical_digests": [row["sha256"] for row in canonical_rows],
+                             "zero": "manifest-identity", "negative": "manifest-identity"}}
+
+    def canonical_preservation() -> dict[str, Any]:
+        manifest_path = ROOT / evidence.MANIFEST_PATH
+        frozen_path = ROOT / "evidence/sdk/verification.json"
+        manifest_bytes = manifest_path.read_bytes()
+        frozen_bytes = frozen_path.read_bytes()
+        frozen_digest = evidence.sha256_bytes(frozen_bytes)
+        if frozen_digest != "a36b2885cd506c1692def371bb930f0f48485ba2d4dcb1d4435948c66625e9cf":
+            raise AssertionError("frozen SDK receipt bytes changed")
+        manifest = evidence.load_canonical_json(manifest_bytes, label="fixture manifest")
+        canonical_before = evidence.canonical_bytes(manifest)
+        if canonical_before + b"\n" != manifest_bytes:
+            raise AssertionError("valid manifest is not in its existing canonical byte representation")
+        evidence.validate_manifest_document(manifest)
+        if evidence.canonical_bytes(manifest) != canonical_before:
+            raise AssertionError("valid manifest validation mutated canonical input")
+        invalid = copy.deepcopy(manifest)
+        invalid["source_inputs"][0] = None
+        invalid_before = evidence.canonical_bytes(invalid)
+        try:
+            evidence.validate_manifest_document(invalid)
+        except evidence.EvidenceError as error:
+            if error.reason != "manifest-identity":
+                raise AssertionError(f"invalid manifest expected manifest-identity, observed {error.reason}") from error
+        else:
+            raise AssertionError("malformed manifest input was accepted")
+        if evidence.canonical_bytes(invalid) != invalid_before:
+            raise AssertionError("invalid manifest validation mutated its input")
+        if manifest_path.read_bytes() != manifest_bytes or frozen_path.read_bytes() != frozen_bytes:
+            raise AssertionError("manifest validation changed frozen evidence bytes")
+        return {"case_id": "evidence.canonical-preservation", "outcome": "pass",
+                "assertions": 8, "expected": {"manifest": "canonical bytes unchanged",
+                                               "receipt_sha256": frozen_digest,
+                                               "invalid_input": "unchanged"},
+                "observed": {"manifest": "canonical bytes unchanged",
+                             "receipt_sha256": evidence.sha256_bytes(frozen_path.read_bytes()),
+                             "invalid_input": "unchanged"}}
+
+    def manifest_erased_failure() -> dict[str, Any]:
+        record = valid_record()
+        record["failure_history"] = [{"outcome": "fail", "reason": "known mutation rejected"}]
+        record["retained_failures"] = []
+        return expect_rejection("evidence.manifest-erased-failure",
+                                lambda: evidence.validate_case_record(record), "erased-failure")
+
     def empty_manifest() -> dict[str, Any]:
         manifest = json.loads((ROOT / evidence.MANIFEST_PATH).read_text(encoding="utf-8"))
         manifest["fixtures"] = []
@@ -541,6 +760,13 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
         "row_shape_identity_unity": row_shape_identity_unity,
         "row_shape_identity_artifact": row_shape_identity_artifact,
         "row_shape_importer_source": row_shape_importer_source,
+        "row_shape_manifest_source": row_shape_manifest_source,
+        "row_shape_manifest_dependency": row_shape_manifest_dependency,
+        "row_shape_manifest_dependency_file": row_shape_manifest_dependency_file,
+        "row_shape_manifest_fixture": row_shape_manifest_fixture,
+        "manifest_source_size_precision": manifest_source_size_precision,
+        "canonical_preservation": canonical_preservation,
+        "manifest_erased_failure": manifest_erased_failure,
         "empty_manifest": empty_manifest,
         "empty_ancestry": empty_ancestry,
         "stale_manifest_source": stale_manifest_source,
@@ -577,6 +803,50 @@ class EvidenceIdentityRowShapeTests(unittest.TestCase):
                 record = json.loads(rows[0])
                 self.assertEqual(record["case_id"], expected_id)
                 self.assertEqual(record["outcome"], "pass")
+
+
+class EvidenceManifestRowShapeTests(unittest.TestCase):
+    def test_manifest_collection_vectors_and_precision_controls(self) -> None:
+        expected_cases = {
+            "row_shape_manifest_source": "evidence.row-shape-manifest-source",
+            "row_shape_manifest_dependency": "evidence.row-shape-manifest-dependency",
+            "row_shape_manifest_dependency_file": "evidence.row-shape-manifest-dependency-file",
+            "row_shape_manifest_fixture": "evidence.row-shape-manifest-fixture",
+            "manifest_source_size_precision": "evidence.manifest-source-size-precision",
+            "canonical_preservation": "evidence.canonical-preservation",
+            "manifest_erased_failure": "evidence.manifest-erased-failure",
+        }
+        for case_name, expected_id in expected_cases.items():
+            with self.subTest(case=case_name):
+                result = subprocess.run(
+                    [sys.executable, str(Path(__file__).resolve()), "--case", case_name],
+                    cwd=ROOT, capture_output=True, text=True, check=False)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0, output)
+                rows = [line.removeprefix("SDK_EVIDENCE_CASE ")
+                        for line in output.splitlines()
+                        if line.startswith("SDK_EVIDENCE_CASE ")]
+                self.assertEqual(len(rows), 1, output)
+                record = json.loads(rows[0])
+                self.assertEqual(record["case_id"], expected_id)
+                self.assertEqual(record["outcome"], "pass")
+
+    def test_verifier_requires_exact_unique_case_inventory(self) -> None:
+        expected_cases = {**verifier.EVIDENCE_CASES, **verifier.BASELINE_CASES}
+        expected_ids = {**verifier.EVIDENCE_CASE_IDS, **verifier.BASELINE_CASE_IDS}
+        validate_inventory = getattr(verifier, "validate_evidence_case_inventory", None)
+        self.assertTrue(callable(validate_inventory),
+                        "verify_sdk must expose its exact evidence-control inventory gate")
+        validate_inventory(list(cases()), expected_cases, expected_ids)
+        with self.assertRaises(verifier.VerificationError):
+            validate_inventory(list(cases())[:-1], expected_cases, expected_ids)
+        with self.assertRaises(verifier.VerificationError):
+            validate_inventory([*list(cases()), next(iter(cases()))], expected_cases, expected_ids)
+        duplicate_ids = dict(expected_ids)
+        first, second = list(duplicate_ids)[:2]
+        duplicate_ids[second] = duplicate_ids[first]
+        with self.assertRaises(verifier.VerificationError):
+            validate_inventory(list(cases()), expected_cases, duplicate_ids)
 
 
 def main() -> int:
