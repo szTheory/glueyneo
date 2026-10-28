@@ -1205,15 +1205,8 @@ def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
                     "published_at": "2026-10-28T12:00:00Z", "run": run, "manifest": manifest,
                     "manifest_sha256": digest(manifest), "anonymous_download": True},
         "local_publication": {"status": "pass", "source_commit": "a" * 40, "clean_checkout": True,
-                              "private_refs_pushed": False, "path_count": 1,
-                              "mapping_sha256": "", "mapping": {
-                                  "schema_version": 1, "local_revision": "1" * 40,
-                                  "public_revision": "c" * 40, "public_tree_sha": "d" * 40,
-                                  "scope": "release-manifest.SOURCE_PATHS",
-                                  "path_count": 1,
-                                  "rows": [{"path": "README.md", "local_sha256": "4" * 64,
-                                            "public_sha256": "4" * 64, "public_blob_sha1": "5" * 40,
-                                            "mode": "100644", "transformation": "exact"}]}},
+                              "private_refs_pushed": False, "path_count": 0,
+                              "mapping_sha256": "", "mapping": {}},
         "gates": {"independent_review": {"review_type": "gsd-code-review", "sha": "c" * 40,
                                           "outcome": "pass", "url": f"https://github.com/{REPOSITORY}/pull/10",
                                           "report": "---\nreviewed_commit: " + "c" * 40 + "\nfindings:\n  critical: 0\n  warning: 0\n  info: 0\n  total: 0\nstatus: clean\n---\n",
@@ -1239,9 +1232,45 @@ def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
                               for distribution in ("staged", "published") for profile in PROFILES],
     }
     mapping = receipt["local_publication"]["mapping"]
+    mapping.update(_fixture_source_mapping())
+    receipt["local_publication"]["path_count"] = mapping["path_count"]
     receipt["local_publication"]["mapping_sha256"] = digest(mapping)
     receipt["source"]["local_source_mapping_sha256"] = digest(mapping)
     return _seal_receipt_reports(receipt)
+
+
+_FIXTURE_SOURCE_MAPPING: dict[str, object] | None = None
+
+
+def _fixture_source_mapping() -> dict[str, object]:
+    """Build a complete synthetic map for this checkout's curated archive closure."""
+    global _FIXTURE_SOURCE_MAPPING
+    if _FIXTURE_SOURCE_MAPPING is None:
+        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        tree_result = subprocess.run(["git", "ls-tree", "-r", "-z", revision], cwd=ROOT,
+                                     capture_output=True, check=True)
+        rows: list[dict[str, object]] = []
+        for record in tree_result.stdout.split(b"\0"):
+            if not record:
+                continue
+            metadata, raw_path = record.split(b"\t", 1)
+            mode, kind, blob = metadata.decode("ascii").split(" ")
+            path = raw_path.decode("utf-8")
+            if kind != "blob" or not any(path == root or path.startswith(root.rstrip("/") + "/")
+                                          for root in release_manifest.SOURCE_PATHS):
+                continue
+            content = subprocess.run(["git", "cat-file", "blob", blob], cwd=ROOT,
+                                     capture_output=True, check=True).stdout
+            sha = hashlib.sha256(content).hexdigest()
+            rows.append({"path": path, "local_sha256": sha, "public_sha256": sha,
+                         "public_blob_sha1": blob, "mode": mode, "transformation": "exact"})
+        rows.sort(key=lambda row: row["path"])
+        _FIXTURE_SOURCE_MAPPING = {"schema_version": 1, "local_revision": revision,
+                                  "public_revision": "c" * 40, "public_tree_sha": "d" * 40,
+                                  "scope": "release-manifest.SOURCE_PATHS",
+                                  "path_count": len(rows), "rows": rows}
+    return copy.deepcopy(_FIXTURE_SOURCE_MAPPING)
 
 
 def _seal_receipt_reports(receipt: dict[str, object]) -> dict[str, object]:
@@ -1350,6 +1379,18 @@ class DeliveryReceiptTests(unittest.TestCase):
         live["public_source_archive"][0]["sha256"] = "0" * 64
         with self.assertRaisesRegex(DeliveryContractError, "public source archive bytes"):
             validate_live_observations(receipt, live)
+
+    def test_source_mapping_must_cover_exact_expanded_manifest_paths(self) -> None:
+        receipt = _valid_receipt()
+        correspondence = receipt["local_publication"]
+        mapping = correspondence["mapping"]
+        mapping["rows"].pop()
+        mapping["path_count"] -= 1
+        correspondence["path_count"] = mapping["path_count"]
+        correspondence["mapping_sha256"] = digest(mapping)
+        receipt["source"]["local_source_mapping_sha256"] = digest(mapping)
+        with self.assertRaisesRegex(DeliveryContractError, "exact expanded SOURCE_PATHS"):
+            validate_receipt(receipt)
 
     def test_source_archive_hashes_bytes_as_git_blobs(self) -> None:
         content = b"public source bytes\n"
