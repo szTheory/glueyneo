@@ -197,6 +197,118 @@ class ReleaseWorkspaceTests(unittest.TestCase):
                     self.assertIs(release_manifest.workspace_parent(selected), resolved)
 
 
+class ArchiveMemberBoundaryTests(unittest.TestCase):
+    @staticmethod
+    def member(name: str, size: int = 0) -> tarfile.TarInfo:
+        result = tarfile.TarInfo(name)
+        result.size = size
+        return result
+
+    def test_member_count_limit_accepts_limit_minus_one_and_limit(self) -> None:
+        with mock.patch.object(release_manifest, "MAX_MEMBERS", 3):
+            release_manifest.validate_member_info([self.member("a"), self.member("b")])
+            release_manifest.validate_member_info([self.member("a"), self.member("b"), self.member("c")])
+            with self.assertRaisesRegex(release_manifest.ReleaseError, "member count"):
+                release_manifest.validate_member_info(
+                    [self.member("a"), self.member("b"), self.member("c"), self.member("d")])
+
+    def test_member_extent_limit_accepts_limit_minus_one_and_limit(self) -> None:
+        with mock.patch.object(release_manifest, "MAX_MEMBER_BYTES", 8):
+            release_manifest.validate_member_info([self.member("below", 7)])
+            release_manifest.validate_member_info([self.member("at", 8)])
+            with self.assertRaisesRegex(release_manifest.ReleaseError, "per-file size limit"):
+                release_manifest.validate_member_info([self.member("above", 9)])
+
+    def test_expanded_total_limit_accepts_limit_minus_one_and_limit(self) -> None:
+        with mock.patch.object(release_manifest, "MAX_MEMBER_BYTES", 8), \
+                mock.patch.object(release_manifest, "MAX_ARCHIVE_BYTES", 8):
+            release_manifest.validate_member_info([self.member("a", 3), self.member("b", 4)])
+            release_manifest.validate_member_info([self.member("a", 3), self.member("b", 5)])
+            with self.assertRaisesRegex(release_manifest.ReleaseError, "total uncompressed size"):
+                release_manifest.validate_member_info([self.member("a", 4), self.member("b", 5)])
+
+
+class ReleaseManifestBoundaryTests(unittest.TestCase):
+    VERSION = "0.1.0"
+    COMMIT = "a" * 40
+    DIGEST = "b" * 64
+
+    def expected_inventory(self, size: int = 7) -> dict[str, dict[str, object]]:
+        names = release_state.required_archive_names(self.VERSION) | {"release-manifest.json"}
+        return {name: {"size": size, "sha256": self.DIGEST} for name in names}
+
+    def valid_release(self, size: int = 7) -> dict[str, object]:
+        return {
+            "tag_name": f"v{self.VERSION}", "tag_commit": self.COMMIT,
+            "target_commitish": self.COMMIT, "draft": True, "prerelease": False,
+            "assets": [
+                {"name": name, "size": size, "digest": self.DIGEST, "state": "uploaded"}
+                for name in sorted(self.expected_inventory(size))
+            ],
+        }
+
+    def validate(self, release: dict[str, object], *, size: int = 7,
+                 commit: str | None = None) -> dict[str, object]:
+        return release_state.validate_release(
+            release, expected_tag=f"v{self.VERSION}", expected_version=self.VERSION,
+            expected_commit=commit or self.COMMIT, manifest_version=self.VERSION,
+            expected_assets=self.expected_inventory(size),
+        )
+
+    def test_release_rejects_each_nonobject_asset_and_mixed_rows(self) -> None:
+        for malformed in (None, "not-an-object", [], 7):
+            with self.subTest(row=malformed):
+                release = self.valid_release()
+                release["assets"].append(malformed)
+                result = self.validate(release)
+                self.assertEqual(result["error"], "release contains a malformed asset")
+
+    def test_release_sizes_are_exact_integers_above_float_precision_boundary(self) -> None:
+        size = 2**53 + 1
+        release = self.valid_release(size)
+        self.assertEqual(self.validate(release, size=size)["status"], "ready")
+        release["assets"][0]["size"] += 1
+        result = self.validate(release, size=size)
+        self.assertEqual(result["error"], "existing release asset bytes differ from staged bytes")
+
+    def test_release_requires_full_digest_and_full_commit_identity(self) -> None:
+        release = self.valid_release()
+        release["assets"][0]["digest"] = self.DIGEST[:-1] + "c"
+        self.assertEqual(self.validate(release)["error"],
+                         "existing release asset bytes differ from staged bytes")
+        release = self.valid_release()
+        release["tag_commit"] = self.COMMIT[:-1] + "c"
+        self.assertEqual(self.validate(release)["error"],
+                         "release tag does not target the tested versioned commit")
+
+    def test_download_manifest_rejects_nonobject_and_mixed_rows(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-manifest-shape-") as temporary:
+            root = Path(temporary)
+            names = sorted(release_state.required_archive_names(self.VERSION))
+            rows = [{"name": name, "size": 1, "sha256": self.DIGEST} for name in names]
+            manifest_path = root / "manifest.json"
+            for malformed in (None, "not-an-object", [], 7):
+                manifest = {"schema_version": 1, "tag": f"v{self.VERSION}",
+                            "source_commit": self.COMMIT, "version": self.VERSION,
+                            "assets": [*rows, malformed]}
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                with self.subTest(row=malformed), self.assertRaisesRegex(
+                        release_state.ReleaseStateError, "manifest row is malformed"):
+                    release_state.validate_downloaded_assets(root, manifest_path)
+
+    def test_boolean_schema_version_is_not_integer_schema_version(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-manifest-schema-") as temporary:
+            root = Path(temporary)
+            manifest = {"schema_version": True, "tag": f"v{self.VERSION}",
+                        "source_commit": self.COMMIT, "version": self.VERSION,
+                        "assets": [{"name": name, "size": 1, "sha256": self.DIGEST}
+                                   for name in sorted(release_state.required_archive_names(self.VERSION))]}
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(release_state.ReleaseStateError, "identity is malformed"):
+                release_state.validate_downloaded_assets(root, manifest_path)
+
+
 class ReleaseManifestCompilerIdentityTests(unittest.TestCase):
     def test_generated_compiler_identity_accepts_visual_studio_string_and_filepath_cache(self):
         compiler = (
@@ -274,12 +386,15 @@ class ReleaseConsumerTests(unittest.TestCase):
 
     def test_release_archive_rebuilds_offline_and_relocates_consumers(self) -> None:
         repo = Path(self.temp.name) / "repo"
+        copy_release_fixture(ROOT, repo)
+        subprocess.run(["git", "init", "--quiet", str(repo)], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(["git", "add", "--all"], cwd=repo, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
         subprocess.run(
-            ["git", "clone", "--quiet", str(ROOT), str(repo)],
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=60,
+            ["git", "-c", "user.name=Glueyneo Tests", "-c", "user.email=tests@example.org",
+             "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test: snapshot release source"],
+            cwd=repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
         )
         (repo / ".release-please-manifest.json").write_text('{".": "9.8.7"}\n', encoding="utf-8")
         subprocess.run(
@@ -333,6 +448,13 @@ class ReleaseConsumerTests(unittest.TestCase):
             check=False, timeout=180,
         )
         self.assertEqual(build.returncode, 0, build.stdout)
+        guide = subprocess.run(
+            [sys.executable, str(source_root / "tests/consumers/test_example_docs.py"), "--mode", "commands"],
+            cwd=source_root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            check=False, timeout=900,
+        )
+        self.assertEqual(guide.returncode, 0, guide.stdout)
+        self.assertIn("28 commands", guide.stdout)
 
         sdk_extract = Path(self.temp.name) / "sdk-extracted"
         release_manifest.safe_extract(sdk_archive, sdk_extract)
@@ -349,6 +471,20 @@ class ReleaseConsumerTests(unittest.TestCase):
             self.assertTrue(asset_path.is_file(), asset["path"])
             self.assertEqual(hashlib.sha256(asset_path.read_bytes()).hexdigest(), asset["sha256"])
             self.assertEqual(asset_path.stat().st_size, asset["size"])
+        example_closure = {
+            "consumer-example/source/continuation.c": "examples/continuation.c",
+            "consumer-example/source/persistence.c": "examples/persistence.c",
+            "consumer-example/source/persistence_host.c": "examples/persistence_host.c",
+            "consumer-example/source/persistence_host.h": "examples/persistence_host.h",
+            "consumer-example/source/public_persistence_guest.c": "tests/fixture/public_persistence_guest.c",
+            "docs/sdk-examples.md": "docs/sdk-examples.md",
+            "docs/native-state.md": "docs/native-state.md",
+            "docs/native-save.md": "docs/native-save.md",
+            "docs/testing.md": "docs/testing.md",
+            "docs/frontend-continuation.md": "docs/frontend-continuation.md",
+        }
+        for packaged, original in example_closure.items():
+            self.assertEqual((sdk_root / packaged).read_bytes(), (source_root / original).read_bytes(), packaged)
         notices = {
             "libretro/libretro.h": "third_party/libretro/libretro.h",
             "libretro/NOTICE.md": "third_party/libretro/NOTICE.md",
@@ -485,6 +621,10 @@ class ReleaseConsumerTests(unittest.TestCase):
             contents["glueyneo-sdk-0.1.0-linux-x86_64.tar.gz"])
         (download / "unexpected.zip").write_bytes(b"extra")
         with self.assertRaises(release_state.ReleaseStateError):
+            release_state.validate_downloaded_assets(download, staged_manifest)
+        (download / "unexpected.zip").unlink()
+        (download / "glueyneo-sdk-0.1.0-linux-x86_64.tar.gz").unlink()
+        with self.assertRaisesRegex(release_state.ReleaseStateError, "names differ from the manifest"):
             release_state.validate_downloaded_assets(download, staged_manifest)
 
 
