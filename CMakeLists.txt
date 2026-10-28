@@ -1651,11 +1651,11 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME sdk_example_continuation_static
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_continuation_install.py
-            --variant static --mode instance)
+            --variant static --mode process)
   add_test(NAME sdk_example_continuation_shared
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_continuation_install.py
-            --variant shared --mode instance)
+            --variant shared --mode process)
   set_tests_properties(sdk_example_continuation_static sdk_example_continuation_shared
     PROPERTIES LABELS "sdk-example-continuation" TIMEOUT 600)
   add_test(NAME sdk_package_docs_static
