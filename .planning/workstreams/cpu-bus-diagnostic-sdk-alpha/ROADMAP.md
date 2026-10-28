@@ -136,7 +136,7 @@ Plans:
   3. An integrator builds and runs native continuation and persistence examples and can inspect supported boundaries, separate compatibility identities/matrix, lifecycle/full-rollback policy, one-writer save-slot ownership and tested host durability/loss-window limits. Examples exercise prior phase capabilities instead of merely compiling unused API calls.
   4. An integrator obtains and consumes the actual intended public-source distributable with current-source static/shared consumer evidence, explicit platform/frontend limits and retained dependency notices, including the approved private-interface ymfm C++ exception. Existing protected release/package gates bind tested source and artifacts; published diagnostic SDK v0.2.1 does not qualify the later local playable tree, and private gameplay history/media/states/captures are not published.
 
-**Plans**: 5/8 plans executed / 16 tasks in 7 waves; actual protected automated release qualification runs within the later user-authorized execute-phase, followed by the named verification pause.
+**Plans**: 6/8 plans executed / 16 tasks in 7 waves; actual protected automated release qualification runs within the later user-authorized execute-phase, followed by the named verification pause.
 
 Plans:
 **Wave 1**
@@ -153,7 +153,7 @@ Plans:
 - [x] 07-05-PLAN.md — Runnable entry guide, separate support matrices and compatibility/ownership contracts (Wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 07-06-PLAN.md — Offline archive closure, exact boundary controls and fail-safe routing (Wave 5)
+- [x] 07-06-PLAN.md — Offline archive closure, exact boundary controls and fail-safe routing (Wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 07-07-PLAN.md — Complete current rights/source provenance and bounded scanner closure (Wave 6)
@@ -178,7 +178,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
 | 06. RetroArch continuation and save policies | v0.2 | 5/5 | Complete    | 2026-10-27 |
-| 07. Usable source-bound SDK delivery | v0.2 | 5/8 | In Progress | - |
+| 07. Usable source-bound SDK delivery | v0.2 | 6/8 | In Progress | - |
 
 **Next step:** `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation; resume at 07-06 (Plan 6 of 8). Completed named step: **execute-phase 07-05**; final planned plan: **07-08**; final executed plan: **06-05**. Phase 07 has eight checked plans / sixteen tasks in seven waves; independent plan review, 4/4 requirement coverage and 20/20 decision coverage pass. Plans 07-01 through 07-05 have execution summaries; the remaining three plans are pending. EVID-06 and DOC-03 are complete; BUILD-05 remains pending until the hosted Linux Clang sanitizer result is recorded in 07-08, and DEL-06 remains pending. Phase 07 is not complete. Phase 06 remains complete: 5/5 plans, 27/27 truths, 12/12 automated UAT deliverables, FRONT-01/02/03 Complete. Reuse settled evidence, reopening only affected source/input/environment/criteria changes or concrete regressions. Its recorded full regression remains 107/112 with a separate exact 5/5 repair rerun, not a new 112/112 aggregate; planning ran no runtime campaign.
 
