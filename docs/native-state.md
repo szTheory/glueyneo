@@ -313,6 +313,49 @@ source, dependency, media and input identities. It does not qualify other
 operating systems, architectures, compilers, SDK distributions or shipped
 packages.
 
+## Native state exchange support matrix
+
+This matrix is owned by the native `GNST` exchange tests. Its semantic
+identities are independent of the package version: format, replay behavior,
+profile, configuration, and normalized loaded-media identity must match the
+reader's supported contract. Source revision and content hashes identify the
+tested builds and provenance; they are not import gates. The outcome values
+are exactly `pass`, `fail`, `unsupported`, `skipped`, and `unknown`. A failed
+or skipped run is never counted as a pass; unknown means no matching exchange
+was observed.
+
+| Source/build identity | Profile/media/semantic identities | Actual build pair | Outcome | Scope |
+|---|---|---|---|---|
+| Source revision `1aee4c0369f1efb8f7e244eadb8522124c063909`; source-content SHA-256 `b3a375ddbbfeec24d099b2f6fa3ea6fa01d7e03d5eb81955f5c2e2b8f29d4325`; input schedule SHA-256 `5ac7ae6c3d2ca4dcd09e834667ce6a829b663c36be0b04a21b6416d1d64bca1a` | Diagnostic profile/configuration `1/1`, format/replay `1/1`, media `a3c05bd4f292a31540bfaf704035256ba56cca71980185a6590979d905331654`; MVS MSX profile/configuration `1297307725/2`, format/replay `1/1`, media `fcd7dc20de2b48820bcf5b4db086902837655863362a5c444eb2f7941bca0463` | Darwin 25.6.0 arm64; AppleClang 21.0.0.21000101; Ninja/CMake 4.4.3; Debug ↔ Release, both directions | `pass` | Both diagnostic and MVS futures matched; 22 assertions per profile per direction; exact trace identities and payload sizes are in the executed matrix above |
+| Any other OS, architecture, compiler, SDK, or Debug/Release pair | No matching build/media/input identities are recorded | Not executed by this matrix | `unknown` | The executed pair does not qualify another build |
+| A profile outside diagnostic and MVS MSX | No implemented state codec identity | No state exchange attempted | `unsupported` | Reader rejects the requested profile |
+
+Here `fail` means a run was attempted and failed, `skipped` means it did not
+execute, and `unknown` means there is no matching observation. The current
+matrix contains no failed or skipped row to relabel. See the [SDK testing
+matrix](testing.md#package-consumption-support-matrix) for package/artifact
+consumption; it is a separate owner and result.
+
+## Independent distribution and exchange identities
+
+| Identity | Current value or source | Governs | Does not govern |
+|---|---|---|---|
+| Package version | `find_package` version from the release manifest; v0.2.1 is a separate diagnostic-only release | Selecting a package/artifact for the build | GNST import compatibility |
+| Public ABI ID | `1` in `gn_state_compatibility_info_v1` | Reported API compatibility metadata | The native state byte layout or a C struct image |
+| GNST format ID | `1` | Envelope structure reader acceptance | Package version or replay semantics |
+| Replay behavior ID | `1` | The reader's implemented deterministic replay behavior | Package version or durable-save compatibility |
+| Profile/configuration IDs | Diagnostic `1/1`; MVS MSX `1297307725/2` | Supported guest/profile and configuration contract | Package version or source SHA |
+| Normalized media identity | Cached SHA-256 of the effective loaded media, role order, extents, profile, and configuration | Matching the saved guest's immutable input | Source/build identity or distribution rights |
+| `durable_save_id` | `0` for diagnostic; `1` (`GN_MVS_SAVE_ID_V1`) for MVS MSX | The separate GNSV durable-save contract | GNST format or package release |
+| Source revision/content SHA-256 | Exact matrix provenance above | Identifying the observed source/build inputs | A condition for importing a state |
+
+These identifiers have separate owners and can be versioned independently.
+There is no package-version or source-SHA import condition, automatic state
+migration, permanent cross-build exchange guarantee, or promise that an
+envelope from an untested build will be accepted. A reader applies only the
+format, replay, profile, configuration, and normalized media checks its
+implemented schema defines.
+
 ## Local selected-scene continuation (2026-10-26)
 
 The local-only qualifier completed the already selected MVS scene using the

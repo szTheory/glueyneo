@@ -335,3 +335,31 @@ this Darwin row as reference evidence, but their host commit protocol is
 unsupported. Physical power loss and commercial board/game save behavior are
 not qualified. Pending evidence stays unqualified; file identity is neither
 filesystem support nor a rights/authenticity claim.
+
+## Native persistence support matrix
+
+This matrix is owned by the native GNSV and host-publication checks. It records
+source/build, OS/filesystem, writer ownership, and the measured commit or
+failure stages. Outcomes are exactly `pass`, `fail`, `unsupported`, `skipped`,
+and `unknown`. A failed or skipped host campaign is not a pass; unknown means
+there is no matching observation. Package consumption and native state
+exchange are separate owners; see the [package matrix](testing.md#package-consumption-support-matrix)
+and [GNST matrix](native-state.md#native-state-exchange-support-matrix).
+
+| Source/build identity | OS / filesystem | Host and slot ownership | Commit / failure evidence | Outcome | Limit |
+|---|---|---|---|---|---|
+| Save source SHA-256 `ce644f7208a34527d22075858b31b0f13a8b5f64187225de7c5a8be5c1458ccd`; fixture source SHA-256 `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d`; fixture 67,108,976 bytes; AppleClang 21.0.0.21000101, Debug, sanitizer NONE | macOS 26.6.2 / Darwin 25.6.0 / APFS | One owning writer per authoritative slot; trusted directory | Nine checked commit stages; 18 syscall-fault cases; 20 process-interruption stage cases; explicit ACK after directory sync and close | `pass` | Local process interruption and fresh-reader evidence only; not physical power-loss qualification |
+| Non-Darwin host commit protocol | Linux / Windows host implementation boundary | No supported native host writer in this sample; portable save API has separate evidence | Non-Darwin host commit operation returns unsupported; host tests are marked skipped where the Darwin-only process path cannot run | `unsupported` | Does not assert that each listed OS/compiler pair was built by this host row |
+| Physical power-loss recovery and commercial board/game save behavior | No physical hardware/filesystem observation | No physical owner or storage path exercised | No matching measurement | `unknown` | Not qualified by emulator process termination |
+
+The status vocabulary also permits `fail` for a recorded failing attempt and
+`skipped` for a row not run. Neither is present as a passing measurement here.
+There is one writer per authoritative slot. Successful ACK consumes the exact
+receipt and clears the core dirty marker only after publication; it does not
+roll guest SRAM backward or replace the current guest bytes. A full historical
+SRAM rollback occurs only when the host explicitly restores an older `GNST`
+continuation, which dirties the save lineage and requires a new commit.
+`discard` is an explicit loss choice: it does not ACK, flush, or silently
+publish. All six restore/scope/slot/replacement/unload/destroy transitions stay
+blocked while a receipt is unresolved. Read [frontend policy](frontend-continuation.md)
+for the separate preserve-current versus historical SRAM route.

@@ -814,6 +814,32 @@ does not establish hardware truth.
 
 ## Current platform and cost evidence
 
+### Package consumption support matrix
+
+This matrix is owned by the SDK package and downloaded-consumer checks. Its
+identity fields are the published source/artifact, OS and architecture,
+compiler and SDK, build configuration and linkage. The only outcome values are
+`pass`, `fail`, `unsupported`, `skipped`, and `unknown`. A failure is retained;
+skipped means the row did not execute, and unknown means no matching
+observation exists. Neither state is promoted to pass. Native exchange,
+durable host publication, and frontend operation evidence have their own
+matrices in [native state](native-state.md), [native save](native-save.md),
+and [frontend continuation](frontend-continuation.md).
+
+| Source/artifact identity | OS / architecture | Compiler / SDK | Configuration / linkage | Outcome | Result identity |
+|---|---|---|---|---|---|
+| v0.2.1, source `fdc241e0f554d61c7a270cad141fd51c2aa2b334`; `glueyneo-sdk-0.2.1-linux-x86_64.tar.gz`, SHA-256 `c596341c0d83829e1112b35fc92fb255590a0df87258da22717c9476d25b3c7e` | `ubuntu24@20260927.320.1`, Linux x86_64, glibc 2.39 | GNU 13.3.0; CMake 3.31.6; Ninja 1.13.2 | Release package; downloaded C17 consumer in Release against both static and shared packages | `pass` | CI run 40222108429; release run 40222108594 |
+| v0.2.1, same source commit; `glueyneo-sdk-0.2.1-macos-arm64.tar.gz`, SHA-256 `4ed8cfcb60e51f6046a23e4340478107aa5dd64c112b22854b63b3fe81cd11c6` | `macos15@20260907.0337.1`, macOS arm64, SDK 15.5 | AppleClang 17.0.0.17000013; CMake 4.4.3; Ninja 1.13.2 | Release package; downloaded C17 consumer in Release against both static and shared packages | `pass` | CI run 40222108429; release run 40222108594 |
+| v0.2.1, same source commit; `glueyneo-sdk-0.2.1-windows-x86_64.tar.gz`, SHA-256 `6aefffd47053667262da7a610a1813041010fc7a04022b950dd46664e1e70dd0` | `win25-vs2026@20260925.250.1`, Windows x86_64, Windows SDK 10.0.26100.0 | MSVC 19.51.36260.0; CMake 4.4.3; Ninja inside the Visual Studio environment | Release package; downloaded C17 consumer in Release against both static and shared packages | `pass` | CI run 40222108429; release run 40222108594 |
+| Local source guide at `197810eb4c4b971020f593685795ebb343b8f2c6`; manifest version `0.1.0`; no published artifact | Darwin 25.6.0 arm64 | AppleClang 21.0.0.21000101; CMake 4.4.3; Apple SDK identity not recorded by this guide run | Staged Release source build; static and shared installed targets; C17 consumer | `pass` | `sdk.docs.runnable-entry-guide`: 28 commands, 12 result records, 143 assertions |
+| Current Phase 07 Linux Clang sanitizer consumer gate at source `197810eb4c4b971020f593685795ebb343b8f2c6`; no Linux artifact was built by the local guide run | Linux x86_64 hosted Clang lane; exact runner/compiler result for this source is not observed | Compiler / SDK identity `unknown` for this source revision | Installed sanitizer consumer check; hosted result remains required | `unknown` | BUILD-05 remains pending until the exact hosted result in 07-08 |
+
+The v0.2.1 rows qualify that release's bounded diagnostic package. They do not
+place the later continuation/persistence examples in that older artifact. The
+local row is the exact command run for the current source guide, not a hosted
+or published package result. The archive names and digests are retained in the
+[published expected manifest](../.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-phases/03-distributable-release-qualification/03-PUBLISHED-EXPECTED-MANIFEST.json).
+
 The current hosted qualification is bound to source revision
 `fdc241e0f554d61c7a270cad141fd51c2aa2b334`. [CI run
 40222108429](https://github.com/szTheory/glueyneo/actions/runs/40222108429)

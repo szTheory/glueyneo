@@ -102,6 +102,31 @@ unsupported by the tested operation matrix. A normal frontend exit or an
 autosave interval does not establish crash atomicity, power-loss durability,
 or a native `GNSV` acknowledgement.
 
+## Frontend operation support matrix
+
+This matrix is owned by the pinned RetroArch/core operation checks. The
+frontend executable identity, upstream source revision, Glueyneo source
+revision, host/configuration, and allowed operation set travel together.
+Outcomes are exactly `pass`, `fail`, `unsupported`, `skipped`, and `unknown`;
+a failed or skipped route is not counted as pass, and unknown means no matching
+operation set was observed. The public callback/registration suite is separately
+listed in the [SDK testing guide](testing.md#frontend-continuation-and-recurring-public-coverage).
+
+| Frontend/core source identity | Host / configuration | Allowed operation set | Outcome | Claim or limit |
+|---|---|---|---|---|
+| Glueyneo source `c045d4805a14983b5222e71d4ec6b560b7e4ee0e`; RetroArch 1.22.2 executable SHA-256 `ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65`; upstream source `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576` | macOS arm64; `block_sram_overwrite=false`; `autosave_interval=0`; selected MVS MSX scene | State save, guest advance, state load, future callback comparison, and Undo Load State | `pass` | Exact historical continuation for the measured route; private core/content identities remain in the ignored local report |
+| Same pinned frontend/core identity | macOS arm64; `block_sram_overwrite=true`; `autosave_interval=0` | State load after live SRAM changes | `pass` | Preserve-current SRAM only; not exact historical whole-machine continuation |
+| Same pinned frontend/core identity | macOS arm64; `autosave_interval=1`; no state load or undo | Periodic save and restart | `pass` | Separate periodic route; no concurrent state operation |
+| Same pinned frontend/core identity | `autosave_interval=1` with state load or undo | Threaded periodic autosave concurrent with state operations | `unsupported` | Not part of the measured operation set |
+| Other RetroArch binaries, core source revisions, hosts, or operation combinations | No matching pinned identities/configuration | Not executed by this matrix | `unknown` | The one local selected-scene result is not general frontend support |
+
+Here `fail` denotes a run that failed, `skipped` a route that did not execute,
+and `unknown` the absence of matching evidence; none of those outcomes can be
+promoted to pass. The selected-scene binary and private inputs are not copied
+into the public matrix. Package consumption, native `GNST`, and native `GNSV`
+have separate identity owners in [testing](testing.md), [native state](native-state.md),
+and [native save](native-save.md).
+
 Phase 05's original 105/106 regression and the affected targeted manifest
 repair 2/2 remain separate historical results; neither is relabelled as a
 Phase 06 frontend result.
