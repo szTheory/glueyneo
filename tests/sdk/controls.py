@@ -9,6 +9,7 @@ import os
 import platform
 import re
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -372,11 +373,358 @@ def verify_target_scoped_flags(build_dir: Path, sanitizer_flag: str,
     export_files = list(install_prefix.rglob("GlueyneoTargets.cmake"))
     if not export_files:
         return False, "installed package did not contain GlueyneoTargets.cmake"
-    if any("-fsanitize" in path.read_text(encoding="utf-8", errors="replace")
-           for path in export_files):
-        return False, "sanitizer flags leaked into the exported consumer target"
-    return True, (f"PRIVATE compile/link flags and clean consumer export verified "
-                  f"({len(relevant)} relevant compile entries)")
+    export_text = "\n".join(
+        path.read_text(encoding="utf-8", errors="replace") for path in export_files)
+    link_options = re.findall(
+        r"(?m)^\s*INTERFACE_LINK_OPTIONS\s+\"([^\"]*)\"", export_text)
+    if len(link_options) != 1 or link_options[0].split(";") != [sanitizer_flag]:
+        return False, ("installed static target must export exactly its sanitizer "
+                       "runtime selector and no other link policy")
+    compile_options = re.findall(
+        r"(?m)^\s*INTERFACE_COMPILE_OPTIONS\s+\"([^\"]*)\"", export_text)
+    if any("-fsanitize" in value or "-fno-" in value for value in compile_options):
+        return False, "private sanitizer compile or recovery flags leaked to consumers"
+    if not re.search(r"INTERFACE_LINK_LIBRARIES.*LINK_LANGUAGE:C>:[^\"]+", export_text):
+        return False, "installed C consumer lost the private C++ runtime dependency"
+    return True, (f"private compile policy, runtime-only interface option, and C++ "
+                  f"runtime closure verified ({len(relevant)} relevant compile entries)")
+
+
+INSTALLED_SANITIZER_FLAGS = {
+    "ADDRESS_UNDEFINED": "-fsanitize=address,undefined",
+    "THREAD": "-fsanitize=thread",
+}
+
+
+def stage_consumer_project(destination: Path) -> None:
+    """Copy only public consumer inputs so final links cannot use source-tree paths."""
+    destination.mkdir(parents=True, exist_ok=True)
+    files = {
+        "tests/consumers/CMakeLists.txt": "CMakeLists.txt",
+        "tests/consumers/header.cpp": "header.cpp",
+        "tests/consumers/sanitizer_runtime.cpp": "sanitizer_runtime.cpp",
+        "tests/consumers/sound_consumer.c": "sound_consumer.c",
+        "examples/continuation.c": "continuation.c",
+        "examples/persistence.c": "persistence.c",
+        "examples/persistence_host.c": "persistence_host.c",
+        "examples/persistence_host.h": "persistence_host.h",
+        "tests/fixture/public_persistence_guest.c": "public_persistence_guest.c",
+        "tests/fixture/public_sound_guest.c": "public_sound_guest.c",
+        ".release-please-manifest.json": ".release-please-manifest.json",
+    }
+    root = Path(__file__).resolve().parents[2]
+    for source, name in files.items():
+        shutil.copy2(root / source, destination / name)
+
+
+def sanitizer_missing_runtime(output: str, mode: str) -> bool:
+    """Recognize a final-link failure naming this mode's actual runtime symbols."""
+    lowered = output.lower()
+    if not any(marker in lowered for marker in (
+            "undefined symbols", "undefined reference", "symbol(s) not found",
+            "unresolved external", "ld.lld: error: undefined")):
+        return False
+    names = (r"_{0,2}asan_", r"_{0,2}ubsan_") if mode == "ADDRESS_UNDEFINED" else (
+        r"_{0,2}tsan_",)
+    return any(re.search(name, lowered) for name in names)
+
+
+def run_installed_sanitizers(mode: str) -> int:
+    """Build, relocate, link, run, and mutate a real instrumented static SDK."""
+    if mode not in INSTALLED_SANITIZER_FLAGS:
+        return fail("installed sanitizer mode must be ADDRESS_UNDEFINED or THREAD")
+
+    root = Path(__file__).resolve().parents[2]
+    flag = INSTALLED_SANITIZER_FLAGS[mode]
+    run_name = f"{int(time.time())}-{os.getpid()}"
+    result_dir = root / "build" / "installed-sanitizer-controls" / mode / run_name
+    result_dir.mkdir(parents=True, exist_ok=False)
+    report_path = result_dir / "report.json"
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "mode": mode,
+        "status": "failed",
+        "linkage": "static",
+        "runtime_flag": flag,
+        "platform": {"system": platform.system(), "release": platform.release(),
+                     "machine": platform.machine()},
+        "compiler": {},
+        "cases": [],
+        "commands": [],
+        "duration_seconds": 0.0,
+        "first_failure": None,
+    }
+    started = time.perf_counter()
+
+    def command(name: str, argv: list[str], timeout: float = 600.0) -> tuple[int, str]:
+        log = result_dir / f"{name}.log"
+        code, seconds, _, output = run_logged(argv, log, timeout=timeout)
+        report["commands"].append({"name": name, "argv": argv,
+                                   "returncode": code, "seconds": seconds,
+                                   "log": log.name})
+        return code, output
+
+    def record_case(case_id: str, outcome: str, assertions: int,
+                    detail: str, seconds: float = 0.0) -> None:
+        row = {
+            "schema_version": 1,
+            "case_id": case_id,
+            "mode": mode,
+            "linkage": "static",
+            "outcome": outcome,
+            "cases": 1 if outcome == "pass" else 0,
+            "assertions": assertions if outcome == "pass" else 0,
+            "duration_seconds": seconds,
+            "detail": detail,
+            "compiler": report["compiler"],
+            "platform": report["platform"],
+        }
+        report["cases"].append(row)
+        print("SDK_INSTALLED_SANITIZER " + json.dumps(row, sort_keys=True))
+
+    def finish(status: str, error: str | None = None) -> int:
+        report["status"] = status
+        report["duration_seconds"] = time.perf_counter() - started
+        if error:
+            report["first_failure"] = error
+        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
+                               encoding="utf-8")
+        print("SDK_INSTALLED_SANITIZER_REPORT " + json.dumps({
+            "mode": mode, "status": status, "report": report_path.relative_to(root).as_posix(),
+            "duration_seconds": report["duration_seconds"],
+        }, sort_keys=True))
+        return 0 if status in {"passed", "unsupported"} else 1
+
+    with tempfile.TemporaryDirectory(prefix="glueyneo-installed-sanitizer-") as temporary:
+        workspace = Path(temporary)
+        producer = workspace / "producer-build"
+        install = workspace / "install-before-relocation"
+        relocated = workspace / "sdk-relocated"
+        consumer_source = workspace / "consumer-source"
+        consumer_build = workspace / "consumer-build"
+        mutated_prefix = workspace / "sdk-without-runtime-usage"
+        mutated_build = workspace / "consumer-build-without-runtime-usage"
+
+        configure_argv = [
+            shutil.which("cmake") or "cmake", "-S", str(root), "-B", str(producer),
+            "-G", "Ninja", "-DBUILD_SHARED_LIBS=OFF",
+            "-DGLUEYNEO_BUILD_TESTS=OFF", "-DGLUEYNEO_YM2610_ADMISSION=OFF",
+            f"-DGLUEYNEO_SDK_SANITIZER={mode}", "-DCMAKE_BUILD_TYPE=Debug",
+            "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        ]
+        configure_status, configure_output = command("configure", configure_argv)
+        if configure_status != 0:
+            if "SDK_SANITIZER_UNSUPPORTED:" in configure_output:
+                reason = configure_output.split("SDK_SANITIZER_UNSUPPORTED:", 1)[1].strip()
+                report["unsupported_reason"] = reason.splitlines()[0]
+                for case_id in ("installed_c_chip", "installed_cxx_chip",
+                                "removed_runtime_usage"):
+                    record_case(case_id, "unsupported", 0, report["unsupported_reason"])
+                return finish("unsupported", report["unsupported_reason"])
+            return finish("failed", "producer configure failed without an unsupported marker")
+
+        cache = cache_values(producer / "CMakeCache.txt")
+        c_identity = re.search(
+            r"(?m)^-- The C compiler identification is ([^\r\n]+)$", configure_output)
+        cxx_identity = re.search(
+            r"(?m)^-- The CXX compiler identification is ([^\r\n]+)$", configure_output)
+        c_identity_parts = c_identity.group(1).split() if c_identity else []
+        cxx_identity_parts = cxx_identity.group(1).split() if cxx_identity else []
+        report["compiler"] = {
+            "c_id": c_identity_parts[0] if c_identity_parts else "unknown",
+            "c_version": " ".join(c_identity_parts[1:]) if c_identity_parts else "unknown",
+            "c_path": cache.get("CMAKE_C_COMPILER", "unknown"),
+            "cxx_id": cxx_identity_parts[0] if cxx_identity_parts else "unknown",
+            "cxx_version": " ".join(cxx_identity_parts[1:]) if cxx_identity_parts else "unknown",
+            "cxx_path": cache.get("CMAKE_CXX_COMPILER", "unknown"),
+            "linker": cache.get("CMAKE_LINKER", "compiler driver"),
+            "generator": cache.get("CMAKE_GENERATOR", "unknown"),
+            "configuration": cache.get("CMAKE_BUILD_TYPE", "unknown"),
+            "sanitizer": cache.get("GLUEYNEO_SDK_SANITIZER", "unknown"),
+        }
+        if (report["compiler"]["c_id"] == "unknown" or
+                report["compiler"]["cxx_id"] == "unknown" or
+                report["compiler"]["sanitizer"] != mode):
+            return finish("failed", "producer compiler or mode identity is incomplete")
+
+        build_argv = [shutil.which("cmake") or "cmake", "--build", str(producer),
+                      "--target", "glueyneo", "glueyneo-diagnostic",
+                      "glueyneo_libretro", "glueyneo-original-fixture", "--parallel", "2"]
+        build_status, build_output = command("producer-build", build_argv, timeout=900.0)
+        if build_status != 0:
+            return finish("failed", "instrumented static SDK build failed: " +
+                          " | ".join(build_output.splitlines()[-8:]))
+        install_status, install_output = command(
+            "install", [shutil.which("cmake") or "cmake", "--install",
+                        str(producer), "--prefix", str(install)], timeout=120.0)
+        if install_status != 0 or not (install / "lib" / "cmake" / "Glueyneo" /
+                                       "GlueyneoTargets.cmake").is_file():
+            return finish("failed", "instrumented SDK install failed: " +
+                          " | ".join(install_output.splitlines()[-8:]))
+
+        shutil.move(str(install), str(relocated))
+        shutil.move(str(producer), str(workspace / "producer-build-hidden"))
+        stage_consumer_project(consumer_source)
+        consumer_configure = [
+            shutil.which("cmake") or "cmake", "-S", str(consumer_source), "-B",
+            str(consumer_build), "-G", "Ninja", f"-DCMAKE_PREFIX_PATH={relocated}",
+            f"-DGLUEYNEO_CONSUMER_C_SOURCE={consumer_source / 'sound_consumer.c'}",
+            f"-DGLUEYNEO_SOUND_FIXTURE_SOURCE={consumer_source / 'public_sound_guest.c'}",
+            "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        ]
+        consumer_configure_status, consumer_configure_output = command(
+            "consumer-configure", consumer_configure)
+        if consumer_configure_status != 0:
+            return finish("failed", "relocated consumer configure failed: " +
+                          " | ".join(consumer_configure_output.splitlines()[-8:]))
+
+        target_file = relocated / "lib" / "cmake" / "Glueyneo" / "GlueyneoTargets.cmake"
+        export_text = target_file.read_text(encoding="utf-8", errors="replace")
+        link_values = re.findall(
+            r"(?m)^\s*INTERFACE_LINK_OPTIONS\s+\"([^\"]*)\"", export_text)
+        if len(link_values) != 1 or link_values[0].split(";") != [flag]:
+            return finish("failed", "relocated target lacks the exact runtime-only interface option")
+        compile_values = re.findall(
+            r"(?m)^\s*INTERFACE_COMPILE_OPTIONS\s+\"([^\"]*)\"", export_text)
+        if any("-fsanitize" in value or "-fno-" in value for value in compile_values):
+            return finish("failed", "private compile or recovery flags leaked to installed consumers")
+        if not re.search(r"INTERFACE_LINK_LIBRARIES.*LINK_LANGUAGE:C>:[^\"]+", export_text):
+            return finish("failed", "relocated C consumer lost the private C++ runtime closure")
+
+        consumer_build_argv = [
+            shutil.which("cmake") or "cmake", "--build", str(consumer_build),
+            "--target", "glueyneo-installed-sound", "glueyneo-installed-cxx-runtime",
+            "--parallel", "2", "--verbose",
+        ]
+        consumer_build_status, consumer_build_output = command(
+            "consumer-build", consumer_build_argv, timeout=360.0)
+        if consumer_build_status != 0:
+            return finish("failed", "relocated installed C/C++ consumer final links failed: " +
+                          " | ".join(consumer_build_output.splitlines()[-10:]))
+
+        compile_commands_path = consumer_build / "compile_commands.json"
+        try:
+            compile_commands = json.loads(compile_commands_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            return finish("failed", f"consumer compile commands are unreadable: {error}")
+        consumer_entries = [entry for entry in compile_commands
+                            if Path(entry.get("file", "")).name in
+                            {"sound_consumer.c", "sanitizer_runtime.cpp"}]
+        consumer_source_names = {Path(entry.get("file", "")).name
+                                 for entry in consumer_entries}
+        if consumer_source_names != {"sound_consumer.c", "sanitizer_runtime.cpp"}:
+            source_names = [Path(entry.get("file", "")).name for entry in compile_commands]
+            return finish("failed", "consumer compile database omitted C or C++ runtime source: " +
+                          repr(source_names))
+        if any("-fsanitize" in entry.get("command", "") or
+               "-fsanitize" in " ".join(entry.get("arguments", [])) or
+               "-fno-sanitize" in entry.get("command", "")
+               for entry in consumer_entries):
+            return finish("failed", "consumer compile instrumentation leaked from installed target")
+        link_lines = [line for line in consumer_build_output.splitlines()
+                      if " -o glueyneo-installed-sound " in line or
+                      " -o glueyneo-installed-cxx-runtime " in line]
+        if (len(link_lines) != 2 or any(flag not in line for line in link_lines) or
+                any("-fno-omit-frame-pointer" in line or "-fno-sanitize-recover" in line
+                    for line in link_lines)):
+            return finish("failed", "consumer final link commands lack only the required runtime selector")
+        if any(str(root / "src") in line or str(root / "include") in line or
+               str(workspace / "producer-build-hidden") in line
+               for line in compile_commands_path.read_text(encoding="utf-8").splitlines()):
+            return finish("failed", "consumer build command still references producer source/build paths")
+
+        c_exe = consumer_build / "glueyneo-installed-sound"
+        cxx_exe = consumer_build / "glueyneo-installed-cxx-runtime"
+        fixture = workspace / "public-sound.gnmv"
+        c_trace = workspace / "installed-c.trace"
+        cxx_trace = workspace / "installed-cxx.trace"
+        fixture_status, fixture_output = command(
+            "fixture-write", [str(c_exe), "--write-fixture", str(fixture)], timeout=30.0)
+        if fixture_status != 0 or not fixture.is_file():
+            return finish("failed", "installed C consumer could not write the public fixture: " +
+                          " | ".join(fixture_output.splitlines()[-6:]))
+        c_run_status, c_output = command(
+            "installed-c-run", [str(c_exe), str(fixture), "--trace", str(c_trace)], timeout=120.0)
+        if c_run_status != 0:
+            return finish("failed", "installed C consumer runtime failed: " +
+                          " | ".join(c_output.splitlines()[-8:]))
+        c_records = records_from_log(c_output, "SDK_SOUND ")
+        if (len(c_records) != 1 or c_records[0].get("outcome") != "pass" or
+                c_records[0].get("frames") != 4 or c_records[0].get("sample_frames", 0) <= 0 or
+                any(c_records[0].get(field) != "pass" for field in ("tone", "fire", "release"))):
+            return finish("failed", "installed C consumer omitted meaningful sound/video evidence")
+
+        cxx_run_status, cxx_output = command(
+            "installed-cxx-run", [str(cxx_exe), str(fixture), "--trace", str(cxx_trace)],
+            timeout=120.0)
+        if cxx_run_status != 0:
+            return finish("failed", "installed C++ consumer runtime failed: " +
+                          " | ".join(cxx_output.splitlines()[-8:]))
+        cxx_records = records_from_log(cxx_output, "SDK_SANITIZER_CONSUMER ")
+        if (len(cxx_records) != 1 or cxx_records[0].get("language") != "C++17" or
+                cxx_records[0].get("outcome") != "pass" or cxx_records[0].get("cases") != 1 or
+                cxx_records[0].get("assertions", 0) <= 0 or cxx_records[0].get("frames") != 4 or
+                cxx_records[0].get("sample_frames", 0) <= 0):
+            return finish("failed", "installed C++ consumer omitted its loaded-media assertions")
+        if not c_trace.is_file() or not cxx_trace.is_file() or \
+                c_trace.stat().st_size <= 0 or c_trace.read_bytes() != cxx_trace.read_bytes():
+            return finish("failed", "C and C++ public fixture video/PCM traces differ")
+        record_case("installed_c_chip", "pass", 8,
+                    "relocated C17 consumer linked imported runtime usage and matched the public fixture workload")
+        record_case("installed_cxx_chip", "pass", cxx_records[0]["assertions"],
+                    "relocated C++17 consumer loaded original public media and matched C video/PCM trace")
+
+        shutil.copytree(relocated, mutated_prefix)
+        mutated_target = mutated_prefix / "lib" / "cmake" / "Glueyneo" / "GlueyneoTargets.cmake"
+        mutated_text = mutated_target.read_text(encoding="utf-8", errors="replace")
+        usage_pattern = re.compile(
+            r"(?m)^(\s*INTERFACE_LINK_OPTIONS\s+\")([^\"]*)(\"\s*)$")
+        removed = 0
+
+        def remove_runtime_usage(match: re.Match[str]) -> str:
+            nonlocal removed
+            items = match.group(2).split(";")
+            if flag not in items:
+                return match.group(0)
+            items.remove(flag)
+            removed += 1
+            return match.group(1) + ";".join(items) + match.group(3)
+
+        mutated_text = usage_pattern.sub(remove_runtime_usage, mutated_text)
+        if removed != 1:
+            return finish("failed", "removed-runtime mutation did not remove exactly one exported option")
+        mutated_target.write_text(mutated_text, encoding="utf-8")
+        mutated_configure_status, mutated_configure_output = command(
+            "negative-configure", [
+                shutil.which("cmake") or "cmake", "-S", str(consumer_source), "-B",
+                str(mutated_build), "-G", "Ninja", f"-DCMAKE_PREFIX_PATH={mutated_prefix}",
+                f"-DGLUEYNEO_CONSUMER_C_SOURCE={consumer_source / 'sound_consumer.c'}",
+                f"-DGLUEYNEO_SOUND_FIXTURE_SOURCE={consumer_source / 'public_sound_guest.c'}",
+            ])
+        if mutated_configure_status != 0:
+            return finish("failed", "removed-runtime consumer configure failed before linking: " +
+                          " | ".join(mutated_configure_output.splitlines()[-8:]))
+        negative_results: list[bool] = []
+        for case_name, target in (("c", "glueyneo-installed-sound"),
+                                  ("cxx", "glueyneo-installed-cxx-runtime")):
+            negative_status, negative_output = command(
+                f"removed-runtime-{case_name}", [
+                    shutil.which("cmake") or "cmake", "--build", str(mutated_build),
+                    "--target", target, "--parallel", "2", "--verbose",
+                ], timeout=180.0)
+            expected_missing_runtime = (
+                negative_status != 0 and
+                sanitizer_missing_runtime(negative_output, mode) and
+                ("Linking CXX executable" in negative_output or
+                 "clang++: error: linker command failed" in negative_output or
+                 "collect2: error: ld returned" in negative_output))
+            negative_results.append(expected_missing_runtime)
+        if negative_results != [True, True]:
+            return finish("failed", "removed-runtime mutation did not fail both C and C++ final links for sanitizer symbols")
+        record_case("removed_runtime_usage", "pass", 4,
+                    "removing only exported runtime usage makes both C and C++ final links fail on sanitizer symbols")
+
+    return finish("passed")
 
 
 def records_from_log(output: str, prefix: str) -> list[dict[str, Any]]:
@@ -668,6 +1016,9 @@ def diagnostic_records(runner: str, result_dir: Path) -> int:
 
 
 def main(arguments: list[str]) -> int:
+    if (len(arguments) == 4 and arguments[1] == "--installed-sanitizers" and
+            arguments[2] == "--mode"):
+        return run_installed_sanitizers(arguments[3])
     if len(arguments) == 2 and arguments[1] == "--sanitizers":
         return run_sanitizer_matrix()
     if len(arguments) in (3, 4) and arguments[1] == "--isolation":
@@ -685,7 +1036,8 @@ def main(arguments: list[str]) -> int:
     if len(arguments) != 4 or arguments[1] != "--controls":
         return fail("usage: controls.py --controls SDK_DIAGNOSTIC PUBLIC_RUNNER | "
                     "--isolation SDK_DIAGNOSTIC [TIMEOUT_SECONDS] | "
-                    "--cold SDK_DIAGNOSTIC | --sanitizers")
+                    "--cold SDK_DIAGNOSTIC | --sanitizers | "
+                    "--installed-sanitizers --mode ADDRESS_UNDEFINED|THREAD")
     self_control = supervisor_self_controls()
     if self_control != 0:
         return self_control

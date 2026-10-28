@@ -68,19 +68,27 @@ enable_language(CXX)
 
 set(GLUEYNEO_SDK_SANITIZER_FLAGS "")
 set(GLUEYNEO_SDK_SANITIZER_LINK_FLAGS "")
+set(GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG "")
 if(GLUEYNEO_SDK_SANITIZER STREQUAL "ADDRESS_UNDEFINED")
   include(CheckCCompilerFlag)
+  include(CheckCXXCompilerFlag)
   include(CheckLinkerFlag)
   set(CMAKE_REQUIRED_LINK_OPTIONS "-fsanitize=address,undefined")
   check_c_compiler_flag("-fsanitize=address,undefined"
     GLUEYNEO_SDK_HAS_ASAN_UBSAN_COMPILE)
-  unset(CMAKE_REQUIRED_LINK_OPTIONS)
   check_linker_flag(C "-fsanitize=address,undefined"
     GLUEYNEO_SDK_HAS_ASAN_UBSAN_LINK)
+  check_cxx_compiler_flag("-fsanitize=address,undefined"
+    GLUEYNEO_SDK_HAS_ASAN_UBSAN_CXX_COMPILE)
+  check_linker_flag(CXX "-fsanitize=address,undefined"
+    GLUEYNEO_SDK_HAS_ASAN_UBSAN_CXX_LINK)
+  unset(CMAKE_REQUIRED_LINK_OPTIONS)
   if(NOT GLUEYNEO_SDK_HAS_ASAN_UBSAN_COMPILE OR
-     NOT GLUEYNEO_SDK_HAS_ASAN_UBSAN_LINK)
+     NOT GLUEYNEO_SDK_HAS_ASAN_UBSAN_LINK OR
+     NOT GLUEYNEO_SDK_HAS_ASAN_UBSAN_CXX_COMPILE OR
+     NOT GLUEYNEO_SDK_HAS_ASAN_UBSAN_CXX_LINK)
     message(FATAL_ERROR
-      "SDK_SANITIZER_UNSUPPORTED: selected C compiler/linker lacks ASan+UBSan")
+      "SDK_SANITIZER_UNSUPPORTED: selected C or C++ compiler/linker lacks ASan+UBSan")
   endif()
   set(GLUEYNEO_SDK_SANITIZER_FLAGS
       -fsanitize=address,undefined -fno-omit-frame-pointer
@@ -88,29 +96,38 @@ if(GLUEYNEO_SDK_SANITIZER STREQUAL "ADDRESS_UNDEFINED")
   set(GLUEYNEO_SDK_SANITIZER_LINK_FLAGS
       -fsanitize=address,undefined -fno-omit-frame-pointer
       -fno-sanitize-recover=all)
+  set(GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG "-fsanitize=address,undefined")
 elseif(GLUEYNEO_SDK_SANITIZER STREQUAL "THREAD")
   include(CheckCCompilerFlag)
+  include(CheckCXXCompilerFlag)
   include(CheckLinkerFlag)
   set(CMAKE_REQUIRED_LINK_OPTIONS "-fsanitize=thread")
   check_c_compiler_flag("-fsanitize=thread"
     GLUEYNEO_SDK_HAS_TSAN_COMPILE)
-  unset(CMAKE_REQUIRED_LINK_OPTIONS)
   check_linker_flag(C "-fsanitize=thread" GLUEYNEO_SDK_HAS_TSAN_LINK)
-  if(NOT GLUEYNEO_SDK_HAS_TSAN_COMPILE OR NOT GLUEYNEO_SDK_HAS_TSAN_LINK)
+  check_cxx_compiler_flag("-fsanitize=thread"
+    GLUEYNEO_SDK_HAS_TSAN_CXX_COMPILE)
+  check_linker_flag(CXX "-fsanitize=thread" GLUEYNEO_SDK_HAS_TSAN_CXX_LINK)
+  unset(CMAKE_REQUIRED_LINK_OPTIONS)
+  if(NOT GLUEYNEO_SDK_HAS_TSAN_COMPILE OR NOT GLUEYNEO_SDK_HAS_TSAN_LINK OR
+     NOT GLUEYNEO_SDK_HAS_TSAN_CXX_COMPILE OR NOT GLUEYNEO_SDK_HAS_TSAN_CXX_LINK)
     message(FATAL_ERROR
-      "SDK_SANITIZER_UNSUPPORTED: selected C compiler/linker lacks TSan")
+      "SDK_SANITIZER_UNSUPPORTED: selected C or C++ compiler/linker lacks TSan")
   endif()
   set(GLUEYNEO_SDK_SANITIZER_FLAGS
       -fsanitize=thread -fno-omit-frame-pointer -fno-sanitize-recover=all)
   set(GLUEYNEO_SDK_SANITIZER_LINK_FLAGS
       -fsanitize=thread -fno-omit-frame-pointer -fno-sanitize-recover=all)
+  set(GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG "-fsanitize=thread")
 endif()
 
 function(glueyneo_apply_sdk_sanitizer target)
   if(GLUEYNEO_SDK_SANITIZER_FLAGS)
     target_compile_options(${target} PRIVATE ${GLUEYNEO_SDK_SANITIZER_FLAGS})
     get_target_property(target_type ${target} TYPE)
-    if(NOT target_type STREQUAL "STATIC_LIBRARY")
+    if(target_type STREQUAL "STATIC_LIBRARY")
+      target_link_options(${target} INTERFACE ${GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG})
+    else()
       target_link_options(${target} PRIVATE ${GLUEYNEO_SDK_SANITIZER_LINK_FLAGS})
     endif()
   endif()

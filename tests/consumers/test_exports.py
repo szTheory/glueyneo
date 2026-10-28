@@ -162,11 +162,11 @@ class SharedExportTests(unittest.TestCase):
         sanitizer_function = cmake_source.split(
             "function(glueyneo_apply_sdk_sanitizer target)", 1)[1].split(
                 "endfunction()", 1)[0]
-        self.assertRegex(
+        self.assertIn('if(target_type STREQUAL "STATIC_LIBRARY")', sanitizer_function)
+        self.assertIn(
+            "target_link_options(${target} INTERFACE "
+            "${GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG})",
             sanitizer_function,
-            r'if\(target_type STREQUAL "STATIC_LIBRARY"\).*?'
-            r'target_link_options\(\$\{target\} INTERFACE '
-            r'\$\{GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG\}\)',
             "instrumented static exports must select only the sanitizer runtime",
         )
 
