@@ -214,7 +214,7 @@ class ContinuationInstallTests(unittest.TestCase):
 
     def test_omitted_restore_is_detected(self) -> None:
         source = (ROOT / "examples" / "continuation.c").read_text(encoding="utf-8")
-        before = "return gn_state_restore_v1(destination, state, state_size,\n                                   &detail, sizeof(detail)) == GN_STATUS_OK;"
+        before = "return gn_state_restore_v1(destination, state, state_size,\n                               &detail, sizeof(detail)) == GN_STATUS_OK;"
         self.assertIn(before, source)
         mutant = source.replace(before, "(void)destination; (void)state; (void)state_size;\n    (void)detail; return 1;", 1)
         self.assertNotEqual(mutant, source)
