@@ -276,6 +276,49 @@ def mvs_lane_controls() -> None:
 
 
 class MvsLaneTests(unittest.TestCase):
+    def test_build_matrix_report_rejects_nonobject_rows_before_sorting(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tests/sdk/test_evidence.py"),
+             "--case", "row_shape_matrix_aggregator"],
+            cwd=ROOT, capture_output=True, text=True, check=False)
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        rows = [line.removeprefix("SDK_EVIDENCE_CASE ") for line in output.splitlines()
+                if line.startswith("SDK_EVIDENCE_CASE ")]
+        self.assertEqual(len(rows), 1, output)
+        case = json.loads(rows[0])
+        self.assertEqual(case["case_id"], "evidence.row-shape-matrix-aggregator")
+        self.assertEqual(case["outcome"], "pass")
+        self.assertEqual(case["expected"], "matrix-lane-malformed")
+        self.assertEqual(case["observed"], "matrix-lane-malformed")
+
+    def test_build_matrix_report_preserves_valid_order_and_duplicate_control(self) -> None:
+        original = valid_report()["lanes"]
+        reversed_rows = list(reversed(original))
+        before = evidence.canonical_bytes(reversed_rows)
+        report = evidence.build_matrix_report(reversed_rows)
+        self.assertEqual([row["lane"] for row in report["lanes"]],
+                         sorted(row["lane"] for row in original))
+        self.assertEqual(evidence.canonical_bytes(reversed_rows), before)
+        evidence.validate_matrix_report(report)
+
+        duplicate_rows = [*reversed_rows, dict(reversed_rows[0])]
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            evidence.build_matrix_report(duplicate_rows)
+        self.assertEqual(caught.exception.reason, "matrix-lane-duplicate")
+
+    def test_validate_matrix_report_keeps_its_nonobject_row_guard(self) -> None:
+        non_objects = [None, [], "row", 1, 1.5, True]
+        positions = ((0, "first"), (2, "middle"), (-1, "last"))
+        for value in non_objects:
+            for position, label in positions:
+                with self.subTest(value=value, position=label):
+                    report = valid_report()
+                    report["lanes"][position] = value
+                    with self.assertRaises(evidence.EvidenceError) as caught:
+                        evidence.validate_matrix_report(report)
+                    self.assertEqual(caught.exception.reason, "matrix-lane-malformed")
+
     def test_board_partitions_preserve_exact_subcheck_coverage(self) -> None:
         # Structural harness oracle: retain the 30 pre-partition subchecks once.
         # Their executable assertions, rather than this registration check,

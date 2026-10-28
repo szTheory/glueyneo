@@ -131,6 +131,16 @@ def expect_rejection(name: str, action: Callable[[], Any], expected_reason: str)
     raise AssertionError(f"{name}: malformed evidence was accepted")
 
 
+def expect_rejections(name: str, actions: list[tuple[str, Callable[[], Any]]],
+                      expected_reason: str) -> dict[str, Any]:
+    if not actions:
+        raise AssertionError(f"{name}: no malformed-row vectors were exercised")
+    for suffix, action in actions:
+        expect_rejection(f"{name}.{suffix}", action, expected_reason)
+    return {"case_id": name, "outcome": "pass", "assertions": len(actions) * 2,
+            "expected": expected_reason, "observed": expected_reason}
+
+
 def cases() -> dict[str, Callable[[], dict[str, Any]]]:
     def legacy_identity_without_importer() -> dict[str, Any]:
         record = valid_record()
@@ -254,6 +264,27 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
         record["identity"]["runtime_artifacts"].sort(key=lambda row: row["path"])
         return expect_rejection("evidence.mixed-foreign-artifact", lambda: evidence.validate_case_record(record, valid_identity()), "identity-mismatch")
 
+    def row_shape_matrix_aggregator() -> dict[str, Any]:
+        non_objects = [("null", None), ("array", []), ("string", "row"),
+                       ("integer", 1), ("fraction", 1.5), ("boolean", True)]
+        valid_rows = [{"lane": f"lane-{index}", "source_revision": "a" * 40,
+                       "duration_seconds": 1.0, "runner_minutes": 1.0 / 60,
+                       "cold_build_seconds": 1.0} for index in range(3)]
+        actions: list[tuple[str, Callable[[], Any]]] = []
+        for name, value in non_objects:
+            actions.append((f"singleton-{name}",
+                            lambda value=value: evidence.build_matrix_report([value])))
+            actions.append((f"homogeneous-{name}",
+                            lambda value=value: evidence.build_matrix_report([value, value])))
+            for position, label in ((0, "first"), (1, "middle"), (2, "last")):
+                def build_with_invalid(position: int = position, value: Any = value) -> Any:
+                    rows = [dict(row) for row in valid_rows]
+                    rows[position] = value
+                    return evidence.build_matrix_report(rows)
+                actions.append((f"mixed-{name}-{label}", build_with_invalid))
+        return expect_rejections("evidence.row-shape-matrix-aggregator", actions,
+                                 "matrix-lane-malformed")
+
     def empty_manifest() -> dict[str, Any]:
         manifest = json.loads((ROOT / evidence.MANIFEST_PATH).read_text(encoding="utf-8"))
         manifest["fixtures"] = []
@@ -345,6 +376,7 @@ def cases() -> dict[str, Callable[[], dict[str, Any]]]:
         "erased_failure": erased_failure,
         "spoofed_outcome": spoofed_outcome,
         "mixed_artifacts": mixed_artifacts,
+        "row_shape_matrix_aggregator": row_shape_matrix_aggregator,
         "empty_manifest": empty_manifest,
         "empty_ancestry": empty_ancestry,
         "stale_manifest_source": stale_manifest_source,
