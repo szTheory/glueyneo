@@ -904,8 +904,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "8965395cb104f4443e46b6f47f12a7a726f639a47c2f9ed0d52a869e0980318e",
-      "revision": "81871b4700b08a811d2b46b96c2f36476f6dec85"
+      "pin": "9c1e9a80ea87717169f13be92a7ecd50a5c1e7ec20ba8556b07c79f844d7e341",
+      "revision": "a7453f0ce08e872631a1bcb3e406ce616675218b"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
@@ -1180,8 +1180,8 @@
     {
       "key": "tests/tools/test_verify_playable.py",
       "kind": "rights",
-      "pin": "d964aa15b5e9bfd9d36fffb3dac3731ce9e5c9ac9ab45a79f386555745ba99dd",
-      "revision": "601804d69a56c144053f283c40e535d63c075dab"
+      "pin": "fadb70f15e252dca0f8ae9c00b86f07fbf83a3b482143061b867d619ed4eb53e",
+      "revision": "711cc1412f4bba70708d71f157438b1abde361cb"
     }
   ],
   "schema": 1,
