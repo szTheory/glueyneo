@@ -1700,8 +1700,9 @@ def _note_once(notes: list[str] | None, note: str) -> None:
 
 
 def _rights_path_is_relative_posix(path: object) -> bool:
-    """Normalized relative POSIX path: not rooted, no leading `-`, and no empty, `.` or `..` segment (T-04-103, G6WR-03)."""
-    return (isinstance(path, str) and path != "" and not path.startswith(("/", "-")) and "\\" not in path
+    """Normalized relative POSIX path with no Windows drive prefix (T-04-103, G6WR-03)."""
+    return (isinstance(path, str) and path != "" and not path.startswith(("/", "-"))
+            and re.match(r"^[A-Za-z]:", path) is None and "\\" not in path
             and all(segment not in ("", ".", "..") for segment in path.split("/")))
 
 

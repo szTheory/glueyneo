@@ -2216,7 +2216,7 @@ class RightsRevisionTest(DocumentationCopies, unittest.TestCase):
                 self.assertFalse(any(argument == bad or (bad and bad in argument) for argument in arguments), arguments)
 
     def test_g4wr_04_malformed_path_never_reaches_git(self) -> None:
-        for bad in ("", "/etc/passwd", "tests/../x", "-x"):
+        for bad in ("", "/etc/passwd", "tests/../x", "-x", "D:/file", "D:file"):
             with self.subTest(path=bad), tempfile.TemporaryDirectory(prefix="playable-rights-") as temporary:
                 repository, _first, second = self.make_repository(Path(temporary))
                 self.write_inventory(repository, [{"path": bad, "sha256": self.digest("two\n"),
@@ -4112,7 +4112,8 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         errors, notes = self.gate("rights_revision_errors", fx.repo)
         self.assertEqual(notes, [])
         self.assertEqual(len(errors), 1, errors)
-        for path in ("tests/./a.txt", "tests//a.txt", "tests/a.txt/", "tests\\a.txt"):
+        for path in ("tests/./a.txt", "tests//a.txt", "tests/a.txt/", "tests\\a.txt",
+                     "D:/file", "D:file", "Z:relative/path"):
             with self.subTest(path):
                 self.assertFalse(playable._rights_path_is_relative_posix(path))
         self.assertTrue(playable._rights_path_is_relative_posix("tests/a.txt"))
