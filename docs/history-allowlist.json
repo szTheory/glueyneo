@@ -1018,8 +1018,8 @@
     {
       "key": "tests/mvs/test_mvs_qualification.py",
       "kind": "rights",
-      "pin": "a6eb3864dd17cc2bb0d82f139cf8a51dd07f369ec33aaa21e5f08786551e54b9",
-      "revision": "ef4392f142e43dd86be0c75b73f17df71fa71faa"
+      "pin": "dcf478c8e5d0777a2cd9e26983fb454862291532083dde594c09139d5aee33f1",
+      "revision": "2d45cf532e068601b98fda1dbaf8127badd08ccf"
     },
     {
       "key": "tests/mvs/test_strict_producer_proof.py",
