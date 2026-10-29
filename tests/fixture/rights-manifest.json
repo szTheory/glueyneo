@@ -391,7 +391,7 @@
         "path": "tests/sdk/test_support.h",
         "sha256": "85366c9487038912475c68fbe8db851c57161d8d015b67f0b36b05a0fe84e916",
         "bytes": 5238,
-        "source_revision": "88c4e8514f5f734e418b25b9fb3777353f12e12e"
+        "source_revision": "4fb54e4b28ca30d89e4e713af0b610e70d3a688e"
       },
       {
         "path": "tools/verify_sdk.py",
@@ -599,7 +599,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "809b151d764ff709d1d50799b5e8c20381819044"
+        "source_revision": "d292aa6f439113570c922cb86e3d890895731cf8"
       },
       {
         "path": "docs/native-state.md",

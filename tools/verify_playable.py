@@ -1700,10 +1700,12 @@ def _note_once(notes: list[str] | None, note: str) -> None:
 
 
 def _rights_path_is_relative_posix(path: object) -> bool:
-    """Normalized relative POSIX path with no Windows drive prefix (T-04-103, G6WR-03)."""
-    return (isinstance(path, str) and path != "" and not path.startswith(("/", "-"))
-            and re.match(r"^[A-Za-z]:", path) is None and "\\" not in path
-            and all(segment not in ("", ".", "..") for segment in path.split("/")))
+    """Normalized relative POSIX path without Windows drive prefixes in any component."""
+    if not isinstance(path, str) or path == "" or path.startswith(("/", "-")) or "\\" in path:
+        return False
+    segments = path.split("/")
+    return (all(segment not in ("", ".", "..") and re.match(r"^[A-Za-z]:", segment) is None
+                for segment in segments))
 
 
 def _head_blob(repository: Path, head: str, path: str) -> bytes | None:
@@ -1746,7 +1748,7 @@ def _head_blob_entry(repository: Path, head: str, path: str) -> tuple[bytes, str
 
 def _read_regular_source_bytes(source_root: Path, relative: str, *, expected_size: int | None = None,
                                expected_mode: str | None = None) -> bytes | None:
-    """Read a bounded regular file under the declared root without following path symlinks."""
+    """Read bounded regular bytes without following symlinks and recheck directory identity afterward."""
     if (not _rights_path_is_relative_posix(relative) or
             (expected_size is not None and (type(expected_size) is not int or expected_size <= 0 or
                                             expected_size > MAX_SOURCE_FILE_BYTES)) or
@@ -1758,15 +1760,19 @@ def _read_regular_source_bytes(source_root: Path, relative: str, *, expected_siz
     try:
         root = source_root.resolve(strict=True)
         root_info = root.lstat()
-        if not stat.S_ISDIR(root_info.st_mode):
+        root_signature = _directory_source_signature(root_info)
+        if root_signature is None:
             return None
         parts = relative.split("/")
+        directory_signatures: list[tuple[Path, tuple[int, int, int]]] = [(root, root_signature)]
         target = root
         for component in parts[:-1]:
             target = target / component
             parent_info = target.lstat()
-            if not stat.S_ISDIR(parent_info.st_mode):
+            parent_signature = _directory_source_signature(parent_info)
+            if parent_signature is None:
                 return None
+            directory_signatures.append((target, parent_signature))
         target = target / parts[-1]
         before_info = target.lstat()
         before = _regular_source_signature(before_info)
@@ -1803,7 +1809,15 @@ def _read_regular_source_bytes(source_root: Path, relative: str, *, expected_siz
             path_after = _regular_source_signature(target.lstat())
         except OSError:
             return None
-        if (after != before or path_after != before or len(data) > limit or
+        directories_after: list[tuple[Path, tuple[int, int, int] | None]] = []
+        for directory, _signature in directory_signatures:
+            try:
+                directories_after.append((directory, _directory_source_signature(directory.lstat())))
+            except OSError:
+                directories_after.append((directory, None))
+        if (after != before or path_after != before or
+                any(current != expected for (_, expected), (_, current)
+                    in zip(directory_signatures, directories_after)) or len(data) > limit or
                 (expected_size is not None and len(data) != expected_size)):
             return None
         return data
@@ -1826,6 +1840,13 @@ def _regular_source_signature(file_stat: os.stat_result) -> tuple[int, int, int,
             getattr(file_stat, "st_mtime_ns", int(file_stat.st_mtime * 1_000_000_000)),
             getattr(file_stat, "st_ctime_ns", int(file_stat.st_ctime * 1_000_000_000)),
             file_stat.st_size, int(bool(file_stat.st_mode & 0o111)))
+
+
+def _directory_source_signature(file_stat: os.stat_result) -> tuple[int, int, int] | None:
+    if not stat.S_ISDIR(file_stat.st_mode):
+        return None
+    return (file_stat.st_dev, getattr(file_stat, "st_ino", 0),
+            getattr(file_stat, "st_ctime_ns", int(file_stat.st_ctime * 1_000_000_000)))
 
 
 def rights_revision_errors(source_root: Path, repository: Path, head: str, *,

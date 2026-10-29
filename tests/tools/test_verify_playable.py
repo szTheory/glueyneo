@@ -2216,7 +2216,8 @@ class RightsRevisionTest(DocumentationCopies, unittest.TestCase):
                 self.assertFalse(any(argument == bad or (bad and bad in argument) for argument in arguments), arguments)
 
     def test_g4wr_04_malformed_path_never_reaches_git(self) -> None:
-        for bad in ("", "/etc/passwd", "tests/../x", "-x", "D:/file", "D:file"):
+        for bad in ("", "/etc/passwd", "tests/../x", "-x", "D:/file", "D:file",
+                    "tests/D:/file", "tests/D:file"):
             with self.subTest(path=bad), tempfile.TemporaryDirectory(prefix="playable-rights-") as temporary:
                 repository, _first, second = self.make_repository(Path(temporary))
                 self.write_inventory(repository, [{"path": bad, "sha256": self.digest("two\n"),
@@ -4113,10 +4114,47 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         self.assertEqual(notes, [])
         self.assertEqual(len(errors), 1, errors)
         for path in ("tests/./a.txt", "tests//a.txt", "tests/a.txt/", "tests\\a.txt",
-                     "D:/file", "D:file", "Z:relative/path"):
+                     "D:/file", "D:file", "Z:relative/path", "tests/D:/file", "tests/D:file"):
             with self.subTest(path):
                 self.assertFalse(playable._rights_path_is_relative_posix(path))
         self.assertTrue(playable._rights_path_is_relative_posix("tests/a.txt"))
+
+    def test_g6wr_03_directory_symlink_swap_after_open_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="playable-source-race-") as temporary:
+            root = Path(temporary)
+            parent = root / "nested"
+            parent.mkdir()
+            source = parent / "input.bin"
+            source.write_bytes(b"stable source bytes")
+            moved = root / "moved"
+            real_open = os.open
+            swapped = False
+
+            def swap_ancestor_after_open(path: str | bytes | os.PathLike[str], flags: int,
+                                         *args: object, **kwargs: object) -> int:
+                nonlocal swapped
+                descriptor = real_open(path, flags, *args, **kwargs)
+                if Path(path).name == source.name and not swapped:
+                    parent.rename(moved)
+                    try:
+                        parent.symlink_to(moved, target_is_directory=True)
+                    except OSError as error:
+                        parent.unlink(missing_ok=True)
+                        moved.rename(parent)
+                        os.close(descriptor)
+                        self.skipTest(f"directory symlinks unavailable: {type(error).__name__}")
+                    swapped = True
+                return descriptor
+
+            try:
+                with mock.patch.object(os, "open", side_effect=swap_ancestor_after_open):
+                    self.assertIsNone(playable._read_regular_source_bytes(root, "nested/input.bin"))
+                self.assertTrue(swapped)
+                self.assertTrue(parent.is_symlink())
+            finally:
+                if parent.is_symlink():
+                    parent.unlink()
+                    moved.rename(parent)
 
     # ---- G7WR-03: the tolerated rights branch judges the committed bytes at the checked head ----
 
