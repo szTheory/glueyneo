@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; Phase 05 also accepts bounded native durable MVS backup RAM with fresh-process guest consumption, nonrewinding receipt ownership and the tested local Darwin/APFS host protocol. These capabilities are not yet delivered in a new public release. The unsigned diagnostic SDK v0.2.1 is published at public source `fdc241e0f554d61c7a270cad141fd51c2aa2b334`, with Linux x86_64, macOS arm64 and Windows x86_64 release-consumer evidence. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
+Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; Phase 05 also accepts bounded native durable MVS backup RAM with fresh-process guest consumption, nonrewinding receipt ownership and the tested local Darwin/APFS host protocol. The source-bound SDK v0.2.3 is now public at commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Linux x86_64, macOS arm64 and Windows x86_64 package-consumer evidence. Phase 07 goal verification remains pending. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
 
 ## Core Value
 
@@ -28,9 +28,7 @@ requirements and sixteen decisions pass at the covered identity in its
 Actual state continuation and distinct SRAM policies are qualified only for the
 tested pinned RetroArch 1.22.2 macOS arm64 configuration. Its
 [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md)
-passes 12/12 with zero required human checks. Phase 07 planning is complete; execution is next.
-Source-bound SDK delivery with AUD-02/03 repairs has eight independently checked
-plans in seven waves; no Phase 07 implementation or release has begun. No new release is qualified by this frontend evidence.
+passes 12/12 with zero required human checks. Phase 07 planning and execution are complete. Source-bound SDK delivery with AUD-02/03 repairs has eight independently checked plans in seven waves; its protected v0.2.3 delivery is complete at public commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Phase 07 goal verification still pending. No new release is qualified by this frontend evidence.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
 
 Beyond v0.2, select expanded hardware coverage, a real shared-host consumer or
