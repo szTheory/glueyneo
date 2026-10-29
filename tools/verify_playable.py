@@ -1985,6 +1985,8 @@ def _fixture_source_records(value: object) -> tuple[list[tuple[str, dict[str, An
     save_fixture = value.get("mvs_save_fixture") if isinstance(value, dict) else None
     if not isinstance(save_fixture, dict) or "recipe_origin" not in save_fixture:
         errors.append(f"fixture source reference {HISTORICAL_RECIPE_ORIGIN_POINTER} is missing")
+    elif not isinstance(save_fixture["recipe_origin"], dict):
+        errors.append(f"fixture source reference {HISTORICAL_RECIPE_ORIGIN_POINTER} has an unexpected historical-origin schema")
     return identities, references, errors
 
 
