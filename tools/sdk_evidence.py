@@ -42,6 +42,7 @@ MVS_IMPORTER_SOURCE_FILES = tuple(sorted(set((
     "src/instance.c",
     "src/mvs/mvs_bus.c",
     "src/sdk_private.h",
+    "tests/support/portable_stdio.h",
     "tests/mvs/qualification_failure_driver.c",
     "tests/mvs/test_mvs.c",
     "tests/mvs/test_mvs_qualification.py",

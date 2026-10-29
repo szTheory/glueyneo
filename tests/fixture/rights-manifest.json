@@ -3,12 +3,12 @@
   "fixture": "GNFX v1 public playable tracer",
   "source": {
     "path": "tests/fixture/public_guest.c",
-    "sha256": "597b3e01b9fc0d58328e37573d945a3b067e55604017683a084ffc1028788555",
-    "bytes": 2653
+    "sha256": "2da2be7f99ca9587e4a5198edfe8063d305fd35d11afd588b37a95cdc00c46ff",
+    "bytes": 2903
   },
   "assertions": {
     "path": "tests/fixture/test_public_guest.c",
-    "sha256": "7c5c7a0e87cd339f885b7c8092737c13322462c1c352a66b1ce66f3c919981e1"
+    "sha256": "a8300be5806237e8424ee9c55763857e1b4f697a32d5b19efb7b3d8ca504bd4a"
   },
   "generator": {
     "target": "glueyneo-public-fixture",
@@ -71,8 +71,8 @@
     },
     "assertion_source": {
       "path": "tests/fixture/test_public_sound_guest.c",
-      "sha256": "bfaa5840459fc1a795e031f573109bbc9b5cc787b12ce0b8657d6af518cde212",
-      "bytes": 25207,
+      "sha256": "9662f817bcc191e8aafbc452720a0714fc64ef0d9c49ac25833379e3d78f4a9e",
+      "bytes": 25259,
       "license": "MIT",
       "provenance": "Original Glueyneo native consumer and executable GNMV layout, launch, sample, signal, and negative-control assertions."
     },
@@ -127,8 +127,8 @@
       },
       {
         "path": "src/mvs/mvs_bus.c",
-        "sha256": "da58423aa17d932daf9282f8469d6b869d9ac2e3ffcca9621de75850f81d44a0",
-        "bytes": 42427,
+        "sha256": "7ee70aa47074ef7eb23b89e30760fb3c73fe5a228be0bd4f592b36c36408537a",
+        "bytes": 46279,
         "license": "MIT",
         "role": "Glueyneo runtime mixer, fixed-point coefficient table, and streaming converter."
       },
@@ -188,15 +188,15 @@
         "path": "tests/sdk/state_fixture.h",
         "license": "MIT",
         "provenance": "Original Glueyneo in-memory reuse and bounded patch recipe for the public_sound_guest fixture; no third-party guest or firmware bytes.",
-        "sha256": "a27c5335411951b9abb16e1f229cd93f7f9a0f800e2679aa8cd0843f83766435",
-        "bytes": 13996
+        "sha256": "72ce83de88d7a0c5b543aeac81a0f0d408bb6edb2edf009380066acb3226721b",
+        "bytes": 15011
       },
       "assertion_source": {
         "path": "tests/sdk/test_state.c",
         "license": "MIT",
         "provenance": "Original Glueyneo continuation, observation, repeated-restore, isolation, and future-effect omission assertions.",
-        "sha256": "c2a3b760f3c20e664cf4a953f32a56029692ff4955f856bf99669e752a9d49dd",
-        "bytes": 28266
+        "sha256": "c5f39a73ff4243e6d500adb193abb1369941e9020b1b5aea9e6f5be3e7c3a8f0",
+        "bytes": 30641
       },
       "control_supervisor": {
         "path": "tests/sdk/state_controls.py",
