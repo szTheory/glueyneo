@@ -463,9 +463,10 @@ def main() -> int:
            "published support docs must identify the exact released source and tag")
     # Hosted observations supersede the former unknown rows only for the exact
     # recorded source and identities. Keep the release/authority boundary above.
-    hosted = evidence.load_canonical_json(
-        (ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-phases/03-distributable-release-qualification/03-CI-HOSTED-RECEIPT.json").read_bytes(),
-        label="hosted CI observation")
+    hosted_paths = sorted((ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha").rglob(
+        "03-CI-HOSTED-RECEIPT.json"))
+    expect(len(hosted_paths) == 1, "exactly one canonical hosted CI observation must be available")
+    hosted = evidence.load_canonical_json(hosted_paths[0].read_bytes(), label="hosted CI observation")
     evidence.validate_matrix_report(hosted["aggregate"]["matrix"])
     expect(hosted["source_revision"] in testing, "hosted support docs must name the exact observed source")
     for lane in hosted["aggregate"]["matrix"]["lanes"]:
