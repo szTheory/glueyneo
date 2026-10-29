@@ -850,8 +850,8 @@
     {
       "key": "tests/consumers/test_example_docs.py",
       "kind": "rights",
-      "pin": "2468a2a71ae9f7aeef4550c5530b22cb3e49d62c617d156ac50164c44e3cf8d2",
-      "revision": "3911e732980ef5d8b1ca4617a09383b0e7c48067"
+      "pin": "b3a8c9ce76de419c58370957df9a4b449d35b521d9a5cf1ac9bdade8be68bee4",
+      "revision": "58310b534526ed9094bdb2e568a4c36f967f7e24"
     },
     {
       "key": "tests/consumers/test_persistence_install.py",
@@ -904,8 +904,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "537df5e0655bea727337a7dae4930ea08ad911be1354fd94dd9ca21f30658e08",
-      "revision": "b142960bcba42e7c06906f8f23814063f020fda2"
+      "pin": "7df3f0e9b430101fbc2c9c3bc12606dcdaef94ad3dea2e527f791a505a377a36",
+      "revision": "88215bc0133f5300a47ae42fcaca866d57915853"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
@@ -1180,8 +1180,8 @@
     {
       "key": "tests/tools/test_verify_playable.py",
       "kind": "rights",
-      "pin": "799bbc1ae0eb0c7dbcf1448188475366da4641c41838791e69ee394e47006949",
-      "revision": "7a6a4ebf0c9158ac756d8efa2edac06978c9f0d6"
+      "pin": "4b48069681581668647840f77eac9a508b4c14aeaf347d7e3f74339356ee6db4",
+      "revision": "2c5abb81ca964baa16634c0d3220374849a666d3"
     }
   ],
   "schema": 1,
