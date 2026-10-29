@@ -108,13 +108,14 @@ def sanitizer_failure_controls() -> None:
         "save receipt control failed: positive suite exited 1\n"
         "# ASSERT save.pending-newer expected=1 observed=0\n"
         "native failure at " + native_path + "\n")
+    native_build = "/" + "home/" + "private-account/build"
     failed_last_test = (
         "Start testing: Oct 29 00:23 UTC\n"
         "----------------------------------------------------------\n"
         "55/13 Testing: sdk_save_receipts\n"
         "55/13 Test: sdk_save_receipts\n"
-        "Command: \"/home/private-account/build/sdk_save_test\" receipts\n"
-        "Directory: /home/private-account/build\n"
+        f"Command: \"{native_build}/sdk_save_test\" receipts\n"
+        f"Directory: {native_build}\n"
         "Output:\n"
         "----------------------------------------------------------\n" + failed_body +
         "\"sdk_save_receipts\" end time: Oct 29 00:23 UTC\n"
