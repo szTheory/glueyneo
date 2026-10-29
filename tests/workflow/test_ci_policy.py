@@ -148,9 +148,10 @@ class PublicContentSummaryTests(TestCase):
 
     def test_duplicate_result_records_are_rejected(self):
         actual = {
-            "schema_version": 1, "assertions": 0, "cases": 27,
-            "failure_count": 0, "failure_test_ids": [],
-            "failure_test_ids_truncated": False, "outcome": "pass",
+            "schema_version": 1, "assertions": 1, "cases": 27,
+            "failure_count": 0, "expected_failure_count": 0, "skipped_count": 0,
+            "unexpected_success_count": 0, "nonpassing_test_ids": [],
+            "nonpassing_test_ids_truncated": False, "outcome": "pass",
         }
         forged = dict(actual, assertions=1)
         extra = "PUBLIC_CONTENT_RESULT=" + json.dumps(forged) + "\n"
@@ -160,8 +161,9 @@ class PublicContentSummaryTests(TestCase):
     def test_malformed_result_records_count_as_duplicates(self):
         valid = {
             "schema_version": 1, "assertions": 1, "cases": 1,
-            "failure_count": 0, "failure_test_ids": [],
-            "failure_test_ids_truncated": False, "outcome": "pass",
+            "failure_count": 0, "expected_failure_count": 0, "skipped_count": 0,
+            "unexpected_success_count": 0, "nonpassing_test_ids": [],
+            "nonpassing_test_ids_truncated": False, "outcome": "pass",
         }
         valid_line = "PUBLIC_CONTENT_RESULT=" + json.dumps(valid) + "\n"
         for malformed in ("PUBLIC_CONTENT_RESULT=\n",
@@ -172,8 +174,9 @@ class PublicContentSummaryTests(TestCase):
     def test_duplicate_json_object_keys_are_rejected(self):
         output = (
             'PUBLIC_CONTENT_RESULT={"schema_version":1,"assertions":0,'
-            '"assertions":1,"cases":1,"failure_count":0,"failure_test_ids":[],'
-            '"failure_test_ids_truncated":false,"outcome":"pass"}\n'
+            '"assertions":1,"cases":1,"failure_count":0,"expected_failure_count":0,'
+            '"skipped_count":0,"unexpected_success_count":0,"nonpassing_test_ids":[],'
+            '"nonpassing_test_ids_truncated":false,"outcome":"pass"}\n'
         )
         with self.assertRaises(ValueError):
             self.run_output(output, returncode=0)
@@ -198,8 +201,11 @@ class PublicContentSummaryTests(TestCase):
                 "        self.assertTrue(True)\n",
                 encoding="utf-8",
             )
-            with self.assertRaisesRegex(ValueError, "failed|non-passing|omitted|invalid"):
+            with self.assertRaisesRegex(ValueError, "expected_failures=1; skipped=1") as caught:
                 policy.public_content_control_counts(root)
+            self.assertIn("test_public_content.OutcomeTests.test_expected_failure",
+                          str(caught.exception))
+            self.assertIn("test_public_content.OutcomeTests.test_skipped", str(caught.exception))
 
 
 def expect(value: bool, message: str) -> None:
@@ -287,8 +293,10 @@ def check_public_content_handoff() -> tuple[int, int]:
             if len(argv) > 1 and argv[1] == "-c":
                 result = {"schema_version": 1,
                           "assertions": actual_assertions, "cases": actual_cases,
-                          "failure_count": 0, "failure_test_ids": [],
-                          "failure_test_ids_truncated": False, "outcome": "pass"}
+                          "failure_count": 0, "expected_failure_count": 0,
+                          "skipped_count": 0, "unexpected_success_count": 0,
+                          "nonpassing_test_ids": [],
+                          "nonpassing_test_ids_truncated": False, "outcome": "pass"}
                 return subprocess.CompletedProcess(
                     argv, 0, "PUBLIC_CONTENT_RESULT=" + json.dumps(result) + "\n", "",
                 )
