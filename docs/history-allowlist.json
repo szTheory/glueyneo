@@ -844,8 +844,8 @@
     {
       "key": "tests/consumers/test_delivery_contract.py",
       "kind": "rights",
-      "pin": "a0c0e7332ca13b913f5987a32e304ebba1db369c874ae1b5624fe1d0e4dafec4",
-      "revision": "288ecb244b41815118ec65cb60cac9eecc751a01"
+      "pin": "1624aa7904d2a24b007616c95fa7cb7da3e1e02a53acf6f10e2ed500e4648ad4",
+      "revision": "d8b1b56f17294809a70bb277dc3bb49b1ab6d297"
     },
     {
       "key": "tests/consumers/test_example_docs.py",
