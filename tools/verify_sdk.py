@@ -2778,15 +2778,17 @@ def main() -> int:
         else:
             report = suite_all()
         report["duration_seconds"] = round(time.monotonic() - start, 6)
+        lane_receipt = None
         if args.suite in {"matrix", "fuzz", "sanitizer"} and args.lane:
             lane = evidence.matrix_lane_from_environment(args.lane, report, report["duration_seconds"], ROOT)
             report["matrix_lane"] = lane
+            lane_receipt = lane
             if lane["outcome"] != "pass":
                 report["outcome"] = lane["outcome"]
-            if args.output:
-                args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_bytes(evidence.canonical_bytes(lane))
         evidence.scan_public_value(report)
+        if args.output and lane_receipt is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_bytes(evidence.canonical_bytes(lane_receipt))
         print("SDK_VERIFY " + json.dumps(report, sort_keys=True, separators=(",", ":")))
         return 0 if report.get("outcome") == "pass" else 1
     except (VerificationError, evidence.EvidenceError, OSError, ValueError, RuntimeError) as error:

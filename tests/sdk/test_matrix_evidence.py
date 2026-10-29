@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import copy
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -373,6 +375,66 @@ def sanitizer_failure_controls() -> None:
         assert failure["runtime_ctest_output_sha256"] == summaryless_report[
             "runtime_ctest_output_sha256"]
         assert str(root) not in json.dumps(aggregate)
+
+        # Drive the actual sanitizer CLI path through matrix-lane creation and
+        # the canonical file writer consumed by the CI artifact upload step.
+        lane_identity = {
+            "source_revision": identity["source_revision"],
+            "relevant_source_sha256": identity["relevant_source_sha256"],
+            "working_tree_dirty": False,
+            "compiler": {"id": "Clang", "version": "18.1.8"},
+            "architecture": "arm64",
+            "configuration": "Debug",
+            "cmake": "cmake version 3.31.6",
+            "generator": {"name": "Ninja", "version": "1.12"},
+            "fixture_manifest_sha256": "f" * 64,
+            "runtime_artifacts": [{"path": "libglueyneo.a", "sha256": "e" * 64}],
+            "sdk": {"version": "unknown"},
+        }
+        with tempfile.TemporaryDirectory() as output_directory:
+            lane_path = Path(output_directory) / "matrix-lane.json"
+            public_scan = verify_sdk.evidence.scan_public_value
+
+            def scan_before_lane_write(value):
+                assert not lane_path.exists(), "CI lane output must be scanned before the artifact is written"
+                public_scan(value)
+
+            argv = ["verify_sdk.py", "--suite", "sanitizer", "--lane",
+                    "linux-clang-sanitizer", "--output", str(lane_path)]
+            hosted = {
+                "GITHUB_ACTIONS": "true", "GITHUB_RUN_ID": "12345",
+                "GITHUB_RUN_ATTEMPT": "1", "GITHUB_RUNNER": "ubuntu-24.04",
+                "ImageOS": "ubuntu24", "ImageVersion": "2026.10.1",
+            }
+            with mock.patch.object(verify_sdk, "ensure_debug_build", return_value=1.0), \
+                    mock.patch.object(verify_sdk.evidence, "current_identity",
+                                      return_value=lane_identity), \
+                    mock.patch.object(verify_sdk, "sanitizer_summary",
+                                      return_value=(aggregate, "")), \
+                    mock.patch.object(verify_sdk, "collect_sanitized_audio_calls",
+                                      return_value={"ctest_cases": 0}), \
+                    mock.patch.object(verify_sdk.evidence, "scan_public_value",
+                                      side_effect=scan_before_lane_write), \
+                    mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict(os.environ, hosted, clear=False), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                assert verify_sdk.main() == 1
+            serialized_lane = evidence.load_canonical_json(
+                lane_path.read_bytes(), label="sanitizer CI matrix lane")
+            failure_rows = serialized_lane["failure_diagnostics"]
+            assert len(failure_rows) == 1
+            failure_row = failure_rows[0]
+            assert failure_row["failed_tests"] == ["sdk_save_receipts"]
+            assert "# ASSERT save.pending-newer expected=1 observed=0" in \
+                failure_row["failure_diagnostic"]
+            assert "[private-path-redacted]" in failure_row["failure_diagnostic"]
+            assert failure_row["runtime_ctest_output_sha256"] == summaryless_report[
+                "runtime_ctest_output_sha256"]
+            assert failure_row["runtime_ctest_output_bytes"] == summaryless_report[
+                "runtime_ctest_output_bytes"]
+            assert failure_row["runtime_ctest_output_excerpt_truncated"] == summaryless_report[
+                "runtime_ctest_output_excerpt_truncated"]
+            assert str(root) not in lane_path.read_text(encoding="utf-8")
 
     # Exercise the native supervisor's partial CTest counts without running a
     # native sanitizer or relying on a particular host's runtime availability.

@@ -321,7 +321,7 @@ def matrix_lane_from_environment(lane: str, verification: dict[str, Any],
     cold_seconds = float(verification.get("cold_build_seconds", 0))
     if not cold_seconds and cold_samples:
         cold_seconds = float(sorted(cold_samples)[len(cold_samples) // 2]) / 1_000_000_000
-    return {
+    lane_record = {
         "lane": lane,
         "compiler": identity["compiler"],
         "sdk": {"name": sdk_name, "version": sdk_version},
@@ -346,6 +346,36 @@ def matrix_lane_from_environment(lane: str, verification: dict[str, Any],
         "runner_id": runner_id,
         "runner_minutes": duration_seconds / 60,
     }
+    if verification.get("suite") == "sanitizer":
+        sanitizer = verification.get("lanes")
+        require(isinstance(sanitizer, dict), "sanitizer-diagnostics-malformed",
+                "sanitizer lane report must be an object")
+        failures = sanitizer.get("failed", [])
+        require(isinstance(failures, list) and len(failures) <= 2
+                and all(isinstance(row, dict) for row in failures),
+                "sanitizer-diagnostics-malformed",
+                "sanitizer failures must be at most two lane records")
+        diagnostics = []
+        fields = (
+            "lane", "stage", "failure_diagnostic", "failed_tests", "attempted_tests",
+            "passed_tests", "source_revision", "relevant_source_sha256", "runtime_log_sha256",
+            "runtime_ctest_output_sha256", "runtime_ctest_output_bytes",
+            "runtime_ctest_output_excerpt_truncated", "runtime_ctest_output_excerpt",
+        )
+        for failure in failures:
+            diagnostic = {key: failure[key] for key in fields if key in failure}
+            excerpt = diagnostic.get("runtime_ctest_output_excerpt")
+            message = diagnostic.get("failure_diagnostic")
+            require(excerpt is None or (isinstance(excerpt, str)
+                    and len(excerpt.encode("utf-8", errors="replace")) <= 16_000),
+                    "sanitizer-diagnostic-too-large", "sanitizer CTest excerpt exceeds the public bound")
+            require(message is None or (isinstance(message, str)
+                    and len(message.encode("utf-8", errors="replace")) <= 8_000),
+                    "sanitizer-diagnostic-too-large", "sanitizer failure detail exceeds the public bound")
+            diagnostics.append(diagnostic)
+        if diagnostics:
+            lane_record["failure_diagnostics"] = diagnostics
+    return lane_record
 
 
 def build_matrix_report(lanes: list[dict[str, Any]]) -> dict[str, Any]:
