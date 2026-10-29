@@ -558,6 +558,81 @@ def _ctest_failed_blocks(last_test_text: str, expected_names: set[str]) -> tuple
     return sorted(names), "\n\n".join(blocks)
 
 
+def _ctest_output_failed_blocks(output: str, expected_names: set[str]) -> list[tuple[str, str]]:
+    """Extract verbose CTest rows for failed tests without trusting its log path."""
+    normalized = DIAGNOSTIC_ANSI_ESCAPE.sub("", output).replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.splitlines()
+    starts = {
+        match.group(1): match.group(2)
+        for line in lines
+        if (match := re.match(r"^\s*Start\s+(\d+):\s*(\S+)\s*$", line))
+    }
+    failed_rows: dict[str, str] = {}
+    result_pattern = re.compile(
+        r"^\s*\d+/\d+\s+Test\s+#(\d+):\s*([^\s]+).*?\*{3}Failed\b")
+    for line in lines:
+        match = result_pattern.match(line)
+        if match and (not expected_names or match.group(2) in expected_names):
+            failed_rows[match.group(1)] = match.group(2)
+    # Some CTest versions report the names only in the final summary. Bind those
+    # names to their captured Start rows while keeping the test's prefixed body.
+    for test_id, name in starts.items():
+        if name in expected_names:
+            failed_rows.setdefault(test_id, name)
+
+    blocks: list[tuple[str, str]] = []
+    for test_id, name in sorted(failed_rows.items(), key=lambda item: int(item[0])):
+        selected: list[str] = []
+        start_pattern = re.compile(rf"^\s*Start\s+{re.escape(test_id)}:\s*{re.escape(name)}\s*$")
+        result_pattern_for_id = re.compile(
+            rf"^\s*\d+/\d+\s+Test\s+#{re.escape(test_id)}:\s*{re.escape(name)}\b")
+        output_prefix = re.compile(rf"^\s*{re.escape(test_id)}:\s?(.*)$")
+        test_start = re.compile(rf"^\s*test\s+{re.escape(test_id)}\s*$", re.IGNORECASE)
+        for line in lines:
+            if start_pattern.match(line) or result_pattern_for_id.match(line) or test_start.match(line):
+                selected.append(line)
+                continue
+            prefix = output_prefix.match(line)
+            if prefix:
+                selected.append(prefix.group(1))
+        if selected:
+            blocks.append((name, "\n".join(selected)))
+    return blocks
+
+
+def _bounded_ctest_failed_blocks(blocks: list[tuple[str, str]]) -> tuple[str, bool]:
+    """Keep a bounded excerpt for each failure rather than clipping away middle tests."""
+    if not blocks:
+        return "", False
+    headers = [f"Failed test: {name}\n" for name, _ in blocks]
+    header_bytes = sum(len(header.encode("utf-8")) for header in headers)
+    body_budget = max(0, (CTEST_FAILURE_DIAGNOSTIC_LIMIT - header_bytes) // len(blocks))
+    parts: list[str] = []
+    truncated = False
+    for header, (_, body) in zip(headers, blocks):
+        encoded = body.encode("utf-8", errors="replace")
+        if len(encoded) > body_budget:
+            truncated = True
+            marker = b"\n[... failed-test body clipped ...]\n"
+            available = max(0, body_budget - len(marker))
+            head_size = available * 3 // 4
+            tail_size = available - head_size
+            if available:
+                clipped = encoded[:head_size] + marker + (encoded[-tail_size:] if tail_size else b"")
+            else:
+                clipped = b""
+            body = clipped.decode("utf-8", errors="replace")
+        parts.append(header + body)
+    excerpt = "\n\n".join(parts)
+    if len(excerpt.encode("utf-8", errors="replace")) > CTEST_FAILURE_DIAGNOSTIC_LIMIT:
+        # Large failure counts can leave too little room for bodies. Preserve
+        # every named test deterministically; the row list remains untruncated.
+        excerpt = excerpt.encode("utf-8", errors="replace")[:CTEST_FAILURE_DIAGNOSTIC_LIMIT].decode(
+            "utf-8", errors="replace")
+        truncated = True
+    return redacted_failure_diagnostic(excerpt, limit=CTEST_FAILURE_DIAGNOSTIC_LIMIT), truncated
+
+
 def _bounded_redacted_ctest_excerpt(output: str) -> tuple[str, bool]:
     encoded = output.encode("utf-8", errors="replace")
     truncated = len(encoded) > CTEST_FAILURE_DIAGNOSTIC_LIMIT
@@ -604,6 +679,20 @@ def ctest_failure_diagnostics(output: str, last_test_path: Path, *,
             source = "ctest-last-test-log"
             selected = blocks
             failed_names = sorted(set(failed_names) | set(logged_names))
+    if not selected:
+        output_blocks = _ctest_output_failed_blocks(output, expected_names)
+        if output_blocks:
+            selected, truncated = _bounded_ctest_failed_blocks(output_blocks)
+            return {
+                "source": "ctest-output",
+                "last_test_log_status": last_test_log_status,
+                "failed_tests": failed_names or sorted(name for name, _ in output_blocks),
+                "output_sha256": evidence.sha256_bytes(output_bytes),
+                "output_bytes": len(output_bytes),
+                "output_excerpt_truncated": len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
+                "excerpt_truncated": truncated or len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
+                "excerpt": selected,
+            }
     if not selected:
         selected = output
     excerpt, truncated = _bounded_redacted_ctest_excerpt(selected)

@@ -594,12 +594,21 @@ def ctest_failure_receipt_controls() -> None:
             "\nTest Passed.\n")
         last_test.write_text(failed_block + later_block, encoding="utf-8")
         ctest_stdout = (
-            "Start 17: mvs_import_contract\n"
-            "17/25 Test #17: mvs_import_contract ........***Failed  1.00 sec\n" +
-            "\n".join(f"later verbose pass row {index}" for index in range(500)) +
-            "\n96% tests passed, 1 tests failed out of 25\n"
-            "The following tests FAILED:\n"
-            "\t17 - mvs_import_contract (Failed)\n")
+            "test 1\nStart 1: earlier_passing_test\n" +
+            "\n".join(f"1: EARLY-PASS-ROW-{index}" for index in range(260)) +
+            "\n1/25 Test #1: earlier_passing_test ........   Passed  1.00 sec\n"
+            "test 17\nStart 17: mvs_import_contract\n"
+            "17: Test command: python tests/mvs/test_mvs_qualification.py\n"
+            f"17: WINDOWS-ASSERTION-MARKER expected=1 observed=0 at {private_windows_path}{win_separator}tests{win_separator}mvs{win_separator}test.py:42\n"
+            "17/25 Test #17: mvs_import_contract ........***Failed  1.00 sec\n"
+            "test 18\nStart 18: mvs_import_max_horizon\n"
+            "18: Test command: python tests/mvs/test_mvs_qualification.py --mode maximum-horizon\n"
+            f"18: WINDOWS-HORIZON-MARKER expected=3600 observed=3599 at {private_windows_path}{win_separator}tests{win_separator}mvs{win_separator}test.py:84\n"
+            "18/25 Test #18: mvs_import_max_horizon ......***Failed  1.25 sec\n"
+            "test 25\nStart 25: later_passing_test\n" +
+            "\n".join(f"25: LATER-PASS-ROW-{index}" for index in range(500)) +
+            "\n25/25 Test #25: later_passing_test ..........   Passed  1.00 sec\n"
+            "CTest exited with code 8; final summary omitted failed test names\n")
         ctest_bytes = ctest_stdout.encode("utf-8")
 
         ctest_attempt = {"stdout": ctest_stdout, "rewrite_last_test": True}
@@ -632,7 +641,7 @@ def ctest_failure_receipt_controls() -> None:
         details = produced["ctest_failure_diagnostics"]
         assert details["source"] == "ctest-last-test-log"
         assert details["last_test_log_status"] == "read"
-        assert details["failed_tests"] == ["mvs_import_contract"]
+        assert details["failed_tests"] == ["mvs_import_contract", "mvs_import_max_horizon"]
         assert details["output_sha256"] == hashlib.sha256(ctest_bytes).hexdigest()
         assert details["output_bytes"] == len(ctest_bytes)
         assert details["output_excerpt_truncated"] is True
@@ -645,8 +654,7 @@ def ctest_failure_receipt_controls() -> None:
         assert "later verbose pass row" not in excerpt
 
         last_test.write_text(failed_block, encoding="utf-8")
-        stale_stdout = ("CMake Error: No such test preset: unknown\n"
-                        "1/25 tests failed\n")
+        stale_stdout = ctest_stdout
         ctest_attempt["stdout"] = stale_stdout
         ctest_attempt["rewrite_last_test"] = False
         stale_receipt_path = root / "matrix-windows-msvc-stale-log.json"
@@ -666,8 +674,11 @@ def ctest_failure_receipt_controls() -> None:
         stale_details = stale_receipt["ctest_failure_diagnostics"]
         assert stale_details["last_test_log_status"] == "stale"
         assert stale_details["source"] == "ctest-output"
-        assert "WINDOWS-ASSERTION-MARKER" not in stale_details["excerpt"]
-        assert "mvs_import_contract" not in stale_details["failed_tests"]
+        assert stale_details["failed_tests"] == ["mvs_import_contract", "mvs_import_max_horizon"]
+        assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in stale_details["excerpt"]
+        assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in stale_details["excerpt"]
+        assert "EARLY-PASS-ROW" not in stale_details["excerpt"]
+        assert "LATER-PASS-ROW" not in stale_details["excerpt"]
 
         # A test can change the log path after CTest's return but before the
         # receipt collector opens it. Exercise that exact producer race: the
@@ -711,6 +722,8 @@ def ctest_failure_receipt_controls() -> None:
         attacked_details = attacked_receipt["ctest_failure_diagnostics"]
         assert attacked_details["last_test_log_status"] in {"unsafe", "stale"}
         assert attacked_details["source"] == "ctest-output"
+        assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in attacked_details["excerpt"]
+        assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in attacked_details["excerpt"]
         assert attacker_marker not in attacked_details["excerpt"]
         assert attacker_marker not in attacked_receipt["detail"]
         assert attacker_marker not in attacked_receipt_path.read_text(encoding="utf-8")
@@ -754,6 +767,8 @@ def ctest_failure_receipt_controls() -> None:
         hardlink_details = hardlink_receipt["ctest_failure_diagnostics"]
         assert hardlink_details["last_test_log_status"] in {"unsafe", "stale"}
         assert hardlink_details["source"] == "ctest-output"
+        assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in hardlink_details["excerpt"]
+        assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in hardlink_details["excerpt"]
         assert attacker_marker not in hardlink_details["excerpt"]
         assert attacker_marker not in hardlink_receipt["detail"]
         assert attacker_marker not in hardlink_receipt_path.read_text(encoding="utf-8")
@@ -777,6 +792,10 @@ def ctest_failure_receipt_controls() -> None:
             over_limit = verify_sdk.ctest_failure_diagnostics(ctest_stdout, last_test)
         assert over_limit["last_test_log_status"] == "over-limit"
         assert over_limit["source"] == "ctest-output"
+        assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in over_limit["excerpt"]
+        assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in over_limit["excerpt"]
+        assert "EARLY-PASS-ROW" not in over_limit["excerpt"]
+        assert "LATER-PASS-ROW" not in over_limit["excerpt"]
 
         # A command-level timeout follows the same structured receipt path;
         # preserve both the timed-out CTest output and its fresh failed block.
