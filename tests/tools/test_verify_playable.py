@@ -3327,6 +3327,10 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             (repo / "src").mkdir()
             (repo / "src/source.c").write_text("one\n", encoding="utf-8")
             base = self.commit(repo, "public base", "src/source.c")
+            public_plan = repo / ".planning/public-context.md"
+            public_plan.parent.mkdir()
+            public_plan.write_text("Public source-plan metadata.\n", encoding="utf-8")
+            self.commit(repo, "public planning context", ".planning/public-context.md")
 
             self.write_inventory(repo, [self.item("src/source.c", "one\n", base)])
             self.commit(repo, "rights inventory", playable.RIGHTS_INVENTORY.as_posix())
@@ -3335,7 +3339,7 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             self.write_inventory(repo, [self.item("src/source.c", "two\n", source_commit)])
             self.commit(repo, "updated rights inventory", playable.RIGHTS_INVENTORY.as_posix())
 
-            self.assertFalse((repo / ".planning").exists())
+            self.assertTrue(public_plan.is_file())
             document = json.loads(self.generate(repo, base=base))
             self.assertEqual(document["base_revision"], base)
             self.assertEqual(document["rows"], [{
@@ -3350,12 +3354,12 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             self.assertEqual(status, 0, err)
             self.assertIn("History allowlist is current", out)
 
-            # The sanitized branch is an explicit checkout mode, not a way to ignore
-            # incomplete private planning evidence in an otherwise full checkout.
-            (repo / ".planning").mkdir()
+            # An unrelated public .planning document does not select the private evidence path, but
+            # one present review record does and an incomplete set fails closed.
+            self.write_review(repo, base)
             with self.assertRaisesRegex(RuntimeError, self.GENERATOR_REFUSAL):
                 self.generate(repo, base=base)
-            (repo / ".planning").rmdir()
+            (repo / playable.REVIEW).unlink()
 
             # Rights-only generation remains strict: changed recorded bytes cannot be pinned.
             inventory = repo / playable.RIGHTS_INVENTORY

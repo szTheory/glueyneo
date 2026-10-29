@@ -1956,10 +1956,10 @@ def history_allowlist_document(source_root: Path, repository: Path, head: str,
     listed only when its cited revision is not an ancestor of M (rows reachable from main stay strict),
     with the per-record pin the gates compare. A listed rights row must also pass the post-squash
     predicate now: the file at the checked head holds the recorded SHA-256 (G7CR-01). In a sanitized public
-    checkout with no `.planning` tree in either the checkout or checked commit, only the rights gate is
-    available; it still runs strictly, and the resulting allowlist contains rights rows only. A present or
-    partially checked-out planning tree retains the full review, frontend and rights checks. The text has no
-    timestamp, host or absolute path.
+    checkout with no private review, disposition or frontend receipt record in either the checkout or
+    checked commit, only the rights gate is available; it still runs strictly, and the resulting allowlist
+    contains rights rows only. Any present or partially checked-out private evidence retains the full
+    review, frontend and rights checks. The text has no timestamp, host or absolute path.
     """
     if not isinstance(base, str) or (RIGHTS_REVISION.fullmatch(base) is None and HISTORY_BASE_NAME.fullmatch(base) is None):
         raise _allowlist_refusal("base is not a revision or branch name")
@@ -1970,8 +1970,17 @@ def history_allowlist_document(source_root: Path, repository: Path, head: str,
     if RIGHTS_REVISION.fullmatch(merge_base) is None:
         raise _allowlist_refusal(f"base {base} has no merge-base with the checked head")
     notes: list[str] = []
-    has_planning_history = ((source_root / ".planning").exists()
-                            or _git_exit(repository, ["cat-file", "-e", f"{head}:.planning"]) == 0)
+    planning_records = (REVIEW, DISPOSITION, FRONTEND_EVIDENCE)
+    tracked_planning_records = {
+        relative: _git_exit(repository, ["cat-file", "-e", f"{head}:{relative.as_posix()}"]) == 0
+        for relative in planning_records
+    }
+    missing_tracked_records = [relative.as_posix() for relative, tracked in tracked_planning_records.items()
+                               if tracked and not (source_root / relative).is_file()]
+    if missing_tracked_records:
+        raise _allowlist_refusal("private planning record is missing from the checked-out source")
+    has_planning_history = any(tracked_planning_records.values()) or any(
+        (source_root / relative).is_file() for relative in planning_records)
     try:
         if has_planning_history:
             load_frontend_evidence(source_root, repository=repository, head=head,
@@ -1980,9 +1989,9 @@ def history_allowlist_document(source_root: Path, repository: Path, head: str,
                 source_root, repository, head, allowlist=HistoryAllowlist.EMPTY,
                 unverifiable=notes)  # type: ignore[attr-defined]
         else:
-            # Public sanitized histories intentionally omit private review artifacts. Never infer this
-            # mode from one missing document: both the checkout and checked Git tree must omit the
-            # complete .planning tree, and the rights rows below still have to prove their bytes.
+            # Sanitized public histories omit all three private evidence records. Unrelated .planning
+            # documents may remain public, but any one of these paths makes the full gate apply. The
+            # rights rows below still have to prove their bytes.
             review_problems = []
         problems = [*review_problems,
                     *rights_revision_errors(source_root, repository, head,
