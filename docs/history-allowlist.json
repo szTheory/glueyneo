@@ -778,8 +778,14 @@
     {
       "key": "fixtures/diagnostic/manifest.json",
       "kind": "rights",
-      "pin": "8f5eba561f3418df150fa603297cf1b71067730431b785de3c8d173d000e8172",
-      "revision": "d8a996f973da2c81931facd78066c1f2bb7a7866"
+      "pin": "2fcef6126005e9d3c46185c637ca08693a998f10ce3b7c61c03393e4d0b67a44",
+      "revision": "9e2be4ce4bbf987f599a97199cfc1917b63ee782"
+    },
+    {
+      "key": "tests/audio/test_design_mvs_pcm.py",
+      "kind": "rights",
+      "pin": "bd156d0e52f5f922584744001d4d434c9043a2f7a53427c6fe946c41f54d6c7e",
+      "revision": "33ed84cb2e8c8b42ed29ac3386977731d6db6650"
     },
     {
       "key": "tests/chips/Z80-ADMISSION.md",
@@ -790,44 +796,80 @@
     {
       "key": "tests/chips/check_ym2610.py",
       "kind": "rights",
-      "pin": "e6cfb6f72faf246abac10df390d29497da1cfc63e8897dde038141fb647d9cf8",
-      "revision": "af70ec720e9d4e947461842c30ddace811aa0126"
+      "pin": "11add18e5023d65fc2ff1773027e9c394052e98613d80f306eed66f8a7a2bc16",
+      "revision": "44166ce485e2de4ff21b858eab68b21571537ec8"
     },
     {
       "key": "tests/chips/check_z80_source.py",
       "kind": "rights",
-      "pin": "11b91eebecd6bd0458309743fb1b6285c32fa03cef755de9a030bfc3f0a6c58f",
-      "revision": "21c6241b883595bd47d97761273738fb20b65b45"
+      "pin": "7811d1d7acb2324c55201aa77084df2055d21578e9d495250a77525f55e64de2",
+      "revision": "4319f727fbd0284b0004957b19d0c2cbc5dc073a"
     },
     {
       "key": "tests/chips/test_ym2610.c",
       "kind": "rights",
-      "pin": "c0d3b48f25296428b340c12ee204fdf6701768471c384e3868630acb90ad1f29",
-      "revision": "834c069533695edd612a0b7479b85a41756a082c"
+      "pin": "d3434a32b39940c0d684b0c308096b9cacd7fc5c246a3471a55dac8c7f316b5d",
+      "revision": "44166ce485e2de4ff21b858eab68b21571537ec8"
     },
     {
       "key": "tests/chips/test_z80.c",
       "kind": "rights",
-      "pin": "0d3d8ec65bc14d8d9774b30f9168f9be66c96e5b51ccbb7884652044eb1bafe3",
-      "revision": "d9400b6152a1c08ed3a98f6f8c023e6283f36ca7"
+      "pin": "f4d5262cd2f8c1ec245f063dc4d0178668df35ccec371ffb006080dcce6dcdde",
+      "revision": "cf24209e33f6eb05fdcaa467a8f1d8c80a37ec04"
+    },
+    {
+      "key": "tests/consumers/sanitizer_runtime.cpp",
+      "kind": "rights",
+      "pin": "f9654b5945f8e93f076c2704c2850189ea183554e16dca516444bef588109bea",
+      "revision": "9941e0e8cc4bfd445f9d83a0d7d395c2c9618808"
+    },
+    {
+      "key": "tests/consumers/sound_consumer.c",
+      "kind": "rights",
+      "pin": "4236906778a58c4ea5e229db66c52c02a5aa853bc8d0136c00ec208bbd4e2ced",
+      "revision": "3ee98902e2e9d4f2fb3298cd80f7908ea4584dee"
     },
     {
       "key": "tests/consumers/test_check_package.py",
       "kind": "rights",
-      "pin": "17a1d79437c9742aec588570013577dbd3ad25716c34a08325a212708f28b14d",
-      "revision": "d17ec0aa0a6a6b828599f6483ada82a073491cf9"
+      "pin": "3c75f849a8ce6720c9217da7d23f39dbdc5e09b7b227a97065176c56997949f3",
+      "revision": "c4ccadba5de9ab3b46bcc4af12f3ff47fcfda15a"
+    },
+    {
+      "key": "tests/consumers/test_continuation_install.py",
+      "kind": "rights",
+      "pin": "587b1bbf56010598429ebcfd151562aaa3720be8b7d9ec2521e31bcc24f2f977",
+      "revision": "0d7d3181ad977e81a3df664c2ce1f0546ceca938"
+    },
+    {
+      "key": "tests/consumers/test_delivery_contract.py",
+      "kind": "rights",
+      "pin": "a0c0e7332ca13b913f5987a32e304ebba1db369c874ae1b5624fe1d0e4dafec4",
+      "revision": "288ecb244b41815118ec65cb60cac9eecc751a01"
+    },
+    {
+      "key": "tests/consumers/test_example_docs.py",
+      "kind": "rights",
+      "pin": "a8c4faf40e7528874c1e50e88536b37026333ffdb8be49ada41bfca62c7c0283",
+      "revision": "ecadfe06106d6e3fa8dbdd8b6a8a4d45c6c66c21"
+    },
+    {
+      "key": "tests/consumers/test_persistence_install.py",
+      "kind": "rights",
+      "pin": "56f0c26e3bf1bf5728b89e3cd50b108b347e0dcdb1287283c6981f7dcbacc3d7",
+      "revision": "48bcd49fe04c5a14ecf765f4958c198ae9c6b68b"
     },
     {
       "key": "tests/consumers/test_playable_install.py",
       "kind": "rights",
-      "pin": "c9141d0a30e1cae49978d7e79c97a26517fa9798691eaa9450bc41fe1ecbdadc",
-      "revision": "12ed41c9a8137805b0e289ebc5ad73b7c1514e2f"
+      "pin": "2359e2e5d3166e8658d9cff65ec83378bb2f82d4d460bc482db04c4806093d4f",
+      "revision": "1c6fa1a743939dd28d1ed543d5930106ee648e0a"
     },
     {
       "key": "tests/fixture/ORACLE.md",
       "kind": "rights",
-      "pin": "008ee36afee1784fdfdd38d621f9733b6f59569ba44a9e1c44de9e7f94b8ee61",
-      "revision": "b096b985c1b278ffb2d5ca4c35761f76ab72172c"
+      "pin": "78e405e95739589f5c906c40231ff8ca1f29f3e032be56360e77a07af68b388b",
+      "revision": "dea230a6d84910a7f96e5a88c35bcc949a5d85c4"
     },
     {
       "key": "tests/fixture/check_fixture.py",
@@ -838,62 +880,164 @@
     {
       "key": "tests/fixture/public_guest.c",
       "kind": "rights",
-      "pin": "e66eb2e81f3d6bdb00daff40e238395050fa56127407c07aa63e3e5f98174d55",
-      "revision": "ca25ed4ce7ef3bf4b6c4c311c62f3bb1e0e8442e"
+      "pin": "e798a882726f7724d64890fbca86e1f9db2839315929990b46dae1751c2847bb",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/fixture/public_persistence_guest.c",
+      "kind": "rights",
+      "pin": "50dcf70adb9758e0c3f39b3a8a30b68c9c835bb1a7d49aa6f008388aea091b9d",
+      "revision": "ff2a136bc9226580bd4476272ca902555de8ac1d"
+    },
+    {
+      "key": "tests/fixture/public_save_guest.c",
+      "kind": "rights",
+      "pin": "0d708a553d5c21bc3db19bb9cdc43725159084973bd6331ddde4235cd0626a15",
+      "revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4"
+    },
+    {
+      "key": "tests/fixture/public_sound_guest.c",
+      "kind": "rights",
+      "pin": "f09ae3d224740064561877c9ac201a8922a66587aab7b15e42153cc506f76918",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
     },
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "11408fffc7ff7d601677f9481114b4d6b76eb6037d733e7ebaf8f9dd45ef430e",
-      "revision": "6a5977cd7bab59f64ff83ae25cb252100c147a69"
+      "pin": "7c21e8d6662b61ed5ad50d385854353af57754d804569600ed3096ed00ee033a",
+      "revision": "4be35f79d47615e30078b205f8e2d2a9ee2d36d0"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
       "kind": "rights",
-      "pin": "f8b5c270154c9a435dd72da4462920ff204e4036eac0a91630c550c4eb405d04",
-      "revision": "59af51f76902cce1347a5f466ab027af0461827e"
+      "pin": "6438d6f23450a7df2acf4862741d050069965829c5ac163782802c3b6535c154",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/fixture/test_public_sound_guest.c",
+      "kind": "rights",
+      "pin": "d7ea26042ea8f2f4e1939deeec370ef43505d24f4387b113da50955479409bbb",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/fuzz/state_regressions.json",
+      "kind": "rights",
+      "pin": "2039dba3e30725fca24bc3851bdca1ab83be1a29d97bf22a2140a0ba3aa9c2ad",
+      "revision": "186754aae34a134df4f924d2291556ec6b9ef980"
+    },
+    {
+      "key": "tests/fuzz/test_state_controls.py",
+      "kind": "rights",
+      "pin": "0e040ae503cb574c28f38267d06c3ecd591cf85fd4e60daa0aa54946366b4135",
+      "revision": "45d7fc4fddb4afae5f3f8409e1d1a380c5a716e4"
     },
     {
       "key": "tests/libretro/callback_harness.c",
       "kind": "rights",
-      "pin": "54e80972d09ff47000ba7840fa619d27ca523b97759a680a23edb6cf6ce1ef9f",
-      "revision": "ddcae18f595d12edf9f8c27ae1260cfca0488d80"
+      "pin": "af2e203f0c26e9809429c51e7f85ffa279ee736eda0729950764a86a7a47c5ee",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/libretro/frontend_observer_test.py",
+      "kind": "rights",
+      "pin": "766d7b3201cdd97e7be7e0f223614bd7297f35f8d3ff61601e93c4be257c7d13",
+      "revision": "60a711ed48b1808039fb7a474ee2d929ed8456ce"
     },
     {
       "key": "tests/libretro/retroarch_smoke.py",
       "kind": "rights",
-      "pin": "bf52ee00e2c402494259674dabc8372933b5492bf6691f8fac3fded4b13b8ef5",
-      "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
+      "pin": "03007b3ff856e313d537f43371abefde1c80ea04dfa434425726bc59acc1c7be",
+      "revision": "5a986979ad546ddda3053100862c65a82e50aa36"
+    },
+    {
+      "key": "tests/libretro/state_safety.c",
+      "kind": "rights",
+      "pin": "e0d34fd5b03fd5d3b3278738a1d67f34ed917ed13a103661fcd843c1f8fb1829",
+      "revision": "018f50c2a71a895fb529a648d94ad1fc6604aecb"
+    },
+    {
+      "key": "tests/libretro/test_frontend_registration.py",
+      "kind": "rights",
+      "pin": "fed6ada81517a04f33d30cadfb6d5d7934cf68ed095b54adf2ab8366bd9d7cec",
+      "revision": "b3ddb9f2e6c0b32e9c0bb64d42c7a82d64c74cd4"
+    },
+    {
+      "key": "tests/libretro/test_frontend_replay.py",
+      "kind": "rights",
+      "pin": "ae498083506ae88e956247ec4d5548ef4e97c3ade3a0334ef8bcb33afdbea169",
+      "revision": "c045d4805a14983b5222e71d4ec6b560b7e4ee0e"
+    },
+    {
+      "key": "tests/libretro/test_manual_gameplay.py",
+      "kind": "rights",
+      "pin": "20f98b385c1394453887ee280c01a804d12237d5b7288c1028ceaff2f9e4d5b0",
+      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
     },
     {
       "key": "tests/libretro/test_retroarch_smoke.py",
       "kind": "rights",
-      "pin": "aa311e3eb3204c864d52b42ab22c13a08d99550f729afaf9dbbb785a0ecf54c4",
-      "revision": "138a8676471f16333c2118c017c616e9a0e587dd"
+      "pin": "264904aa549b29db42629fe75f93fbb84bc0fffbefe61a4b6637051a069b1c5a",
+      "revision": "5a986979ad546ddda3053100862c65a82e50aa36"
     },
     {
       "key": "tests/mvs/fuzz_import.c",
       "kind": "rights",
-      "pin": "50cf46a22e7eb95a2fe18e6f3a23def4cb7d808169dcc7334a7f0d3b6c2e5149",
-      "revision": "a141dbb96b62a6883a681baeadae801f78f7fc1f"
+      "pin": "7c55b1b4f29401016aa4725f317714169b7b40bcad4af41cd963bbc9b0e7a5dd",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/mvs/qualification_failure_driver.c",
+      "kind": "rights",
+      "pin": "1125a8cce0299ccd98a7b392150297bffe2705b40419cb06c5ccd2e1d52861b3",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/mvs/test_hybrid_acceptance.py",
+      "kind": "rights",
+      "pin": "440db7b4493d39ad95fe580d206dbbe5bff5d0397e7899245ee9b9078478d106",
+      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
+    },
+    {
+      "key": "tests/mvs/test_hybrid_qualification.py",
+      "kind": "rights",
+      "pin": "8fe19c7724039096f2f4e6631e97a25b224cc1872750445f9093df644fa2c303",
+      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
+    },
+    {
+      "key": "tests/mvs/test_hybrid_revalidation.py",
+      "kind": "rights",
+      "pin": "d78a4b64a099b75bbc6aab82c72c064065d4360ec1d976a5147a20ab57cbbea8",
+      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
     },
     {
       "key": "tests/mvs/test_mvs.c",
       "kind": "rights",
-      "pin": "178d5df3993cd257d5a86e4d17af392cb2a450f69a53f1ebd2801d3fdfae78a5",
-      "revision": "6dee7250da17a958f504608f907dafa4c06df97b"
+      "pin": "9d23d3f28ae536695484489a2b69403442ab587a040bcd4c4c32ca6d96468bf5",
+      "revision": "f7ece7a874911cd58b68d51f066274a91b239ed0"
     },
     {
       "key": "tests/mvs/test_mvs_qualification.py",
       "kind": "rights",
-      "pin": "c60b9b0f75c1cf8324783436eed9864ae05f61796f2f3941adb3946bc282bf0c",
-      "revision": "7e67db1660c8a6c2e668674b5ae76eca7f3f3be3"
+      "pin": "a6eb3864dd17cc2bb0d82f139cf8a51dd07f369ec33aaa21e5f08786551e54b9",
+      "revision": "ef4392f142e43dd86be0c75b73f17df71fa71faa"
+    },
+    {
+      "key": "tests/mvs/test_strict_producer_proof.py",
+      "kind": "rights",
+      "pin": "e6bdf2bb98146756c5ca5d8009f7045670e592a442a0fb8af6fb7ca968a723c3",
+      "revision": "4af01f91033379c9f4040f39ce4f84ed32d6808b"
+    },
+    {
+      "key": "tests/mvs/test_strict_receipt.py",
+      "kind": "rights",
+      "pin": "96138ba7d24a4c8f5218487f4f8f75d6352aa985f4ec01c766fcd9b9027ad5ed",
+      "revision": "4af01f91033379c9f4040f39ce4f84ed32d6808b"
     },
     {
       "key": "tests/owned_cpu/ORACLE.md",
       "kind": "rights",
-      "pin": "ab35ef5858c231d931134427a21dcd95f593ab3db4a0364b0f4a2bfdc61b2984",
-      "revision": "6dee7250da17a958f504608f907dafa4c06df97b"
+      "pin": "34fb2ac23dd9b4d65544d2b2d2a25c7ba00bef88df2a602fa1b86bc76ff8dbad",
+      "revision": "411df7505394592cef0e497658fc2d78b2f34622"
     },
     {
       "key": "tests/owned_cpu/isolation_fixture.h",
@@ -904,14 +1048,92 @@
     {
       "key": "tests/sdk/ORACLE.md",
       "kind": "rights",
-      "pin": "70967f3e15ae68247de901c51d9a029e949dcc231931fc7c44b8cfc4da95a581",
-      "revision": "d8a996f973da2c81931facd78066c1f2bb7a7866"
+      "pin": "9a6596a76debb0b2ef3f94e239924bde2cb769952fc1411557690fef8931db5a",
+      "revision": "9e2be4ce4bbf987f599a97199cfc1917b63ee782"
+    },
+    {
+      "key": "tests/sdk/save_controls.py",
+      "kind": "rights",
+      "pin": "7ab1a04613d009195ddc3ec5bb0d878ffcc88f1bf858572010fd8d54afc4ed0d",
+      "revision": "18a57d7e7a7eb1794c9ab80cb4fd7defb8111010"
+    },
+    {
+      "key": "tests/sdk/save_fixture.c",
+      "kind": "rights",
+      "pin": "ce54ec1e70b0da36687e56374e537e2ae23f1ad14d705ae235c191fcd1ae306e",
+      "revision": "971028a1f8550b486489a696ca0a13cecbecfb5e"
+    },
+    {
+      "key": "tests/sdk/save_fixture.h",
+      "kind": "rights",
+      "pin": "7ea2cc32e5c2de1acf401cc3892b117e0f34fc9f1e013b65299f04c1723b4bb4",
+      "revision": "971028a1f8550b486489a696ca0a13cecbecfb5e"
+    },
+    {
+      "key": "tests/sdk/save_host.c",
+      "kind": "rights",
+      "pin": "06e8edba9130bd6d66c6549415936c86d2bf32a97815a66a00d80255fa05ca32",
+      "revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8"
+    },
+    {
+      "key": "tests/sdk/save_host.h",
+      "kind": "rights",
+      "pin": "05469cf12786dc17ce9601ca25a743d9bc91121912398cbe1c9ed6983190bbce",
+      "revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8"
+    },
+    {
+      "key": "tests/sdk/save_process.c",
+      "kind": "rights",
+      "pin": "c8cd5d9937316ded2da6cee407c54aeb7ec3a2bf9ba95eb7ac8121cebfadddb1",
+      "revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8"
+    },
+    {
+      "key": "tests/sdk/state_fixture.h",
+      "kind": "rights",
+      "pin": "65d8e995b4024d4d037b0b34d404797e02b49afcdf86cf68ee6547be795ab1cd",
+      "revision": "186754aae34a134df4f924d2291556ec6b9ef980"
+    },
+    {
+      "key": "tests/sdk/test_save.c",
+      "kind": "rights",
+      "pin": "e47049bc9d49ffc3a92b6cc81b518c783259b5f272f319bda63fdb6f20cd7b8a",
+      "revision": "cd26dd4dc0249bc5c00a645b8b6c51794def7728"
+    },
+    {
+      "key": "tests/sdk/test_save_lifecycle.c",
+      "kind": "rights",
+      "pin": "05eaadcbb16bd4adbd4486a6ccafce6fc423180827ac196ad629e18decadf0b3",
+      "revision": "46e6242b6915187f287d01d7e4c43e0cf6606fe0"
+    },
+    {
+      "key": "tests/sdk/test_save_process.py",
+      "kind": "rights",
+      "pin": "9a9c10c82e5e7959e2fa810a6aed3a1b1e05377a2df03e1e253812f2efdfa9af",
+      "revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3"
+    },
+    {
+      "key": "tests/sdk/test_save_registration.py",
+      "kind": "rights",
+      "pin": "77d03dc49203e6bb7adc48f6b4b2f5fee64de4f91c8cd117b36b293226a7c208",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/support/portable_stdio.h",
+      "kind": "rights",
+      "pin": "b89180cc9337309cccb5a57fef6b9e130088562dc12a87ab5fd4f990ca7e3fb7",
+      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+    },
+    {
+      "key": "tests/tools/check_runtime_host.py",
+      "kind": "rights",
+      "pin": "51efafe55fec6e4efef8f5f2188590f31970611305bcbbdb084b948868383b8f",
+      "revision": "2a642ed75bfdf8e6809cad14b9f0e537cbb6b401"
     },
     {
       "key": "tests/tools/check_runtime_storage.py",
       "kind": "rights",
-      "pin": "cc74483f22f4f06b1ae1fd7d8e05486a6a60cc3ff13307f450000bedba7b0149",
-      "revision": "1ee3be980eae1ae87729492486d6f2755445f62b"
+      "pin": "ff27dbf58d28387e465b54bb13be2d4f6a63ff5414dabba9330b89654c4206a8",
+      "revision": "4c99656605781aea7eedec72502d495c3567d136"
     },
     {
       "key": "tests/tools/check_security_register.py",
@@ -920,16 +1142,28 @@
       "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
     },
     {
+      "key": "tests/tools/test_check_runtime_host.py",
+      "kind": "rights",
+      "pin": "978d167eaa0fc9168b7af691fd1dd1c85639fbc26aa8e6392be40cc8935e90e3",
+      "revision": "2a642ed75bfdf8e6809cad14b9f0e537cbb6b401"
+    },
+    {
       "key": "tests/tools/test_check_runtime_storage.py",
       "kind": "rights",
-      "pin": "cbc7e10072750e98e31a4771228cf90778ce8a858c033ffe155a61936ed7a4b8",
-      "revision": "10b1375f4154a8746f8d9c880dc07b004defc3e6"
+      "pin": "c34f12ae9eb08c4f7cf4fab61a755a973348693b4d20064cd0a0053ef61ed035",
+      "revision": "4c99656605781aea7eedec72502d495c3567d136"
     },
     {
       "key": "tests/tools/test_check_security_register.py",
       "kind": "rights",
       "pin": "12aa057ea7fde4b5918e3dd127ab23bf663c7b9b948ac135304306f3c294bde0",
       "revision": "138a8676471f16333c2118c017c616e9a0e587dd"
+    },
+    {
+      "key": "tests/tools/test_g3_source.py",
+      "kind": "rights",
+      "pin": "645cfb4177d635ce55644d14a80115cbd0c04621294383cf3c73c21061302141",
+      "revision": "411df7505394592cef0e497658fc2d78b2f34622"
     },
     {
       "key": "tests/tools/test_independent_review.py",
@@ -946,8 +1180,8 @@
     {
       "key": "tests/tools/test_verify_playable.py",
       "kind": "rights",
-      "pin": "20e8c5b9b99f24566b7e7294188f6cb6bed2fcfb9ee5b155505ab029eeab5422",
-      "revision": "3c004803b30373698ba42f00fd19ac9eae43dcb9"
+      "pin": "2a75ed70f761997446ffeacfc34a7e9d15b1bc69561e7fa35d863cf9f38708b2",
+      "revision": "411df7505394592cef0e497658fc2d78b2f34622"
     }
   ],
   "schema": 1,
