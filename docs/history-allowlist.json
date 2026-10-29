@@ -904,8 +904,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "9c1e9a80ea87717169f13be92a7ecd50a5c1e7ec20ba8556b07c79f844d7e341",
-      "revision": "a7453f0ce08e872631a1bcb3e406ce616675218b"
+      "pin": "04bbf14192e1c9a5596ac3d07894e4d61fb8cc49863b5535c63fa7523585c479",
+      "revision": "7e443c3894ec9eec1960c25ca8810fd45487897b"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
@@ -1018,8 +1018,8 @@
     {
       "key": "tests/mvs/test_mvs_qualification.py",
       "kind": "rights",
-      "pin": "dcf478c8e5d0777a2cd9e26983fb454862291532083dde594c09139d5aee33f1",
-      "revision": "2d45cf532e068601b98fda1dbaf8127badd08ccf"
+      "pin": "8c386297ba1c54034c30113a2a5af11301b660b497d584ed0ee38ff7b9ef7fee",
+      "revision": "36ce7595bff5ee08dfef0e84b49935160f99e56b"
     },
     {
       "key": "tests/mvs/test_strict_producer_proof.py",
