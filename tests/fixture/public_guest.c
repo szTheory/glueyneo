@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT; original fixture source, no firmware required. */
-#include "../../support/portable_stdio.h"
+#include "../support/portable_stdio.h"
 
 #include <stddef.h>
 #include <stdint.h>

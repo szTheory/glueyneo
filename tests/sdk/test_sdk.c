@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "../../support/portable_stdio.h"
+#include "../support/portable_stdio.h"
 
 #include "glueyneo/glueyneo.h"
 #include "chips/ym2610_candidate.h"

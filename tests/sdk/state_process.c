@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "../../support/portable_stdio.h"
+#include "../support/portable_stdio.h"
 
 #include "guest_fixture.h"
 #include "state_fixture.h"

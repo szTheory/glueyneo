@@ -1,12 +1,20 @@
 /* SPDX-License-Identifier: MIT; original diagnostic consumer example. */
-#include "../support/portable_stdio.h"
-
 #include <glueyneo/glueyneo.h>
 
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static inline FILE *gn_portable_fopen(const char *path, const char *mode) {
+#if defined(_MSC_VER)
+    FILE *file = NULL;
+    if (fopen_s(&file, path, mode) != 0) return NULL;
+    return file;
+#else
+    return fopen(path, mode);
+#endif
+}
 
 enum {
     DIAGNOSTIC_ROM_BYTES = 512,

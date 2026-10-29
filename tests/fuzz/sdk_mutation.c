@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT; deterministic original diagnostic inputs. */
-#include "../../support/portable_stdio.h"
+#include "../support/portable_stdio.h"
 
 #include "glueyneo/glueyneo.h"
 #include "guest_fixture.h"
