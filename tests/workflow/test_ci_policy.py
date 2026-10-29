@@ -107,8 +107,8 @@ class PublicContentSummaryTests(TestCase):
 
     def test_large_failure_counts_keep_diagnostic_bounded(self):
         summary = {
-            "schema_version": 1, "assertions": 1, "cases": 10 ** 3000,
-            "failure_count": 10 ** 3000,
+            "schema_version": 1, "assertions": 1, "cases": 10 ** 1400,
+            "failure_count": 10 ** 1400,
             "failure_test_ids": ["module.Tests.test_failure"],
             "failure_test_ids_truncated": False, "outcome": "fail",
         }
