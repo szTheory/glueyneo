@@ -605,6 +605,10 @@ def ctest_failure_receipt_controls() -> None:
             "18: Test command: python tests/mvs/test_mvs_qualification.py --mode maximum-horizon\n"
             f"18: WINDOWS-HORIZON-MARKER expected=3600 observed=3599 at {private_windows_path}{win_separator}tests{win_separator}mvs{win_separator}test.py:84\n"
             "18/25 Test #18: mvs_import_max_horizon ......***Failed  1.25 sec\n"
+            "test 21\nStart 21: mvs_import.contract.v2\n"
+            "21: Test command: python tests/mvs/test_mvs_qualification.py --mode revision-two\n"
+            f"21: WINDOWS-DOTTED-MARKER expected=2 observed=1 at {private_windows_path}{win_separator}tests{win_separator}mvs{win_separator}test.py:96\n"
+            "21/25 Test #21: mvs_import.contract.v2 ......***Failed  1.50 sec\n"
             "test 25\nStart 25: later_passing_test\n" +
             "\n".join(f"25: LATER-PASS-ROW-{index}" for index in range(500)) +
             "\n25/25 Test #25: later_passing_test ..........   Passed  1.00 sec\n"
@@ -639,14 +643,17 @@ def ctest_failure_receipt_controls() -> None:
             receipt_path.read_bytes(), label="Windows matrix failure artifact")
         assert produced["schema"] == "sdk-verify-failure/v1"
         details = produced["ctest_failure_diagnostics"]
-        assert details["source"] == "ctest-last-test-log"
+        assert details["source"] == "ctest-last-test-log+ctest-output"
         assert details["last_test_log_status"] == "read"
-        assert details["failed_tests"] == ["mvs_import_contract", "mvs_import_max_horizon"]
+        assert details["failed_tests"] == [
+            "mvs_import.contract.v2", "mvs_import_contract", "mvs_import_max_horizon"]
         assert details["output_sha256"] == hashlib.sha256(ctest_bytes).hexdigest()
         assert details["output_bytes"] == len(ctest_bytes)
         assert details["output_excerpt_truncated"] is True
         excerpt = details["excerpt"]
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in excerpt
+        assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in excerpt
+        assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in excerpt
         assert "mvs_import_contract" in excerpt
         assert "[private-path-redacted]" in excerpt
         assert "runneradmin" not in excerpt
@@ -674,9 +681,11 @@ def ctest_failure_receipt_controls() -> None:
         stale_details = stale_receipt["ctest_failure_diagnostics"]
         assert stale_details["last_test_log_status"] == "stale"
         assert stale_details["source"] == "ctest-output"
-        assert stale_details["failed_tests"] == ["mvs_import_contract", "mvs_import_max_horizon"]
+        assert stale_details["failed_tests"] == [
+            "mvs_import.contract.v2", "mvs_import_contract", "mvs_import_max_horizon"]
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in stale_details["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in stale_details["excerpt"]
+        assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in stale_details["excerpt"]
         assert "EARLY-PASS-ROW" not in stale_details["excerpt"]
         assert "LATER-PASS-ROW" not in stale_details["excerpt"]
 
@@ -724,6 +733,7 @@ def ctest_failure_receipt_controls() -> None:
         assert attacked_details["source"] == "ctest-output"
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in attacked_details["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in attacked_details["excerpt"]
+        assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in attacked_details["excerpt"]
         assert attacker_marker not in attacked_details["excerpt"]
         assert attacker_marker not in attacked_receipt["detail"]
         assert attacker_marker not in attacked_receipt_path.read_text(encoding="utf-8")
@@ -769,6 +779,7 @@ def ctest_failure_receipt_controls() -> None:
         assert hardlink_details["source"] == "ctest-output"
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in hardlink_details["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in hardlink_details["excerpt"]
+        assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in hardlink_details["excerpt"]
         assert attacker_marker not in hardlink_details["excerpt"]
         assert attacker_marker not in hardlink_receipt["detail"]
         assert attacker_marker not in hardlink_receipt_path.read_text(encoding="utf-8")
@@ -776,6 +787,40 @@ def ctest_failure_receipt_controls() -> None:
             assert last_test.stat().st_nlink == 2
             last_test.unlink()
         last_test.write_text(failed_block, encoding="utf-8")
+
+        # Unparseable CTest output must not fall back to verbose passing output
+        # that cannot be tied to a failed result row.
+        malformed_stdout = (
+            "test 21\nStart 21: mvs_import.contract.v2\n"
+            "21: LATER-PASS-MARKER private details from an unbound row\n"
+            "CTest exited before emitting a result row\n")
+        ctest_attempt["stdout"] = malformed_stdout
+        ctest_attempt["rewrite_last_test"] = False
+        malformed_receipt_path = root / "matrix-windows-msvc-unbound-output.json"
+        malformed_argv = ["verify_sdk.py", "--suite", "matrix", "--lane", "windows-msvc",
+                          "--output", str(malformed_receipt_path)]
+        with mock.patch.object(verify_sdk, "ROOT", root), \
+                mock.patch.object(verify_sdk, "BUILD", build), \
+                mock.patch.object(verify_sdk, "LOG_DIR", root / "logs"), \
+                mock.patch.object(verify_sdk, "suite_matrix", side_effect=fail_from_ctest), \
+                mock.patch.object(verify_sdk.subprocess, "run", side_effect=failed_ctest), \
+                mock.patch.object(sys, "argv", malformed_argv), \
+                mock.patch.dict(os.environ, {"GITHUB_SHA": "a" * 40}, clear=False), \
+                contextlib.redirect_stderr(io.StringIO()):
+            assert verify_sdk.main() == 1
+        malformed_receipt = evidence.load_canonical_json(
+            malformed_receipt_path.read_bytes(), label="unbound CTest output failure artifact")
+        malformed_details = malformed_receipt["ctest_failure_diagnostics"]
+        assert malformed_details["source"] == "ctest-output"
+        assert malformed_details["last_test_log_status"] == "stale"
+        assert malformed_details["failed_tests"] == []
+        assert malformed_details["output_sha256"] == hashlib.sha256(
+            malformed_stdout.encode("utf-8")).hexdigest()
+        assert malformed_details["output_bytes"] == len(malformed_stdout.encode("utf-8"))
+        assert "withheld because no failed-test block could be bound safely" in malformed_details["excerpt"]
+        assert "LATER-PASS-MARKER" not in malformed_details["excerpt"]
+        assert "LATER-PASS-MARKER" not in malformed_receipt["detail"]
+        assert "LATER-PASS-MARKER" not in malformed_receipt_path.read_text(encoding="utf-8")
 
         credential_name = "ghp_" + "A" * 36
         unsafe_error = verify_sdk.VerificationError("test failed")
@@ -794,6 +839,7 @@ def ctest_failure_receipt_controls() -> None:
         assert over_limit["source"] == "ctest-output"
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in over_limit["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in over_limit["excerpt"]
+        assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in over_limit["excerpt"]
         assert "EARLY-PASS-ROW" not in over_limit["excerpt"]
         assert "LATER-PASS-ROW" not in over_limit["excerpt"]
 
