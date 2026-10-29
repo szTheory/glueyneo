@@ -850,8 +850,8 @@
     {
       "key": "tests/consumers/test_example_docs.py",
       "kind": "rights",
-      "pin": "cc9c0a2529c39e50f51a602e35b9eaf0488465a58287c25799212c2a54adf70a",
-      "revision": "d292aa6f439113570c922cb86e3d890895731cf8"
+      "pin": "2468a2a71ae9f7aeef4550c5530b22cb3e49d62c617d156ac50164c44e3cf8d2",
+      "revision": "3911e732980ef5d8b1ca4617a09383b0e7c48067"
     },
     {
       "key": "tests/consumers/test_persistence_install.py",
@@ -1180,8 +1180,8 @@
     {
       "key": "tests/tools/test_verify_playable.py",
       "kind": "rights",
-      "pin": "23e4cecb1cca282176d284e57654d63f60808e7401b5d0e16907911f3bde5545",
-      "revision": "9cfb2aa434605caf8065625bddf9110166cd0c3b"
+      "pin": "799bbc1ae0eb0c7dbcf1448188475366da4641c41838791e69ee394e47006949",
+      "revision": "7a6a4ebf0c9158ac756d8efa2edac06978c9f0d6"
     }
   ],
   "schema": 1,
