@@ -904,8 +904,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "04bbf14192e1c9a5596ac3d07894e4d61fb8cc49863b5535c63fa7523585c479",
-      "revision": "7e443c3894ec9eec1960c25ca8810fd45487897b"
+      "pin": "bb4dc650e390102888c64480b3bd56fdaf1afd08900080db7f3522c14e9d7043",
+      "revision": "ceba0370c77483c4a14a23197afcd81c9132d213"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
@@ -976,8 +976,8 @@
     {
       "key": "tests/libretro/test_retroarch_smoke.py",
       "kind": "rights",
-      "pin": "264904aa549b29db42629fe75f93fbb84bc0fffbefe61a4b6637051a069b1c5a",
-      "revision": "5a986979ad546ddda3053100862c65a82e50aa36"
+      "pin": "34208286021a4805ca480602ef4022b94eefc8c872d5cb2a0c487588d68f8ecd",
+      "revision": "15bc40a81121cd33cbe748e63c19a00bb39c1d7f"
     },
     {
       "key": "tests/mvs/fuzz_import.c",
