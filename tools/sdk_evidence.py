@@ -130,6 +130,7 @@ RELEVANT_FILES = (
     "tests/consumers/check_package.py", "tests/consumers/header.cpp",
     "tests/consumers/sound_consumer.c", "tests/consumers/test_playable_install.py",
     "tests/fixture/public_sound_guest.c", "tests/fixture/test_public_sound_guest.c",
+    "tests/support/portable_stdio.h",
     "tests/libretro/callback_harness.c",
     "tools/diagnostic/main.c", "tools/sdk_evidence.py", "tools/verify_sdk.py",
     "src/mvs/mvs_bus.c", "src/mvs/mvs_protocol.c",

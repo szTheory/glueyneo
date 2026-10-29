@@ -1,9 +1,17 @@
 /* SPDX-License-Identifier: MIT; original fixture source, no firmware required. */
-#include "../support/portable_stdio.h"
-
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+
+static inline FILE *gn_portable_fopen(const char *path, const char *mode) {
+#if defined(_MSC_VER)
+    FILE *file = NULL;
+    if (fopen_s(&file, path, mode) != 0) return NULL;
+    return file;
+#else
+    return fopen(path, mode);
+#endif
+}
 
 #define PUBLIC_GUEST_HEADER_SIZE 16u
 #define PUBLIC_GUEST_ROM_SIZE 512u

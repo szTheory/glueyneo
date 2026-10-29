@@ -115,6 +115,7 @@ FRONTEND_PHASE_SOURCE_FILES = (
     "tests/libretro/retroarch_smoke.py", "tests/libretro/test_frontend_registration.py",
     "tests/libretro/state_safety.c", "tests/libretro/test_frontend_replay.py",
     "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
+    "tests/support/portable_stdio.h",
     "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
 )
 FRONTEND_DOC_PATHS = {
@@ -137,6 +138,7 @@ FRONTEND_SOURCE_PATHS = (
     "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
     "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
     "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
+    "tests/support/portable_stdio.h",
     "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
 )
 FRONTEND_CMAKE_PACKAGES = frozenset({"Python3", "Threads"})
