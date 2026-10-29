@@ -1975,6 +1975,41 @@ def _fixture_source_records(value: object) -> tuple[list[tuple[str, dict[str, An
     return identities, references, errors
 
 
+def _historical_recipe_origin_error(reference: object, ancestry: object, repository: Path, head: str, *,
+                                    outer_allowed: bool,
+                                    unverifiable: list[str] | None = None) -> str | None:
+    """Validate the intentionally historical save-recipe reference, separate from current byte identities."""
+    expected_fields = {"path", "source_revision", "description"}
+    if (not isinstance(reference, dict) or set(reference) != expected_fields or
+            reference.get("path") != "tests/sdk/save_process.c" or
+            not isinstance(reference.get("description"), str) or not reference["description"]):
+        return "historical save recipe origin has an unexpected schema or path"
+    revision = reference.get("source_revision")
+    if (not isinstance(revision, str) or RIGHTS_REVISION.fullmatch(revision) is None or
+            not isinstance(ancestry, dict) or ancestry.get("recipe_origin_revision") != revision):
+        return "historical save recipe origin does not match the mirrored ancestry revision"
+    relation = _revision_relation(repository, revision, head)
+    if relation == "descendant":
+        return "historical save recipe origin revision is a descendant of the checked head"
+    resolves = _git_exit(repository, ["rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"]) == 0
+    if relation == "ancestor":
+        if _head_blob_entry(repository, revision, reference["path"]) is None:
+            return "historical save recipe origin path is not a regular file at its cited revision"
+        return None
+    if not outer_allowed:
+        state = "available but unordered" if resolves else "unavailable"
+        return f"historical save recipe origin is {state} and the exact outer rights-manifest row is not pinned"
+    if resolves:
+        if _head_blob_entry(repository, revision, reference["path"]) is None:
+            return "historical save recipe origin path is not a regular file at its cited revision"
+        _note_once(unverifiable, f"historical save recipe origin revision {revision[:12]} is available but not ordered "
+                                 "with the checked head; cited regular path is present, ancestry is not claimed")
+    else:
+        _note_once(unverifiable, f"historical save recipe origin revision {revision[:12]} is unavailable; "
+                                 "the exact outer rights-manifest pin retains the reference, bytes are not verified")
+    return None
+
+
 def fixture_source_identity_errors(source_root: Path, repository: Path, head: str, *,
                                    manifest: object | None = None,
                                    allowlist: HistoryAllowlist | None = None,
@@ -2141,7 +2176,15 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
             _note_once(observed, f"fixture source identity {pointer} revision {revision[:12]}: historical commit unavailable; "
                                "checked-head path and bytes match under the outer rights-manifest pin")
 
+    ancestry = value.get("frontend_continuation", {}) if isinstance(value, dict) else {}
+    ancestry = ancestry.get("public_fixture_ancestry", {}) if isinstance(ancestry, dict) else {}
     for pointer, reference in references:
+        if pointer == "/mvs_save_fixture/recipe_origin":
+            problem = _historical_recipe_origin_error(reference, ancestry, repository, head,
+                                                      outer_allowed=outer_allowed, unverifiable=observed)
+            if problem:
+                errors.append(f"fixture source reference {pointer}: {problem}")
+            continue
         path = reference.get("path")
         revision = reference.get("source_revision")
         if (not isinstance(path, str) or not isinstance(revision, str) or

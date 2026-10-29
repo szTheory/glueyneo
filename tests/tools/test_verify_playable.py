@@ -3170,7 +3170,7 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         return self.squashed(Path(temporary.name), base_row)
 
-    def source_identity_fixture(self) -> "SimpleNamespace":
+    def source_identity_fixture(self, *, skip_history_generation: bool = False) -> "SimpleNamespace":
         """A source record and its outer rights row across a full branch, squash, and fresh clone."""
         from types import SimpleNamespace
 
@@ -3181,12 +3181,17 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         repo.mkdir()
         self.git(repo, "init", "-q", "-b", "main")
         (repo / "base.txt").write_text("base\n", encoding="utf-8")
+        legacy_recipe = repo / "tests/sdk/save_process.c"
+        legacy_recipe.parent.mkdir(parents=True)
+        legacy_recipe.write_text("historical recipe only\n", encoding="utf-8")
         base = self.commit(repo, "base", "base.txt")
+        self.git(repo, "add", "tests/sdk/save_process.c")
+        base = self.commit(repo, "base historical recipe", "tests/sdk/save_process.c")
         self.git(repo, "checkout", "-q", "-b", "feature")
 
         source_path = "tests/source.c"
         source_bytes = b"source identity bytes\n"
-        (repo / source_path).parent.mkdir(parents=True)
+        (repo / source_path).parent.mkdir(parents=True, exist_ok=True)
         (repo / source_path).write_bytes(source_bytes)
         source_revision = self.commit(repo, "source", source_path)
 
@@ -3196,7 +3201,17 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             "sha256": hashlib.sha256(source_bytes).hexdigest(), "bytes": len(source_bytes),
             "license": "MIT", "notice": "LICENSE",
         }
-        manifest = {"mvs_save_fixture": {"generator_source": record}}
+        manifest = {
+            "mvs_save_fixture": {
+                "generator_source": record,
+                "recipe_origin": {
+                    "path": "tests/sdk/save_process.c",
+                    "source_revision": base,
+                    "description": "Immutable historical recipe origin, not a current source fingerprint.",
+                },
+            },
+            "frontend_continuation": {"public_fixture_ancestry": {"recipe_origin_revision": base}},
+        }
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         manifest_file = repo / manifest_path
         manifest_file.parent.mkdir(parents=True)
@@ -3211,11 +3226,18 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         }
         self.write_inventory(repo, [outer])
         self.commit(repo, "outer rights row", playable.RIGHTS_INVENTORY.as_posix())
-        generated = json.loads(self.generate(repo, base="main"))
-        self.assertEqual(generated["rows"], [{
-            "kind": "rights", "key": manifest_path, "revision": manifest_revision,
-            "pin": self.canonical(outer),
-        }])
+        if skip_history_generation:
+            generated = {
+                "schema": 1, "scope": playable.HISTORY_ALLOWLIST_SCOPE, "base_revision": base,
+                "rows": [{"kind": "rights", "key": manifest_path, "revision": manifest_revision,
+                          "pin": self.canonical(outer)}],
+            }
+        else:
+            generated = json.loads(self.generate(repo, base="main"))
+            self.assertEqual(generated["rows"], [{
+                "kind": "rights", "key": manifest_path, "revision": manifest_revision,
+                "pin": self.canonical(outer),
+            }])
         (repo / playable.HISTORY_ALLOWLIST).write_text(
             json.dumps(generated, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         self.commit(repo, "allowlist outer rights row", playable.HISTORY_ALLOWLIST.as_posix())
@@ -3261,7 +3283,7 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         self.assertEqual(results[0], results[1])
 
     def test_squash_source_identity_uses_only_pinned_outer_manifest_and_checked_head_bytes(self) -> None:
-        fx = self.source_identity_fixture()
+        fx = self.source_identity_fixture(skip_history_generation=True)
         retained_notes: list[str] = []
         self.assertEqual(playable.fixture_source_identity_errors(
             fx.repo, fx.repo, "HEAD", unverifiable=retained_notes), [])
@@ -3362,6 +3384,66 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         problems = playable.fixture_source_identity_errors(
             fx.repo, fx.repo, "HEAD", allowlist=wrong_origin_pin)
         self.assertTrue(any("does not hold the recorded bytes" in problem for problem in problems), problems)
+
+    def test_historical_recipe_origin_is_mirrored_and_separate_from_current_identities(self) -> None:
+        fx = self.source_identity_fixture()
+        manifest = json.loads((fx.repo / fx.manifest_path).read_text(encoding="utf-8"))
+        reference = manifest["mvs_save_fixture"]["recipe_origin"]
+        ancestry = manifest["frontend_continuation"]["public_fixture_ancestry"]
+        self.assertIsNone(playable._historical_recipe_origin_error(
+            reference, ancestry, fx.repo, "main", outer_allowed=False))
+
+        wrong_ancestry = {**ancestry, "recipe_origin_revision": "0" * 40}
+        self.assertIn("does not match the mirrored ancestry revision", playable._historical_recipe_origin_error(
+            reference, wrong_ancestry, fx.repo, "main", outer_allowed=True) or "")
+        wrong_path = {**reference, "path": "tests/sdk/unrelated.c"}
+        self.assertIn("unexpected schema or path", playable._historical_recipe_origin_error(
+            wrong_path, ancestry, fx.repo, "main", outer_allowed=True) or "")
+
+        self.git(fx.repo, "checkout", "-q", "-b", "later-origin", "main")
+        (fx.repo / "later.txt").write_text("later\n", encoding="utf-8")
+        later = self.commit(fx.repo, "later", "later.txt")
+        self.git(fx.repo, "checkout", "-q", "main")
+        descendant = {**reference, "source_revision": later}
+        descendant_ancestry = {**ancestry, "recipe_origin_revision": later}
+        self.assertIn("descendant of the checked head", playable._historical_recipe_origin_error(
+            descendant, descendant_ancestry, fx.repo, "main", outer_allowed=True) or "")
+
+        self.git(fx.repo, "checkout", "-q", "-b", "unrelated-origin", fx.base)
+        (fx.repo / "unrelated.txt").write_text("unrelated\n", encoding="utf-8")
+        unrelated = self.commit(fx.repo, "unrelated", "unrelated.txt")
+        self.git(fx.repo, "checkout", "-q", "main")
+        unrelated_reference = {**reference, "source_revision": unrelated}
+        unrelated_ancestry = {**ancestry, "recipe_origin_revision": unrelated}
+        self.assertIn("not pinned", playable._historical_recipe_origin_error(
+            unrelated_reference, unrelated_ancestry, fx.repo, "main", outer_allowed=False) or "")
+        notes: list[str] = []
+        self.assertIsNone(playable._historical_recipe_origin_error(
+            unrelated_reference, unrelated_ancestry, fx.repo, "main", outer_allowed=True,
+            unverifiable=notes))
+        self.assertTrue(any("ancestry is not claimed" in note for note in notes), notes)
+
+        absent_reference = {**reference, "source_revision": "f" * 40}
+        absent_ancestry = {**ancestry, "recipe_origin_revision": "f" * 40}
+        absent_notes: list[str] = []
+        self.assertIsNone(playable._historical_recipe_origin_error(
+            absent_reference, absent_ancestry, fx.repo, "main", outer_allowed=True,
+            unverifiable=absent_notes))
+        self.assertTrue(any("bytes are not verified" in note for note in absent_notes), absent_notes)
+
+    def test_incomplete_current_fixture_identity_cannot_be_downgraded_to_history_reference(self) -> None:
+        malformed = {
+            "mvs_save_fixture": {
+                "recipe_origin": {"path": "tests/sdk/save_process.c", "source_revision": "a" * 40,
+                                  "description": "historical"},
+                "assertion_sources": [{"path": "tests/sdk/test_support.h", "source_revision": "a" * 40,
+                                        "sha256": "0" * 64}],
+            },
+        }
+        identities, references, errors = playable._fixture_source_records(malformed)
+        self.assertEqual(identities, [])
+        self.assertEqual([pointer for pointer, _ in references], ["/mvs_save_fixture/recipe_origin"])
+        self.assertEqual(errors, ["fixture source identity /mvs_save_fixture/assertion_sources/0 is incomplete"])
 
     def test_source_identity_manifest_symlink_is_rejected_before_read(self) -> None:
         fx = self.source_identity_fixture()
