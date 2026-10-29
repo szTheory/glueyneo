@@ -4,17 +4,17 @@ milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
-status: executing
-stopped_at: Completed 07-07-PLAN.md
-last_updated: "2026-10-28T18:20:45.792Z"
-last_activity: 2026-10-28
-last_activity_desc: Phase 07 Plan 07-07 execution complete; current rights closure and provenance reconciled; final sanitized-history refresh remains for Plan 07-08
-state_head: 02840660c536a9f8c515bd90fbcf4838f3e69791
+status: verifying
+stopped_at: Completed 07-08-PLAN.md
+last_updated: "2026-10-29T22:59:06.055Z"
+last_activity: 2026-10-29
+last_activity_desc: Phase 07 Plan 07-08 execution complete; v0.2.3 published and live receipt verification passed; phase goal verification remains pending
+state_head: 35275041241437baf4d4730903f5203f97ae61a1
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
-  completed_plans: 27
+  completed_plans: 28
   percent: 75
 ---
 
@@ -30,17 +30,17 @@ See: .planning/PROJECT.md (updated 2026-10-28)
 
 ## Current Position
 
-Phase: 07 (Usable source-bound SDK delivery) — EXECUTING
+Phase: 07 (Usable source-bound SDK delivery) — AWAITING VERIFICATION
 Plan: 8 of 8
-Status: Ready to execute
-Last activity: 2026-10-28 — Phase 07 Plan 07-07 execution complete; current rights closure and provenance reconciled; final sanitized-history refresh remains for Plan 07-08
+Status: Phase complete — ready for verification
+Last activity: 2026-10-29 — v0.2.3 published and live delivery receipt verified; named phase verification is next
 
 Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 
 ## Performance Metrics
 
-- v0.2 plans executed: 25; Phases 04–06 have execution summaries and passing goal verdicts, and Phase 07 plans 07-01 through 07-05 are execution-complete. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; all five Phase 06 plans are execution-complete; goal verification passes 27/27 and FRONT-01/02/03 are complete. Phase 07 has eight checked plans / sixteen tasks in seven waves, five plans complete, EVID-06 and DOC-03 complete, and BUILD-05/DEL-06 pending.
+- v0.2 plans executed: 28; Phases 04–06 have execution summaries and passing goal verdicts, and all eight Phase 07 plans / sixteen tasks are execution-complete. Per-plan durations are recorded below.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; all five Phase 06 plans are execution-complete; goal verification passes 27/27 and FRONT-01/02/03 are complete. Phase 07 has eight plans / sixteen tasks complete; EVID-06, DOC-03, BUILD-05 and DEL-06 have execution evidence. Phase 07 goal verification remains pending.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -74,6 +74,7 @@ Progress: [████████░░] 75% — 3/4 v0.2 phases complete
 | Phase 07 P05 | 26min | 2 tasks | 11 files |
 | Phase 07 P06 | 26m | 2 tasks | 13 files |
 | Phase 07 P07 | 35min | 1 tasks | 14 files |
+| Phase 07 P08 | 28h 33m elapsed; hosted release/recovery included | 2 tasks | 88 files |
 
 ## Accumulated Context
 
@@ -164,6 +165,9 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 - [Phase 07]: Keep the current rights inventory exhaustive and fail-closed at all 114 candidates; each first-party row binds current bytes to a matching HEAD ancestor and notice.
 - [Phase 07]: Keep the 512 MiB history bound and preserve local refs; qualify final history only at the isolated sanitized publication head in 07-08.
 - [Phase 07]: Treat scanner and digest results as byte and coverage evidence, not proof of legal redistribution permission.
+- [Phase 07]: Release Please selects v0.2.3; package evidence binds to protected public source d030ad1.
+- [Phase 07]: The post-publication receipt-verifier revision is recorded separately and does not alter the immutable released source mapping.
+- [Phase 07]: Host-file persistence is claimed only on tested macOS; Linux and Windows producer rows remain unsupported for that route.
 
 ### Pending Todos
 
@@ -186,23 +190,23 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
 | milestone_audit | AUD-01 frozen trace prose | Deferred; existing correction retained | 2026-10-25 | v0.1 |
-| milestone_audit | AUD-02 null evidence rows | Phase 07 / EVID-06; unrepaired | 2026-10-25 | v0.1 |
-| milestone_audit | AUD-03 sanitizer static-package linkage | Phase 07 / BUILD-05; unrepaired | 2026-10-25 | v0.1 |
-| milestone_audit | AUD-04 runner labels | Deferred future receipt improvement | 2026-10-25 | v0.1 |
+| milestone_audit | AUD-02 null evidence rows | Reconciled by Phase 07 / EVID-06 | 2026-10-25 | v0.1 |
+| milestone_audit | AUD-03 sanitizer static-package linkage | Reconciled by Phase 07 / BUILD-05 | 2026-10-25 | v0.1 |
+| milestone_audit | AUD-04 runner labels | Reconciled by Phase 07 / DEL-06 receipt evidence | 2026-10-25 | v0.1 |
 | milestone_audit | AUD-05 summary metadata | Reconciled; historical omission retained | 2026-10-25 | v0.1 |
 | milestone_audit | AUD-06 stale phase/source identities | Explicit archival override | 2026-10-25 | v0.1 |
 
 ## Session Continuity
 
-Last session: 2026-10-28T18:19:16.378Z
-Stopped at: Completed 07-07-PLAN.md
+Last session: 2026-10-29T22:59:05.815Z
+Stopped at: Completed 07-08-PLAN.md
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-Run `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation; continue at 07-06 (Plan 6 of 8). Plans 07-01 through 07-05 are complete; Phase 07 remains in progress and is not complete. EVID-06 and DOC-03 are complete. BUILD-05 remains pending until the exact hosted Linux Clang sanitizer result is recorded in 07-08; DEL-06 remains pending for source-bound distribution. Phase 06 is closed by [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md), 12/12 automated, and its unchanged passing goal report. Reopen only affected source/input/environment/criteria changes or a concrete regression; administrative planning edits do not justify another GUI/private-scene campaign. Dated acceptance sections below preserve their original routing statements; this operator command supersedes them.
+After user continuation, run `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. All eight Phase 07 plans and sixteen tasks are execution-complete. EVID-06, DOC-03, BUILD-05 and DEL-06 have passing evidence; the phase itself remains pending the named goal-verification step. Phase 06 is closed by [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md), 12/12 automated, and its unchanged passing goal report. Reopen earlier settled checks only for affected source/input/environment/criteria changes or a concrete regression; administrative edits alone do not justify another GUI/private-scene campaign. Dated acceptance sections below preserve their original routing statements; this operator command supersedes them.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
 

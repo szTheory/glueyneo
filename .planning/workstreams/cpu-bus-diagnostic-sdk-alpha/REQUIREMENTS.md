@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–06 goal-verified on 2026-10-26/27 and Phase 06 automated UAT accepted 12/12 on 2026-10-28; 13/16 requirements are complete. Phase 07 planning is complete and execution is underway: EVID-06 and DOC-03 are complete; BUILD-05 and DEL-06 remain pending.
+**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–06 goal-verified on 2026-10-26/27 and Phase 06 automated UAT accepted 12/12 on 2026-10-28. All 16/16 requirements now have execution evidence, including the Phase 07 v0.2.3 delivery and Linux Clang sanitizer result; Phase 07 goal verification remains pending.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -54,12 +54,12 @@ supplied matching immutable media; it does not redistribute that media.
 
 - [x] **EVID-05**: A maintainer can run automated continuation, isolation and import-safety regressions whose negative controls detect meaningful omitted state and whose hostile-input coverage reaches nested chip payloads.
 - [x] **EVID-06**: A maintainer gets the documented evidence-validation error for null and other non-object rows, covered by boundary regressions, while invalid evidence continues to fail closed (AUD-02).
-- [ ] **BUILD-05**: An integrator can install and link an instrumented static SDK consumer on explicitly supported sanitizer toolchains without manually repairing missing sanitizer-runtime link requirements; ordinary packages remain uninstrumented (AUD-03).
+- [x] **BUILD-05**: An integrator can install and link an instrumented static SDK consumer on explicitly supported sanitizer toolchains without manually repairing missing sanitizer-runtime link requirements; ordinary packages remain uninstrumented (AUD-03).
 
 ### Usable and traceable delivery
 
 - [x] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
-- [ ] **DEL-06**: An integrator can obtain and consume a source-bound distributable containing the new capabilities through the existing protected release/package workflow, with current-source static/shared consumer evidence and explicit platform/frontend support limits.
+- [x] **DEL-06**: An integrator can obtain and consume a source-bound distributable containing the new capabilities through the existing protected release/package workflow, with current-source static/shared consumer evidence and explicit platform/frontend support limits.
 
 ## Acceptance interpretation
 
@@ -146,7 +146,7 @@ override, not a repair obligation or fresh-HEAD qualification.
 Requirements and roadmap confirmed; all 16 requirements map exactly
 once to approved phases. Phase 04 completed all 11 plans and accepted
 STATE-01..04/EVID-05 through 5/5 goal verification and 31/31 automated UAT;
-Phase 05 satisfies four SAVE requirements and Phase 06 satisfies three FRONT requirements; EVID-06 and DOC-03 are complete in Phase 07, while BUILD-05 and DEL-06 remain pending. Numbering
+Phase 05 satisfies four SAVE requirements and Phase 06 satisfies three FRONT requirements. All four Phase 07 requirements have execution evidence; the phase goal verifier remains the next named step. Numbering
 continues after archived Phase 03 within this workstream; carry
 `--ws cpu-bus-diagnostic-sdk-alpha` through all downstream commands.
 
@@ -165,9 +165,9 @@ continues after archived Phase 03 within this workstream; carry
 | FRONT-03 | Phase 06 | Complete |
 | EVID-05 | Phase 04 | Complete |
 | EVID-06 | Phase 07 | Complete |
-| BUILD-05 | Phase 07 | Pending |
+| BUILD-05 | Phase 07 | Complete |
 | DOC-03 | Phase 07 | Complete |
-| DEL-06 | Phase 07 | Pending |
+| DEL-06 | Phase 07 | Complete |
 
 **Coverage:**
 - v1 requirements: 16 total
