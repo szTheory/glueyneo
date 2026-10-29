@@ -383,11 +383,12 @@ _DIAGNOSTIC_SECRET_PATTERNS = (
     (re.compile(r"(?i)(?:[A-Z]:[\\/](?:Users|Documents and Settings)[\\/])[^\s\"']+"), "[private-path-redacted]"),
     (re.compile(r"/(?:Users|home|private/var|private/tmp|tmp|var/folders)/[^\s\"']+"), "[private-path-redacted]"),
 )
+DIAGNOSTIC_ANSI_ESCAPE = re.compile(r"\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
 
 def redacted_failure_diagnostic(output: str, *, limit: int = 8000) -> str:
     """Return bounded diagnostics only after path/identity/secret redaction and scan."""
-    value = output[-limit:]
+    value = DIAGNOSTIC_ANSI_ESCAPE.sub("", output)[-limit:]
     for private_path in sorted({str(ROOT), str(Path.home())}, key=len, reverse=True):
         if private_path and private_path != "/":
             value = value.replace(private_path, "[private-path-redacted]")
