@@ -30,6 +30,8 @@ WORKFLOW = ROOT / ".github/workflows/release.yml"
 CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 REPOSITORY = "szTheory/glueyneo"
 PROFILES = ("linux-x86_64", "macos-arm64", "windows-x86_64")
+RUNNERS = {"linux-x86_64": "ubuntu-24.04", "macos-arm64": "macos-15",
+           "windows-x86_64": "windows-2025"}
 ARCHIVES = {
     "glueyneo-source": "source",
     **{f"glueyneo-sdk-{profile}": profile for profile in PROFILES},
@@ -287,8 +289,8 @@ def _validate_platform_evidence(item: object, *, source: dict[str, object], rele
     base = f"https://github.com/{REPOSITORY}/actions/runs/{run_id}"
     require(run.get("repository") == REPOSITORY and run.get("run_url") == base
             and run.get("job_url") == f"{base}/job/{job_id}", "platform evidence URLs are not exact GitHub producer URLs")
-    expected_job = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
-    require(run.get("job_name") == f"{expected_job} ({profile})",
+    expected_job = _expected_platform_job_name(distribution=distribution, profile=profile)
+    require(run.get("job_name") == expected_job,
             "platform evidence does not identify its unique named producer job")
     release_run = release.get("run")
     require(isinstance(release_run, dict) and run_id == release_run.get("run_id")
@@ -765,10 +767,20 @@ def validate_live_observations(receipt: object, live: object) -> dict[str, objec
         job_id = job["job_id"]
         require(job_id not in expected_job_ids, "multiple platform records reuse one GitHub job identity")
         expected_job_ids.add(job_id)
-        _validate_completed_job(jobs, job_id=job_id, name=job["job_name"], url=job["job_url"])
+        expected_name = _expected_platform_job_name(distribution=distribution, profile=profile)
+        _validate_completed_job(jobs, job_id=job_id, name=expected_name, url=job["job_url"])
         rows = observed_platforms.get(distribution)
         require(isinstance(rows, dict) and rows.get(profile) == item,
                 f"receipt platform evidence differs from the uploaded {distribution} producer artifact for {profile}")
+    expected_platform_names = {_expected_platform_job_name(distribution=distribution, profile=profile)
+                               for distribution in ("staged", "published") for profile in PROFILES}
+    observed_platform_names = [job["name"] for job in jobs.values()
+                               if isinstance(job.get("name"), str)
+                               and job["name"].startswith(("verify-downloaded-release (",
+                                                           "verify-published-release ("))]
+    require(len(observed_platform_names) == len(expected_platform_names)
+            and set(observed_platform_names) == expected_platform_names,
+            "release workflow has duplicate or unexpected platform job names")
     require(expected_job_ids.issubset(set(jobs)), "one or more recorded producer jobs were not observed")
 
     report = source.get("public_content_report")
@@ -973,6 +985,7 @@ def verify_receipt_live(receipt: object) -> dict[str, object]:
     validate_receipt(receipt)
     require(isinstance(receipt, dict), "delivery receipt must be an object")
     source = receipt["source"]
+    commit = source["commit"]
     _verify_local_source_mapping(receipt["local_publication"]["mapping"])
     release = receipt["release"]
     run_record = release["run"]
@@ -1109,7 +1122,25 @@ def verify_receipt_live(receipt: object) -> dict[str, object]:
     return validate_live_observations(receipt, live)
 
 
-def _find_current_job(profile: str) -> dict[str, object]:
+def _expected_platform_job_name(*, distribution: str, profile: str) -> str:
+    require(distribution in {"staged", "published"} and profile in PROFILES,
+            "platform evidence profile or distribution is unsupported")
+    job_key = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
+    return f"{job_key} ({profile}, {RUNNERS[profile]})"
+
+
+def _select_current_platform_job(jobs: object, *, job_key: str, profile: str,
+                                 distribution: str) -> dict[str, object]:
+    expected_key = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
+    require(job_key == expected_key, "current workflow job key does not match the requested distribution")
+    expected_name = _expected_platform_job_name(distribution=distribution, profile=profile)
+    require(isinstance(jobs, list), "GitHub job metadata omitted jobs")
+    matches = [job for job in jobs if isinstance(job, dict) and job.get("name") == expected_name]
+    require(len(matches) == 1, "current named platform job is missing or ambiguous")
+    return matches[0]
+
+
+def _find_current_job(profile: str, distribution: str) -> dict[str, object]:
     env = os.environ
     repository = env.get("GITHUB_REPOSITORY", "")
     run_id = env.get("GITHUB_RUN_ID", "")
@@ -1126,12 +1157,8 @@ def _find_current_job(profile: str) -> dict[str, object]:
     except json.JSONDecodeError as error:
         raise DeliveryContractError("GitHub job metadata response is malformed") from error
     jobs = payload.get("jobs") if isinstance(payload, dict) else None
-    require(isinstance(jobs, list), "GitHub job metadata omitted jobs")
-    matches = [job for job in jobs if isinstance(job, dict)
-               and str(job.get("name", "")).startswith(job_key + " (")
-               and profile in str(job.get("name", ""))]
-    require(len(matches) == 1, "current named platform job is missing or ambiguous")
-    job = matches[0]
+    job = _select_current_platform_job(jobs, job_key=job_key, profile=profile,
+                                       distribution=distribution)
     require(type(job.get("id")) is int and job["id"] > 0 and job.get("status") in {"in_progress", "completed"},
             "current GitHub job is not an identified running/completed producer")
     run_url = f"{env.get('GITHUB_SERVER_URL', 'https://github.com').rstrip('/')}/{repository}/actions/runs/{run_id}"
@@ -1183,7 +1210,7 @@ def create_platform_evidence(*, directory: Path, manifest_path: Path, consumer_p
         "downloaded_assets": downloaded_assets,
         "consumer_result": consumer,
         "consumer_result_sha256": digest(consumer),
-        "run": _find_current_job(profile),
+        "run": _find_current_job(profile, distribution),
     }
     evidence["evidence_sha256"] = digest(evidence)
     return evidence
@@ -1225,7 +1252,6 @@ def _valid_evidence(profile: str, distribution: str, version: str = "1.2.3") -> 
     profile_index = PROFILES.index(profile)
     distribution_index = ("staged", "published").index(distribution)
     job_id = 1000 + distribution_index * len(PROFILES) + profile_index
-    job_name = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
     base = {"distribution": distribution, "platform": profile, "source_commit": "a" * 40,
             "workflow_commit": "a" * 40, "version": version, "manifest": manifest,
             "manifest_sha256": digest(manifest),
@@ -1233,7 +1259,8 @@ def _valid_evidence(profile: str, distribution: str, version: str = "1.2.3") -> 
             "consumer_result_sha256": digest(consumer),
             "run": {"repository": REPOSITORY, "run_id": 123, "attempt": 1,
                     "run_url": f"https://github.com/{REPOSITORY}/actions/runs/123",
-                    "job_id": job_id, "job_name": f"{job_name} ({profile})",
+                    "job_id": job_id,
+                    "job_name": _expected_platform_job_name(distribution=distribution, profile=profile),
                     "job_url": f"https://github.com/{REPOSITORY}/actions/runs/123/job/{job_id}"}}
     base["evidence_sha256"] = digest(base)
     return base
@@ -1428,6 +1455,50 @@ def _valid_live_observations(receipt: dict[str, object]) -> dict[str, object]:
 class DeliveryReceiptTests(unittest.TestCase):
     def test_valid_source_bound_delivery_receipt_passes(self) -> None:
         self.assertEqual(validate_receipt(_valid_receipt())["status"], "pass")
+
+    def test_actual_platform_matrix_names_bind_all_profiles_and_runners(self) -> None:
+        expected_names = {
+            ("staged", "linux-x86_64"): "verify-downloaded-release (linux-x86_64, ubuntu-24.04)",
+            ("staged", "macos-arm64"): "verify-downloaded-release (macos-arm64, macos-15)",
+            ("staged", "windows-x86_64"): "verify-downloaded-release (windows-x86_64, windows-2025)",
+            ("published", "linux-x86_64"): "verify-published-release (linux-x86_64, ubuntu-24.04)",
+            ("published", "macos-arm64"): "verify-published-release (macos-arm64, macos-15)",
+            ("published", "windows-x86_64"): "verify-published-release (windows-x86_64, windows-2025)",
+        }
+        receipt = _valid_receipt()
+        self.assertEqual({(item["distribution"], item["platform"]): item["run"]["job_name"]
+                          for item in receipt["platform_evidence"]}, expected_names)
+        for (distribution, profile), name in expected_names.items():
+            with self.subTest(distribution=distribution, profile=profile):
+                job_key = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
+                self.assertEqual(_select_current_platform_job(
+                    [{"id": 1, "name": name}], job_key=job_key,
+                    profile=profile, distribution=distribution)["name"], name)
+
+    def test_platform_job_selection_rejects_wrong_profile_runner_and_duplicate_names(self) -> None:
+        name = "verify-downloaded-release (linux-x86_64, ubuntu-24.04)"
+        with self.assertRaisesRegex(DeliveryContractError, "named platform job is missing or ambiguous"):
+            _select_current_platform_job(
+                [{"id": 1, "name": "verify-downloaded-release (macos-arm64, macos-15)"}],
+                job_key="verify-downloaded-release", profile="linux-x86_64", distribution="staged")
+        with self.assertRaisesRegex(DeliveryContractError, "named platform job is missing or ambiguous"):
+            _select_current_platform_job(
+                [{"id": 1, "name": "verify-downloaded-release (linux-x86_64, ubuntu-latest)"}],
+                job_key="verify-downloaded-release", profile="linux-x86_64", distribution="staged")
+        with self.assertRaisesRegex(DeliveryContractError, "named platform job is missing or ambiguous"):
+            _select_current_platform_job(
+                [{"id": 1, "name": name}, {"id": 2, "name": name}],
+                job_key="verify-downloaded-release", profile="linux-x86_64", distribution="staged")
+
+    def test_live_release_jobs_reject_duplicate_platform_matrix_names(self) -> None:
+        receipt = _valid_receipt()
+        live = _valid_live_observations(receipt)
+        duplicate = copy.deepcopy(next(job for job in live["release_jobs"]
+                                       if job["name"] == "verify-published-release (macos-arm64, macos-15)"))
+        duplicate["id"] += 10000
+        live["release_jobs"].append(duplicate)
+        with self.assertRaisesRegex(DeliveryContractError, "duplicate or unexpected platform job names"):
+            validate_live_observations(receipt, live)
 
     def test_live_receipt_requires_observed_producer_and_exact_merged_tree(self) -> None:
         receipt = _valid_receipt()
