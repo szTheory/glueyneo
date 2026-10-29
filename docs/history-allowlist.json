@@ -838,8 +838,8 @@
     {
       "key": "tests/consumers/test_continuation_install.py",
       "kind": "rights",
-      "pin": "587b1bbf56010598429ebcfd151562aaa3720be8b7d9ec2521e31bcc24f2f977",
-      "revision": "0d7d3181ad977e81a3df664c2ce1f0546ceca938"
+      "pin": "54cd99158c2fc2ea663347958900bc10bc4ab4f28e97bfbb4144cd1238e81ae5",
+      "revision": "3cbf4cf141e7a8ad27f395204b97ad7b8a165bd8"
     },
     {
       "key": "tests/consumers/test_delivery_contract.py",
@@ -856,8 +856,8 @@
     {
       "key": "tests/consumers/test_persistence_install.py",
       "kind": "rights",
-      "pin": "56f0c26e3bf1bf5728b89e3cd50b108b347e0dcdb1287283c6981f7dcbacc3d7",
-      "revision": "48bcd49fe04c5a14ecf765f4958c198ae9c6b68b"
+      "pin": "5743484a3f8062b65d4a3d4b3f3385b125c075b50ff1792193410e207977a18e",
+      "revision": "3cbf4cf141e7a8ad27f395204b97ad7b8a165bd8"
     },
     {
       "key": "tests/consumers/test_playable_install.py",
