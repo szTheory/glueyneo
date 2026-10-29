@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: MIT; original fixture source, no firmware required. */
+#include "../../support/portable_stdio.h"
+
 #include "glueyneo/glueyneo.h"
 
 #include <stddef.h>
@@ -273,7 +275,7 @@ int public_sound_guest_write(const char *path) {
         free(bundle);
         return 0;
     }
-    FILE *file = fopen(path, "wb");
+    FILE *file = gn_portable_fopen(path, "wb");
     if (file == NULL) {
         free(bundle);
         return 0;

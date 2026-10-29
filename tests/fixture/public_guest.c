@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: MIT; original fixture source, no firmware required. */
+#include "../../support/portable_stdio.h"
+
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -55,7 +57,7 @@ int public_guest_write(const char *path) {
     uint8_t content[PUBLIC_GUEST_CONTENT_SIZE];
     if (path == NULL) return 0;
     public_guest_build(content);
-    FILE *file = fopen(path, "wb");
+    FILE *file = gn_portable_fopen(path, "wb");
     if (file == NULL) return 0;
     const size_t written = fwrite(content, 1u, sizeof(content), file);
     const int close_status = fclose(file);

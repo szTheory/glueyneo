@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../support/portable_stdio.h"
+
 #include "glueyneo/glueyneo.h"
 #include "guest_fixture.h"
 
@@ -31,7 +33,7 @@ static int check_u64(const char *id, uint64_t expected, uint64_t observed) {
 
 static int write_fixture(const char *path, const guest_fixture_image *fixture,
                          char scenario_id) {
-    FILE *output = fopen(path, "wb");
+    FILE *output = gn_portable_fopen(path, "wb");
     if (output == NULL) {
         (void)fprintf(stderr, "fixture write failed\n");
         return EXIT_FAILURE;
@@ -53,7 +55,7 @@ static int write_fixture(const char *path, const guest_fixture_image *fixture,
 static int check_fixture(const char *path, const guest_fixture_image *fixture,
                          char scenario_id) {
     uint8_t observed[sizeof(fixture->rom) + sizeof(fixture->ram_seed)];
-    FILE *input = fopen(path, "rb");
+    FILE *input = gn_portable_fopen(path, "rb");
     if (input == NULL) {
         (void)fprintf(stderr, "fixture check could not read expected file\n");
         return EXIT_FAILURE;

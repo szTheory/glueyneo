@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: MIT; original diagnostic consumer example. */
+#include "../support/portable_stdio.h"
+
 #include <glueyneo/glueyneo.h>
 
 #include <inttypes.h>
@@ -15,7 +17,7 @@ enum {
 static uint64_t assertion_count;
 
 static int read_fixture(const char *path, uint8_t bytes[DIAGNOSTIC_FIXTURE_BYTES]) {
-    FILE *input = fopen(path, "rb");
+    FILE *input = gn_portable_fopen(path, "rb");
     if (input == NULL) {
         (void)fprintf(stderr, "cannot open diagnostic fixture: %s\n", path);
         return 0;
