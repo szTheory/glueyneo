@@ -850,8 +850,8 @@
     {
       "key": "tests/consumers/test_example_docs.py",
       "kind": "rights",
-      "pin": "a8c4faf40e7528874c1e50e88536b37026333ffdb8be49ada41bfca62c7c0283",
-      "revision": "ecadfe06106d6e3fa8dbdd8b6a8a4d45c6c66c21"
+      "pin": "cc9c0a2529c39e50f51a602e35b9eaf0488465a58287c25799212c2a54adf70a",
+      "revision": "d292aa6f439113570c922cb86e3d890895731cf8"
     },
     {
       "key": "tests/consumers/test_persistence_install.py",
