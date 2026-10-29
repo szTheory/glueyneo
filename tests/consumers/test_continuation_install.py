@@ -44,8 +44,12 @@ def _consumer_process_environment(variant: str, library_directory: Path, *,
                                   platform: str | None = None) -> dict[str, str]:
     env = clean_environment()
     current_platform = sys.platform if platform is None else platform
-    if variant == "shared" and current_platform == "win32":
-        env["PATH"] = str(library_directory) + os.pathsep + env.get("PATH", "")
+    if variant == "shared":
+        for name in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
+                     "LD_LIBRARY_PATH"):
+            env.pop(name, None)
+        if current_platform == "win32":
+            env["PATH"] = str(library_directory) + os.pathsep + env.get("PATH", "")
     return env
 
 
@@ -237,12 +241,17 @@ class ContinuationInstallTests(unittest.TestCase):
 
     def test_shared_windows_child_searches_the_relocated_library(self) -> None:
         library_directory = PureWindowsPath(r"D:\agent\relocated\sdk-prefix\bin")
-        with mock.patch.object(os, "pathsep", ";"):
+        with mock.patch.object(os, "pathsep", ";"), mock.patch.dict(
+                os.environ, {"LD_LIBRARY_PATH": "synthetic-loader-a",
+                             "DYLD_LIBRARY_PATH": "synthetic-loader-b",
+                             "DYLD_FALLBACK_LIBRARY_PATH": "synthetic-loader-c"},
+                clear=False):
             env = _consumer_process_environment(
                 "shared", Path(str(library_directory)), platform="win32")
         self.assertTrue(env["PATH"].startswith(str(library_directory) + ";"))
         self.assertNotIn("LD_LIBRARY_PATH", env)
         self.assertNotIn("DYLD_LIBRARY_PATH", env)
+        self.assertNotIn("DYLD_FALLBACK_LIBRARY_PATH", env)
 
     def test_fresh_process_continuation(self) -> None:
         producer, reader, expected, observed = self._process_pair("fresh")
