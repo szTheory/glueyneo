@@ -28,7 +28,8 @@
   },
   "oracle_document": {
     "path": "tests/fixture/ORACLE.md",
-    "sha256": "d064f0e2e27af282e40b2091729db3d774d2276b44e9aed09c872709104bea26"
+    "sha256": "0ba1e71d438e794d3647a013ba7ff01ef6bce1351e4734dd2f5bd41741e8f871",
+    "bytes": 21659
   },
   "artifact": {
     "path": "build/sdk-debug/public-playable.bin",
@@ -63,8 +64,8 @@
     "name": "GNMV v3 public synthetic MVS sound fixture",
     "generator_source": {
       "path": "tests/fixture/public_sound_guest.c",
-      "sha256": "bcaa35ea32df09a5b3c2969d309f822472cef8ed86118fa2e1917f7a1b6113ef",
-      "bytes": 10923,
+      "sha256": "db13f2dbeee318f4cb4d1da77a9e2f37e89461a8df0551bae42f77ac3c7404a0",
+      "bytes": 11173,
       "license": "MIT",
       "provenance": "Original Glueyneo fixture launch code, Z80 sound program, tile bytes, and generated sample formula."
     },
@@ -244,9 +245,9 @@
     },
     "base_source": {
       "path": "tests/fixture/public_sound_guest.c",
-      "sha256": "bcaa35ea32df09a5b3c2969d309f822472cef8ed86118fa2e1917f7a1b6113ef",
-      "bytes": 10923,
-      "source_revision": "a0dd7db5ee217da35f167ba5df2ef24b1eaa0a08",
+      "sha256": "db13f2dbeee318f4cb4d1da77a9e2f37e89461a8df0551bae42f77ac3c7404a0",
+      "bytes": 11173,
+      "source_revision": "82ce16720cb938fec578613f9d75a07aaae33638",
       "license": "MIT",
       "role": "Original synthetic GNMV regions; only its BIOS-role bytes are replaced in memory by the save diagnostic guest."
     },
@@ -378,9 +379,9 @@
       },
       {
         "path": "tests/sdk/test_save_registration.py",
-        "sha256": "e3fe6bcd293cf2fa110407487866b63b08c72a83276b328408a1f869d3662a75",
-        "bytes": 34269,
-        "source_revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3",
+        "sha256": "af5eee1b2cce826c8e4ecf112f21a508136196c9f830a02ab2f1a2f6e9543544",
+        "bytes": 34655,
+        "source_revision": "918ee84c064c58be10e88f424fcf0657a877a0b1",
         "license": "MIT",
         "role": "Case denominator, manifest, portable docs and failed-control harness."
       },
@@ -394,9 +395,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "09b161e5b9f690438d12925fcb5aa3b86623d2c78fefe2bd199ad2a5c2511325",
-        "bytes": 161427,
-        "source_revision": "5178ee04efaf7fbffdfda601f626560c0c99d0b2",
+        "sha256": "3944ae761ceae6cbc2ec0bb58578d4974ed0d548325fa0075565ab1fd893397e",
+        "bytes": 161692,
+        "source_revision": "918ee84c064c58be10e88f424fcf0657a877a0b1",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -541,7 +542,7 @@
       "save_guest_source_revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4",
       "recipe_origin_revision": "988572fd4f4fd2b191d173cd4f9ba477b1e3366e",
       "sound_fixture_source_path": "tests/fixture/public_sound_guest.c",
-      "sound_fixture_source_sha256": "bcaa35ea32df09a5b3c2969d309f822472cef8ed86118fa2e1917f7a1b6113ef",
+      "sound_fixture_source_sha256": "db13f2dbeee318f4cb4d1da77a9e2f37e89461a8df0551bae42f77ac3c7404a0",
       "hardware_truth_established": false
     },
     "historical_results": {
@@ -593,7 +594,7 @@
       {
         "path": "docs/native-save.md",
         "bytes": 27665,
-        "sha256": "ee8c676336fd82b97ef47a6e126da76290d68579566c6c47e0f0800e3c93a832",
+        "sha256": "400b2f869c2c0c35f930289c2433cb79f0f4c7902b7df51e0a5c676160edb070",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
@@ -640,8 +641,8 @@
       },
       {
         "path": "tests/libretro/callback_harness.c",
-        "bytes": 75149,
-        "sha256": "4062226423fee9b0dfcf7f587de55a72047d58074ecf1e7b2d1dc4879677791c",
+        "bytes": 75261,
+        "sha256": "70519ff0776f76dfc9085762105226fa18c35d8a76339fb273e6e943774f5386",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
@@ -663,17 +664,17 @@
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
       },
       {
-        "path": "tests/libretro/test_frontend_registration.py",
-        "bytes": 21863,
-        "sha256": "abff59e691a24d4c86588d268ec10c96dad190dc891477b92873ae01ee8ff9dc",
+        "path": "tests/libretro/state_safety.c",
+        "bytes": 78972,
+        "sha256": "3ff11c8c11660fcbb4bde61586e422be30c4646a4ea87911d5c9bef6c86d6fd8",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
       },
       {
-        "path": "tests/libretro/state_safety.c",
-        "bytes": 78972,
-        "sha256": "3ff11c8c11660fcbb4bde61586e422be30c4646a4ea87911d5c9bef6c86d6fd8",
+        "path": "tests/libretro/test_frontend_registration.py",
+        "bytes": 21863,
+        "sha256": "abff59e691a24d4c86588d268ec10c96dad190dc891477b92873ae01ee8ff9dc",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
@@ -696,11 +697,19 @@
       },
       {
         "path": "tests/sdk/state_process.c",
-        "bytes": 64804,
-        "sha256": "3ad8df8bf731e61dcdd19626ee1a56fa33e9fe93ea0e745bf124839eabeb44c8",
+        "bytes": 64952,
+        "sha256": "9607539482a24ff62eefc7944de8a47359b4aa0bfe8693eeb28208a5415d1d4e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract."
+      },
+      {
+        "path": "tests/support/portable_stdio.h",
+        "bytes": 449,
+        "sha256": "56efd4de7698020d7fbce4ad571c34e4ac0416069139927050f24762ae4f7705",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo host-side test portability helper used by frontend contract harnesses."
       },
       {
         "path": "tools/mvs/frontend_replay.py",
@@ -712,8 +721,8 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 161427,
-        "sha256": "09b161e5b9f690438d12925fcb5aa3b86623d2c78fefe2bd199ad2a5c2511325",
+        "bytes": 161692,
+        "sha256": "3944ae761ceae6cbc2ec0bb58578d4974ed0d548325fa0075565ab1fd893397e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector."
@@ -732,9 +741,9 @@
     },
     "base_source": {
       "path": "tests/fixture/public_sound_guest.c",
-      "sha256": "bcaa35ea32df09a5b3c2969d309f822472cef8ed86118fa2e1917f7a1b6113ef",
-      "bytes": 10923,
-      "source_revision": "a0dd7db5ee217da35f167ba5df2ef24b1eaa0a08",
+      "sha256": "db13f2dbeee318f4cb4d1da77a9e2f37e89461a8df0551bae42f77ac3c7404a0",
+      "bytes": 11173,
+      "source_revision": "82ce16720cb938fec578613f9d75a07aaae33638",
       "license": "MIT",
       "provenance": "Original source-bound synthetic fixture recipe used to construct public persistence input; no commercial media or production firmware."
     },
