@@ -1982,6 +1982,9 @@ def _fixture_source_records(value: object) -> tuple[list[tuple[str, dict[str, An
                 walk(child, f"{pointer}/{index}")
 
     walk(value, "")
+    save_fixture = value.get("mvs_save_fixture") if isinstance(value, dict) else None
+    if not isinstance(save_fixture, dict) or "recipe_origin" not in save_fixture:
+        errors.append(f"fixture source reference {HISTORICAL_RECIPE_ORIGIN_POINTER} is missing")
     return identities, references, errors
 
 
@@ -1995,8 +1998,10 @@ def _historical_recipe_origin_error(reference: object, ancestry: object, reposit
             not isinstance(reference.get("description"), str) or not reference["description"]):
         return "historical save recipe origin has an unexpected schema or path"
     revision = reference.get("source_revision")
+    mirrored_revision = ancestry.get("recipe_origin_revision") if isinstance(ancestry, dict) else None
     if (not isinstance(revision, str) or RIGHTS_REVISION.fullmatch(revision) is None or
-            not isinstance(ancestry, dict) or ancestry.get("recipe_origin_revision") != revision):
+            not isinstance(ancestry, dict) or not isinstance(mirrored_revision, str) or
+            RIGHTS_REVISION.fullmatch(mirrored_revision) is None or mirrored_revision != revision):
         return "historical save recipe origin does not match the mirrored ancestry revision"
     relation = _revision_relation(repository, revision, head)
     if relation == "descendant":

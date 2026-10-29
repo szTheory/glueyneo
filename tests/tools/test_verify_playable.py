@@ -3171,7 +3171,8 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         return self.squashed(Path(temporary.name), base_row)
 
     def source_identity_fixture(self, *, skip_history_generation: bool = False,
-                                malformed_recipe_origin: bool = False) -> "SimpleNamespace":
+                                malformed_recipe_origin: bool = False,
+                                omit_recipe_origin: bool = False) -> "SimpleNamespace":
         """A source record and its outer rights row across a full branch, squash, and fresh clone."""
         from types import SimpleNamespace
 
@@ -3210,12 +3211,14 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         if malformed_recipe_origin:
             recipe_origin = {**record, "description": "Complete current identity cannot replace the historical origin."}
         mirrored_revision = str(recipe_origin["source_revision"])
+        save_fixture: dict[str, object] = {"generator_source": record}
+        ancestry: dict[str, object] = {}
+        if not omit_recipe_origin:
+            save_fixture["recipe_origin"] = recipe_origin
+            ancestry["recipe_origin_revision"] = mirrored_revision
         manifest = {
-            "mvs_save_fixture": {
-                "generator_source": record,
-                "recipe_origin": recipe_origin,
-            },
-            "frontend_continuation": {"public_fixture_ancestry": {"recipe_origin_revision": mirrored_revision}},
+            "mvs_save_fixture": save_fixture,
+            "frontend_continuation": {"public_fixture_ancestry": ancestry},
         }
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         manifest_file = repo / manifest_path
@@ -3471,6 +3474,12 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         self.assertEqual(errors, [
             "fixture source reference /mvs_save_fixture/recipe_origin has an unexpected historical-origin schema",
         ])
+
+    def test_missing_recipe_origin_and_mirror_are_rejected(self) -> None:
+        fx = self.source_identity_fixture(skip_history_generation=True, omit_recipe_origin=True)
+        errors = playable.fixture_source_identity_errors(fx.repo, fx.repo, "HEAD")
+        self.assertIn(
+            f"fixture source reference {playable.HISTORICAL_RECIPE_ORIGIN_POINTER} is missing", errors)
 
     def test_source_identity_manifest_symlink_is_rejected_before_read(self) -> None:
         fx = self.source_identity_fixture()
