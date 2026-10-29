@@ -1211,6 +1211,7 @@ class MvsLaneTests(unittest.TestCase):
         expected = {
             "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
             "tools/mvs/mvs_import.c", "third_party/zlib/LICENSE",
+            "tools/verify_sdk.py",
             "third_party/zlib/adler32.c", "third_party/zlib/crc32.c",
             "third_party/zlib/crc32.h", "third_party/zlib/gzguts.h",
             "third_party/zlib/inffast.c", "third_party/zlib/inffast.h",
@@ -1221,6 +1222,7 @@ class MvsLaneTests(unittest.TestCase):
             "third_party/zlib/zutil.h",
         }
         self.assertTrue(expected.issubset(set(evidence.RELEVANT_FILES)))
+        self.assertTrue(expected.issubset(set(evidence.MVS_IMPORTER_SOURCE_FILES)))
 
     def test_replay_and_sound_recipe_mutations_change_identity_and_dirty_flag(self) -> None:
         targets = {"tools/mvs/frontend_replay.py", "tests/libretro/test_frontend_replay.py",
@@ -1282,6 +1284,7 @@ class MvsLaneTests(unittest.TestCase):
 
     def test_public_identity_binds_windows_importer_and_zlib_mutations(self) -> None:
         source_files = set(evidence.MVS_IMPORTER_SOURCE_FILES)
+        source_files.add("tools/verify_sdk.py")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for relative in source_files | {"experiments/owned_cpu/cpu.c"}:
@@ -1301,6 +1304,8 @@ class MvsLaneTests(unittest.TestCase):
             original_header = zlib_header.read_bytes()
             stdio_header = root / "tests/support/portable_stdio.h"
             original_stdio = stdio_header.read_bytes()
+            verifier = root / "tools/verify_sdk.py"
+            original_verifier = verifier.read_bytes()
             mutated_paths: set[str] = set()
 
             def git_output(*args: str, cwd: Path = ROOT) -> str:
@@ -1327,15 +1332,23 @@ class MvsLaneTests(unittest.TestCase):
                 stdio_header.write_bytes(original_stdio + b"\nhelper mutation")
                 mutated_paths.add("tests/support/portable_stdio.h")
                 after_helper = evidence.public_source_identity(root)
+                verifier.write_bytes(original_verifier + b"\ncollector mutation")
+                mutated_paths.add("tools/verify_sdk.py")
+                after_collector = evidence.public_source_identity(root)
 
         self.assertNotEqual(before["relevant_source_sha256"], after["relevant_source_sha256"])
         self.assertNotEqual(before["mvs_importer"]["source_sha256"],
                             after["mvs_importer"]["source_sha256"])
         self.assertNotEqual(after["mvs_importer"]["source_sha256"],
                             after_helper["mvs_importer"]["source_sha256"])
+        self.assertNotEqual(after_helper["mvs_importer"]["source_sha256"],
+                            after_collector["mvs_importer"]["source_sha256"])
+        self.assertNotEqual(after_helper["relevant_source_sha256"],
+                            after_collector["relevant_source_sha256"])
         self.assertFalse(before["mvs_importer"]["working_tree_dirty"])
         self.assertTrue(after["mvs_importer"]["working_tree_dirty"])
         self.assertTrue(after_helper["mvs_importer"]["working_tree_dirty"])
+        self.assertTrue(after_collector["mvs_importer"]["working_tree_dirty"])
 
     def test_mvs_collector_rejects_importer_substitution_during_ctest(self) -> None:
         proof = {"basename": "mvs_importer", "sha256": "a" * 64,
