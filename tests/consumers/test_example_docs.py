@@ -532,12 +532,25 @@ class ExampleGuideContractTests(unittest.TestCase):
             "cmake",
             "-S",
             str(windows_root),
-            "-DCMAKE_INSTALL_PREFIX=" + str(windows_root) + "/build/install-static",
+            "-DCMAKE_INSTALL_PREFIX=" + str(windows_root / "build" / "install-static"),
         ])
 
         posix_root = Path("/tmp/guide\\literal")
         posix_argv = command_argv('cmake -S "$PWD" -DROOT="$PWD/build"', posix_root)
         self.assertEqual(posix_argv, ["cmake", "-S", str(posix_root), "-DROOT=" + str(posix_root) + "/build"])
+
+        self.assertEqual(
+            command_argv("cmake --install build/sdk-static", windows_root),
+            ["cmake", "--install", "build/sdk-static"],
+        )
+        for variant in ("static", "shared"):
+            commands = guide_commands(variant)
+            build_argv = shlex.split(next(command for command in commands if command.startswith("cmake --build")))
+            install_argv = shlex.split(next(command for command in commands if command.startswith("cmake --install")))
+            self.assertIn("--config", build_argv)
+            self.assertEqual(build_argv[build_argv.index("--config") + 1], "Release")
+            self.assertIn("--config", install_argv)
+            self.assertEqual(install_argv[install_argv.index("--config") + 1], "Release")
 
     def _load_verify_sdk(self):
         return _load_verify_sdk_module()
