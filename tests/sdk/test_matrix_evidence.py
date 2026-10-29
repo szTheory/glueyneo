@@ -609,6 +609,10 @@ def ctest_failure_receipt_controls() -> None:
             "21: Test command: python tests/mvs/test_mvs_qualification.py --mode revision-two\n"
             f"21: WINDOWS-DOTTED-MARKER expected=2 observed=1 at {private_windows_path}{win_separator}tests{win_separator}mvs{win_separator}test.py:96\n"
             "21/25 Test #21: mvs_import.contract.v2 ......***Failed  1.50 sec\n"
+            "test 22\nStart 22: mvs_import.exception_case\n"
+            f"22: AddressSanitizer: heap-use-after-free at {private_windows_path}{win_separator}tests{win_separator}mvs{win_separator}test.py:103\n"
+            "22: WINDOWS-EXCEPTION-MARKER signal=Segmentation fault\n"
+            "22/25 Test #22: mvs_import.exception_case ...***Exception: SegFault 1.50 sec\n"
             "test 25\nStart 25: later_passing_test\n" +
             "\n".join(f"25: LATER-PASS-ROW-{index}" for index in range(500)) +
             "\n25/25 Test #25: later_passing_test ..........   Passed  1.00 sec\n"
@@ -646,7 +650,8 @@ def ctest_failure_receipt_controls() -> None:
         assert details["source"] == "ctest-last-test-log+ctest-output"
         assert details["last_test_log_status"] == "read"
         assert details["failed_tests"] == [
-            "mvs_import.contract.v2", "mvs_import_contract", "mvs_import_max_horizon"]
+            "mvs_import.contract.v2", "mvs_import.exception_case",
+            "mvs_import_contract", "mvs_import_max_horizon"]
         assert details["output_sha256"] == hashlib.sha256(ctest_bytes).hexdigest()
         assert details["output_bytes"] == len(ctest_bytes)
         assert details["output_excerpt_truncated"] is True
@@ -654,6 +659,7 @@ def ctest_failure_receipt_controls() -> None:
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in excerpt
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in excerpt
         assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in excerpt
+        assert "WINDOWS-EXCEPTION-MARKER signal=Segmentation fault" in excerpt
         assert "mvs_import_contract" in excerpt
         assert "[private-path-redacted]" in excerpt
         assert "runneradmin" not in excerpt
@@ -682,10 +688,12 @@ def ctest_failure_receipt_controls() -> None:
         assert stale_details["last_test_log_status"] == "stale"
         assert stale_details["source"] == "ctest-output"
         assert stale_details["failed_tests"] == [
-            "mvs_import.contract.v2", "mvs_import_contract", "mvs_import_max_horizon"]
+            "mvs_import.contract.v2", "mvs_import.exception_case",
+            "mvs_import_contract", "mvs_import_max_horizon"]
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in stale_details["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in stale_details["excerpt"]
         assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in stale_details["excerpt"]
+        assert "WINDOWS-EXCEPTION-MARKER signal=Segmentation fault" in stale_details["excerpt"]
         assert "EARLY-PASS-ROW" not in stale_details["excerpt"]
         assert "LATER-PASS-ROW" not in stale_details["excerpt"]
 
@@ -734,6 +742,7 @@ def ctest_failure_receipt_controls() -> None:
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in attacked_details["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in attacked_details["excerpt"]
         assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in attacked_details["excerpt"]
+        assert "WINDOWS-EXCEPTION-MARKER signal=Segmentation fault" in attacked_details["excerpt"]
         assert attacker_marker not in attacked_details["excerpt"]
         assert attacker_marker not in attacked_receipt["detail"]
         assert attacker_marker not in attacked_receipt_path.read_text(encoding="utf-8")
@@ -780,6 +789,7 @@ def ctest_failure_receipt_controls() -> None:
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in hardlink_details["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in hardlink_details["excerpt"]
         assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in hardlink_details["excerpt"]
+        assert "WINDOWS-EXCEPTION-MARKER signal=Segmentation fault" in hardlink_details["excerpt"]
         assert attacker_marker not in hardlink_details["excerpt"]
         assert attacker_marker not in hardlink_receipt["detail"]
         assert attacker_marker not in hardlink_receipt_path.read_text(encoding="utf-8")
@@ -840,6 +850,7 @@ def ctest_failure_receipt_controls() -> None:
         assert "WINDOWS-ASSERTION-MARKER expected=1 observed=0" in over_limit["excerpt"]
         assert "WINDOWS-HORIZON-MARKER expected=3600 observed=3599" in over_limit["excerpt"]
         assert "WINDOWS-DOTTED-MARKER expected=2 observed=1" in over_limit["excerpt"]
+        assert "WINDOWS-EXCEPTION-MARKER signal=Segmentation fault" in over_limit["excerpt"]
         assert "EARLY-PASS-ROW" not in over_limit["excerpt"]
         assert "LATER-PASS-ROW" not in over_limit["excerpt"]
 

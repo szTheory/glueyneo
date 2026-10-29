@@ -971,8 +971,8 @@ failed test's redacted `LastTest.log` block when it is fresh, regular, and still
 has the same file identity when opened. For failed cases missing from a partial
 log, and when that log is missing, stale, unsafe, or oversized, the collector
 selects output from the captured verbose CTest stream when it can bind it to a
-failed result row. If no failed-case block can be bound safely, unrelated
-verbose output is withheld. The collector rejects symbolic links, substituted
+non-passing result row, including an exception. If no failed-case block can be
+bound safely, unrelated verbose output is withheld. The collector rejects symbolic links, substituted
 files, stale logs, and oversized logs. Each receipt also records the captured
 CTest output SHA-256, byte count, and truncation status. The
 sanitizer lane carries parsed per-test diagnostics into the aggregate. A local

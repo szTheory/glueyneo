@@ -536,7 +536,7 @@ def _ctest_failed_names(output: str) -> set[str]:
     }
     names: set[str] = set()
     result_ids = re.compile(
-        r"^\s*\d+/\d+\s+Test\s+#(\d+):.*?\*{3}(?:Failed|Timeout|Not Run)\b")
+        r"^\s*\d+/\d+\s+Test\s+#(\d+):.*?\*{3}(?:Failed|Timeout|Not Run|Exception)\b")
     for line in normalized.splitlines():
         match = result_ids.match(line)
         if match:
@@ -544,7 +544,7 @@ def _ctest_failed_names(output: str) -> set[str]:
             if name and re.fullmatch(r"[A-Za-z0-9_.+-]{1,128}", name):
                 names.add(name)
     summary_names = re.compile(
-        r"(?m)^\s*\d+\s+-\s+([A-Za-z0-9_.+-]{1,128})\s+\((?:Failed|Timeout|Not Run)\)\s*$")
+        r"(?m)^\s*\d+\s+-\s+([A-Za-z0-9_.+-]{1,128})\s+\((?:Failed|Timeout|Not Run|Exception)\)\s*$")
     names.update(match.group(1) for match in summary_names.finditer(normalized))
     return set(sorted(names)[:128])
 
@@ -581,7 +581,7 @@ def _ctest_output_failed_blocks(output: str, expected_names: set[str]) -> list[t
     }
     failed_rows: dict[str, str] = {}
     result_pattern = re.compile(
-        r"^\s*\d+/\d+\s+Test\s+#(\d+):.*?\*{3}(?:Failed|Timeout|Not Run)\b")
+        r"^\s*\d+/\d+\s+Test\s+#(\d+):.*?\*{3}(?:Failed|Timeout|Not Run|Exception)\b")
     for line in lines:
         match = result_pattern.match(line)
         if match:
@@ -599,7 +599,7 @@ def _ctest_output_failed_blocks(output: str, expected_names: set[str]) -> list[t
         selected: list[str] = []
         start_pattern = re.compile(rf"^\s*Start\s+{re.escape(test_id)}:\s*{re.escape(name)}\s*$")
         result_pattern_for_id = re.compile(
-            rf"^\s*\d+/\d+\s+Test\s+#{re.escape(test_id)}:.*?\*{{3}}(?:Failed|Timeout|Not Run)\b")
+            rf"^\s*\d+/\d+\s+Test\s+#{re.escape(test_id)}:.*?\*{{3}}(?:Failed|Timeout|Not Run|Exception)\b")
         output_prefix = re.compile(rf"^\s*{re.escape(test_id)}:\s?(.*)$")
         test_start = re.compile(rf"^\s*test\s+{re.escape(test_id)}\s*$", re.IGNORECASE)
         for line in lines:
