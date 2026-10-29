@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import importlib.util
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shlex
 import shutil
@@ -69,8 +69,10 @@ def guide_commands(variant: str, guide: Path = GUIDE) -> list[str]:
 
 
 def command_argv(command: str, cwd: Path) -> list[str]:
-    expanded = command.replace('"$PWD"', str(cwd)).replace("$PWD", str(cwd))
-    argv = shlex.split(expanded)
+    # Parse the controlled shell syntax before expanding the host path so a
+    # Windows cwd never passes through POSIX shlex as source text.
+    argv = shlex.split(command)
+    argv = [argument.replace("$PWD", str(cwd)) for argument in argv]
     if str(ROOT) in " ".join(argv):
         raise CheckError("Guide command refers to the original source checkout")
     return argv
@@ -509,6 +511,21 @@ class ExampleGuideContractTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.assertion_count = 0
         cls.mutation_count = 0
+
+    def test_command_argv_preserves_expanded_path_separators(self) -> None:
+        windows_root = PureWindowsPath(r"C:\build\guide with spaces\project")
+        windows_command = 'cmake -S "$PWD" -DCMAKE_INSTALL_PREFIX="$PWD/build/install-static"'
+        windows_argv = command_argv(windows_command, windows_root)
+        self.assertEqual(windows_argv, [
+            "cmake",
+            "-S",
+            str(windows_root),
+            "-DCMAKE_INSTALL_PREFIX=" + str(windows_root) + "/build/install-static",
+        ])
+
+        posix_root = Path("/tmp/guide\\literal")
+        posix_argv = command_argv('cmake -S "$PWD" -DROOT="$PWD/build"', posix_root)
+        self.assertEqual(posix_argv, ["cmake", "-S", str(posix_root), "-DROOT=" + str(posix_root) + "/build"])
 
     def _load_verify_sdk(self):
         path = ROOT / "tools" / "verify_sdk.py"
