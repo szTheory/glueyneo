@@ -4127,27 +4127,25 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             source = parent / "input.bin"
             source.write_bytes(b"stable source bytes")
             moved = root / "moved"
-            real_open = os.open
+            real_fdopen = os.fdopen
             swapped = False
 
-            def swap_ancestor_after_open(path: str | bytes | os.PathLike[str], flags: int,
-                                         *args: object, **kwargs: object) -> int:
+            def swap_ancestor_after_open(descriptor: int, *args: object, **kwargs: object) -> object:
                 nonlocal swapped
-                descriptor = real_open(path, flags, *args, **kwargs)
-                if Path(path).name == source.name and not swapped:
+                stream = real_fdopen(descriptor, *args, **kwargs)
+                if not swapped:
                     parent.rename(moved)
                     try:
                         parent.symlink_to(moved, target_is_directory=True)
                     except OSError as error:
-                        parent.unlink(missing_ok=True)
                         moved.rename(parent)
-                        os.close(descriptor)
+                        stream.close()  # type: ignore[attr-defined]
                         self.skipTest(f"directory symlinks unavailable: {type(error).__name__}")
                     swapped = True
-                return descriptor
+                return stream
 
             try:
-                with mock.patch.object(os, "open", side_effect=swap_ancestor_after_open):
+                with mock.patch.object(os, "fdopen", side_effect=swap_ancestor_after_open):
                     self.assertIsNone(playable._read_regular_source_bytes(root, "nested/input.bin"))
                 self.assertTrue(swapped)
                 self.assertTrue(parent.is_symlink())
