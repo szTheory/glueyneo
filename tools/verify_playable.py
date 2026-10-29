@@ -1498,6 +1498,8 @@ def _git_bytes(repository: Path, arguments: list[str]) -> bytes | None:
 
 RIGHTS_INVENTORY = Path("docs/rights-inventory.md")
 FIXTURE_RIGHTS_MANIFEST = Path("tests/fixture/rights-manifest.json")
+HISTORICAL_RECIPE_ORIGIN_POINTER = "/mvs_save_fixture/recipe_origin"
+HISTORICAL_RECIPE_ORIGIN_PATH = "tests/sdk/save_process.c"
 RIGHTS_REVISION = re.compile(r"[0-9a-f]{40}")
 RIGHTS_EXEMPT_PREFIX = "third_party/"
 
@@ -1958,6 +1960,14 @@ def _fixture_source_records(value: object) -> tuple[list[tuple[str, dict[str, An
 
     def walk(item: object, pointer: str) -> None:
         if isinstance(item, dict):
+            if pointer == HISTORICAL_RECIPE_ORIGIN_POINTER:
+                expected_fields = {"path", "source_revision", "description"}
+                if (set(item) != expected_fields or item.get("path") != HISTORICAL_RECIPE_ORIGIN_PATH or
+                        not isinstance(item.get("description"), str) or not item["description"]):
+                    errors.append(f"fixture source reference {pointer} has an unexpected historical-origin schema")
+                else:
+                    references.append((pointer, item))
+                return
             if "path" in item and "source_revision" in item:
                 if {"path", "source_revision", "sha256", "bytes"}.issubset(item):
                     identities.append((pointer or "/", item))
@@ -1981,7 +1991,7 @@ def _historical_recipe_origin_error(reference: object, ancestry: object, reposit
     """Validate the intentionally historical save-recipe reference, separate from current byte identities."""
     expected_fields = {"path", "source_revision", "description"}
     if (not isinstance(reference, dict) or set(reference) != expected_fields or
-            reference.get("path") != "tests/sdk/save_process.c" or
+            reference.get("path") != HISTORICAL_RECIPE_ORIGIN_PATH or
             not isinstance(reference.get("description"), str) or not reference["description"]):
         return "historical save recipe origin has an unexpected schema or path"
     revision = reference.get("source_revision")
@@ -2179,7 +2189,7 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
     ancestry = value.get("frontend_continuation", {}) if isinstance(value, dict) else {}
     ancestry = ancestry.get("public_fixture_ancestry", {}) if isinstance(ancestry, dict) else {}
     for pointer, reference in references:
-        if pointer == "/mvs_save_fixture/recipe_origin":
+        if pointer == HISTORICAL_RECIPE_ORIGIN_POINTER:
             problem = _historical_recipe_origin_error(reference, ancestry, repository, head,
                                                       outer_allowed=outer_allowed, unverifiable=observed)
             if problem:

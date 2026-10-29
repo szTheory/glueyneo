@@ -3170,7 +3170,8 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         return self.squashed(Path(temporary.name), base_row)
 
-    def source_identity_fixture(self, *, skip_history_generation: bool = False) -> "SimpleNamespace":
+    def source_identity_fixture(self, *, skip_history_generation: bool = False,
+                                malformed_recipe_origin: bool = False) -> "SimpleNamespace":
         """A source record and its outer rights row across a full branch, squash, and fresh clone."""
         from types import SimpleNamespace
 
@@ -3201,16 +3202,20 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             "sha256": hashlib.sha256(source_bytes).hexdigest(), "bytes": len(source_bytes),
             "license": "MIT", "notice": "LICENSE",
         }
+        recipe_origin: dict[str, object] = {
+            "path": "tests/sdk/save_process.c",
+            "source_revision": base,
+            "description": "Immutable historical recipe origin, not a current source fingerprint.",
+        }
+        if malformed_recipe_origin:
+            recipe_origin = {**record, "description": "Complete current identity cannot replace the historical origin."}
+        mirrored_revision = str(recipe_origin["source_revision"])
         manifest = {
             "mvs_save_fixture": {
                 "generator_source": record,
-                "recipe_origin": {
-                    "path": "tests/sdk/save_process.c",
-                    "source_revision": base,
-                    "description": "Immutable historical recipe origin, not a current source fingerprint.",
-                },
+                "recipe_origin": recipe_origin,
             },
-            "frontend_continuation": {"public_fixture_ancestry": {"recipe_origin_revision": base}},
+            "frontend_continuation": {"public_fixture_ancestry": {"recipe_origin_revision": mirrored_revision}},
         }
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         manifest_file = repo / manifest_path
@@ -3444,6 +3449,28 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         self.assertEqual(identities, [])
         self.assertEqual([pointer for pointer, _ in references], ["/mvs_save_fixture/recipe_origin"])
         self.assertEqual(errors, ["fixture source identity /mvs_save_fixture/assertion_sources/0 is incomplete"])
+
+        complete_but_misplaced = {
+            "mvs_save_fixture": {
+                "recipe_origin": {
+                    "path": "tests/sdk/test_support.h", "source_revision": "a" * 40,
+                    "description": "historical", "sha256": "0" * 64, "bytes": 1,
+                },
+            },
+        }
+        identity_rows, reference_rows, schema_errors = playable._fixture_source_records(complete_but_misplaced)
+        self.assertEqual(identity_rows, [])
+        self.assertEqual(reference_rows, [])
+        self.assertEqual(schema_errors, [
+            "fixture source reference /mvs_save_fixture/recipe_origin has an unexpected historical-origin schema",
+        ])
+
+    def test_complete_current_identity_cannot_replace_historical_recipe_origin(self) -> None:
+        fx = self.source_identity_fixture(skip_history_generation=True, malformed_recipe_origin=True)
+        errors = playable.fixture_source_identity_errors(fx.repo, fx.repo, "HEAD")
+        self.assertEqual(errors, [
+            "fixture source reference /mvs_save_fixture/recipe_origin has an unexpected historical-origin schema",
+        ])
 
     def test_source_identity_manifest_symlink_is_rejected_before_read(self) -> None:
         fx = self.source_identity_fixture()
