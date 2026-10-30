@@ -91,8 +91,8 @@ Recommended proposal: planning **v0.3 — Commercial-game spot-checking and host
 readiness**. First make the current Metal Slug X path easy to try, inspect the
 owner-supplied media layout privately, choose a small useful profile cohort,
 repair its selected gaps, and deliver a short truthful README and core-side
-Playstead handoff. Exact titles and format scope follow inventory; no media
-folder has been supplied. Actual Playstead source changes remain outside this
+Playstead handoff. Exact titles and format scope follow inventory; the owner
+subsequently supplied a private folder (see feedback below). Actual Playstead source changes remain outside this
 repository's authorization. New requirements, milestone switch and phase
 allocation have not happened. Phase 07 / Plan 07-09 remain the last completed
 phase/plan; v0.2 remains complete and archived.
@@ -129,6 +129,20 @@ fresh verified downloaded macOS core at ignored
 `build/player-release-v0.2.3/glueyneo_libretro.dylib`. Its dynamic-load/metadata
 probe passed; no RetroArch session, game or CI/release campaign ran. The core
 can be installed manually through RetroArch; playing still needs prepared
-content from the not-yet-supplied media folder. Fold release-to-player usability
+content from the subsequently supplied media folder. Fold release-to-player usability
 into the pending milestone summary/requirements. The scope checkpoint and next
 GSD command above remain current.
+
+Latest player feedback: the owner tried The Last Blade 2 in RetroArch and it
+failed to load. Scoped read-only inspection of the supplied directory found
+159 top-level ZIPs and a readable `lastbld2.zip` directory. No payload integrity
+or runtime test was performed. Source confirms direct multi-ROM ZIP loading is
+absent and the machine accepts only the MSX profile; Last Blade 2 is outside
+that contract even after hypothetical archive conversion. No actual frontend
+error log/core identity was captured, so the precise host rejection stage is
+unverified. Treat ordinary ZIP/set loading and a second real profile as useful
+next-scope candidates, not a diagnosed Last Blade 2 CPU/rendering fault.
+The supplied absolute path and detailed local feedback are saved only in ignored
+`build/player-feedback/2026-10-30-input.json`; do not rediscover media disk-wide
+or publish that private record. Prior research's absent-folder statements are
+historical. The milestone remains in scoping; no new execution phase started.
