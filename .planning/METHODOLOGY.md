@@ -27,6 +27,17 @@ tests and review within the selected phase. Stop for a real decision or the
 required named workflow/phase/milestone boundary; removing an unnecessary
 confirmation is not a reason to leave the task idle.
 
+Additional user correction, 2026-10-30: at every pause or handoff, state in
+chat what is happening, the concrete blocker and its consequence, the
+recommended next step, and exactly who acts next. Explicitly distinguish
+waiting for the user from continuing work. If no blocker exists, say so;
+do not imply that an agent is continuing after the named workflow pause.
+
+Before asking about a risk or decision, summarize it in plain language and
+recommend a concrete path when the user has no strong preference. Linked
+documents are optional detail, not required reading to understand the choice.
+An uninformed or indifferent response does not accept risk or remove a stop.
+
 - For plan/execute/verify work, apply [shift-left verification](#shift-left-verification-and-minimal-human-handoff). For CI, shipping, CD and release recovery, also apply [CI/CD efficiency review](#cicd-efficiency-review). These are standing defaults; do not repeat the policy interview.
 - Pause after each named GSD step: initialization, discuss, plan, execute,
   verify and shipping; also pause before a new phase or milestone.

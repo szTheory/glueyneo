@@ -4,16 +4,16 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-status: Ready for planning — Phase 08 discussion complete
-stopped_at: Phase 08 discussion complete; saved handoff checks passed; user/model boundary before planning
-last_updated: "2026-10-30T18:37:26.999Z"
+status: Ready to execute
+stopped_at: Phase 08 planning complete; eight checked plans; user/model boundary before execution
+last_updated: "2026-10-30T19:28:58.290Z"
 last_activity: 2026-10-30
-last_activity_desc: Phase 08 discussion decisions and independent review saved; planning is the next named step
-state_head: 8a2144f6a19ae15c1abd85fa52a3129f96355696
+last_activity_desc: Phase 08 plans independently checked and coverage passed; next named step is execution
+state_head: 93187e543212248750605f9f8318d7d33850e9c0
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 0
+  total_plans: 8
   completed_plans: 0
   percent: 0
 ---
@@ -25,22 +25,22 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.3 Phase 08 ZIP and BIOS first play; discussion complete and ready for planning. Phase 08 is incomplete; Phases 09–10 remain pending.
+**Current focus:** v0.3 Phase 08 ZIP and BIOS first play; planning checked and ready for execution. Phase 08 is incomplete; Phases 09–10 remain pending.
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 08 — ZIP and BIOS first play (discussion complete; not implemented; 3 approved phases)
-Plan: — (no Phase 08 plans; last executed plan remains archived 07-09)
-Status: Ready for planning — Phase 08 discussion complete
-Last activity: 2026-10-30 — Phase 08 discussion decisions and independent review saved; planning is the next named step
+Phase: 08 (ZIP and BIOS first play) — READY TO EXECUTE
+Plan: 08-01 next; 08-01 through 08-08 planned, none executed. Last executed plan remains archived 07-09.
+Status: Ready to execute
+Last activity: 2026-10-30 — Phase 08 plans independently checked, both initial blockers repaired; planning coverage gates passed.
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 0 plans allocated, 0 completed; no execution duration or
-velocity measured. Three roadmap phases are approved; plan counts remain TBD.
+Current milestone: 8 plans allocated, 0 completed; eighteen tasks in seven waves.
+No execution duration or velocity measured. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 
 ## Accepted Baseline Evidence and Limits
@@ -74,7 +74,7 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 | milestone_audit | AUD-06 stale phase/source identities | Explicit archival override | 2026-10-25 | v0.1 |
 
 
-## Workflow Handoff — v0.3 Initialization Complete
+## Historical Handoff — v0.3 Initialization (superseded for routing)
 
 Completed command: `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
 
@@ -150,45 +150,59 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Next command:** `$gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 08 discussion is complete; read [phases/08-zip-and-bios-first-play/08-CONTEXT.md](phases/08-zip-and-bios-first-play/08-CONTEXT.md) and [phases/08-zip-and-bios-first-play/08-DISCUSSION-VALIDATION.md](phases/08-zip-and-bios-first-play/08-DISCUSSION-VALIDATION.md) for the current handoff. The initialization narrative below is historical and superseded; no Phase 08 plan or implementation exists.
-It resolves Phase 08's ZIP/BIOS loading, player artifact/docs and acceptance
-choices before detailed planning. Requirements and roadmap approval are
-complete; do not repeat either gate or resume new-milestone. Pause for the
-user/model boundary; no discussion, planning, execution, verification, shipping
-or later phase is automatically started.
+**Next command:** `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`.
+It implements and checks the eight Phase 08 plans, starting with 08-01. Do not
+restart discussion/planning or start shipping/Phase 09 automatically. Phase 08
+is incomplete; no plan completed, and archived 07-09 remains last executed.
 
-Milestone initialization is complete. No phase or plan completed; Phase 08 is
-not started and archived 07-09 remains the last executed plan. The three approved
-phases have zero plans/completions. ZIP loading remains unimplemented, Last
-Blade 2 is unqualified, and the supplied sound-BIOS prerequisite remains open.
-No new runtime, frontend, build/test, hosted CI or release campaign ran in this
-initialization; public v0.2.3 retains its delivered source/artifact identity.
+Read [08-PLANNING-VALIDATION.md](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md)
+for the checked handoff, [08-PLAN-CHECK.md](phases/08-zip-and-bios-first-play/08-PLAN-CHECK.md)
+for initial failures and the independent final pass, and
+[08-VALIDATION.md](phases/08-zip-and-bios-first-play/08-VALIDATION.md) for task,
+source, edge and threat coverage. The context/research/patterns and all eight
+plans are saved in that directory. Planning covers all six requirements and
+all twenty decisions; none is accepted as implemented.
 
-Research, typed roadmap creation and independent review are complete, with
-findings repaired. The parent checked the unchanged approved statements,
-complete single-owner mapping, saved local links, limited content scan,
-installed scoped roadmap/consistency/next-command initialization and required
-local resume inputs. Details and retained failed attempts are in the
-[initialization validation note](../../preparation/2026-10-30-gaming-initialization-validation.md).
-Context can be cleared in this checkout; the requirements, roadmap, rolling
-product direction and this state save the scope and exact next command.
-Retain the private feedback, earlier download receipt/core and older acceptance
-outputs: a fresh clone/deleted build output loses those local inputs/evidence.
+Plans 01–05 are ordered. Wave 6 has 06 (private actual ZIP scene) and 07
+(player package), with distinct build directories. Plan 08 closes public
+source/rights/CI checks. Missing SM1/validated payloads may block only affected
+private claims; public source work remains independent. Keep the exact
+finite scene and failure controls, no input substitution/search or GNMV-only
+ZIP acceptance. All six requirements stay Pending through execute under the
+explicit per-plan completion contract; task 08-01-03 produces its executable
+reconcile/check guard before summary bookkeeping. Phase verification may
+accept evidence-backed IDs later; DEL-07 remains Pending until separate
+shipping proves publication and anonymous downloads. No false whole-phase
+pass or publication prerequisite circularity.
 
-Prior research handoff commits are `1042a764`, `bf9772ec`, `4a454cf3`, `689d2e48`
-and scope commit `67eeaf1b`; requirements approval is `054d9a27`. The approved
-roadmap/handoff commit is titled `docs: create milestone v0.3 roadmap (3 phases)`.
-Existing user config/preparation edits, root HANDOFF deletion and untracked
-older sibling notes/checkpoints are outside it. No public push/sibling mutation.
-The transient `.planning/.gsd-ws-arg` is removed by the roadmap commit cleanup.
-No pending todo files exist to link; the pacing seed is retained unmodified.
+Planning ran artifact/schema/structure/coverage/content/consistency checks and
+read-only ZIP central-directory preflight, not builds, tests, gameplay,
+frontend, hosted CI or release campaigns. The supplied BIOS still lacks SM1;
+other payload identity, actual VFS/notifications and memory high-water remain
+execution observations, explicitly dispositioned in research. Five bespoke
+prohibitions and one unclassified edge remain flagged for later evidence.
+
+Context can be cleared in this checkout after the saved handoff checks.
+Retain ignored private feedback, earlier downloaded core/receipt and prior
+accepted local evidence. A fresh clone/deleted build output loses those local
+inputs; temporary orchestration probes are reproducible and not resume inputs.
+No planning blocker remains. I am stopped at the planning boundary; the user
+acts next by invoking the saved execute command when ready. There is no
+request to provide missing firmware merely to complete planning.
+
+The validation-strategy commit is `3e815f39`; the plan commit is `93187e54`, titled
+`docs(08): create phase plan` and the handoff commit
+`docs(state): save phase 08 planning handoff`. Existing config/preparation
+edits, HANDOFF deletion and older untracked notes/checkpoints remain outside
+these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-30T18:37:26.983Z
-Stopped at: Phase 08 discussion complete; saved handoff checks passed; user/model boundary before planning
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-CONTEXT.md
+Last session: 2026-10-30T19:28:58.270Z
+Stopped at: Phase 08 planning complete; eight checked plans; user/model boundary before execution
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md
 
 ## Decisions
 
-- [Phase 08]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
+- [Phase 08 planning]: Eight plans independently checked; explicit evidence-based completion guard prevents private or unpublished claims from summary-only completion. Exact next command is execute-phase above; preserve separate named boundaries.
+- [Phase 08 historical discussion]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
