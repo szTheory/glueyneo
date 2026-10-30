@@ -1206,18 +1206,20 @@ def frontend_docs_checks(root: Path = ROOT) -> dict[str, int]:
 
 
 def _frontend_private_manifest_safe(section: dict[str, Any]) -> bool:
-    encoded = json.dumps(section, sort_keys=True)
-    if re.search(r"(?i)(?:/Users/|/private/|/home/|[A-Za-z]:\\\\|local/qualification/)", encoded):
-        return False
-    def has_digest_key(value: Any) -> bool:
-        if isinstance(value, dict):
-            return any(("sha256" in str(key).lower() or "media_hash" in str(key).lower() or
-                        "scene_hash" in str(key).lower() or has_digest_key(item))
-                       for key, item in value.items())
-        if isinstance(value, list):
-            return any(has_digest_key(item) for item in value)
-        return False
-    return not has_digest_key(section)
+    # This public row describes policy only; arbitrary prose or extra fields can
+    # publish private identifiers even when they contain no path or digest.
+    expected = {
+        "status": "local-only",
+        "rights_basis": ("Existing authorized local scene contract; this manifest covers "
+                         "first-party Glueyneo tooling only."),
+        "content_bytes_committed": False,
+        "state_captures_committed": False,
+        "identity_hashes_published": False,
+        "public_ci_inputs": False,
+    }
+    return (isinstance(section, dict) and set(section) == set(expected) and
+            all(type(section[key]) is type(value) and section[key] == value
+                for key, value in expected.items()))
 
 
 _SOURCE_HISTORY_REPORTS: set[str] = set()
@@ -1237,17 +1239,10 @@ def _report_unverifiable_source_history(notes: list[str]) -> None:
         _SOURCE_HISTORY_REPORTS.add(payload)
 
 
-def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
-    """Bind phase-owned sources and first-party rights without publishing private inputs."""
+def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT) -> int:
+    """Check phase rules against source bytes independently of the outer Git pin."""
     if not isinstance(manifest, dict):
         raise VerificationError("fixture rights manifest is not an object")
-    import verify_playable as source_provenance
-    source_notes: list[str] = []
-    source_errors = source_provenance.fixture_source_identity_errors(
-        root, root, "HEAD", manifest=manifest, unverifiable=source_notes)
-    if source_errors:
-        raise VerificationError(source_errors[0])
-    _report_unverifiable_source_history(source_notes)
     section = manifest.get("frontend_continuation")
     if not isinstance(section, dict):
         raise VerificationError("phase-specific frontend continuation provenance is missing")
@@ -1350,6 +1345,19 @@ def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
     return len(source_rows) + 12
 
 
+def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
+    """Require both phase rules and the live checked-HEAD source/rights binding."""
+    assertions = validate_frontend_phase_provenance_contract(manifest, root)
+    import verify_playable as source_provenance
+    source_notes: list[str] = []
+    source_errors = source_provenance.fixture_source_identity_errors(
+        root, root, "HEAD", manifest=manifest, unverifiable=source_notes)
+    if source_errors:
+        raise VerificationError(source_errors[0])
+    _report_unverifiable_source_history(source_notes)
+    return assertions
+
+
 def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
     """Run positive and source/private/history mutation controls on the phase manifest."""
     path = root / "tests/fixture/rights-manifest.json"
@@ -1365,29 +1373,38 @@ def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
             row for row in missing_source["frontend_continuation"]["source_files"]
             if row.get("path") != required_path
         ]
-        controls.append(missing_source)
+        controls.append((missing_source, "frontend source inventory omitted, duplicated, or widened phase files"))
     stale_source = json.loads(json.dumps(manifest))
     stale_source["frontend_continuation"]["source_files"][0]["sha256"] = "0" * 64
-    controls.append(stale_source)
+    controls.append((stale_source, "frontend source fingerprint is stale:"))
     private_bytes = json.loads(json.dumps(manifest))
     private_bytes["frontend_continuation"]["selected_private_scene"]["content_bytes_committed"] = True
-    controls.append(private_bytes)
+    controls.append((private_bytes, "private scene bytes, paths, or content identities escaped local storage"))
     private_hash = json.loads(json.dumps(manifest))
     private_hash["frontend_continuation"]["selected_private_scene"]["media_sha256"] = "a" * 64
-    controls.append(private_hash)
+    controls.append((private_hash, "private scene bytes, paths, or content identities escaped local storage"))
+    for key, value in (("scene_identifier", "synthetic-private-identifier"),
+                       ("rights_basis", "synthetic-private-identifier"),
+                       ("content_bytes_committed", 0)):
+        private_metadata = json.loads(json.dumps(manifest))
+        private_metadata["frontend_continuation"]["selected_private_scene"][key] = value
+        controls.append((private_metadata,
+                         "private scene bytes, paths, or content identities escaped local storage"))
     closed_global_debt = json.loads(json.dumps(manifest))
     closed_global_debt["frontend_continuation"]["phase07_global_rights_inventory_closed"] = True
-    controls.append(closed_global_debt)
+    controls.append((closed_global_debt, "Phase 06 provenance may not close Phase 07 global rights inventory debt"))
     bad_ancestry = json.loads(json.dumps(manifest))
     bad_ancestry["frontend_continuation"]["public_fixture_ancestry"]["recipe_origin_revision"] = "unknown"
-    controls.append(bad_ancestry)
+    controls.append((bad_ancestry, "public fixture ancestry was changed, misattributed, or promoted to hardware truth"))
     mislabelled_history = json.loads(json.dumps(manifest))
     mislabelled_history["frontend_continuation"]["historical_results"]["phase05_original_regression"] = "passed"
-    controls.append(mislabelled_history)
-    for candidate in controls:
+    controls.append((mislabelled_history, "Phase 04/05 historical frontend results were merged or relabelled"))
+    for candidate, expected_error in controls:
         try:
-            validate_frontend_phase_provenance(candidate, root)
-        except VerificationError:
+            validate_frontend_phase_provenance_contract(candidate, root)
+        except VerificationError as error:
+            if not str(error).startswith(expected_error):
+                raise VerificationError("frontend provenance mutation reached the wrong guard") from error
             assertions += 1
         else:
             raise VerificationError("frontend provenance mutation passed unexpectedly")

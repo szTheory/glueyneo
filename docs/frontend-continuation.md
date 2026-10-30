@@ -131,6 +131,12 @@ Phase 05's original 105/106 regression and the affected targeted manifest
 repair 2/2 remain separate historical results; neither is relabelled as a
 Phase 06 frontend result.
 
+The public fixture manifest's selected-private-scene row contains only the
+fixed public policy fields and values. Extra fields, identifiers, and free-form
+rights text are rejected. Provenance controls check each phase rule and its
+specific rejection separately from the checked-HEAD manifest/source binding;
+both checks are required for the live manifest.
+
 ## What output comparison establishes
 
 The actual route compares emitted core callbacks: raw video callback pixels,

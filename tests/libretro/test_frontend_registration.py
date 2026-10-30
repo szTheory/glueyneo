@@ -288,6 +288,31 @@ class FrontendRegistrationTests(unittest.TestCase):
             with self.subTest(document=key, mutation=expected), self.assertRaises(VERIFY.VerificationError):
                 VERIFY.validate_frontend_documentation(candidate)
 
+    def test_private_scene_metadata_is_an_exact_public_schema(self) -> None:
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        scene = manifest["frontend_continuation"]["selected_private_scene"]
+        self.assertTrue(VERIFY._frontend_private_manifest_safe(scene))
+        candidates = []
+        for key in ("scene_identifier", "media_sha256", "extra"):
+            candidate = copy.deepcopy(scene)
+            candidate[key] = "synthetic-private-identifier"
+            candidates.append(candidate)
+        for key in scene:
+            candidate = copy.deepcopy(scene)
+            del candidate[key]
+            candidates.append(candidate)
+        for value in ("synthetic-private-identifier", {"id": "synthetic"}, None):
+            candidate = copy.deepcopy(scene)
+            candidate["rights_basis"] = value
+            candidates.append(candidate)
+        for value in (0, None, "false"):
+            candidate = copy.deepcopy(scene)
+            candidate["content_bytes_committed"] = value
+            candidates.append(candidate)
+        for candidate in candidates:
+            with self.subTest(candidate=candidate):
+                self.assertFalse(VERIFY._frontend_private_manifest_safe(candidate))
+
     def test_phase_provenance_and_private_content_mutations_fail_closed(self) -> None:
         self.assertTrue(callable(getattr(VERIFY, "validate_frontend_phase_provenance", None)),
                         "phase-specific frontend provenance checker is required")
@@ -301,47 +326,63 @@ class FrontendRegistrationTests(unittest.TestCase):
                 row for row in missing_source["frontend_continuation"]["source_files"]
                 if row.get("path") != required_path
             ]
-            mutations.append(missing_source)
+            mutations.append((missing_source, 'frontend source inventory omitted, duplicated, or widened phase files'))
         stale_source = copy.deepcopy(manifest)
         stale_source["frontend_continuation"]["source_files"][0]["sha256"] = "0" * 64
-        mutations.append(stale_source)
+        mutations.append((stale_source, 'frontend source fingerprint is stale:'))
         private_bytes = copy.deepcopy(manifest)
         private_bytes["frontend_continuation"]["selected_private_scene"]["content_bytes_committed"] = True
-        mutations.append(private_bytes)
+        mutations.append((private_bytes, 'private scene bytes, paths, or content identities escaped local storage'))
         private_hash = copy.deepcopy(manifest)
         private_hash["frontend_continuation"]["selected_private_scene"]["media_sha256"] = "a" * 64
-        mutations.append(private_hash)
+        mutations.append((private_hash, 'private scene bytes, paths, or content identities escaped local storage'))
         closed_global_debt = copy.deepcopy(manifest)
         closed_global_debt["frontend_continuation"]["phase07_global_rights_inventory_closed"] = True
-        mutations.append(closed_global_debt)
+        mutations.append((closed_global_debt, 'Phase 06 provenance may not close Phase 07 global rights inventory debt'))
         bad_ancestry = copy.deepcopy(manifest)
         bad_ancestry["frontend_continuation"]["public_fixture_ancestry"]["recipe_origin_revision"] = "unknown"
-        mutations.append(bad_ancestry)
+        mutations.append((bad_ancestry, 'public fixture ancestry was changed, misattributed, or promoted to hardware truth'))
         missing_recipe_origin_and_mirror = copy.deepcopy(manifest)
         del missing_recipe_origin_and_mirror["mvs_save_fixture"]["recipe_origin"]
         del missing_recipe_origin_and_mirror["frontend_continuation"]["public_fixture_ancestry"][
             "recipe_origin_revision"
         ]
-        mutations.append(missing_recipe_origin_and_mirror)
+        mutations.append((missing_recipe_origin_and_mirror, 'public fixture ancestry was changed, misattributed, or promoted to hardware truth'))
         missing_recipe_origin = copy.deepcopy(manifest)
         del missing_recipe_origin["mvs_save_fixture"]["recipe_origin"]
-        mutations.append(missing_recipe_origin)
+        mutations.append((missing_recipe_origin, 'public fixture ancestry was changed, misattributed, or promoted to hardware truth'))
         missing_origin_mirror = copy.deepcopy(manifest)
         del missing_origin_mirror["frontend_continuation"]["public_fixture_ancestry"][
             "recipe_origin_revision"
         ]
-        mutations.append(missing_origin_mirror)
+        mutations.append((missing_origin_mirror, 'public fixture ancestry was changed, misattributed, or promoted to hardware truth'))
         malformed_origin_revision = copy.deepcopy(manifest)
         malformed_origin_revision["mvs_save_fixture"]["recipe_origin"]["source_revision"] = 123
-        mutations.append(malformed_origin_revision)
+        mutations.append((malformed_origin_revision, 'public fixture ancestry was changed, misattributed, or promoted to hardware truth'))
         mislabelled_history = copy.deepcopy(manifest)
         mislabelled_history["frontend_continuation"]["historical_results"]["phase05_original_regression"] = "passed"
-        mutations.append(mislabelled_history)
-        for candidate in mutations:
+        mutations.append((mislabelled_history, 'Phase 04/05 historical frontend results were merged or relabelled'))
+        for candidate, expected_error in mutations:
             with self.subTest(section=candidate.get("frontend_continuation")), \
-                    self.assertRaises(VERIFY.VerificationError):
-                VERIFY.validate_frontend_phase_provenance(candidate, ROOT)
+                    self.assertRaisesRegex(VERIFY.VerificationError, expected_error):
+                VERIFY.validate_frontend_phase_provenance_contract(candidate, ROOT)
         self.assertIn("source_files", section)
+
+    def test_phase_provenance_retains_checked_head_binding(self) -> None:
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        import verify_playable
+        for errors in ([], ["fixture rights manifest differs from the checked head"]):
+            with self.subTest(errors=errors), \
+                    mock.patch.object(VERIFY, "validate_frontend_phase_provenance_contract", return_value=33) as contract, \
+                    mock.patch.object(verify_playable, "fixture_source_identity_errors", return_value=errors) as pin:
+                if errors:
+                    with self.assertRaisesRegex(VERIFY.VerificationError, "differs from the checked head"):
+                        VERIFY.validate_frontend_phase_provenance(manifest, ROOT)
+                else:
+                    self.assertEqual(VERIFY.validate_frontend_phase_provenance(manifest, ROOT), 33)
+                contract.assert_called_once_with(manifest, ROOT)
+                pin.assert_called_once()
+                self.assertIs(pin.call_args.kwargs["manifest"], manifest)
 
     def test_documentation_and_provenance_modes_have_redacted_pass_receipts(self) -> None:
         for mode, marker in (("docs", "FRONTEND_DOCS_RESULT"),
