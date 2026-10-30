@@ -5,16 +5,16 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: executing
-stopped_at: Completed 08-01-PLAN.md
-last_updated: "2026-10-30T19:53:22.455Z"
+stopped_at: Completed 08-02-PLAN.md
+last_updated: "2026-10-30T21:37:14.298Z"
 last_activity: 2026-10-30
 last_activity_desc: Phase 08 execution started
-state_head: e5d741f9205f812355174b867489e00df879e8b4
+state_head: 62e50dc89774e4e3270a8b440b2d4de4ef81a67a
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-10-30 — Phase 08 execution started
 
@@ -47,6 +47,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 08 P01 | 19min | 3 tasks | 10 files |
+| Phase 08 P02 | 90min+ (first recorded task commit to closeout; exact start timer unavailable) | 2 tasks | 10 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -203,8 +204,8 @@ these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-30T19:53:22.437Z
-Stopped at: Completed 08-01-PLAN.md
+Last session: 2026-10-30T21:37:14.279Z
+Stopped at: Completed 08-02-PLAN.md
 Resume file: None
 
 ## Decisions
@@ -214,3 +215,6 @@ Resume file: None
 - [Phase 08]: Keep archive parsing and pinned zlib in a private host target; native runtime targets remain independent.
 - [Phase 08]: Refuse ZIP data descriptors and validate full structure before selected-member policy; half-open touching extents remain valid.
 - [Phase 08]: Plan coverage does not complete Phase 08 requirements; shipping evidence remains a separate operation.
+- [Phase 08]: Selected ZIP imports require validated Europe BIOS, SM1 audio BIOS, and Y-zoom data; legacy normalized formats retain their contracts.
+- [Phase 08]: Synthetic identity and allocation instrumentation remain private to test builds; production still checks pinned payload identities.
+- [Phase 08]: Keep sanitizer assertions and timeouts unchanged; separate the expensive diagnostic workloads across existing CTest modes.
