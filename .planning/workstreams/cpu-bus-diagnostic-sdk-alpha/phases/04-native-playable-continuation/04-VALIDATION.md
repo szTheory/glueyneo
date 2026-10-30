@@ -182,3 +182,18 @@ Independent focused repair review at `cea9fd6c` reports no new findings.
 The first sanitizer rerun failed its changing-source-identity guard and is
 preserved in 04-REVIEW-FIX.md; it is not pass evidence. A stable-source rerun
 is required before goal verification. No private-scene pass is inferred.
+
+## Stable-source sanitizer result — 2026-10-30
+
+`python3 tools/verify_sdk.py --suite sanitizer` returned exit 0 and an SDK_VERIFY
+pass at source `cee23b84b828840857235c0ee051651668c3d9c1`, in 164.47 seconds.
+ASan+UBSan passed 13 tests, TSan passed three, and all eight installed consumer
+cases passed; two additional native-audio call checks passed. The aggregate
+records 26 lane executions / 580,059 assertions, no failed or unsupported
+sanitizer lanes. This supersedes the refused changing-identity attempt without
+discarding it. The local display wrapper then tried to read an output file
+that this CLI writes only for lane receipts/failures, and raised FileNotFoundError;
+that postprocessing error is separate from the underlying successful command.
+The preserved SDK_VERIFY stdout was parsed and checked directly; its local
+summary is `build/phase04-resumption/sanitizer-stable-summary.json`. No test
+rerun or acceptance relaxation was used to repair the display error.

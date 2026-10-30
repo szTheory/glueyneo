@@ -133,3 +133,18 @@ T-04-13/19. Current integrated state evidence is 13 CTests / 2,619 assertions;
 hostile controls are 48 cases / 1,085 assertions. The first sanitizer attempt
 was refused by its source-identity guard and is not a sanitizer pass. All 29
 planned threat mitigations remain closed; no new risk acceptance.
+
+## Stable-source sanitizer result — 2026-10-30
+
+`python3 tools/verify_sdk.py --suite sanitizer` returned exit 0 and an SDK_VERIFY
+pass at source `cee23b84b828840857235c0ee051651668c3d9c1`, in 164.47 seconds.
+ASan+UBSan passed 13 tests, TSan passed three, and all eight installed consumer
+cases passed; two additional native-audio call checks passed. The aggregate
+records 26 lane executions / 580,059 assertions, no failed or unsupported
+sanitizer lanes. This supersedes the refused changing-identity attempt without
+discarding it. The local display wrapper then tried to read an output file
+that this CLI writes only for lane receipts/failures, and raised FileNotFoundError;
+that postprocessing error is separate from the underlying successful command.
+The preserved SDK_VERIFY stdout was parsed and checked directly; its local
+summary is `build/phase04-resumption/sanitizer-stable-summary.json`. No test
+rerun or acceptance relaxation was used to repair the display error.
