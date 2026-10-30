@@ -1769,8 +1769,22 @@ class EvidenceBindingTest(DocumentationCopies, unittest.TestCase):
             validation.write_text(validation.read_text(encoding="utf-8").replace(
                 playable.frontend_row_status(summary), playable.frontend_row_status(forged)), encoding="utf-8")
             (source_root / playable.FRONTEND_EVIDENCE).write_text(json.dumps(forged), encoding="utf-8")
+            def bind_checked_allowlist(revision: str) -> None:
+                # Exercise receipt ancestry against that revision's authority, even
+                # when HEAD itself just committed a changed allowlist.
+                target = source_root / playable.HISTORY_ALLOWLIST
+                entry = playable._head_blob_entry(ROOT, revision, playable.HISTORY_ALLOWLIST.as_posix())
+                if entry is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    data, mode = entry
+                    target.write_bytes(data)
+                    target.chmod(0o755 if mode == "100755" else 0o644)
+
+            bind_checked_allowlist(parent)
             with self.assertRaisesRegex(RuntimeError, "not a committed ancestor"):
                 playable.check_docs(source_root, repository=ROOT, head=parent)
+            bind_checked_allowlist(head)
             forged["inventory_sha256"] = "0" * 64
             (source_root / playable.FRONTEND_EVIDENCE).write_text(json.dumps(forged), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "inventory digest does not match"):
