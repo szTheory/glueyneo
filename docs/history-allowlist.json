@@ -1180,8 +1180,8 @@
     {
       "key": "tests/tools/test_verify_playable.py",
       "kind": "rights",
-      "pin": "238eecedfcafa957e88399b399febd0a28f00c4b11408ce9a1af97d1191714c0",
-      "revision": "03eb6446be29e1b5fca05d061ad434a1074e5e60"
+      "pin": "598b0ef8d5d9c5ae55a9a2717d46d71c774dec233d87c7eda69811bc9840b66e",
+      "revision": "291f05c2f3e429926b60be7610e0f093ceef16ec"
     }
   ],
   "schema": 1,
