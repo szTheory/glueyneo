@@ -212,7 +212,7 @@ Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR
 
 Phase 05 current execution/goal resumption is complete: all four plans / ten tasks (last **05-04**) and current **7/7** consolidated truths / **20/20** plan truths pass the installed status owner. Both original review warnings were reproduced, fixed and independently re-reviewed clean. A narrow provenance repair preserves immutable sample origins. Fresh save passes 7/7 / 2,265 assertions with exact 20-method replay / 1,350 assertions; state 13/13 / 2,619; full configured regression 119/119. Validation covers all ten tasks and security closes 17/17 planned threats. Zero required human checks.
 
-Next named step after user continuation: `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha` to reconcile only affected automated UAT rows against this current evidence. The accepted 23/23 UAT remains its historical source-bound record until that named reconciliation. Do not repeat unchanged campaigns or ask for machine-covered confirmations. Phase 04 retains its completed 31/31 UAT and native-runtime evidence, but shared verifier/rights/doc changes now stale its report; Phase 06 and 07 reports also remain stale. Current owners pass only Phase 05 (4/16 requirements), distinct from 4/4 historical admissions.
+Next command: `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha`. It updates the affected Phase 05 acceptance checks using the saved test results. The accepted 23/23 UAT remains its historical source-bound record until that check is done. Do not repeat unchanged campaigns or ask for machine-covered confirmations. Phase 04 retains its completed 31/31 UAT and native-runtime evidence, but shared verifier/rights/doc changes now stale its report; Phase 06 and 07 reports also remain stale. Current owners pass only Phase 05 (4/16 requirements), distinct from 4/4 historical admissions.
 
 The completion tool sees four historical checked roadmap boxes and returns no next phase / is_last_phase; that projection does not establish current milestone completion. Preserve the dated audit and immutable v0.2.3 delivery. Do not archive, advance another phase, rewrite digests or replay unchanged release/sanitizer/private-scene/GUI campaigns. Apply standing automation and CI/CD-efficiency policy without another interview.
 
@@ -524,6 +524,45 @@ shared verification/rights/docs only; its fresh state evidence and closed UAT
 remain retained. This is freshness debt, not a newly proved native-state defect.
 The completion helper's all-boxes-checked projection is not milestone admission.
 
-Next: `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha`. Pause for user
-continuation/model selection. UAT, another phase, milestone closeout and shipping
-were not started.
+Next: `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha`. The user can run it
+in this chat or a fresh chat after clearing context. UAT, another phase,
+milestone closeout and shipping were not started.
+
+## Fresh chat handoff checked — 2026-10-30
+
+It is safe to clear this chat and run the next command in the same checkout,
+on branch `docs/playable-continuation-milestone`. Phase 05 code, tests and
+execution reports are committed through `2bc2a5e7`; the workflow lesson and
+this handoff are saved in the following documentation commit. No unfinished
+agent code or decision exists only in the conversation.
+
+Start with this STATE, PROJECT.md, REQUIREMENTS.md and ROADMAP.md. The Phase 05
+directory contains all four plans/summaries, the passing `05-VERIFICATION.md`,
+the repair/review records, `05-EXECUTION-RESUMPTION.md`, and
+`05-RESUMPTION-EVIDENCE.json`. The JSON records the local evidence paths and
+hashes. All five recorded raw-log hashes were checked against disk; the
+documentation gate output, eight plan/summary files and eight phase reports
+were also checked. The installed verification status returns `passed`, and
+the read-only `init.verify-work` query resolves Phase 05 in this workstream.
+These checks required no new emulator campaign.
+
+Run `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha` to update only the
+affected acceptance checks from the saved results. Preserve the old UAT's
+2026-10-27 evidence and recorded failures. No required human check is pending;
+do not turn completed automated checks into questions for the user. Other
+phase reports remain stale, so do not close the milestone from historical
+checkboxes. Host durability remains limited to the tested local Darwin/APFS
+process protocol.
+
+The raw logs are ignored files under `build/phase05-resume-*`. Keep them in
+this checkout for the next step; a new clone or deletion of build output
+does not carry them automatically. Existing user changes remain separate:
+deleted `.planning/HANDOFF.json`, modified `.planning/config.json` and
+`.planning/preparation/2026-10-04-gsd-verification-loop.md`, and untracked
+archived-workstream handoff/checkpoint files, the sibling-lessons preparation
+note and v0.2 audit files. Inspect the working tree and preserve those edits.
+
+The user's communication and context-reset preference is recorded as
+[GN-WF-01](../../preparation/2026-10-30-workflow-handoff-LEARNINGS.md).
+Follow [Workflow handoffs](../../METHODOLOGY.md#workflow-handoffs) at each
+future step; a separate "go ahead" reply in the old chat is unnecessary.

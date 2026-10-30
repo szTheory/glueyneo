@@ -1,8 +1,8 @@
 ---
 project: Glueyneo
 kind: learning-discovery-index
-updated: "2026-10-24"
-tags: [emulator-development, developer-efficiency, cross-project-discovery]
+updated: "2026-10-30"
+tags: [emulator-development, developer-efficiency, cross-project-discovery, workflow-handoff, context-reset]
 ---
 
 # Glueyneo learning discovery index
@@ -14,6 +14,7 @@ modified. No external memory service is configured for this record.
 
 | Record | Status | Search terms |
 |--------|--------|--------------|
+| [GN-WF-01: Plain language and checked handoffs](preparation/2026-10-30-workflow-handoff-LEARNINGS.md) | Adopted user direction; required procedure in METHODOLOGY | clear-context, fresh-chat, next-command, workflow-handoff, plain-language, saved-evidence |
 | [Phase07 development efficiency](workstreams/first-playable-game/phases/07-sound-and-scenario-qualification/07-LEARNINGS.md) | Provisional; Phase07 execution incomplete | headless, shared-desktop, deterministic-replay, libretro, audio, frontend-integration, recording-stage, input-event-identity, common-input-prefix, replay-startup, query-fixture, validated-acquisition-reuse, private-manifest, source-closure, test-fixture-closure, atomic-cycle-bounds, developer-efficiency, evidence-provenance |
 
 Cross-project candidates include separating acquisition from evaluation, exercising

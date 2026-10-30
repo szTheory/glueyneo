@@ -17,6 +17,46 @@ Adapt the analysis to the phase and evidence available.
   specified run. Inherit the user-selected session model; do not assume the
   expensive kickoff model should be used throughout the project.
 
+### Workflow handoffs
+
+Standing user direction, 2026-10-30. The pause between steps lets the user
+review the result, change models, or clear the chat and run the next command.
+The next command starts the next step; a separate "go ahead" reply in the old
+chat is unnecessary.
+
+Before ending a step:
+
+1. Save the result, decisions, failed attempts, remaining work, blockers and
+   exact next command in the current STATE and relevant reports. Record the
+   commits and distinguish unfinished agent work from existing user edits.
+2. Check those files from disk as a fresh agent would. Confirm that the needed
+   summaries, verification/UAT reports, receipts and referenced local evidence
+   exist and agree with the next action. Important information must survive
+   without this conversation, a running agent, or an unsaved tool result.
+3. Use the installed GSD read-only initialization/status queries to check the
+   command's phase and workstream. Check essential ignored logs/artifacts too;
+   a fresh clone or deletion of build output can lose local evidence. This
+   check does not run the next workflow or repeat unchanged test campaigns.
+4. Finish in plain language: what is done, what remains, whether it is safe to
+   clear context, where the needed information is saved, and what the command
+   will do. Use the project's technical terms where useful; replace vague
+   workflow language with concrete actions.
+
+If the files are incomplete, save the missing information before offering a
+context reset. If a real blocker prevents that, name exactly what would be
+lost and what must be saved. State the actual check performed rather than
+promising that context is safe merely because a handoff file exists.
+
+Example closing message after the checks pass:
+
+> The code and tests are finished. Everything needed for the next step is
+> saved in STATE.md and the phase reports. You can clear this chat and run
+> `<exact OpenGSD command>` in this checkout. It will check the remaining
+> acceptance items using the saved test evidence.
+
+The incident and rationale are recorded in
+[GN-WF-01](preparation/2026-10-30-workflow-handoff-LEARNINGS.md).
+
 ## Breadth, depth and synthesis
 
 For each meaningful decision:
