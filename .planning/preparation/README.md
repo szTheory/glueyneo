@@ -3,7 +3,7 @@
 **Current entry policy — 2026-10-16:** This directory preserves dated research.
 Current scope and routing live in [PROJECT.md](../PROJECT.md) and each active
 [workstream](../workstreams/). The former Phase05 development-run permission
-process is retired; use its [current development policy](../workstreams/first-playable-game/DEVELOPMENT.md).
+process is retired; use its [current development policy](../milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md).
 Historical initialization and workflow commands below are provenance, not resume
 instructions. Apply a historical routing workaround only after reproducing the
 same defect in the current runtime.
@@ -30,6 +30,7 @@ Paste that into a fresh Codex conversation with this project as its working dire
 
 | Question / search terms | Read | Source namespace |
 |---|---|---|
+| Current readiness, Muhtari feedback, commercial-game spot checks, README, Playstead, rolling milestones | [2026-10-30 milestone recommendation](2026-10-30-player-first-milestone-recommendation.md) and its three specialist reports | Owner direction, sibling source/receipt inspection, current Glueyneo source; proposal awaiting scope approval |
 | Vision, constraints, user authorization, public privacy, first consumer | [Brief](BRIEF.md) | User instruction and synthesis |
 | Alternatives, stakeholder lenses, accepted defaults, reopening a choice | [Decision register](DECISIONS.md) | PREP-D-01 through PREP-D-44 |
 | 68000, Z80, YM2610, clocks, MVS, AES, video, protection, BIOS, emulator complaints | [Hardware and ecosystem](NEOGEO-HARDWARE-AND-ECOSYSTEM.md) | HW source IDs |

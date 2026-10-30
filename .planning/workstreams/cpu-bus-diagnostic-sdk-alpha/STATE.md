@@ -24,7 +24,7 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Awaiting user selection of the next milestone.
+**Current focus:** Next-milestone scoping: commercial-game spot-checking and core-side Playstead readiness; researched proposal awaiting approval.
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
@@ -66,7 +66,7 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 | milestone_audit | AUD-06 stale phase/source identities | Explicit archival override | 2026-10-25 | v0.1 |
 
 
-## Workflow Handoff
+## Previous Workflow Handoff — v0.2 Closeout
 
 Completed: `$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha`. All four phases are complete; final executed plan 07-09. Archives and compact routing are saved in this workstream; detailed archival verification and independent review are recorded in the closeout. Shared PROJECT.md is deliberately unchanged by the workstream manifest; use the archive index to resolve its pre-move phase/audit links. The safety archive commit is durable; all 226 archive hashes and both requirements copies were verified from Git before removing active REQUIREMENTS.md. The final removal commit and local planning tag identify the completed closeout.
 
@@ -75,3 +75,44 @@ Completed: `$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha`. All
 The saved-file/hash/navigation and read-only next-init checks pass, and independent archive review has no actionable findings. Context can be cleared in this checkout; the closeout records exact checks and limitations. Keep ignored `build/milestone-v0.2-closeout-2026-10-30/`, `build/phase04-refresh-*`, `build/phase04-resumption/`, `build/phase05-resume-*`, `build/phase06-resumption-2026-10-30/`, `build/phase07-resumption-2026-10-30/`, `build/phase07-uat-reconciliation-2026-10-30/` and the prior frontend/private evidence referenced by phase reports. A fresh clone or deleted build output loses raw local evidence. The next command's installed initialization is read-only and resolves this workstream with zero active phase directories. Its latest-completed milestone field is null because that installed helper reads the shared root ledger; the workstream MILESTONES.md explicitly records v0.2. Read the scoped ledger directly on resume; no next workflow is started here.
 
 Existing user edits to config/preparation, deleted root HANDOFF.json and untracked sibling archive checkpoints remain outside these commits. No emulator, GUI/private-scene, sanitizer, hosted CI, physical-loss, release or public download campaign ran for archival.
+
+## Current Workflow Handoff — Next-milestone Scoping, 2026-10-30
+
+Active command: `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
+The owner requested commercial-game RetroArch spot checks, brief voluntary play
+feedback, read-only Muhtari lessons and a rolling view of future milestones.
+Three parallel research reports and the synthesized
+[milestone recommendation](../../preparation/2026-10-30-player-first-milestone-recommendation.md)
+save the direction, exact evidence, alternatives and pending scope decision.
+The new [methodology section](../../METHODOLOGY.md#player-feedback-sibling-lessons-and-rolling-direction)
+preserves the user's working preferences.
+
+Recommended proposal: planning **v0.3 — Commercial-game spot-checking and host
+readiness**. First make the current Metal Slug X path easy to try, inspect the
+owner-supplied media layout privately, choose a small useful profile cohort,
+repair its selected gaps, and deliver a short truthful README and core-side
+Playstead handoff. Exact titles and format scope follow inventory; no media
+folder has been supplied. Actual Playstead source changes remain outside this
+repository's authorization. New requirements, milestone switch and phase
+allocation have not happened. Phase 07 / Plan 07-09 remain the last completed
+phase/plan; v0.2 remains complete and archived.
+
+**Next command:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha` resumes
+this scope discussion from the saved proposal. Obtain milestone-summary approval
+or adjustments, then define requirements and a roadmap continuing after 07.
+Do not start discuss/plan/execute or interpret optional play as mandatory UAT.
+The current read-only installed initialization resolves this workstream and
+reports zero active phase directories; its shared-ledger latest-completed field
+is null, so continue to use the scoped ledger for v0.2 closure.
+
+No emulator/frontend/private-media, benchmark, build/test, hosted CI or release
+campaign ran for this research. Read-only GitHub triage found no open issues and
+one old unmerged/nonmergeable PR; its disposition is linked in the proposal and
+is not current gameplay truth. No sibling files were changed. Research and
+handoff document checks and independent review are recorded in the proposal's
+validation section. Existing user edits remain outside this work.
+
+Context can be cleared in this checkout after this handoff is saved. No new
+runtime evidence or private input was created by the research; retain the older
+local acceptance outputs listed in the previous handoff. Resume from the saved
+proposal rather than repeating sibling research or the completed v0.2 campaigns.

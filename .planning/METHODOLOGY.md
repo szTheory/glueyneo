@@ -112,6 +112,33 @@ conventions, least surprise, interaction patterns, consistency, visual hierarchy
 and usability. Select rendering, 2D/3D graphics, audio or other specialties only
 when the current scope needs them.
 
+## Player feedback, sibling lessons and rolling direction
+
+Owner direction, 2026-10-30 during next-milestone scoping: make it easy to try
+commercial Neo Geo games in RetroArch and give brief ordinary feedback about
+what worked or failed. Treat that voluntary play as scoped additional evidence;
+agents own reproduction, diagnosis and useful regression coverage. Do not turn
+it into recurring manual UAT or require tedious forms/capture labeling. Keep
+commercial media, BIOS, personal results and derived captures outside Git.
+
+Use sibling projects read-only to recover explicit user intent and demonstrated
+mechanisms. Distinguish intent, proposals, implemented behavior, accepted results
+and unknowns. Transfer useful setup/docs/host-boundary practices; reproduce the
+receiving project's behavior and retain its own hardware, dependency, safety and
+development contracts. Fan out on independent decisions and stop when further
+research would not change a recommendation.
+
+At milestone start and close, reconcile what shipped, recommend the next useful
+deliverable, retain a preferred follow-on and alternatives, and keep longer
+horizons directional with promotion/revisit triggers. Only approved scope enters
+the execution roadmap. Player-facing docs should make current status, first
+play, controls, save/state distinctions and recovery easy to find; developer
+detail belongs in linked guides. This direction does not approve the pending
+milestone, alter source-bound acceptance or authorize changes in Playstead.
+
+The researched recommendations and pending scope decision are recorded in
+[the milestone proposal](preparation/2026-10-30-player-first-milestone-recommendation.md).
+
 ## Dependency preference
 
 The user's default is: **another copy and paste can be better than another
