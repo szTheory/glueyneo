@@ -139,6 +139,13 @@ milestone, alter source-bound acceptance or authorize changes in Playstead.
 The researched recommendations and pending scope decision are recorded in
 [the milestone proposal](preparation/2026-10-30-player-first-milestone-recommendation.md).
 
+Follow-up owner clarification, 2026-10-30: prioritize loading the existing core
+and exercising the real GitHub release → download → install → RetroArch play
+path. Broad compatibility expansion must not delay trying the existing game.
+Treat CI/CD and player delivery as used, tested paths; retain their exact-source
+checks and existing publication boundaries. The [fresh release/path check](preparation/2026-10-30-release-player-path-check.md)
+records what is available now and what remains untested.
+
 ## Dependency preference
 
 The user's default is: **another copy and paste can be better than another

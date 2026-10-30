@@ -119,3 +119,16 @@ proposal rather than repeating sibling research or the completed v0.2 campaigns.
 
 Research and durable instructions are saved in local commit `1042a764`
 (`docs: research player-first Neo Geo milestone direction`); no public push.
+
+Follow-up scope steering: the owner wants the existing core usable now and the
+GitHub release/download/install/play pathways exercised early. Do not defer
+first play until broad compatibility work. The
+[release/player-path check](../../preparation/2026-10-30-release-player-path-check.md)
+records live v0.2.3 publication, successful latest CI/release statuses and a
+fresh verified downloaded macOS core at ignored
+`build/player-release-v0.2.3/glueyneo_libretro.dylib`. Its dynamic-load/metadata
+probe passed; no RetroArch session, game or CI/release campaign ran. The core
+can be installed manually through RetroArch; playing still needs prepared
+content from the not-yet-supplied media folder. Fold release-to-player usability
+into the pending milestone summary/requirements. The scope checkpoint and next
+GSD command above remain current.
