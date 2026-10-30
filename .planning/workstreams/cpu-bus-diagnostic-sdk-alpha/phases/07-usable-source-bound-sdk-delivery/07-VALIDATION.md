@@ -10,8 +10,8 @@ validated: "2026-10-29"
 
 # Phase 07 — Validation Strategy
 
-This is the executed coverage map for Phase 07's eight plans and sixteen tasks.
-All sixteen planned task checks map to existing behavioral tests and passing
+This is the executed coverage map for Phase 07's nine plans and eighteen tasks.
+All eighteen planned task checks map to existing behavioral tests and passing
 producer evidence. Validation covers test coverage; it does not accept the
 phase. Named goal verification remains a separate step.
 
@@ -63,6 +63,18 @@ download campaign or unchanged full local rebuild was started for this audit.
 | 07-08-01 | DEL-06 | Release identity, trusted/untrusted authority separation, exact source mapping, unique runner-qualified jobs, and downloaded examples are checked. | `python3 tests/consumers/test_delivery_contract.py --mode unit` (run in this audit), release-identity/recovery tests, and `python3 tools/verify_sdk.py --suite release-consumer`; unit suite passed 29/29, and the exact main CI and release producer checks passed. | green |
 | 07-08-02 | DEL-06 | Actual published source/artifact identity, platform jobs, downloaded bytes, consumer cases, public refs, and rights/content evidence are checked against live producers. | `python3 tests/consumers/test_delivery_contract.py --mode verify --receipt .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json` (run in this audit); live verification passed with 6 platform rows / 78 case rows / 7 producer jobs / 5 assets. | green |
 
+## Gap Repair 07-09 — Executed Coverage
+
+| Task | Requirement | Test type and observable behavior | Executed evidence | Status |
+|---|---|---|---|---|
+| 07-09-01 | DOC-03 | Integration: exact recurring docs selection; real stale-matrix child, failure/timeout/redaction and both CLI handoffs | Focused unittest 14/14; contracts 9/9; exact five-test registration; docs CTest 5/5; default/hosted CI-policy pass | green |
+| 07-09-02 | DOC-03, DEL-06 | Integration: observed final save identity in both rows; current bytes/matching ancestor provenance; unchanged receipt | Save CTest 7 cases / 2,184 assertions; observations 19 tests / 1,308 assertions; public-content 27/27; revision negatives/current checks 2/2; --check-docs pass | green |
+
+The installed coverage classifier reports both 07-09 deliverables auto-covered,
+with no errors and no human-only item. Harness review is clean. Existing sixteen
+task mappings retain their original execution identities; these two rows add
+current local repair evidence, not a new release or platform qualification.
+
 ## Preserved Outcomes and Scope Limits
 
 - The failed v0.2.2 downloaded-consumer qualification and cancelled unchanged
@@ -107,3 +119,12 @@ acceptance is pending the separate named goal-verification step.
 | Gaps found | 0 |
 | Resolved | 16 |
 | Escalated | 0 |
+
+## Validation Audit 2026-10-30
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+| Tasks covered | 18 |

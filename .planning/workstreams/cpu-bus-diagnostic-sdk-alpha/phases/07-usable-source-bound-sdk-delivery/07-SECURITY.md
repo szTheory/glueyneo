@@ -6,15 +6,15 @@ threats_open: 0
 asvs_level: 1
 created: "2026-10-29"
 register_authored_at_plan_time: true
-threats_total: 28
-threats_closed: 28
+threats_total: 31
+threats_closed: 31
 accepted_risks: 1
 ---
 
 # Phase 07 — Security
 
 The independent phase auditor checked the authored register at ASVS level 1.
-All 28 unique entries are closed: 27 implemented mitigations and one previously
+All 31 unique entries are closed: 30 implemented mitigations and one previously
 accepted low risk. This is a tooling/native boundary audit, not an ASVS product
 conformance claim. No new threats were invented to expand the phase scope.
 
@@ -31,7 +31,7 @@ conformance claim. No new threats were invented to expand the phase scope.
 
 ## Threat Register
 
-All rows resolve CLOSED. IDs and dispositions come from the eight PLAN threat
+All rows resolve CLOSED. IDs and dispositions come from the nine PLAN threat
 registers; T-07-SC is one shared entry, deduplicated across plans.
 
 | Threat ID | Severity | Disposition | Mitigation evidence | Status |
@@ -63,6 +63,9 @@ registers; T-07-SC is one shared entry, deduplicated across plans.
 | T-07-25 | high | mitigate | Exact manifest/archive hashes and anonymous byte verification; six actual platform consumer rows | closed |
 | T-07-26 | high | mitigate | Live producer/API cross-check, unique exact profile/runner names and positive exact case inventory | closed |
 | T-07-27 | high | mitigate | Strict rights row shape/path/provenance/notice/digests; missing/stale/malformed controls | closed |
+| T-07-28 | medium | mitigate | Final save identity `1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78` matches both owning rows; real stale-matrix child rejection and final save/docs checks in 07-09-SUMMARY.md | closed |
+| T-07-29 | medium | mitigate | Exact five-test inventory; both policy modes execute bounded contracts child; 14 regression tests cover argv, timeout, fatal child status, redaction and preservation errors | closed |
+| T-07-30 | high | mitigate | Verifier digest and matching ancestor 35275041; committed harness/document/manifest chain; public-content 27/27, stale/current revision controls 2/2 and --check-docs pass | closed |
 | T-07-SC | high | mitigate | No new dependency; retained pinned vendored notices and helper origin/owner/drift controls | closed |
 
 ## Accepted Risks Log
@@ -116,4 +119,23 @@ Approval: verified 2026-10-29. Phase goal verification remains separate.
 |---|---|
 | Threats found | 28 |
 | Closed | 28 |
+| Open | 0 |
+
+## Gap Repair 07-09 — Current Local Evidence
+
+L1 re-audit checked the three newly authored threats against the committed repair,
+focused clean review and actual passing task routes. T-07-27 is retained unchanged;
+T-07-SC stays deduplicated. No dependency, scanner exception, publishing authority
+or release artifact changed. All 31 authored threats have resolved dispositions.
+Prior audit evidence above retains its recorded identity. New local source and
+metadata commits are listed in 07-09-SUMMARY.md; the public release commit object
+is unavailable in this local checkout, so no fresh local-public ancestry claim
+is made. The immutable receipt digest is unchanged.
+
+## Security Audit 2026-10-30
+
+| Metric | Count |
+|---|---|
+| Threats found | 31 |
+| Closed | 31 |
 | Open | 0 |

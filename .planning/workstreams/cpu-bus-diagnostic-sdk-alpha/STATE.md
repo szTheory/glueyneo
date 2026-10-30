@@ -4,18 +4,18 @@ milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
-status: planning
-stopped_at: Phase 07 verify-work diagnosed two automated gaps; 07-09 checked and ready to execute
-last_updated: "2026-10-30T01:21:19.881540Z"
+status: verifying
+stopped_at: Phase 07 repair 07-09 executed; phase gates and goal verdict in progress
+last_updated: "2026-10-30T02:01:14.145578+00:00"
 last_activity: 2026-10-29
-last_activity_desc: Phase 07 UAT 19/21 passing; G-07-1/2 diagnosed; 07-09 fix plan independently verified; zero human checks
-state_head: 328b565f582c8f264abc94977dbc0cf833b71300
+last_activity_desc: 07-09 executed; affected checks pass; current goal verification in progress
+state_head: bd11e6d74ce7c151ef772096f8703483e0d25e6d
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 29
-  completed_plans: 28
-  percent: 97
+  completed_plans: 29
+  percent: 100
 ---
 
 # Project State
@@ -25,22 +25,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-29)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 07 gap closure — 07-09 ready for execution
+**Current focus:** Phase 07 — Usable source-bound SDK delivery
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 07 (Usable source-bound SDK delivery) — UAT GAPS FOUND
-Plan: 8 of 9 executed (07-01–08); 07-09 independently checked and ready
-Status: 19/21 UAT rows pass; two automated evidence gaps, zero required human checks
-Last activity: 2026-10-29 — named verify-work diagnosis/planning complete; next: `$gsd-execute-phase 07 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
+Phase: 07 (Usable source-bound SDK delivery) — GOAL VERIFICATION
+Plan: 9 of 9
+Status: 07-09 affected checks pass; phase-goal verification in progress
+Last activity: 2026-10-29 — Phase 07 repair execution complete; goal verdict in progress
 
-Progress: [█████████░] 97% — 28/29 plans executed; 3/4 phases accepted; Phase 07 reopened by current UAT failures
+Progress: [██████████] 100% execution — 29/29 plans executed; 3/4 phases accepted; Phase 07 UAT reconciliation pending
 
 ## Performance Metrics
 
-- v0.2 plans executed: 28; Phases 04–06 have execution summaries and passing goal verdicts, and all eight Phase 07 plans / sixteen tasks are execution-complete. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; all five Phase 06 plans are execution-complete; goal verification passes 27/27 and FRONT-01/02/03 are complete. Phase 07 has eight plans / sixteen tasks complete; EVID-06, DOC-03, BUILD-05 and DEL-06 have execution evidence. The earlier Phase 07 goal report passes 8/8, but fresh UAT is 19/21 with two evidence gaps; 07-09 is checked but unexecuted. No earlier goal verdict overrides those failures.
+- v0.2 plans executed: 29; Phases 04–06 have execution summaries and passing goal verdicts, and all eight Phase 07 plans / sixteen tasks are execution-complete. Per-plan durations are recorded below.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; all five Phase 06 plans are execution-complete; goal verification passes 27/27 and FRONT-01/02/03 are complete. Phase 07 has eight plans / sixteen tasks complete; EVID-06, DOC-03, BUILD-05 and DEL-06 have execution evidence. The earlier Phase 07 goal report passes 8/8, but fresh UAT is 19/21 with two evidence gaps; 07-09 is executed with passing affected checks; named UAT reconciliation remains pending. No earlier goal verdict overrides those failures.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -74,6 +74,7 @@ Progress: [█████████░] 97% — 28/29 plans executed; 3/4 pha
 | Phase 07 P05 | 26min | 2 tasks | 11 files |
 | Phase 07 P06 | 26m | 2 tasks | 13 files |
 | Phase 07 P07 | 35min | 1 tasks | 14 files |
+| Phase 07 P09 | 30min | 2 tasks | 8 files |
 | Phase 07 P08 | 28h 33m elapsed; hosted release/recovery included | 2 tasks | 88 files |
 
 ## Accumulated Context
@@ -173,11 +174,11 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Completed named step: `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`; last executed plan is 07-08. The original eight plans / sixteen tasks / seven waves retain execution evidence. Fresh UAT is 19/21 with G-07-1/G-07-2; the single two-task repair 07-09 is independently checked and unexecuted. Phase 07 remains incomplete, with zero required human checks. Earlier goal verification 8/8, Nyquist 16/16 tasks and security 28/28 entries keep their covered identities; execute-phase must verify the repair's changed evidence and reconcile its added threat IDs. Public v0.2.3 and its six staged/published profiles / 78 cases remain bound to d030ad1125610fb80ed829bdb3157e589289b53b. Original 115/118 regression and three targeted passing repairs remain distinct; no second full-run claim. WR-01 remains deferred. Next: `$gsd-execute-phase 07 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`. No repair execution, ship, milestone audit or next-phase workflow has started.
+Current named step: `$gsd-execute-phase 07 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`; plan 07-09 is executed (2/2 tasks) with passing affected source-bound save/docs/rights/policy checks and clean independent review. All 9 plans / 18 tasks / 8 waves are executed. Phase gates and current goal verdict are in progress. Next named step: `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha` to reconcile G-07-1/G-07-2 from actual evidence. Preserve original UAT 19/21 and all failed logs. Zero required human checks. Public v0.2.3 receipt/source/assets remain unchanged; WR-01 stays deferred. No ship, milestone audit or next-phase workflow started.
 
 ### Blockers/Concerns
 
-- Phase 07 G-07-1/G-07-2 remain open machine-evidence defects; 07-09 is checked but not executed. See current UAT and automation disposition.
+- Phase 07 G-07-1/G-07-2 repair checks pass; named UAT reconciliation remains pending. No required human observation.
 
 - The current unsigned SDK is v0.2.3 at `d030ad1125610fb80ed829bdb3157e589289b53b`. The old v0.2.1 receipt, failed v0.2.2 draft and archived acceptance identities remain distinct. Local post-publication evaluation repairs are identified separately in 07-REGRESSION.md.
 - Do not force stale fingerprints green, replay the finite silicon search or relabel historical failures as passes.
@@ -203,14 +204,14 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 ## Session Continuity
 
 Last session: 2026-10-30T01:21:19.881540Z
-Stopped at: Phase 07 verify-work complete with two diagnosed gaps; pause before 07-09 execution
+Stopped at: Phase 07 repair 07-09 executed; current goal verdict in progress
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-After user continuation, run `$gsd-execute-phase 07 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha` for the single verified two-task repair plan 07-09. Phase 07 is **incomplete**: automated UAT passes 19/21, with G-07-1 (stale support-matrix identity and missing recurring contract route) and G-07-2 (stale local verifier rights digest/revision). Zero human verification is required. Independent diagnostics and final plan check pass; schema/structure are valid. No repair was executed. The old 8/8 goal verdict predates these failures; the installed owner now reports it stale after the additive 07-09 acceptance artifacts. Keep that report unmodified and regenerate it through execution after the repair. Preserve the passing immutable v0.2.3 receipt and six installed-example checks; do not rerun unchanged release/GUI campaigns. After 07-09 execution, resume verify-work and reconcile the existing gap IDs from its SUMMARY. Milestone audit follows phase acceptance and has not started. Earlier dated routing statements below are historical; this command is current.
+After execution gates/current goal verdict, pause before `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. Repair 07-09 is executed and affected tests pass; named verify-work must reconcile the existing gap IDs from 07-09-SUMMARY.md. Do not regenerate plans or replay unchanged release, sanitizer, private-scene or GUI campaigns. The immutable v0.2.3 receipt remains unchanged; its public source commit is unavailable as a local Git object, so no fresh local-public ancestry check is claimed. Administrative continuity edits alone do not reopen settled evidence. Milestone audit follows Phase 07 acceptance and has not started.
 
 Phase 05 and plans 05-01 through 05-04 are **complete**. SAVE-01–04 are accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23 automated). Validation is `validated` / Nyquist compliant; security closes 17/17 plan threats. No required human work remains.
 
@@ -241,9 +242,10 @@ then derives final save observations/docs and exact byte/ancestor metadata.
 It adds no CI lane or scanner exception and leaves immutable publication unchanged.
 The independent plan check has zero blockers/warnings; round 1 is preserved.
 
-Remaining required human observation: **none**. Remaining machine work: execute
-07-09, run its affected checks/review and current goal verification, then reconcile
-G-07-1/G-07-2 on verify-work resume. Neither gap is resolved by planning. Reopen
+Remaining required human observation: **none**. Repair 07-09 has executed with
+passing affected checks and clean focused review. Execution gates/current goal
+verification precede named verify-work reconciliation of G-07-1/G-07-2. The
+original failures above remain historical evidence, not current passing claims. Reopen
 other settled checks only for changed relevant implementation/assertions, inputs,
 environment, acceptance criteria or a concrete regression. Administrative edits
 alone do not reopen them. Keep the original aggregate failures and public/local

@@ -9,7 +9,7 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries and Phase 05 acceptance is recorded. Phase 06 is complete: all five plans / eleven tasks and three FRONT requirements are satisfied by 27/27 goal verification, Nyquist validation, security closure and independent review repairs. Automated [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md) closes 12/12 deliverables on 2026-10-28 with zero required human checks. Phase 07 has all eight plans / sixteen tasks executed and the source-bound SDK v0.2.3 is published at `d030ad1125610fb80ed829bdb3157e589289b53b`; all four owned requirements have passing execution evidence. The earlier Phase 07 goal report passes 8/8; fresh automated UAT is 19/21 with two diagnosed evidence gaps. A single independently checked 07-09 repair plan is ready, with zero required human checks. Phase 07 is incomplete until that repair passes.
+**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries and Phase 05 acceptance is recorded. Phase 06 is complete: all five plans / eleven tasks and three FRONT requirements are satisfied by 27/27 goal verification, Nyquist validation, security closure and independent review repairs. Automated [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md) closes 12/12 deliverables on 2026-10-28 with zero required human checks. Phase 07 has all eight plans / sixteen tasks executed and the source-bound SDK v0.2.3 is published at `d030ad1125610fb80ed829bdb3157e589289b53b`; all four owned requirements have passing execution evidence. The earlier Phase 07 goal report passes 8/8; fresh automated UAT is 19/21 with two diagnosed evidence gaps. Repair 07-09 is executed with passing affected automated checks and clean focused review. All nine plans / eighteen tasks are executed. Phase 07 remains incomplete until named verify-work reconciles G-07-1/G-07-2; zero human checks are required.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -20,7 +20,7 @@ Phase numbering continues after this workstream's Phase 03. Archived sibling Fir
 - [x] **Phase 04: Native playable continuation** - Resume the complete supported machine safely in fresh instances and processes. (completed 2026-10-26)
 - [x] **Phase 05: Durable MVS backup RAM** - Reopen guest-consumed saves with nonrewinding ownership and ordered host commits. (completed 2026-10-27)
 - [x] **Phase 06: RetroArch continuation and save policies** - Exercise actual frontend state/restart behavior and distinct SRAM policies. (completed 2026-10-27)
-- [ ] **Phase 07: Usable source-bound SDK delivery** - Eight original plans executed and v0.2.3 published; fresh UAT found G-07-1/2, with checked repair 07-09 pending.
+- [ ] **Phase 07: Usable source-bound SDK delivery** - Nine plans executed and v0.2.3 publication retained; 07-09 affected checks pass, with UAT reconciliation pending.
 
 ## Phase Details
 
@@ -136,7 +136,7 @@ Plans:
   3. An integrator builds and runs native continuation and persistence examples and can inspect supported boundaries, separate compatibility identities/matrix, lifecycle/full-rollback policy, one-writer save-slot ownership and tested host durability/loss-window limits. Examples exercise prior phase capabilities instead of merely compiling unused API calls.
   4. An integrator obtains and consumes the actual intended public-source distributable with current-source static/shared consumer evidence, explicit platform/frontend limits and retained dependency notices, including the approved private-interface ymfm C++ exception. Existing protected release/package gates bind tested source and artifacts; published diagnostic SDK v0.2.1 does not qualify the later local playable tree, and private gameplay history/media/states/captures are not published.
 
-**Plans**: 8/9 plans executed; 16 original tasks complete across seven waves. Two-task repair 07-09 is independently checked for Wave 8 and remains unexecuted. Protected v0.2.3 delivery is retained; current UAT gaps prevent phase acceptance.
+**Plans**: 9/9 plans and 18 tasks executed across eight waves. Repair 07-09 passes affected automated checks and focused independent review. Protected v0.2.3 delivery is retained; named verify-work gap reconciliation remains pending.
 
 Plans:
 **Wave 1**
@@ -162,7 +162,7 @@ Plans:
 - [x] 07-08-PLAN.md — Actual protected public-source/downloaded release qualification inside execute-phase, then verification pause (Wave 7)
 
 **Wave 8 — verified gap closure (2026-10-29)**
-- [ ] 07-09-PLAN.md — G-07-1/G-07-2: recurring docs contracts, fresh matching save metadata and local verifier rights ancestry. Two tasks, six files; independent plan check passes. No new CI lane or release.
+- [x] 07-09-PLAN.md — G-07-1/G-07-2: recurring docs contracts, fresh matching save metadata and local verifier rights ancestry. Two tasks, six runtime/harness/metadata files; affected execution checks and focused review pass. No new CI lane or release.
 
 ## Evidence and scope boundaries
 
@@ -181,9 +181,9 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | 04. Native playable continuation | v0.2 | 11/11 | Complete    | 2026-10-26 |
 | 05. Durable MVS backup RAM | v0.2 | 4/4 | Complete    | 2026-10-27 |
 | 06. RetroArch continuation and save policies | v0.2 | 5/5 | Complete    | 2026-10-27 |
-| 07. Usable source-bound SDK delivery | v0.2 | 8/9 | UAT gaps; 07-09 ready | — |
+| 07. Usable source-bound SDK delivery | v0.2 | 9/9 | Repair executed; UAT reconciliation pending | — |
 
-**Next step:** `$gsd-execute-phase 07 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`. Named verify-work finished with 19/21 automated passes, G-07-1/G-07-2 diagnosed and a verified two-task repair plan; Phase 07 remains incomplete. The old 8/8 goal verdict is retained as its earlier identity, not a waiver of these current failures. All original eight plans and the immutable v0.2.3 delivery retain their evidence. No human UAT is required. After repair execution/current goal verification, resume verify-work to reconcile these existing IDs; do not regenerate plans or repeat unchanged passing campaigns. Milestone audit remains a later named step, not started.
+**Next step:** `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. Repair 07-09 is executed; its source-bound save, docs, rights/provenance and local/hosted policy checks pass, with a clean independent focused review. Execute-phase obtains the current phase-goal verdict in 07-VERIFICATION.md. Phase 07 remains incomplete pending reconciliation of existing UAT IDs G-07-1/G-07-2; retain the original 19/21 result until that named step. Zero required human checks. The immutable public v0.2.3 receipt and original passing evidence retain their identities. Milestone audit remains a later named step, not started.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct; no new full-suite green claim is made. At Phase 05 acceptance the older release-wide inventory still omitted eleven new source paths; Phase 07 / DEL-06 reconciled current source and rights closure before the v0.2.3 publication.
 

@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** All 16 requirements have execution evidence and the original Phase 07 goal report passes 8/8. Fresh Phase 07 automated UAT is 19/21: DOC-03/DEL-06 acceptance is reopened for G-07-1/G-07-2, with independently checked repair 07-09 pending. Zero required human checks; criterion text and ownership are unchanged.
+**Status:** All 16 requirements have execution evidence and the original Phase 07 goal report passes 8/8. Fresh Phase 07 automated UAT is 19/21: DOC-03/DEL-06 acceptance is reopened for G-07-1/G-07-2, with repair 07-09 executed and its affected automated checks passing; named verify-work reconciliation remains pending. Zero required human checks; criterion text and ownership are unchanged.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -146,7 +146,7 @@ override, not a repair obligation or fresh-HEAD qualification.
 Requirements and roadmap confirmed; all 16 requirements map exactly
 once to approved phases. Phase 04 completed all 11 plans and accepted
 STATE-01..04/EVID-05 through 5/5 goal verification and 31/31 automated UAT;
-Phase 05 satisfies four SAVE requirements and Phase 06 satisfies three FRONT requirements. All four Phase 07 requirements have execution evidence; the phase goal verifier remains the next named step. Numbering
+Phase 05 satisfies four SAVE requirements and Phase 06 satisfies three FRONT requirements. All four Phase 07 requirements have execution evidence, including executed repair 07-09. Current goal verification belongs to execute-phase; named verify-work reconciliation remains the next step. Numbering
 continues after archived Phase 03 within this workstream; carry
 `--ws cpu-bus-diagnostic-sdk-alpha` through all downstream commands.
 
@@ -166,8 +166,8 @@ continues after archived Phase 03 within this workstream; carry
 | EVID-05 | Phase 04 | Complete |
 | EVID-06 | Phase 07 | Complete |
 | BUILD-05 | Phase 07 | Complete |
-| DOC-03 | Phase 07 | Execution complete; UAT gap G-07-1 |
-| DEL-06 | Phase 07 | Published delivery retained; local evidence gap G-07-2 |
+| DOC-03 | Phase 07 | 07-09 repair checks pass; UAT G-07-1 reconciliation pending |
+| DEL-06 | Phase 07 | Published delivery retained; 07-09 checks pass; UAT G-07-2 reconciliation pending |
 
 **Coverage:**
 - v1 requirements: 16 total
@@ -177,4 +177,4 @@ continues after archived Phase 03 within this workstream; carry
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-10-29 after Phase 07 automated UAT diagnosis and verified gap plan 07-09. Requirement text and acceptance interpretation unchanged.*
+*Last updated: 2026-10-29 after Phase 07 repair 07-09 execution; named UAT reconciliation pending. Requirement text and acceptance interpretation unchanged.*

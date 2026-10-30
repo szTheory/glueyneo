@@ -23,6 +23,26 @@ key_files:
     - tests/fixture/rights-manifest.json
 decisions:
   - Keep unsupported non-Darwin host commit behavior and unknown physical power-loss evidence as separate matrix outcomes.
+coverage:
+  - id: D1
+    description: Stale matrix identities and failed documentation children fail the exact recurring local and hosted routes.
+    requirement: DOC-03
+    verification:
+      - kind: integration
+        ref: "python3 -m unittest discover -s tests/workflow -p test_ci_policy.py (14/14); local and hosted test_ci_policy.py CLI (pass); sdk-package-docs CTest (5/5)"
+        status: pass
+      - kind: integration
+        ref: "python3 tools/verify_sdk.py --suite save (7 CTest cases / 2184 assertions; observations 19 tests / 1308 assertions); test_example_docs.py --mode contracts (9/9)"
+        status: pass
+    human_judgment: false
+  - id: D2
+    description: Current rights bytes resolve to matching committed ancestors while immutable delivery evidence remains unchanged.
+    requirement: DEL-06
+    verification:
+      - kind: integration
+        ref: "test_public_content.py (27/27); verify_playable.py --check-docs (pass); targeted RightsRevisionTest (2/2); immutable receipt SHA-256 assertion (pass)"
+        status: pass
+    human_judgment: false
 metrics:
   duration: "30 minutes"
   completed_date: 2026-10-30
