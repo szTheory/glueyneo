@@ -2150,6 +2150,8 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
     identities, references, malformed = _fixture_source_records(value)
     if malformed:
         return malformed
+    if not isinstance(value, dict) or "sample_owned_helper" not in value:
+        return ["fixture sample helper origins are missing"]
     if not identities:
         return ["fixture rights manifest has no complete source identity records"]
     errors: list[str] = []

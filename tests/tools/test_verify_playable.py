@@ -3243,7 +3243,10 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         source_bytes = b"source identity bytes\n"
         (repo / source_path).parent.mkdir(parents=True, exist_ok=True)
         (repo / source_path).write_bytes(source_bytes)
-        source_revision = self.commit(repo, "source", source_path)
+        helper_paths = sorted(playable.HISTORICAL_SAMPLE_ORIGIN_PATHS)
+        for helper_path in helper_paths:
+            (repo / helper_path).write_bytes(f"historical {helper_path}\n".encode())
+        source_revision = self.commit(repo, "source", source_path, *helper_paths)
 
         manifest_path = playable.FIXTURE_RIGHTS_MANIFEST.as_posix()
         record = {
@@ -3268,6 +3271,11 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         manifest = {
             "mvs_save_fixture": save_fixture,
             "frontend_continuation": {"public_fixture_ancestry": ancestry},
+            "sample_owned_helper": {"origin_sources": [
+                {"path": path, "source_revision": source_revision,
+                 "sha256": hashlib.sha256((repo / path).read_bytes()).hexdigest(),
+                 "bytes": (repo / path).stat().st_size}
+                for path in helper_paths]},
         }
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         manifest_file = repo / manifest_path
@@ -3478,6 +3486,9 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             return playable.fixture_source_identity_errors(fx.repo, fx.repo, "HEAD")
 
         self.assertEqual(check_manifest(baseline), [])
+        missing_helper = copy.deepcopy(baseline)
+        del missing_helper["sample_owned_helper"]
+        self.assertTrue(check_manifest(missing_helper), "the helper origin section is required")
         for origins in ([], [origin], [header_origin], [origin, origin],
                         [origin, header_origin, origin], None, {},
                         [origin, None], [origin, {"path": "tests/sdk/save_host.h"}],
