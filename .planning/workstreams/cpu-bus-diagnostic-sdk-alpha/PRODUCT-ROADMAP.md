@@ -3,9 +3,9 @@
 **Updated:** 2026-10-30 during v0.3 initialization.
 **Authority:** This file owns rolling product direction for this workstream.
 [ROADMAP.md](ROADMAP.md) owns execution phases; [REQUIREMENTS.md](REQUIREMENTS.md)
-owns the current proposed deliverable. Planning milestones are not package
-versions. The selected direction is approved; the proposed requirements and
-phase roadmap still need their workflow confirmations.
+owns the approved current deliverable. Planning milestones are not package
+versions. The user approved all 12 requirements on 2026-10-30; the three-phase
+execution roadmap was separately approved on the same date.
 
 ## Refresh rule
 
@@ -33,7 +33,7 @@ for personal gaming ASAP. The failed Last Blade 2 ZIP attempt makes ordinary
 ZIP/BIOS loading the first priority. Keep Metal Slug X as the existing anchor,
 and Last Blade 2 as the explicit new standard-board target.
 
-Preferred delivery sequence, to become execution phases after confirmation:
+Approved delivery sequence, Phases 08–10:
 
 1. **ZIP/BIOS first play.** Shared bounded normalization at the host/tool seam,
    whole-archive RetroArch loading, validated firmware discovery, useful errors,

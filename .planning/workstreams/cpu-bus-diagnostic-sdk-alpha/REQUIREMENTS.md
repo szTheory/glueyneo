@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.3 — Ordinary ZIP play and Playstead readiness
 **Defined:** 2026-10-30
-**Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap pending creation and approval. No implementation has started.
+**Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap approved on the same date. No implementation has started.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -145,28 +145,36 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 
 ## Traceability
 
-Requirements were confirmed on 2026-10-30. Execution-phase mapping is the next
-step, followed by roadmap approval. Continue numbering after archived Phase 07;
-no new phases/plans exist yet.
+Requirements were confirmed on 2026-10-30. The [execution roadmap](ROADMAP.md)
+maps every requirement to exactly one final owning phase, continuing after
+archived Phase 07. The roadmap was approved on 2026-10-30; all requirements remain pending
+implementation, and no phase plans exist yet.
+
+Phase 08 includes the working Metal Slug X archive layout, useful installable
+artifacts and player instructions immediately. Phase 09 owns final acceptance
+of both games' selected layouts. Later extension of Phase 08's loading/error,
+metadata and documentation contracts is a delivery seam, not duplicate
+allocation. Phase 10's full delivered-byte proof does not delay the early
+qualifying release at a separately invoked Phase 08 shipping boundary.
 
 | Requirement | Phase | Status |
 |---|---|---|
-| LOAD-01 | Pending roadmap | Pending |
-| LOAD-02 | Pending roadmap | Pending |
-| LOAD-03 | Pending roadmap | Pending |
-| LOAD-04 | Pending roadmap | Pending |
-| PLAY-01 | Pending roadmap | Pending |
-| PLAY-02 | Pending roadmap | Pending |
-| FRONT-04 | Pending roadmap | Pending |
-| STATE-05 | Pending roadmap | Pending |
-| DEL-07 | Pending roadmap | Pending |
-| DEL-08 | Pending roadmap | Pending |
-| DOC-04 | Pending roadmap | Pending |
-| HOST-01 | Pending roadmap | Pending |
+| LOAD-01 | Phase 08 | Pending |
+| LOAD-02 | Phase 09 | Pending |
+| LOAD-03 | Phase 08 | Pending |
+| LOAD-04 | Phase 08 | Pending |
+| PLAY-01 | Phase 08 | Pending |
+| PLAY-02 | Phase 09 | Pending |
+| FRONT-04 | Phase 09 | Pending |
+| STATE-05 | Phase 09 | Pending |
+| DEL-07 | Phase 08 | Pending |
+| DEL-08 | Phase 10 | Pending |
+| DOC-04 | Phase 08 | Pending |
+| HOST-01 | Phase 10 | Pending |
 
-**Coverage:** 12 approved current requirements; zero allocated, 12 intentionally
-unmapped pending roadmap creation. This is not a completed roadmap or an
-accepted implementation.
+**Coverage:** 12/12 approved current requirements allocated exactly once; zero
+unmapped or duplicate requirements. Requirements and roadmap approval are
+complete; no implementation or phase acceptance is claimed.
 
 ---
-*Last updated: 2026-10-30 after user approval of all 12 requirements.*
+*Last updated: 2026-10-30 after approval of the mapped execution roadmap.*

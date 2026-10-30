@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 status: planning
-last_updated: "2026-10-30T18:01:40.342Z"
+last_updated: "2026-10-30T18:21:01.660971+00:00"
 last_activity: 2026-10-30
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,15 +20,23 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.3 ordinary ZIP/BIOS gaming, Last Blade 2 and Playstead readiness; proposed requirements awaiting confirmation.
+**Current focus:** v0.3 ordinary ZIP/BIOS gaming, Last Blade 2 and Playstead readiness; all 12 requirements and the three-phase roadmap approved; ready for Phase 08 discussion.
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 08 — ZIP and BIOS first play (not started; 3 approved phases)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-10-30 — Milestone v0.3 started
+Status: Ready for Phase 08 discussion
+Last activity: 2026-10-30 — Approved Phases 08–10; milestone initialization complete, no phase started
+
+Progress: [░░░░░░░░░░] 0%
+
+## Performance Metrics
+
+Current milestone: 0 plans allocated, 0 completed; no execution duration or
+velocity measured. Three roadmap phases are approved; plan counts remain TBD.
+Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 
 ## Accepted Baseline Evidence and Limits
 
@@ -61,9 +69,9 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 | milestone_audit | AUD-06 stale phase/source identities | Explicit archival override | 2026-10-25 | v0.1 |
 
 
-## Current Workflow Handoff — v0.3 Initialization
+## Workflow Handoff — v0.3 Initialization Complete
 
-Active command: `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
+Completed command: `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
 
 The owner approved ordinary ZIP/BIOS loading for personal RetroArch gaming as
 priority, then Playstead. Last Blade 2 is the explicit second commercial target;
@@ -74,14 +82,23 @@ The installed `state.milestone-switch` started **v0.3 — Ordinary ZIP play and
 Playstead readiness**, resetting frontmatter and current position together.
 Outgoing version was read as v0.2 before the switch; scoped `phases.clear` with
 that archive version cleared zero directories. v0.2 remains complete and
-archived; final completed phase/plan was 07 / 07-09. No new phase/plan allocated.
+archived; final completed phase/plan was 07 / 07-09. Three v0.3 roadmap phases
+are now approved (08–10); no phase directories, plans or implementation exist.
 Shared PROJECT.md was excluded from milestone writes by the installed manifest;
 its Evolution section already exists. Use this workstream for current scope.
 
-[REQUIREMENTS.md](REQUIREMENTS.md) contains 12 proposed, unchecked requirements.
-They await the workflow's requirements confirmation. [ROADMAP.md](ROADMAP.md)
-records the selected direction and proposed delivery order, not allocated
-execution phases. [PRODUCT-ROADMAP.md](PRODUCT-ROADMAP.md) owns rolling horizons,
+[REQUIREMENTS.md](REQUIREMENTS.md) contains 12 user-approved, unchecked
+requirements, confirmed 2026-10-30 and saved at local commit `054d9a27`.
+[ROADMAP.md](ROADMAP.md) was approved on 2026-10-30 and allocates
+all 12 requirements exactly once: Phase 08 ZIP/BIOS first play (6), Phase 09
+Last Blade 2 and safe progress (4), Phase 10 downloaded-player proof and
+Playstead provider handoff (2). No phase is approved as complete or started.
+Phase 08 includes real MSX ZIP/BIOS play, useful matched artifacts/metadata,
+first-play docs and an early qualifying release at a separately invoked
+shipping boundary. Phase 09 owns the final both-games layout requirement;
+Phase 10's full delivered-byte evidence cannot postpone first useful gaming.
+Preserve earlier contracts as later phases extend them; final ownership does
+not duplicate requirement allocation. [PRODUCT-ROADMAP.md](PRODUCT-ROADMAP.md) owns rolling horizons,
 preferred follow-on, alternatives and promotion triggers. Three focused
 upstream reports own design evidence:
 
@@ -128,29 +145,41 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Next command:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha` resumes
-at requirements confirmation. Show the saved 12 requirements and obtain approval
-or adjustments. After confirmation, invoke the installed roadmapper contract
-using these scoped paths, map each requirement exactly once, continue numbering
-after 07, preserve early usable releases/docs and present the roadmap for its
-own approval. Do not start discuss/plan/execute before that gate.
+**Next command:** `$gsd-discuss-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`.
+It resolves Phase 08's ZIP/BIOS loading, player artifact/docs and acceptance
+choices before detailed planning. Requirements and roadmap approval are
+complete; do not repeat either gate or resume new-milestone. Pause for the
+user/model boundary; no discussion, planning, execution, verification, shipping
+or later phase is automatically started.
 
-No implementation, game, frontend, build/test, hosted workflow or release
-campaign ran in this discovery step. The three researchers completed; no
-unfinished agent work remains. Independent requirements/technical review and
-fresh document/source-reference/content checks are recorded in the
+Milestone initialization is complete. No phase or plan completed; Phase 08 is
+not started and archived 07-09 remains the last executed plan. The three approved
+phases have zero plans/completions. ZIP loading remains unimplemented, Last
+Blade 2 is unqualified, and the supplied sound-BIOS prerequisite remains open.
+No new runtime, frontend, build/test, hosted CI or release campaign ran in this
+initialization; public v0.2.3 retains its delivered source/artifact identity.
+
+Research, typed roadmap creation and independent review are complete, with
+findings repaired. The parent checked the unchanged approved statements,
+complete single-owner mapping, saved local links, limited content scan,
+installed scoped roadmap/consistency/next-command initialization and required
+local resume inputs. Details and retained failed attempts are in the
 [initialization validation note](../../preparation/2026-10-30-gaming-initialization-validation.md).
-Context can be cleared after these artifacts are saved: the next decision and
-command are in this file and the requirements. Keep the private feedback and
-older baseline evidence locally; a fresh clone loses ignored media references,
-raw acceptance outputs and the downloaded convenience core.
+Context can be cleared in this checkout; the requirements, roadmap, rolling
+product direction and this state save the scope and exact next command.
+Retain the private feedback, earlier download receipt/core and older acceptance
+outputs: a fresh clone/deleted build output loses those local inputs/evidence.
 
-Prior research handoff commits are `1042a764`, `bf9772ec`, `4a454cf3` and
-`689d2e48`; these are provenance, not public revisions. Existing user edits to
-root config/preparation, deleted root HANDOFF.json and untracked older sibling
-notes/checkpoints remain outside this work. No public push or sibling mutation.
+Prior research handoff commits are `1042a764`, `bf9772ec`, `4a454cf3`, `689d2e48`
+and scope commit `67eeaf1b`; requirements approval is `054d9a27`. The approved
+roadmap/handoff commit is titled `docs: create milestone v0.3 roadmap (3 phases)`.
+Existing user config/preparation edits, root HANDOFF deletion and untracked
+older sibling notes/checkpoints are outside it. No public push/sibling mutation.
+The transient `.planning/.gsd-ws-arg` is removed by the roadmap commit cleanup.
+No pending todo files exist to link; the pacing seed is retained unmodified.
 
-This initialization's saved local commit is titled
-`docs: scope v0.3 ordinary ZIP gaming requirements`; resolve its exact revision
-from Git history. The persisted `.planning/.gsd-ws-arg` remains untracked until
-the workflow's roadmap-commit cleanup; it is part of this unfinished step.
+## Session Continuity
+
+Last session: 2026-10-30
+Stopped at: v0.3 initialization complete; user/model boundary before Phase 08 discussion
+Resume file: None; use STATE.md, ROADMAP.md and REQUIREMENTS.md

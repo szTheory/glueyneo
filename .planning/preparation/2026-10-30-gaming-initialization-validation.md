@@ -3,9 +3,11 @@
 ## Outcome and scope
 
 Upstream discovery is complete and the selected direction is saved as planning
-v0.3 — Ordinary ZIP play and Playstead readiness. Twelve proposed requirements
-await user confirmation. No execution phases/plans are allocated, and no later
-named GSD workflow has started. Current scope is in the workstream
+v0.3 — Ordinary ZIP play and Playstead readiness. The user has approved all 12
+requirements, committed at `054d9a27`, and separately approved the roadmap on
+2026-10-30. Milestone initialization is complete, with approved Phases 08–10;
+no plans, implementation or later named GSD workflow have started.
+Current scope is in the workstream
 [requirements](../workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md),
 [execution roadmap](../workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md),
 [rolling roadmap](../workstreams/cpu-bus-diagnostic-sdk-alpha/PRODUCT-ROADMAP.md)
@@ -51,7 +53,55 @@ No other actionable requirement/profile/safety issue was reported.
   validation note. Created this note and reran the check. The earlier failed
   output remains in the session; it was a handoff defect, not a runtime failure.
 
-## Document verification and next gate
+## Roadmap creation and review
+
+A typed `gsd-roadmapper` created the scoped ROADMAP, STATE and requirement
+traceability using the approved unchanged statements. All 12 requirements have
+one final owner: Phase 08 owns LOAD-01/03/04, PLAY-01, DEL-07 and DOC-04;
+Phase 09 owns LOAD-02, PLAY-02, FRONT-04 and STATE-05; Phase 10 owns DEL-08 and
+HOST-01. The phases have five/five/three observable success criteria and TBD
+plans. Early installable artifacts, documentation and a separately invoked
+qualifying release belong to Phase 08; final proof is not the first release.
+
+Independent review identified two wording/routing issues: “stale” snapshot
+rejection would have excluded valid older historical states, and positive UI
+hints could route core/docs work into unnecessary visual design. Corrected the
+criterion to reject wrong-game/incompatible states while permitting valid older
+states under declared SRAM policy; set UI hints to no and retained diagnostic
+copy and existing frontend interactions explicitly. An initial patch attempt
+failed its context match without changing files; the corrected patch applied.
+
+Installed `roadmap.analyze` resolves three phases, zero plans/completions and
+first phase 08; `validate.consistency` returns passed with no errors/warnings.
+The previous source/privacy/link checks are rerun against the changed files
+before parent handoff. These checks establish document/routing integrity, not
+runtime or compatibility behavior. All private-media prerequisites stay open.
+
+Fresh parent result after review repairs: 12 approved statements unchanged;
+exactly one owner per requirement across 08/09/10; five/five/three success
+criteria; inherited accepted-evidence/debt sections unchanged; five changed
+documents and ten changed local links checked; zero limited-content or
+whitespace findings. Required private resume reference and earlier downloaded
+receipt/core exist locally. No phase directory, plan or execution was created.
+The independent reviewer confirmed both roadmap findings closed.
+
+The user separately approved the roadmap on 2026-10-30. Requirements and
+roadmap approval must not be requested again. Initialization is complete;
+the next named command is
+`$gsd-discuss-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. No phase is complete;
+archived 07-09 remains the last executed plan. The approved roadmap and handoff
+are saved by the local commit titled `docs: create milestone v0.3 roadmap (3 phases)`.
+Its cleanup removes the transient workstream argument file. No pending todos
+exist to tag; the retained pacing seed is unmodified.
+
+Read-only `init.phase-op --ws=cpu-bus-diagnostic-sdk-alpha 08` resolves Phase 08,
+“ZIP and BIOS first play,” from the approved roadmap with no phase directory,
+context or plans. This checks next-command routing without running discussion.
+The saved-file, mapping, limited-content, installed consistency and local-input
+checks pass. Context can be cleared in this checkout; ignored raw historical
+evidence and private media references still need local retention.
+
+## Earlier requirements checkpoint — superseded by approval above
 
 The final document check covers the three specialist reports, requirements,
 product/execution roadmaps, current state, methodology, preparation index,

@@ -4,34 +4,165 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- **v0.3 Ordinary ZIP play and Playstead readiness** — defining requirements; no new phases or plans allocated.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; no plans or implementation started.
 
 ## Current position
 
 All four v0.2 phases are complete; final executed plan **07-09**. All 16 requirements and current goal/UAT gates passed before archival. [Closeout](milestones/v0.2-CLOSEOUT.md) records the five approved scanner acknowledgments, ten deferred audit items, source identities and evidence limits. No runtime or package qualification is added by archival. Public SDK v0.2.3 remains separately bound to its immutable delivered source.
 
-**Current workflow:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
+**Completed workflow:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
 The owner selected ordinary ZIP/BIOS loading for personal RetroArch gaming,
 with Last Blade 2 as the new target, then Playstead. The installed state switch
-started planning v0.3; [12 proposed requirements](REQUIREMENTS.md) await
-confirmation before execution-phase allocation. Continue numbering after 07.
-No implementation or later named workflow started.
+started planning v0.3. The user approved all [12 requirements](REQUIREMENTS.md)
+on 2026-10-30; they are mapped exactly once below. The user also approved this
+roadmap on 2026-10-30. Milestone initialization is complete; numbering continues
+after 07. No phase, plan or later named workflow has started.
 
 [Archive index](milestones/README.md) · [Current state](STATE.md) · [v0.2 requirements](milestones/v0.2-REQUIREMENTS.md).
 
 ## v0.3 — Ordinary ZIP play and Playstead readiness
 
-### Proposed delivery order
+**Milestone goal:** A player can install the intended core, load an admitted
+ordinary game ZIP and BIOS in RetroArch, play the selected Metal Slug X scene
+and Last Blade 2 P1 match route, and use the declared progress policy. A
+source-linked provider handoff then enables separately scoped Playstead work.
 
-1. Ordinary ZIP/BIOS first play for the current supported title, with useful
-   artifacts, actionable errors and concise install/control instructions.
-2. A genuine Last Blade 2 board profile and the runtime/progress work required
-   for meaningful single-player match controls, picture and sound.
-3. Exact downloaded-player consumer proof and a core-side Playstead handoff.
+**Granularity:** coarse; three complete delivery boundaries. These are goals
+and acceptance criteria, not detailed implementation plans. The current
+requirements and their acceptance interpretation remain authoritative.
 
-Useful incremental releases and documentation accompany the early slices;
-first play does not wait for the final delivery slice. These are upstream
-delivery recommendations, not allocated phases or detailed plans.
+## Phases
+
+- [ ] **Phase 08: ZIP and BIOS first play** - Make the selected Metal Slug X ZIP usable in RetroArch with validated BIOS discovery, clear failures, an installable release and first-play instructions.
+- [ ] **Phase 09: Last Blade 2 and safe progress** - Support both selected archive layouts and a genuine Last Blade 2 profile with P1 match play and fresh-process continuation.
+- [ ] **Phase 10: Downloaded player proof and Playstead handoff** - Prove the complete delivered-artifact player route and supply the core-side consumer contract.
+
+## Phase Details
+
+### Phase 08: ZIP and BIOS first play
+
+**Goal**: A player can install the intended core and use ordinary ZIP/BIOS loading for the accepted Metal Slug X opening scenario, with useful instructions and recoverable errors.
+**Depends on**: Archived Phase 07 source-bound delivery and the accepted selected Metal Slug X baseline; no earlier v0.3 phase.
+**Requirements**: LOAD-01, LOAD-03, LOAD-04, PLAY-01, DEL-07, DOC-04
+**Success Criteria** (what must be TRUE):
+  1. A player selects the admitted Metal Slug X ZIP through normal RetroArch Load Content without manual extraction or GNMV conversion; the matching native profile receives validated board/BIOS files from documented deterministic locations, and missing or incompatible firmware is explained.
+  2. The ordinary ZIP route preserves the accepted opening scenario's movement, actions, scrolling/composition and representative sound in actual RetroArch.
+  3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
+  4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
+  5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 09: Last Blade 2 and safe progress
+
+**Goal**: A player can load the selected Last Blade 2 ZIP into its genuine machine profile, play a bounded P1 match route and restore a supported position across a fresh RetroArch process while existing profiles remain usable.
+**Depends on**: Phase 08
+**Requirements**: LOAD-02, PLAY-02, FRONT-04, STATE-05
+**Success Criteria** (what must be TRUE):
+  1. Both selected Metal Slug X and Last Blade 2 ZIP layouts load without archive renaming or rebuilding, including verified renamed members and unambiguous extra revisions in merged archives; ambiguous or incompatible inputs reject explicitly.
+  2. In actual RetroArch, the admitted Last Blade 2 set advances through title/start and character selection into an active match, with P1 movement and attacks, coherent video and representative sound through its genuine profile rather than a relabeled MSX machine.
+  3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
+  4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
+  5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 10: Downloaded player proof and Playstead handoff
+
+**Goal**: A maintainer can reproduce the exact release-to-install-to-RetroArch player path, and a Playstead integrator can consume the working core's source-linked provider handoff with remaining consumer work explicit.
+**Depends on**: Phase 09
+**Requirements**: DEL-08, HOST-01
+**Success Criteria** (what must be TRUE):
+  1. A maintainer reproduces release acquisition, download verification, installation and actual RetroArch public-fixture startup, delivered input, audio, progress and orderly exit using the exact delivered artifacts and recorded source/configuration identities.
+  2. Separately bound private evidence covers the admitted commercial ZIP/BIOS loading scope on the claimed frontend; public fixture results, dynamic-link metadata and build-tree runs are not substituted for that evidence, and unavailable outcomes remain explicit.
+  3. A Playstead integrator can follow a source-linked handoff for immutable artifact acquisition/layout, admitted content/BIOS, inputs, errors, lifecycle and progress policies; the remaining Playstead installer/adapter/device/progress implementation and paired launch/play/return acceptance are identified as separately scoped consumer work.
+**Plans**: TBD
+**UI hint**: no
+
+## Ownership and delivery seams
+
+These phases add no owned GUI. Existing RetroArch interactions, actionable
+diagnostic copy and player documentation remain in scope; they do not require
+a separate visual-design workflow.
+
+Each requirement has one final owner in the phase detail above and the
+[traceability table](REQUIREMENTS.md#traceability). Later maintenance of an
+earlier capability is a dependency obligation, not a second requirement owner:
+
+- Phase 08 must deliver real selected Metal Slug X ZIP normalization and
+  validated BIOS loading, including its needed archive-layout behavior. Phase
+  09 owns final acceptance of the requirement covering **both** games' selected
+  layouts; this does not defer the first game's working loader to Phase 09.
+- Phase 08 owns the installable matched core metadata, useful source-bound
+  artifact and initial player documentation. Keep those accurate as Phase 09
+  adds Last Blade 2. Phase 10 owns complete delivered-byte route evidence and
+  the provider handoff, not the first opportunity to play or obtain a release.
+- Phase 08 includes an early qualifying release at its **separately invoked
+  shipping boundary** through the existing protected route. Phase completion,
+  verification and shipping retain their named workflow pauses; this roadmap
+  neither publishes nor automatically starts shipping or another phase.
+- Phase 09 extends loading errors, resource bounds and compatibility handling
+  coherently to the new profile. Archive/profile recognition, native runtime,
+  frontend continuation and delivered-artifact evidence are separate claims;
+  none substitutes for another. Refine implementation and exact bounded match
+  checkpoints in discussion/planning, without inventing plan counts here.
+
+## Prerequisites and acceptance limits
+
+The selected Last Blade 2 payload integrity is unverified; only candidate
+directory metadata and upstream/source evidence have been inspected. No Last
+Blade 2 gameplay has occurred. The supplied board archive lacks SM1 required
+by the accepted sound baseline, affecting useful sound-ready play. Matching
+private inputs or a separately evidenced hardware/reset contract are required;
+missing media stays unresolved. Do not download, synthesize or silently
+substitute firmware, another title or an unknown outcome for a pass.
+
+Keep bounded ZIP32 stored/DEFLATE handling, whole-archive frontend handoff,
+validated payload identities and explicit refusals. Host-side archive and
+filesystem work must leave the deterministic native core independent of I/O
+and host time. New profile extents/resource accounting, board/protection
+dispatch, CPU/video/audio behavior and serialized capacity need coherent
+evidence. Preserve GNFX/GNMV and the current MSX baseline, rejected-import
+atomicity, per-instance isolation and existing save/state policies. State,
+replay, durable-save and public ABI identifiers remain separate; no relabeling
+old snapshots or disabling support to conceal gaps.
+
+Reuse existing CI/release consumers, exact intended-publication source,
+current-revision protected checks, rights/notices, complete staged manifests,
+isolated downloaded consumers and anonymous published-download verification.
+Actual frontend acceptance starts with the existing macOS arm64 environment;
+no broad platform claim follows. Commercial inputs, BIOS, payload identities,
+personal absolute paths, captures, saves and raw outputs remain private and
+outside public CI. Optional brief play feedback does not become recurring
+owner UAT. Public v0.2.3 and local source retain different identities.
+
+The scoped [state](STATE.md) records inherited debt and local prerequisites.
+Design evidence: [ZIP/profile discovery](../../preparation/2026-10-30-zip-profile-discovery.md),
+[delivery/host discovery](../../preparation/2026-10-30-player-delivery-host-discovery.md),
+[scope review](../../preparation/2026-10-30-gaming-scope-review.md).
+
+## Progress
+
+**Approved execution order:** 08 → 09 → 10, with named workflow
+and phase boundaries preserved. No phase is complete and no plan exists yet.
+
+| Phase | Milestone | Plans Complete | Status | Completed |
+|-------|-----------|----------------|--------|-----------|
+| 08. ZIP and BIOS first play | v0.3 | 0/TBD | Not started | - |
+| 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
+| 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
+
+**Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
+duplicates. Requirements and roadmap approval are complete; all delivery work
+remains pending.
+
+## Approval and next action
+
+The user approved the roadmap on 2026-10-30. The next named step is
+`$gsd-discuss-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`, to resolve Phase 08's
+loading/delivery details. Pause here for the workflow/model boundary; do not
+start that discussion automatically. No phase discussion, plan, phase directory,
+implementation, emulation or release was created by initialization.
 
 ## Next milestone outline
 
