@@ -397,6 +397,25 @@ def selected_unknown_then_malformed_local(source: bytes) -> bytes:
     return bytes(archive)
 
 
+def repackage_zip(source: bytes, *, rename_members: bool = False,
+                  reverse_members: bool = False,
+                  compression: int = zipfile.ZIP_STORED) -> bytes:
+    """Rebuild a fixture archive while changing storage-only packaging."""
+    with zipfile.ZipFile(io.BytesIO(source), "r") as original:
+        members = [(info.filename, original.read(info))
+                   for info in original.infolist()]
+    if reverse_members:
+        members.reverse()
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=compression,
+                         allowZip64=False) as archive:
+        for index, (name, payload) in enumerate(members):
+            if rename_members:
+                name = f"renamed-member-{index:02}.bin"
+            archive.writestr(name, payload)
+    return output.getvalue()
+
+
 def selected_overlapping_member_extent(source: bytes) -> bytes:
     archive = bytearray(source)
     _name, central, local = selected_zip_records(archive)[0]
@@ -2619,6 +2638,42 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(regions[5][0x800000:0x800004], bytes.fromhex("17171717"))
         self.assertEqual(regions[6][:4], bytes.fromhex("18191819"))
         self.assertEqual(regions[6][1:5], bytes.fromhex("19181918"))
+
+    def test_selected_renamed_members_normalize_to_same_media_identity(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True,
+            bios_extras=(("sm1.sm1", bytes([0xA7]) * AUDIO_BIOS_SIZE),
+                         (Y_ZOOM_NAME, bytes((index * 13 + 7) & 0xff
+                                             for index in range(Y_ZOOM_SIZE)))))
+        renamed = repackage_zip(game, rename_members=True,
+                                reverse_members=True,
+                                compression=zipfile.ZIP_DEFLATED)
+        baseline_bundle = None
+        runner = Path(self.production_importer).resolve().parent / "mvs_qualify"
+        with tempfile.TemporaryDirectory(prefix="mvs-renamed-members-") as directory:
+            root = Path(directory)
+            for label, packaged in (("baseline", game), ("renamed", renamed)):
+                game_path = root / f"{label}.zip"
+                bios_path = root / "neogeo.zip"
+                output_path = root / f"{label}.gnmv"
+                game_path.write_bytes(packaged)
+                bios_path.write_bytes(bios)
+                imported = subprocess.run(
+                    [self.importer, "--selected", str(game_path),
+                     str(bios_path), str(output_path)],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(imported.returncode, 0, imported.stderr)
+                normalized = output_path.read_bytes()
+                if baseline_bundle is None:
+                    baseline_bundle = normalized
+                else:
+                    self.assertEqual(normalized, baseline_bundle,
+                                     "renaming, order, or compression changed normalized media")
+                execution = subprocess.run([str(runner), str(output_path)],
+                                           capture_output=True, text=True,
+                                           check=False)
+                self.assertEqual(execution.returncode, 0, execution.stdout)
+                self.assertIn('"guest_executed":true', execution.stdout)
 
     def test_selected_optional_audio_bios_emits_v2_bundle_and_loads(self) -> None:
         # Synthetic fixture identity deliberately bypasses only public BIOS
@@ -7137,6 +7192,7 @@ def main() -> int:
     elif args.mode == "archive-mutation":
         suite = unittest.TestSuite([
             ImporterTests("test_selected_archive_structure_is_fully_validated_before_membership"),
+            ImporterTests("test_selected_renamed_members_normalize_to_same_media_identity"),
         ])
     elif args.mode == "positive":
         suite = unittest.TestSuite([
