@@ -1341,13 +1341,26 @@ class DocumentationCopies:
         for path in (*evidence_files, Path("README.md"), playable.RIGHTS_INVENTORY, playable.HISTORY_ALLOWLIST):
             if (ROOT / path).is_file():
                 (source_root / path).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ROOT / path, source_root / path)
+                shutil.copy2(ROOT / path, source_root / path)
         for item in public_content.load_rights_inventory(ROOT)["items"]:
             row = Path(item["path"])
             if item["path"].startswith("third_party/") or not (ROOT / row).is_file() or (source_root / row).exists():
                 continue
             (source_root / row).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / row, source_root / row)
+            shutil.copy2(ROOT / row, source_root / row)
+        # The outer rights row authorizes the complete manifest, whose nested source
+        # identities also bind current files not individually listed in that inventory.
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        identities, _references, errors = playable._fixture_source_records(manifest)
+        if errors:
+            raise AssertionError(errors)
+        for relative in sorted({record["path"] for _pointer, record in identities}):
+            source = ROOT / relative
+            if not source.is_file():
+                raise AssertionError(f"fixture source is missing: {relative}")
+            target = source_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
 
     def copy_documentation(self, source_root: Path) -> Path:
         """Copy the docs as they read without tracked frontend evidence."""
@@ -1490,6 +1503,17 @@ class InstalledSoundRecipeTest(unittest.TestCase):
 
 
 class ConsumerInputTest(DocumentationCopies, unittest.TestCase):
+    @unittest.skipUnless(has_bound_documentation_history(), "needs committed manifest source identities")
+    def test_copied_documentation_includes_nested_manifest_sources(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="playable-docs-sources-") as temporary:
+            root = Path(temporary)
+            self.copy_documentation(root)
+            self.assertEqual(playable.fixture_source_identity_errors(root, ROOT, "HEAD"), [])
+            # This source is nested in the manifest, outside the old outer-row copy.
+            (root / "CMakePresets.json").unlink()
+            errors = playable.fixture_source_identity_errors(root, ROOT, "HEAD")
+            self.assertTrue(any("/mvs_save_fixture/assertion_sources/1" in error for error in errors), errors)
+
     def test_synthetic_documentation_fixtures_work_without_git_metadata(self) -> None:
         with tempfile.TemporaryDirectory(prefix="playable-source-archive-") as archive_dir, \
                 tempfile.TemporaryDirectory(prefix="playable-source-archive-review-") as review_dir:
@@ -1914,6 +1938,13 @@ class ReviewProvenanceTest(DocumentationCopies, unittest.TestCase):
             (root / playable.DISPOSITION).write_text(self.HEADER + rows, encoding="utf-8")
             (root / playable.REVIEW).write_text(
                 f"---\nphase: x\nreviewed_revision: {reviewed}\n---\n\nbody\n", encoding="utf-8")
+            entry = playable._head_blob_entry(repository, head, playable.HISTORY_ALLOWLIST.as_posix())
+            if entry is not None:
+                data, mode = entry
+                allowlist = root / playable.HISTORY_ALLOWLIST
+                allowlist.parent.mkdir(parents=True, exist_ok=True)
+                allowlist.write_bytes(data)
+                allowlist.chmod(0o755 if mode == "100755" else 0o644)
             return playable.review_provenance_errors(root, repository, head)
 
     def history(self, base: Path) -> list[str]:
@@ -2053,9 +2084,10 @@ class ReviewProvenanceTest(DocumentationCopies, unittest.TestCase):
             with self.subTest(case=label), tempfile.TemporaryDirectory(prefix="playable-reviewed-") as temporary:
                 root = Path(temporary)
                 self.copy_documentation(root)
-                # The live allowlist's base_revision is no ancestor of the first commit, so its anchor
-                # error would preempt the gate under test; without it every row is strict.
-                (root / playable.HISTORY_ALLOWLIST).unlink()
+                # Only the first-commit case has no committed allowlist. HEAD must
+                # retain its exact authority bytes to reach the reviewed-revision gate.
+                if label != "not a commit":
+                    (root / playable.HISTORY_ALLOWLIST).unlink()
                 review = root / playable.REVIEW
                 text = review.read_text(encoding="utf-8")
                 text = re.sub(r"(?m)^reviewed_revision:.*\n", "", text)
