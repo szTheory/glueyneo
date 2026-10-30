@@ -127,6 +127,15 @@ The SSG resampler function pointer is also derived from fixed configuration; its
 sample index and held output are persisted. The YMFM interface pointer and all host
 callbacks are rebound to destination-owned values.
 
+Starting a timer whose deadline cannot be represented by the wrapper's `u64`
+clock latches `YM2610_CANDIDATE_LIMIT`, as clock advancement past that range
+already does. State measurement/capture then returns the latched failure until
+reset; it cannot report a successful snapshot with mismatched wrapper/chip
+timer flags. The admission regression
+`timer_deadline_overflow_latches_limit_and_reset_recovers` checks overflow,
+reset recovery, and a representable deadline exactly at `UINT64_MAX`. This is
+an integer-clock boundary rule, not a physical-chip timing claim.
+
 Test-only allocation failpoints cover candidate allocation, all nested chip-object
 allocations reached by candidate/stage construction, and every growth of the state
 capture vector. The test run on Apple Clang 21.0.0.21000101 / Debug observed 38
