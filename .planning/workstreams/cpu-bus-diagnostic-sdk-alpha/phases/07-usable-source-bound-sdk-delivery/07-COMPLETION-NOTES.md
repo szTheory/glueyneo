@@ -50,3 +50,12 @@ Global learnings are disabled. The active milestone has no per-phase LEARNINGS
 files to graduate, and no matching pending todo files exist. Those optional
 post-completion actions were no-ops. Unrelated initial workspace changes remain
 untouched.
+
+## 07-09 execution boundary
+
+All nine plans and current goal verification are complete, but named UAT
+reconciliation remains pending. Keep the Phase 07 roadmap checkbox unchecked
+and DOC-03/DEL-06 acceptance pending until `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`
+reconciles G-07-1/G-07-2. The analyzer's disk-complete/roadmap-incomplete
+projection at this boundary is intentional, not permission to auto-complete
+the phase or start milestone audit. Original UAT 19/21 remains preserved.
