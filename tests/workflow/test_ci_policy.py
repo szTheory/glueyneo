@@ -74,6 +74,16 @@ class ExampleRoutingTests(TestCase):
                     verify_sdk.VerificationError):
                 verify_sdk.validate_example_inventory(denominator, names)
 
+    def test_exact_docs_inventory(self):
+        expected = {
+            "sdk_package_docs_static",
+            "sdk_package_docs_shared",
+            "sdk_package_docs_readme",
+            "sdk_example_docs",
+            "sdk_example_docs_contracts",
+        }
+        self.assertEqual(verify_sdk.PACKAGE_CASES["docs"], expected)
+
 
 class PublicContentSummaryTests(TestCase):
     def run_output(self, output, returncode):
