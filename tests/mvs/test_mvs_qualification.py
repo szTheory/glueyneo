@@ -58,6 +58,9 @@ class Phase08ZipRouteTests(unittest.TestCase):
         with mock.patch.object(q, "_production_importer_identity", return_value=current):
             self.assertEqual(q._active_scene_importer_identity("zip", contract), current)
             self.assertEqual(q._active_scene_importer_identity("gnmv", contract), frozen)
+            self.assertTrue(q._active_scene_importer_identity_stable("zip", current))
+            self.assertFalse(q._active_scene_importer_identity_stable("zip", frozen))
+            self.assertTrue(q._active_scene_importer_identity_stable("gnmv", frozen))
 
     @staticmethod
     def _zip(path: Path, member: str, payload: bytes) -> None:

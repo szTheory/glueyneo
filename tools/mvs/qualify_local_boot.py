@@ -144,6 +144,29 @@ def _production_importer_identity() -> dict[str, str] | None:
     return {"scope": "production", "path": configured.as_posix(), "sha256": digest}
 
 
+def _active_scene_importer_identity(content_route: str,
+                                    contract: dict[str, object]) -> dict[str, str] | None:
+    """Bind ZIP imports to today's executable; GNMV keeps its frozen contract binding."""
+    if content_route == "zip":
+        return _production_importer_identity()
+    if content_route == "gnmv":
+        code_identity = contract.get("code_identity")
+        identity = code_identity.get("importer") if isinstance(code_identity, dict) else None
+        return identity if isinstance(identity, dict) else None
+    return None
+
+
+def _active_scene_importer_identity_stable(content_route: str,
+                                           identity: object) -> bool:
+    """Require a current ZIP executable match and an unchanged captured binding."""
+    if (content_route not in ("gnmv", "zip") or not isinstance(identity, dict) or
+            set(identity) != {"scope", "path", "sha256"}):
+        return False
+    if content_route == "zip":
+        return _production_importer_identity() == identity
+    return True
+
+
 def _importer_identity_matches(importer: str | Path | list[str] | None,
                                identity: object) -> bool:
     if not isinstance(identity, dict) or identity.get("scope") != "production":
@@ -5623,7 +5646,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                                   role: str = "action", audio_control: str = "normal",
                                   input_reference: dict | None = None,
                                   content_route: str = "gnmv",
-                                  media_pair: tuple[Path, Path] | None = None) -> dict[str, object]:
+                                  media_pair: tuple[Path, Path] | None = None,
+                                  importer_identity: dict[str, str] | None = None) -> dict[str, object]:
     """Capture and replay one ordinary fire role at the stated device-route control."""
     result = {"status": "unavailable", "capture_status": "unknown",
               "route_status": "unknown", "audibility": "unknown",
@@ -5644,6 +5668,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
     record: dict[str, object] = {
         "invocation_id": invocation_id, "scenario": "fire-" + role, "role": role,
         "control": audio_control,
+        "importer_identity_before": (importer_identity or
+                                      _active_scene_importer_identity(content_route, contract)),
         "source_identity_before": sources,
         "sound_contract_identity": sound_contract.get("contract_identity"),
         "sound_contract_sha256": sound_digest,
@@ -5652,6 +5678,9 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         "scene_contract_sha256": scene_digest,
     }
     try:
+        bound_importer_identity = record["importer_identity_before"]
+        if not isinstance(bound_importer_identity, dict):
+            raise ValueError("importer-identity-unavailable")
         events = _active_scene_input_events(schedule, "fire", role)
         pair_schedule = schedule.get("pairs", {}).get("fire", {})
         targets = pair_schedule.get("capture_frames") if isinstance(pair_schedule, dict) else None
@@ -5676,7 +5705,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         with tempfile.TemporaryDirectory(prefix="glueyneo-active-audio-import-") as temporary:
             normalized = Path(temporary) / "selected.gnmv"
             selected = ([media_pair] if media_pair is not None else find_pairs(input_root))
-            command = checked_importer_command(importer, identity=contract["code_identity"]["importer"])
+            command = checked_importer_command(importer, identity=bound_importer_identity)
             if (len(selected) != 1 or command is None or
                     [_file_identity(path) for path in selected[0]] != contract["media_identity"]):
                 raise ValueError("media-identity")
@@ -5684,7 +5713,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                 [command, "--selected", *map(str, selected[0]), str(normalized)],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=IMPORT_TIMEOUT_SECONDS, check=False)
-            if imported.returncode != 0 or not _selected_v3_bundle_has_zoom_role(normalized, smoke):
+            if (imported.returncode != 0 or
+                    content_route == "zip" and not _active_scene_importer_identity_stable(
+                        content_route, bound_importer_identity) or
+                    not _selected_v3_bundle_has_zoom_role(normalized, smoke)):
                 raise ValueError("selected-import")
             replay_kwargs = ({"input_replay": _frontend_audio_replay_plan(input_reference, schedule, role, smoke)}
                              if input_reference is not None else {})
@@ -5697,6 +5729,9 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                  "active_frames": schedule["active_frames"]},
                 invocation_id=invocation_id, audio_control=audio_control, **replay_kwargs)
             record["actual_run"] = actual
+            if (content_route == "zip" and not _active_scene_importer_identity_stable(
+                    content_route, bound_importer_identity)):
+                raise ValueError("importer-identity-changed")
             work = actual.get("configuration_work_directory")
             replay_configuration = _frontend_configuration_identity(
                 actual.get("configuration_text"),
@@ -5780,12 +5815,17 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                 sound_contract, contract, contract_path, scene_digest=scene_digest) and
             _phase07_contract_files_unchanged(
                 contract_path, scene_digest, sound_contract_path, sound_digest) and
+            (content_route != "zip" or _active_scene_importer_identity_stable(
+                content_route, bound_importer_identity)) and
             converter_identity == {
                 "board": _sha256_path(PROJECT_ROOT / "src/mvs/mvs_bus.c"),
                 "chip": _sha256_path(PROJECT_ROOT / "src/chips/ym2610_candidate.cpp")} and
             chip_log_digest == _sha256_path(chip_log))
         record.update(
             audio_configuration_identity=config_identity,
+            importer_identity_after=(
+                _production_importer_identity() if content_route == "zip"
+                else bound_importer_identity),
             audio_replay_status="pass" if replay_valid else "fail",
             source_identity_after=_active_frontend_sources(core),
             current_source_identity_status="pass" if identity_ok else "fail",
@@ -5841,6 +5881,16 @@ def _read_frontend_audio_trace(trace, role, control, sources, scene_digest, soun
             record.get("frontend_schedule_identity") != schedule_digest):
         raise ValueError("audio-control-source-binding")
     actual = record["actual_run"]
+    content_route = actual.get("content_route", "gnmv")
+    importer_before = record.get("importer_identity_before")
+    importer_after = record.get("importer_identity_after")
+    if (content_route not in ("gnmv", "zip") or
+            not retained and importer_before != importer_after or
+            content_route == "zip" and (
+                not isinstance(importer_before, dict) or
+                importer_before != importer_after or
+                not _active_scene_importer_identity_stable(content_route, importer_before))):
+        raise ValueError("audio-control-importer-binding")
     if (actual["identity"]["core_sha256"] != sources["core_sha256"] or
             actual["audio_replay_context"]["control"] != control):
         raise ValueError("audio-control-stage-binding")
@@ -6147,6 +6197,14 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         media_paths=media_pair)
     if contract is None:
         return {**failure, "status": status}
+    importer_identity = _active_scene_importer_identity(content_route, contract)
+    if importer_identity is None and content_route == "zip":
+        write_phase08_zip_report({
+            "status": "incomplete", "content_route": "zip",
+            "blocked_reason": "current_importer_identity_unavailable",
+            "missing_roles": [],
+        })
+        return {**failure, "status": "active_scene_importer_identity_unavailable"}
     core = (_build_frontend_core(observations=True) if calibrate else
             _current_frontend_core(observations=True))
     if core is None:
@@ -6209,7 +6267,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 sound_contract_path=sound_contract_path, scene_digest=scene_digest,
                 sound_digest=sound_digest, expected_app_identity=expected_identity,
                 role=role, audio_control=control, input_reference=reference,
-                content_route=content_route, media_pair=media_pair)
+                content_route=content_route, media_pair=media_pair,
+                importer_identity=importer_identity)
         audio_trace = acquire_audio()
         if audio_trace.get("status") != "pass":
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
@@ -6253,13 +6312,14 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 break
             invocation_id = directory.name.removeprefix("run-")
             events = _active_scene_input_events(schedule, pair, role)
-            record = {"pair": pair, "role": role, "invocation_id": invocation_id}
+            record = {"pair": pair, "role": role, "invocation_id": invocation_id,
+                      "importer_identity_before": importer_identity}
             try:
                 with tempfile.TemporaryDirectory(prefix="glueyneo-active-import-") as temporary:
                     normalized = Path(temporary) / "selected.gnmv"
                     selected = ([media_pair] if media_pair is not None else
                                 find_pairs(input_root))
-                    command = checked_importer_command(importer, identity=contract["code_identity"]["importer"])
+                    command = checked_importer_command(importer, identity=importer_identity)
                     if (len(selected) != 1 or command is None or
                             [_file_identity(path) for path in selected[0]] != contract["media_identity"]):
                         raise ValueError("identity")
@@ -6267,12 +6327,18 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                         [command, "--selected", *map(str, selected[0]), str(normalized)],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                         timeout=IMPORT_TIMEOUT_SECONDS, check=False)
-                    if imported.returncode != 0 or not _selected_v3_bundle_has_zoom_role(normalized, smoke):
+                    if (imported.returncode != 0 or
+                            content_route == "zip" and not _active_scene_importer_identity_stable(
+                                content_route, importer_identity) or
+                            not _selected_v3_bundle_has_zoom_role(normalized, smoke)):
                         raise ValueError("import")
                     actual = smoke.run_mvs_active_scene(_active_scene_frontend_args(
                         core, directory / "captures", media_pair, normalized, content_route), {
                             "events": events, "capture_frames": schedule["pairs"][pair]["capture_frames"],
                             "active_frames": schedule["active_frames"]}, invocation_id=invocation_id)
+                    if (content_route == "zip" and not _active_scene_importer_identity_stable(
+                            content_route, importer_identity)):
+                        raise ValueError("importer-identity-changed")
                     # A replay failure must retain the original real frontend
                     # observations and captures, rather than erase that evidence.
                     record.update(actual)
@@ -6293,6 +6359,9 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                         raise ValueError("frontend-route")
                     normalized_media_identities.add(actual["selected_bundle_sha256"])
                 record.update(actual)
+                record["importer_identity_after"] = (
+                    _production_importer_identity() if content_route == "zip"
+                    else importer_identity)
                 identity = actual.get("identity")
                 if not isinstance(identity, dict) or identity.get("core_sha256") != core["sha256"]:
                     raise ValueError("identity")
@@ -6351,6 +6420,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 runs[pair][role] = frames
                 if (_active_frontend_sources(core) != sources or
                         _file_identity(Path(core["path"]))["sha256"] != core["sha256"] or
+                        content_route == "zip" and not _active_scene_importer_identity_stable(
+                            content_route, importer_identity) or
                         [_file_identity(path) for path in selected[0]] != contract["media_identity"] or
                         (not calibrate and not _phase07_contract_files_unchanged(
                             contract_path, scene_digest, sound_contract_path, sound_digest))):
@@ -6372,6 +6443,9 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     if (not calibrate and
             not _phase07_contract_files_unchanged(
                 contract_path, scene_digest, sound_contract_path, sound_digest)):
+        identities_ok = False
+    if (content_route == "zip" and not _active_scene_importer_identity_stable(
+            content_route, importer_identity)):
         identities_ok = False
     if "control" in runs.get("right", {}):
         neutral = runs["right"]["control"]
@@ -6423,7 +6497,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             "input_identity": input_identity,
             "normalized_media_identity": sorted(normalized_media_identities),
             "code_identity": {"frontend_sources": sources,
-                              "importer": contract.get("code_identity", {}).get("importer")},
+                              "importer": importer_identity},
             "frontend_identity": app_identity or "unknown",
             "configuration_identity": configuration_identity or "unknown",
             "predicate_results": outcomes,
