@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.3 — Ordinary ZIP play and Playstead readiness
 **Defined:** 2026-10-30
-**Status:** Proposed requirements awaiting user confirmation; no implementation or phase allocation.
+**Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap pending creation and approval. No implementation has started.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -19,7 +19,7 @@ The [ZIP/profile discovery](../../preparation/2026-10-30-zip-profile-discovery.m
 and [independent scope review](../../preparation/2026-10-30-gaming-scope-review.md)
 record source references, alternatives, adversarial findings and unknowns.
 [Earlier Muhtari lessons](../../preparation/2026-10-30-player-first-milestone-recommendation.md)
-remain provenance; this file owns the proposed current scope. The
+remain provenance; this file owns the approved current scope. The
 [rolling product roadmap](PRODUCT-ROADMAP.md) owns directional horizons.
 
 Here, **v1 Requirements** means this milestone's deliverable, not a stable 1.0
@@ -145,27 +145,28 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 
 ## Traceability
 
-Execution-phase mapping follows requirements confirmation and roadmap approval.
-Continue numbering after archived Phase 07; no new phases/plans exist yet.
+Requirements were confirmed on 2026-10-30. Execution-phase mapping is the next
+step, followed by roadmap approval. Continue numbering after archived Phase 07;
+no new phases/plans exist yet.
 
 | Requirement | Phase | Status |
 |---|---|---|
-| LOAD-01 | Pending roadmap | Proposed |
-| LOAD-02 | Pending roadmap | Proposed |
-| LOAD-03 | Pending roadmap | Proposed |
-| LOAD-04 | Pending roadmap | Proposed |
-| PLAY-01 | Pending roadmap | Proposed |
-| PLAY-02 | Pending roadmap | Proposed |
-| FRONT-04 | Pending roadmap | Proposed |
-| STATE-05 | Pending roadmap | Proposed |
-| DEL-07 | Pending roadmap | Proposed |
-| DEL-08 | Pending roadmap | Proposed |
-| DOC-04 | Pending roadmap | Proposed |
-| HOST-01 | Pending roadmap | Proposed |
+| LOAD-01 | Pending roadmap | Pending |
+| LOAD-02 | Pending roadmap | Pending |
+| LOAD-03 | Pending roadmap | Pending |
+| LOAD-04 | Pending roadmap | Pending |
+| PLAY-01 | Pending roadmap | Pending |
+| PLAY-02 | Pending roadmap | Pending |
+| FRONT-04 | Pending roadmap | Pending |
+| STATE-05 | Pending roadmap | Pending |
+| DEL-07 | Pending roadmap | Pending |
+| DEL-08 | Pending roadmap | Pending |
+| DOC-04 | Pending roadmap | Pending |
+| HOST-01 | Pending roadmap | Pending |
 
-**Coverage:** 12 proposed current requirements; zero allocated, 12 intentionally
-unmapped pending the workflow's requirements confirmation. This is not a
-completed roadmap or an accepted implementation.
+**Coverage:** 12 approved current requirements; zero allocated, 12 intentionally
+unmapped pending roadmap creation. This is not a completed roadmap or an
+accepted implementation.
 
 ---
-*Last updated: 2026-10-30 after gaming-first upstream discovery.*
+*Last updated: 2026-10-30 after user approval of all 12 requirements.*
