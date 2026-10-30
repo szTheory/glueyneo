@@ -21,6 +21,12 @@ bookkeeping without acknowledgments or prescribed reply phrases. Preserve an
 unresolved safety stop automatically; removing a redundant confirmation grants
 no authority for live tests, risk acceptance, another budget/window or phase.
 
+Additional user correction, 2026-10-30: when authorized work remains and no
+user action is needed, keep working. Carry planning through implementation,
+tests and review within the selected phase. Stop for a real decision or the
+required named workflow/phase/milestone boundary; removing an unnecessary
+confirmation is not a reason to leave the task idle.
+
 - For plan/execute/verify work, apply [shift-left verification](#shift-left-verification-and-minimal-human-handoff). For CI, shipping, CD and release recovery, also apply [CI/CD efficiency review](#cicd-efficiency-review). These are standing defaults; do not repeat the policy interview.
 - Pause after each named GSD step: initialization, discuss, plan, execute,
   verify and shipping; also pause before a new phase or milestone.

@@ -1,6 +1,6 @@
 ---
 phase: 06-retroarch-continuation-and-save-policies
-verified: 2026-10-28T01:25:28Z
+verified: 2026-10-30T15:41:07Z
 status: passed
 score: 27/27 must-haves verified
 covered_files:
@@ -15,7 +15,24 @@ covered_files:
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-04-SUMMARY.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-05-PLAN.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-05-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-REVIEW-RESUMPTION-CLOSURE.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-SECURITY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VALIDATION.md"
   - "CMakeLists.txt"
+  - "build/phase06-resumption-2026-10-30/docs-settled.log"
+  - "build/phase06-resumption-2026-10-30/frontend-final.log"
+  - "build/phase06-resumption-2026-10-30/full-provenance-final.log"
+  - "build/phase06-resumption-2026-10-30/full-provenance-settled.log"
+  - "build/phase06-resumption-2026-10-30/provenance-settled.log"
+  - "build/phase06-resumption-2026-10-30/regression-final.log"
+  - "build/phase06-resumption-2026-10-30/regression-repair-settled.log"
+  - "build/phase06-resumption-2026-10-30/regression-repair.log"
+  - "build/phase06-resumption-2026-10-30/save-final.log"
+  - "build/phase06-resumption-2026-10-30/verifier-function-delta.json"
   - "docs/first-playable-build.md"
   - "docs/frontend-continuation.md"
   - "docs/native-save.md"
@@ -36,33 +53,42 @@ covered_files:
   - "tests/sdk/state_process.c"
   - "tools/mvs/frontend_replay.py"
   - "tools/verify_sdk.py"
-covered_digest: "v3:sha256:442188ad2f14d450335302e3dc68350b5326752f1d5a16b68afc62623aa5cce5"
+covered_digest: "v4:sha256:5e0725258836a74d4c1b7eba448171c4b223fea228b6815093dd0c3a51aaacea"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
   honored: 16
   total: 16
   not_honored: []
+previous_verification:
+  status: passed
+  score: 27/27
+  mode_note: "Prior report had no gaps; all goal truths were reassessed against current code and settled evidence."
+prohibition_verification:
+  test_tier_total: 6
+  verified: 6
+  unverified: 0
+human_verification: []
 ---
 
 # Phase 06: RetroArch Continuation and Save Policies Verification Report
 
 **Phase Goal:** Users of the pinned actual RetroArch configuration can resume the bounded playable machine and retain backup RAM with explicit, independently tested frontend SRAM policies.
-**Verified:** 2026-10-28T01:25:28Z
+**Verified:** 2026-10-30T15:41:07Z
 **Status:** passed
-**Re-verification:** No — initial verification
-**Source revision:** `318e314a`
+**Re-verification:** No — prior report had no gaps; this is a current-source goal reassessment.
+**Settled implementation source:** `a172dbcfcf99133588031c20276a27b16f3fceb4`
 
 ## Goal Achievement
 
-The four roadmap truths and all 23 additional PLAN `must_haves.truths` were checked against implementation, wiring, and behavior evidence. Behavior-dependent claims have passing automated evidence. The supported frontend observation is limited to the pinned RetroArch 1.22.2 source revision `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576` on the measured macOS arm64 host.
+The four roadmap truths and all 23 additional PLAN `must_haves.truths` were checked against implementation, wiring, and behavior evidence. The supported frontend observation is limited to pinned RetroArch 1.22.2 source revision `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576` on the measured macOS arm64 host. Actual public-state, SRAM-policy, periodic-save and private-scene routes were not relaunched in this resumption; their saved measurements remain historical at their recorded identities.
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
 | SC-1 | Actual pinned RetroArch state load resumes the bounded MVS machine at completed callback boundaries, with fixed loaded-content size and checked API buffers. | ✓ VERIFIED | Retained actual `public-state` route saves A/B, restores A from RASTATE `MEM`, and matches four observed future inputs, frame outputs, exact core PCM and cycles against a fresh native witness. Current frontend suite passes the adapter buffer/lifecycle contracts. |
-| SC-2 | Backup RAM remains the same native allocation through accepted/rejected loads and external writes, and frontend writeback survives restart into guest reads. | ✓ VERIFIED | Callback alias P/Q and rejection/lifetime tests pass; actual historical/hybrid writeback and separate periodic-save routes each have fresh-process guest-read evidence. |
-| SC-3 | Historical SRAM and preserve-current SRAM behave as distinct policies; later disk writes and unsupported durability/concurrency claims are labeled separately. | ✓ VERIFIED | Actual A/B load/undo routes distinguish historical A from preserve-current hybrid B. Periodic save uses a separate route; mixed autosave/restore/undo is rejected by tests. Contracts disclaim ACK, crash atomicity and threaded overlap safety. |
-| SC-4 | GNST and RASTATE, raw SRAM and GNSV, emitted callbacks and device queues, tested frontend identity, and public/private evidence scopes remain distinct. | ✓ VERIFIED | Bounded RASTATE parser and mutation tests, callback observer comparisons, current docs/provenance tests, and private report sanitization enforce these distinctions. Private data and paths are omitted here and remain outside Git/public CI. |
+| SC-2 | Backup RAM remains the same native allocation through accepted/rejected loads and external writes, and frontend writeback survives restart into guest reads. | ✓ VERIFIED | Callback alias P/Q and rejection/lifetime tests pass in the retained frontend CTest run; historical/hybrid writeback and separate periodic-save routes have retained fresh-process guest-read evidence from their original route campaigns. |
+| SC-3 | Historical SRAM and preserve-current SRAM behave as distinct policies; later disk writes and unsupported durability/concurrency claims are labeled separately. | ✓ VERIFIED | Retained actual A/B load/undo routes distinguish historical A from preserve-current hybrid B. Periodic save was measured separately; current route-matrix and documentation controls reject or disclaim unsupported mixed autosave/restore/undo, ACK, crash atomicity and threaded overlap safety. |
+| SC-4 | GNST and RASTATE, raw SRAM and GNSV, emitted callbacks and device queues, tested frontend identity, and public/private evidence scopes remain distinct. | ✓ VERIFIED | Bounded RASTATE parser/mutation tests, callback observer comparisons, settled docs/provenance tests, and private-report sanitization enforce these distinctions; private data and paths remain excluded. Private data and paths are omitted here and remain outside Git/public CI. |
 | P01-T1 | Supported MVS GNST state delegates to native staged restore; unsupported GNFX remains false/zero. | ✓ VERIFIED | `libretro_core.c` delegates capture/restore to `gn_state_capture_v1` / `gn_state_restore_v1`; callback tests exercise MVS and GNFX paths. |
 | P01-T2 | Loaded-content capacity stays fixed through run, reset, restore and capture-blocking faults until unload; state operations have no guest or callback side effects. | ✓ VERIFIED | Cached capacity is set after successful load and cleared on unload; callback lifecycle, capacity and side-effect assertions pass. Fault/recovery assertions pass in `state_safety.c`. |
 | P01-T3 | SAVE_RAM exposes the existing 65,536-byte native allocation; external writes reach guest reads and capture without a public mutable API or ACK. | ✓ VERIFIED | `gn_private_mvs_save_ram_view` returns the loaded image-owned allocation; P/Q copy/capture/restore and guest-read assertions pass. Export checks and docs enforce the private/no-ACK boundary. |
@@ -74,20 +100,28 @@ The four roadmap truths and all 23 additional PLAN `must_haves.truths` were chec
 | P02-T4 | Native calls use the single-caller contract; independent instances and adapter processes do not contaminate one another. | ✓ VERIFIED | State safety and process-isolation tests exercise separate instances/processes. Documentation does not claim reentrancy for one adapter instance. |
 | P02-T5 | External writes occur at quiescent seams; retained-pointer evidence does not imply threaded autosave/restore safety. | ✓ VERIFIED | Tests exercise only quiescent writes; operation-matrix checks and docs reject/withhold mixed threaded autosave/restore guarantees. |
 | P03-T1 | Actual RetroArch 1.22.2 source, executable/core/media/config are bound and run only after safe preflight. | ✓ VERIFIED | Actual route records bind the tested pin and artifact/config identities; smoke preflight and failure mutations are included in the required frontend suite. |
-| P03-T2 | Actual saved RASTATE `MEM` is restored by a fresh native witness and matches future observed inputs, frames, exact PCM and cycles. | ✓ VERIFIED | Actual `public-state` transaction and `sdk_state_process` witness match the four post-load samples; retained reports are bound to current witness replay. |
+| P03-T2 | Actual saved RASTATE `MEM` is restored by a fresh native witness and matches future observed inputs, frames, exact PCM and cycles. | ✓ VERIFIED | The retained `public-state` transaction and `sdk_state_process` witness matched the four post-load samples; no actual frontend route was relaunched for this resumption. |
 | P03-T3 | Continuation alignment uses guest completed-call input/output, excluding displayed frames, device queues and replay cursor. | ✓ VERIFIED | Replay alignment is keyed to observed post-load inputs and callback/cycle boundaries; parser, input-order and boundary mutations fail their intended assertions. |
 | P03-T4 | Opt-in observation forwards the same callbacks/guest execution; negative controls detect divergence and production-core bytes are checked separately. | ✓ VERIFIED | Required `libretro_frontend_observer` and `qualification_frontend_smoke` tests pass; raw video/PCM/input/restore mutation controls and production-byte smoke are registered. |
-| P04-T1 | Actual A/B load and undo-load under both overwrite settings distinguish historical restore from preserve-current hybrid. | ✓ VERIFIED | Retained actual `sram-policies` route demonstrates A vs B and Undo Load; replays from retained inputs/state match the current witness. |
+| P04-T1 | Actual A/B load and undo-load under both overwrite settings distinguish historical restore from preserve-current hybrid. | ✓ VERIFIED | Retained actual `sram-policies` route demonstrates A vs B and Undo Load; its evidence remains tied to its saved source/configuration identity. |
 | P04-T2 | Normal-exit writeback is consumed by a fresh frontend before guest writes can hide a missing save. | ✓ VERIFIED | Actual policy route starts a distinct reader process and asserts guest consumption before new guest stores; missing/wrong-save controls are tested. |
 | P04-T3 | Periodic autosave changes the raw file before writer exit and a fresh process consumes it, separately from restore/undo. | ✓ VERIFIED | Actual `periodic-save` route observes A→B while the writer is alive and verifies fresh guest consumption; exit-only and forbidden-combination controls fail closed. |
 | P04-T4 | Load/undo and storage lifetime remain ordered; raw writes are quiescent and no ACK, second writer or durable-clean-baseline claim is invented. | ✓ VERIFIED | Retained pointer tests, actual writeback routes, route matrix and owning docs cover the supported boundaries and disclaimers. |
 | P04-T5 | The unclassified FRONT-03 edge is mapped to the existing two-policy A/B assertions without dropping or inventing a requirement. | ✓ VERIFIED | Plan coverage and validation map FRONT-03 to actual historical/hybrid, undo, writeback and restart assertions; no new requirement was introduced. |
-| P05-T1 | The selected private MVS scene continues through actual frontend state and an independent witness while private evidence stays local. | ✓ VERIFIED | Retained actual private route was replayed using its report-bound state/input against the current native witness and reproduced its trace; no private identity, path, bytes or hash is published. The selected-game production-control classification remains unknown and is not claimed. |
-| P05-T2 | Public continuation checks recur in the existing C17/CMake/CTest/Python stack with exact membership, zero-test failure and no new framework/dependency. | ✓ VERIFIED | Current `--suite frontend` passes all nine required CTests; registration and export controls pass; source/dependency-surface mutations are covered. |
-| P05-T3 | Owning docs distinguish state/container, SRAM policies, emitted/device output, operation matrix and exact tested platform/source/frontend identity. | ✓ VERIFIED | Current docs and provenance suites pass 88 assertions / 16 mutations and 58 assertions / 26 mutations respectively. |
-| P05-T4 | Current automated evidence directly maps to all roadmap criteria and review/security/validation gates while preserving historical failures and narrower prior-phase outcomes. | ✓ VERIFIED | This report, `06-VALIDATION.md`, review/security artifacts and retained regression logs preserve the mapping, accepted risk and separate 5/5 repair result; no 112/112 claim is made. |
+| P05-T1 | The selected private MVS scene continues through actual frontend state and an independent witness while private evidence stays local. | ✓ VERIFIED | Retained actual private route and independent-witness evidence remain tied to their historical source/input identities; no private identity, path, bytes or hash is published. The selected-game production-control classification remains unknown and is not claimed. |
+| P05-T2 | Public continuation checks recur in the existing C17/CMake/CTest/Python stack with exact membership, zero-test failure and no new framework/dependency. | ✓ VERIFIED | The settled `--suite frontend` receipt passes all nine required CTests /202 aggregate assertions at implementation source `be1bf0f`; final documentation/rights metadata changed afterward. The whole suite was not rerun at settled source `a172dbc`. |
+| P05-T3 | Owning docs distinguish state/container, SRAM policies, emitted/device output, operation matrix and exact tested platform/source/frontend identity. | ✓ VERIFIED | Settled docs pass 88 assertions /16 mutations; provenance passes 70 assertions /37 mutations across 21 sources; full provenance passes 4 cases /124 assertions. |
+| P05-T4 | Current automated evidence directly maps to all roadmap criteria and review/security/validation gates while preserving historical failures and narrower prior-phase outcomes. | ✓ VERIFIED | This report, `06-VALIDATION.md`, review/security artifacts and settled receipts preserve the mapping and accepted limits. The configured broad regression failed 116/119; the three affected checks later passed 3/3, with no fresh full-suite pass claimed. |
 
 **Score:** 27/27 truths verified (0 present, behavior-unverified)
+
+## Current-Source Reconciliation
+
+The final settled workspace source is `a172dbcfcf99133588031c20276a27b16f3fceb4`. The frontend CTest run passed 9/9 and 202 aggregate assertions at implementation source `be1bf0f65336412cb2c8841017941665be1d16b5`; its code/test inputs did not change afterward, while final documentation/rights metadata did. At the final metadata identity, current docs passed 88 assertions /16 mutations, frontend provenance 70 assertions /37 mutations across 21 sources, and full provenance 4 cases /124 assertions. The save suite passed 7/7 CTests /2,265 assertions and current documentation observation checks; save identity is `ff91ad57ef9c948d3a67c3dcabc63d59d7582bc941f0cbed75fbc4a65bc5bbbd`.
+
+The broad configured regression failed 116/119 in 483.6 seconds. Two old process witnesses and the shared save documentation identity were stale. The first targeted rerun still failed the two witnesses because fixture metadata changed after configuration. After reconfigure/build, all three affected checks passed 3/3 in 20.50 seconds. Failure outputs remain preserved. No fresh full 119/119 run is claimed. The independent review disposition is 7/7 fixed with clean targeted/metadata-only closure; security has 18 threats closed; validation maps all 11 tasks. Six test-tier prohibitions have named tests/mutation controls.
+
+The actual public-state, historical/preserve-current SRAM, periodic-save and private-scene RetroArch routes were not relaunched. Their observations remain historical under the pinned RetroArch 1.22.2 source revision `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576` on macOS arm64. The exact source/config/platform limits and private/public evidence boundaries remain in force. No new human UAT item was introduced: missing launch inputs do not create a human-verification requirement, and the settled callback/safety/observer checks cover the code deltas without certifying a newly launched GUI route.
 
 ### Decision Coverage
 
@@ -125,9 +159,9 @@ The plan links use function/mode names rather than file paths, so the installed 
 | Actual UI save/load | RASTATE `MEM` | Bounded container extraction after observed operation completion | ✓ WIRED | Actual route parses the saved payload; mutation tests reject malformed, wrong-boundary and missing-load cases. |
 | RASTATE `MEM` + future inputs | Fresh native witness | Separate process and frontend-import path | ✓ WIRED | `state_process.c` restores native GNST then compares callback observations at aligned inputs. |
 | Guest SRAM A/B writes | Actual raw save | Frontend load/undo policy and later writeback | ✓ WIRED | `sram-policies` and `periodic-save` routes verify actual files and guest reads, not native state output. |
-| Private actual state | Independent native witness | Same retained local media/state/input bundle, separate witness execution | ✓ WIRED | The current witness reproduced the retained trace; private bytes remain outside repository/public output. |
-| `--suite frontend` | Exact selected CTest membership | Registration JSON and omission/empty-command mutations | ✓ WIRED | Current command passes exact nonempty nine-test membership and executes all nine. |
-| Frontend claims | Tested source/core/frontend/config | Docs and provenance assertions | ✓ WIRED | Current docs and provenance tests pass their mutation suites; unknown classification is preserved. |
+| Private actual state | Independent native witness | Same retained local media/state/input bundle, separate witness execution | ✓ WIRED | The retained independent-witness trace remains historical; private bytes remain outside repository/public output. |
+| `--suite frontend` | Exact selected CTest membership | Registration JSON and omission/empty-command mutations | ✓ WIRED | The retained 9/9 frontend run confirms exact nonempty membership; registration and omission/empty-command mutations pass in settled provenance evidence. |
+| Frontend claims | Tested source/core/frontend/config | Docs and provenance assertions | ✓ WIRED | Settled docs/provenance mutation suites pass; unknown classification is preserved. |
 
 ### Data-Flow Trace (Level 4)
 
@@ -143,17 +177,14 @@ The plan links use function/mode names rather than file paths, so the installed 
 
 | Behavior | Command/evidence | Result | Status |
 |---|---|---|---|
-| Current bounded frontend regression suite | `python3 tools/verify_sdk.py --suite frontend` at HEAD `318e314a` | PASS; 9/9 required CTests, 16 registration tests / 148 assertions, 14 export tests | ✓ PASS |
-| Current frontend documentation claims | `python3 tests/libretro/test_frontend_registration.py --build-dir build/owned-debug --mode docs` | PASS; 88 assertions / 16 mutations | ✓ PASS |
-| Current frontend source provenance | Same command with `--mode provenance` | PASS; 58 assertions / 26 mutations across 20 sources | ✓ PASS |
-| Actual pinned state continuation | Retained `public-state` route in `06-VALIDATION.md` | PASS; actual RASTATE payload restored, four post-load input masks matched current native witness; production-core smoke completed | ✓ PASS |
-| Actual historical/preserve-current policy | Retained `sram-policies` route and current-witness reconciliation | PASS; A and hybrid B are distinguished; undo, writeback and fresh guest consumption observed | ✓ PASS |
-| Actual periodic save | Retained `periodic-save` route | PASS; raw file changed A→B while writer process remained alive, and a fresh process consumed B | ✓ PASS |
-| Actual private-scene continuation | Retained local route and replay against current witness | PASS; exact trace reproduced; private identities, bytes and paths omitted | ✓ PASS |
+| Frontend callback and adapter contracts | Retained `frontend-final.log`, implementation source `be1bf0f65336412cb2c8841017941665be1d16b5` | PASS; 9/9 CTests, 202 aggregate assertions. The suite was not rerun after final metadata-only reconciliation. | ✓ PASS |
+| Current docs and frontend provenance | Retained `docs-settled.log` and `provenance-settled.log` | PASS; docs 88 assertions /16 mutations; frontend provenance 70 assertions /37 mutation controls across 21 sources. | ✓ PASS |
+| Full provenance source checks | Retained `full-provenance-settled.log` | PASS; 4 cases /124 assertions at settled source. | ✓ PASS |
+| Current save regression and docs identity | Retained `save-final.log` | PASS; 7/7 CTests /2,265 assertions; 20 documentation observation methods /1,350 assertions and 881 documentation checks; current save identity matches. | ✓ PASS |
+| Configured broad regression | Retained `regression-final.log` and settled repair log | FAIL 116/119; two stale process-witness identities and one stale shared save-doc identity. After a failed first targeted rerun, reconfigure/build fixed all affected checks: 3/3 pass. No 119/119 fresh full run is claimed. | Failure preserved; targeted repair PASS |
+| Actual pinned RetroArch state, SRAM-policy, periodic-save and private routes | Historical route receipts and `06-VALIDATION.md` | Original measured transactions and independent-witness records retained at exact prior identities; routes were not relaunched during this resumption. | Historical evidence |
 
-The route campaigns preceded the final metadata/provenance-only repairs; the current source/observer/witness identities were reconciled in validation, and the final focused suite was freshly run at HEAD `318e314a`. No runtime behavior changed after the actual campaigns. The actual output is evidence of this emulator's continuation consistency, not an independent hardware-accuracy oracle. The save guest's measured continuation is silent/black; nonzero raw video/PCM observer transparency is independently checked with the supplementary sound fixture.
-
-The broader historical configured CTest run is preserved as **107 passed, 5 failed out of 112** (`build/phase06-regression.log`). Those five metadata-related failures were rerun after repairs and passed **5/5** (`build/phase06-regression-repair.log`, 20.50 seconds). The original failure record remains intact. No 112/112 result is claimed and the full suite was not rerun for this verification.
+The settled implementation source is `a172dbcfcf99133588031c20276a27b16f3fceb4`. Changes since the original report are fixed-width masks in native source and an observer parameter rename; native state/save verifier function bodies are unchanged. Fresh callback, safety and observer checks cover the touched behavior. The current frontend source identity is `ca4ed538dc5493fcc5f7b927b7bb58a9295fb1a2df071c67013adbb5e940595b`; the frontend suite was not rerun at that final metadata identity. Actual route output is evidence of this emulator's continuation consistency, not an independent hardware-accuracy oracle.
 
 ### Probe Execution
 
@@ -207,9 +238,9 @@ None. The goal's claims are machine-observable and actual frontend operations ar
 
 No goal gaps remain. Qualification covers the tested macOS arm64 host, RetroArch 1.22.2 source pin, listed core/configuration and bounded public/private inputs. It does not establish other platforms, broad game/hardware fidelity, game-recognition, crash-atomic durability, native save acknowledgments, or safety for simultaneous threaded autosave and state restore/undo. The selected game's production-control classification remains unknown; this is not claimed as a pass. Conventional preserve-current raw SRAM remains subject to frontend allocation/write behavior. Phase 07 release-wide rights inventory and SDK delivery remain separate work.
 
-The original 112-test regression result remains 107/112 with five recorded failures; the exact five were repaired and passed in the separate 5/5 run. This does not change the phase verdict because the failure causes were metadata identities repaired without runtime changes, the targeted rerun passed, and the focused frontend suite passes at current HEAD.
+The configured current regression result is 116/119 failed; two stale process-witness source identities and one shared save-document identity were repaired, and the three affected checks pass 3/3 after reconfigure/build. The full suite was not rerun, so there is no fresh 119/119 pass. The original full failure and first targeted-repair failure remain preserved.
 
 ---
 
-_Verified: 2026-10-28T01:25:28Z_
+_Verified: 2026-10-30T15:41:07Z_
 _Verifier: the agent (gsd-verifier)_

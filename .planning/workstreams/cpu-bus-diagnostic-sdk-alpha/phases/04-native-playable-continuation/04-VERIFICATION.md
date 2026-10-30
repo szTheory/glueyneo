@@ -1,116 +1,126 @@
 ---
 phase: 04-native-playable-continuation
-verified: 2026-10-30T14:27:33Z
+verified: 2026-10-30T15:41:07Z
 status: passed
 score: 5/5 roadmap truths verified
 covered_files:
-  - .github/workflows/ci.yml
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-01-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-01-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-02-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-02-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-03-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-03-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-04-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-04-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-05-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-05-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-06-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-06-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-07-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-07-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-08-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-08-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-09-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-09-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-10-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-10-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-11-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-11-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-CONTEXT.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-FRESHNESS-RESUMPTION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-REVIEW-DISPOSITION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-REVIEW.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-SECURITY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-UAT.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-VALIDATION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/history/04-VERIFICATION-pre-refresh-2026-10-30-728a5ed8.md
-  - CMakeLists.txt
-  - CMakePresets.json
-  - build/phase04-refresh-coverage.json
-  - build/phase04-refresh-evidence.json
-  - build/phase04-refresh-policy.log
-  - build/phase04-refresh-provenance.log
-  - build/phase04-refresh-reporting-corrected.log
-  - build/phase04-refresh-reporting.log
-  - build/phase04-refresh-source-scan.json
-  - build/phase04-refresh-state.log
-  - build/phase04-resumption/sanitizer-stable-summary.json
-  - docs/native-state.md
-  - docs/rights-inventory.md
-  - docs/state-ym-inventory.md
-  - docs/testing.md
-  - include/glueyneo/glueyneo.h
-  - src/chips/ym2610_candidate.cpp
-  - src/chips/ym2610_candidate.h
-  - src/chips/z80_candidate.c
-  - src/chips/z80_candidate.h
-  - src/instance.c
-  - src/mvs/mvs_bus.c
-  - src/sdk_private.h
-  - tests/chips/check_ym2610.py
-  - tests/chips/check_z80_source.py
-  - tests/chips/test_ym2610.c
-  - tests/chips/test_z80.c
-  - tests/fixture/ORACLE.md
-  - tests/fixture/rights-manifest.json
-  - tests/fuzz/state_mutation.c
-  - tests/fuzz/state_regressions.json
-  - tests/fuzz/test_state_controls.py
-  - tests/fuzz/verify_state_controls.py
-  - tests/sdk/state_fixture.h
-  - tests/sdk/state_process.c
-  - tests/sdk/test_sdk.c
-  - tests/sdk/test_state.c
-  - tests/sdk/test_state_exchange.py
-  - tests/workflow/test_public_content.py
-  - third_party/ymfm/src/ymfm_fm.h
-  - third_party/ymfm/src/ymfm_fm.ipp
-  - third_party/ymfm/src/ymfm_opn.cpp
-  - third_party/ymfm/src/ymfm_opn.h
-  - tools/mvs/qualify_local_state.py
-  - tools/public_content.py
-  - tools/verify_sdk.py
-covered_digest: "v4:sha256:32a15820b98bc57aa300362b326a766f752c6bffe54e48688adf4577bc212547"
+  - ".github/workflows/ci.yml"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-01-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-01-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-02-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-02-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-03-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-03-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-04-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-04-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-05-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-05-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-06-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-06-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-07-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-07-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-08-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-08-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-09-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-09-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-10-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-10-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-11-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-11-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-CONTEXT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-FRESHNESS-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-SECURITY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-UAT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-VALIDATION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/history/04-VERIFICATION-pre-refresh-2026-10-30-728a5ed8.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-REVIEW-RESUMPTION-CLOSURE.md"
+  - "CMakeLists.txt"
+  - "CMakePresets.json"
+  - "build/phase04-refresh-coverage.json"
+  - "build/phase04-refresh-evidence.json"
+  - "build/phase04-refresh-policy.log"
+  - "build/phase04-refresh-provenance.log"
+  - "build/phase04-refresh-reporting-corrected.log"
+  - "build/phase04-refresh-reporting.log"
+  - "build/phase04-refresh-source-scan.json"
+  - "build/phase04-refresh-state.log"
+  - "build/phase04-resumption/sanitizer-stable-summary.json"
+  - "build/phase06-resumption-2026-10-30/docs-settled.log"
+  - "build/phase06-resumption-2026-10-30/full-provenance-settled.log"
+  - "build/phase06-resumption-2026-10-30/provenance-settled.log"
+  - "build/phase06-resumption-2026-10-30/regression-final.log"
+  - "build/phase06-resumption-2026-10-30/regression-repair-settled.log"
+  - "build/phase06-resumption-2026-10-30/regression-repair.log"
+  - "build/phase06-resumption-2026-10-30/save-final.log"
+  - "docs/native-state.md"
+  - "docs/rights-inventory.md"
+  - "docs/state-ym-inventory.md"
+  - "docs/testing.md"
+  - "include/glueyneo/glueyneo.h"
+  - "src/chips/ym2610_candidate.cpp"
+  - "src/chips/ym2610_candidate.h"
+  - "src/chips/z80_candidate.c"
+  - "src/chips/z80_candidate.h"
+  - "src/instance.c"
+  - "src/mvs/mvs_bus.c"
+  - "src/sdk_private.h"
+  - "tests/chips/check_ym2610.py"
+  - "tests/chips/check_z80_source.py"
+  - "tests/chips/test_ym2610.c"
+  - "tests/chips/test_z80.c"
+  - "tests/fixture/ORACLE.md"
+  - "tests/fixture/rights-manifest.json"
+  - "tests/fuzz/state_mutation.c"
+  - "tests/fuzz/state_regressions.json"
+  - "tests/fuzz/test_state_controls.py"
+  - "tests/fuzz/verify_state_controls.py"
+  - "tests/sdk/state_fixture.h"
+  - "tests/sdk/state_process.c"
+  - "tests/sdk/test_sdk.c"
+  - "tests/sdk/test_state.c"
+  - "tests/sdk/test_state_exchange.py"
+  - "tests/workflow/test_public_content.py"
+  - "third_party/ymfm/src/ymfm_fm.h"
+  - "third_party/ymfm/src/ymfm_fm.ipp"
+  - "third_party/ymfm/src/ymfm_opn.cpp"
+  - "third_party/ymfm/src/ymfm_opn.h"
+  - "tools/mvs/qualify_local_state.py"
+  - "tools/public_content.py"
+  - "tools/verify_sdk.py"
+covered_digest: "v4:sha256:6f36446b6cd4b8f7e8552ccbeecb0b75eccfc3a6d7351431ba93f57cef4cff3d"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
   honored: 20
   total: 20
   not_honored: []
-re_verification:
-  previous_status: passed
-  gaps_closed: []
-  gaps_remaining: []
-  regressions: []
 human_verification: []
 ---
 
 # Phase 04: Native Playable Continuation Verification Report
 
 **Phase Goal:** Native integrators can safely resume the existing bounded playable machine with complete deterministic continuation in independently loaded instances and fresh processes.
-**Verified:** 2026-10-30T14:27:33Z
+**Verified:** 2026-10-30T15:41:07Z
 **Status:** passed
-**Source revision:** 42cff9661773143d9be23e99d6030a5d998b5a6e
+**Current assessed source:** `a172dbcfcf99133588031c20276a27b16f3fceb4` (native state/save verifier function bodies unchanged per the Phase 06 verifier-function delta).
 
-The previous report was a pass with no gaps. This is a fresh source assessment after the installed execute-phase resumption, not a gap-closure round or a rerun of every historical campaign. The prior report was preserved byte-for-byte at history/04-VERIFICATION-pre-refresh-2026-10-30-728a5ed8.md. The native continuation runtime and its behavioral test files have no changes since the earlier 728a5ed8 assessment. The shared rights, public-content, and SDK verification files changed; their current checks are recorded below.
+The prior report was a pass with no gaps and remains preserved byte-for-byte in history. This assessment reconciles Phase 06 shared-source changes against Phase 04's current goal evidence. The state/save verifier function delta records no changes to those verifier function bodies; shared provenance, manifest and documentation changes are checked below.
 
 ## Goal Achievement
 
 The five current roadmap success criteria are the scored truths. I inspected the capture and staged-restore paths, the nested chip validators, their CMake/CTest wiring, and the tests that compare future machine observations. Current-source tests exercise the same native continuation implementation whose source and behavioral tests are unchanged from the previous accepted revision.
 
+### Phase 06 Shared-Source Freshness Reconciliation
+
+At current source `a172dbcfcf99133588031c20276a27b16f3fceb4`, Phase 04 state/save behavior remains supported by the retained source-bound suite receipts and current targeted repairs. The verifier-function delta shows the state/save verification bodies were unchanged. The Phase 06 broad configured regression is preserved as **116/119 failed**: two configured process-witness binaries had stale source identities and the shared save documentation identity was stale. The first targeted repair still failed the two witnesses after fixture metadata changed. After reconfigure/build, all three affected checks passed **3/3** in 20.50 seconds. Current save and provenance receipts also pass. There is no fresh 119/119 full regression result.
+
+Phase 04's 13/13 state suite, process witness, hostile matrix, provenance, review, security, validation and UAT evidence retain their recorded source bounds. No broad suite or private-scene route was rerun for this reconciliation. Its UAT remains 31 automated rows with zero required human checks.
 ### Observable Truths
 
 | # | Truth | Status | Evidence |
@@ -224,5 +234,5 @@ The installed decision-coverage gate reports all 20 trackable decisions in 04-CO
 
 ---
 
-_Verified: 2026-10-30T14:27:33Z_
+_Verified: 2026-10-30T15:41:07Z_
 _Verifier: gsd-verifier_

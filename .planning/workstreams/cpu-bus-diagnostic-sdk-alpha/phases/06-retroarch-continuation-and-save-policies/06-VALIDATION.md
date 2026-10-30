@@ -5,7 +5,7 @@ status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-10-27"
-validated: "2026-10-28"
+validated: "2026-10-30"
 ---
 
 # Phase 06 — Validation Strategy
@@ -209,3 +209,94 @@ repair are separate evidence. Phase 07's release-wide inventory debt remains.
 | Gaps found | 1 |
 | Resolved | 1 |
 | Escalated | 0 |
+
+## Freshness Revalidation — 2026-10-30
+
+This run refreshes the public automated evidence after the Phase 06 goal
+verifier's source revision, `318e314a`. The earlier infrastructure table and
+actual-route rows above are retained snapshots from their recorded runs; this
+section supersedes their source/test freshness only. No earlier actual
+RetroArch observation is presented as a new run.
+
+### Changed source and test surface
+
+The relevant runtime deltas are limited to explicit 8-bit mask expressions in
+`src/instance.c` and a local observation-buffer parameter rename in
+`src/libretro/libretro_core.c`. The changed decode mask is exercised by the
+current callback/state-safety tests. The callback harness, state-safety tests,
+frontend registration/smoke tests, and recurring verifier also changed since
+the prior goal-verification source revision, so their public recurring route
+was rerun.
+
+### Current commands
+
+| Command | Result | Evidence |
+|---|---|---|
+| `python3 tools/verify_sdk.py --suite frontend` | PASS, 65.428 s critical path; 9/9 CTests, 16 registration tests / 154 assertions, 18 public-export tests. Current host: macOS arm64, AppleClang 21.0.0.21000101, CMake 4.4.3, Ninja 1.13.2, Debug. Source revision `55b1983ae4bf06aaf24ede7ccd1a34cfb7d93a7c`; frontend source identity `938de525bb729dcfe0e58fec9b319dca733cd8bc5642aae843efd701bc464e4a`. | `build/sdk-debug/verify-sdk/logs/frontend-ctest.log`; current `SDK_VERIFY` result from the command. |
+| `python3 tests/libretro/test_frontend_registration.py --build-dir build/owned-debug --mode docs` | PASS, 5 documents, 88 assertions, 16 mutation controls. | Command output. |
+| `python3 tests/libretro/test_frontend_registration.py --build-dir build/owned-debug --mode provenance` | PASS, 21 source files, 60 assertions, 27 mutation controls. | Command output. |
+| `python3 -m unittest discover -s tests/libretro -p test_frontend_replay.py` | PASS, 16 tests. | Command output. |
+| `python3 -m unittest discover -s tests/libretro -p test_retroarch_smoke.py` | PASS, 232 tests, one environment-guarded skip in the direct invocation. The recurring CTest run supplies the observer harness and passed the same suite with all 232 tests. | Direct command output and `build/sdk-debug/verify-sdk/logs/frontend-ctest.log`. |
+
+All eleven task rows remain COVERED by executable behavior checks. No new test
+file was needed because the existing callback, state-safety, actual-route
+control, parser/replay, registration, documentation, and provenance tests
+already target the planned behavior and passed at the current source identity.
+
+### Route freshness limit and separate phase gate
+
+The local RetroArch app/work directory and private-scene inputs are unavailable
+in this checkout, so `public-state`, `sram-policies`, `periodic-save`, and
+`private-state` were not relaunched. Their prior source-bound observations stay
+historical; this audit claims only the current public regression results above.
+The modified restore mask is directly covered through the refreshed native
+callback/state-safety suite, and the adapter observation edit is a local name
+change. No runtime failure was observed.
+
+The installed `verification.status` query reports `06-VERIFICATION.md` as
+stale because covered files changed after its recorded source revision. This
+Nyquist audit does not regenerate that separate goal report. The installed
+status query routes that remaining gate to
+`$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`.
+
+**Nyquist disposition:** compliant for all eleven Phase 06 plan tasks at
+`55b1983ae4bf06aaf24ede7ccd1a34cfb7d93a7c`; actual frontend route freshness
+remains historical, and the separate goal-verification report remains stale.
+
+## Validation Audit 2026-10-30
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 11 |
+| Escalated | 0 |
+
+## Settled-source repair validation — 2026-10-30
+
+Independent execution review exposed a private metadata schema gap and
+negative controls that short-circuited at the checked-HEAD pin. The original
+and follow-up findings are preserved in the review/resumption reports. Both
+repairs now have independently clean closure and focused automated evidence.
+The exact raw JSON duplicate-key check also runs in the live wrapper, even
+when its caller previously parsed the object with a permissive parser.
+
+This supersedes the pre-repair command counts above for the affected public
+checks. Settled source `be1bf0f6` passes the frontend suite: 9/9 CTests,
+20 registration tests and 202 aggregate assertions, with 18 public-export
+tests; critical path 75.574 seconds. Docs pass 88 assertions / 16 mutations;
+frontend provenance passes 70 assertions / 37 rule-specific mutations across
+21 sources. Full provenance passes 4 cases / 124 assertions.
+`06-RESUMPTION-EVIDENCE.json` records exact identities and checked log hashes.
+No native runtime, actual frontend controller or private scenario changed
+in this repair; earlier measured frontend routes remain retained evidence,
+not newly observed routes. Goal verification remains the following required
+execution action, and named verify-work remains a separate user boundary.
+
+Settled save remeasurement passes: 7/7 CTests / 2,265 assertions, 20
+documentation observation methods / 1,350 assertions, and 881 documentation
+checks. Elapsed 207.61 seconds, within the existing 900-second suite bound.
+The current save source identity matches both measured guide rows. This is
+current Darwin/APFS process-protocol evidence only; physical power loss,
+non-Darwin host durability and broader frontend races remain unqualified.
+The three original broad-regression failures are repaired by the settled
+3/3 rerun; their original logs remain preserved.

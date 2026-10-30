@@ -177,15 +177,15 @@ continues after archived Phase 03 within this workstream; carry
 
 ---
 *Requirements defined: 2026-10-25*
-Current reconciliation (2026-10-30): Phase 04 current goal and named
-automated UAT reconciliation pass. All five Phase 04 requirements remain
-satisfied with 31/31 automated checks and zero required human observation.
-[Current disposition](phases/04-native-playable-continuation/04-UAT-RECONCILIATION.md)
-binds saved affected results to current source while retaining unchanged
-bounded evidence. Phase 05 current goal/UAT also remains complete. Current
-owners pass Phases 04/05 (9/16 requirements); Phases 06/07 remain stale despite
-historical acceptance. Next: `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`
-to refresh the executed frontend phase's goal report. No milestone closure is
-inferred from historical completion rows.
+Current reconciliation (2026-10-30): Current owners pass Phases 04/05/06
+(12/16 requirements); Phase 07 remains stale despite historical acceptance.
+Phase 06 execution resumption and 27/27 goal verification are complete after
+reviewed repairs, affected regression reconciliation and save remeasurement.
+The original 12/12 automated UAT remains recorded, with zero human checks.
+Next: `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` to reconcile its
+saved affected acceptance evidence in the next named step. Native Phase 04/05
+acceptance remains complete; their source reports were refreshed for shared
+input changes within Phase 06 regression verification. No requirement text,
+acceptance interpretation, ownership or milestone closure changed.
 
-*Last updated: 2026-10-30 after Phase 04 affected automated UAT reconciliation. Requirement text and acceptance interpretation unchanged.*
+*Last updated: 2026-10-30 after Phase 06 execution/goal freshness resumption.*

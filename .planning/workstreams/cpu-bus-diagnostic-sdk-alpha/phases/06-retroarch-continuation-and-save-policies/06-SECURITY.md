@@ -142,3 +142,20 @@ These changes add no native runtime behavior or private-data output.
 | Threats found | 18 |
 | Closed | 18 |
 | Open | 0 |
+
+## Resumption mitigation check — 2026-10-30
+
+The level-1 hook retained all eighteen planned dispositions after checking
+plan/summary flags, current mitigation entry points and fresh public checks.
+No new risk was accepted. Current review then found provenance/privacy
+implementation gaps within T-06-17; their failed reproducers and residual
+bypasses remain in `06-REVIEW.md` and `06-REVIEW-RESUMPTION.md`.
+The settled repair closes those paths with fixed public metadata schemas,
+strict raw JSON duplicate-key rejection, mandatory outer Git/source binding
+and guard-specific negative controls. Independent targeted closure is clean
+in `06-REVIEW-RESUMPTION-CLOSURE.md` at source `be1bf0f6`.
+Fresh provenance: 70 assertions / 37 mutations; full provenance: 124 assertions;
+frontend: 9/9 CTests. Receipt and log hashes are in
+`06-RESUMPTION-EVIDENCE.json`. T-06-15's original private CLI receipt repair
+remains unchanged. Zero planned threats are open; original accepted raw SRAM
+limits and measured-platform scope remain unchanged.

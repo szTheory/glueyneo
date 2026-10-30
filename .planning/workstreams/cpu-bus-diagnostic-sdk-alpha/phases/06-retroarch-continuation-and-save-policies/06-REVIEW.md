@@ -1,11 +1,10 @@
 ---
 phase: 06-retroarch-continuation-and-save-policies
-reviewed: 2026-10-28T00:46:57Z
+reviewed: 2026-10-30T15:08:37Z
 depth: standard
 files_reviewed: 21
-reviewed_commit: 3751585b87b1df9ed6d2dabd20dfd94bf5d64cfe
+reviewed_commit: 55b1983ae4bf06aaf24ede7ccd1a34cfb7d93a7c
 diff_base: 08c210924f757e35df2c7e77efe90660da1b231c
-reviewed_file_manifest_sha256: 1324f05db0de053918f521b8cee7a1e3a80af9554100b9b0f2b0a4145902ed36
 files_reviewed_list:
   - .github/workflows/ci.yml
   - CMakeLists.txt
@@ -30,58 +29,58 @@ files_reviewed_list:
   - tools/verify_sdk.py
 findings:
   critical: 1
-  warning: 2
+  warning: 1
   info: 0
-  total: 3
+  total: 2
 status: issues_found
 ---
 
 # Phase 06: Code Review Report
 
-**Reviewed:** 2026-10-28T00:46:57Z  
+**Reviewed:** 2026-10-30T15:08:37Z
 **Depth:** standard  
 **Files Reviewed:** 21  
 **Status:** issues_found
 
 ## Summary
 
-Reviewed the 21 phase-owned files at commit `3751585b87b1df9ed6d2dabd20dfd94bf5d64cfe`. The reviewed-file manifest SHA-256 is `1324f05db0de053918f521b8cee7a1e3a80af9554100b9b0f2b0a4145902ed36`. The review found a shell-injection vulnerability in the process-isolation test and two gaps affecting reproducibility and source-bound evidence.
+Reviewed the 21 scoped files at commit `55b1983ae4bf06aaf24ede7ccd1a34cfb7d93a7c`. The three findings in the prior report remain repaired: child processes are launched without a shell, both private frontend command docs include their opt-in build prerequisites, and the frontend source inventory includes the implementation and witness sources. This pass found a private-scene metadata disclosure gap and provenance mutation checks that reject before reaching their intended guards. The phase record reports the focused frontend suite passing 9/9 CTests; this review did not rerun broad suites.
 
 ## Narrative Findings (AI reviewer)
 
 ### Critical Issues
 
-#### CR-01: Shell injection in fresh-process test helper
+#### CR-02: Private-scene provenance accepts unrecognized identifiers
 
 **Classification:** BLOCKER  
-**File:** `tests/libretro/state_safety.c:1331-1335`
+**File:** `tools/verify_sdk.py:1267-1273`
 
-**Issue:** `safety_executable_path` comes from `argv[0]` and is interpolated into a command passed to `popen`/`_popen`. Double-quoting the path does not prevent shell expansion of `$()` or backticks, and an embedded quote can also break out of the quoted path. Running the state-safety test from a build or checkout path containing shell metacharacters can therefore execute attacker-chosen commands with the test runner's privileges.
+**Issue:** The private-scene check requires the expected status flags, then relies on `_frontend_private_manifest_safe` to reject a small set of path patterns and keys containing digest markers. It does not enforce an allowed field set or constrain the free-form `rights_basis` value. A new field such as `scene_identifier` with private content metadata therefore passes this gate; a focused call to the helper with that extra field returned `True`. A manifest containing an unrecognized private-scene identifier can consequently pass the frontend provenance check once its tracked manifest pins are current.
 
-**Fix:** Replace the shell command with a platform process API that accepts an executable path and an argument vector, while redirecting child stdout through a pipe. Keep the existing child exit-status check and bounded result-line parsing.
+**Fix:** Require the exact public metadata schema and validate each value, including a fixed public `rights_basis`. Reject unknown fields before scanning values. Add a mutation case for an unrecognized identifier and assert that it is rejected by this check.
+
+```python
+allowed_fields = {
+    "status", "rights_basis", "content_bytes_committed",
+    "state_captures_committed", "identity_hashes_published", "public_ci_inputs",
+}
+if set(private_scene) != allowed_fields:
+    raise VerificationError("private-scene metadata schema changed")
+```
 
 ### Warnings
 
-#### WR-01: Documented private route does not build its required observed core
+#### WR-03: Provenance mutation cases stop at the outer HEAD pin
 
 **Classification:** WARNING  
-**File:** `docs/testing.md:115-129`
+**File:** `tests/libretro/test_frontend_registration.py:297-343`
 
-**Issue:** The documented private RetroArch command requires `glueyneo_libretro_observed.dylib`, but the CMake option that creates this target defaults to `OFF` and the target is added only when the option is enabled (`CMakeLists.txt:51-52,268-293`). The documented `owned-debug` preset and recurring frontend suite do not enable that option, so a normal fresh build following the repository's standard instructions reaches the route with the required core absent.
+**Issue:** Each mutation is passed to `validate_frontend_phase_provenance(candidate, ROOT)`, but the first operation in that validator calls `fixture_source_identity_errors` with the mutated object. That helper compares the object against the checked-in HEAD manifest and returns immediately when they differ (`tools/verify_playable.py:2066-2068`). A focused omitted-source mutation was rejected with the generic message `fixture rights manifest differs from the checked head`, before the missing-source, privacy, ancestry, or history rules ran. The mutation loop therefore does not prove those individual guards reject their targeted mutations.
 
-**Fix:** Add the explicit local configure/build steps for the opt-in target before the command, for example configure `owned-debug` with `-DGLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS=ON`, then build `glueyneo_libretro_observed` and `sdk_state_process`. Keep the production/default build instructions separate so the private observer remains opt-in.
-
-#### WR-02: Phase provenance and frontend identity omit changed implementation and witness sources
-
-**Classification:** WARNING  
-**File:** `tools/verify_sdk.py:108-115,125-136`
-
-**Issue:** `FRONTEND_PHASE_SOURCE_FILES` and the matching manifest inventory (`tests/fixture/rights-manifest.json:560`) cover only 13 paths, omitting phase-changed C implementation and test sources. The runtime source identity is also incomplete: `FRONTEND_SOURCE_PATHS` omits `src/instance.c`, `src/sdk_private.h`, `tests/libretro/state_safety.c`, and `tests/sdk/state_process.c`, even though these affect the adapter's retained SRAM view, state-safety evidence, and independent native witness. Editing those files can leave the phase provenance checks and/or `frontend_source_identity()` unchanged, so a recorded passing result is not bound to all changed implementation and assertion sources.
-
-**Fix:** Add every phase-owned implementation and assertion source that contributes to the frontend contract or its evidence to the expected provenance set and source-identity input list, refresh the matching manifest byte counts and digests, and add mutation controls proving omission of each required source is rejected.
+**Fix:** Separate the phase manifest schema/privacy checks from the live HEAD pin check and run the mutation cases against that pure validator. Keep a separate test for the current manifest's checked-HEAD identity, or construct a temporary checked fixture that matches each mutation. Assert the expected rule-specific rejection so an unrelated early failure cannot satisfy the control.
 
 ---
 
-_Reviewed: 2026-10-28T00:46:57Z_  
+_Reviewed: 2026-10-30T15:08:37Z_
 _Reviewer: the agent (gsd-code-reviewer)_  
 _Depth: standard_

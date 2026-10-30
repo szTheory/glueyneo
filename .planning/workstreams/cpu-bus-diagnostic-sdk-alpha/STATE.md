@@ -4,14 +4,14 @@ milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 06
 status: in_progress
-stopped_at: Phase 04 UAT reconciliation complete — execute-phase 06 next
-last_updated: "2026-10-30T14:49:10.386393+00:00"
+stopped_at: Phase 06 execution refresh complete — verify-work 06 next
+last_updated: "2026-10-30T15:45:49.446612+00:00"
 last_activity: 2026-10-30
-last_activity_desc: Phase 04 automated acceptance reconciled; Phase 06 freshness remains
-state_head: c0ddc5977baf91396384da961afb82723990d381
+last_activity_desc: Phase 06 goal and affected dependency freshness pass; named verify-work next
+state_head: a172dbcfcf99133588031c20276a27b16f3fceb4
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 29
   completed_plans: 29
   percent: 100
@@ -24,17 +24,17 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-30)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 04 acceptance reconciliation complete; Phase 06 verification freshness next
+**Current focus:** Phase 06 execution refresh complete; named automated acceptance reconciliation next
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 06 (next verification resumption; not started here)
-Plan: 5 of 5 executed (last 06-05); last completed step: Phase 04 verify-work, plan 04-11
-Status: Phase 04 complete; Phase 06 current goal report is stale
-Last activity: 2026-10-30 — Phase 04 automated acceptance reconciled
+Phase: 06 (execution/goal refresh complete; named verify-work next)
+Plan: 5 of 5 executed (last 06-05); no original plan replayed
+Status: Phase 06 complete; current goal owner passes; milestone remains in progress
+Last activity: 2026-10-30 — Phase 06 repairs, regression reconciliation and goal verification complete
 
-Progress: [██████████] 100% execution — 29/29 plans executed; 4/4 historically accepted; 2/4 current verification gates pass
+Progress: [██████████] 100% execution — 29/29 plans executed; 4/4 historically accepted; 3/4 current verification gates pass
 
 ## Performance Metrics
 
@@ -206,30 +206,25 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-30T14:49:10.386393+00:00
-Stopped at: Phase 04 verify-work complete; Phase 06 freshness execution next
+Last session: 2026-10-30T15:45:49.446612+00:00
+Stopped at: Phase 06 execution refresh complete; named verify-work 06 next
 Resume file: None
-
-Phase 04 is complete; all eleven plans / twenty-four tasks remain executed,
-last plan 04-11. Its passing goal report and dated UAT remain unchanged.
-The current reconciliation supplements both and preserves historical failures.
-Existing user changes remain separate.
 
 ## Operator Next Steps
 
-Run `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` in this checkout
-after reviewing the result or changing models. It resumes the verification
-gates for the executed frontend phase; its current goal owner reports stale.
-No subjective observation is awaiting a user. This command has been checked
-with read-only init, not run as a workflow.
+Run `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` in this checkout
+when ready for the next named step or after changing models. It reconciles the
+already automated frontend acceptance against saved repaired-source evidence.
+Read-only init resolves Phase 06 in the intended workstream and reports it
+complete with no human UAT blocker. This check did not run verify-work.
 
-Phases 04/05 current goal owners pass; Phases 06/07 remain stale. Historical
-completion boxes and the phase-complete helper's no-next-phase projection do
-not establish current milestone completion. Preserve immutable v0.2.3 delivery.
-See the final boundary below and the Phase 04 reconciliation for checked local
-log paths. It is safe to clear this chat in the same checkout while retaining
-those ignored files; a fresh clone or deletion of build output loses them.
-
+Current owners pass Phases 04/05/06 (12/16 requirements); Phase 07 remains
+stale. Its next freshness action is execute-phase 07, after the named Phase 06
+verify boundary. The phase-complete helper projects all historical boxes done;
+that is not current milestone completion. Preserve immutable v0.2.3 delivery.
+The final boundary below names the preserved logs and reports. It is safe to
+clear this chat in the same checkout while retaining ignored evidence; a fresh
+clone or deleted build output loses it. Existing user edits remain separate.
 
 ## Historical Phase 07 diagnosis disposition — superseded by acceptance below
 
@@ -672,7 +667,7 @@ edits, deleted HANDOFF and untracked audit/archive files remain separate.
 No other phase, milestone closeout, shipping or publication started.
 
 
-## Current Phase 04 verify-work boundary — 2026-10-30
+## Prior Phase 04 verify-work boundary — superseded by Phase 06 below
 
 Completed `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha`.
 Phase 04 is complete: eleven plans / twenty-four tasks executed, last 04-11;
@@ -719,3 +714,44 @@ fresh clone. Existing config/preparation changes, deleted HANDOFF and untracked
 audit/archive files were not included in this step's commit. This step's
 planning commit is the latest `docs(04): reconcile affected automated UAT` in
 Git; it changes no runtime or delivered release identity.
+
+## Current Phase 06 execute boundary — 2026-10-30
+
+Completed `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha`. All five
+plans / eleven tasks remain executed, last 06-05. Current Phase 06 goal passes
+27/27, all three FRONT requirements are accounted for, independent repair
+review is clean, validation covers all tasks and security has no open threat.
+The dated automated UAT retains 12/12 with zero required human checks; its named
+current-source reconciliation is the next user-controlled workflow step.
+
+The execution record, measured receipt, original failed reviews and clean
+closure are under `phases/06-retroarch-continuation-and-save-policies/`.
+The initial metadata/schema and mutation-coverage defects plus residual
+sibling/duplicate-key paths are fixed, tested and independently reviewed.
+No native runtime, frontend controller, ABI, dependency, platform or acceptance
+threshold changed. The shared save-harness identity required a dated guide
+row refresh and actual remeasurement; current save passes all seven cases and
+twenty documentation observation methods. Original broad regression 116/119
+remains preserved; all three affected failures pass after current-source
+reconfiguration and documentation reconciliation. This is not a new single
+119/119 result. No new GUI/private-scene campaign was run.
+
+The current independent verifier refreshed 04/05 reports as this step's
+shared-source regression reconciliation, preserving each original in history.
+All three installed owners pass; Phase 07 alone remains stale. No previous
+phase/workflow was advanced, no milestone was closed, and no ship/publication
+started. The helper's one SUMMARY warning names a command as a missing path;
+its referenced test exists and was exercised, so no history was rewritten.
+No matching phase todo, stale current-phase handoff or learning promotion
+remains. The additional user autonomy correction is saved in METHODOLOGY.
+
+Fresh-chat handoff checked: STATE, PROJECT, ROADMAP, REQUIREMENTS, plans,
+summaries, current goal, UAT, validation/security, reviews and measured receipt
+exist and agree with `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha`.
+The next command reconciles saved automated acceptance; it does not need a
+new subjective observation. Keep `build/phase06-resumption-2026-10-30/`, the
+prior ignored frontend/native evidence named in the reports, and both current
+state-witness build directories in this checkout. Receipt log hashes were
+checked. Context can be cleared here; a fresh clone loses ignored evidence.
+Existing config/preparation edits, deleted HANDOFF, archive checkpoints and
+untracked milestone audits remain outside this step's commits.

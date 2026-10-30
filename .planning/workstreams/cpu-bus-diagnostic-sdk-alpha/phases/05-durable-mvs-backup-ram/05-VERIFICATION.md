@@ -1,73 +1,82 @@
 ---
 phase: 05-durable-mvs-backup-ram
-verified: 2026-10-30T13:09:13Z
+verified: 2026-10-30T15:41:07Z
 status: passed
 score: "7/7 consolidated goal truths; 20/20 plan truths"
 covered_files:
-  - .github/workflows/ci.yml
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-02-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-02-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-03-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-04-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-04-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-ACCEPTANCE-EVIDENCE.json
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-CONTEXT.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-EXECUTION-RESUMPTION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-PROVENANCE-REPAIR.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REGRESSION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUME-REPAIR-REVIEW.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUME-REVIEW-FIX.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUMPTION-EVIDENCE.json
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REVIEW-DISPOSITION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REVIEW.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-SECURITY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-SOURCE-AUDIT.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-VALIDATION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/deferred-items.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-accepted-before-2026-10-30-resumption.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md
-  - CMakeLists.txt
-  - docs/native-save.md
-  - docs/native-state.md
-  - docs/ownership-and-errors.md
-  - docs/public-content.md
-  - docs/rights-inventory.md
-  - docs/state-inventory.md
-  - docs/testing.md
-  - experiments/owned_cpu/source-manifest.json
-  - include/glueyneo/glueyneo.h
-  - src/instance.c
-  - src/sdk_private.h
-  - tests/consumers/check_package.py
-  - tests/consumers/test_exports.py
-  - tests/fixture/ORACLE.md
-  - tests/fixture/public_save_guest.c
-  - tests/fixture/public_sound_guest.c
-  - tests/fixture/rights-manifest.json
-  - tests/sdk/save_controls.py
-  - tests/sdk/save_fixture.c
-  - tests/sdk/save_fixture.h
-  - tests/sdk/save_host.c
-  - tests/sdk/save_host.h
-  - tests/sdk/save_process.c
-  - tests/sdk/test_save.c
-  - tests/sdk/test_save_lifecycle.c
-  - tests/sdk/test_save_process.py
-  - tests/sdk/test_save_registration.py
-  - tests/sdk/test_support.h
-  - tests/tools/test_verify_playable.py
-  - tests/workflow/test_ci_policy.py
-  - tests/workflow/test_public_content.py
-  - tools/public_content.py
-  - tools/verify_playable.py
-  - tools/verify_sdk.py
-covered_digest: "v4:sha256:b2feb7292e7cab464c7b8ff75f91a44c3c1f1859f9d78b67518f0dcd9c5bdef9"
+  - ".github/workflows/ci.yml"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-02-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-02-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-03-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-04-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-04-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-ACCEPTANCE-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-CONTEXT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-PROVENANCE-REPAIR.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REGRESSION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUME-REPAIR-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUME-REVIEW-FIX.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-SECURITY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-SOURCE-AUDIT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-VALIDATION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/deferred-items.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-accepted-before-2026-10-30-resumption.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md"
+  - "CMakeLists.txt"
+  - "build/phase06-resumption-2026-10-30/docs-settled.log"
+  - "build/phase06-resumption-2026-10-30/full-provenance-settled.log"
+  - "build/phase06-resumption-2026-10-30/provenance-settled.log"
+  - "build/phase06-resumption-2026-10-30/regression-final.log"
+  - "build/phase06-resumption-2026-10-30/regression-repair-settled.log"
+  - "build/phase06-resumption-2026-10-30/regression-repair.log"
+  - "build/phase06-resumption-2026-10-30/save-final.log"
+  - "docs/native-save.md"
+  - "docs/native-state.md"
+  - "docs/ownership-and-errors.md"
+  - "docs/public-content.md"
+  - "docs/rights-inventory.md"
+  - "docs/state-inventory.md"
+  - "docs/testing.md"
+  - "experiments/owned_cpu/source-manifest.json"
+  - "include/glueyneo/glueyneo.h"
+  - "src/instance.c"
+  - "src/sdk_private.h"
+  - "tests/consumers/check_package.py"
+  - "tests/consumers/test_exports.py"
+  - "tests/fixture/ORACLE.md"
+  - "tests/fixture/public_save_guest.c"
+  - "tests/fixture/public_sound_guest.c"
+  - "tests/fixture/rights-manifest.json"
+  - "tests/sdk/save_controls.py"
+  - "tests/sdk/save_fixture.c"
+  - "tests/sdk/save_fixture.h"
+  - "tests/sdk/save_host.c"
+  - "tests/sdk/save_host.h"
+  - "tests/sdk/save_process.c"
+  - "tests/sdk/test_save.c"
+  - "tests/sdk/test_save_lifecycle.c"
+  - "tests/sdk/test_save_process.py"
+  - "tests/sdk/test_save_registration.py"
+  - "tests/sdk/test_support.h"
+  - "tests/tools/test_verify_playable.py"
+  - "tests/workflow/test_ci_policy.py"
+  - "tests/workflow/test_public_content.py"
+  - "tools/public_content.py"
+  - "tools/verify_playable.py"
+  - "tools/verify_sdk.py"
+covered_digest: "v4:sha256:a17b9fe305e1d5dc76c437690b34e6bc74f7f2d19929e5351793931db1c246b5"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -77,7 +86,7 @@ decision_coverage:
 previous_verification:
   status: passed
   score: "7/7"
-  mode_note: "Prior report had no gaps section; this report re-established every truth from current evidence."
+  mode_note: "Reassessed current shared-source impact; prior report had no gaps."
 prohibition_verification:
   test_tier_total: 2
   verified: 2
@@ -89,13 +98,13 @@ human_verification: []
 
 **Phase Goal:** Native hosts retain the modeled MVS backup RAM across fresh processes while preserving explicit save ownership and one ordered authoritative disk history.
 
-**Verified:** 2026-10-30T13:09:13Z
+**Verified:** 2026-10-30T15:41:07Z
 **Status:** passed
 **Scope:** SAVE-01 through SAVE-04; Phase 05 only.
 
 ## Goal Achievement
 
-The previous accepted report is preserved unchanged at `history/05-VERIFICATION-accepted-before-2026-10-30-resumption.md`; its SHA-256 was verified as `888fa7a8185087a45ba7e9400a2862fdea8765d66c578be8e91ae2f269b4389b`. This report uses fresh current-source evidence and does not reuse the prior verdict or fingerprint. The implementation source identity is `88d1576109d244499c7119aa24d271b8a2b7fc107065a336e9beac1e67e2a358`; source settled at `416cf860`, with `f7d9df40` disposition-only.
+The previously accepted report remains preserved unchanged in history. This reassessment accounts for Phase 06 shared-source edits and uses current settled save/provenance receipts. The native save verification function bodies remain unchanged at source `a172dbcfcf99133588031c20276a27b16f3fceb4` according to the saved verifier-function delta; earlier Phase 05 identities remain historical.
 
 ### Observable Truths
 
@@ -207,6 +216,11 @@ These are preserved outputs from the current-source resumption, not tests rerun 
 
 No tests or broad campaigns were run during this verification; only source/evidence reads, installed queries, and log/report hash checks were performed.
 
+### Phase 06 Shared-Source Freshness Reconciliation
+
+The native save implementation and its behavioral test files remain unchanged in the relevant save verifier functions at current source `a172dbcfcf99133588031c20276a27b16f3fceb4`; the AST/function delta is retained and hashed. Current-source save evidence passes **7/7 CTests / 2,265 assertions**, with **20 documentation observation methods / 1,350 assertions and 881 direct documentation checks**, matching save identity `ff91ad57ef9c948d3a67c3dcabc63d59d7582bc941f0cbed75fbc4a65bc5bbbd`. Current provenance passes 4 cases /124 assertions; focused provenance passes 70 assertions /37 mutation controls; documentation passes 88 assertions /16 mutations.
+
+The configured broad regression remains a preserved failure at **116/119**. An initial targeted run still had two witness failures because fixture metadata changed after configuration. After reconfigure/build the three affected checks passed **3/3**. This targeted repair does not convert the broad run to a full pass. Phase 05's own 119/119 result is historical and bound to `f7d9df40`. No save-specific requirement remains open; there is no new human UAT item.
 ### Requirements Coverage
 
 | Requirement | Plans | Status | Evidence |
@@ -229,7 +243,7 @@ Exact test inventories use positive per-case assertions. The one FIFO-dependent 
 
 ### Preserved Failures and Limits
 
-- The earlier full regression result of 105/106 and the original 14/15 registration metadata failure remain historical failures. The targeted manifest check passed after its repair; final current regression is separately recorded as 119/119.
+- The earlier 105/106 full regression and original 14/15 registration metadata failure remain historical. The Phase 05 full regression at `f7d9df40` was 119/119 for that source. The later Phase 06 current-source broad regression is **116/119 failed**; the three stale-source/documentation checks subsequently passed 3/3 after reconfiguration and rebuild. No fresh 119/119 full pass is claimed.
 - Review findings WR-01 (prepublication discard) and WR-02 (shrinking positive inventories) were reproduced with RED tests, fixed, and independently re-reviewed clean. The stale-registration failure and provenance helper-origin failure are preserved in their repair records; final registration/provenance evidence passes. The origin repair preserves immutable sample-helper rows while validating historical blobs.
 - The original release-wide public-content scan failure for eleven missing source paths remains preserved. Phase 07/DEL-06 later reconciled the v0.2.3 delivery inventory; this verification does not claim a new publication scan for the current working tree.
 - Host claim is limited to local macOS 26.6.2 / Darwin 25.6.0 / APFS, with the tested syscall fault and writer-interruption matrix. Physical power loss, other filesystems/host protocols, other frontend integrations, private/commercial game media, hardware behavior, and broader platform compatibility remain unqualified. The immutable v0.2.3 receipt is unchanged.
@@ -244,5 +258,5 @@ No Phase 05 must-have or SAVE requirement remains failed or uncertain. All seven
 
 ---
 
-_Verified: 2026-10-30T13:09:13Z_
+_Verified: 2026-10-30T15:41:07Z_
 _Verifier: the agent (gsd-verifier)_
