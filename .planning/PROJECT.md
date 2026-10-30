@@ -14,21 +14,37 @@ Planning milestone **v0.1 — CPU/bus diagnostic SDK alpha** was archived on 202
 
 ## Current Milestone Goals
 
-**v0.2 — Playable continuation and durable saves** is approved in the active
-[cpu-bus-diagnostic-sdk-alpha roadmap](workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md).
-Phase 04 native continuation is accepted at `66004aeb25a28aeb3a572865e7097f24cb4da5fc`:
-5/5 goal truths, 31/31 automated UAT checks and zero required human verification.
-Phase 05 is accepted on 2026-10-27 for durable MVS backup RAM: 4/4 plans,
-7/7 goal truths and 23/23 automated UAT checks, with zero required human
-verification. Native receipt/lifecycle, host fault/recovery and recurring
-verification qualify the tested local Darwin/APFS process protocol only.
-Phase 06 is accepted after automated UAT on 2026-10-28: all five plans, 27/27 goal truths, three FRONT
-requirements and sixteen decisions pass at the covered identity in its
-[goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md).
-Actual state continuation and distinct SRAM policies are qualified only for the
-tested pinned RetroArch 1.22.2 macOS arm64 configuration. Its
-[automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md)
-passes 12/12 with zero required human checks. Phase 07 retains recorded acceptance after all nine plans / eighteen tasks, 13/13 goal verification and 23/23 effective automated UAT checks. Repair 07-09 closes G-07-1/G-07-2 through fresh affected docs, rights/provenance and local/hosted policy checks; their original failures remain preserved. Its protected v0.2.3 delivery remains bound to public commit `d030ad1125610fb80ed829bdb3157e589289b53b`. Zero required human checks. The [v0.2 milestone audit](workstreams/cpu-bus-diagnostic-sdk-alpha/v0.2-MILESTONE-AUDIT.md) recorded `gaps_found` at its audit identity: 16/16 historical requirements, with only Phase 07 passing the installed freshness gate then (4/16 requirements); Phases 04–06 were stale after later covered edits. Integration traces 14/14 connections and 7/7 flows without a broken edge. Phase 04 execution resumption completed on 2026-10-30: two reproduced review defects were repaired and independently reviewed, and fresh goal verification passes 5/5. Current state tests pass 13/13 with 2,619 assertions, current local private continuation passes 31 assertions, and stable-source sanitizers pass. Named Phase 04 verify-work reconciled 31/31 automated UAT rows with zero human checks. Phase 05 current execution resumption is now complete: both review warnings and the exposed immutable-origin provenance defect are repaired and independently reviewed clean; the installed goal owner passes 7/7. Fresh save passes 7/7 / 2,265 assertions, state 13/13 / 2,619, and full regression 119/119. Current owner queries now pass Phases 04 and 05 after the Phase 04 shared-source freshness refresh; Phases 06–07 remain stale. Their historical admissions and closed UAT remain recorded. Named Phase 05 verify-work now reconciles 23/23 automated UAT checks from hash-checked repaired-source evidence; zero required human checks. The dated UAT and passing goal fingerprint remain unchanged, with current disposition in [05-UAT-RECONCILIATION.md](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT-RECONCILIATION.md). Phase 04 named verify-work now completes the affected automated reconciliation: all 31 acceptance rows remain satisfied, with zero human checks and saved current-source evidence hash-checked against disk. The dated UAT and passing goal fingerprint remain unchanged; [current disposition](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-UAT-RECONCILIATION.md) owns this supplement. Phase 06 execution resumption now completes the frontend goal refresh with reviewed provenance/privacy repairs, passing affected checks and source-bound save remeasurement. Current owners pass Phases 04/05/06; only Phase 07 remains stale. Named Phase 06 verify-work now reconciles all 12 automated acceptance rows from hash-checked saved evidence, with zero human checks; [current disposition](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md) preserves the dated UAT/goal reports and original failures. The existing coverage-matrix schema defect is repaired without changing callback decisions. Phase 07 execution resumption now completes the remaining current-source goal refresh: 13/13 goal truths and 119/119 full regression, reviewed helper-origin completeness repairs, and all four current owners passing. All nine plans / eighteen tasks remain executed, last 07-09. Named Phase 07 verify-work now reconciles all 23 effective automated acceptance rows from hash-checked saved source/logs, with zero human checks; [current disposition](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-UAT-RECONCILIATION.md) preserves the dated UAT/goal and original failures. All four current owners pass. Next is `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha` to reassess milestone requirements/integration before separate closeout. No milestone audit, closeout or publication ran in this verification step.
+**v0.2 — Playable continuation and durable saves** has completed execution,
+current goal verification and automated UAT across all four phases. Phase 04
+native continuation passes 5/5 goal truths and 31/31 UAT; Phase 05 durable MVS
+SRAM passes 7/7 consolidated truths and 23/23 UAT; Phase 06 RetroArch policies
+pass 27/27 truths and 12/12 UAT; Phase 07 source-bound delivery passes 13/13
+truths and 23/23 effective UAT after executed repair 07-09. All 29 plans are
+executed, last 07-09; zero required human checks remain. The dated reports,
+current UAT supplements and original failures are retained in the
+[workstream](workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md).
+
+The current [v0.2 milestone audit](workstreams/cpu-bus-diagnostic-sdk-alpha/v0.2-MILESTONE-AUDIT.md)
+returns `tech_debt`: all 16 requirements and four installed current goal/UAT
+gates pass, with 14/14 independently traced integration seams and seven complete
+flows. Ten nonblocking hardening/reporting items remain for closeout review.
+Six SUMMARY completion omissions are manually reconciled from current passing
+goal/UAT evidence; the 07-01 YAML extraction error stays visible. The earlier
+stale-evidence audit is preserved in workstream history. The audit verified
+119 settled source hashes and 20 saved Phase 07 log hashes plus other phase
+evidence; the later saved full regression is 119/119. No emulator, actual frontend,
+private-scene, sanitizer, hosted CI or release campaign ran in this audit.
+
+Native exchange remains one tested Darwin arm64 Debug/Release pair. Host-file
+persistence remains the tested local Darwin/APFS process protocol; actual
+frontend continuation/SRAM policies remain pinned RetroArch 1.22.2 macOS arm64.
+Public v0.2.3 stays bound to its immutable delivered source and artifacts;
+local repairs and this audit do not qualify local HEAD as that public package.
+Physical power loss, broader platform/game/hardware behavior and performance
+remain unqualified. Next is
+`$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha` to review debt
+and archive at the separate user/model boundary. The milestone is not closed;
+no new phase, archive, shipping or publication started.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
 
 Beyond v0.2, select expanded hardware coverage, a real shared-host consumer or

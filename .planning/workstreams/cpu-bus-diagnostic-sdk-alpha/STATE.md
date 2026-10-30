@@ -4,11 +4,11 @@ milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 07
 status: completed
-stopped_at: Phase 07 verify-work complete — milestone audit next
-last_updated: "2026-10-30T16:50:31.364Z"
+stopped_at: v0.2 milestone audit complete — nonblocking debt review and closeout next
+last_updated: "2026-10-30T17:08:09.675051+00:00"
 last_activity: 2026-10-30
-last_activity_desc: Phase 07 automated UAT reconciled; all current gates pass; milestone audit next
-state_head: 9eeaede0ba08ad85c035be5ba1f5ea1fde162625
+last_activity_desc: v0.2 audit meets all requirements and integration; nonblocking debt retained; closeout next
+state_head: 9091c6b540d693e3ff880a21355e764976d9bf53
 progress:
   total_phases: 4
   completed_phases: 4
@@ -24,15 +24,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-30)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** All phase execution/goal/UAT complete; milestone audit next
+**Current focus:** v0.2 audit complete with nonblocking debt; separate milestone closeout next
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
 Phase: 07 (complete: execution, current goal and automated UAT)
 Plan: 9 of 9 executed (last 07-09)
-Status: All four phases complete; milestone audit next; milestone not closed
-Last activity: 2026-10-30 — Reconciled all 23 Phase 07 automated acceptance rows from hash-checked saved evidence
+Status: All four phases complete; audit tech_debt with no blockers; milestone not closed
+Last activity: 2026-10-30 — Audited all requirements, current phase gates, saved evidence and independent integration
 
 Progress: [██████████] 100% execution — 29/29 plans; 4/4 current goal gates pass
 
@@ -856,7 +856,7 @@ resumption and handoff` in Git. Existing user config/preparation edits, deleted
 HANDOFF and untracked audit/archive files remain outside this step's commits.
 
 
-## Current Phase 07 verify-work boundary — 2026-10-30
+## Prior Phase 07 verify-work boundary — superseded by milestone audit below
 
 Completed `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 07 is
 complete: nine plans / eighteen tasks executed, last 07-09, current goal 13/13
@@ -901,3 +901,53 @@ a fresh clone or deleted build output loses local logs. This step is saved in
 the `docs(07): reconcile affected automated UAT` commit. Existing unrelated
 config/preparation edits, deleted HANDOFF and untracked audit/archive artifacts
 remain outside it. No user testing or repair action is required.
+
+
+## Current v0.2 milestone audit boundary — 2026-10-30
+
+Completed `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
+[Current audit](v0.2-MILESTONE-AUDIT.md) returns `tech_debt`: all 16 requirements,
+all four current phase-goal/UAT completion gates, all 14 expected integration
+seams and seven end-to-end flows pass their audit checks. No blocker or required
+human check remains. All 29 plans are executed; final plan remains 07-09 and
+Phase 07 is complete. The milestone itself is not yet closed or archived.
+
+The independent [integration report](v0.2-INTEGRATION-AUDIT.md) traces provider,
+implementation, build registration and actual consumer/error paths. Ten existing
+nonblocking items are rolled up for closeout, including held-output hardening,
+scalar evidence validation, diagnostic robustness, toolchain/history tooling
+and planning metadata. Six missing SUMMARY completion claims are manually
+reconciled from current passing goal/UAT evidence; the installed 07-01 YAML
+parser failure is preserved. No historical summary was edited to force coverage.
+The original stale milestone audit and its evidence are preserved byte-for-byte
+under `history/v0.2-audit-2026-10-30-before-refresh/`.
+
+Fresh read-only installed queries pass every goal and combined UAT/goal gate.
+Integrity checks match 119/119 settled source sizes/hashes, all 20 Phase 07 log
+hashes (including failed/interrupted attempts), and 25 other explicitly hashed
+Phase 04–06 saved evidence entries. The immutable v0.2.3 receipt hash matches.
+[Machine evidence](v0.2-AUDIT-EVIDENCE.json) retains the exact checks and input
+identities. The saved current-source full regression is 119/119; no emulator,
+GUI/private, sanitizer, disk-fault, hosted CI or release campaign ran here.
+Earlier failures remain separate. No new source/package/publication claim is
+made for current local HEAD. Platform and physical durability limits stand.
+
+Next: `$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha`.
+It reviews/records the nonblocking debt and archives the completed milestone.
+If cleanup is preferred first, select a separate phase-insertion step from the
+audit's alternative. Neither closeout nor cleanup started here; this is the
+required named workflow/model boundary. No user testing or repair is required.
+
+Fresh-chat handoff: STATE, PROJECT, ROADMAP, REQUIREMENTS, all phase goal/UAT
+supplements, plans/summaries, validation/security, independent integration and
+current/previous audit evidence exist and were checked from disk. Installed
+read-only milestone init resolves v0.2 and four completed phases; complete-
+milestone init confirms the workstream-scoped archive paths. Context can be
+cleared in this checkout. Keep ignored `build/phase04-refresh-*`,
+`build/phase04-resumption/`, `build/phase05-resume-*`,
+`build/phase06-resumption-2026-10-30/`, `build/phase07-resumption-2026-10-30/`
+and earlier referenced frontend/private evidence; a fresh clone or deleted
+build tree loses local raw evidence. Audit planning changes are saved by the
+`docs: audit v0.2 milestone completion and debt` commit. Existing unrelated
+config/preparation edits, deleted HANDOFF and sibling archive checkpoints stay
+outside it. No next workflow, new phase, archive, shipping or publication ran.

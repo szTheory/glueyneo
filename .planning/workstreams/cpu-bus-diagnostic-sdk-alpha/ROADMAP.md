@@ -9,19 +9,25 @@
 
 ## Overview
 
-**APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries and Phase 05 acceptance is recorded. Phase 06 is complete: all five plans / eleven tasks and three FRONT requirements are satisfied by 27/27 goal verification, Nyquist validation, security closure and independent review repairs. Automated [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md) closes 12/12 deliverables on 2026-10-28 with zero required human checks. Phase 07 is complete: all nine plans / eighteen tasks, current 13/13 goal verification and 23/23 effective automated UAT checks pass. Executed repair 07-09 resolves G-07-1/G-07-2; original failed results remain preserved. Protected public v0.2.3 delivery retains its source/artifact identity. Zero required human checks. All four phases and sixteen requirements have historical acceptance. The prior [v0.2 milestone audit](v0.2-MILESTONE-AUDIT.md) recorded `gaps_found` at its audit identity: only Phase 07 was fresh then (4/16 current versus 16/16 historical requirements). All four phase owners now pass; rerun the named audit before closeout. Integration traces 14/14 seams and 7/7 flows without a broken edge.
+**APPROVED — 2026-10-25.** All 16 requirements and four phases are complete.
+Phase 04 has eleven executed plans, 5/5 goal truths and 31/31 automated UAT;
+Phase 05 has four plans, 7/7 consolidated goal truths and 23/23 UAT; Phase 06
+has five plans, 27/27 truths and 12/12 UAT; Phase 07 has nine plans, 13/13
+truths and 23/23 effective UAT. Final executed plan is 07-09. Original failed
+results and their later repairs remain preserved; no required human checks remain.
 
-
-**Current continuation — 2026-10-30:** All four current phase-goal owners
-pass (16/16 requirements), and named Phase 07 verify-work now reconciles all
-23 effective automated acceptance checks from hash-checked saved evidence.
-All nine Phase 07 plans / eighteen tasks are complete, last 07-09; zero human
-checks or unresolved acceptance issues remain. The
-[current supplement](phases/07-usable-source-bound-sdk-delivery/07-UAT-RECONCILIATION.md)
-preserves the dated UAT/goal and original failures. The prior milestone audit
-is historical; next is `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`
-to reassess the refreshed evidence before separate closeout. No milestone
-audit, archive or publication ran in this verification step.
+**Current audit — 2026-10-30:** The [v0.2 audit](v0.2-MILESTONE-AUDIT.md)
+returns `tech_debt`: all requirements and all four installed current goal/UAT
+gates pass. Independent source inspection traces 14/14 integration seams and
+7/7 flows with no blocker. Ten nonblocking hardening/reporting items remain
+for closeout review. Six SUMMARY completion omissions are manually reconciled
+against passing current goal/UAT evidence; the 07-01 YAML parser failure stays
+visible. The earlier stale-evidence audit is preserved under
+`history/v0.2-audit-2026-10-30-before-refresh/`. Public v0.2.3 remains tied to
+its immutable delivered source/artifact identity; no release was repeated.
+The milestone is not closed. Next is
+`$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha` to record the
+debt disposition and archive, after the separate user/model boundary.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -195,13 +201,11 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | 06. RetroArch continuation and save policies | v0.2 | 5/5 | Complete    | 2026-10-27 |
 | 07. Usable source-bound SDK delivery | v0.2 | 9/9 | Complete    | 2026-10-29 |
 
-**Next step:** `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
-Phase 07 named verify-work is complete: nine plans / eighteen tasks, last
-07-09; current goal 13/13 and effective automated UAT 23/23 with zero human
-checks. All four current goal owners pass. The saved settled regression is
-119/119; its logs and all 119 source files were hash-checked, not rerun here.
-Milestone audit/closeout remains a separate user-controlled step. Immutable
-v0.2.3 delivery retains its recorded identity.
+**Next step:** `$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha`.
+The milestone audit is complete with nonblocking debt and no requirement,
+verification, integration or flow blocker. All four phases are complete; last
+executed plan remains 07-09. Closeout/debt acceptance and archival are a separate
+user-controlled step. No archive, new phase, shipping or publication ran here.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct from the later current-source 119/119 resumption run; verify-work itself ran no new full suite. At Phase 05 acceptance the older release-wide inventory still omitted eleven new source paths; Phase 07 / DEL-06 reconciled current source and rights closure before the v0.2.3 publication.
 
