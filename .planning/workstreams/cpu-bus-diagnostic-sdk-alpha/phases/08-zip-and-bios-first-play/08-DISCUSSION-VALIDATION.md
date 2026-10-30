@@ -92,3 +92,17 @@ untracked sibling checkpoint/learning files predate this discussion and remain
 outside its commits. Only the Phase 08 context/log/validation and scoped STATE
 belong to this step. Discussion and state are committed through installed GSD
 with exact file lists; no push, release or sibling write.
+
+## Commit receipts and final recovery
+
+Context/log/validation commit: `8a2144f6` (`docs(08): capture phase context`).
+Scoped state commit: `9acdbe36` (`docs(state): record phase 08 context session`).
+The state records the context commit as its checked `state_head`.
+
+The initial state commit returned `staging_failed` because the sandbox denied
+creation of `.git/index.lock`. No existing index lock was present. Retrying the
+same installed GSD commit with the required Git-metadata permission succeeded,
+staging only scoped STATE.md. Automatic review did not reject the authorized
+action. A later documentation patch attempt matched no lines and changed no
+files; the corrected append records these receipts. Unrelated edits remain
+excluded. This receipt-only follow-up changes no decision or runtime evidence.
