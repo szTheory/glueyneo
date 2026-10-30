@@ -1,10 +1,12 @@
 ---
-status: diagnosed
+status: complete
 phase: 07-usable-source-bound-sdk-delivery
 source: [07-01-SUMMARY.md, 07-02-SUMMARY.md, 07-03-SUMMARY.md, 07-04-SUMMARY.md, 07-05-SUMMARY.md, 07-06-SUMMARY.md, 07-07-SUMMARY.md, 07-08-SUMMARY.md]
 started: 2026-10-30T01:04:49.339345Z
-updated: 2026-10-30T01:22:25.119Z
-evidence_revision: 328b565f582c8f264abc94977dbc0cf833b71300
+updated: 2026-10-30T02:45:04.470Z
+evidence_revision: ba31e1a1d7baa0328564328231fd9646cb431243
+original_evidence_revision: 328b565f582c8f264abc94977dbc0cf833b71300
+supplemental_source: [07-09-SUMMARY.md]
 published_source_revision: d030ad1125610fb80ed829bdb3157e589289b53b
 required_human_checks: 0
 ---
@@ -205,11 +207,34 @@ source_summary: 07-08-SUMMARY.md
 requirement: BUILD-05
 commands: ["Current-main CI 40959180518: linux-clang-sanitizer lane and 7-lane aggregate"]
 
+### 22. 07-09 — Stale save matrices and failed contract children fail recurring local and hosted documentation routes.
+expected: Exactly five package-docs tests include contracts; stale-matrix, child failure, timeout and denominator controls reject; both real CI-policy modes pass with current save-source identity.
+result: pass
+source: automated
+coverage_id: 07-09/D1
+source_summary: 07-09-SUMMARY.md
+requirement: DOC-03
+commands: ["python3 tests/consumers/test_example_docs.py --mode contracts", "python3 -m unittest discover -s tests/workflow -p test_ci_policy.py", "ctest --preset owned-debug --parallel 1 --no-tests=error -L '^sdk-package-docs$' --output-on-failure", "python3 tests/workflow/test_ci_policy.py", "python3 tests/workflow/test_ci_policy.py --hosted"]
+evidence: Fresh runs pass 9/9 contracts, 14/14 unit controls, 5/5 CTests and both full policy modes (six routing/handoff controls each). Final save-source digest remains 1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78; prior final-source save observations remain applicable.
+
+### 23. 07-09 — Current rights provenance resolves to committed ancestors and immutable delivery bytes remain unchanged.
+expected: Current-tree public-content/provenance controls and stale-revision negatives pass; the published delivery receipt retains its original digest.
+result: pass
+source: automated
+coverage_id: 07-09/D2
+source_summary: 07-09-SUMMARY.md
+requirement: DEL-06
+commands: ["python3 tests/workflow/test_public_content.py", "python3 tools/verify_playable.py --check-docs", "python3 tests/tools/test_verify_playable.py RightsRevisionTest.test_g4wr_04_stale_revision_is_rejected RightsRevisionTest.test_g4wr_04_repository_rights_revisions_resolve", "SHA-256 assertion for 07-DELIVERY-RECEIPT.json"]
+evidence: Fresh public-content controls pass 27/27, the documentation gate passes, provenance negatives pass 2/2, and immutable receipt SHA-256 remains b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee.
+
 ## Summary
 
-total: 21
-passed: 19
+total: 23
+passed: 21
 issues: 2
+resolved_issues: 2
+unresolved_issues: 0
+effective_passed: 23
 pending: 0
 skipped: 0
 blocked: 0
@@ -219,7 +244,9 @@ required_human_checks: 0
 
 - gap_id: G-07-1
   truth: "Current native persistence documentation and its independently owned support matrix agree with passing source-bound observations."
-  status: failed
+  status: resolved
+  resolved_by: 07-09-PLAN.md
+  resolved_at: 2026-10-30
   reason: "Automated contracts run 9 tests with 3 native persistence matrix errors."
   severity: major
   test: 15
@@ -237,7 +264,9 @@ required_human_checks: 0
   debug_session: .planning/debug/phase07-save-matrix-identity.md
 - gap_id: G-07-2
   truth: "Local current-source rights inventory and full CI-policy handoff pass after the separate post-release receipt-verifier repair."
-  status: failed
+  status: resolved
+  resolved_by: 07-09-PLAN.md
+  resolved_at: 2026-10-30
   reason: "Automated public-content controls have 2 rights-digest errors; full CI-policy handoff fails on the same stale verifier row."
   severity: major
   test: 19
@@ -250,7 +279,7 @@ required_human_checks: 0
     - "Rerun existing actual-tree rights, source-provenance and full CI-policy checks; no new lane is needed."
   debug_session: .planning/debug/phase07-rights-verifier-identity.md
 
-## Automation disposition and evidence identity
+## Original diagnosis evidence — superseded by reconciliation below
 
 PROJECT-D-45 is reaffirmed by the user's current shift-left request: automate all
 machine-observable acceptance with existing unit, seam, integration, end-to-end,
@@ -323,7 +352,7 @@ source correspondence, retained failures and original oracle scope. Gap repair
 execution and current-source goal re-verification remain separate from this
 verify-work diagnosis/planning step.
 
-## Verified gap-closure plan and workflow boundary
+## Historical diagnosis/planning boundary — superseded by reconciliation below
 
 `07-09-PLAN.md` is the single two-task, six-file repair for G-07-1/G-07-2,
 with `gap_closure: true`, both `gap_ids`, and no required human checkpoint.
@@ -351,3 +380,68 @@ execution is the concrete route to repair and current goal re-verification.
 The installed complete-session verb recorded definitive results for all 21 rows;
 its local commit attempt returned `staging_failed` under the read-only Git sandbox.
 Diagnosis state and all step artifacts are committed together by the orchestrator.
+
+## Verification reconciliation — 2026-10-30
+
+Reconciled G-07-1 and G-07-2 through executed `07-09-PLAN.md` and matching
+`07-09-SUMMARY.md`, after fresh affected checks at local revision `ba31e1a1d7baa0328564328231fd9646cb431243`.
+Rows 15 and 19 retain their original `result: issue` and failure details. Their
+gap records now identify the executed resolution; rows 22/23 cover both repair
+deliverables. Effective acceptance is **23/23**, with **zero unresolved issues**
+and **zero required human checks**. The original 19/21 result and failed logs
+remain intact as historical evidence. No unchanged release, sanitizer, frontend
+or private-scene campaign was repeated.
+
+All nine bounded plan commit windows reconcile (5, 6, 5, 3, 3, 4, 4, 246, 7);
+every recorded end is an ancestor of this revision. The installed classifier
+reads 23 coverage entries with zero format errors. Its one historical Linux
+human/unknown flag remains superseded by 07-08/D2 and the retained exact-source
+hosted evidence, as already established in row 13. Current canonical goal
+verification passes **13/13** through the installed status owner. Existing
+security closes 31/31 threats and Nyquist evidence is present; verify:post skips
+already-produced reports. The verify:pre API hook reports a layout-based skip
+(no flat `.planning/phases`); it is not claimed as an API-coverage measurement.
+
+Fresh serial checks (logs `build/phase07-uat-reconcile-1.log` through `-8.log`):
+
+| Command | Result | Seconds |
+|---|---|---|
+| `python3 tests/consumers/test_example_docs.py --mode contracts` | PASS | 0.395 |
+| `python3 -m unittest discover -s tests/workflow -p test_ci_policy.py` | PASS | 0.394 |
+| `ctest --preset owned-debug --parallel 1 --no-tests=error -L ^sdk-package-docs$ --output-on-failure` | PASS | 30.278 |
+| `python3 tests/workflow/test_public_content.py` | PASS | 14.064 |
+| `python3 tools/verify_playable.py --check-docs` | PASS | 17.065 |
+| `python3 tests/tools/test_verify_playable.py RightsRevisionTest.test_g4wr_04_stale_revision_is_rejected RightsRevisionTest.test_g4wr_04_repository_rights_revisions_resolve` | PASS | 4.179 |
+| `python3 tests/workflow/test_ci_policy.py` | PASS | 16.401 |
+| `python3 tests/workflow/test_ci_policy.py --hosted` | PASS | 16.329 |
+
+Local result metadata is `build/phase07-uat-reconciliation-checks.json`; classifier
+output is `build/phase07-uat-reconciliation-coverage.json`. Relevant implementation,
+assertion, fixture and native-save source bytes are unchanged by this named
+verification. Prior final-source save observations in 07-09-SUMMARY remain valid;
+no fresh 119-test full-suite green is claimed. Public v0.2.3 remains bound to
+`d030ad1125610fb80ed829bdb3157e589289b53b` with its unchanged receipt and assets.
+The public commit is unavailable as a local Git object; no fresh local/public
+ancestry or live release requalification is claimed.
+
+CI/CD efficiency disposition: the repair adds a bounded contract child to the
+existing always-running CI-policy entrypoint and five-case docs CTest inventory,
+covering docs-only changes without a new lane or build. The direct local contract
+check takes 0.395 s; complete local/hosted policy checks take 16.401/16.329 s.
+These are local command measurements, not hosted runner-minutes or a measured
+speedup. Existing CI cancels obsolete runs, classifies changes fail-closed and
+bounds matrix parallelism to two; release build-reuse controls remain intact.
+No hosted timing breakdown is present in the retained receipt. Retain those
+limits until actual run/step timing and memory evidence justifies a change;
+inspect duplicate preparation on the next observed CI/CD run. Do not rerun a
+release or add caching/jobs solely for speculative savings. Standing procedure:
+[METHODOLOGY.md](../../../../METHODOLOGY.md#cicd-efficiency-review).
+
+Standing PROJECT-D-45 applies to future GSD steps without another policy
+interview or ceremonial approval. Reopen only affected claims after changed
+relevant implementation/assertions, inputs, environment, acceptance criteria or
+a concrete regression. Administrative continuity/policy edits alone do not
+reopen UAT. Optional play remains feedback. Hardware fidelity, physical power
+loss, wider platforms and overlapping frontend operations remain unqualified.
+The next named step after Phase 07 acceptance is `$gsd-audit-milestone --ws
+cpu-bus-diagnostic-sdk-alpha`; it has not started.
