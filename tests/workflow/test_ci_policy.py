@@ -271,6 +271,16 @@ class DocumentationContractHandoffTests(TestCase):
             "check": False,
         })
 
+        for output in ("Ran 1 test in 0.1s\n\nOK\n",
+                       "Ran 8 tests in 0.1s\n\nOK\n",
+                       "Ran 10 tests in 0.1s\n\nOK\n"):
+            with self.subTest(output=output), \
+                    mock.patch.object(subprocess, "run", return_value=
+                                      subprocess.CompletedProcess(command, 0, output, "")), \
+                    mock.patch.object(verify_sdk, "preserve_output"):
+                with self.assertRaisesRegex(ValueError, "expected 9 tests"):
+                    run_docs_contract_handoff()
+
         canary = "ghp_" + "A" * 36
         private_path = "/" + "/".join(("Users", "private-user", "token-output.txt"))
         failure = subprocess.CompletedProcess(command, 1,
