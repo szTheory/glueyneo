@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import binascii
 import copy
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
@@ -124,6 +125,7 @@ def make_split_archives(*, replace_program: bool = False,
                         oversize_member: str | None = None,
                         zip64_member: str | None = None,
                         malformed_zip64_member: str | None = None,
+                        zero_byte_extra_member: str | None = None,
                         omit_bios_member: bool = False,
                         short_bios: bool = False,
                         bios_extras: tuple[tuple[str, bytes], ...] = ()) -> tuple[bytes, bytes]:
@@ -196,6 +198,10 @@ def make_split_archives(*, replace_program: bool = False,
                 info.extra = struct.pack("<HHQ", 1, 8, 0)  # ZIP64 extended-information field
                 if name == malformed_zip64_member:
                     info.extra += b"\x01"  # trailing incomplete extra-field header
+                archive.writestr(info, payload)
+            elif name == zero_byte_extra_member:
+                info = zipfile.ZipInfo(name)
+                info.extra = struct.pack("<HH", 0x0002, 0)
                 archive.writestr(info, payload)
             else:
                 archive.writestr(name, payload)
@@ -315,6 +321,105 @@ def mutate_zip_record(source: bytes, *, flags: int | None = None,
         crc = struct.unpack_from("<I", archive, central + 16)[0] ^ 1
         struct.pack_into("<I", archive, central + 16, crc)
         struct.pack_into("<I", archive, local + 14, crc)
+    return bytes(archive)
+
+
+def selected_zip_records(source: bytes | bytearray) -> list[tuple[str, int, int]]:
+    """Return each central member name, central offset, and local offset."""
+    end = source.rfind(b"PK\x05\x06")
+    if end < 0:
+        raise AssertionError("synthetic ZIP end record not found")
+    central_size, cursor = struct.unpack_from("<II", source, end + 12)
+    central_end = cursor + central_size
+    records = []
+    while cursor < central_end:
+        if source[cursor:cursor + 4] != b"PK\x01\x02":
+            raise AssertionError("synthetic central record not found")
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", source, cursor + 28)
+        name = bytes(source[cursor + 46:cursor + 46 + name_len]).decode("ascii")
+        local = struct.unpack_from("<I", source, cursor + 42)[0]
+        records.append((name, cursor, local))
+        cursor += 46 + name_len + extra_len + comment_len
+    if cursor != central_end:
+        raise AssertionError("synthetic central directory extent is inconsistent")
+    return records
+
+
+def make_descriptor_archive(*, signed: bool) -> bytes:
+    """Make a real one-member ZIP32 with a signed or signature-less descriptor."""
+    name, payload = b"descriptor.bin", b"bounded synthetic descriptor"
+    crc = binascii.crc32(payload) & 0xffffffff
+    flags = 0x0008
+    local = struct.pack("<IHHHHHIIIHH", 0x04034b50, 20, flags, 0, 0, 0,
+                        0, 0, 0, len(name), 0) + name + payload
+    descriptor = (b"PK\x07\x08" if signed else b"") + struct.pack(
+        "<III", crc, len(payload), len(payload))
+    central_offset = len(local) + len(descriptor)
+    central = struct.pack("<IHHHHHHIIIHHHHHII", 0x02014b50, 20, 20,
+                          flags, 0, 0, 0, crc, len(payload), len(payload),
+                          len(name), 0, 0, 0, 0, 0, 0) + name
+    end = struct.pack("<IHHHHIIH", 0x06054b50, 0, 0, 1, 1,
+                      len(central), central_offset, 0)
+    return local + descriptor + central + end
+
+
+def duplicate_valid_end_candidate(source: bytes) -> bytes:
+    """Place a second valid central-directory/end-record pair in the comment."""
+    archive = bytearray(source)
+    end = archive.rfind(b"PK\x05\x06")
+    count_disk, count = struct.unpack_from("<HH", archive, end + 8)
+    central_size, central_offset = struct.unpack_from("<II", archive, end + 12)
+    central = bytes(archive[central_offset:central_offset + central_size])
+    comment_size = len(central) + 22
+    struct.pack_into("<H", archive, end + 20, comment_size)
+    second_offset = len(archive)
+    second_end = struct.pack("<IHHHHIIH", 0x06054b50, 0, 0,
+                             count_disk, count, central_size, second_offset, 0)
+    archive.extend(central)
+    archive.extend(second_end)
+    return bytes(archive)
+
+
+def selected_unknown_then_malformed_local(source: bytes) -> bytes:
+    archive = bytearray(source)
+    records = selected_zip_records(archive)
+    first_name, first_central, first_local = records[0]
+    replacement = b"unknown.x"
+    old_name = first_name.encode("ascii")
+    if len(replacement) != len(old_name):
+        raise AssertionError("replacement name must preserve its encoded length")
+    archive[first_central + 46:first_central + 46 + len(old_name)] = replacement
+    name_length = struct.unpack_from("<H", archive, first_local + 26)[0]
+    if name_length != len(old_name):
+        raise AssertionError("local and central name lengths disagree in fixture")
+    archive[first_local + 30:first_local + 30 + name_length] = replacement
+    archive[records[1][2]:records[1][2] + 4] = b"NOPE"
+    return bytes(archive)
+
+
+def selected_overlapping_member_extent(source: bytes) -> bytes:
+    archive = bytearray(source)
+    _name, central, local = selected_zip_records(archive)[0]
+    central_compressed = struct.unpack_from("<I", archive, central + 20)[0]
+    local_compressed = struct.unpack_from("<I", archive, local + 18)[0]
+    if central_compressed != local_compressed:
+        raise AssertionError("fixture local and central sizes disagree")
+    struct.pack_into("<I", archive, central + 20, central_compressed + 1)
+    struct.pack_into("<I", archive, local + 18, local_compressed + 1)
+    return bytes(archive)
+
+
+def mutate_end_record(source: bytes, *, count_delta: int = 0,
+                      central_offset_delta: int = 0) -> bytes:
+    archive = bytearray(source)
+    end = archive.rfind(b"PK\x05\x06")
+    if count_delta:
+        count_disk, count = struct.unpack_from("<HH", archive, end + 8)
+        struct.pack_into("<HH", archive, end + 8,
+                         count_disk + count_delta, count + count_delta)
+    if central_offset_delta:
+        offset = struct.unpack_from("<I", archive, end + 16)[0]
+        struct.pack_into("<I", archive, end + 16, offset + central_offset_delta)
     return bytes(archive)
 
 
@@ -581,6 +686,53 @@ class ImporterTests(unittest.TestCase):
             owner.cleanup()
         self.assertEqual(execution.returncode, 0, execution.stdout)
         self.assertIn('"guest_executed":true', execution.stdout)
+
+    def test_selected_archive_structure_is_fully_validated_before_membership(self) -> None:
+        valid_game, valid_bios = make_split_archives()
+        records = selected_zip_records(valid_game)
+        _first_name, first_central, first_local = records[0]
+        first_name_len, first_extra_len = struct.unpack_from("<HH", valid_game,
+                                                              first_local + 26)
+        first_compressed = struct.unpack_from("<I", valid_game, first_central + 20)[0]
+        self.assertEqual(first_local + 30 + first_name_len + first_extra_len + first_compressed,
+                         records[1][2], "contiguous half-open member extents should touch")
+
+        zero_extra_game, _ = make_split_archives(zero_byte_extra_member="250-p1.p1")
+        malformed_extra_game, _ = make_split_archives(
+            malformed_zip64_member="250-m1.m1")
+        duplicate_game, _ = make_split_archives(duplicate_program=True)
+        descriptor_signed = make_descriptor_archive(signed=True)
+        descriptor_unsigned = make_descriptor_archive(signed=False)
+        self.assertEqual(struct.unpack_from("<H", descriptor_signed, 6)[0] & 0x8, 0x8)
+        self.assertEqual(struct.unpack_from("<H", descriptor_unsigned, 6)[0] & 0x8, 0x8)
+        self.assertTrue(descriptor_signed[descriptor_signed.find(b"PK\x07\x08"):] != b"")
+        self.assertNotIn(b"PK\x07\x08", descriptor_unsigned)
+
+        cases = (
+            ("unknown member before malformed later local header",
+             selected_unknown_then_malformed_local(valid_game), 1, False),
+            ("overlapping extents", selected_overlapping_member_extent(valid_game), 1, False),
+            ("signed descriptor", descriptor_signed, 2, False),
+            ("unsigned descriptor", descriptor_unsigned, 2, False),
+            ("multiple valid end records", duplicate_valid_end_candidate(valid_game), 7, False),
+            ("empty game input", b"", 1, False),
+            ("malformed extra list", malformed_extra_game, 1, False),
+            ("central count mismatch", mutate_end_record(valid_game, count_delta=-1), 1, False),
+            ("central offset mismatch",
+             mutate_end_record(valid_game, central_offset_delta=1), 1, False),
+            ("duplicate raw name", duplicate_game, 7, False),
+            ("touching valid extents", valid_game, 0, True),
+            ("zero-byte extra field", zero_extra_game, 0, True),
+        )
+        for label, candidate_game, expected, output_present in cases:
+            with self.subTest(case=label):
+                checked, _output, leftover = self.run_selected(candidate_game, valid_bios)
+                self.assertEqual(checked.returncode, expected, checked.stderr)
+                self.assertEqual(leftover, output_present)
+                if expected:
+                    expected_class = next(name for name, code in IMPORT_EXIT.items()
+                                          if code == expected)
+                    self.assertEqual(checked.stderr.strip(), IMPORT_MESSAGE[expected_class])
     importer = os.environ.get("MVS_IMPORTER", "build/owned-debug/mvs_importer")
     production_importer = importer
     failure_driver: str | None = None
@@ -6950,7 +7102,7 @@ def main() -> int:
     parser.add_argument("--importer")
     parser.add_argument("--failure-driver")
     parser.add_argument("--fuzzer")
-    parser.add_argument("--mode", choices=("positive", "maximum-horizon", "mutation", "fuzz", "failure", "archive-link"))
+    parser.add_argument("--mode", choices=("positive", "maximum-horizon", "mutation", "fuzz", "failure", "archive-link", "archive-mutation"))
     args = parser.parse_args()
     if args.mode == "fuzz":
         if not args.fuzzer:
@@ -6970,7 +7122,7 @@ def main() -> int:
     if args.failure_driver:
         ImporterTests.failure_driver = args.failure_driver
     test_importer_dir = None
-    if args.mode in ("positive", "maximum-horizon", "mutation", "failure") and args.importer:
+    if args.mode in ("positive", "maximum-horizon", "mutation", "failure", "archive-mutation") and args.importer:
         ImporterTests.production_importer = args.importer
         test_importer, test_importer_dir = test_identity_importer(args.importer)
         ImporterTests.importer = test_importer
@@ -6981,6 +7133,10 @@ def main() -> int:
     elif args.mode == "archive-link":
         suite = unittest.TestSuite([
             ImporterTests("test_public_importer_links_shared_archive_and_reaches_native_loader"),
+        ])
+    elif args.mode == "archive-mutation":
+        suite = unittest.TestSuite([
+            ImporterTests("test_selected_archive_structure_is_fully_validated_before_membership"),
         ])
     elif args.mode == "positive":
         suite = unittest.TestSuite([
@@ -7107,6 +7263,7 @@ def main() -> int:
             ImporterTests("test_selected_wrong_member_and_duplicate_are_rejected_without_output"),
             ImporterTests("test_selected_crc_unsupported_zip_and_output_failures_are_atomic"),
             ImporterTests("test_selected_bios_rejects_corrupt_flat_extra_without_output"),
+            ImporterTests("test_selected_archive_structure_is_fully_validated_before_membership"),
             ImporterTests("test_selected_bios_rejects_unsafe_or_duplicate_extra_names"),
             ImporterTests("test_selected_bios_allows_deflate_hints_only_on_deflated_members"),
             ImporterTests("test_classifier_structure_rejects_zip64_extra_fields"),
