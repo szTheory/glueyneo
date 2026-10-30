@@ -1709,6 +1709,10 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_example_docs.py
             --mode commands)
+  add_test(NAME sdk_example_docs_contracts
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_example_docs.py
+            --mode contracts)
   add_test(NAME sdk_package_capabilities
     COMMAND ${Python3_EXECUTABLE} "${GLUEYNEO_CONSUMER_CHECK}"
             --case capabilities)
@@ -1720,6 +1724,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     PROPERTIES LABELS "sdk-package-docs" TIMEOUT 600)
   set_tests_properties(sdk_example_docs
     PROPERTIES LABELS "sdk-package-docs" TIMEOUT 900)
+  set_tests_properties(sdk_example_docs_contracts
+    PROPERTIES LABELS "sdk-package-docs" TIMEOUT 120)
   set_tests_properties(sdk_package_capabilities
     PROPERTIES LABELS "sdk-package-capabilities" TIMEOUT 180)
 

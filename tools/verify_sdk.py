@@ -193,7 +193,7 @@ PACKAGE_CASES = {
     "build": {"sdk_package_build_static", "sdk_package_build_shared"},
     "consumers": {"sdk_sound_reference", "sdk_package_consumers_static", "sdk_package_consumers_shared"},
     "docs": {"sdk_package_docs_static", "sdk_package_docs_shared", "sdk_package_docs_readme",
-             "sdk_example_docs"},
+             "sdk_example_docs", "sdk_example_docs_contracts"},
     "capabilities": {"sdk_package_capabilities"},
 }
 
