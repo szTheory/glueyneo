@@ -48,6 +48,17 @@ Y_ZOOM_SIZE = 0x20000
 
 
 class Phase08ZipRouteTests(unittest.TestCase):
+    def test_zip_runner_uses_current_importer_identity_not_frozen_scene_hash(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        frozen = {"scope": "production", "path": "/historical/importer",
+                  "sha256": "a" * 64}
+        current = {"scope": "production", "path": "/current/importer",
+                   "sha256": "b" * 64}
+        contract = {"code_identity": {"importer": frozen}}
+        with mock.patch.object(q, "_production_importer_identity", return_value=current):
+            self.assertEqual(q._active_scene_importer_identity("zip", contract), current)
+            self.assertEqual(q._active_scene_importer_identity("gnmv", contract), frozen)
+
     @staticmethod
     def _zip(path: Path, member: str, payload: bytes) -> None:
         with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
