@@ -196,11 +196,14 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | 06. RetroArch continuation and save policies | v0.2 | 5/5 | Complete    | 2026-10-27 |
 | 07. Usable source-bound SDK delivery | v0.2 | 9/9 | Complete    | 2026-10-29 |
 
-**Next step:** `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` after
-user continuation. Phase 06 is execution/goal complete; reconcile affected
-automated acceptance from saved evidence. Then Phase 07 needs its execute-phase
-freshness route. Current owners pass Phases 04/05/06. Historical boxes and the
-completion helper's all-done projection do not close the current milestone.
+**Next step:** `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` after
+user continuation. Phase 06 verify-work is complete: 12/12 automated checks,
+zero human checks, all five plans executed (last 06-05), goal 27/27. Its
+[affected reconciliation](phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md)
+preserves prior results and binds saved current evidence. Phase 07 needs its
+execute-phase freshness route after five shared covered-file edits; all nine
+plans already executed. Current owners pass Phases 04/05/06. Historical boxes
+and the helper's all-done projection do not close the current milestone.
 No other named step starts automatically.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct from the later current-source 119/119 resumption run; verify-work itself ran no new full suite. At Phase 05 acceptance the older release-wide inventory still omitted eleven new source paths; Phase 07 / DEL-06 reconciled current source and rights closure before the v0.2.3 publication.

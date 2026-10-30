@@ -160,6 +160,11 @@ source identity, applicable tests and an update strategy.
 
 ## Shift-left verification and minimal human handoff
 
+Reaffirmed during Phase 06 verify-work on 2026-10-30: this is the default for
+future steps, not a question to repeat. Persist machine coverage and reopening
+triggers once, then resume from that disposition; hand off only a residual
+claim automation cannot decide. See [Phase 06 reconciliation](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md).
+
 Reaffirmed 2026-10-30 during Phase 04 affected UAT reconciliation: automate
 unit, seam, integration, end-to-end and smoke evidence wherever it can decide
 the claim; target zero human UAT. Reuse adequate unchanged source-bound
@@ -369,6 +374,9 @@ disagree; record the supported validation path instead of repeating a rejected
 flag.
 
 ## CI/CD efficiency review
+
+Reaffirmed 2026-10-30: apply this review by default whenever observing an
+active or completed CI/release run; do not wait for another user reminder.
 
 Standing user direction, 2026-10-29; applies during execution, verification,
 shipping and release recovery. Whenever a CI or CD run is active or complete,

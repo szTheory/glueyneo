@@ -179,13 +179,13 @@ continues after archived Phase 03 within this workstream; carry
 *Requirements defined: 2026-10-25*
 Current reconciliation (2026-10-30): Current owners pass Phases 04/05/06
 (12/16 requirements); Phase 07 remains stale despite historical acceptance.
-Phase 06 execution resumption and 27/27 goal verification are complete after
-reviewed repairs, affected regression reconciliation and save remeasurement.
-The original 12/12 automated UAT remains recorded, with zero human checks.
-Next: `$gsd-verify-work 06 --ws cpu-bus-diagnostic-sdk-alpha` to reconcile its
-saved affected acceptance evidence in the next named step. Native Phase 04/05
-acceptance remains complete; their source reports were refreshed for shared
-input changes within Phase 06 regression verification. No requirement text,
-acceptance interpretation, ownership or milestone closure changed.
+Phase 06 named verify-work now reconciles all 12 automated acceptance rows
+from hash-checked repaired-source evidence; zero required human checks.
+[Current disposition](phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md)
+retains dated UAT and goal reports unchanged, original failures preserved.
+Next: `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` to refresh its
+current-source goal/review gates; all nine plans already executed. Native
+Phase 04/05 acceptance remains complete. No requirement text, acceptance
+interpretation, ownership, release identity or milestone closure changed.
 
-*Last updated: 2026-10-30 after Phase 06 execution/goal freshness resumption.*
+*Last updated: 2026-10-30 after Phase 06 affected automated UAT reconciliation.*
