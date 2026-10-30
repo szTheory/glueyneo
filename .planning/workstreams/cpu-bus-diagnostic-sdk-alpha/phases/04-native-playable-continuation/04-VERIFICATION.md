@@ -1,6 +1,6 @@
 ---
 phase: 04-native-playable-continuation
-verified: 2026-10-30T15:41:07Z
+verified: 2026-10-30T16:41:27Z
 status: passed
 score: 5/5 roadmap truths verified
 covered_files:
@@ -40,6 +40,12 @@ covered_files:
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-EXECUTION-RESUMPTION.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-RESUMPTION-EVIDENCE.json"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-REVIEW-RESUMPTION-CLOSURE.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REGRESSION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md"
   - "CMakeLists.txt"
   - "CMakePresets.json"
   - "build/phase04-refresh-coverage.json"
@@ -58,6 +64,8 @@ covered_files:
   - "build/phase06-resumption-2026-10-30/regression-repair-settled.log"
   - "build/phase06-resumption-2026-10-30/regression-repair.log"
   - "build/phase06-resumption-2026-10-30/save-final.log"
+  - "build/phase07-resumption-2026-10-30/regression-settled.log"
+  - "docs/native-save.md"
   - "docs/native-state.md"
   - "docs/rights-inventory.md"
   - "docs/state-ym-inventory.md"
@@ -85,6 +93,7 @@ covered_files:
   - "tests/sdk/test_sdk.c"
   - "tests/sdk/test_state.c"
   - "tests/sdk/test_state_exchange.py"
+  - "tests/tools/test_verify_playable.py"
   - "tests/workflow/test_public_content.py"
   - "third_party/ymfm/src/ymfm_fm.h"
   - "third_party/ymfm/src/ymfm_fm.ipp"
@@ -92,8 +101,9 @@ covered_files:
   - "third_party/ymfm/src/ymfm_opn.h"
   - "tools/mvs/qualify_local_state.py"
   - "tools/public_content.py"
+  - "tools/verify_playable.py"
   - "tools/verify_sdk.py"
-covered_digest: "v4:sha256:6f36446b6cd4b8f7e8552ccbeecb0b75eccfc3a6d7351431ba93f57cef4cff3d"
+covered_digest: "v4:sha256:835334cb9f2272e7b056f355e355fcd8afe0411f55cd15125bfc50d0ac6fcb5e"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -234,5 +244,9 @@ The installed decision-coverage gate reports all 20 trackable decisions in 04-CO
 
 ---
 
-_Verified: 2026-10-30T15:41:07Z_
+### Shared-source freshness reconciliation — 2026-10-30
+
+The shared rights/provenance tooling changed after this phase's previous verification: `docs/rights-inventory.md`, `tests/tools/test_verify_playable.py`, and `tools/verify_playable.py` now pin and validate the current delivery-verifier/helper origins. No native continuation or frontend runtime files changed after the prior verification timestamp. The current workspace regression passed 119/119 tests in 516.06 seconds (`build/phase07-resumption-2026-10-30/regression-settled.log`); the focused helper-origin regression passed 1/1 in 9.097 seconds. These results refresh shared-source freshness only; this report's 5/5 Phase 04 score and original acceptance meaning are unchanged. The earlier phase verification remains byte-for-byte preserved in `history/04-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md`, and the retained failures in other phase logs remain failures rather than being replaced by this pass.
+
+_Verified: 2026-10-30T16:41:27Z_
 _Verifier: gsd-verifier_

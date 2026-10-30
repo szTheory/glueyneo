@@ -1,10 +1,11 @@
 ---
 phase: 05-durable-mvs-backup-ram
-verified: 2026-10-30T15:41:07Z
+verified: 2026-10-30T16:41:27Z
 status: passed
 score: "7/7 consolidated goal truths; 20/20 plan truths"
 covered_files:
   - ".github/workflows/ci.yml"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-PLAN.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-SUMMARY.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-02-PLAN.md"
@@ -33,6 +34,11 @@ covered_files:
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-RESUMPTION-EVIDENCE.json"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REGRESSION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md"
   - "CMakeLists.txt"
   - "build/phase06-resumption-2026-10-30/docs-settled.log"
@@ -42,6 +48,7 @@ covered_files:
   - "build/phase06-resumption-2026-10-30/regression-repair-settled.log"
   - "build/phase06-resumption-2026-10-30/regression-repair.log"
   - "build/phase06-resumption-2026-10-30/save-final.log"
+  - "build/phase07-resumption-2026-10-30/regression-settled.log"
   - "docs/native-save.md"
   - "docs/native-state.md"
   - "docs/ownership-and-errors.md"
@@ -76,7 +83,7 @@ covered_files:
   - "tools/public_content.py"
   - "tools/verify_playable.py"
   - "tools/verify_sdk.py"
-covered_digest: "v4:sha256:a17b9fe305e1d5dc76c437690b34e6bc74f7f2d19929e5351793931db1c246b5"
+covered_digest: "v4:sha256:a0d9e8aa0ace5c8a9f8cb7d41f5fbc61ea0ab5c48e0b66241ce119343e3f3c45"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -258,5 +265,9 @@ No Phase 05 must-have or SAVE requirement remains failed or uncertain. All seven
 
 ---
 
-_Verified: 2026-10-30T15:41:07Z_
+### Shared-source freshness reconciliation — 2026-10-30
+
+The shared rights/provenance tooling changed after this phase's previous verification: `docs/rights-inventory.md`, `tests/tools/test_verify_playable.py`, and `tools/verify_playable.py` now pin and validate the current delivery-verifier/helper origins. No native save runtime files changed after the prior verification timestamp. The current workspace regression passed 119/119 tests in 516.06 seconds (`build/phase07-resumption-2026-10-30/regression-settled.log`); the focused helper-origin regression passed 1/1 in 9.097 seconds. These results refresh shared-source freshness only; this report's 7/7 consolidated goal truths and 20/20 plan-truth scores and their original acceptance meaning are unchanged. The earlier phase verification remains byte-for-byte preserved in `history/05-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md`; historical failed outcomes remain preserved in their original evidence.
+
+_Verified: 2026-10-30T16:41:27Z_
 _Verifier: the agent (gsd-verifier)_

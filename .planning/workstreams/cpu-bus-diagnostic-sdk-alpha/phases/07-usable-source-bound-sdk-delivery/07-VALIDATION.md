@@ -136,3 +136,11 @@ failures preserved. Targeted repair rerun: 3/3 in 19.64 s. See 07-REGRESSION.md
 for commands, initial failures, affected rebuilds and the sole inventory-row
 correction. This is combined passing evidence for 119 tests, not a second green
 full run. No coverage criterion was weakened.
+
+## Validation Audit 2026-10-30
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |

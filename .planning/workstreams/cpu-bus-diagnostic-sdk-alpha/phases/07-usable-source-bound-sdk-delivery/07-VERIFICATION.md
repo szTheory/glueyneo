@@ -1,83 +1,80 @@
 ---
 phase: 07-usable-source-bound-sdk-delivery
-verified: 2026-10-30T02:54:19Z
+verified: 2026-10-30T16:41:27Z
 status: passed
 score: 13/13 consolidated must-haves verified
 covered_files:
-  - .github/workflows/ci.yml
-  - .github/workflows/release.yml
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-01-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-01-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-02-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-02-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-03-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-03-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-04-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-04-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-05-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-05-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-06-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-06-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-07-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-07-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-08-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-08-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-01-RED-EVIDENCE.json
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-PLAN-CHECK.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-REVIEW.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-CONTEXT.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-PATTERNS.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REGRESSION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-RESEARCH.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW-DISPOSITION.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-SECURITY.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-UAT.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md
-  - CMakeLists.txt
-  - docs/native-save.md
-  - docs/rights-inventory.md
-  - tests/consumers/sanitizer_runtime.cpp
-  - tests/consumers/test_delivery_contract.py
-  - tests/consumers/test_example_docs.py
-  - tests/consumers/test_release_consumer.py
-  - tests/fixture/rights-manifest.json
-  - tests/sdk/controls.py
-  - tests/sdk/test_evidence.py
-  - tests/tools/test_verify_playable.py
-  - tests/workflow/test_ci_policy.py
-  - tools/public_content.py
-  - tools/release_manifest.py
-  - tools/sdk_evidence.py
-  - tools/verify_sdk.py
-  - tools/workflow/ci_policy.py
-covered_digest: "v4:sha256:883307337ad7aefbd9e34886c0c7211d2a63186610c765ad8a58a115e51df52b"
+  - ".github/workflows/ci.yml"
+  - ".github/workflows/release.yml"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-01-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-01-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-02-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-02-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-03-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-03-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-04-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-04-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-05-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-05-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-06-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-06-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-07-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-07-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-08-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-08-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-01-RED-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-PLAN-CHECK.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-PLAN.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-CONTEXT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-PATTERNS.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REGRESSION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-RESEARCH.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-SECURITY.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-UAT.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/history/07-VERIFICATION-before-2026-10-30-resumption.md"
+  - "CMakeLists.txt"
+  - "build/phase07-resumption-2026-10-30/regression-settled.log"
+  - "docs/native-save.md"
+  - "docs/rights-inventory.md"
+  - "tests/consumers/sanitizer_runtime.cpp"
+  - "tests/consumers/test_delivery_contract.py"
+  - "tests/consumers/test_example_docs.py"
+  - "tests/consumers/test_release_consumer.py"
+  - "tests/fixture/rights-manifest.json"
+  - "tests/sdk/controls.py"
+  - "tests/sdk/test_evidence.py"
+  - "tests/tools/test_verify_playable.py"
+  - "tests/workflow/test_ci_policy.py"
+  - "tools/public_content.py"
+  - "tools/release_manifest.py"
+  - "tools/sdk_evidence.py"
+  - "tools/verify_playable.py"
+  - "tools/verify_sdk.py"
+  - "tools/workflow/ci_policy.py"
+covered_digest: "v4:sha256:d85718baea4895bc1b42358d52db5bcbea8b283c082a763e0d8b4966827ba3cb"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
   honored: 20
   total: 20
   not_honored: []
-re_verification:
-  previous_status: passed
-  previous_score: 13/13
-  scope: UAT and requirement reconciliation after named verify-work
-  prior_report: history/07-VERIFICATION-before-UAT-reconciliation.md
-  gaps_closed: []
-  gaps_remaining: []
-  regressions: []
 ---
 
 # Phase 07: Usable source-bound SDK delivery — Verification Report
 
 **Phase Goal:** Integrators can obtain and run a source-bound continuation/persistence SDK through the existing protected delivery workflow, with usable examples and the two selected audit defects repaired.
-**Verified:** 2026-10-30T02:54:19Z
+**Verified:** 2026-10-30T16:41:27Z
 **Status:** passed
-**Verification mode:** Focused UAT and requirement reconciliation after named verify-work. The prior 13/13 report is preserved at [history/07-VERIFICATION-before-UAT-reconciliation.md](history/07-VERIFICATION-before-UAT-reconciliation.md); the earlier pre-07-09 report remains at history/07-VERIFICATION-before-07-09.md.
+**Verification mode:** Fresh goal verification after the 2026-10-30 execution resumption, using the current source, closed review/security gates, and hash-checked regression evidence. The prior report is preserved at [history/07-VERIFICATION-before-2026-10-30-resumption.md](history/07-VERIFICATION-before-2026-10-30-resumption.md); older pre-07-09 and pre-UAT reports remain in history.
 
 ## Goal Achievement
 
@@ -160,8 +157,9 @@ The installed key-link query directly matched 12 of 21 declared links. For the o
 | Local and hosted docs handoff | Fresh default and --hosted routes; build/phase07-uat-reconcile-7.log and -8.log | Both passed in 16.401/16.329 s; six routing/handoff controls in each | ✓ PASS |
 | Row-shape regressions | python3 tests/sdk/test_evidence.py --case row_shape_matrix_aggregator; --case row_shape_manifest_source | 76 and 74 assertions passed | ✓ PASS |
 | Affected configured regression cases | Retained build/07-09-targeted-regression.log | 3/3 passed after rebuilding stale state witnesses and correcting the owned source-manifest CMake digest | ✓ PASS |
+| Fresh configured full regression after final source pins | `ctest --preset owned-debug` (`build/phase07-resumption-2026-10-30/regression-settled.log`) | 119/119 passed in 516.06 seconds; two workers under the 600-second bound | ✓ PASS |
 
-The configured full regression run remains recorded as 116/119 in 437.33 seconds. The three failing cases were then rerun by name and passed 3/3 in 19.64 seconds. This report does not claim a second full-suite green run. The original producer evidence for save, continuation/persistence consumers, installed sanitizer consumers and protected release was retained and checked against the actual source, package and receipt paths; no release campaign, sanitizer campaign or private gameplay run was repeated for UAT bookkeeping.
+The earlier configured full regression remains recorded as 116/119 in 437.33 seconds, with its three failing cases subsequently passing the scoped 3/3 repair check. The fresh current 119/119 run is separate evidence and does not erase that outcome. The resumption packet binds 19 logs and 119 source files to local revision `48fb229535c30d65b61cc0192b6511f0a4b836f3`; independent size and SHA-256 checks found no missing or mismatched entries. Its earlier expected failures and interrupted runs remain recorded with their original outcomes. The protected v0.2.3 producer evidence remains retained; this verification did not repeat the release, sanitizer, or private gameplay campaigns.
 
 ### Probe Execution
 
@@ -184,13 +182,13 @@ The installed decision-coverage gate evaluated all 20 trackable entries in 07-CO
 
 ### UAT and Requirement Reconciliation
 
-The current 07-UAT.md keeps its original issue results on rows 15 and 19 and records G-07-1 and G-07-2 as resolved by executed 07-09-PLAN.md. New rows 22 and 23 cover the documentation/CI contract repair and current rights/provenance repair. Its effective result is 23/23 satisfied, with zero unresolved issues, zero pending rows, and zero required human checks. REQUIREMENTS.md now marks DOC-03 and DEL-06 complete with the corresponding repair evidence; EVID-06 and BUILD-05 remain complete. Requirement wording and acceptance criteria did not change.
+The retained 07-UAT.md and its supplements record G-07-1 and G-07-2 as resolved by executed 07-09-PLAN.md; the historical effective result is 23/23 satisfied, with zero unresolved issues and zero required human checks. This verification did not run the current named `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha` workflow. That UAT reconciliation remains the next user-controlled step. The four requirements remain marked complete; their wording, ownership, and acceptance criteria did not change.
 
 All nine recorded plan commit windows reconcile at 5, 6, 5, 3, 3, 4, 4, 246, and 7 commits, with each recorded end an ancestor of the current local evidence revision. The coverage classifier reports no malformed summary entries. Its historical 07-04/D3 Linux handoff is not a current human item: UAT row 13 and the retained exact-source hosted 07-08/D2 evidence supersede that earlier unknown. The current phase roadmap commentary still says named verify-work reconciliation is pending; that sentence predates this UAT update and does not override the current row dispositions or fresh command logs.
 
 ### Retained Phase Gates
 
-These source-level gates remain applicable because the UAT reconciliation changed no implementation, assertion, fixture, or native-save source bytes. The independent phase review is clean (seven reviewed files, zero findings; WR-02 fixed and WR-01 remains explicitly deferred). Security records 31/31 threats closed, including one accepted low risk. Nyquist validation is compliant across 18 tasks with zero new gaps or escalations. The configured regression evidence remains 116/119 from its recorded full run plus 3/3 targeted repaired cases; this report does not call that a full-suite green run.
+The independent final phase review is clean (seven reviewed files, zero findings); WR-02/WR-03 are fixed and WR-01 remains explicitly deferred by the recorded disposition. Security records 31/31 threats closed, including one accepted low risk. Nyquist validation covers all 18 tasks with no new gaps or escalations. The fresh configured regression is 119/119; the earlier 116/119 failure and interrupted runs remain preserved as distinct historical evidence.
 
 ### Anti-Patterns Found
 
@@ -239,21 +237,21 @@ All ten test-tier prohibitions declared across the nine plans have enforcement e
 
 ### Human Verification Required
 
-None. Current UAT reconciliation reports 23/23 effective acceptance checks, zero unresolved issues, and zero required human checks. No auto-task <human-check> blocks are present in the nine plans. The observable phase criteria are evidenced by source, tests, and retained protected-delivery records; no GUI, private game/media scenario, or physical power-loss test is required for these criteria.
+None for this goal-backward code verification. No auto-task <human-check> blocks are present in the nine plans. The retained UAT record has 23/23 effective checks and zero human checks; the current named verify-work reconciliation is still pending as the next workflow step and was not run here.
 
 ### Limits and Evidence Boundaries
 
 - The public v0.2.3 receipt is unchanged at SHA-256 b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee and records source d030ad1125610fb80ed829bdb3157e589289b53b. That public Git object is absent from this local checkout. The receipt is the retained publication evidence; no local ancestry or fresh publication claim is made.
 - Plan 09 repaired local documentation, policy and provenance gates; it did not publish or mutate the v0.2.3 artifacts.
-- The active roadmap and workstream state still contain pre-reconciliation continuity text saying verify-work is pending. The current UAT and requirement table supersede those sentences; this verification step only owns the Phase 07 verification report.
+- Current named verify-work reconciliation is pending as the next user-controlled workflow step; the historical 23/23 UAT record remains retained evidence and was not rerun here.
 - Durable host-file commit support is evidenced only for the tested macOS/APFS path. Other hosts remain explicitly unsupported for that protocol, and physical power-loss plus commercial board/game save behavior remain unknown.
 - The evidence supports the exact named compilers, platforms, public fixture, package layouts and source identities. It does not establish broad hardware, frontend, commercial-game or additional platform support.
 
 ### Gaps Summary
 
-No phase-goal gap was found. G-07-1/G-07-2 are reconciled by the executed Plan 09 repairs and fresh affected evidence; the original 19/21 UAT failures and their logs remain preserved as history. The retained 116/119 full-regression result and three targeted passes are reported without claiming a second full-suite green. The immutable release receipt remains the publication evidence because its public source commit object is unavailable locally. No later roadmap phase claims these criteria; the installed roadmap contains phases 04–07 only.
+No phase-goal gap was found. The selected audit defects were repaired, the current helper-origin test and full 119/119 regression pass, the independent review and security gates are clear, and all 20/20 context decisions are honored. Earlier 19/21 UAT and 116/119 regression failures remain preserved as historical outcomes. The immutable v0.2.3 receipt remains the publication evidence because its public source commit object is unavailable locally; local repairs do not republish or qualify the release. Current named verify-work reconciliation remains the next workflow step. No later roadmap phase claims these criteria; the installed roadmap contains phases 04–07 only.
 
 ---
 
-_Verified: 2026-10-30T02:54:19Z_
+_Verified: 2026-10-30T16:41:27Z_
 _Verifier: gsd-verifier_

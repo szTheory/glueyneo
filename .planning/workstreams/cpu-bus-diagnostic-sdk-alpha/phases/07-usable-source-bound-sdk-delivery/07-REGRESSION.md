@@ -104,3 +104,20 @@ execute deviation rule, not a golden/criterion change. The policy-only WR-02
 repair and this inventory correction do not change `SAVE_SOURCE_PATHS` or the
 final observed save digest. Fresh save evidence in 07-09-SUMMARY.md remains
 applicable. No new sanitizer, GUI, private scenario or release campaign ran.
+
+
+## Current-source resumption — 2026-10-30
+
+After the reviewed helper-origin source/test repair and exact rights pins,
+the configured full one-shot regression passes **119/119**, zero failures,
+in **516.06 seconds**, with two workers and the installed 600-second bound.
+The current configure/build and both full-SDK exchange witnesses were refreshed
+before this settled run. The complete qualification runner passes in 257.56
+seconds. No acceptance condition or test timeout was relaxed.
+
+The two obsolete earlier attempts were interrupted (exit 130) and remain
+failed/incomplete evidence, not partial green runs. Current local source is
+`48fb229535c30d65b61cc0192b6511f0a4b836f3`; immutable public v0.2.3 is unchanged.
+[07-RESUMPTION-EVIDENCE.json](07-RESUMPTION-EVIDENCE.json) binds the exact log,
+all fresh focused checks and original failures. Its log/source hashes were
+checked against disk. No new hosted lane or release campaign ran.

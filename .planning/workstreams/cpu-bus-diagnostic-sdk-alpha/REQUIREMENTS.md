@@ -177,15 +177,17 @@ continues after archived Phase 03 within this workstream; carry
 
 ---
 *Requirements defined: 2026-10-25*
-Current reconciliation (2026-10-30): Current owners pass Phases 04/05/06
-(12/16 requirements); Phase 07 remains stale despite historical acceptance.
-Phase 06 named verify-work now reconciles all 12 automated acceptance rows
-from hash-checked repaired-source evidence; zero required human checks.
-[Current disposition](phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md)
-retains dated UAT and goal reports unchanged, original failures preserved.
-Next: `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha` to refresh its
-current-source goal/review gates; all nine plans already executed. Native
-Phase 04/05 acceptance remains complete. No requirement text, acceptance
-interpretation, ownership, release identity or milestone closure changed.
+Current reconciliation (2026-10-30): Current owners pass Phases 04/05/06/07
+(16/16 requirements). Phase 07 goal verification is 13/13 at local source
+revision `48fb229535c30d65b61cc0192b6511f0a4b836f3`; the current configured
+full regression passed 119/119, with earlier failures preserved in their
+dated evidence. The retained Phase 07 UAT record is 23/23 effective checks
+with zero required human checks. The current named
+`$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha` reconciliation remains
+the next user-controlled workflow step and has not been run in this
+verification. The immutable public v0.2.3 delivery remains bound to
+`d030ad1125610fb80ed829bdb3157e589289b53b`; local repairs did not republish it.
+No requirement text, acceptance interpretation, ownership, release identity
+or milestone closure changed.
 
-*Last updated: 2026-10-30 after Phase 06 affected automated UAT reconciliation.*
+*Last updated: 2026-10-30 after Phase 07 goal verification and shared-source freshness reconciliation.*

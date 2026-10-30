@@ -1,10 +1,11 @@
 ---
 phase: 06-retroarch-continuation-and-save-policies
-verified: 2026-10-30T15:41:07Z
+verified: 2026-10-30T16:41:27Z
 status: passed
 score: 27/27 must-haves verified
 covered_files:
   - ".github/workflows/ci.yml"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-01-PLAN.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-01-SUMMARY.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-02-PLAN.md"
@@ -22,6 +23,12 @@ covered_files:
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-SECURITY.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md"
   - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VALIDATION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-EXECUTION-RESUMPTION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REGRESSION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-RESUMPTION-EVIDENCE.json"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW-DISPOSITION.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-REVIEW.md"
+  - ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md"
   - "CMakeLists.txt"
   - "build/phase06-resumption-2026-10-30/docs-settled.log"
   - "build/phase06-resumption-2026-10-30/frontend-final.log"
@@ -33,10 +40,12 @@ covered_files:
   - "build/phase06-resumption-2026-10-30/regression-repair.log"
   - "build/phase06-resumption-2026-10-30/save-final.log"
   - "build/phase06-resumption-2026-10-30/verifier-function-delta.json"
+  - "build/phase07-resumption-2026-10-30/regression-settled.log"
   - "docs/first-playable-build.md"
   - "docs/frontend-continuation.md"
   - "docs/native-save.md"
   - "docs/native-state.md"
+  - "docs/rights-inventory.md"
   - "docs/testing.md"
   - "experiments/owned_cpu/source-manifest.json"
   - "src/instance.c"
@@ -51,9 +60,11 @@ covered_files:
   - "tests/libretro/test_frontend_replay.py"
   - "tests/libretro/test_retroarch_smoke.py"
   - "tests/sdk/state_process.c"
+  - "tests/tools/test_verify_playable.py"
   - "tools/mvs/frontend_replay.py"
+  - "tools/verify_playable.py"
   - "tools/verify_sdk.py"
-covered_digest: "v4:sha256:5e0725258836a74d4c1b7eba448171c4b223fea228b6815093dd0c3a51aaacea"
+covered_digest: "v4:sha256:b68751a9247c04d0889f2ab71e8ad7f6c5dfbcf38e275a16745d18dd4487cd52"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -242,5 +253,9 @@ The configured current regression result is 116/119 failed; two stale process-wi
 
 ---
 
-_Verified: 2026-10-30T15:41:07Z_
+### Shared-source freshness reconciliation — 2026-10-30
+
+The shared rights/provenance tooling changed after this phase's previous verification: `docs/rights-inventory.md`, `tests/tools/test_verify_playable.py`, and `tools/verify_playable.py` now pin and validate the current delivery-verifier/helper origins. No native or libretro runtime files changed after the prior verification timestamp. The current workspace regression passed 119/119 tests in 516.06 seconds (`build/phase07-resumption-2026-10-30/regression-settled.log`); the focused helper-origin regression passed 1/1 in 9.097 seconds. These results refresh shared-source freshness only; this report's 27/27 score and original acceptance meaning are unchanged. The prior report is byte-for-byte preserved in `history/06-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md`. Earlier 116/119 regression failures remain explicitly documented above and are not erased by the fresh full pass.
+
+_Verified: 2026-10-30T16:41:27Z_
 _Verifier: the agent (gsd-verifier)_
