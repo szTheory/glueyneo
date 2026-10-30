@@ -157,7 +157,7 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 3 | `limit_exceeded` | Source archive over 96 MiB, combined limits, over 64 entries, member over 8 MiB expanded | Supply the expected archive; the limits are not configurable |
 | 5 | `decompress_failed` | DEFLATE stream, expanded size or member CRC validation failed | Re-obtain the archive |
 | 6 | `memory` | Bounded allocation for the import failed | Free memory and retry |
-| 7 | `ambiguous` | Duplicate member name or more than one valid end record | Re-pack with one entry per name |
+| 7 | `ambiguous` | Duplicate raw member name or more than one valid end record | Re-pack with one entry per name |
 | 8 | `missing_input` | A game or BIOS path does not exist or cannot be read | Check both paths |
 | 9 | `unsupported_set` | Game archive has a member that is not in the supported set, a wrong size or identity, or the set is incomplete | Supply the supported game archive |
 | 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
@@ -165,9 +165,13 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
 | 13 | `zoom_incompatible` | Optional `000-lo.lo` board zoom data has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 
-Matching is by content and identity, never by file name alone. A BIOS archive
-is checked before the game archive, so a missing or wrong BIOS is reported as
-such even when the game archive is also unsupported. If one input has several
+Matching is by content and identity, never by file name alone. ZIP structure is
+fully checked before game-set membership: the importer validates all central
+and local records, extra fields, sizes, and half-open occupied extents before
+it reports an unsupported game member. Overlapping extents are malformed;
+touching extents are valid. A BIOS archive is checked before the game archive,
+so a missing or wrong BIOS is reported even when the game archive is also
+unsupported. If one input has several
 causes, the first failing check reports; fix it and run again. Exit 2 from the
 command line with the wrong number of arguments is a usage error printed as
 `usage: ...`, not an import class.
@@ -187,8 +191,11 @@ and digest identities are test-only and always carry
 qualification result. The `--check-fresh` command performs the same rebuild and
 identity comparison before it can print `qualifier fresh`.
 
-The Libretro adapter links no archive decoder and consumes only `GNMV`. When
-the frontend offers `RETRO_ENVIRONMENT_GET_LOG_INTERFACE` it emits exactly one
+The private `glueyneo_mvs_archive` host target owns ZIP normalization and pinned
+zlib linkage for importer consumers; native runtime targets stay independent of
+it. The Libretro adapter consumes only `GNMV` and does not link this archive
+target in this plan. When the frontend offers
+`RETRO_ENVIRONMENT_GET_LOG_INTERFACE` it emits exactly one
 line per `GNMV` load, always fixed text, and `retro_load_game` returns false on
 every rejection with no instance retained, so the next valid load succeeds and
 `retro_deinit` leaves nothing to release. Without a log interface the loads

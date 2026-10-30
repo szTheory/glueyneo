@@ -240,9 +240,10 @@ static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
         return IMPORT_PROFILE;
     if (central_offset > eocd || central_size != eocd - central_offset ||
         !span(size, central_offset, central_size)) return IMPORT_MALFORMED;
-    uint32_t seen = 0u;
     size_t compressed_total = 0u;
     size_t pos = central_offset;
+    zip_entry parsed[ZIP_ENTRIES_MAX];
+    memset(parsed, 0, sizeof(parsed));
     for (size_t i = 0u; i < count; ++i) {
         if (pos > size || size - pos < 46u || get32(zip + pos) != UINT32_C(0x02014b50))
             return IMPORT_MALFORMED;
@@ -261,16 +262,11 @@ static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
         if (!span(size, (uint32_t)pos, rec_size) || pos + rec_size > eocd) return IMPORT_MALFORMED;
         const uint8_t *name = record + 46u;
         if (!safe_name(name, name_length)) return IMPORT_UNSUPPORTED;
-        const uint32_t role = role_for_name(name, name_length);
-        if (role == 0u) return IMPORT_PROFILE;
-        if ((seen & (UINT32_C(1) << role)) != 0u) return IMPORT_AMBIGUOUS;
-        seen |= UINT32_C(1) << role;
         if (!zip_flags_valid(flags, method) || disk != 0u ||
-            get32(record + 24u) == UINT32_MAX ||
-            compressed == UINT32_MAX || method > 8u || (method != 0u && method != 8u))
+            compressed == UINT32_MAX || expanded == UINT32_MAX ||
+            method > 8u || (method != 0u && method != 8u))
             return IMPORT_UNSUPPORTED;
-        if (expanded != expected_size(role) || expanded > REGION_MAX ||
-            compressed > ZIP_INPUT_MAX) return IMPORT_LIMIT;
+        if (expanded > REGION_MAX || compressed > ZIP_INPUT_MAX) return IMPORT_LIMIT;
         if (compressed > ZIP_INPUT_MAX - compressed_total) return IMPORT_LIMIT;
         compressed_total += compressed;
         const int central_extra_status = extra_fields_valid(
@@ -298,23 +294,33 @@ static int parse_candidate(const uint8_t *zip, size_t size, size_t eocd,
             get32(local + 14u) != crc || get32(local + 18u) != compressed ||
             get32(local + 22u) != expanded || !span(size, payload, compressed) ||
             payload + compressed > central_offset) return IMPORT_MALFORMED;
-        zip_entry *entry = &entries[i];
-        memset(entry, 0, sizeof(*entry));
-        entry->role = role; entry->crc = crc; entry->compressed = compressed;
+        zip_entry *entry = &parsed[i];
+        entry->crc = crc; entry->compressed = compressed;
         entry->expanded = expanded; entry->method = method; entry->data_offset = payload;
         entry->extent_start = local_offset; entry->extent_end = payload + compressed;
         memcpy(entry->name, name, name_length); entry->name[name_length] = '\0';
         pos += rec_size;
     }
-    if (pos != (size_t)central_offset + central_size ||
-        (seen != UINT32_C(0x7e) && seen != UINT32_C(0xfe)))
-        return IMPORT_PROFILE;
+    if (pos != (size_t)central_offset + central_size) return IMPORT_MALFORMED;
     for (size_t i = 0u; i < count; ++i) {
         for (size_t j = i + 1u; j < count; ++j) {
-            if (entries[i].extent_start < entries[j].extent_end &&
-                entries[j].extent_start < entries[i].extent_end) return IMPORT_MALFORMED;
+            if (parsed[i].extent_start < parsed[j].extent_end &&
+                parsed[j].extent_start < parsed[i].extent_end) return IMPORT_MALFORMED;
         }
     }
+    uint32_t seen = 0u;
+    for (size_t i = 0u; i < count; ++i) {
+        zip_entry *entry = &parsed[i];
+        const uint32_t role = role_for_name((const uint8_t *)entry->name,
+                                             strlen(entry->name));
+        if (role == 0u) return IMPORT_PROFILE;
+        if ((seen & (UINT32_C(1) << role)) != 0u) return IMPORT_AMBIGUOUS;
+        if (entry->expanded != expected_size(role)) return IMPORT_LIMIT;
+        entry->role = role;
+        seen |= UINT32_C(1) << role;
+    }
+    if (seen != UINT32_C(0x7e) && seen != UINT32_C(0xfe)) return IMPORT_PROFILE;
+    memcpy(entries, parsed, (size_t)count * sizeof(entries[0]));
     *entry_count = count;
     return IMPORT_OK;
 }
@@ -474,14 +480,6 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
                     entry->crc = get32(record + 16u); entry->compressed = compressed; entry->expanded = expanded;
                     entry->method = method; entry->extent_start = local_offset;
                     memcpy(entry->name, record + 46u, name_length); entry->name[name_length] = '\0';
-                    if (bios_archive) {
-                        /* BIOS archives may carry unrelated flat members, but they
-                         * remain untrusted input: metadata, extents, limits, and
-                         * decompressed CRC are checked before they are ignored. */
-                    } else if (find_source(entry->name) == NULL) { status = IMPORT_UNSUPPORTED_SET; break; }
-                    for (size_t prior = 0u; prior < found; ++prior)
-                        if (strcmp(parsed[prior].name, entry->name) == 0) status = IMPORT_AMBIGUOUS;
-                    if (status != IMPORT_OK) break;
                     if (!span(size, local_offset, 30u) || get32(zip + local_offset) != UINT32_C(0x04034b50)) { status = IMPORT_MALFORMED; break; }
                     const uint8_t *local = zip + local_offset;
                     const uint16_t local_name = get16(local + 26u), local_extra = get16(local + 28u);
@@ -499,9 +497,26 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
                 }
                 if (status == IMPORT_OK && pos != (size_t)central_offset + central_size) status = IMPORT_MALFORMED;
                 if (status == IMPORT_OK) {
-                    for (size_t i = 0u; i < found; ++i)
-                        for (size_t j = i + 1u; j < found; ++j)
-                            if (parsed[i].extent_start < parsed[j].extent_end && parsed[j].extent_start < parsed[i].extent_end) status = IMPORT_MALFORMED;
+                    for (size_t i = 0u; i < found; ++i) {
+                        for (size_t j = i + 1u; j < found; ++j) {
+                            if (strcmp(parsed[i].name, parsed[j].name) == 0) {
+                                status = IMPORT_AMBIGUOUS;
+                            } else if (parsed[i].extent_start < parsed[j].extent_end &&
+                                       parsed[j].extent_start < parsed[i].extent_end) {
+                                status = IMPORT_MALFORMED;
+                            }
+                        }
+                    }
+                }
+                /* Membership is evaluated only after every central and local
+                 * record, extra list, and occupied extent has been checked. */
+                if (status == IMPORT_OK && !bios_archive) {
+                    for (size_t i = 0u; i < found; ++i) {
+                        if (find_source(parsed[i].name) == NULL) {
+                            status = IMPORT_UNSUPPORTED_SET;
+                            break;
+                        }
+                    }
                 }
                 candidate_status = status;
                 if (status == IMPORT_OK) { ++candidates; memcpy(accepted, parsed, found * sizeof(parsed[0])); accepted_count = found; }

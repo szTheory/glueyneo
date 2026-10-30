@@ -95,7 +95,9 @@ identifier, role count), followed by eight (v3), seven (v2) or six (v1)
 12-byte role/64-bit-length descriptors and the region bytes. The native API consumes only this normalized in-memory
 representation. The Libretro adapter recognizes the bundle magic, bounds each
 descriptor against the supplied content span, copies the media via the native
-API, and does not link the archive decoder.
+API. The private `glueyneo_mvs_archive` host target owns the bounded buffer
+normalizer and pinned zlib dependency; this plan links it only into host
+importer consumers. No native runtime target links the archive target.
 
 The standalone C17 `mvs_importer` retains the canonical ZIP32 role mode (six legacy roles plus optional `audio-bios.bin`) and
 adds a selected-source mode:
@@ -180,6 +182,13 @@ are fully validated then discarded. It does not extract paths or print archive n
 paths, hashes, or bytes. A completed bundle is written to a sibling temporary
 file and renamed into place only after the full import succeeds.
 
+Structural parsing completes before game-set membership is checked. Every
+central and local record, extra-field list, declared size, and occupied extent
+is validated first, so an unknown member cannot hide a malformed later record.
+Member extents are half-open byte ranges: overlaps are rejected and exactly
+touching ranges are valid. Duplicate raw names and multiple valid end records
+are ambiguous; ZIP64, multi-disk, encryption, and data descriptors are refused.
+
 Resource ceilings are 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
 64 entries per archive, 8 MiB per expanded entry, 128 MiB combined expanded
 source data, and 64 MiB for the complete GNMV. The command holds both bounded
@@ -189,16 +198,18 @@ seven-entry and 64 MiB output limits. Synthetic expected identities are compiled
 only into a temporary test executable and are not an option in the shipping
 importer.
 
-The importer rejects ZIP64, multi-disk archives, encrypted entries, data
+The host normalizer rejects ZIP64, multi-disk archives, encrypted entries, data
 descriptors, unsupported compression methods, extra ZIP64 fields, unsafe or
 ambiguous names, duplicate roles, inconsistent central/local metadata,
 overlapping extents, malformed sizes, decompression errors, CRC mismatches, and
 profile or resource-limit mismatches. It supports stored members and raw DEFLATE
 through the minimal vendored zlib 1.3.2 inflater/CRC source set pinned to commit
 `da607da739fa6047df13e66a2af6b8bec7c2a498`; the upstream license is retained in
-`third_party/zlib/LICENSE`. zlib is linked only to importer targets, not the
-native library or Libretro adapter. The upstream manual documents negative
-`windowBits` as raw DEFLATE mode: [zlib inflate API](https://www.zlib.net/manual.html#inflateInit2).
+`third_party/zlib/LICENSE`. Pinned zlib is a private dependency of the host-only
+archive target, which is linked by importer consumers; neither the native
+runtime nor Libretro adapter links that target in this plan. The upstream
+manual documents negative `windowBits` as raw DEFLATE mode:
+[zlib inflate API](https://www.zlib.net/manual.html#inflateInit2).
 
 Resource ceilings are profile-scoped: 6 entries, 48 MiB maximum expanded size
 per region, 64 MiB maximum ZIP input/compressed bytes, and 64 MiB maximum

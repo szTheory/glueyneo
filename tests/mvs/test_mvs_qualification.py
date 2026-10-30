@@ -705,7 +705,7 @@ class ImporterTests(unittest.TestCase):
         descriptor_unsigned = make_descriptor_archive(signed=False)
         self.assertEqual(struct.unpack_from("<H", descriptor_signed, 6)[0] & 0x8, 0x8)
         self.assertEqual(struct.unpack_from("<H", descriptor_unsigned, 6)[0] & 0x8, 0x8)
-        self.assertTrue(descriptor_signed[descriptor_signed.find(b"PK\x07\x08"):] != b"")
+        self.assertGreater(descriptor_signed.find(b"PK\x07\x08"), 0)
         self.assertNotIn(b"PK\x07\x08", descriptor_unsigned)
 
         cases = (
