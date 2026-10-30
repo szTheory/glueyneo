@@ -63,6 +63,171 @@ static void write_register(ym2610_candidate *candidate, uint8_t reg,
                           ym2610_candidate_write(candidate, 1u, value));
 }
 
+static void store_be64(uint8_t *destination, uint64_t value) {
+    for (size_t index = 0u; index < 8u; ++index) {
+        destination[index] = (uint8_t)(value >> ((7u - index) * 8u));
+    }
+}
+
+static uint64_t load_be64(const uint8_t *source) {
+    uint64_t value = 0u;
+    for (size_t index = 0u; index < 8u; ++index) {
+        value = (value << 8u) | source[index];
+    }
+    return value;
+}
+
+static int create_candidate_at_clock(uint64_t now, uint8_t **state_bytes,
+                                     size_t *state_size,
+                                     ym2610_candidate **candidate,
+                                     test_callbacks *userdata) {
+    size_t written = 0u;
+    ym2610_candidate *reset_candidate = NULL;
+    if (ym2610_candidate_create(&CALLBACKS, userdata, &reset_candidate) !=
+        YM2610_CANDIDATE_OK) return 0;
+    if (ym2610_candidate_state_size(reset_candidate, state_size) !=
+        YM2610_CANDIDATE_OK) {
+        ym2610_candidate_destroy(reset_candidate);
+        return 0;
+    }
+    *state_bytes = malloc(*state_size);
+    if (*state_bytes == NULL) {
+        ym2610_candidate_destroy(reset_candidate);
+        return 0;
+    }
+    if (ym2610_candidate_state_capture(reset_candidate, *state_bytes,
+                                       *state_size, &written) !=
+            YM2610_CANDIDATE_OK || written != *state_size) {
+        free(*state_bytes);
+        *state_bytes = NULL;
+        ym2610_candidate_destroy(reset_candidate);
+        return 0;
+    }
+    ym2610_candidate_destroy(reset_candidate);
+
+    store_be64(*state_bytes + 8u, now);
+    (*state_bytes)[42] = (uint8_t)(now % 16u);
+    store_be64(*state_bytes + 43u, now);
+    ym2610_candidate_state_detail detail = {
+        YM2610_CANDIDATE_STATE_REASON_NONE, 0u, 0u
+    };
+    const ym2610_candidate_status status = ym2610_candidate_state_stage(
+        *state_bytes, *state_size, candidate, &detail);
+    if (status != YM2610_CANDIDATE_OK || *candidate == NULL) {
+        free(*state_bytes);
+        *state_bytes = NULL;
+        *candidate = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static void timer_deadline_overflow_latches_limit_and_reset_recovers(void) {
+    const uint64_t max_clock = UINT64_MAX;
+    test_callbacks overflow_userdata = {0};
+    test_callbacks boundary_userdata = {0};
+    ym2610_candidate *overflow_candidate = NULL;
+    ym2610_candidate *boundary_candidate = NULL;
+    ym2610_candidate *restored = NULL;
+    ym2610_candidate_state_detail detail = {
+        YM2610_CANDIDATE_STATE_REASON_NONE, 0u, 0u
+    };
+    uint8_t *overflow_bytes = NULL;
+    uint8_t *boundary_bytes = NULL;
+    size_t overflow_size = 0u;
+    size_t boundary_size = 0u;
+    size_t written = 0u;
+
+    TEST_ASSERT_TRUE(create_candidate_at_clock(max_clock, &overflow_bytes,
+                                                &overflow_size,
+                                                &overflow_candidate,
+                                                &overflow_userdata));
+    write_register(overflow_candidate, 0x24u, 0xffu);
+    write_register(overflow_candidate, 0x25u, 0x03u);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_write(overflow_candidate, 0u, 0x27u));
+    const ym2610_candidate_status overflow_write_status =
+        ym2610_candidate_write(overflow_candidate, 1u, 0x01u);
+
+    size_t measured_size = 0u;
+    const ym2610_candidate_status size_status =
+        ym2610_candidate_state_size(overflow_candidate, &measured_size);
+    const ym2610_candidate_status capture_status =
+        ym2610_candidate_state_capture(overflow_candidate, overflow_bytes,
+                                       overflow_size, &written);
+    int restore_status = -1;
+    if (size_status == YM2610_CANDIDATE_OK) {
+        restore_status = ym2610_candidate_state_stage(
+            overflow_bytes, written, &restored, &detail);
+    }
+
+    printf("WR04 overflow reproduction: write=%d size=%d capture=%d restore=%d reason=%d offset=%zu\n",
+           overflow_write_status, size_status, capture_status, restore_status,
+           detail.reason, detail.offset);
+
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_LIMIT, overflow_write_status);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_LIMIT, size_status);
+    TEST_ASSERT_EQUAL_UINT(0u, measured_size);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_LIMIT, capture_status);
+    TEST_ASSERT_EQUAL_UINT(0u, written);
+    TEST_ASSERT_NULL(restored);
+
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_reset(overflow_candidate));
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_size(overflow_candidate, &measured_size));
+    TEST_ASSERT_EQUAL_UINT(overflow_size, measured_size);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_capture(overflow_candidate, overflow_bytes,
+                                       overflow_size, &written));
+    TEST_ASSERT_EQUAL_UINT(overflow_size, written);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_stage(overflow_bytes, written, &restored,
+                                     &detail));
+    TEST_ASSERT_NOT_NULL(restored);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_STATE_REASON_NONE, detail.reason);
+    ym2610_candidate_destroy(restored);
+    restored = NULL;
+
+    /* YM2610 resets to prescale 6; Timer A value 1023 has a one-period
+     * minimum deadline of 24 operators * 6 clocks = 144. */
+    const uint64_t minimum_timer_a_duration = UINT64_C(24) * UINT64_C(6);
+    TEST_ASSERT_TRUE(create_candidate_at_clock(
+                                                max_clock - minimum_timer_a_duration,
+                                                &boundary_bytes,
+                                                &boundary_size,
+                                                &boundary_candidate,
+                                                &boundary_userdata));
+    write_register(boundary_candidate, 0x24u, 0xffu);
+    write_register(boundary_candidate, 0x25u, 0x03u);
+    write_register(boundary_candidate, 0x27u, 0x01u);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_size(boundary_candidate, &measured_size));
+    TEST_ASSERT_EQUAL_UINT(boundary_size, measured_size);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_capture(boundary_candidate, boundary_bytes,
+                                       boundary_size, &written));
+    TEST_ASSERT_EQUAL_UINT(boundary_size, written);
+    TEST_ASSERT_EQUAL_UINT64(max_clock,
+        load_be64(boundary_bytes + 24u));
+    TEST_ASSERT_EQUAL_UINT(1u, boundary_bytes[40]);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_stage(boundary_bytes, written, &restored,
+                                     &detail));
+    TEST_ASSERT_NOT_NULL(restored);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_STATE_REASON_NONE, detail.reason);
+    printf("WR04 represented boundary: now=%llu due=%llu stage=%d\n",
+           (unsigned long long)(max_clock - minimum_timer_a_duration),
+           (unsigned long long)load_be64(boundary_bytes + 24u),
+           YM2610_CANDIDATE_OK);
+
+    ym2610_candidate_destroy(restored);
+    ym2610_candidate_destroy(boundary_candidate);
+    ym2610_candidate_destroy(overflow_candidate);
+    free(boundary_bytes);
+    free(overflow_bytes);
+}
+
 static void program_ssg_tone(ym2610_candidate *candidate) {
     write_register(candidate, 0u, 1u);
     write_register(candidate, 1u, 0u);
@@ -485,6 +650,7 @@ int main(int argc, char **argv) {
     RUN_TEST(reset_and_chunked_continuation_reproduce_baseline);
     RUN_TEST(callback_failure_latches_until_reset_and_exceptions_are_contained);
     RUN_TEST(capacities_and_clock_limits_fail_before_mutation);
+    RUN_TEST(timer_deadline_overflow_latches_limit_and_reset_recovers);
     RUN_TEST(state_validation_bypass_hook_is_active_and_single_use);
     return UNITY_END();
 }

@@ -187,7 +187,7 @@ public:
         if (duration == 0 ||
             static_cast<uint64_t>(duration) >
                 std::numeric_limits<uint64_t>::max() - now_) {
-            timer_active_[timer] = false;
+            fail(YM2610_CANDIDATE_LIMIT);
             return;
         }
         timer_due_[timer] = now_ + static_cast<uint64_t>(duration);

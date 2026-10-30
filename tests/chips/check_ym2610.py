@@ -127,6 +127,7 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
             "reset_and_chunked_continuation_reproduce_baseline",
             "callback_failure_latches_until_reset_and_exceptions_are_contained",
             "capacities_and_clock_limits_fail_before_mutation",
+            "timer_deadline_overflow_latches_limit_and_reset_recovers",
             "state_validation_bypass_hook_is_active_and_single_use",
         )
     }
@@ -137,7 +138,7 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
     )
     if summary is None or sample is None:
         raise RuntimeError("YM2610 consumer output omitted test totals or sample evidence")
-    if tuple(map(int, summary.groups())) != (9, 0, 0):
+    if tuple(map(int, summary.groups())) != (10, 0, 0):
         raise RuntimeError(f"YM2610 tests did not pass completely: {summary.group(0)}")
     if any(status != "pass" for status in tests.values()):
         raise RuntimeError(f"YM2610 required test is missing or failed: {tests}")
