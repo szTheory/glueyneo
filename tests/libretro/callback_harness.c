@@ -2724,6 +2724,9 @@ int main(int argc, char **argv) {
     struct retro_system_info system_info;
     memset(&system_info, 0, sizeof(system_info));
     retro_get_system_info(&system_info);
+    CHECK(system_info.library_version != NULL &&
+              strcmp(system_info.library_version, "0.1") != 0,
+          "runtime version must not use the stale fixed development identity");
     CHECK(system_info.need_fullpath && system_info.block_extract,
           "global fullpath mode blocks frontend extraction while overrides enable memory content");
 
