@@ -871,11 +871,16 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(mvs_importer)
 
   add_executable(mvs_test tests/mvs/test_mvs.c)
+  # The parser lifecycle contracts need private allocation hooks and synthetic
+  # identities. Compile a test-only copy into mvs_test; tools and installed
+  # targets continue to link the production archive library above.
+  target_sources(mvs_test PRIVATE src/host/mvs_archive.c)
   target_sources(mvs_test PRIVATE tests/fixture/public_guest.c)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
   target_compile_features(mvs_test PRIVATE c_std_17)
   target_compile_definitions(mvs_test PRIVATE GLUEYNEO_SDK_TEST_HOOKS
+    MVS_IMPORT_TEST_IDENTITIES
     $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>)
   set_target_properties(mvs_test PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -960,9 +965,13 @@ if(GLUEYNEO_BUILD_TESTS)
     mvs_board_cartridge mvs_board_video
     PROPERTIES LABELS "mvs" TIMEOUT 180)
 
-  add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c)
+  add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c tools/mvs/mvs_import.c
+    src/host/mvs_archive.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)
-  target_link_libraries(mvs_import_fuzz PRIVATE mvs_import_lib Glueyneo::glueyneo)
+  target_compile_definitions(mvs_import_fuzz PRIVATE MVS_IMPORT_NO_MAIN
+    MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
+  target_include_directories(mvs_import_fuzz PRIVATE src third_party/zlib)
+  target_link_libraries(mvs_import_fuzz PRIVATE glueyneo_mvs_zlib Glueyneo::glueyneo)
   add_dependencies(mvs_import_fuzz glueyneo-public-sound-fixture)
   if(MSVC)
     target_compile_options(mvs_import_fuzz PRIVATE /W4 /WX)

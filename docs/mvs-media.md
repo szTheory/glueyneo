@@ -111,29 +111,23 @@ the cause and the user action in
 [MVS import and load errors](ownership-and-errors.md#mvs-import-and-load-errors);
 the Libretro adapter's load and rejection log lines are documented there too.
 
-The selected mode accepts exactly one `mslugx` game archive and a separate
-board/BIOS archive. Its fixed member table pins all 13 game members and the
-selected Europe MVS BIOS (`sp-s2.sp1`) to the CRC/SHA-1 values in the MAME source
-revision above. The game archive cannot contain extra members. The BIOS archive
-must contain exactly one `sp-s2.sp1` member. Optional `sm1.sm1` is admitted only
-at the exact public length/CRC/SHA-1 below and becomes role 7 in v2/v3. The
-optional `000-lo.lo` board zoom table is accepted only at its pinned exact
-length/CRC/SHA-1 and becomes role 8 in v3. If that table is absent, the importer
-preserves the legacy v2 format when audio BIOS is present or v1 otherwise; it
-never synthesizes a lookup table. Fractional-Y rendering is unavailable for
-those legacy bundles. A mismatched optional member is rejected, never ignored
-or replaced. Other entries may have flat safe
-names and are ignored only after ZIP32 metadata/extents, bounded decompression,
-and CRC validation. The BIOS archive remains limited to 64 entries, 8 MiB per
-entry, 128 MiB combined expanded data, and the existing source archive limits.
-Duplicate names, path-like or unsafe names, malformed extents, ZIP64, unsupported
-compression/features, invalid CRCs, and an absent or mismatched selected BIOS
-are rejected. ZIP32 entries may use only the DEFLATE compression-level hint
-bits on DEFLATE members; those bits are rejected on stored members. This
-allowance applies only to unrelated BIOS archive entries;
-the selected game archive still requires the exact 13-member set. The table is
-a differential source map and does not claim that this BIOS variant is
-compatible with physical hardware.
+The selected mode accepts one `mslugx` game archive and a separate board/BIOS
+archive. It resolves the 13 game members, Europe MVS BIOS, `sm1.sm1` audio BIOS,
+and `000-lo.lo` board zoom table against the pinned CRC/SHA-1 identities below.
+All three BIOS/board roles are required for this ZIP mode and produce a GNMV v3
+bundle. This requirement is separate from the native v1/v2 compatibility
+contract; this importer does not synthesize missing firmware or board data.
+Each source archive may also contain safe flat extras. They are fully expanded
+within the per-entry bound and CRC-checked before being discarded. Renaming or
+reordering a valid source member does not change its role or output bytes; a
+candidate must still match the pinned payload identity. Byte-identical aliases
+may collapse after validation, while conflicting role data is rejected.
+Duplicate names, path-like or unsafe names, malformed extents, ZIP64,
+unsupported compression/features, invalid CRCs, and missing or mismatched
+required roles are rejected. ZIP32 entries may use only the DEFLATE
+compression-level hint bits on DEFLATE members; those bits are rejected on
+stored members. The table is a differential source map and does not claim that
+this BIOS variant is compatible with physical hardware.
 
 | Source members | GNMV region | Mapping |
 |---|---|---|
@@ -143,21 +137,21 @@ compatible with physical hardware.
 | `250-v1.v1`, `250-v2.v2`, `250-v3.v3` | Samples | Concatenate at `0x000000`, `0x400000`, `0x800000` |
 | `250-c1.c1` through `250-c6.c6` | Sprites | Three 8 MiB pairs interleaved into even/odd byte lanes |
 | `sp-s2.sp1` | BIOS | Adjacent byte swap into a zero-filled `0x80000` region |
-| `sm1.sm1` (optional) | Audio BIOS, role 7 | Exact `0x20000` copy; never synthesized |
-| `000-lo.lo` (optional) | Y-zoom lookup, role 8 | Exact `0x20000` copy; never synthesized |
+| `sm1.sm1` | Audio BIOS, role 7 | Exact `0x20000` copy; required for selected ZIP import |
+| `000-lo.lo` | Y-zoom lookup, role 8 | Exact `0x20000` copy; required for selected ZIP import |
 
 The selected source identities are:
 
-The optional audio BIOS pin is transcribed from the immutable
+The audio BIOS pin is transcribed from the immutable
 [`NEO_BIOS_AUDIO_128K` declaration](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp).
 It is public metadata, not a locally derived identity or a redistribution grant.
-The optional zoom-table pin comes from `ROM_Y_ZOOM` at the same immutable
+The zoom-table pin comes from `ROM_Y_ZOOM` at the same immutable
 source revision. The role is board data used by the video renderer, not a
 title-owned asset. The table contents are not copied into tests or source.
 
 | Member | Length | CRC-32 | SHA-1 |
 |---|---:|---|---|
-| `sm1.sm1` (optional) | `0x020000` | `94416d67` | `42f9d7ddd6c0931fd64226a60dc73602b2819dcf` |
+| `sm1.sm1` (selected ZIP required) | `0x020000` | `94416d67` | `42f9d7ddd6c0931fd64226a60dc73602b2819dcf` |
 | `250-p1.p1` | `0x100000` | `81f1f60b` | `4c19f2e9824e606178ac1c9d4b0516fbaa625035` |
 | `250-p2.ep1` | `0x400000` | `1fda2e12` | `18aaa7a3ba8da99f78c430e9be69ccde04bc04d9` |
 | `250-s1.s1` | `0x020000` | `fb6f441d` | `2cc392ecde5d5afb28ddbaa1030552b48571dcfb` |
@@ -174,13 +168,13 @@ title-owned asset. The table contents are not copied into tests or source.
 | `sp-s2.sp1` | `0x020000` | `9036d879` | `4f5ed7105b7128794654ce82b51723e16e389543` |
 
 Before transforming a selected source member, the importer validates ZIP32
-central/local consistency, CRC, exact expanded length, and the pinned MAME
-CRC/SHA-1 identity for every selected member. It rejects unknown game members,
-duplicate members, unsupported ZIP features, ambiguous end records, malformed
-extents, failed decompression, and identity mismatch. Bounded flat BIOS extras
-are fully validated then discarded. It does not extract paths or print archive names, local
-paths, hashes, or bytes. A completed bundle is written to a sibling temporary
-file and renamed into place only after the full import succeeds.
+central/local consistency, exact expanded length, actual CRC, and the pinned
+MAME CRC/SHA-1 payload identity. Member names are not the authority for role
+assignment. Every safe flat extra in either archive is also expanded and
+CRC-checked before it is discarded. The importer does not extract paths or
+print archive names, local paths, hashes, or bytes. A completed bundle is
+written to a sibling temporary file and renamed into place only after the full
+import succeeds.
 
 Structural parsing completes before game-set membership is checked. Every
 central and local record, extra-field list, declared size, and occupied extent
@@ -189,14 +183,90 @@ Member extents are half-open byte ranges: overlaps are rejected and exactly
 touching ranges are valid. Duplicate raw names and multiple valid end records
 are ambiguous; ZIP64, multi-disk, encryption, and data descriptors are refused.
 
-Resource ceilings are 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
-64 entries per archive, 8 MiB per expanded entry, 128 MiB combined expanded
-source data, and 64 MiB for the complete GNMV. The command holds both bounded
-input archives, one 8 MiB expansion buffer, and the final bundle concurrently;
-the bound is below 200 MiB. The canonical mode retains its existing 64 MiB ZIP,
-seven-entry and 64 MiB output limits. Synthetic expected identities are compiled
-only into a temporary test executable and are not an option in the shipping
-importer.
+## Selected importer resource budget and parser isolation
+
+The selected ZIP importer applies these inclusive limits to both source
+archives together:
+
+| Resource | Limit |
+|---|---:|
+| Raw ZIP bytes per archive | 96 MiB |
+| Raw ZIP bytes across game and BIOS archives | 128 MiB |
+| Central-directory entries per archive | 64 |
+| Expanded bytes in one entry | 8 MiB |
+| Expanded bytes across both archives | 128 MiB |
+| Candidate comparisons per import | 1,024 |
+| Reusable member expansion scratch | 8 MiB |
+| Complete normalized GNMV output | 64 MiB + 112 bytes |
+
+The output ceiling is the maximum 64 MiB of role-region data plus a 16-byte
+bundle header and eight 12-byte role descriptors. The resolver checks archive
+byte, entry-count, and expanded-size limits before allocating the output. Each
+member and safe extra is expanded into the same scratch buffer, CRC-checked, and
+processed before the next member. A selected identity is hashed once per
+candidate member. The 1,024-comparison ceiling is 64 entries times 13 game
+identities plus 64 entries times three BIOS/board identities; there is no
+combinatorial search over role assignments. Each decompression, CRC, and SHA-1
+pass processes at most the 128 MiB aggregate expanded-input limit.
+
+During normalization, the caller still owns the bounded input buffers while the
+parser owns the output bundle, its one 8 MiB scratch area, and transient zlib
+state. The input + output + scratch subtotal is at most 200 MiB + 112 bytes.
+This is a byte-buffer bound, not a process RSS cap: it excludes parser stack
+tables, zlib and C runtime bookkeeping, the importer process, and any old native
+machine or frontend allocations held by the caller. A 96 MiB archive therefore
+does not imply that all 96 MiB are expanded into another buffer.
+
+After normalization releases the ZIP buffers and scratch, a media replacement
+may briefly retain the normalized bundle (up to 64 MiB + 112 bytes), the old
+native region image, and the newly copied region image. For two maximum-sized
+images, that subtotal is 192 MiB + 112 bytes, plus each image's machine state,
+working memory, audio buffers, and video state.
+Those allocations are outside the archive parser's counter and vary with the
+active image and caller. The parser writes the six source sprite lanes directly
+into the final 48 MiB sprite region. Native rendering reads packed sprite
+bitplanes on demand; it does not
+create a persistent second decoded-sprite image. Caller-owned frame output and
+per-line rendering state are separate from import memory.
+
+The test-only allocator counters report requested bytes allocated through the
+archive allocator, including the bundle, scratch, and zlib allocations. They do
+not include caller-owned ZIP buffers, stack storage, allocator metadata, native
+machine state, frontend memory, or process RSS. On the synthetic all-role test
+fixture, the returned output and live counter were both 67,108,976 bytes. The
+parser-owned peak was 75,504,744 bytes: the output, the 8,388,608-byte scratch
+area, and 7,160 bytes of tracked zlib allocations. That call made 18 allocation
+attempts and 60 candidate comparisons. These figures use synthetic public test
+data and do not measure private game or BIOS media. A Python parent sampled
+Darwin `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` around the importer: the
+prior maximum-child baseline was 49,168,384 bytes, and the post-import process
+peak was 77,266,944 bytes. Darwin reports this `ru_maxrss` value in bytes. This
+is one process peak that includes runtime, stack, zlib, and allocator effects;
+it is not a parser-only allocation total or a universal RSS bound. The RSS
+measurement supplements the tracked allocator counters and must not be added
+to them as if they represented disjoint memory.
+
+Each normalization call keeps entry metadata, role assignments, SHA-1 state,
+output bookkeeping, and its `z_stream` local to that call. The pinned zlib
+build initializes its shared CRC and fixed-DEFLATE lookup tables once. Its
+`z_once` implementation uses C11 atomics in this C17 build; after initialization
+the tables are shared read-only, and each inflate operation keeps its stream
+state separately. Test builds add shared atomic observation counters and an
+allocation registry protected by an atomic flag, while the deterministic
+failure ordinal is thread-local. These hooks are absent from the normal
+importer and installed core. The concurrent parser test overlaps calls with
+both baseline and renamed, reordered inputs, then compares each result and
+verifies that all tracked bytes are released.
+
+The legacy canonical ZIP mode remains separate: it accepts six required roles
+and one optional audio-BIOS role, with a 64 MiB ZIP-input bound, seven entries
+maximum, and the same 64 MiB + 112-byte normalized-output allocation ceiling.
+For arbitrary-name synthetic tests, the private harness supplies expected
+CRC-32/SHA-1 pairs for its synthetic payloads. An eight-byte test marker only
+selects that metadata entry; the parser still checks the archive CRC and
+computed SHA-1 against it. This test path is compiled only into test executables
+and is not an option in the shipping importer, which uses the pinned source
+identities above.
 
 The host normalizer rejects ZIP64, multi-disk archives, encrypted entries, data
 descriptors, unsupported compression methods, extra ZIP64 fields, unsafe or
@@ -211,13 +281,12 @@ runtime nor Libretro adapter links that target in this plan. The upstream
 manual documents negative `windowBits` as raw DEFLATE mode:
 [zlib inflate API](https://www.zlib.net/manual.html#inflateInit2).
 
-Resource ceilings are profile-scoped: 6 entries, 48 MiB maximum expanded size
-per region, 64 MiB maximum ZIP input/compressed bytes, and 64 MiB maximum
-normalized payload. The importer holds the caller's archive and one final
-normalized output buffer concurrently; it writes inflate output directly into
-the bounded bundle and does not allocate a second expanded-member buffer. The
-native API additionally owns a copied region set and 64 KiB work RAM after
-import, outside the importer process.
+The native API copies admitted region data into its machine image and allocates
+working memory such as 64 KiB of MVS work RAM. Those allocations are made after
+normalization and belong to the native instance, not the ZIP parser. On
+replacement, the old image remains available until the new candidate has been
+validated and initialized; this is why its transient image memory must be
+considered separately from the parser's normalization bound.
 
 ## Evidence and current limits
 
@@ -1717,9 +1786,9 @@ last identity check and process launch.
 Each selected invocation has a 180-second build timeout, 30-second freshness
 dry-run timeout, 30-second importer timeout, and 120-second native-qualifier
 timeout. Input limits remain 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
-64 entries, 8 MiB per entry, 128 MiB combined expanded source data, and 64 MiB
-for the normalized bundle. The guest runner stops within at most 256 chunks of
-1,000,000 emulated cycles each; the optional scripted input schedule is limited
+64 entries per archive, 8 MiB per entry, 128 MiB combined expanded source data,
+and 64 MiB + 112 bytes for the normalized bundle. The guest runner stops within
+at most 256 chunks of 1,000,000 emulated cycles each; the optional scripted input schedule is limited
 to frame 1200 of 202,752 cycles each after attract/start, holding each button
 state until the next scheduled event. The wrapper accepts at
 most 1 MiB combined native stdout and stderr and at most 1 MiB per saved JSON

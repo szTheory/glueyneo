@@ -22,6 +22,7 @@ from unittest import mock
 import uuid
 import warnings
 import zipfile
+import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests" / "libretro"))
 from tools.mvs.qualify_local_boot import (
@@ -58,6 +59,44 @@ GAME_MEMBERS = {
     "250-c5.c5": 0x800000, "250-c6.c6": 0x800000,
 }
 BIOS_MEMBER = "sp-s2.sp1"
+
+
+def crc32_collision_payload(size: int, target_crc: int) -> bytes:
+    """Create arbitrary public test bytes with a requested ZIP CRC-32."""
+    prefix = bytes((index * 29 + 7) & 0xff for index in range(size - 4))
+    zero_patch = bytes(4)
+    baseline = zlib.crc32(prefix + zero_patch)
+    basis: list[tuple[int, int] | None] = [None] * 32
+    for input_bit in range(32):
+        patch = bytearray(4)
+        patch[input_bit // 8] = 1 << (input_bit % 8)
+        effect = zlib.crc32(prefix + patch) ^ baseline
+        coefficient = 1 << input_bit
+        for output_bit in range(31, -1, -1):
+            if effect & (1 << output_bit) == 0:
+                continue
+            if basis[output_bit] is None:
+                basis[output_bit] = (effect, coefficient)
+                break
+            pivot, pivot_coefficient = basis[output_bit]
+            effect ^= pivot
+            coefficient ^= pivot_coefficient
+    remainder = target_crc ^ baseline
+    solution = 0
+    for output_bit in range(31, -1, -1):
+        if remainder & (1 << output_bit) == 0:
+            continue
+        pivot = basis[output_bit]
+        if pivot is None:
+            raise AssertionError("CRC patch matrix was unexpectedly singular")
+        remainder ^= pivot[0]
+        solution ^= pivot[1]
+    if remainder != 0:
+        raise AssertionError("could not construct requested CRC-32")
+    payload = prefix + solution.to_bytes(4, "little")
+    if zlib.crc32(payload) != target_crc:
+        raise AssertionError("constructed CRC-32 payload did not match")
+    return payload
 
 # Stable `mvs_importer --selected` exit codes and generic messages. These are
 # the documented contract in docs/ownership-and-errors.md; the messages never
@@ -127,8 +166,11 @@ def make_split_archives(*, replace_program: bool = False,
                         malformed_zip64_member: str | None = None,
                         zero_byte_extra_member: str | None = None,
                         omit_bios_member: bool = False,
+                        omit_audio_bios: bool = False,
+                        omit_y_zoom: bool = False,
                         short_bios: bool = False,
                         bios_extras: tuple[tuple[str, bytes], ...] = (),
+                        game_extras: tuple[tuple[str, bytes], ...] = (),
                         identity_markers: bool = False) -> tuple[bytes, bytes]:
     game, bios = io.BytesIO(), io.BytesIO()
     with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
@@ -210,6 +252,8 @@ def make_split_archives(*, replace_program: bool = False,
                 archive.writestr(name, payload)
         if duplicate_program:
             archive.writestr("250-p1.p1", bytes(GAME_MEMBERS["250-p1.p1"]))
+        for name, payload in game_extras:
+            archive.writestr(name, payload, compress_type=zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
                          allowZip64=False) as archive:
         data = bytearray(0x20000)
@@ -265,16 +309,54 @@ def make_split_archives(*, replace_program: bool = False,
             if spin_guest:
                 data[0:8] = swap_pairs(ATTRACT_VECTORS)
                 data[0x100:0x100 + len(SPIN_BIOS)] = swap_pairs(SPIN_BIOS)
+        if identity_markers:
+            data[-8:] = b"GNTEST" + bytes((0, 0xA5))
         if short_bios:
             data = data[:0x10000]
         if not omit_bios_member:
             archive.writestr(BIOS_MEMBER, data)
-        elif not bios_extras:
-            bios_extras = (("synthetic-unrelated.bin", b"unrelated" * 16),)
-        for name, payload in bios_extras:
+        selected_extras = list(bios_extras)
+        provided_names = {name for name, _payload in selected_extras}
+        if omit_bios_member and not selected_extras:
+            selected_extras.append(("synthetic-unrelated.bin", b"unrelated" * 16))
+        if not omit_audio_bios and "sm1.sm1" not in provided_names:
+            selected_extras.append(("sm1.sm1", bytes([0xA7]) * AUDIO_BIOS_SIZE))
+        if not omit_y_zoom and Y_ZOOM_NAME not in provided_names:
+            selected_extras.append((Y_ZOOM_NAME, bytes(
+                (index * 13 + 7) & 0xff for index in range(Y_ZOOM_SIZE))))
+        for name, payload in selected_extras:
+            if identity_markers and name in ("sm1.sm1", Y_ZOOM_NAME):
+                candidate = 1 if name == "sm1.sm1" else 2
+                payload = bytearray(payload)
+                payload[-8:] = b"GNTEST" + bytes((candidate, 0xA5))
             method = zipfile.ZIP_DEFLATED if name.endswith(".deflated") else zipfile.ZIP_STORED
             archive.writestr(name, payload, compress_type=method)
     return game.getvalue(), bios.getvalue()
+
+
+def write_zip_with_archive_extra_data(path: Path, source: bytes, target_size: int) -> None:
+    """Write a valid ZIP with a framed archive-extra-data record before its CD."""
+    if target_size < len(source) + 8:
+        raise ValueError("target must leave room for the archive-extra-data header")
+    eocd = source.rfind(b"PK\x05\x06")
+    if eocd < 0:
+        raise AssertionError("synthetic ZIP end record not found")
+    central = struct.unpack_from("<I", source, eocd + 16)[0]
+    padding = target_size - len(source)
+    tail = bytearray(source[central:])
+    eocd_in_tail = eocd - central
+    struct.pack_into("<I", tail, eocd_in_tail + 16, central + padding)
+    with path.open("wb") as output:
+        output.write(source[:central])
+        output.write(b"PK\x06\x08")
+        output.write(struct.pack("<I", padding - 8))
+        remaining = padding - 8
+        zeroes = bytes(1024 * 1024)
+        while remaining:
+            chunk = min(remaining, len(zeroes))
+            output.write(zeroes[:chunk])
+            remaining -= chunk
+        output.write(tail)
 
 
 def corrupt_member_payload(source: bytes, member_name: str) -> bytes:
@@ -419,6 +501,23 @@ def repackage_zip(source: bytes, *, rename_members: bool = False,
     return output.getvalue()
 
 
+def private_fixture_identity_environment(game: bytes, bios: bytes) -> dict[str, str]:
+    """Bind test-only arbitrary-name identities to actual synthetic payload hashes."""
+    environment = dict(os.environ)
+    for archive_kind, source in (("GAME", game), ("BIOS", bios)):
+        with zipfile.ZipFile(io.BytesIO(source), "r") as archive:
+            for info in archive.infolist():
+                payload = archive.read(info)
+                if (len(payload) < 8 or payload[-8:-2] != b"GNTEST" or
+                        payload[-1] != 0xA5):
+                    continue
+                candidate = payload[-2]
+                environment[f"MVS_IMPORT_TEST_{archive_kind}_IDENTITY_{candidate}"] = (
+                    f"{zlib.crc32(payload) & 0xffffffff:08x}:"
+                    f"{hashlib.sha1(payload).hexdigest()}")
+    return environment
+
+
 def selected_overlapping_member_extent(source: bytes) -> bytes:
     archive = bytearray(source)
     _name, central, local = selected_zip_records(archive)[0]
@@ -503,7 +602,8 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
         library = next(build_dir.rglob("glueyneo_mvs_zlib.lib"))
         # Match the CMake default MSVC runtime of the zlib library, or the link fails with LNK2038.
         runtime = "/MDd" if cache_values.get("CMAKE_BUILD_TYPE") == "Debug" else "/MD"
-        command = [compiler, "/nologo", "/std:c17", runtime, "/DMVS_IMPORT_TEST_IDENTITIES",
+        command = [compiler, "/nologo", "/std:c17", runtime,
+                   "/DMVS_IMPORT_TEST_IDENTITIES", "/DGLUEYNEO_SDK_TEST_HOOKS",
                    f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"), str(library),
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
@@ -519,7 +619,7 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
             "THREAD": ["-fsanitize=thread", "-fno-omit-frame-pointer"],
         }[sanitizer_mode]
         command = [compiler, "-std=c17", *sanitizer_flags,
-                   "-DMVS_IMPORT_TEST_IDENTITIES",
+                   "-DMVS_IMPORT_TEST_IDENTITIES", "-DGLUEYNEO_SDK_TEST_HOOKS",
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"), str(library),
                    *sanitizer_flags, "-o", str(binary)]
@@ -639,29 +739,25 @@ class ImporterTests(unittest.TestCase):
     def test_selected_import_output_reaches_frontend_bundle_validator(self) -> None:
         zoom = bytes([0x6D]) * Y_ZOOM_SIZE
         audio_bios = bytes([0xA8]) * AUDIO_BIOS_SIZE
-        cases = (
-            ("audio-bios-v2", ( ("sm1.sm1", audio_bios), ), 2, 7),
-            ("zoom-v3", (("sm1.sm1", audio_bios), (Y_ZOOM_NAME, zoom)), 3, 8),
-        )
-        for label, bios_extras, expected_version, expected_count in cases:
-            with self.subTest(case=label), tempfile.TemporaryDirectory(prefix="mvs-smoke-contract-") as directory:
-                game, bios = make_split_archives(bios_extras=bios_extras)
-                game_path = Path(directory) / "game.zip"
-                bios_path = Path(directory) / "bios.zip"
-                output_path = Path(directory) / "selected.gnmv"
-                game_path.write_bytes(game)
-                bios_path.write_bytes(bios)
+        with tempfile.TemporaryDirectory(prefix="mvs-smoke-contract-") as directory:
+            game, bios = make_split_archives(
+                bios_extras=(("sm1.sm1", audio_bios), (Y_ZOOM_NAME, zoom)))
+            game_path = Path(directory) / "game.zip"
+            bios_path = Path(directory) / "bios.zip"
+            output_path = Path(directory) / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
 
-                result = subprocess.run(
-                    [self.importer, "--selected", str(game_path), str(bios_path), str(output_path)],
-                    capture_output=True, text=True, check=False,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                imported = output_path.read_bytes()
+            result = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path), str(output_path)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            imported = output_path.read_bytes()
 
-                self.assertTrue(is_normalized_mvs_bundle(imported))
-                self.assertEqual(int.from_bytes(imported[4:8], "big"), expected_version)
-                self.assertEqual(int.from_bytes(imported[12:16], "big"), expected_count)
+            self.assertTrue(is_normalized_mvs_bundle(imported))
+            self.assertEqual(struct.unpack_from(">III", imported, 4),
+                             (3, 0x4D53584D, 8))
 
     def test_public_importer_links_shared_archive_and_reaches_native_loader(self) -> None:
         build = Path(self.production_importer).resolve().parent
@@ -758,6 +854,7 @@ class ImporterTests(unittest.TestCase):
     importer = os.environ.get("MVS_IMPORTER", "build/owned-debug/mvs_importer")
     production_importer = importer
     failure_driver: str | None = None
+    fuzzer: str | None = None
 
     def test_private_frame_output_is_ignored_and_bounded(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -2526,6 +2623,19 @@ class ImporterTests(unittest.TestCase):
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
             )
 
+    def fuzz_selected_control(self, label: str, expected_status: int,
+                              game_path: Path, bios_path: Path,
+                              *, env: dict[str, str] | None = None) -> None:
+        if self.fuzzer is None:
+            return
+        checked = subprocess.run(
+            [self.fuzzer, "--selected-control", label, str(expected_status),
+             str(game_path), str(bios_path)],
+            capture_output=True, text=True, check=False, env=env)
+        self.assertEqual(checked.returncode, 0, checked.stderr + checked.stdout)
+        self.assertIn(f"MVS_SELECTED_CONTROL {label} status={expected_status}",
+                      checked.stdout)
+
     def test_deflated_archive_normalizes_selected_profile(self) -> None:
         source = make_archive()
         with tempfile.TemporaryDirectory(prefix="mvs-test-") as directory:
@@ -2607,30 +2717,18 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(checked.returncode, 0, checked.stderr)
             with open(output_path, "rb") as handle:
                 bundle = handle.read()
-            runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
-            execution = subprocess.run([runner, output_path], capture_output=True,
-                                       text=True, check=False)
-            # The six-region legacy contract loads, then explicitly stops
-            # before guest execution because reset selects its absent audio BIOS.
-            self.assertEqual(execution.returncode, 0, execution.stdout)
-            self.assertEqual(execution.stdout.strip(),
-                             '{"status":"missing_audio_region"}')
         self.assertEqual(bundle[:4], b"GNMV")
         self.assertEqual(struct.unpack_from(">III", bundle, 4),
-                         (1, 0x4D53584D, 6))
+                         (3, 0x4D53584D, 8))
         cursor = 16
-        for role, expected_size in enumerate(SIZES, 1):
+        regions: dict[int, bytes] = {}
+        for role, expected_size in enumerate((*SIZES, AUDIO_BIOS_SIZE, Y_ZOOM_SIZE), 1):
             actual_role, actual_size = struct.unpack_from(">IQ", bundle, cursor)
             self.assertEqual((actual_role, actual_size), (role, expected_size))
-            cursor += 12 + actual_size
-        self.assertEqual(cursor, len(bundle))
-        regions: dict[int, bytes] = {}
-        cursor = 16
-        for role in range(1, 7):
-            _, length = struct.unpack_from(">IQ", bundle, cursor)
             cursor += 12
-            regions[role] = bundle[cursor:cursor + length]
-            cursor += length
+            regions[role] = bundle[cursor:cursor + actual_size]
+            cursor += actual_size
+        self.assertEqual(cursor, len(bundle))
         self.assertEqual(regions[1][:8], bytes.fromhex("0010fffe00000100"))
         self.assertEqual(regions[1][0x100:0x10C], bytes.fromhex("725a33c1001000004e722700"))
         self.assertEqual(regions[2][0x100000:0x100004], bytes.fromhex("12121212"))
@@ -2641,6 +2739,9 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(regions[5][0x800000:0x800004], bytes.fromhex("17171717"))
         self.assertEqual(regions[6][:4], bytes.fromhex("18191819"))
         self.assertEqual(regions[6][1:5], bytes.fromhex("19181918"))
+        self.assertEqual(regions[7], bytes([0xA7]) * AUDIO_BIOS_SIZE)
+        self.assertEqual(regions[8], bytes((index * 13 + 7) & 0xff
+                                           for index in range(Y_ZOOM_SIZE)))
 
     def test_selected_renamed_members_normalize_to_same_media_identity(self) -> None:
         game, bios = make_split_archives(
@@ -2652,20 +2753,40 @@ class ImporterTests(unittest.TestCase):
         renamed = repackage_zip(game, rename_members=True,
                                 reverse_members=True,
                                 compression=zipfile.ZIP_DEFLATED)
+        renamed_bios = repackage_zip(bios, rename_members=True,
+                                     reverse_members=True,
+                                     compression=zipfile.ZIP_DEFLATED)
+        identity_environment = private_fixture_identity_environment(game, bios)
         baseline_bundle = None
         runner = Path(self.production_importer).resolve().parent / "mvs_qualify"
         with tempfile.TemporaryDirectory(prefix="mvs-renamed-members-") as directory:
             root = Path(directory)
-            for label, packaged in (("baseline", game), ("renamed", renamed)):
+            for label, packaged, bios_packaged in (
+                ("baseline", game, bios), ("renamed", renamed, renamed_bios)):
                 game_path = root / f"{label}.zip"
-                bios_path = root / "neogeo.zip"
+                bios_path = root / f"neogeo-{label}.zip"
                 output_path = root / f"{label}.gnmv"
                 game_path.write_bytes(packaged)
-                bios_path.write_bytes(bios)
+                bios_path.write_bytes(bios_packaged)
+                if label == "renamed":
+                    without_fixture_metadata = {
+                        key: value for key, value in os.environ.items()
+                        if not key.startswith("MVS_IMPORT_TEST_GAME_IDENTITY_") and
+                        not key.startswith("MVS_IMPORT_TEST_BIOS_IDENTITY_")
+                    }
+                    marker_only = subprocess.run(
+                        [self.importer, "--selected", str(game_path),
+                         str(bios_path), str(output_path)],
+                        capture_output=True, text=True, check=False,
+                        env=without_fixture_metadata)
+                    self.assertEqual(marker_only.returncode,
+                                     IMPORT_EXIT["bios_missing"], marker_only.stderr)
+                    self.assertFalse(output_path.exists())
                 imported = subprocess.run(
                     [self.importer, "--selected", str(game_path),
                      str(bios_path), str(output_path)],
-                    capture_output=True, text=True, check=False)
+                    capture_output=True, text=True, check=False,
+                    env=identity_environment)
                 self.assertEqual(imported.returncode, 0, imported.stderr)
                 normalized = output_path.read_bytes()
                 if baseline_bundle is None:
@@ -2678,6 +2799,41 @@ class ImporterTests(unittest.TestCase):
                                            check=False)
                 self.assertEqual(execution.returncode, 0, execution.stdout)
                 self.assertIn('"guest_executed":true', execution.stdout)
+            media_contract = Path(self.production_importer).resolve().parent / "mvs_test"
+            continuation = subprocess.run(
+                [str(media_contract), "--media-contract",
+                 str(root / "baseline.gnmv"), str(root / "renamed.gnmv")],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(continuation.returncode, 0, continuation.stdout)
+            self.assertIn("MVS selected snapshot continuation passed",
+                          continuation.stdout)
+
+    def test_selected_archive_allocation_failure_retry_and_concurrent_isolation(self) -> None:
+        game, bios = make_split_archives(identity_markers=True)
+        renamed = repackage_zip(game, rename_members=True, reverse_members=True,
+                                compression=zipfile.ZIP_DEFLATED)
+        renamed_bios = repackage_zip(
+            bios, rename_members=True, reverse_members=True,
+            compression=zipfile.ZIP_DEFLATED)
+        identity_environment = private_fixture_identity_environment(game, bios)
+        media_contract = Path(self.production_importer).resolve().parent / "mvs_test"
+        with tempfile.TemporaryDirectory(prefix="mvs-archive-lifecycle-") as directory:
+            root = Path(directory)
+            paths = (
+                root / "baseline.zip", root / "neogeo-baseline.zip",
+                root / "renamed.zip", root / "neogeo-renamed.zip",
+            )
+            for path, contents in zip(paths, (game, bios, renamed, renamed_bios)):
+                path.write_bytes(contents)
+            lifecycle = subprocess.run(
+                [str(media_contract), "--media-contract",
+                 *(str(path) for path in paths)],
+                capture_output=True, text=True, check=False,
+                env=identity_environment)
+        self.assertEqual(lifecycle.returncode, 0,
+                         lifecycle.stdout + lifecycle.stderr)
+        self.assertIn("MVS archive allocation retry and concurrent isolation passed",
+                      lifecycle.stdout)
 
     def test_selected_import_reports_bounded_allocation_and_candidate_stats(self) -> None:
         game, bios = make_split_archives(
@@ -2714,9 +2870,180 @@ class ImporterTests(unittest.TestCase):
             self.assertGreater(stats["allocation_attempts"], 0)
             self.assertGreater(stats["candidate_attempts"], 0)
 
-    def test_selected_optional_audio_bios_emits_v2_bundle_and_loads(self) -> None:
+    def test_selected_candidate_requires_digest_after_size_and_crc_match(self) -> None:
+        payload = crc32_collision_payload(0x20000, 0x9036D879)
+        self.assertEqual(zlib.crc32(payload), 0x9036D879)
+        self.assertNotEqual(hashlib.sha1(payload).hexdigest(),
+                            "4f5ed7105b7128794654ce82b51723e16e389543")
+        game, _bios = make_split_archives()
+        bios_buffer = io.BytesIO()
+        with zipfile.ZipFile(bios_buffer, "w", allowZip64=False) as archive:
+            archive.writestr("opaque-board-data.bin", payload)
+        bios = bios_buffer.getvalue()
+        environment = dict(os.environ, MVS_IMPORT_TEST_STATS="1")
+        with tempfile.TemporaryDirectory(prefix="mvs-digest-collision-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            output_path = root / "must-not-exist.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            self.fuzz_selected_control(
+                "wrong-sha-matching-size-crc", IMPORT_EXIT["bios_missing"],
+                game_path, bios_path, env=environment)
+            for importer in (self.production_importer, self.importer):
+                checked = subprocess.run(
+                    [importer, "--selected", str(game_path),
+                     str(bios_path), str(output_path)],
+                    capture_output=True, text=True, check=False,
+                    env=environment if importer == self.importer else None)
+                self.assertEqual(checked.returncode, IMPORT_EXIT["bios_missing"],
+                                 checked.stderr)
+                message_lines = [line for line in checked.stderr.splitlines()
+                                 if not line.startswith("MVS_ARCHIVE_TEST_STATS ")]
+                self.assertEqual("\n".join(message_lines).strip(),
+                                 IMPORT_MESSAGE["bios_missing"])
+                self.assertFalse(output_path.exists())
+            reports = [line.removeprefix("MVS_ARCHIVE_TEST_STATS ")
+                       for line in checked.stderr.splitlines()
+                       if line.startswith("MVS_ARCHIVE_TEST_STATS ")]
+            self.assertEqual(len(reports), 1, checked.stderr)
+            stats = json.loads(reports[0])
+            self.assertEqual(stats["live_bytes"], 0)
+            self.assertGreater(stats["candidate_attempts"], 0)
+
+    def test_selected_resource_limits_accept_at_boundary_and_refuse_one_over(self) -> None:
+        mib = 1024 * 1024
+        stats_environment = dict(os.environ, MVS_IMPORT_TEST_STATS="1")
+
+        def run_case(root: Path, label: str, game: bytes, bios: bytes) -> tuple[subprocess.CompletedProcess[str], Path]:
+            game_path, bios_path = root / f"{label}-game.zip", root / f"{label}-bios.zip"
+            output_path = root / f"{label}.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            result = subprocess.run(
+                [self.importer, "--selected", str(game_path), str(bios_path), str(output_path)],
+                capture_output=True, text=True, check=False, env=stats_environment)
+            self.fuzz_selected_control(label, result.returncode, game_path, bios_path,
+                                       env=stats_environment)
+            return result, output_path
+
+        def assert_limit(result: subprocess.CompletedProcess[str], output_path: Path,
+                         *, reports_stats: bool = True) -> None:
+            self.assertEqual(result.returncode, IMPORT_EXIT["limit_exceeded"], result.stderr)
+            self.assertFalse(output_path.exists())
+            reports = [line.removeprefix("MVS_ARCHIVE_TEST_STATS ")
+                       for line in result.stderr.splitlines()
+                       if line.startswith("MVS_ARCHIVE_TEST_STATS ")]
+            if reports_stats:
+                self.assertEqual(len(reports), 1, result.stderr)
+                stats = json.loads(reports[0])
+                self.assertEqual(stats["live_bytes"], 0)
+                self.assertEqual(stats["allocation_attempts"], 0)
+            else:
+                self.assertEqual(reports, [])
+
+        game_base, bios_base = make_split_archives()
+        with tempfile.TemporaryDirectory(prefix="mvs-resource-limits-") as directory:
+            root = Path(directory)
+
+            # Per-archive entry cap is inclusive at 64 and rejects 65.
+            exact_entries, _ = run_case(
+                root, "entries-64", *make_split_archives(
+                    game_extras=tuple((f"unrelated-{index:02}.bin", b"")
+                                      for index in range(64 - len(GAME_MEMBERS)))))
+            self.assertEqual(exact_entries.returncode, 0, exact_entries.stderr)
+            over_entries, over_entries_output = run_case(
+                root, "entries-65", *make_split_archives(
+                    game_extras=tuple((f"unrelated-{index:02}.bin", b"")
+                                      for index in range(65 - len(GAME_MEMBERS)))))
+            assert_limit(over_entries, over_entries_output)
+
+            # Expanded member cap is inclusive at exactly 8 MiB.
+            exact_member, _ = run_case(
+                root, "member-8m", *make_split_archives(
+                    game_extras=(("unrelated-member.bin", b"A" * (8 * mib)),)))
+            self.assertEqual(exact_member.returncode, 0, exact_member.stderr)
+            over_member, over_member_output = run_case(
+                root, "member-8m-plus-one", *make_split_archives(
+                    game_extras=(("unrelated-member.bin", b"A" * (8 * mib + 1)),)))
+            assert_limit(over_member, over_member_output)
+
+            base_expanded = sum(GAME_MEMBERS.values()) + 3 * 0x20000
+            exact_extra_size = 128 * mib - base_expanded
+
+            def expanded_extras(total: int) -> tuple[tuple[str, bytes], ...]:
+                items = []
+                index = 0
+                while total:
+                    size = min(total, 8 * mib)
+                    items.append((f"aggregate-{index:02}.bin", b"A" * size))
+                    total -= size
+                    index += 1
+                return tuple(items)
+
+            aggregate_exact, aggregate_exact_output = run_case(
+                root, "aggregate-128m", *make_split_archives(
+                    game_extras=expanded_extras(exact_extra_size)))
+            self.assertEqual(aggregate_exact.returncode, 0, aggregate_exact.stderr)
+            self.assertEqual(aggregate_exact_output.stat().st_size, 64 * mib + 112)
+            aggregate_over, aggregate_over_output = run_case(
+                root, "aggregate-128m-plus-one", *make_split_archives(
+                    game_extras=expanded_extras(exact_extra_size + 1)))
+            assert_limit(aggregate_over, aggregate_over_output)
+
+            # Archive-extra-data records pad valid ZIPs without changing any
+            # member. A 96 MiB archive is accepted; 96 MiB + 1 is rejected.
+            game_96 = root / "game-96m.zip"
+            write_zip_with_archive_extra_data(game_96, game_base, 96 * mib)
+            (root / "bios-small.zip").write_bytes(bios_base)
+            exact_archive = subprocess.run(
+                [self.importer, "--selected", str(game_96), str(root / "bios-small.zip"),
+                 str(root / "archive-96m.gnmv")],
+                capture_output=True, text=True, check=False, env=stats_environment)
+            self.assertEqual(exact_archive.returncode, 0, exact_archive.stderr)
+            self.fuzz_selected_control(
+                "archive-96m", exact_archive.returncode, game_96,
+                root / "bios-small.zip", env=stats_environment)
+            game_96_plus_one = root / "game-96m-plus-one.zip"
+            write_zip_with_archive_extra_data(game_96_plus_one, game_base, 96 * mib + 1)
+            self.assertEqual(game_96.stat().st_size, 96 * mib)
+            self.assertEqual(game_96_plus_one.stat().st_size, 96 * mib + 1)
+            over_archive = subprocess.run(
+                [self.importer, "--selected", str(game_96_plus_one), str(root / "bios-small.zip"),
+                 str(root / "archive-96m-plus-one.gnmv")],
+                capture_output=True, text=True, check=False, env=stats_environment)
+            assert_limit(over_archive, root / "archive-96m-plus-one.gnmv",
+                         reports_stats=False)
+            self.fuzz_selected_control(
+                "archive-96m-plus-one", over_archive.returncode, game_96_plus_one,
+                root / "bios-small.zip", env=stats_environment)
+
+            # Combined selected input is inclusive at 128 MiB, then refuses
+            # 128 MiB + 1 while each individual ZIP remains below 96 MiB.
+            bios_32 = root / "bios-32m.zip"
+            write_zip_with_archive_extra_data(bios_32, bios_base, 32 * mib)
+            combined_exact = subprocess.run(
+                [self.importer, "--selected", str(game_96), str(bios_32),
+                 str(root / "combined-128m.gnmv")],
+                capture_output=True, text=True, check=False, env=stats_environment)
+            self.assertEqual(combined_exact.returncode, 0, combined_exact.stderr)
+            self.fuzz_selected_control(
+                "combined-128m", combined_exact.returncode, game_96, bios_32,
+                env=stats_environment)
+            bios_32_plus_one = root / "bios-32m-plus-one.zip"
+            write_zip_with_archive_extra_data(bios_32_plus_one, bios_base, 32 * mib + 1)
+            combined_over = subprocess.run(
+                [self.importer, "--selected", str(game_96), str(bios_32_plus_one),
+                 str(root / "combined-128m-plus-one.gnmv")],
+                capture_output=True, text=True, check=False, env=stats_environment)
+            assert_limit(combined_over, root / "combined-128m-plus-one.gnmv")
+            self.fuzz_selected_control(
+                "combined-128m-plus-one", combined_over.returncode, game_96,
+                bios_32_plus_one, env=stats_environment)
+
+    def test_selected_audio_bios_and_zoom_emit_v3_bundle_and_load(self) -> None:
         # Synthetic fixture identity deliberately bypasses only public BIOS
-        # hashes; this verifies optional-region transport and loader handling.
+        # hashes; the selected path must emit the complete eight-role bundle.
         audio_bios = bytes([0xA7]) * AUDIO_BIOS_SIZE
         game, bios = make_split_archives(
             attract_guest=True,
@@ -2737,10 +3064,10 @@ class ImporterTests(unittest.TestCase):
             execution = subprocess.run([runner, output_path], capture_output=True,
                                        text=True, check=False)
         self.assertEqual(struct.unpack_from(">III", bundle, 4),
-                         (2, 0x4D53584D, 7))
+                         (3, 0x4D53584D, 8))
         cursor = 16
         regions: dict[int, bytes] = {}
-        for role, expected_size in enumerate((*SIZES, AUDIO_BIOS_SIZE), 1):
+        for role, expected_size in enumerate((*SIZES, AUDIO_BIOS_SIZE, Y_ZOOM_SIZE), 1):
             actual_role, actual_size = struct.unpack_from(">IQ", bundle, cursor)
             self.assertEqual((actual_role, actual_size), (role, expected_size))
             cursor += 12
@@ -2752,16 +3079,67 @@ class ImporterTests(unittest.TestCase):
         self.assertNotIn('"status":"normalized_bundle_unavailable"', execution.stdout)
         self.assertIn('"guest_executed":true', execution.stdout)
 
-    def test_selected_zoom_table_emits_v3_with_optional_audio_role_and_loads(self) -> None:
+    def test_selected_mode_requires_main_bios_sm1_and_zoom(self) -> None:
+        cases = (
+            ("missing-sm1", {"omit_audio_bios": True}, "bios_missing"),
+            ("missing-zoom", {"omit_y_zoom": True}, "zoom_incompatible"),
+        )
+        for label, omissions, expected in cases:
+            with self.subTest(label=label), \
+                 tempfile.TemporaryDirectory(prefix="mvs-required-bios-") as directory:
+                game, bios = make_split_archives(**omissions)
+                game_path = Path(directory) / "game.zip"
+                bios_path = Path(directory) / "bios.zip"
+                output_path = Path(directory) / "must-not-exist.gnmv"
+                game_path.write_bytes(game)
+                bios_path.write_bytes(bios)
+                checked = subprocess.run(
+                    [self.importer, "--selected", str(game_path), str(bios_path),
+                     str(output_path)], capture_output=True, text=True, check=False)
+                self.assertEqual(checked.returncode, IMPORT_EXIT[expected], checked.stderr)
+                self.assertEqual(checked.stderr.strip(), IMPORT_MESSAGE[expected])
+                self.assertFalse(output_path.exists())
+                self.fuzz_selected_control(
+                    f"{label}-required-role", checked.returncode,
+                    game_path, bios_path)
+
+    def test_selected_opaque_name_fuzz_control_requires_private_hash_metadata(self) -> None:
+        game, bios = make_split_archives(identity_markers=True)
+        renamed_game = repackage_zip(game, rename_members=True,
+                                     reverse_members=True,
+                                     compression=zipfile.ZIP_DEFLATED)
+        renamed_bios = repackage_zip(bios, rename_members=True,
+                                     reverse_members=True,
+                                     compression=zipfile.ZIP_DEFLATED)
+        environment = private_fixture_identity_environment(game, bios)
+        without_metadata = {
+            key: value for key, value in os.environ.items()
+            if not key.startswith("MVS_IMPORT_TEST_GAME_IDENTITY_") and
+            not key.startswith("MVS_IMPORT_TEST_BIOS_IDENTITY_")
+        }
+        with tempfile.TemporaryDirectory(prefix="mvs-fuzz-opaque-identities-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "opaque-game.zip", root / "opaque-bios.zip"
+            game_path.write_bytes(renamed_game)
+            bios_path.write_bytes(renamed_bios)
+            self.fuzz_selected_control(
+                "opaque-game-and-bios-valid", 0, game_path, bios_path,
+                env=environment)
+            self.fuzz_selected_control(
+                "opaque-marker-without-hashes-rejected",
+                IMPORT_EXIT["bios_missing"], game_path, bios_path,
+                env=without_metadata)
+
+    def test_selected_zoom_table_emits_v3_with_required_audio_role_and_loads(self) -> None:
         zoom_table = bytes((index * 13 + 7) & 0xff for index in range(Y_ZOOM_SIZE))
         audio_bios = bytes([0xA7]) * AUDIO_BIOS_SIZE
         runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
-        for extras, expected_roles in (
-            (((Y_ZOOM_NAME, zoom_table),), (1, 2, 3, 4, 5, 6, 8)),
-            ((("sm1.sm1", audio_bios), (Y_ZOOM_NAME, zoom_table)),
-             (1, 2, 3, 4, 5, 6, 7, 8)),
+        for extras in (
+            ((Y_ZOOM_NAME, zoom_table),),
+            (("sm1.sm1", audio_bios), (Y_ZOOM_NAME, zoom_table)),
         ):
-            with self.subTest(role_count=len(expected_roles)), \
+            expected_roles = (1, 2, 3, 4, 5, 6, 7, 8)
+            with self.subTest(extra_count=len(extras)), \
                  tempfile.TemporaryDirectory(prefix="mvs-selected-v3-") as directory:
                 game, bios = make_split_archives(
                     attract_guest=True, bios_extras=extras)
@@ -2793,8 +3171,7 @@ class ImporterTests(unittest.TestCase):
                 cursor += actual_size
             self.assertEqual(cursor, len(bundle))
             self.assertEqual(regions[8], zoom_table)
-            if 7 in regions:
-                self.assertEqual(regions[7], audio_bios)
+            self.assertEqual(regions[7], audio_bios)
             self.assertEqual(execution.returncode, 0, execution.stdout)
             self.assertIn('"guest_executed":true', execution.stdout)
 
@@ -6056,11 +6433,31 @@ class ImporterTests(unittest.TestCase):
                 [self.importer, "--selected", str(game_path), str(bios_path),
                  str(bundle_path)], capture_output=True, text=True, check=False)
             self.assertEqual(imported.returncode, 0, imported.stderr)
+            selected = bundle_path.read_bytes()
+            self.assertEqual(selected[:4], b"GNMV")
+            self.assertEqual(struct.unpack_from(">III", selected, 4),
+                             (3, 0x4D53584D, 8))
+            cursor = 16
+            legacy_bundle = bytearray(selected[:16])
+            struct.pack_into(">I", legacy_bundle, 4, 2)
+            struct.pack_into(">I", legacy_bundle, 12, 7)
+            for role in range(1, 9):
+                actual_role, actual_size = struct.unpack_from(">IQ", selected,
+                                                               cursor)
+                self.assertEqual(actual_role, role)
+                region_end = cursor + 12 + actual_size
+                self.assertLessEqual(region_end, len(selected))
+                if role <= 7:
+                    legacy_bundle.extend(selected[cursor:region_end])
+                cursor = region_end
+            self.assertEqual(cursor, len(selected))
+            legacy_bundle_path = root / "legacy-audio-bundle.gnmv"
+            legacy_bundle_path.write_bytes(legacy_bundle)
             runner = str(Path(self.production_importer).resolve().parent /
                          "mvs_qualify")
 
             no_frame = subprocess.run(
-                [runner, str(bundle_path)], capture_output=True, text=True,
+                [runner, str(legacy_bundle_path)], capture_output=True, text=True,
                 check=False)
             self.assertEqual(no_frame.returncode, 0, no_frame.stdout)
             no_frame_report = json.loads(no_frame.stdout)
@@ -6073,7 +6470,7 @@ class ImporterTests(unittest.TestCase):
             frame_directory.mkdir(parents=True)
             frame_name = "local/qualification/phase05-" + "d" * 32 + ".ppm"
             with_frame = subprocess.run(
-                [runner, str(bundle_path), "--frame-output", frame_name,
+                [runner, str(legacy_bundle_path), "--frame-output", frame_name,
                  "--video-state-diagnostic"],
                 cwd=frame_root, capture_output=True, text=True, check=False)
             self.assertEqual(with_frame.returncode, 1, with_frame.stdout)
@@ -7201,20 +7598,52 @@ def main() -> int:
     if args.mode == "fuzz":
         if not args.fuzzer:
             parser.error("--fuzzer is required for fuzz mode")
+        if not args.importer:
+            parser.error("--importer is required for fuzz mode boundary controls")
         with tempfile.TemporaryDirectory(prefix="mvs-fuzz-") as directory:
-            archive = os.path.join(directory, "synthetic.zip")
-            with open(archive, "wb") as handle:
-                handle.write(make_archive())
-            result = subprocess.run([args.fuzzer, archive], capture_output=True,
+            root = Path(directory)
+            archive = root / "canonical-synthetic.zip"
+            archive.write_bytes(make_archive())
+            result = subprocess.run([args.fuzzer, str(archive)], capture_output=True,
                                     text=True, check=False)
             if result.returncode != 0:
-                print("bounded importer mutation corpus failed", file=__import__("sys").stderr)
+                print("bounded canonical importer mutation corpus failed",
+                      file=__import__("sys").stderr)
                 return 1
-        return 0
+            game, bios = make_split_archives(identity_markers=True)
+            game_path, bios_path = root / "selected-game.zip", root / "selected-bios.zip"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            result = subprocess.run(
+                [args.fuzzer, "--selected", str(game_path), str(bios_path)],
+                capture_output=True, text=True, check=False,
+                env=private_fixture_identity_environment(game, bios))
+            if result.returncode != 0:
+                print("bounded selected importer mutation corpus failed",
+                      file=__import__("sys").stderr)
+                return 1
+        ImporterTests.production_importer = args.importer
+        test_importer, test_importer_dir = test_identity_importer(args.importer)
+        ImporterTests.importer = test_importer
+        ImporterTests.fuzzer = args.fuzzer
+        suite = unittest.TestSuite([
+            ImporterTests("test_selected_resource_limits_accept_at_boundary_and_refuse_one_over"),
+            ImporterTests("test_selected_mode_requires_main_bios_sm1_and_zoom"),
+            ImporterTests("test_selected_candidate_requires_digest_after_size_and_crc_match"),
+            ImporterTests("test_selected_opaque_name_fuzz_control_requires_private_hash_metadata"),
+            ImporterTests("test_selected_archive_allocation_failure_retry_and_concurrent_isolation"),
+        ])
+        try:
+            succeeded = unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
+        finally:
+            test_importer_dir.cleanup()
+            ImporterTests.fuzzer = None
+        return 0 if succeeded else 1
     if args.importer:
         ImporterTests.importer = args.importer
     if args.failure_driver:
         ImporterTests.failure_driver = args.failure_driver
+    ImporterTests.fuzzer = args.fuzzer
     test_importer_dir = None
     if args.mode in ("positive", "maximum-horizon", "mutation", "failure", "archive-mutation") and args.importer:
         ImporterTests.production_importer = args.importer
@@ -7233,6 +7662,9 @@ def main() -> int:
             ImporterTests("test_selected_archive_structure_is_fully_validated_before_membership"),
             ImporterTests("test_selected_renamed_members_normalize_to_same_media_identity"),
             ImporterTests("test_selected_import_reports_bounded_allocation_and_candidate_stats"),
+            ImporterTests("test_selected_candidate_requires_digest_after_size_and_crc_match"),
+            ImporterTests("test_selected_resource_limits_accept_at_boundary_and_refuse_one_over"),
+            ImporterTests("test_selected_mode_requires_main_bios_sm1_and_zoom"),
         ])
     elif args.mode == "positive":
         suite = unittest.TestSuite([
@@ -7242,6 +7674,7 @@ def main() -> int:
             ImporterTests("test_selected_import_output_reaches_frontend_bundle_validator"),
             ImporterTests("test_selected_renamed_members_normalize_to_same_media_identity"),
             ImporterTests("test_selected_import_reports_bounded_allocation_and_candidate_stats"),
+            ImporterTests("test_selected_candidate_requires_digest_after_size_and_crc_match"),
             ImporterTests("test_deflated_archive_normalizes_selected_profile"),
             ImporterTests("test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes"),
             ImporterTests("test_optional_audio_bios_rejects_wrong_size_and_duplicate_role"),
@@ -7253,7 +7686,9 @@ def main() -> int:
             ImporterTests("test_manual_visual_title_review_resolves_only_bound_unknown"),
             ImporterTests("test_sound_io_bus_failure_reports_coarse_native_diagnosis"),
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
-            ImporterTests("test_selected_optional_audio_bios_emits_v2_bundle_and_loads"),
+            ImporterTests("test_selected_audio_bios_and_zoom_emit_v3_bundle_and_load"),
+            ImporterTests("test_selected_mode_requires_main_bios_sm1_and_zoom"),
+            ImporterTests("test_selected_zoom_table_emits_v3_with_required_audio_role_and_loads"),
             ImporterTests("test_synthetic_handoff_reaches_attract_start_through_real_qualifier"),
             ImporterTests("test_frame_indexed_held_input_captures_real_guest_pixels_and_rejects_bad_scripts"),
             ImporterTests("test_scripted_coin_stays_held_until_delayed_bios_poll"),
@@ -7264,7 +7699,6 @@ def main() -> int:
             ImporterTests("test_attract_start_accepts_only_the_exact_checkpoint_shape"),
             ImporterTests("test_video_advance_report_separates_requested_and_completed_frames"),
             ImporterTests("test_missing_audio_region_is_a_safe_stop_without_guest_execution"),
-            ImporterTests("test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier"),
             ImporterTests("test_diagnosis_keeps_only_the_whitelisted_public_shape"),
             ImporterTests("test_selected_bios_ignores_flat_bounded_extras_after_crc_validation"),
             ImporterTests("test_selected_bios_allows_deflate_hints_only_on_deflated_members"),
@@ -7339,6 +7773,9 @@ def main() -> int:
         ])
     elif args.mode == "failure":
         suite = unittest.TestSuite([
+            # Keep real budget exhaustion with diagnostic execution so neither
+            # sanitizer suite accumulates all expensive guest boundary cases.
+            ImporterTests("test_budget_exhaustion_reports_a_sanitized_diagnosis_from_the_real_qualifier"),
             ImporterTests("test_active_failures_retain_requested_and_completed_progress"),
             ImporterTests("test_sound_io_bus_failure_reports_coarse_native_diagnosis"),
             ImporterTests("test_failure_driver_main_failure_before_instruction"),

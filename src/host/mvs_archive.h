@@ -55,4 +55,19 @@ void gn_mvs_archive_result_dispose(gn_mvs_archive_result *result);
 const char *gn_mvs_archive_error_message(gn_mvs_archive_status status,
                                          gn_mvs_archive_role role);
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+typedef struct {
+    size_t live_bytes;
+    size_t peak_bytes;
+    size_t allocation_attempts;
+    size_t candidate_attempts;
+} gn_mvs_archive_test_stats;
+
+/* Private parser instrumentation. These declarations are absent from normal
+ * builds and do not change the installed core ABI. */
+void gn_mvs_archive_test_stats_reset(void);
+void gn_mvs_archive_test_stats_read(gn_mvs_archive_test_stats *out_stats);
+void gn_mvs_archive_test_fail_allocation_after(size_t attempt);
+#endif
+
 #endif

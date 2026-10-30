@@ -4,6 +4,11 @@
 #include "sdk_private.h"
 #include "chips/z80_candidate.h"
 #include "chips/ym2610_candidate.h"
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+#include "host/mvs_archive.h"
+#include "../sdk/test_support.h"
+#include <stdatomic.h>
+#endif
 
 #include <assert.h>
 #include <limits.h>
@@ -448,6 +453,267 @@ static void check_zoom_manifest_contract(const uint8_t *bundle, size_t size) {
     gn_destroy(second);
     free(zoom);
 }
+
+static uint8_t *read_selected_bundle(const char *path, size_t *out_size) {
+    FILE *file = fopen(path, "rb");
+    assert(file != NULL);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    const long length = ftell(file);
+    assert(length >= 16 && (unsigned long)length <=
+           GN_MVS_MAX_MEDIA_BYTES + 112u);
+    assert(fseek(file, 0, SEEK_SET) == 0);
+    uint8_t *bytes = (uint8_t *)malloc((size_t)length);
+    assert(bytes != NULL);
+    assert(fread(bytes, 1u, (size_t)length, file) == (size_t)length);
+    assert(fclose(file) == 0);
+    *out_size = (size_t)length;
+    return bytes;
+}
+
+static gn_mvs_manifest_v3 selected_bundle_manifest_v3(const uint8_t *bundle,
+                                                       size_t size) {
+    assert(size >= 16u && memcmp(bundle, "GNMV", 4u) == 0);
+    assert(get32be(bundle + 4u) == GN_MVS_MANIFEST_VERSION_ZOOM);
+    assert(get32be(bundle + 8u) == GN_MVS_PROFILE_MSX);
+    assert(get32be(bundle + 12u) == GN_MVS_V3_MAX_REGIONS);
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_MSX;
+    size_t cursor = 16u;
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        assert(size - cursor >= 12u);
+        const uint32_t role = get32be(bundle + cursor);
+        const uint64_t length = get64be(bundle + cursor + 4u);
+        cursor += 12u;
+        assert(role == index + 1u && length > 0u &&
+               length <= (uint64_t)(size - cursor));
+        manifest.regions[manifest.region_count++] = (gn_mvs_region){
+            (gn_mvs_region_role)role, bundle + cursor, (size_t)length,
+            (size_t)length, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)length;
+    }
+    assert(cursor == size);
+    return manifest;
+}
+
+static void check_selected_snapshot_continuation(const char *baseline_path,
+                                                 const char *renamed_path) {
+    size_t baseline_size = 0u, renamed_size = 0u;
+    uint8_t *baseline = read_selected_bundle(baseline_path, &baseline_size);
+    uint8_t *renamed = read_selected_bundle(renamed_path, &renamed_size);
+    assert(baseline_size == renamed_size &&
+           memcmp(baseline, renamed, baseline_size) == 0);
+    const gn_mvs_manifest_v3 baseline_manifest =
+        selected_bundle_manifest_v3(baseline, baseline_size);
+    const gn_mvs_manifest_v3 renamed_manifest =
+        selected_bundle_manifest_v3(renamed, renamed_size);
+    gn_instance *source = NULL, *restored = NULL;
+    assert(gn_create(&source) == GN_STATUS_OK);
+    assert(gn_create(&restored) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(source, &baseline_manifest) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(restored, &renamed_manifest) == GN_STATUS_OK);
+
+    const size_t pixel_bytes = 320u * 224u * sizeof(uint32_t);
+    const size_t audio_bytes = GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u *
+                               sizeof(int16_t);
+    uint8_t *source_pixels = (uint8_t *)malloc(pixel_bytes);
+    uint8_t *restored_pixels = (uint8_t *)malloc(pixel_bytes);
+    int16_t *source_audio = (int16_t *)malloc(audio_bytes);
+    int16_t *restored_audio = (int16_t *)malloc(audio_bytes);
+    assert(source_pixels != NULL && restored_pixels != NULL &&
+           source_audio != NULL && restored_audio != NULL);
+    memset(source_pixels, 0x5a, pixel_bytes);
+    memset(source_audio, 0x5a, audio_bytes);
+    gn_mvs_frame_request_v1 source_request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, 0u, GN_PIXEL_XRGB8888, 320u, 224u,
+        320u * sizeof(uint32_t), source_pixels, pixel_bytes, source_audio,
+        GN_MVS_AUDIO_CAPACITY_FRAMES_V1};
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    assert(gn_mvs_advance_frame_v1(source, &source_request,
+                                   sizeof(source_request), &result,
+                                   sizeof(result)) == GN_STATUS_OK);
+
+    size_t state_capacity = 0u, state_written = 0u;
+    assert(gn_state_capacity_v1(source, &state_capacity) == GN_STATUS_OK);
+    assert(state_capacity > 0u);
+    uint8_t *state = (uint8_t *)malloc(state_capacity);
+    assert(state != NULL);
+    assert(gn_state_capture_v1(source, state, state_capacity, &state_written,
+                               NULL, 0u) == GN_STATUS_OK);
+    assert(state_written == state_capacity);
+    assert(gn_state_restore_v1(restored, state, state_written, NULL, 0u) ==
+           GN_STATUS_OK);
+
+    memset(source_pixels, 0x5a, pixel_bytes);
+    memset(restored_pixels, 0x5a, pixel_bytes);
+    memset(source_audio, 0x5a, audio_bytes);
+    memset(restored_audio, 0x5a, audio_bytes);
+    gn_mvs_frame_request_v1 restored_request = source_request;
+    source_request.input_mask = GN_MVS_INPUT_P1_A;
+    restored_request.input_mask = source_request.input_mask;
+    restored_request.pixels = restored_pixels;
+    restored_request.audio = restored_audio;
+    gn_mvs_frame_result_v1 source_result, restored_result;
+    memset(&source_result, 0, sizeof(source_result));
+    memset(&restored_result, 0, sizeof(restored_result));
+    assert(gn_mvs_advance_frame_v1(source, &source_request,
+                                   sizeof(source_request), &source_result,
+                                   sizeof(source_result)) == GN_STATUS_OK);
+    assert(gn_mvs_advance_frame_v1(restored, &restored_request,
+                                   sizeof(restored_request), &restored_result,
+                                   sizeof(restored_result)) == GN_STATUS_OK);
+    assert(memcmp(&source_result, &restored_result,
+                  sizeof(source_result)) == 0);
+    assert(memcmp(source_pixels, restored_pixels, pixel_bytes) == 0);
+    assert(memcmp(source_audio, restored_audio, audio_bytes) == 0);
+
+    free(state);
+    free(source_pixels);
+    free(restored_pixels);
+    free(source_audio);
+    free(restored_audio);
+    gn_destroy(source);
+    gn_destroy(restored);
+    free(baseline);
+    free(renamed);
+    puts("MVS selected snapshot continuation passed");
+}
+
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+static uint8_t *read_test_archive(const char *path, size_t *out_size) {
+    FILE *file = fopen(path, "rb");
+    assert(file != NULL);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    const long length = ftell(file);
+    assert(length >= 22 && (unsigned long)length <=
+           96u * 1024u * 1024u);
+    assert(fseek(file, 0, SEEK_SET) == 0);
+    uint8_t *bytes = (uint8_t *)malloc((size_t)length);
+    assert(bytes != NULL);
+    assert(fread(bytes, 1u, (size_t)length, file) == (size_t)length);
+    assert(fclose(file) == 0);
+    *out_size = (size_t)length;
+    return bytes;
+}
+
+typedef struct {
+    const gn_mvs_archive_input *input;
+    const uint8_t *expected;
+    size_t expected_size;
+    _Atomic unsigned *ready;
+    _Atomic int *start;
+    int passed;
+} archive_concurrency_argument;
+
+static SDK_TEST_THREAD_RESULT SDK_TEST_THREAD_CALL
+archive_normalize_concurrently(void *raw) {
+    archive_concurrency_argument *argument =
+        (archive_concurrency_argument *)raw;
+    (void)atomic_fetch_add_explicit(argument->ready, 1u, memory_order_release);
+    while (atomic_load_explicit(argument->start, memory_order_acquire) == 0)
+        sdk_test_thread_yield();
+    gn_mvs_archive_result result =
+        gn_mvs_archive_normalize(argument->input);
+    argument->passed = result.status == GN_MVS_ARCHIVE_OK &&
+        result.size == argument->expected_size &&
+        memcmp(result.bytes, argument->expected, result.size) == 0;
+    gn_mvs_archive_result_dispose(&result);
+    return SDK_TEST_THREAD_DONE;
+}
+
+static void check_archive_call_lifecycle(const char *game_a_path,
+                                         const char *bios_a_path,
+                                         const char *game_b_path,
+                                         const char *bios_b_path) {
+    size_t game_a_size = 0u, bios_a_size = 0u;
+    size_t game_b_size = 0u, bios_b_size = 0u;
+    uint8_t *game_a = read_test_archive(game_a_path, &game_a_size);
+    uint8_t *bios_a = read_test_archive(bios_a_path, &bios_a_size);
+    uint8_t *game_b = read_test_archive(game_b_path, &game_b_size);
+    uint8_t *bios_b = read_test_archive(bios_b_path, &bios_b_size);
+    const gn_mvs_archive_input input_a = {
+        GN_MVS_ARCHIVE_SELECTED, game_a, game_a_size, bios_a, bios_a_size};
+    const gn_mvs_archive_input input_b = {
+        GN_MVS_ARCHIVE_SELECTED, game_b, game_b_size, bios_b, bios_b_size};
+
+    gn_mvs_archive_test_stats stats;
+    gn_mvs_archive_test_stats_reset();
+    /* The renamed variant is deflated, so the sweep covers zlib-owned state
+     * allocations as well as the bundle and scratch allocations. */
+    gn_mvs_archive_result baseline = gn_mvs_archive_normalize(&input_b);
+    assert(baseline.status == GN_MVS_ARCHIVE_OK && baseline.bytes != NULL);
+    gn_mvs_archive_test_stats_read(&stats);
+    assert(stats.live_bytes == baseline.size && stats.peak_bytes >= stats.live_bytes);
+    assert(stats.peak_bytes <= baseline.size + 8u * 1024u * 1024u + 1024u * 1024u);
+    assert(stats.allocation_attempts >= 3u);
+    assert(stats.candidate_attempts > 0u && stats.candidate_attempts <=
+           2u * 64u * 16u);
+    const size_t allocation_attempts = stats.allocation_attempts;
+    uint8_t *expected = (uint8_t *)malloc(baseline.size);
+    assert(expected != NULL);
+    memcpy(expected, baseline.bytes, baseline.size);
+    const size_t expected_size = baseline.size;
+    gn_mvs_archive_result_dispose(&baseline);
+    gn_mvs_archive_test_stats_read(&stats);
+    assert(stats.live_bytes == 0u);
+
+    for (size_t fail_at = 1u; fail_at <= allocation_attempts; ++fail_at) {
+        gn_mvs_archive_test_stats_reset();
+        gn_mvs_archive_test_fail_allocation_after(fail_at);
+        gn_mvs_archive_result failed = gn_mvs_archive_normalize(&input_b);
+        gn_mvs_archive_test_fail_allocation_after(0u);
+        assert(failed.status == GN_MVS_ARCHIVE_MEMORY && failed.bytes == NULL);
+        gn_mvs_archive_result_dispose(&failed);
+        gn_mvs_archive_test_stats_read(&stats);
+        assert(stats.live_bytes == 0u);
+
+        gn_mvs_archive_result recovered = gn_mvs_archive_normalize(&input_b);
+        assert(recovered.status == GN_MVS_ARCHIVE_OK &&
+               recovered.size == expected_size &&
+               memcmp(recovered.bytes, expected, expected_size) == 0);
+        gn_mvs_archive_result_dispose(&recovered);
+        gn_mvs_archive_test_stats_read(&stats);
+        assert(stats.live_bytes == 0u);
+    }
+
+    enum { THREAD_COUNT = 4 };
+    sdk_test_thread threads[THREAD_COUNT];
+    archive_concurrency_argument arguments[THREAD_COUNT];
+    _Atomic unsigned ready = 0u;
+    _Atomic int start = 0;
+    gn_mvs_archive_test_stats_reset();
+    for (size_t index = 0u; index < THREAD_COUNT; ++index) {
+        arguments[index] = (archive_concurrency_argument){
+            index % 2u == 0u ? &input_a : &input_b,
+            expected, expected_size, &ready, &start, 0};
+        assert(sdk_test_thread_start(&threads[index],
+                                     archive_normalize_concurrently,
+                                     &arguments[index]));
+    }
+    while (atomic_load_explicit(&ready, memory_order_acquire) != THREAD_COUNT)
+        sdk_test_thread_yield();
+    atomic_store_explicit(&start, 1, memory_order_release);
+    for (size_t index = 0u; index < THREAD_COUNT; ++index) {
+        assert(sdk_test_thread_join(threads[index]));
+        assert(arguments[index].passed != 0);
+    }
+    gn_mvs_archive_test_stats_read(&stats);
+    assert(stats.live_bytes == 0u && stats.peak_bytes > expected_size);
+    assert(stats.candidate_attempts <=
+           THREAD_COUNT * 2u * 64u * 16u);
+
+    free(expected);
+    free(game_a);
+    free(bios_a);
+    free(game_b);
+    free(bios_b);
+    puts("MVS archive allocation retry and concurrent isolation passed");
+    sdk_test_result("mvs.archive.lifecycle", 0, "phase08", "owned-debug",
+                    "C", "17");
+}
+#endif
 
 static void check_boot_checkpoint(const uint8_t *bundle, size_t size) {
     gn_mvs_manifest manifest;
@@ -6760,6 +7026,16 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 4 && strcmp(argv[1], "--media-contract") == 0) {
+        check_selected_snapshot_continuation(argv[2], argv[3]);
+        return 0;
+    }
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+    if (argc == 6 && strcmp(argv[1], "--media-contract") == 0) {
+        check_archive_call_lifecycle(argv[2], argv[3], argv[4], argv[5]);
+        return 0;
+    }
+#endif
     check_log_parser_controls();
     const size_t zip_capacity = (size_t)64u * 1024u * 1024u;
     uint8_t *zip = (uint8_t *)malloc(zip_capacity);

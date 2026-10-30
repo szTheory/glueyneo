@@ -6,6 +6,12 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+#include <stdatomic.h>
+#include <stdio.h>
+#elif defined(MVS_IMPORT_TEST_IDENTITIES)
+#include <stdio.h>
+#endif
 
 #define IMPORT_OK GN_MVS_ARCHIVE_OK
 #define IMPORT_MALFORMED GN_MVS_ARCHIVE_MALFORMED
@@ -42,6 +48,181 @@
 #define OUTPUT_MAX (64u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
 #define BUNDLE_HEADER 16u
 #define BUNDLE_ENTRY_HEADER 12u
+
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+#define ARCHIVE_TRACKED_ALLOCATIONS 1024u
+typedef struct {
+    void *pointer;
+    size_t bytes;
+} archive_allocation_record;
+
+static _Atomic size_t archive_live_bytes;
+static _Atomic size_t archive_peak_bytes;
+static _Atomic size_t archive_allocation_attempts;
+static _Atomic size_t archive_candidate_attempts;
+static archive_allocation_record archive_allocations[ARCHIVE_TRACKED_ALLOCATIONS];
+static atomic_flag archive_allocations_lock = ATOMIC_FLAG_INIT;
+static _Thread_local size_t archive_fail_at;
+static _Thread_local size_t archive_thread_allocation_attempts;
+
+void gn_mvs_archive_test_stats_reset(void) {
+    atomic_store_explicit(&archive_live_bytes, 0u, memory_order_relaxed);
+    atomic_store_explicit(&archive_peak_bytes, 0u, memory_order_relaxed);
+    atomic_store_explicit(&archive_allocation_attempts, 0u, memory_order_relaxed);
+    atomic_store_explicit(&archive_candidate_attempts, 0u, memory_order_relaxed);
+    archive_fail_at = 0u;
+    archive_thread_allocation_attempts = 0u;
+}
+
+void gn_mvs_archive_test_stats_read(gn_mvs_archive_test_stats *out_stats) {
+    if (out_stats == NULL) return;
+    out_stats->live_bytes = atomic_load_explicit(&archive_live_bytes,
+                                                  memory_order_relaxed);
+    out_stats->peak_bytes = atomic_load_explicit(&archive_peak_bytes,
+                                                  memory_order_relaxed);
+    out_stats->allocation_attempts = atomic_load_explicit(
+        &archive_allocation_attempts, memory_order_relaxed);
+    out_stats->candidate_attempts = atomic_load_explicit(
+        &archive_candidate_attempts, memory_order_relaxed);
+}
+
+void gn_mvs_archive_test_fail_allocation_after(size_t attempt) {
+    archive_fail_at = attempt;
+    archive_thread_allocation_attempts = 0u;
+}
+
+static void archive_test_note_candidate_attempt(void) {
+    (void)atomic_fetch_add_explicit(&archive_candidate_attempts, 1u,
+                                    memory_order_relaxed);
+}
+
+static int archive_test_allocation_fails(void) {
+    const size_t global_attempt = atomic_fetch_add_explicit(
+        &archive_allocation_attempts, 1u, memory_order_relaxed) + 1u;
+    (void)global_attempt;
+    ++archive_thread_allocation_attempts;
+    return archive_fail_at != 0u &&
+           archive_thread_allocation_attempts == archive_fail_at;
+}
+
+static void archive_test_charge(size_t bytes) {
+    const size_t live = atomic_fetch_add_explicit(&archive_live_bytes, bytes,
+                                                   memory_order_relaxed) + bytes;
+    size_t peak = atomic_load_explicit(&archive_peak_bytes, memory_order_relaxed);
+    while (peak < live && !atomic_compare_exchange_weak_explicit(
+               &archive_peak_bytes, &peak, live, memory_order_relaxed,
+               memory_order_relaxed)) { }
+}
+
+static void archive_test_release(size_t bytes) {
+    (void)atomic_fetch_sub_explicit(&archive_live_bytes, bytes,
+                                    memory_order_relaxed);
+}
+
+static void archive_allocations_lock_acquire(void) {
+    while (atomic_flag_test_and_set_explicit(&archive_allocations_lock,
+                                              memory_order_acquire)) { }
+}
+
+static void archive_allocations_lock_release(void) {
+    atomic_flag_clear_explicit(&archive_allocations_lock, memory_order_release);
+}
+
+static int archive_allocation_record_add(void *pointer, size_t bytes) {
+    int recorded = 0;
+    archive_allocations_lock_acquire();
+    for (size_t index = 0u; index < ARCHIVE_TRACKED_ALLOCATIONS; ++index) {
+        if (archive_allocations[index].pointer == NULL) {
+            archive_allocations[index].pointer = pointer;
+            archive_allocations[index].bytes = bytes;
+            recorded = 1;
+            break;
+        }
+    }
+    archive_allocations_lock_release();
+    return recorded;
+}
+
+static size_t archive_allocation_record_remove(void *pointer) {
+    size_t bytes = 0u;
+    archive_allocations_lock_acquire();
+    for (size_t index = 0u; index < ARCHIVE_TRACKED_ALLOCATIONS; ++index) {
+        if (archive_allocations[index].pointer == pointer) {
+            bytes = archive_allocations[index].bytes;
+            archive_allocations[index].pointer = NULL;
+            archive_allocations[index].bytes = 0u;
+            break;
+        }
+    }
+    archive_allocations_lock_release();
+    return bytes;
+}
+#endif
+
+static void *archive_allocate(size_t bytes, int clear) {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (archive_test_allocation_fails()) return NULL;
+    const size_t actual_bytes = bytes == 0u ? 1u : bytes;
+    void *memory = clear ? calloc(1u, actual_bytes) : malloc(actual_bytes);
+    if (memory == NULL) return NULL;
+    if (!archive_allocation_record_add(memory, bytes)) {
+        free(memory);
+        return NULL;
+    }
+    archive_test_charge(bytes);
+    return memory;
+#else
+    return clear ? calloc(1u, bytes) : malloc(bytes);
+#endif
+}
+
+static void *archive_malloc(size_t bytes) {
+    return archive_allocate(bytes, 0);
+}
+
+static void *archive_calloc(size_t count, size_t bytes) {
+    if (count != 0u && bytes > SIZE_MAX / count) {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+        (void)archive_test_allocation_fails();
+#endif
+        return NULL;
+    }
+    return archive_allocate(count * bytes, 1);
+}
+
+static void archive_free(void *memory) {
+    if (memory == NULL) return;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    archive_test_release(archive_allocation_record_remove(memory));
+    free(memory);
+#else
+    free(memory);
+#endif
+}
+
+static voidpf archive_zalloc(voidpf opaque, uInt items, uInt bytes) {
+    (void)opaque;
+    return archive_calloc((size_t)items, (size_t)bytes);
+}
+
+static void archive_zfree(voidpf opaque, voidpf memory) {
+    (void)opaque;
+    archive_free(memory);
+}
+
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+static void archive_test_report(void) {
+    const char *enabled = getenv("MVS_IMPORT_TEST_STATS");
+    if (enabled == NULL || strcmp(enabled, "1") != 0) return;
+    gn_mvs_archive_test_stats stats;
+    gn_mvs_archive_test_stats_read(&stats);
+    (void)fprintf(stderr,
+        "MVS_ARCHIVE_TEST_STATS {\"live_bytes\":%zu,\"peak_bytes\":%zu,"
+        "\"allocation_attempts\":%zu,\"candidate_attempts\":%zu}\n",
+        stats.live_bytes, stats.peak_bytes, stats.allocation_attempts,
+        stats.candidate_attempts);
+}
+#endif
 
 typedef struct {
     uint32_t role;
@@ -372,7 +553,7 @@ static int normalize_canonical(const uint8_t *zip, size_t zip_size,
             return IMPORT_LIMIT;
         output_size += BUNDLE_ENTRY_HEADER + entries[i].expanded;
     }
-    uint8_t *bundle = (uint8_t *)malloc(output_size);
+    uint8_t *bundle = (uint8_t *)archive_malloc(output_size);
     if (bundle == NULL) return IMPORT_MEMORY;
     int has_audio_bios = 0;
     for (size_t index = 0u; index < count; ++index)
@@ -398,9 +579,15 @@ static int normalize_canonical(const uint8_t *zip, size_t zip_size,
         } else {
             z_stream stream;
             memset(&stream, 0, sizeof(stream));
-            if (entry->compressed > UINT_MAX || entry->expanded > UINT_MAX ||
-                inflateInit2(&stream, -MAX_WBITS) != Z_OK) {
-                status = IMPORT_DECOMPRESS; goto fail;
+            stream.zalloc = archive_zalloc;
+            stream.zfree = archive_zfree;
+            const int init_status = entry->compressed > UINT_MAX ||
+                entry->expanded > UINT_MAX ? Z_STREAM_ERROR
+                                           : inflateInit2(&stream, -MAX_WBITS);
+            if (init_status != Z_OK) {
+                status = init_status == Z_MEM_ERROR ? IMPORT_MEMORY
+                                                    : IMPORT_DECOMPRESS;
+                goto fail;
             }
             stream.next_in = (Bytef *)(zip + entry->data_offset);
             stream.avail_in = entry->compressed;
@@ -410,7 +597,10 @@ static int normalize_canonical(const uint8_t *zip, size_t zip_size,
             const int valid = rc == Z_STREAM_END && stream.total_in == entry->compressed &&
                               stream.total_out == entry->expanded;
             (void)inflateEnd(&stream);
-            if (!valid) { status = IMPORT_DECOMPRESS; goto fail; }
+            if (!valid) {
+                status = rc == Z_MEM_ERROR ? IMPORT_MEMORY : IMPORT_DECOMPRESS;
+                goto fail;
+            }
         }
         const uint32_t crc = (uint32_t)crc32(0L, bundle + cursor,
                                              (uInt)entry->expanded);
@@ -429,25 +619,52 @@ static int normalize_canonical(const uint8_t *zip, size_t zip_size,
     *out_bundle = bundle; *out_size = output_size;
     return IMPORT_OK;
 fail:
-    free(bundle);
+    archive_free(bundle);
     return status;
 }
 
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
 static const source_member *find_source(const char *name) {
-    /* Exact fixture names keep older synthetic loader tests deterministic.
-     * Opaque renamed fixtures use their test-only content marker instead. */
+    /* Exact fixture names keep older synthetic loader tests deterministic. */
     for (size_t i = 0u; i < sizeof(selected_sources) / sizeof(selected_sources[0]); ++i)
         if (strcmp(name, selected_sources[i].name) == 0) return &selected_sources[i];
     return NULL;
 }
 
-static int test_identity_matches(const uint8_t *source, size_t size,
-                                 size_t candidate) {
-    static const uint8_t tag[6] = {'G', 'N', 'T', 'E', 'S', 'T'};
-    return size >= 8u && memcmp(source + size - 8u, tag, sizeof(tag)) == 0 &&
-           source[size - 2u] == (uint8_t)candidate &&
-           source[size - 1u] == 0xa5u;
+static int test_hex_value(char digit) {
+    if (digit >= '0' && digit <= '9') return digit - '0';
+    if (digit >= 'a' && digit <= 'f') return digit - 'a' + 10;
+    if (digit >= 'A' && digit <= 'F') return digit - 'A' + 10;
+    return -1;
+}
+
+/* The marker selects a private CRC/SHA-1 metadata entry for synthetic opaque
+ * fixtures; it is never accepted as identity by itself. Expanded bytes still
+ * pass the same CRC and SHA-1 comparisons as production input. */
+static int test_identity_metadata(const char *archive_kind, size_t candidate,
+                                  uint32_t *crc_out, char sha1_out[41]) {
+    char variable[64];
+    (void)snprintf(variable, sizeof(variable),
+                   "MVS_IMPORT_TEST_%s_IDENTITY_%zu", archive_kind, candidate);
+    const char *value = getenv(variable);
+    if (value == NULL || strlen(value) != 49u || value[8] != ':') return 0;
+    uint32_t crc = 0u;
+    for (size_t index = 0u; index < 8u; ++index) {
+        const int digit = test_hex_value(value[index]);
+        if (digit < 0) return 0;
+        crc = (crc << 4) | (uint32_t)digit;
+    }
+    for (size_t index = 0u; index < 40u; ++index) {
+        const int digit = test_hex_value(value[index + 9u]);
+        if (digit < 0) return 0;
+        char normalized = value[index + 9u];
+        if (normalized >= 'A' && normalized <= 'F')
+            normalized = (char)(normalized - 'A' + 'a');
+        sha1_out[index] = normalized;
+    }
+    sha1_out[40] = '\0';
+    *crc_out = crc;
+    return 1;
 }
 #endif
 
@@ -472,7 +689,7 @@ static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive) 
     if (bios_archive) {
         for (size_t index = 0u; index < 3u; ++index) {
             const source_member *member = bios_source_at(index);
-            if (member != NULL && strcmp(entry->name, member->name) == 0)
+            if (member != NULL && entry->expanded == member->size)
                 mask |= UINT64_C(1) << index;
         }
     } else {
@@ -601,13 +818,17 @@ static int source_expand(const uint8_t *zip, const zip_entry *entry, uint8_t *ou
         memcpy(output, zip + entry->data_offset, entry->expanded);
     } else {
         z_stream stream; memset(&stream, 0, sizeof(stream));
-        if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) return IMPORT_DECOMPRESS;
+        stream.zalloc = archive_zalloc;
+        stream.zfree = archive_zfree;
+        const int init_status = inflateInit2(&stream, -MAX_WBITS);
+        if (init_status != Z_OK)
+            return init_status == Z_MEM_ERROR ? IMPORT_MEMORY : IMPORT_DECOMPRESS;
         stream.next_in = (Bytef *)(zip + entry->data_offset); stream.avail_in = entry->compressed;
         stream.next_out = output; stream.avail_out = entry->expanded;
         const int rc = inflate(&stream, Z_FINISH);
         const int valid = rc == Z_STREAM_END && stream.total_in == entry->compressed && stream.total_out == entry->expanded;
         (void)inflateEnd(&stream);
-        if (!valid) return IMPORT_DECOMPRESS;
+        if (!valid) return rc == Z_MEM_ERROR ? IMPORT_MEMORY : IMPORT_DECOMPRESS;
     }
     return (uint32_t)crc32(0L, output, (uInt)entry->expanded) == entry->crc ? IMPORT_OK : IMPORT_DECOMPRESS;
 }
@@ -669,13 +890,9 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
     status = parse_source_zip(bios_zip, bios_size, 1, bios, &bios_count);
     if (status != IMPORT_OK) return status;
     int main_bios_hint = 0;
-    int audio_bios_hint = 0;
-    int y_zoom_hint = 0;
     int bios_named[3] = {0};
     for (size_t i = 0u; i < bios_count; ++i) {
         main_bios_hint |= (bios[i].candidate_mask & (UINT64_C(1) << 0)) != 0u;
-        audio_bios_hint |= (bios[i].candidate_mask & (UINT64_C(1) << 1)) != 0u;
-        y_zoom_hint |= (bios[i].candidate_mask & (UINT64_C(1) << 2)) != 0u;
         const source_member *named = find_bios_source(bios[i].name);
         if (named != NULL) {
             const size_t index = named == &selected_bios ? 0u :
@@ -703,13 +920,11 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
         expanded_total += bios[i].expanded;
     }
     uint32_t output_roles[SELECTED_ROLE_MAX] = {0u};
-    uint32_t output_count = ZIP_LEGACY_ENTRIES;
+    uint32_t output_count = SELECTED_ROLE_MAX;
     for (uint32_t role = 1u; role <= ZIP_LEGACY_ENTRIES; ++role)
         output_roles[role - 1u] = role;
-    if (audio_bios_hint)
-        output_roles[output_count++] = AUDIO_BIOS_ROLE;
-    if (y_zoom_hint)
-        output_roles[output_count++] = Y_ZOOM_ROLE;
+    output_roles[AUDIO_BIOS_ROLE - 1u] = AUDIO_BIOS_ROLE;
+    output_roles[Y_ZOOM_ROLE - 1u] = Y_ZOOM_ROLE;
     size_t output_size = BUNDLE_HEADER + (size_t)output_count * BUNDLE_ENTRY_HEADER;
     for (uint32_t index = 0u; index < output_count; ++index)
         output_size += expected_size(output_roles[index]);
@@ -717,17 +932,20 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
     /* Test-only allocation-failure seam, absent from the shipping importer. */
     const char *fail_mode = getenv("MVS_IMPORT_TEST_FAIL_ALLOC");
-    uint8_t *bundle = fail_mode != NULL && strcmp(fail_mode, "bundle") == 0
-        ? NULL : (uint8_t *)calloc(1u, output_size);
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (fail_mode != NULL && strcmp(fail_mode, "bundle") == 0)
+        gn_mvs_archive_test_fail_allocation_after(1u);
+    uint8_t *bundle = (uint8_t *)archive_calloc(1u, output_size);
 #else
-    uint8_t *bundle = (uint8_t *)calloc(1u, output_size);
+    uint8_t *bundle = fail_mode != NULL && strcmp(fail_mode, "bundle") == 0
+        ? NULL : (uint8_t *)archive_calloc(1u, output_size);
+#endif
+#else
+    uint8_t *bundle = (uint8_t *)archive_calloc(1u, output_size);
 #endif
     if (bundle == NULL) return IMPORT_MEMORY;
     memcpy(bundle, "GNMV", 4u);
-    put32(bundle + 4u, y_zoom_hint
-        ? GNMV_VERSION_Y_ZOOM
-        : audio_bios_hint
-            ? GNMV_VERSION_AUDIO_BIOS : GNMV_VERSION_LEGACY);
+    put32(bundle + 4u, GNMV_VERSION_Y_ZOOM);
     put32(bundle + 8u, UINT32_C(0x4d53584d));
     put32(bundle + 12u, output_count);
     uint8_t *regions[SELECTED_ROLE_MAX + 1u] = {NULL}; size_t cursor = BUNDLE_HEADER;
@@ -736,7 +954,7 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
         put32(bundle + cursor, role); put64(bundle + cursor + 4u, expected_size(role)); cursor += BUNDLE_ENTRY_HEADER;
         regions[role] = bundle + cursor; cursor += expected_size(role);
     }
-    uint8_t *temporary = (uint8_t *)malloc(0x800000u);
+    uint8_t *temporary = (uint8_t *)archive_malloc(0x800000u);
     if (temporary == NULL) { status = IMPORT_MEMORY; goto selected_fail; }
     uint8_t game_seen[sizeof(selected_sources) / sizeof(selected_sources[0])] = {0};
     uint8_t bios_seen[3] = {0};
@@ -748,7 +966,7 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
         const uint8_t *zip = z == 0u ? game_zip : bios_zip;
         for (size_t i = 0u; i < count; ++i) {
             status = source_expand(zip, &entries[i], temporary);
-            if (status != IMPORT_OK) { free(temporary); goto selected_fail; }
+            if (status != IMPORT_OK) { archive_free(temporary); goto selected_fail; }
             const uint64_t candidate_mask = entries[i].candidate_mask;
             if (candidate_mask == 0u) continue;
             const size_t candidate_count = z == 0u
@@ -758,21 +976,38 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
             const source_member *named_fixture = z == 0u
                 ? find_source(entries[i].name) : find_bios_source(entries[i].name);
-#else
+            const char *fixture_archive_kind = z == 0u ? "GAME" : "BIOS";
+#endif
+#if !defined(MVS_IMPORT_TEST_IDENTITIES) || \
+    defined(GLUEYNEO_SDK_TEST_HOOKS)
             char digest[41];
             sha1_hex(temporary, entries[i].expanded, digest);
 #endif
             for (size_t candidate = 0u; candidate < candidate_count; ++candidate) {
                 if ((candidate_mask & (UINT64_C(1) << candidate)) == 0u) continue;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+                archive_test_note_candidate_attempt();
+#endif
                 const source_member *candidate_member = z == 0u
                     ? &selected_sources[candidate] : bios_source_at(candidate);
                 if (entries[i].expanded != candidate_member->size) continue;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
-                if (named_fixture != NULL) {
+                uint32_t fixture_crc = 0u;
+                char fixture_sha1[41];
+                const int has_fixture_identity = test_identity_metadata(
+                    fixture_archive_kind, candidate, &fixture_crc, fixture_sha1);
+                if (has_fixture_identity) {
+                    if (entries[i].crc != fixture_crc ||
+                        strcmp(digest, fixture_sha1) != 0) continue;
+                } else if (named_fixture != NULL) {
                     if (named_fixture != candidate_member) continue;
-                } else if (z != 0u || !test_identity_matches(
-                               temporary, entries[i].expanded, candidate)) {
+                } else {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+                    if (entries[i].crc != candidate_member->crc ||
+                        strcmp(digest, candidate_member->sha1) != 0) continue;
+#else
                     continue;
+#endif
                 }
 #else
                 if (entries[i].crc != candidate_member->crc ||
@@ -795,7 +1030,7 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
                 if (!source_geometry_equal(member, candidate_member)) {
                     if (z == 1u && failure_role != NULL)
                         *failure_role = (gn_mvs_archive_role)member->role;
-                    free(temporary);
+                    archive_free(temporary);
                     status = IMPORT_AMBIGUOUS;
                     goto selected_fail;
                 }
@@ -805,7 +1040,7 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
                 if (!source_image_matches(member, regions[member->role], temporary)) {
                     if (z == 1u && failure_role != NULL)
                         *failure_role = (gn_mvs_archive_role)member->role;
-                    free(temporary);
+                    archive_free(temporary);
                     status = IMPORT_AMBIGUOUS;
                     goto selected_fail;
                 }
@@ -817,18 +1052,18 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
                 seen[matched[candidate_index]] = 1u;
         }
     }
-    free(temporary);
+    archive_free(temporary);
     if (!bios_seen[0]) {
         if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_MAIN_BIOS;
         status = bios_named[0] ? IMPORT_BIOS_INCOMPATIBLE : IMPORT_BIOS_MISSING;
         goto selected_fail;
     }
-    if (bios_named[1] && !bios_seen[1]) {
+    if (!bios_seen[1]) {
         if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_AUDIO_BIOS;
-        status = IMPORT_BIOS_INCOMPATIBLE;
+        status = bios_named[1] ? IMPORT_BIOS_INCOMPATIBLE : IMPORT_BIOS_MISSING;
         goto selected_fail;
     }
-    if (bios_named[2] && !bios_seen[2]) {
+    if (!bios_seen[2]) {
         if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_Y_ZOOM;
         status = IMPORT_ZOOM_INCOMPATIBLE;
         goto selected_fail;
@@ -839,30 +1074,12 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
             goto selected_fail;
         }
     }
-    size_t optional_offset = BUNDLE_HEADER + ZIP_LEGACY_ENTRIES * BUNDLE_ENTRY_HEADER;
-    for (uint32_t role = 1u; role <= ZIP_LEGACY_ENTRIES; ++role)
-        optional_offset += expected_size(role);
-    if (audio_bios_hint && !bios_seen[1]) {
-        const size_t removed = BUNDLE_ENTRY_HEADER + expected_size(AUDIO_BIOS_ROLE);
-        if (y_zoom_hint && bios_seen[2])
-            memmove(bundle + optional_offset,
-                    bundle + optional_offset + removed,
-                    BUNDLE_ENTRY_HEADER + expected_size(Y_ZOOM_ROLE));
-        output_size -= removed;
-        --output_count;
-    }
-    if (y_zoom_hint && !bios_seen[2]) {
-        output_size -= BUNDLE_ENTRY_HEADER + expected_size(Y_ZOOM_ROLE);
-        --output_count;
-    }
-    put32(bundle + 4u, bios_seen[2]
-        ? GNMV_VERSION_Y_ZOOM
-        : bios_seen[1] ? GNMV_VERSION_AUDIO_BIOS : GNMV_VERSION_LEGACY);
+    put32(bundle + 4u, GNMV_VERSION_Y_ZOOM);
     put32(bundle + 12u, output_count);
     *out_bundle = bundle; *out_size = output_size;
     return IMPORT_OK;
 selected_fail:
-    free(bundle);
+    archive_free(bundle);
     return status;
 }
 
@@ -894,15 +1111,18 @@ gn_mvs_archive_result gn_mvs_archive_normalize(const gn_mvs_archive_input *input
         result.size = size;
         result.role = role;
     } else {
-        free(bytes);
+        archive_free(bytes);
         result.role = role;
     }
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    archive_test_report();
+#endif
     return result;
 }
 
 void gn_mvs_archive_result_dispose(gn_mvs_archive_result *result) {
     if (result == NULL) return;
-    free(result->bytes);
+    archive_free(result->bytes);
     memset(result, 0, sizeof(*result));
 }
 
