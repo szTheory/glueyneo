@@ -5,16 +5,16 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: executing
-stopped_at: Completed 08-04-PLAN.md
-last_updated: "2026-10-30T22:48:20.376Z"
+stopped_at: Completed 08-05-PLAN.md
+last_updated: "2026-10-30T23:09:26.054Z"
 last_activity: 2026-10-30
 last_activity_desc: Phase 08 execution started
-state_head: 8882bf0a35d29225a02790573027540162fddbf0
+state_head: 60e3e254af4f10b864ae342f44d69c1e8cea2940
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-10-30 — Phase 08 execution started
 
@@ -50,6 +50,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P02 | 90min+ (first recorded task commit to closeout; exact start timer unavailable) | 2 tasks | 10 files |
 | Phase 08 P03 | 36min+ | 2 tasks | 8 files |
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
+| Phase 08 P05 | 19m | 2 tasks | 11 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -206,8 +207,8 @@ these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-30T22:48:20.349Z
-Stopped at: Completed 08-04-PLAN.md
+Last session: 2026-10-30T23:09:26.036Z
+Stopped at: Completed 08-05-PLAN.md
 Resume file: None
 
 ## Decisions
@@ -225,3 +226,6 @@ Resume file: None
 - [Phase 08]: Compile synthetic ZIP identity metadata only in private test targets; production uses pinned real identity checks.
 - [Phase 08]: 08-04: Libretro load errors prefer negotiated extended notifications, then ordinary messages, with fixed error logging retained.
 - [Phase 08]: 08-04: Native rejected replacement preserves live ownership; frontend replacement can fail after unload and cannot resurrect the prior machine.
+- [Phase 08]: 08-05: Join the manifest version to an exact Git or explicit source ID; mark Gitless development unknown.
+- [Phase 08]: 08-05: neogeo.zip is optional for diagnostic and self-contained GNMV formats, but raw MVS ZIP requires all three selected firmware/board roles.
+- [Phase 08]: 08-05: Distinguish source-level ZIP recognition from private-media acceptance, release availability, and gameplay claims.
