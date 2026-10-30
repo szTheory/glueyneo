@@ -4,11 +4,11 @@ milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 05
 status: in_progress
-stopped_at: Phase 05 execution and current goal verification complete — awaiting affected automated UAT reconciliation
-last_updated: "2026-10-30T13:12:00Z"
+stopped_at: Phase 05 verify-work complete — earliest remaining freshness gate is Phase 04
+last_updated: "2026-10-30T14:07:25.025565Z"
 last_activity: 2026-10-30
-last_activity_desc: Phase 05 goal 7/7 and full regression 119/119; verify-work 05 next
-state_head: f7d9df40ab142072804edd70b6877f48a82ee4af
+last_activity_desc: Phase 05 UAT reconciled 23/23; current goal 7/7; execute-phase 04 next
+state_head: a5c621fbe1b7128207d229cedf640f05701aaade
 progress:
   total_phases: 4
   completed_phases: 1
@@ -24,15 +24,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-30)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 05 current goal gate complete; affected automated UAT reconciliation next
+**Current focus:** Phase 05 UAT complete; refresh the remaining Phase 04/06/07 goal reports
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
 Phase: 05
 Plan: 4 of 4 complete (last Phase 05 plan: 05-04; milestone execution last: 07-09)
-Status: Phase 05 execution/current goal complete — affected automated UAT reconciliation pending; other phase reports stale
-Last activity: 2026-10-30 — Phase 05 7/7 goal truths, 119/119 full regression; zero required human checks
+Status: Phase 05 complete, automated UAT 23/23; Phases 04/06/07 current goal reports stale
+Last activity: 2026-10-30 — Phase 05 named verify-work reconciled 23/23; zero required human checks
 
 Progress: [██████████] 100% execution — 29/29 plans executed; 4/4 historically accepted; 1/4 current verification gates pass
 
@@ -202,8 +202,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-30T13:12:00Z
-Stopped at: Phase 05 execution and current goal complete; next named step verify-work 05
+Last session: 2026-10-30T14:07:25.025565Z
+Stopped at: Phase 05 verify-work complete; next named step execute-phase 04
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
@@ -566,3 +566,55 @@ The user's communication and context-reset preference is recorded as
 [GN-WF-01](../../preparation/2026-10-30-workflow-handoff-LEARNINGS.md).
 Follow [Workflow handoffs](../../METHODOLOGY.md#workflow-handoffs) at each
 future step; a separate "go ahead" reply in the old chat is unnecessary.
+
+## Current Phase 05 verify-work boundary — 2026-10-30
+
+Completed `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 05
+and all four plans / ten tasks are complete; last Phase 05 plan is 05-04.
+All 23 automated UAT checks are satisfied, with zero issues, pending, blocked,
+skipped or required human checks. The current goal owner passes 7/7.
+
+The [affected reconciliation](phases/05-durable-mvs-backup-ram/05-UAT-RECONCILIATION.md)
+maps all rows to the saved repaired-source evidence: save 7/7 / 2,265
+assertions, 881 direct docs assertions, 20-method replay / 1,350 assertions,
+state 13/13 / 2,619, provenance 4/4 / 124, policy 2/2 and full regression
+119/119. These campaigns ran in the preceding execution step; no new emulator,
+full-regression or sanitizer campaign is claimed here. Rechecked all five
+recorded raw-log hashes and all 119 relevant source hashes in each save, state
+and provenance receipt; zero mismatches. Current save/rights digests match.
+Original WR-01/WR-02/origin RED logs and all historical failures remain.
+
+The installed classifier auto-covers 20/20 structured deliverables without
+errors; rows 21–23 retain regression/prohibition coverage. Completion returns
+23 passing checks and no blockers. The UAT completion verb made no write:
+its dated report and the canonical goal report stay unchanged. This separate
+reconciliation records current evidence without invalidating the fingerprint
+solely for bookkeeping. No acceptance criteria or fingerprint was weakened.
+
+Current owners pass Phase 05 and report Phases 04/06/07 stale. The completion
+helper sees four historical checked boxes and projects all phases complete;
+STATE deliberately retains 1/4 current gates and 4/4 historical admissions.
+This is not milestone completion. The two unchanged SUMMARY path-heuristic
+warnings remain documented. No open current Phase 05 UAT/context question,
+blocking security threat, matching handoff cleanup or phase learning remains.
+
+Standing PROJECT-D-45/METHODOLOGY automation and CI/CD cost disposition is
+settled in the reconciliation: reuse unchanged evidence; no new lane or
+duplicate hosted run. Reopen only affected implementation/input/environment,
+assertion or policy/criteria changes, or a regression. Required human
+observation: none. Host scope remains local Darwin/APFS process interruptions.
+
+Next: `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`. It resumes
+the earliest stale report's verification gates for five shared docs/rights/
+verifier edits. Phase 04 native state/UAT remains retained; Phase 06/07
+freshness remains afterward. Do not start another named step automatically.
+
+Fresh-chat handoff: the installed read-only init resolves Phase 04 with all
+11 summaries and no incomplete plan; its status owner routes to execute-phase.
+This checkout retains the Phase 05 reports, all eight plan/summary files, the
+five hash-checked raw logs, standalone docs log and three original RED logs.
+It is safe to clear context in this checkout. Keep ignored build evidence;
+a new clone or deletion of build output loses those raw logs. This step changes
+only the reconciliation and current canonical planning documents; previous
+user edits/untracked audit, archived handoff and preparation files remain
+untouched. No shipping, publication or other phase started.
