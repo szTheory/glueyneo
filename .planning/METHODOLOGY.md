@@ -6,6 +6,7 @@ Adapt the analysis to the phase and evidence available.
 
 ## Workflow and model control
 
+- For plan/execute/verify work, apply [shift-left verification](#shift-left-verification-and-minimal-human-handoff). For CI, shipping, CD and release recovery, also apply [CI/CD efficiency review](#cicd-efficiency-review). These are standing defaults; do not repeat the policy interview.
 - Pause after each named GSD step: initialization, discuss, plan, execute,
   verify and shipping; also pause before a new phase or milestone.
 - State what finished, what remains, and the proposed next step. Let the user
@@ -97,6 +98,13 @@ source identity, applicable tests and an update strategy.
   public artifacts, and state the scanner's known blind spots.
 
 ## Shift-left verification and minimal human handoff
+
+Reaffirmed 2026-10-30 during Phase 04 affected UAT reconciliation: automate
+unit, seam, integration, end-to-end and smoke evidence wherever it can decide
+the claim; target zero human UAT. Reuse adequate unchanged source-bound
+evidence, record affected reruns and reopening triggers, and add CI work only
+for recurring fault value. This is continuation of PROJECT-D-45, not a new
+acceptance gate or permission to auto-chain named GSD steps.
 
 **Standing user direction, reaffirmed 2026-10-27 (PROJECT-D-45):** Target zero
 required human verification/UAT. When every acceptance criterion has adequate
