@@ -99,15 +99,28 @@ class ReplayTests(unittest.TestCase):
         changed["observations"][-1]["executed_cycles"] += 1
         self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"))
         self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, original, "other"))
-        for field, value in (("content_route", "zip"),
+        zip_invocation = copy.deepcopy(original)
+        zip_invocation.update(content_route="zip", frontend_content_sha256="d" * 64,
+                              system_bios_sha256="e" * 64,
+                              system_directory_scope="isolated",
+                              adapter_frame_witness={
+                                  "policy": "libretro_video_callback_v1",
+                                  "video_sequences": [1, 3]})
+        zip_binding = replay.replay_binding(
+            "a" * 64, "b" * 64, zip_invocation, "configuration")
+        for field, value in (("content_route", "gnmv"),
                              ("frontend_content_sha256", "c" * 64),
-                             ("system_bios_sha256", "d" * 64)):
-            changed = copy.deepcopy(original)
+                             ("system_bios_sha256", "f" * 64)):
+            changed = copy.deepcopy(zip_invocation)
             changed[field] = value
             self.assertNotEqual(
-                binding,
+                zip_binding,
                 replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"),
                 f"replay evidence must bind {field}")
+        changed = copy.deepcopy(zip_invocation)
+        changed["adapter_frame_witness"]["video_sequences"] = [1]
+        with self.assertRaisesRegex(replay.ReplayError, "frame witness"):
+            replay.replay_binding("a" * 64, "b" * 64, changed, "configuration")
 
     def test_read_only_receipt_preserves_all_repeated_matches_and_rejects_mutation(self):
         inv = invocation()

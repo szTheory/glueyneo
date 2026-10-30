@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import contextlib
 import hashlib
 import io
@@ -18,6 +19,7 @@ import threading
 import time
 import unittest
 import zlib
+import zipfile
 from unittest import mock
 
 import retroarch_smoke as smoke
@@ -48,6 +50,96 @@ class ActivePNGSnapshotTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(),original)
             self.assertEqual(smoke.sha256(first),digest)
             self.assertTrue(producer.exists())
+
+
+class Phase08ZipFrontendRouteTests(unittest.TestCase):
+    @staticmethod
+    def _zip(path, member, payload):
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr(member, payload)
+
+    def test_zip_route_keeps_archive_as_content_and_binds_private_comparison_and_bios(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "RetroArch.app"
+            contents = bundle / "Contents"
+            executable = contents / "MacOS" / "RetroArch"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"synthetic pinned frontend")
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+                "CFBundleShortVersionString": smoke.EXPECTED_VERSION,
+                "CFBundleExecutable": "RetroArch",
+            }))
+            core = root / "core.dylib"
+            core.write_bytes(b"synthetic core identity")
+            game = root / "selected.zip"
+            bios = root / "bios.zip"
+            self._zip(game, "game.dat", b"whole game archive")
+            self._zip(bios, "bios.dat", b"explicit BIOS archive")
+            comparison = root / "selected.gnmv"
+            comparison.write_bytes(b"GNMV synthetic normalized comparison")
+            args = argparse.Namespace(retroarch=bundle, core=core, content=game,
+                                      content_route="zip", system_bios=bios,
+                                      comparison_bundle=comparison)
+            with mock.patch.object(smoke.sys, "platform", "darwin"), \
+                    mock.patch.object(smoke, "EXPECTED_EXECUTABLE_SHA256", smoke.sha256(executable)), \
+                    mock.patch.object(smoke, "is_normalized_mvs_bundle", return_value=True):
+                _executable, _core, content, identity = smoke.validate_inputs(args)
+            self.assertEqual(content, game.resolve(), "RetroArch content must remain the original ZIP")
+            self.assertEqual(identity["content_route"], "zip")
+            self.assertEqual(identity["content_kind"], "selected-mvs")
+            self.assertNotIn("frontend_content_sha256", identity)
+            self.assertNotIn("selected_bundle_sha256", identity)
+            self.assertNotIn("system_bios_sha256", identity)
+
+    def test_zip_route_copies_only_explicit_bios_and_requires_isolated_config_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "selected.zip"
+            bios = root / "bios.zip"
+            self._zip(game, "game.dat", b"game")
+            self._zip(bios, "bios.dat", b"explicit BIOS")
+            work = root / "work"
+            work.mkdir()
+            captures = root / "captures"
+            captures.mkdir()
+            system, copied, digest = smoke.prepare_zip_frontend_inputs(work, game, bios)
+            self.assertEqual(copied.read_bytes(), bios.read_bytes())
+            self.assertEqual(digest, smoke.sha256(bios))
+            self.assertEqual([path.name for path in system.iterdir()], ["neogeo.zip"])
+            config = smoke.write_frontend_config(work, captures, system_directory=system)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text(encoding="utf-8")
+            self.assertTrue(smoke.validate_active_config_destinations(
+                text, work, captures, system_directory=system))
+            self.assertFalse(smoke.validate_active_config_destinations(text, work, captures))
+
+    def test_zip_route_rejects_missing_bios_instead_of_falling_back(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "RetroArch.app"
+            contents = bundle / "Contents"
+            executable = contents / "MacOS" / "RetroArch"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"synthetic pinned frontend")
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+                "CFBundleShortVersionString": smoke.EXPECTED_VERSION,
+                "CFBundleExecutable": "RetroArch",
+            }))
+            core = root / "core.dylib"
+            core.write_bytes(b"synthetic core identity")
+            game = root / "selected.zip"
+            self._zip(game, "game.dat", b"whole game archive")
+            args = argparse.Namespace(retroarch=bundle, core=core, content=game,
+                                      content_route="zip", system_bios=root / "missing.zip",
+                                      comparison_bundle=root / "comparison.gnmv")
+            with mock.patch.object(smoke.sys, "platform", "darwin"), \
+                    mock.patch.object(smoke, "EXPECTED_EXECUTABLE_SHA256", smoke.sha256(executable)):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "explicit BIOS ZIP"):
+                    smoke.validate_inputs(args)
 
 
 class RetroArchStateContainerTests(unittest.TestCase):

@@ -2505,6 +2505,8 @@ def run_selected_qualification(input_root: Path,
 PHASE06_CONTRACT_PATH = Path("local/qualification/phase06-contract.json")
 PHASE06_RUN_ROOT = Path("local/qualification/phase06")
 PHASE07_SOUND_CONTRACT_PATH = Path("local/qualification/phase07-sound-contract.json")
+PHASE08_INPUTS_PATH = Path("local/qualification/phase08-inputs.json")
+PHASE08_ZIP_REPORT_PATH = Path("local/qualification/phase08-zip.json")
 PHASE07_RUN_ROOT = Path("local/qualification/phase07")
 PHASE06_CALIBRATION_FRAMES = (2523, 2550, 2560, 2580, 2620, 2700)
 # The existing frame API repays the previous frame's instruction excess. A
@@ -4207,7 +4209,9 @@ def active_scene_contract_status(path: Path, *, require_frozen: bool) -> str:
 
 
 def validate_scene_contract(path: Path, input_root: Path = Path("local/roms"),
-                            *, check_current_identity: bool = True) -> tuple[str, dict[str, object] | None]:
+                            *, check_current_identity: bool = True,
+                            media_paths: tuple[Path, Path] | None = None
+                            ) -> tuple[str, dict[str, object] | None]:
     status = active_scene_contract_status(path, require_frozen=True)
     if status != "active_scene_contract_valid":
         return status, None
@@ -4217,12 +4221,15 @@ def validate_scene_contract(path: Path, input_root: Path = Path("local/roms"),
         return "active_scene_contract_invalid", None
     if not active_scene_native_contract_is_valid(contract):
         return "active_scene_contract_invalid", None
-    if input_root != Path("local/roms") or not input_root.is_dir() or input_root.is_symlink():
-        return "private_media_unavailable", None
-    try:
-        pairs = find_pairs(input_root)
-    except OSError:
-        return "private_media_unavailable", None
+    if media_paths is None:
+        if input_root != Path("local/roms") or not input_root.is_dir() or input_root.is_symlink():
+            return "private_media_unavailable", None
+        try:
+            pairs = find_pairs(input_root)
+        except OSError:
+            return "private_media_unavailable", None
+    else:
+        pairs = [media_paths]
     if len(pairs) != 1:
         return ("private_media_unavailable" if not pairs else
                 "ambiguous_private_media_inputs"), None
@@ -5004,14 +5011,16 @@ def active_scene_frontend_capture_is_valid(
 
 
 def _frontend_configuration_identity(text: object, *, work_directory: Path | None = None,
-                                     capture_directory: Path | None = None) -> str | None:
+                                     capture_directory: Path | None = None,
+                                     system_directory: Path | None = None) -> str | None:
     """Bind settings while canonicalizing only host-owned temporary destinations."""
     if not isinstance(text, str) or len(text.encode("utf-8")) > 12 * 1024:
         return None
     if (not isinstance(work_directory, Path) or not work_directory.is_absolute()
             or not isinstance(capture_directory, Path) or not capture_directory.is_absolute()
             or not _load_retroarch_smoke().validate_active_config_destinations(
-                text, work_directory, capture_directory)):
+                text, work_directory, capture_directory,
+                system_directory=system_directory)):
         return None
     destinations = {"content_history_path", "savefile_directory", "savestate_directory",
                     "system_directory", "cache_directory", "screenshot_directory", "log_dir",
@@ -5023,6 +5032,51 @@ def _frontend_configuration_identity(text: object, *, work_directory: Path | Non
         key = line.partition("=")[0].strip()
         lines.append(f'{key} = "<private-destination>"' if key in destinations else line)
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def _active_frontend_route_valid(actual: object, media_pair: tuple[Path, Path],
+                                 comparison_bundle: Path, content_route: str) -> bool:
+    if not isinstance(actual, dict):
+        return False
+    if content_route == "gnmv":
+        return actual.get("content_route", "gnmv") == "gnmv"
+    if content_route != "zip":
+        return False
+    game_identity, bios_identity = (_file_identity(path) for path in media_pair)
+    normalized_identity = _file_identity(comparison_bundle)
+    observations = actual.get("observations")
+    if (not isinstance(game_identity, dict) or not isinstance(bios_identity, dict) or
+            not isinstance(normalized_identity, dict) or not isinstance(observations, list)):
+        return False
+    video_sequences = [row.get("successful_video_sequence") for row in observations
+                       if isinstance(row, dict) and row.get("event_kind") == "V"]
+    starts = [row for row in observations
+              if isinstance(row, dict) and row.get("event_kind") == "P"]
+    return (
+        actual.get("content_route") == "zip" and
+        actual.get("frontend_content_sha256") == game_identity.get("sha256") and
+        actual.get("system_bios_sha256") == bios_identity.get("sha256") and
+        actual.get("system_directory_scope") == "isolated" and
+        actual.get("selected_bundle_sha256") == normalized_identity.get("sha256") and
+        len(starts) == 1 and bool(video_sequences) and
+        all(type(sequence) is int for sequence in video_sequences) and
+        video_sequences == sorted(set(video_sequences)) and
+        actual.get("adapter_frame_witness") == {
+            "policy": "libretro_video_callback_v1",
+            "video_sequences": video_sequences})
+
+
+def _active_scene_frontend_args(core: dict[str, object], capture_directory: Path,
+                                media_pair: tuple[Path, Path], normalized: Path,
+                                content_route: str) -> argparse.Namespace:
+    is_zip = content_route == "zip"
+    return argparse.Namespace(
+        retroarch=Path("/Applications/RetroArch.app"), core=Path(core["path"]),
+        content=media_pair[0] if is_zip else normalized,
+        timeout=120, capture_dir=capture_directory, child_pid_file=None,
+        content_route=content_route,
+        system_bios=media_pair[1] if is_zip else None,
+        comparison_bundle=normalized)
 
 
 def _active_frontend_events_valid(actual, events, invocation_id) -> bool:
@@ -5567,7 +5621,9 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                                   scene_digest: str, sound_digest: str,
                                   expected_app_identity: dict[str, object],
                                   role: str = "action", audio_control: str = "normal",
-                                  input_reference: dict | None = None) -> dict[str, object]:
+                                  input_reference: dict | None = None,
+                                  content_route: str = "gnmv",
+                                  media_pair: tuple[Path, Path] | None = None) -> dict[str, object]:
     """Capture and replay one ordinary fire role at the stated device-route control."""
     result = {"status": "unavailable", "capture_status": "unknown",
               "route_status": "unknown", "audibility": "unknown",
@@ -5619,7 +5675,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         target = targets[len(targets) // 2]
         with tempfile.TemporaryDirectory(prefix="glueyneo-active-audio-import-") as temporary:
             normalized = Path(temporary) / "selected.gnmv"
-            selected = find_pairs(input_root)
+            selected = ([media_pair] if media_pair is not None else find_pairs(input_root))
             command = checked_importer_command(importer, identity=contract["code_identity"]["importer"])
             if (len(selected) != 1 or command is None or
                     [_file_identity(path) for path in selected[0]] != contract["media_identity"]):
@@ -5635,10 +5691,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             if (role != "action" or audio_control != "normal") and input_reference is None:
                 raise ValueError("audio-replay-reference-required")
             actual = smoke.run_mvs_active_scene(
-                argparse.Namespace(retroarch=Path("/Applications/RetroArch.app"),
-                                   core=Path(core["path"]), content=normalized,
-                                   timeout=120, capture_dir=directory / "captures",
-                                   child_pid_file=None),
+                _active_scene_frontend_args(core, directory / "captures",
+                                            selected[0], normalized, content_route),
                 {"events": events, "capture_frames": [target],
                  "active_frames": schedule["active_frames"]},
                 invocation_id=invocation_id, audio_control=audio_control, **replay_kwargs)
@@ -5647,7 +5701,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             replay_configuration = _frontend_configuration_identity(
                 actual.get("configuration_text"),
                 work_directory=Path(work) if isinstance(work, str) else None,
-                capture_directory=(directory / "captures").resolve())
+                capture_directory=(directory / "captures").resolve(),
+                system_directory=(Path(work) / "system" if
+                                  actual.get("content_route") == "zip" and
+                                  isinstance(work, str) else None))
             if replay_configuration is None:
                 raise ValueError("audio-configuration")
             chip_log = directory / "captures" / "frontend-process-private.log"
@@ -5666,6 +5723,9 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             replay = _load_frontend_replay()
             actual["replay"] = replay.run_replay(core, normalized, actual, replay_configuration,
                                                  require_audio=True)
+            if not _active_frontend_route_valid(
+                    actual, selected[0], normalized, content_route):
+                raise ValueError("audio-frontend-route")
             if not _frontend_audio_frame_history_valid(actual, chip_rows, actual["replay"]):
                 raise ValueError("audio-chip-frame-alignment")
             record["chip_frame_alignment_status"] = "pass"
@@ -5673,7 +5733,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         config_identity = _frontend_configuration_identity(
             actual.get("configuration_text"),
             work_directory=Path(work) if isinstance(work, str) else None,
-            capture_directory=(directory / "captures").resolve())
+            capture_directory=(directory / "captures").resolve(),
+            system_directory=(Path(work) / "system" if
+                              actual.get("content_route") == "zip" and
+                              isinstance(work, str) else None))
         audio = actual.get("audio_evidence")
         capture = audio.get("capture") if isinstance(audio, dict) else None
         route = audio.get("route") if isinstance(audio, dict) else None
@@ -5686,9 +5749,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         audio_evidence_valid = smoke.frontend_audio_evidence_is_valid(
             capture, route, expected_control=audio_control,
             delivery=audio.get("delivery") if isinstance(audio, dict) else None)
-        replay_valid = replay.validate_receipt(
+        replay_valid = (_active_frontend_route_valid(
+            actual, selected[0], normalized, content_route) and replay.validate_receipt(
             actual.get("replay"), core["sha256"], actual.get("selected_bundle_sha256"),
-            actual, config_identity)
+            actual, config_identity))
         observed_events_ok = _active_frontend_events_valid(actual, events, invocation_id)
         captures = actual.get("captures")
         observations = actual.get("observations")
@@ -6050,7 +6114,9 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               *, calibrate: bool = False,
                               sound_contract_path: Path | None = None,
                               audio_only: bool = False,
-                              audio_controls_only: bool = False) -> dict[str, object]:
+                              audio_controls_only: bool = False,
+                              content_route: str = "gnmv",
+                              zip_input_manifest: Path = PHASE08_INPUTS_PATH) -> dict[str, object]:
     """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
     unknown = {name: "unknown" for name in
                ("scene", "composition", "right", "left", "projectile", "release",
@@ -6060,8 +6126,25 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     if (type(audio_only) is not bool or type(audio_controls_only) is not bool or
             (audio_only or audio_controls_only) and calibrate or audio_only and audio_controls_only):
         return failure
+    if content_route not in ("gnmv", "zip"):
+        return {**failure, "status": "active_scene_route_rejected"}
+    media_pair = None
+    input_identity = None
+    if content_route == "zip":
+        media_status, media_pair, input_identity = _resolve_active_scene_media(
+            input_root, content_route, zip_input_manifest)
+        if media_pair is None or input_identity is None:
+            write_phase08_zip_report({
+                "status": "blocked_private_input",
+                "content_route": "zip",
+                "blocked_reason": media_status,
+                "missing_roles": ["game_zip", "bios.main", "bios.sm1", "bios.zoom"],
+            })
+            return {**failure, "status": "blocked_private_input",
+                    "content_route": "zip", "blocked_reason": media_status}
     status, contract = validate_scene_contract(
-        contract_path, input_root, check_current_identity=calibrate)
+        contract_path, input_root, check_current_identity=calibrate,
+        media_paths=media_pair)
     if contract is None:
         return {**failure, "status": status}
     core = (_build_frontend_core(observations=True) if calibrate else
@@ -6125,7 +6208,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 sound_contract=sound_contract, contract_path=contract_path,
                 sound_contract_path=sound_contract_path, scene_digest=scene_digest,
                 sound_digest=sound_digest, expected_app_identity=expected_identity,
-                role=role, audio_control=control, input_reference=reference)
+                role=role, audio_control=control, input_reference=reference,
+                content_route=content_route, media_pair=media_pair)
         audio_trace = acquire_audio()
         if audio_trace.get("status") != "pass":
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
@@ -6156,6 +6240,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     "sound_outcomes": audio_controls.get("sound_outcomes", {"overall": "unknown"})}
     invocations = []
     runs = {}
+    normalized_media_identities: set[str] = set()
     identities_ok = True
     app_identity = None
     configuration_identity = None
@@ -6172,7 +6257,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             try:
                 with tempfile.TemporaryDirectory(prefix="glueyneo-active-import-") as temporary:
                     normalized = Path(temporary) / "selected.gnmv"
-                    selected = find_pairs(input_root)
+                    selected = ([media_pair] if media_pair is not None else
+                                find_pairs(input_root))
                     command = checked_importer_command(importer, identity=contract["code_identity"]["importer"])
                     if (len(selected) != 1 or command is None or
                             [_file_identity(path) for path in selected[0]] != contract["media_identity"]):
@@ -6183,10 +6269,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                         timeout=IMPORT_TIMEOUT_SECONDS, check=False)
                     if imported.returncode != 0 or not _selected_v3_bundle_has_zoom_role(normalized, smoke):
                         raise ValueError("import")
-                    actual = smoke.run_mvs_active_scene(argparse.Namespace(
-                        retroarch=Path("/Applications/RetroArch.app"), core=Path(core["path"]),
-                        content=normalized, timeout=120, capture_dir=directory / "captures",
-                        child_pid_file=None), {
+                    actual = smoke.run_mvs_active_scene(_active_scene_frontend_args(
+                        core, directory / "captures", media_pair, normalized, content_route), {
                             "events": events, "capture_frames": schedule["pairs"][pair]["capture_frames"],
                             "active_frames": schedule["active_frames"]}, invocation_id=invocation_id)
                     # A replay failure must retain the original real frontend
@@ -6196,11 +6280,18 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     replay_configuration = _frontend_configuration_identity(
                         actual.get("configuration_text"),
                         work_directory=Path(work) if isinstance(work, str) else None,
-                        capture_directory=(directory / "captures").resolve())
+                        capture_directory=(directory / "captures").resolve(),
+                        system_directory=(Path(work) / "system" if
+                                          actual.get("content_route") == "zip" and
+                                          isinstance(work, str) else None))
                     if replay_configuration is None:
                         raise ValueError("configuration")
                     actual["replay"] = _load_frontend_replay().run_replay(
                         core, normalized, actual, replay_configuration)
+                    if not _active_frontend_route_valid(
+                            actual, media_pair, normalized, content_route):
+                        raise ValueError("frontend-route")
+                    normalized_media_identities.add(actual["selected_bundle_sha256"])
                 record.update(actual)
                 identity = actual.get("identity")
                 if not isinstance(identity, dict) or identity.get("core_sha256") != core["sha256"]:
@@ -6298,6 +6389,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
               "composition_policy": FRONTEND_COMPOSITION_POLICY,
               "native_contract_identity": _active_frontend_native_identity(contract),
               "frontend_schedule_identity": active_scene_configuration_identity(schedule),
+              "content_route": content_route,
               "temporal_alignment": "pass" if temporal_ok else "unknown",
               "app_identity": app_identity, "configuration_identity": configuration_identity,
               "media_identity": contract["media_identity"], "contract_identity": contract["contract_identity"],
@@ -6321,10 +6413,33 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         contract["contract_identity"] = hashlib.sha256(json.dumps(
             contract, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         written = _write_active_scene_contract(contract_path, contract, report_directory)
+    phase08_written = True
+    if content_route == "zip":
+        phase08_written = write_phase08_zip_report({
+            "status": ("complete" if written and identities_ok and temporal_ok and
+                       outcomes.get("overall") == "pass" and
+                       sound_outcomes.get("overall") == "pass" else "incomplete"),
+            "content_route": "zip",
+            "input_identity": input_identity,
+            "normalized_media_identity": sorted(normalized_media_identities),
+            "code_identity": {"frontend_sources": sources,
+                              "importer": contract.get("code_identity", {}).get("importer")},
+            "frontend_identity": app_identity or "unknown",
+            "configuration_identity": configuration_identity or "unknown",
+            "predicate_results": outcomes,
+            "sound_outcomes": sound_outcomes,
+            "notification_outcome": "unknown",
+            "memory_high_water": "unknown",
+        })
     return {"status": ("active_scene_frontend_calibration_recorded" if calibrate else
                        "active_scene_frontend_recorded") if written and identities_ok and (not calibrate or temporal_ok) else
                       "active_scene_frontend_incomplete",
-            "private_identity_recorded": written and identities_ok,
+            "private_identity_recorded": written and identities_ok and phase08_written,
+            "content_route": content_route,
+            "input_identity": input_identity if content_route == "zip" else None,
+            "normalized_media_identity": sorted(normalized_media_identities)
+            if content_route == "zip" else None,
+            "phase08_report_written": phase08_written,
             "predicate_results": outcomes, "sound_outcomes": sound_outcomes,
             "audio_evidence": {key: audio_trace.get(key) for key in
                                ("status", "capture_status", "route_status", "audibility",
@@ -6673,6 +6788,116 @@ def find_pairs(input_root: Path) -> list[tuple[Path, Path]]:
                 expanded_sizes[game], expanded_sizes[bios])]
 
 
+def load_phase08_input_manifest(path: Path = PHASE08_INPUTS_PATH
+                                ) -> tuple[str, tuple[Path, Path] | None,
+                                           list[dict[str, object]] | None]:
+    """Resolve only the two explicit private ZIP paths in the local manifest."""
+    path = Path(path)
+    if (path.is_symlink() or not path.is_file() or not ignored(path) or
+            path.stat().st_size > 16 * 1024):
+        return "phase08_input_manifest_missing", None, None
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "phase08_input_manifest_invalid", None, None
+    if (not isinstance(manifest, dict) or set(manifest) != {
+            "schema_version", "game_zip", "bios_zip"} or
+            type(manifest.get("schema_version")) is not int or
+            manifest["schema_version"] != 1 or
+            any(not isinstance(manifest.get(key), str) or
+                not manifest[key] or "\0" in manifest[key]
+                for key in ("game_zip", "bios_zip"))):
+        return "phase08_input_manifest_invalid", None, None
+    paths = []
+    for key in ("game_zip", "bios_zip"):
+        candidate = Path(manifest[key])
+        if not candidate.is_absolute():
+            candidate = PROJECT_ROOT / candidate
+        try:
+            resolved = candidate.resolve(strict=True)
+            in_repository = resolved.is_relative_to(PROJECT_ROOT.resolve())
+            if (candidate.is_symlink() or not resolved.is_file() or
+                    resolved.suffix.lower() != ".zip" or
+                    not 1 <= resolved.stat().st_size <= MAX_ARCHIVE_BYTES or
+                    (in_repository and not ignored(resolved)) or
+                    not zipfile.is_zipfile(resolved)):
+                return "phase08_input_identity_rejected", None, None
+        except (OSError, RuntimeError):
+            return "phase08_input_identity_rejected", None, None
+        paths.append(resolved)
+    if paths[0] == paths[1] or sum(path.stat().st_size for path in paths) > MAX_COMBINED_BYTES:
+        return "phase08_input_limit_exceeded", None, None
+    identities = [_file_identity(path) for path in paths]
+    if any(identity is None for identity in identities):
+        return "phase08_input_identity_rejected", None, None
+    return "phase08_input_manifest_valid", (paths[0], paths[1]), identities
+
+
+def _resolve_active_scene_media(input_root: Path, content_route: str,
+                                zip_input_manifest: Path
+                                ) -> tuple[str, tuple[Path, Path] | None,
+                                           list[dict[str, object]] | None]:
+    if content_route == "zip":
+        return load_phase08_input_manifest(zip_input_manifest)
+    if content_route != "gnmv" or input_root != Path("local/roms"):
+        return "active_scene_route_rejected", None, None
+    try:
+        pairs = find_pairs(input_root)
+    except OSError:
+        return "private_media_unavailable", None, None
+    if len(pairs) != 1:
+        return ("private_media_unavailable" if not pairs else
+                "ambiguous_private_media_inputs"), None, None
+    identities = [_file_identity(path) for path in pairs[0]]
+    if any(identity is None for identity in identities):
+        return "private_media_unavailable", None, None
+    return "phase08_input_manifest_valid", pairs[0], identities
+
+
+def write_phase08_zip_report(result: dict[str, object],
+                             path: Path = PHASE08_ZIP_REPORT_PATH) -> bool:
+    """Write a bounded ignored report; never project private identities into tracked docs."""
+    if Path(path) != PHASE08_ZIP_REPORT_PATH or not ignored(Path(path)):
+        return False
+    unknown_predicates = {name: "unknown" for name in
+                          ("scene", "composition", "right", "left", "projectile",
+                           "release", "combined", "scroll", "overall")}
+    unknown_sound = {name: "unknown" for name in ("music", "fire", "release", "overall")}
+    report = {
+        "schema_version": 1,
+        "content_route": result.get("content_route", "zip"),
+        "input_identity": result.get("input_identity", "not-established"),
+        "normalized_media_identity": result.get("normalized_media_identity", "not-established"),
+        "code_identity": result.get("code_identity", "not-run"),
+        "frontend_identity": result.get("frontend_identity", "not-run"),
+        "configuration_identity": result.get("configuration_identity", "not-run"),
+        "predicate_results": result.get("predicate_results", unknown_predicates),
+        "sound_outcomes": result.get("sound_outcomes", unknown_sound),
+        "notification_outcome": result.get("notification_outcome", "unknown"),
+        "memory_high_water": result.get("memory_high_water", "unknown"),
+        "status": result.get("status", "incomplete"),
+    }
+    for key in ("blocked_reason", "missing_roles", "unverified_roles"):
+        if key in result:
+            report[key] = result[key]
+    return write_report(Path(path), report)
+
+
+def record_phase08_blocked_private_input(missing_roles: list[str], *,
+                                         unverified_roles: list[str] | None = None
+                                         ) -> dict[str, object]:
+    """Persist the known private-input stop without running native/frontend acceptance."""
+    result = {
+        "status": "blocked_private_input",
+        "content_route": "zip",
+        "blocked_reason": "required_private_input_missing",
+        "missing_roles": sorted(set(missing_roles)),
+        "unverified_roles": sorted(set(unverified_roles or [])),
+    }
+    result["report_written"] = write_phase08_zip_report(result)
+    return result
+
+
 def write_report(report_path: Path, result: dict[str, object]) -> bool:
     temporary_report: Path | None = None
     try:
@@ -6822,6 +7047,10 @@ def main() -> int:
                         help="canonical ignored local Phase 06 contract path")
     parser.add_argument("--sound-contract",
                         help="canonical ignored local Phase 07 sound contract path")
+    parser.add_argument("--content-route", choices=("gnmv", "zip"), default="gnmv",
+                        help="actual frontend content route; GNMV remains the legacy default")
+    parser.add_argument("--zip-input-manifest", default=PHASE08_INPUTS_PATH.as_posix(),
+                        help="ignored local manifest with explicit game_zip and bios_zip paths")
     parser.add_argument("--freeze-sound-contract", action="store_true",
                         help="freeze the current sound schedule and causal rules without "
                              "accepting unknown sound outcomes")
@@ -6845,6 +7074,13 @@ def main() -> int:
         parser.error("frontend calibration/freeze requires frontend mode and mutually exclusive flags")
     if (args.active_scene is None) != (args.scene_contract is None):
         parser.error("--active-scene and --scene-contract must be used together")
+    if (args.content_route == "zip" and
+            (args.active_scene != "frontend" or args.active_frontend_calibrate or
+             args.active_frontend_freeze or
+             args.zip_input_manifest != PHASE08_INPUTS_PATH.as_posix())):
+        parser.error("--content-route zip requires frontend acceptance and the canonical local input manifest")
+    if args.content_route != "zip" and args.zip_input_manifest != PHASE08_INPUTS_PATH.as_posix():
+        parser.error("--zip-input-manifest requires --content-route zip")
     if (args.sound_contract is not None and
             (args.active_scene not in ("calibrate", "native", "frontend") or
              args.sound_contract != PHASE07_SOUND_CONTRACT_PATH.as_posix())):
@@ -6949,7 +7185,9 @@ def main() -> int:
             print(json.dumps(result, sort_keys=True))
             return 0 if result.get("status") == "active_scene_frontend_contract_frozen" else 1
         result = run_active_scene_frontend(
-            Path(args.input_root), args.importer, Path(args.scene_contract), **options)
+            Path(args.input_root), args.importer, Path(args.scene_contract),
+            content_route=args.content_route,
+            zip_input_manifest=Path(args.zip_input_manifest), **options)
         print(json.dumps(result, sort_keys=True))
         predicates = result.get("predicate_results")
         if args.frontend_audio_only:

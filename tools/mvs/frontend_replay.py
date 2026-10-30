@@ -129,6 +129,25 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity, *,
         _require(type(capture.get("target_frame")) is int and capture["target_frame"] >= 0)
         selected.append({key: capture[key] for key in
                          ("path", "sha256", "successful_video_interval", "target_frame")})
+    content_route = invocation.get("content_route", "gnmv")
+    frontend_content_sha256 = invocation.get("frontend_content_sha256", bundle_sha256)
+    system_bios_sha256 = invocation.get("system_bios_sha256")
+    _require(content_route in ("gnmv", "zip"), "invalid frontend content route")
+    _require(_hash(frontend_content_sha256), "invalid frontend content identity")
+    if content_route == "zip":
+        _require(_hash(system_bios_sha256) and
+                 invocation.get("system_directory_scope") == "isolated",
+                 "invalid ZIP system BIOS identity")
+        video_sequences = [record["successful_video_sequence"] for record in records
+                           if record["event_kind"] == "V"]
+        witness = invocation.get("adapter_frame_witness")
+        expected_witness = {"policy": "libretro_video_callback_v1",
+                            "video_sequences": video_sequences}
+        _require(bool(video_sequences) and witness == expected_witness,
+                 "missing or mismatched adapter frame witness")
+    else:
+        _require(system_bios_sha256 is None or _hash(system_bios_sha256),
+                 "invalid system BIOS identity")
     identity = _implementation_identity() if _recorded_identity is None else _recorded_identity
     _require(isinstance(identity, dict) and set(identity) == {"helper", "collector", "evaluator"}
              and all(_hash(value) for value in identity.values()), "invalid implementation identity")
@@ -136,7 +155,13 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity, *,
                 implementation_identity=identity,
                 invocation_id=invocation_id, observations=records, captures=selected,
                 configuration_text=text, configuration_sha256=invocation["configuration_sha256"],
-                configuration_identity=configuration_identity)
+                configuration_identity=configuration_identity,
+                content_route=content_route,
+                frontend_content_sha256=frontend_content_sha256,
+                system_bios_sha256=system_bios_sha256)
+    if content_route == "zip":
+        result["system_directory_scope"] = "isolated"
+        result["adapter_frame_witness"] = expected_witness
     if manual:
         result["hybrid_machine_identity"] = invocation["hybrid_machine_identity"]
     audio = _audio_binding(invocation)

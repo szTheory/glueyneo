@@ -46,6 +46,79 @@ AUDIO_BIOS_SIZE = 0x20000
 Y_ZOOM_NAME = "000-lo.lo"
 Y_ZOOM_SIZE = 0x20000
 
+
+class Phase08ZipRouteTests(unittest.TestCase):
+    @staticmethod
+    def _zip(path: Path, member: str, payload: bytes) -> None:
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr(member, payload)
+
+    def test_explicit_manifest_resolves_only_named_zip_inputs_without_search(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "selected.zip"
+            bios = root / "neogeo.zip"
+            self._zip(game, "game.dat", b"synthetic game")
+            self._zip(bios, "bios.dat", b"synthetic BIOS")
+            manifest = root / "phase08-inputs.json"
+            manifest.write_text(json.dumps({"schema_version": 1,
+                "game_zip": str(game), "bios_zip": str(bios)}), encoding="utf-8")
+            with mock.patch.object(q, "ignored", return_value=True), \
+                    mock.patch.object(q, "find_pairs", side_effect=AssertionError("ZIP route must not search")):
+                status, pair, identities = q.load_phase08_input_manifest(manifest)
+            self.assertEqual(status, "phase08_input_manifest_valid")
+            self.assertEqual(pair, (game.resolve(), bios.resolve()))
+            self.assertEqual([row["sha256"] for row in identities],
+                             [q._sha256_path(game), q._sha256_path(bios)])
+            manifest.write_text(json.dumps({"schema_version": 1,
+                "game_zip": str(game), "bios_zip": str(root / "missing.zip")}), encoding="utf-8")
+            with mock.patch.object(q, "ignored", return_value=True), \
+                    mock.patch.object(q, "find_pairs", side_effect=AssertionError("ZIP route must not search")):
+                status, pair, identities = q.load_phase08_input_manifest(manifest)
+            self.assertEqual(status, "phase08_input_identity_rejected")
+            self.assertIsNone(pair)
+            self.assertIsNone(identities)
+
+    def test_zip_frontend_route_uses_original_archive_and_rejects_missing_frame_witness(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "selected.zip"
+            bios = root / "neogeo.zip"
+            comparison = root / "selected.gnmv"
+            self._zip(game, "game.dat", b"synthetic game")
+            self._zip(bios, "bios.dat", b"synthetic BIOS")
+            comparison.write_bytes(b"normalized comparison")
+            args = q._active_scene_frontend_args(
+                {"path": "core"}, root / "captures", (game, bios), comparison, "zip")
+            self.assertEqual(args.content, game)
+            self.assertEqual(args.system_bios, bios)
+            self.assertEqual(args.comparison_bundle, comparison)
+            self.assertEqual(args.content_route, "zip")
+            observations = [{"event_kind": "P", "successful_video_sequence": 1},
+                            {"event_kind": "V", "successful_video_sequence": 2},
+                            {"event_kind": "V", "successful_video_sequence": 3}]
+            actual = {"content_route": "zip",
+                      "frontend_content_sha256": q._sha256_path(game),
+                      "system_bios_sha256": q._sha256_path(bios),
+                      "system_directory_scope": "isolated",
+                      "selected_bundle_sha256": q._sha256_path(comparison),
+                      "observations": observations,
+                      "adapter_frame_witness": {"policy": "libretro_video_callback_v1",
+                                                 "video_sequences": [2, 3]}}
+            self.assertTrue(q._active_frontend_route_valid(actual, (game, bios), comparison, "zip"))
+            for key, value in (("content_route", "gnmv"),
+                               ("frontend_content_sha256", "0" * 64),
+                               ("system_bios_sha256", "0" * 64),
+                               ("system_directory_scope", "shared"),
+                               ("adapter_frame_witness", {"policy": "libretro_video_callback_v1",
+                                                            "video_sequences": [2]})):
+                changed = copy.deepcopy(actual)
+                changed[key] = value
+                self.assertFalse(q._active_frontend_route_valid(
+                    changed, (game, bios), comparison, "zip"), key)
+
 # Test-only member names mirror the pinned MAME mslugx declaration.  These
 # fixture identities are intentionally synthetic and never compile into the
 # production importer.
@@ -668,6 +741,14 @@ def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
 
 
 class ImporterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        if cls.importer == cls.production_importer:
+            synthetic_importer, owner = test_identity_importer(cls.production_importer)
+            cls.importer = synthetic_importer
+            cls.addClassCleanup(owner.cleanup)
+
     def test_phase07_frontend_current_core_rebind_keeps_frontend_identity_pinned(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         matches = getattr(qualification, "_active_frontend_identity_matches", None)
@@ -3198,15 +3279,19 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(checked.stderr.strip(), IMPORT_MESSAGE[
                 "zoom_incompatible" if expected == 13 else "ambiguous"])
 
-    def test_production_importer_rejects_wrong_zoom_table_identity(self) -> None:
+    def test_production_importer_rejects_synthetic_bios_before_wrong_zoom(self) -> None:
         game, _ = make_split_archives()
-        # Put the optional board source first so this control reaches its
-        # production CRC/SHA check before the synthetic main-BIOS identity.
+        # The public production binary must reject the synthetic main BIOS.
+        # Include a same-size, same-CRC wrong-SHA zoom table as a later control;
+        # without the real private main BIOS, the production importer cannot
+        # claim a zoom-specific result.
+        wrong_zoom = crc32_collision_payload(Y_ZOOM_SIZE, 0x5A86CFF2)
+        wrong_main_bios = crc32_collision_payload(0x20000, 0x9036D879)
         bios_stream = io.BytesIO()
         with zipfile.ZipFile(bios_stream, "w", compression=zipfile.ZIP_STORED,
                              allowZip64=False) as archive:
-            archive.writestr(Y_ZOOM_NAME, bytes(Y_ZOOM_SIZE))
-            archive.writestr(BIOS_MEMBER, bytes(0x20000))
+            archive.writestr(Y_ZOOM_NAME, wrong_zoom)
+            archive.writestr(BIOS_MEMBER, wrong_main_bios)
         with tempfile.TemporaryDirectory(prefix="mvs-wrong-zoom-id-") as directory:
             game_path = os.path.join(directory, "game.zip")
             bios_path = os.path.join(directory, "bios.zip")
@@ -3219,8 +3304,8 @@ class ImporterTests(unittest.TestCase):
                 [self.production_importer, "--selected", game_path,
                  bios_path, output_path], capture_output=True, text=True,
                 check=False)
-        self.assertEqual(checked.returncode, IMPORT_EXIT["zoom_incompatible"])
-        self.assertEqual(checked.stderr.strip(), IMPORT_MESSAGE["zoom_incompatible"])
+        self.assertEqual(checked.returncode, IMPORT_EXIT["bios_incompatible"])
+        self.assertEqual(checked.stderr.strip(), IMPORT_MESSAGE["bios_incompatible"])
 
     def test_selected_bios_ignores_flat_bounded_extras_after_crc_validation(self) -> None:
         extras = (("synthetic-extra-a.bin", b"extra-a" * 64),
@@ -6798,7 +6883,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_sound_io_bus_failure_reports_coarse_native_diagnosis(self) -> None:
         audio_bios = bytearray(AUDIO_BIOS_SIZE)
-        audio_bios[:5] = bytes((0x3e, 0x5a, 0xd3, 0x02, 0x76))
+        audio_bios[:5] = bytes((0x3e, 0x5a, 0xdb, 0x02, 0x76))
         source = make_archive(audio_bios=bytes(audio_bios))
         synthetic_importer, owner = test_identity_importer(self.production_importer)
         try:
@@ -6828,10 +6913,10 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual((failure.get("component"), failure.get("stage"),
                           failure.get("reason"), failure.get("site")),
                          ("sound_cpu", "bus_access", "bus_failure",
-                          "sound_io_write"))
+                          "sound_io_read"))
         self.assertEqual((failure.get("underlying_status"), failure.get("operation"),
                           failure.get("address"), failure.get("width")),
-                         ("z80_bus_failure", "write", 0x5A02, 1))
+                         ("z80_bus_failure", "read", 0x5A02, 1))
 
     def run_failure_diagnostic_case(
         self, case: str, *, main_bios_program: bytes | None = None,
@@ -7460,9 +7545,9 @@ class ImporterTests(unittest.TestCase):
         maps to a distinct class, originals are untouched, derived copies are
         removed, and the overall result is true only when the positive import
         and every control match. The identity-free test importer cannot reject
-        the zeroed BIOS and the production importer cannot import synthetic
-        media, so each alone must report failure while the other five or six
-        controls still classify correctly."""
+        the zeroed BIOS. The production importer cannot import synthetic media,
+        so its BIOS identity check takes precedence over some later control
+        classifications."""
         game, bios = make_split_archives()
         self.assertEqual(len(set(NEGATIVE_EXPECTED.values())), len(NEGATIVE_EXPECTED))
         self.assertGreaterEqual(len(NEGATIVE_EXPECTED), 6)
@@ -7475,7 +7560,10 @@ class ImporterTests(unittest.TestCase):
                       for path in (game_path, bios_path)}
             for importer, positive, mismatched in (
                     (self.importer, "imported", {"bios_member_zeroed": "imported"}),
-                    (self.production_importer, "bios_incompatible", {})):
+                    (self.production_importer, "bios_incompatible", {
+                        "bios_payload_flipped": "bios_incompatible",
+                        "game_member_removed": "bios_incompatible",
+                    })):
                 work = root / ("work-" + Path(importer).name)
                 work.mkdir()
                 report, ok = run_negative_controls([importer], game_path, bios_path, work)

@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 import traceback
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -65,6 +66,7 @@ GNMV_V2_ROLES = frozenset(range(1, 8))
 GNMV_V3_REQUIRED_ROLES = frozenset((*range(1, 7), 8))
 GNMV_MAX_REGIONS = 8
 GNMV_MAX_BYTES = 64 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
+MAX_FRONTEND_ZIP_BYTES = 96 * 1024 * 1024
 WIDTH = 320
 HEIGHT = 224
 CONTINUATION_VIDEO_BYTES = WIDTH * HEIGHT * 4
@@ -3471,6 +3473,7 @@ def validate_active_config_destinations(
     savestates: Path | None = None, public_state: bool = False,
     periodic_save: bool = False, block_sram_overwrite: bool = False,
     autosave_interval: int = 0, stdin_commands: bool = False,
+    system_directory: Path | None = None,
 ) -> bool:
     """Validate requested destinations before any cross-run path projection.
 
@@ -3492,7 +3495,8 @@ def validate_active_config_destinations(
     expected = {key: work for key in (
         "playlist_directory", "content_history_directory", "content_favorites_directory",
         "content_image_history_directory", "content_music_history_directory", "content_video_directory",
-        "system_directory", "cache_directory", "log_dir")}
+        "cache_directory", "log_dir")}
+    expected["system_directory"] = work if system_directory is None else system_directory
     expected.update(savefile_directory=work if savefiles is None else savefiles,
                     savestate_directory=work if savestates is None else savestates)
     expected.update(content_history_path=work / "content_history.lpl", screenshot_directory=captures)
@@ -3575,6 +3579,7 @@ def validate_active_config_destinations(
 def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = False,
                           savefiles: Path | None = None,
                           savestates: Path | None = None,
+                          system_directory: Path | None = None,
                           public_state: bool = False,
                           periodic_save: bool = False,
                           stdin_commands: bool = False,
@@ -3620,7 +3625,7 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                 'save_file_compression = "false"',
                 f'savestate_directory = "{work if savestates is None else savestates}"',
                 f'autosave_interval = "{autosave_interval if periodic_save else 0}"',
-                f'system_directory = "{work}"',
+                f'system_directory = "{work if system_directory is None else system_directory}"',
                 f'cache_directory = "{work}"',
                 f'screenshot_directory = "{screenshots}"',
                 'log_to_file = "false"' if direct_log else 'log_to_file = "true"',
@@ -4008,9 +4013,43 @@ def run_diagnostics(args: argparse.Namespace) -> dict[str, object]:
     }
 
 
+def prepare_zip_frontend_inputs(work: Path, game_zip: Path, bios_zip: Path) -> tuple[Path, Path, str]:
+    """Copy only the explicit BIOS ZIP into an isolated frontend system directory."""
+    work = work.resolve()
+    game_zip = Path(game_zip)
+    bios_zip = Path(bios_zip)
+    for path in (game_zip, bios_zip):
+        if (path.is_symlink() or not path.is_file() or path.suffix.lower() != ".zip" or
+                not 1 <= path.stat().st_size <= MAX_FRONTEND_ZIP_BYTES or
+                not zipfile.is_zipfile(path)):
+            raise SmokeBlocked("input", "explicit ZIP input is missing, invalid, or over the bounded size")
+    system_directory = work / "system"
+    if system_directory.exists() or system_directory.is_symlink():
+        raise SmokeBlocked("input", "isolated system directory is not fresh")
+    try:
+        system_directory.mkdir(mode=0o700)
+        bios_copy = system_directory / "neogeo.zip"
+        shutil.copyfile(bios_zip, bios_copy)
+        bios_copy.chmod(0o600)
+        source_digest = sha256(bios_zip)
+        copied_digest = sha256(bios_copy)
+        if source_digest != copied_digest or sorted(path.name for path in system_directory.iterdir()) != ["neogeo.zip"]:
+            raise SmokeBlocked("identity", "isolated system BIOS copy differs from explicit input")
+        return system_directory, bios_copy, copied_digest
+    except SmokeBlocked:
+        raise
+    except OSError as error:
+        raise SmokeBlocked("input", "isolated system BIOS copy is unavailable") from error
+
+
 def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[str, str]]:
     if sys.platform != "darwin":
         raise SmokeBlocked("identity", "actual frontend smoke is supported only on macOS")
+    content_route = getattr(args, "content_route", "gnmv")
+    if content_route not in ("gnmv", "zip"):
+        raise SmokeBlocked("input", "unsupported active-scene content route")
+    if Path(args.content).is_symlink():
+        raise SmokeBlocked("input", "content input must be a regular non-symlink file")
     bundle = args.retroarch.resolve()
     core = args.core.resolve()
     content = args.content.resolve()
@@ -4037,7 +4076,25 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
     with content.open("rb") as stream:
         magic = stream.read(4)
     fixture_digest: str | None = None
-    if magic == b"GNMV":
+    if content_route == "zip":
+        bios_source = Path(getattr(args, "system_bios", ""))
+        comparison_bundle = Path(getattr(args, "comparison_bundle", ""))
+        if (content.suffix.lower() != ".zip" or
+                not 1 <= content.stat().st_size <= MAX_FRONTEND_ZIP_BYTES or
+                not zipfile.is_zipfile(content) or bios_source.is_symlink() or
+                not bios_source.is_file() or bios_source.suffix.lower() != ".zip" or
+                not 1 <= bios_source.stat().st_size <= MAX_FRONTEND_ZIP_BYTES or
+                not zipfile.is_zipfile(bios_source)):
+            raise SmokeBlocked("input", "whole-ZIP content and explicit BIOS ZIP are required")
+        if not comparison_bundle.is_file() or comparison_bundle.is_symlink():
+            raise SmokeBlocked("input", "normalized native comparison bundle is missing")
+        if comparison_bundle.stat().st_size > GNMV_MAX_BYTES:
+            raise SmokeBlocked("input", "normalized native comparison bundle exceeds the bounded size")
+        selected_bundle = comparison_bundle.read_bytes()
+        if not is_normalized_mvs_bundle(selected_bundle):
+            raise SmokeBlocked("input", "normalized native comparison bundle is malformed")
+        content_kind = "selected-mvs"
+    elif magic == b"GNMV":
         if content.stat().st_size > GNMV_MAX_BYTES:
             raise SmokeBlocked("input", "selected MVS bundle exceeds the bounded input size")
         with content.open("rb") as stream:
@@ -4062,6 +4119,7 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
         "retroarch_executable_sha256": executable_hash,
         "core_sha256": sha256(core),
         "content_kind": content_kind,
+        "content_route": content_route,
         "os": f"macOS {platform.mac_ver()[0]} {platform.machine()}",
         "input_mapping": "RetroPad RIGHT <- Right Arrow; LEFT control <- Left Arrow",
         "control": "local keyboard and frontend screenshots; no network command interface",
@@ -4271,6 +4329,12 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
     All output here is PRIVATE; the qualification caller projects finite status.
     """
     executable, core, content, identity = validate_inputs(args)
+    content_route = identity.get("content_route")
+    if content_route not in ("gnmv", "zip"):
+        candidate_route = getattr(args, "content_route", "gnmv")
+        content_route = candidate_route if candidate_route in ("gnmv", "zip") else "gnmv"
+    comparison_bundle = (Path(args.comparison_bundle).resolve()
+                         if content_route == "zip" else content)
     if identity.get("content_kind") != "selected-mvs":
         raise SmokeBlocked("input", "active scene requires selected MVS content")
     if not isinstance(schedule, dict) or set(schedule) != {"events", "capture_frames", "active_frames"}:
@@ -4304,7 +4368,16 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         return value
     with tempfile.TemporaryDirectory(prefix="glueyneo-active-scene-") as temporary:
         work = Path(temporary)
-        config = write_frontend_config(work, captures, direct_log=True)
+        system_directory = work
+        system_bios_sha256 = None
+        if content_route == "zip":
+            system_directory, _bios_copy, copied_bios_sha256 = prepare_zip_frontend_inputs(
+                work, content, Path(args.system_bios))
+            system_bios_sha256 = copied_bios_sha256
+            if copied_bios_sha256 != sha256(Path(args.system_bios)):
+                raise SmokeBlocked("identity", "explicit system BIOS changed before frontend launch")
+        config = write_frontend_config(work, captures, direct_log=True,
+                                       system_directory=system_directory)
         # Bind the exact launch bytes; frontend exit must not replace this small
         # explicit contract with a serialized defaults/runtime configuration.
         with config.open("a", encoding="utf-8") as configuration:
@@ -4321,7 +4394,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 configuration.write('audio_mute_enable = "true"\n' if audio_control == "muted"
                                     else 'audio_mute_enable = "false"\n')
         launch_configuration = config.read_bytes()
-        if not validate_active_config_destinations(launch_configuration.decode("utf-8"), work, captures):
+        if not validate_active_config_destinations(
+                launch_configuration.decode("utf-8"), work, captures,
+                system_directory=system_directory):
             raise SmokeBlocked("identity", "active scene configuration destinations invalid")
         launch_configuration_sha256 = hashlib.sha256(launch_configuration).hexdigest()
         log, process_log = work / "retroarch.log", work / "process-output.log"
@@ -4528,10 +4603,21 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     if (decode_png(path)[:2] != (WIDTH, HEIGHT)
                             or sha256(path) != capture["sha256"]):
                         raise SmokeBlocked("video", "active scene capture failed full validation")
+                video_sequences = [row["successful_video_sequence"] for row in result["observations"]
+                                   if row.get("event_kind") == "V"]
                 result.update(status="complete", configuration_text=launch_configuration.decode("utf-8"),
                               configuration_work_directory=work.as_posix(),
-                              configuration_sha256=launch_configuration_sha256, selected_bundle_sha256=sha256(content),
+                              configuration_sha256=launch_configuration_sha256,
+                              selected_bundle_sha256=sha256(comparison_bundle),
+                              content_route=content_route,
+                              frontend_content_sha256=sha256(content),
+                              system_bios_sha256=system_bios_sha256,
                               frontend_command=command)
+                if content_route == "zip":
+                    result.update(system_directory_scope="isolated",
+                                  adapter_frame_witness={
+                                      "policy": "libretro_video_callback_v1",
+                                      "video_sequences": video_sequences})
             except SmokeBlocked as error:
                 primary_error = error
                 diagnostic=getattr(error,"diagnostic",None)
