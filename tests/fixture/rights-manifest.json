@@ -574,7 +574,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "d66e451ddc86a1b496885b3b808aaea986d0d3ac"
+        "source_revision": "d66e451db25ec1eed77ac3f9698c939593818a5c"
       },
       {
         "path": "docs/first-playable-build.md",
@@ -633,7 +633,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "d66e451ddc86a1b496885b3b808aaea986d0d3ac"
+        "source_revision": "d66e451db25ec1eed77ac3f9698c939593818a5c"
       },
       {
         "path": "src/sdk_private.h",
@@ -650,7 +650,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "d66e451ddc86a1b496885b3b808aaea986d0d3ac"
+        "source_revision": "d66e451db25ec1eed77ac3f9698c939593818a5c"
       },
       {
         "path": "tests/libretro/frontend_observer_test.py",
@@ -675,7 +675,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "d66e451ddc86a1b496885b3b808aaea986d0d3ac"
+        "source_revision": "d66e451db25ec1eed77ac3f9698c939593818a5c"
       },
       {
         "path": "tests/libretro/test_frontend_registration.py",
@@ -684,7 +684,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "d66e451ddc86a1b496885b3b808aaea986d0d3ac"
+        "source_revision": "d66e451db25ec1eed77ac3f9698c939593818a5c"
       },
       {
         "path": "tests/libretro/test_frontend_replay.py",
@@ -733,7 +733,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "d66e451ddc86a1b496885b3b808aaea986d0d3ac"
+        "source_revision": "d66e451db25ec1eed77ac3f9698c939593818a5c"
       }
     ]
   },
