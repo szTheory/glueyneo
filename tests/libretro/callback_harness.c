@@ -40,6 +40,12 @@ static unsigned format_calls;
 static unsigned right_state;
 static bool reject_pixel_format;
 static bool callback_frame_valid;
+static bool content_override_registered;
+static unsigned content_override_command_order;
+static unsigned environment_command_order;
+static const char *test_system_directory = "system";
+static const char *test_content_path = "games/msx.zip";
+static struct retro_game_info_ext test_game_info_ext;
 static bool sound_mode;
 static uint16_t sound_buttons;
 enum sound_batch_return_mode {
@@ -91,6 +97,34 @@ static bool environment_callback(unsigned command, void *data) {
         ((struct retro_log_callback *)data)->log = capture_log;
         return true;
     }
+    ++environment_command_order;
+    if (command == RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE && data != NULL) {
+        const struct retro_system_content_info_override *overrides =
+            (const struct retro_system_content_info_override *)data;
+        content_override_registered =
+            overrides[0].extensions != NULL &&
+            strcmp(overrides[0].extensions, "bin|gnmv") == 0 &&
+            !overrides[0].need_fullpath && !overrides[0].persistent_data &&
+            overrides[1].extensions == NULL;
+        content_override_command_order = environment_command_order;
+        return content_override_registered;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_VFS_INTERFACE && data != NULL) {
+        struct retro_vfs_interface_info *info =
+            (struct retro_vfs_interface_info *)data;
+        info->required_interface_version = 3u;
+        info->iface = NULL;
+        return false;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY && data != NULL) {
+        *(const char **)data = test_system_directory;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_GAME_INFO_EXT && data != NULL) {
+        *(const struct retro_game_info_ext **)data = &test_game_info_ext;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_SET_MESSAGE && data != NULL) return true;
     if (command != RETRO_ENVIRONMENT_SET_PIXEL_FORMAT || data == NULL) return false;
     ++format_calls;
     if (*(enum retro_pixel_format *)data != RETRO_PIXEL_FORMAT_XRGB8888) return false;
@@ -390,6 +424,55 @@ static int write_save_fixture(const char *path) {
     const int close_status = fclose(file);
     free(bundle);
     return wrote_all && close_status == 0 ? 0 : 2;
+}
+
+static int run_zip_adapter_contract(void) {
+    static const uint8_t poisoned_data[32] = "GNMV-not-content";
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    content_override_registered = false;
+    content_override_command_order = 0u;
+    environment_command_order = 0u;
+    memset(&test_game_info_ext, 0, sizeof(test_game_info_ext));
+    test_game_info_ext.full_path = test_content_path;
+    test_game_info_ext.dir = "games";
+    test_game_info_ext.name = "msx";
+    test_game_info_ext.ext = "zip";
+    test_game_info_ext.data = (const void *)(uintptr_t)1u;
+    test_game_info_ext.size = SIZE_MAX;
+    retro_init();
+
+    struct retro_system_info system_info;
+    memset(&system_info, 0, sizeof(system_info));
+    retro_get_system_info(&system_info);
+    CHECK(system_info.valid_extensions != NULL &&
+              strcmp(system_info.valid_extensions, "bin|gnmv|zip") == 0,
+          "whole ZIP is advertised with the existing normalized formats");
+    CHECK(system_info.need_fullpath && system_info.block_extract,
+          "whole ZIP uses bounded fullpath handoff and blocks frontend extraction");
+    CHECK(content_override_registered && content_override_command_order != 0u,
+          "memory overrides are registered with callback-owned descriptors");
+
+    struct retro_game_info game = {
+        test_content_path, poisoned_data, SIZE_MAX, NULL};
+    CHECK(retro_load_game(&game),
+          "whole ZIP loads through system BIOS to native content admission");
+    if (retro_serialize_size() != 0u) {
+        const unsigned old_videos = video_calls;
+        sound_mode = true;
+        sound_buttons = 0u;
+        callback_frame_valid = false;
+        retro_run();
+        CHECK(video_calls == old_videos + 1u && callback_frame_valid,
+              "whole ZIP advances and delivers an observable native frame");
+        retro_unload_game();
+    }
+    retro_deinit();
+    return failures == 0u ? 0 : 1;
 }
 
 static bool make_mvs_without_audio_bios(const uint8_t *input_content,
@@ -1480,6 +1563,8 @@ static int run_continuation_production_contract(const char *content_path,
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--zip-adapter-contract") == 0)
+        return run_zip_adapter_contract();
     if (argc == 3 && strcmp(argv[1], "--write-save-fixture") == 0)
         return write_save_fixture(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--mvs-state") == 0)

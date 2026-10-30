@@ -729,6 +729,55 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME libretro_callback
     COMMAND libretro_callback_test "${GLUEYNEO_PUBLIC_FIXTURE}")
   set_tests_properties(libretro_callback PROPERTIES LABELS "libretro;callback-contract")
+
+  # The ZIP adapter contract uses synthetic member identities compiled only
+  # into this private test target. The installed core continues to link the
+  # production archive library with immutable payload digests.
+  add_library(glueyneo_mvs_archive_test STATIC src/host/mvs_archive.c)
+  target_include_directories(glueyneo_mvs_archive_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib)
+  target_compile_features(glueyneo_mvs_archive_test PRIVATE c_std_17)
+  target_compile_definitions(glueyneo_mvs_archive_test PRIVATE
+    MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
+  set_target_properties(glueyneo_mvs_archive_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO
+    POSITION_INDEPENDENT_CODE ON)
+  target_link_libraries(glueyneo_mvs_archive_test PRIVATE glueyneo_mvs_zlib)
+  if(MSVC)
+    target_compile_options(glueyneo_mvs_archive_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(glueyneo_mvs_archive_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(glueyneo_mvs_archive_test)
+
+  add_executable(libretro_zip_adapter_test
+    tests/libretro/callback_harness.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libretro/libretro_core.c
+  )
+  target_include_directories(libretro_zip_adapter_test PRIVATE
+    src tests/sdk tests/fixture third_party/libretro third_party/chips)
+  target_compile_features(libretro_zip_adapter_test PRIVATE c_std_17)
+  set_target_properties(libretro_zip_adapter_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(libretro_zip_adapter_test PRIVATE
+    glueyneo_test glueyneo_mvs_archive_test ${CMAKE_DL_LIBS})
+  if(MSVC)
+    target_compile_options(libretro_zip_adapter_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libretro_zip_adapter_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libretro_zip_adapter_test)
+  add_test(NAME libretro_zip_adapter_contract
+    COMMAND libretro_zip_adapter_test --zip-adapter-contract)
+  set_tests_properties(libretro_zip_adapter_contract PROPERTIES
+    FIXTURES_SETUP libretro_zip_adapter_contract
+    LABELS "libretro;callback-contract;synthetic-metadata" TIMEOUT 180)
+  set_tests_properties(libretro_callback PROPERTIES
+    FIXTURES_REQUIRED libretro_zip_adapter_contract)
   add_test(NAME libretro_audio_contract
     COMMAND libretro_callback_test --sound "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
   set_tests_properties(libretro_audio_contract PROPERTIES
