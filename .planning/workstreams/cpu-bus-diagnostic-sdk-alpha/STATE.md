@@ -3,12 +3,12 @@ gsd_state_version: "1.0"
 milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 07
-status: in_progress
-stopped_at: Phase 07 execution and goal complete — automated UAT reconciliation next
-last_updated: "2026-10-30T16:44:54.605482+00:00"
+status: completed
+stopped_at: Phase 07 verify-work complete — milestone audit next
+last_updated: "2026-10-30T16:50:31.364Z"
 last_activity: 2026-10-30
-last_activity_desc: Phase 07 goal refreshed; all four current owners pass; verify-work 07 next
-state_head: 48fb229535c30d65b61cc0192b6511f0a4b836f3
+last_activity_desc: Phase 07 automated UAT reconciled; all current gates pass; milestone audit next
+state_head: 9eeaede0ba08ad85c035be5ba1f5ea1fde162625
 progress:
   total_phases: 4
   completed_phases: 4
@@ -24,15 +24,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-30)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 07 automated UAT reconciliation after completed execution/goal refresh
+**Current focus:** All phase execution/goal/UAT complete; milestone audit next
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 07 (complete: execution and current goal verification)
-Plan: 9 of 9 executed (last 07-09); no original plan replay
-Status: Phase 07 execution complete; named automated UAT reconciliation next; milestone not closed
-Last activity: 2026-10-30 — Goal 13/13 and full regression 119/119 pass; independent repair review clean
+Phase: 07 (complete: execution, current goal and automated UAT)
+Plan: 9 of 9 executed (last 07-09)
+Status: All four phases complete; milestone audit next; milestone not closed
+Last activity: 2026-10-30 — Reconciled all 23 Phase 07 automated acceptance rows from hash-checked saved evidence
 
 Progress: [██████████] 100% execution — 29/29 plans; 4/4 current goal gates pass
 
@@ -171,15 +171,14 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 
 ### Pending Todos
 
-Run `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha` at the next
-user-controlled workflow step. It reconciles affected automated acceptance
-against the saved current-source evidence; the historical 23/23 record and
-zero human checks remain retained. All four current goal owners pass.
-Milestone audit/closeout remains a later separate boundary.
+Run `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha` at the next
+user-controlled workflow step. All current phase goals and named automated UAT
+are complete; the Phase 07 supplement records 23/23 effective checks and zero
+human checks. Reassess the dated milestone audit before separate closeout.
 
 ### Blockers/Concerns
 
-- No current Phase 07 runtime or goal blocker remains. Its execution/goal refresh is complete; named automated UAT reconciliation is the next step. Historical resolved gaps, deferred numeric-schema debt and immutable release identity remain distinct.
+- No current Phase 07 runtime, goal or UAT blocker remains. Named automated UAT reconciliation is complete; milestone audit is next. Historical resolved gaps, deferred numeric-schema debt and immutable release identity remain distinct.
 
 - The current unsigned SDK is v0.2.3 at `d030ad1125610fb80ed829bdb3157e589289b53b`. The old v0.2.1 receipt, failed v0.2.2 draft and archived acceptance identities remain distinct. Local post-publication evaluation repairs are identified separately in 07-REGRESSION.md.
 - Do not force stale fingerprints green, replay the finite silicon search or relabel historical failures as passes.
@@ -204,19 +203,20 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-30T16:44:54.605482+00:00
-Stopped at: Phase 07 execution complete; run verify-work 07 after the workflow/model pause
+Last session: 2026-10-30T16:52:31.569312+00:00
+Stopped at: Phase 07 verify-work complete — milestone audit next
 Resume file: None
 
 ## Operator Next Steps
 
-Run `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha` after the workflow/model
-pause. It reconciles the saved affected automated acceptance evidence. All nine
-plans / eighteen tasks are executed, last 07-09; goal 13/13 and current full
-regression 119/119 pass. The phase itself is complete; current named verify-work
-has not run. Do not republish the immutable release or repeat unchanged private
-campaigns. Context can be cleared in this checkout; keep the ignored evidence
-named in the final boundary below. No separate acknowledgment is needed.
+Run `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha` after the
+workflow/model pause. It reassesses milestone requirements and integration
+against refreshed phase evidence before separate closeout. All nine Phase 07
+plans / eighteen tasks are executed, last 07-09; current goal 13/13 and effective
+automated UAT 23/23 pass. All four current owners pass. No user testing or
+repair action is required. Context can be cleared in this checkout; keep the
+ignored evidence named in the final boundary below. No separate acknowledgment
+is needed; the audit starts only when the user invokes it.
 
 ## Historical Phase 07 diagnosis disposition — superseded by acceptance below
 
@@ -804,7 +804,7 @@ This step's changes are in the `docs(06): reconcile affected automated UAT`
 commit; no runtime or delivered package was changed.
 
 
-## Current Phase 07 execute boundary — 2026-10-30
+## Prior Phase 07 execute boundary — superseded by verify-work below
 
 Completed `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`.
 Phase 07 is complete: all nine plans / eighteen tasks executed, last 07-09;
@@ -854,3 +854,50 @@ tree loses ignored logs. Source fixes and rights pins are committed separately;
 this step's final planning commit is the latest `docs(07): save verified execution
 resumption and handoff` in Git. Existing user config/preparation edits, deleted
 HANDOFF and untracked audit/archive files remain outside this step's commits.
+
+
+## Current Phase 07 verify-work boundary — 2026-10-30
+
+Completed `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 07 is
+complete: nine plans / eighteen tasks executed, last 07-09, current goal 13/13
+and all 23 effective automated UAT checks satisfied. Zero unresolved issues,
+pending, blocked, skipped or required human checks. Both original failures
+remain resolved through executed 07-09; their original rows are preserved.
+
+[Current reconciliation](phases/07-usable-source-bound-sdk-delivery/07-UAT-RECONCILIATION.md)
+owns this named acceptance supplement. Fresh integrity checks match all
+119/119 source sizes/hashes and 20/20 saved log hashes, including failures and
+interrupted attempts. Saved settled full regression passes 119/119; evidence,
+provenance, docs, default/hosted policy and delivery unit checks pass at those
+source bytes. No test campaign was repeated here. Immutable public v0.2.3 and
+its receipt remain unchanged. Deferred scalar-schema debt remains explicit.
+
+Installed coverage classification has 23 entries and zero errors; its one
+historical Linux handoff is superseded by executed producer evidence. All nine
+bounded commit windows reconcile. UAT completion makes no write; the combined
+UAT/goal predicate passes 23/23 without blockers. All four current goal owners
+pass. Scoped API pre-gate passes, security has zero open threats and Nyquist
+coverage exists; post-hooks need no repeated work. Current-phase artifact scan
+has no open UAT, goal gap or context question. Three historical deferred entries
+are resolved. Phase completion confirms 9/9 plans and no next phase; command-
+as-path heuristic warnings remain documented. No stale phase handoff or prior
+learning promotion remains. PROJECT-D-45 remains the standing zero-human-check
+default with affected-only reopening triggers; no policy interview is needed.
+
+Next: `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`. It reassesses
+requirements/integration using refreshed evidence before a separate closeout.
+The existing milestone audit is dated, not refreshed by this UAT step. No
+milestone audit, archive, new phase, shipping or publication started here.
+Read-only milestone init confirms v0.2 and four completed phases; no other
+active workstream remains.
+
+Context can be cleared in this checkout. STATE, PROJECT, ROADMAP, unchanged
+requirement criteria, all nine plans/summaries, UAT/goal, security/validation,
+review and execution receipt were checked from disk. This supplement supersedes
+the old UAT/requirements execution-boundary next-command prose. Keep ignored
+`build/phase07-resumption-2026-10-30/`,
+`build/phase07-uat-reconciliation-2026-10-30/` and prior referenced evidence;
+a fresh clone or deleted build output loses local logs. This step is saved in
+the `docs(07): reconcile affected automated UAT` commit. Existing unrelated
+config/preparation edits, deleted HANDOFF and untracked audit/archive artifacts
+remain outside it. No user testing or repair action is required.
