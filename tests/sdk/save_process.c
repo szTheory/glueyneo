@@ -650,6 +650,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
                        int print_immutable_export,
                        int probe_failed_barriers,
                        int retry_failed_commit,
+                       const char *prepublication_discard,
                        int expect_invalid_authoritative,
                        const char *stage_name, int stage_notify_fd,
                        int stage_release_fd,
@@ -666,6 +667,7 @@ static int run_process(const char *mode, int use_b, const char *save_path,
         (obsolete_publication_control != 0 && writer == 0) ||
         (disk_latest_branch_control != 0 && writer != 0) ||
         (print_immutable_export != 0 && writer == 0) ||
+        (prepublication_discard != NULL && writer == 0) ||
         (expect_invalid_authoritative != 0 &&
          (writer != 0 || skip_import != 0)) ||
         (false_ack_control != 0 && barrier_ordering != 0) ||
@@ -857,6 +859,47 @@ static int run_process(const char *mode, int use_b, const char *save_path,
             gn_destroy(instance);
             fputs("save.transaction-setup failed\n", stderr);
             return 4;
+        }
+        if (prepublication_discard != NULL) {
+            gn_mvs_save_lifecycle_result_v1 discard_result;
+            gn_mvs_save_detail_v1 discard_detail;
+            memset(&discard_result, 0, sizeof(discard_result));
+            memset(&discard_detail, 0, sizeof(discard_detail));
+            const int owner_before = pending_transaction.owner == instance;
+            const gn_status discard_status = strcmp(prepublication_discard, "unload") == 0
+                ? save_host_unload(&pending_transaction,
+                    GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, &discard_result,
+                    sizeof(discard_result), &discard_detail, sizeof(discard_detail))
+                : save_host_destroy(&pending_transaction,
+                    GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD, &discard_result,
+                    sizeof(discard_result), &discard_detail, sizeof(discard_detail));
+            int continued_safe = 0;
+            if (discard_status == GN_STATUS_OK) {
+                continued_safe = save_host_commit(&pending_transaction) ==
+                    SAVE_HOST_NOT_COMMITTED;
+            }
+            const int owner_after = pending_transaction.owner != NULL;
+            printf("SAVE_PREPUBLICATION_DISCARD {\"kind\":\"%s\","
+                   "\"status\":%d,\"discarded_pending\":%u,"
+                   "\"dirty_before\":%u,\"active\":%d,"
+                   "\"commit_failed\":%d,\"publication_in_flight\":%d,"
+                   "\"unresolved\":%d,\"publish_attempts\":%u,"
+                   "\"owner_before\":%d,\"owner_after\":%d,"
+                   "\"transition_ready\":%d,\"continued_safe\":%d}\n",
+                   prepublication_discard, discard_status,
+                   discard_result.discarded_pending, after_export.dirty,
+                   pending_transaction.active, pending_transaction.commit_failed,
+                   pending_transaction.publication_in_flight,
+                   pending_transaction.unresolved, pending_transaction.publish_attempts,
+                   owner_before, owner_after,
+                   save_host_before_transition(&pending_transaction), continued_safe);
+            fflush(stdout);
+            free(barrier_state);
+            free(save_bytes);
+            if (strcmp(prepublication_discard, "destroy") == 0 &&
+                discard_status == GN_STATUS_OK) instance = NULL;
+            if (instance != NULL) gn_destroy(instance);
+            return discard_status == GN_STATUS_OK ? 0 : 5;
         }
         if (stage_name != NULL)
             save_host_set_stage_callback(&pending_transaction,
@@ -1201,6 +1244,7 @@ int main(int argc, char **argv) {
     int print_immutable_export = 0;
     int probe_failed_barriers = 0;
     int retry_failed_commit = 0;
+    const char *prepublication_discard = NULL;
     int expect_invalid_authoritative = 0;
     int stage_notify_fd = -1;
     int stage_release_fd = -1;
@@ -1264,6 +1308,11 @@ int main(int argc, char **argv) {
             probe_failed_barriers = 1;
         } else if (strcmp(argv[index], "--test-retry-failed-commit") == 0) {
             retry_failed_commit = 1;
+        } else if (strcmp(argv[index], "--test-prepublication-discard") == 0 &&
+                   index + 1 < argc) {
+            prepublication_discard = argv[++index];
+            if (strcmp(prepublication_discard, "unload") != 0 &&
+                strcmp(prepublication_discard, "destroy") != 0) return 2;
         } else if (strcmp(argv[index], "--test-control-obsolete-publication") == 0) {
             obsolete_publication_control = 1;
         } else if (strcmp(argv[index], "--test-control-disk-latest-branch") == 0) {
@@ -1295,6 +1344,7 @@ int main(int argc, char **argv) {
                        barrier_ordering, obsolete_publication_control,
                        disk_latest_branch_control, print_immutable_export,
                        probe_failed_barriers, retry_failed_commit,
+                       prepublication_discard,
                        expect_invalid_authoritative, stage_name,
                        stage_notify_fd, stage_release_fd, resolve_action,
                        &faults);

@@ -67,6 +67,79 @@ SAVE_NATIVE_REQUIRED_CASES = {
 SAVE_DARWIN_REQUIRED_CASES = {
     "sdk_save_process", "sdk_save_host_faults", "sdk_save_recovery",
 }
+# This is an explicit coverage contract for each Python save-test invocation.
+# Keep these method IDs independent from test discovery and CTest mode
+# selection so removing a test cannot silently shrink the reported denominator.
+SAVE_PYTHON_TEST_IDS = {
+    "sdk_save_registration": (
+        "SaveRegistrationTests.test_actual_docs_helper_rejects_unobserved_measurement_mutations",
+        "SaveRegistrationTests.test_darwin_filesystem_observation_uses_mounted_volume_type",
+        "SaveRegistrationTests.test_exact_case_and_positive_assertion_inventory",
+        "SaveRegistrationTests.test_lifecycle_result_abi_size_is_bound_to_source_assertion",
+        "SaveRegistrationTests.test_omitted_extra_duplicate_zero_control_and_source_drift_fail",
+        "SaveRegistrationTests.test_portable_contract_mutations_cover_every_table_family",
+        "SaveRegistrationTests.test_portable_host_binds_all_supporting_save_contract_tables",
+        "SaveRegistrationTests.test_portable_host_preserves_measured_darwin_rows_and_loss_limits",
+        "SaveRegistrationTests.test_python_inventory_rejects_a_reduced_process_output",
+        "SaveRegistrationTests.test_save_host_posix_headers_are_inside_the_darwin_guard",
+        "SaveRegistrationTests.test_save_rights_manifest_binds_current_and_immutable_sources",
+        "SaveRegistrationTests.test_save_suite_exposes_fail_closed_case_and_measurement_contract",
+        "SaveRegistrationTests.test_save_suite_runs_serial_after_parallel_recovery_timeout",
+        "SaveRegistrationTests.test_suite_identity_guard_rejects_source_and_rights_drift",
+        "SaveRegistrationTests.test_unsupported_host_is_recorded_without_qualifying_darwin",
+    ),
+    "sdk_save_process": (
+        "SaveProcessTests.test_child_output_flood_is_terminated_and_reaped_with_bounded_capture",
+        "SaveProcessTests.test_explicit_discard_before_first_publication_unloads_or_destroys_safely",
+        "SaveProcessTests.test_fifo_without_writer_fails_invalid_without_timeout",
+        "SaveProcessTests.test_guest_output_uses_value_from_previous_process",
+        "SaveProcessTests.test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+        "SaveProcessTests.test_missing_first_slot_starts_with_unknown_zero_sram",
+        "SaveProcessTests.test_no_import_control_fails_at_guest_output",
+        "SaveProcessTests.test_uncertain_rename_requires_explicit_discard_to_drop_pending_work",
+        "SaveProcessTests.test_uncertain_retry_republishes_retained_transaction_through_full_protocol",
+        "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+        "SaveProcessTests.test_write_fixture_is_stable_and_preserves_legacy_identity",
+        "SaveProcessTests.test_wrong_valid_value_control_fails_at_guest_output",
+    ),
+    "sdk_save_host_faults": (
+        "SaveProcessTests.test_false_ack_control_fails_when_published_bytes_are_readable",
+        "SaveProcessTests.test_short_writes_and_eintr_publish_exact_bytes",
+        "SaveProcessTests.test_syscall_fault_matrix_preserves_authoritative_history",
+        "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+    ),
+    "sdk_save_recovery": (
+        "SaveProcessTests.test_killed_stage_writers_recover_only_authoritative_target",
+    ),
+    "sdk_save_barriers": (
+        "SaveProcessTests.test_host_barriers_serialize_old_a_before_restored_branch_b",
+        "SaveProcessTests.test_obsolete_publication_control_fails_disk_latest_branch",
+        "SaveProcessTests.test_stage_gate_notifies_after_real_file_close",
+        "SaveProcessTests.test_unresolved_post_rename_transaction_blocks_all_transitions",
+    ),
+}
+SAVE_DOCS_REPLAY_TEST_IDS = (
+    "SaveProcessTests.test_child_output_flood_is_terminated_and_reaped_with_bounded_capture",
+    "SaveProcessTests.test_explicit_discard_before_first_publication_unloads_or_destroys_safely",
+    "SaveProcessTests.test_false_ack_control_fails_when_published_bytes_are_readable",
+    "SaveProcessTests.test_fifo_without_writer_fails_invalid_without_timeout",
+    "SaveProcessTests.test_guest_output_uses_value_from_previous_process",
+    "SaveProcessTests.test_host_barriers_serialize_old_a_before_restored_branch_b",
+    "SaveProcessTests.test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+    "SaveProcessTests.test_killed_stage_writers_recover_only_authoritative_target",
+    "SaveProcessTests.test_missing_first_slot_starts_with_unknown_zero_sram",
+    "SaveProcessTests.test_no_import_control_fails_at_guest_output",
+    "SaveProcessTests.test_obsolete_publication_control_fails_disk_latest_branch",
+    "SaveProcessTests.test_short_writes_and_eintr_publish_exact_bytes",
+    "SaveProcessTests.test_stage_gate_notifies_after_real_file_close",
+    "SaveProcessTests.test_syscall_fault_matrix_preserves_authoritative_history",
+    "SaveProcessTests.test_uncertain_rename_requires_explicit_discard_to_drop_pending_work",
+    "SaveProcessTests.test_uncertain_retry_republishes_retained_transaction_through_full_protocol",
+    "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+    "SaveProcessTests.test_unresolved_post_rename_transaction_blocks_all_transitions",
+    "SaveProcessTests.test_write_fixture_is_stable_and_preserves_legacy_identity",
+    "SaveProcessTests.test_wrong_valid_value_control_fails_at_guest_output",
+)
 SAVE_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", "include/glueyneo/glueyneo.h", "src/instance.c",
     "src/sdk_private.h", "tests/sdk/save_process.c", "tests/sdk/save_host.c",
@@ -1543,11 +1616,54 @@ def _unittest_denominator(block: str, name: str) -> int:
     return int(match.group(1))
 
 
+def _python_test_ids(block: str, name: str) -> tuple[str, ...]:
+    """Read unittest's emitted class/method IDs, independent of test selection."""
+    ids = []
+    pattern = re.compile(
+        r"(?m)^\s*(?:\d+:\s*)?(?P<display>test_[A-Za-z0-9_]+) "
+        r"\((?P<qualified>[A-Za-z0-9_.]+)\) \.\.\. [^\r\n]*$"
+    )
+    for match in pattern.finditer(block):
+        parts = match.group("qualified").split(".")
+        if len(parts) < 2 or parts[-1] != match.group("display"):
+            raise VerificationError(f"{name} emitted a malformed unittest method ID")
+        ids.append(f"{parts[-2]}.{parts[-1]}")
+    return tuple(ids)
+
+
+def _validate_python_test_inventory(
+    block: str, expected_ids: tuple[str, ...], name: str,
+) -> tuple[str, ...]:
+    """Require every expected unittest method exactly once and no other methods."""
+    denominator = _unittest_denominator(block, name)
+    observed_ids = _python_test_ids(block, name)
+    if len(observed_ids) != denominator:
+        raise VerificationError(
+            f"{name} omitted emitted method IDs: denominator={denominator}, "
+            f"observed={len(observed_ids)}")
+    if len(set(observed_ids)) != len(observed_ids):
+        raise VerificationError(f"{name} emitted duplicate unittest method IDs")
+    expected = set(expected_ids)
+    observed = set(observed_ids)
+    if observed != expected:
+        missing = sorted(expected - observed)
+        extra = sorted(observed - expected)
+        raise VerificationError(
+            f"{name} unittest method inventory mismatch: missing={missing}, extra={extra}")
+    if len(expected_ids) != len(expected):
+        raise VerificationError(f"{name} expected unittest inventory contains duplicate IDs")
+    return tuple(sorted(observed_ids))
+
+
 def _python_assertion_count(block: str, name: str) -> int:
-    """Require the Python harness to report executed assert-method calls."""
+    """Require the Python harness's exact test inventory and assertion count."""
     records = marker_records(block, "SAVE_PYTHON_RESULT")
     if len(records) != 1:
         raise VerificationError(f"{name} omitted or duplicated SAVE_PYTHON_RESULT")
+    expected_ids = SAVE_PYTHON_TEST_IDS.get(name)
+    if expected_ids is None:
+        raise VerificationError(f"{name} has no pinned Python test inventory")
+    _validate_python_test_inventory(block, expected_ids, name)
     row = records[0]
     tests = row.get("tests")
     assertions = row.get("assertions")
@@ -2758,7 +2874,7 @@ def suite_state() -> dict[str, Any]:
     }
 
 
-def _run_save_docs_observations() -> tuple[Any, int, str]:
+def _run_save_docs_observations() -> tuple[Any, int, int, str, tuple[str, ...]]:
     """Collect a fresh Darwin host observation set for the direct docs checks."""
     import importlib.util
     import io
@@ -2779,10 +2895,14 @@ def _run_save_docs_observations() -> tuple[Any, int, str]:
     if not result.wasSuccessful():
         preserve_output("save-doc-observations-failed", output)
         raise VerificationError("Darwin save documentation observation rerun failed")
+    test_ids = _validate_python_test_inventory(
+        output, SAVE_DOCS_REPLAY_TEST_IDS, "save documentation observation rerun")
     assertions = getattr(module.SaveProcessTests, "assertion_count", 0)
     if not isinstance(assertions, int) or assertions <= 0:
         raise VerificationError("save documentation observation rerun emitted no Python assertions")
-    return module, result.testsRun, assertions, output
+    if result.testsRun != len(test_ids):
+        raise VerificationError("save documentation observation method denominator is inconsistent")
+    return module, result.testsRun, assertions, output, test_ids
 
 
 def save_source_identity(root: Path = ROOT) -> str:
@@ -2878,7 +2998,7 @@ def suite_save() -> dict[str, Any]:
     }
     if host_supported:
         (observation_module, docs_replay_tests, docs_replay_assertions,
-         docs_replay_output) = _run_save_docs_observations()
+         docs_replay_output, docs_replay_test_ids) = _run_save_docs_observations()
         observations = observation_module.DOC_OBSERVATIONS
         if docs_replay_tests <= 0 or docs_replay_assertions <= 0:
             raise VerificationError("save documentation observation rerun selected no tests")
@@ -2920,11 +3040,13 @@ def suite_save() -> dict[str, Any]:
             "interruption_cases": len(observations["recovery_kill_cases"]),
             "host_stage_trace": observations["host_stage_trace"],
             "docs_observation_tests": docs_replay_tests,
+            "docs_observation_test_ids": list(docs_replay_test_ids),
             "docs_observation_assertions": docs_replay_assertions,
         })
     else:
         doc_counts = _portable_save_docs_counts()
         docs_replay_tests = 0
+        docs_replay_test_ids = ()
         docs_output_sha256 = ""
 
     final_identity = evidence.current_identity(ROOT)
@@ -2948,6 +3070,7 @@ def suite_save() -> dict[str, Any]:
         "docs_assertions": doc_counts,
         "docs_assertion_count": sum(doc_counts.values()),
         "docs_observation_tests": docs_replay_tests,
+        "docs_observation_test_ids": list(docs_replay_test_ids),
         "docs_observation_assertions": docs_replay_assertions if host_supported else 0,
         "docs_observation_test_count": docs_replay_tests,
         "docs_observation_output_sha256": docs_output_sha256,

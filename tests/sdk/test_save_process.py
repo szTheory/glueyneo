@@ -206,6 +206,7 @@ class SaveProcessTests(unittest.TestCase):
         expect_invalid_authoritative: bool = False,
         probe_failed_barriers: bool = False,
         retry_failed_commit: bool = False,
+        prepublication_discard: str | None = None,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -236,6 +237,8 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--test-probe-failed-barriers")
         if retry_failed_commit:
             command.append("--test-retry-failed-commit")
+        if prepublication_discard is not None:
+            command.extend(("--test-prepublication-discard", prepublication_discard))
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
         result = _run_bounded_child(command, input_bytes=input_bytes)
@@ -436,6 +439,38 @@ class SaveProcessTests(unittest.TestCase):
     ) -> None:
         self.assertEqual(1, child.returncode, child.stdout + child.stderr)
         self.assertIn("ASSERTION FAILED save.guest-output", child.stderr)
+
+    def test_explicit_discard_before_first_publication_unloads_or_destroys_safely(self) -> None:
+        for lifecycle in ("unload", "destroy"):
+            with self.subTest(lifecycle=lifecycle), \
+                    tempfile.TemporaryDirectory(prefix="glueyneo-save-prepublish-discard-") as directory:
+                save_file = Path(directory) / "slot.gnsave"
+                child = self.run_child("write", "B", save_file,
+                                       prepublication_discard=lifecycle)
+                self.assertEqual(0, child.returncode, child.stdout + child.stderr)
+                line = next((line for line in child.stdout.splitlines()
+                             if line.startswith("SAVE_PREPUBLICATION_DISCARD ")), None)
+                self.assertIsNotNone(line, "save.prepublish-discard-observation")
+                state = json.loads(line.removeprefix("SAVE_PREPUBLICATION_DISCARD "))
+                self.assertEqual(lifecycle, state["kind"])
+                self.assertEqual(0, state["status"], "save.prepublish-discard-status")
+                self.assertEqual(1, state["dirty_before"], "save.prepublish-discard-had-pending-data")
+                self.assertEqual(1, state["discarded_pending"],
+                                 "save.prepublish-discard-reports-pending-loss")
+                self.assertEqual(0, state["active"], "save.prepublish-discard-clears-transaction")
+                self.assertEqual(0, state["commit_failed"])
+                self.assertEqual(0, state["publication_in_flight"])
+                self.assertEqual(0, state["unresolved"])
+                self.assertEqual(0, state["publish_attempts"],
+                                 "save.prepublish-discard-never-publishes")
+                self.assertEqual(1, state["owner_before"])
+                self.assertEqual(int(lifecycle == "unload"), state["owner_after"])
+                self.assertEqual(1, state["transition_ready"],
+                                 "save.prepublish-discard-releases-barrier")
+                self.assertEqual(1, state["continued_safe"],
+                                 "save.prepublish-discard-cannot-republish-after-teardown")
+                self.assertFalse(save_file.exists(), "save.prepublish-discard-created-no-file")
+                DOC_OBSERVATIONS[f"prepublication_discard_{lifecycle}"] = state
 
     def test_no_import_control_fails_at_guest_output(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-no-import-") as directory:
@@ -2328,12 +2363,28 @@ def _check_uncertain_transaction(
                   "transaction->active = transaction->commit_failed" in commit_body,
                   "save.docs-host-order",
                   "known pre-rename failure must retain its retry/discard barrier")
+    discard_guard = _c_function_body(host_source,
+                                     "save_host_explicit_discard_allowed",
+                                     "save.docs-host-order")
+    clear_pending = _c_function_body(host_source, "save_host_clear_pending",
+                                     "save.docs-host-order")
+    _docs_require("policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD" in discard_guard and
+                  "transaction->publication_in_flight == 0" in discard_guard and
+                  "transaction->unresolved == 0" in discard_guard,
+                  "save.docs-host-order",
+                  "explicit discard must be limited to known outcomes outside publication")
+    _docs_require("transaction->active = 0" in clear_pending and
+                  "transaction->commit_failed = 0" in clear_pending and
+                  "transaction->immutable_bytes = NULL" in clear_pending and
+                  "transaction->bytes_length = 0u" in clear_pending,
+                  "save.docs-host-order",
+                  "successful lifecycle discard must clear retained publication state")
     for wrapper in (unload_body, destroy_body):
-        _docs_require("explicit_failed_discard" in wrapper and
-                      "GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD" in wrapper and
-                      "transaction->commit_failed = 0" in wrapper,
+        _docs_require("explicit_discard" in wrapper and
+                      "save_host_explicit_discard_allowed(transaction, policy)" in wrapper and
+                      "save_host_clear_pending(transaction)" in wrapper,
                       "save.docs-host-order",
-                      "only successful explicit discard may release failed-commit ownership")
+                      "checked lifecycle wrappers must allow safe explicit discard and clear it")
     for name, call in {
         "save_host_restore": "gn_state_restore_v1",
         "save_host_renew_scope": "gn_mvs_save_scope_renew_v1",
@@ -2452,7 +2503,30 @@ def _check_uncertain_transaction(
                   failed_commit["after_discard_transition_ready"] == 1,
                   "save.docs-host-order",
                   "known pre-rename failure must block mutation until successful explicit discard")
-    _docs_require("a known pre-rename failure keeps the pending receipt and dirty sram blocked until retry succeeds or an explicit discard"
+    for lifecycle in ("unload", "destroy"):
+        prepublication = observations[f"prepublication_discard_{lifecycle}"]
+        _docs_require(prepublication["status"] == 0 and
+                      prepublication["dirty_before"] == 1 and
+                      prepublication["discarded_pending"] == 1 and
+                      prepublication["publish_attempts"] == 0 and
+                      prepublication["publication_in_flight"] == 0 and
+                      prepublication["unresolved"] == 0 and
+                      prepublication["active"] == 0 and
+                      prepublication["transition_ready"] == 1 and
+                      prepublication["continued_safe"] == 1 and
+                      prepublication["owner_after"] == int(lifecycle == "unload"),
+                      "save.docs-host-order",
+                      f"prepublication {lifecycle} discard did not clear safely without publishing")
+    normalized_recovery_docs = " ".join(documents[path].lower().split())
+    _docs_require("before its first publication, a host may explicitly discard" in
+                  normalized_recovery_docs and
+                  "no publication is in flight and no outcome is unresolved" in
+                  normalized_recovery_docs,
+                  "save.docs-host-order",
+                  "native-save contract omits safe explicit discard before first publication")
+    _docs_require("state keeps restore, scope renewal, slot change, transaction replacement, unload, and destroy blocked"
+                  in normalized_recovery_docs and
+                  "until the caller retries the same transaction or makes that same explicit discard choice"
                   in normalized_recovery_docs,
                   "save.docs-host-order",
                   "native-save contract omits the known failed-commit transition boundary")

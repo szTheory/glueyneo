@@ -228,13 +228,17 @@ owner handle. The retry control captures the entire immutable envelope
 republication, checks the envelope digest, and imports the result in a distinct
 fresh reader.
 
-The distinct `commit_failed` state covers known pre-rename failures. Restore,
-scope renewal, slot change, transaction replacement, unload, and destroy stay
-blocked while the original receipt and immutable bytes remain pending. The
-caller can retry the same transaction; only a successful checked lifecycle
-call with explicit `ALLOW_DISCARD` may clear it without a commit. Tests verify
-that a successful retry ACKs the retained receipt and that an explicit discard
-reports the pending bytes it drops.
+Before its first publication, a host may explicitly discard an exported
+transaction. A checked unload or destroy with `ALLOW_DISCARD` may release that
+pending core SRAM only when no publication is in flight and no outcome is
+unresolved; it reports the discarded bytes and clears the retained transaction
+without creating a file. After a known pre-rename failure, the distinct
+`commit_failed` state keeps restore, scope renewal, slot change, transaction
+replacement, unload, and destroy blocked until the caller retries the same
+transaction or makes that same explicit discard choice. After rename, an
+uncertain outcome remains blocked even when `ALLOW_DISCARD` is requested. Tests
+verify that successful retry ACKs the retained receipt and that explicit
+discard reports the pending bytes it drops.
 
 The stage supervisor allows at most one child, waits at most 15 seconds for a
 stage event or child completion, captures at most 1 MiB from each output stream,
