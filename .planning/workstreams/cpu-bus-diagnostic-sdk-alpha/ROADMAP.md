@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; no plans or implementation started.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 has eight checked plans, no implementation started.
 
 ## Current position
 
@@ -16,7 +16,7 @@ with Last Blade 2 as the new target, then Playstead. The installed state switch
 started planning v0.3. The user approved all [12 requirements](REQUIREMENTS.md)
 on 2026-10-30; they are mapped exactly once below. The user also approved this
 roadmap on 2026-10-30. Milestone initialization is complete; numbering continues
-after 07. No phase, plan or later named workflow has started.
+after 07. Phase 08 discussion and planning are complete; no plan has executed and no phase is accepted as complete.
 
 [Archive index](milestones/README.md) · [Current state](STATE.md) · [v0.2 requirements](milestones/v0.2-REQUIREMENTS.md).
 
@@ -50,8 +50,31 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: TBD
+**Plans**: 8 plans
 **UI hint**: no
+
+Plans:
+**Wave 1**
+- [ ] 08-01-PLAN.md — Extract the shared bounded host parser while keeping executable import usable.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 08-02-PLAN.md — Validate aliases, unique normalized identity, continuation and resource bounds.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 08-03-PLAN.md — Load whole ZIPs through frontend negotiation and deterministic BIOS discovery.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 08-04-PLAN.md — Deliver actionable failures, safe retry and retained native/progress ownership.
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 08-05-PLAN.md — Install matched core information/build identity and useful first-play guidance.
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 08-06-PLAN.md — Prove the existing finite MSX scene through actual ZIP loading, retaining private-input blockers.
+- [ ] 08-07-PLAN.md — Prepare source-bound player artifacts through the existing protected delivery pipeline.
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 08-08-PLAN.md — Close public source/rights, CI/sanitizer and package checks; preserve separate shipping.
 
 ### Phase 09: Last Blade 2 and safe progress
 
@@ -144,11 +167,11 @@ Design evidence: [ZIP/profile discovery](../../preparation/2026-10-30-zip-profil
 ## Progress
 
 **Approved execution order:** 08 → 09 → 10, with named workflow
-and phase boundaries preserved. No phase is complete and no plan exists yet.
+and phase boundaries preserved. Phase 08 has eight checked plans; no plan or phase is complete.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 0/TBD | Not started | - |
+| 08. ZIP and BIOS first play | v0.3 | 0/8 | Planned; ready to execute | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
@@ -158,11 +181,16 @@ remains pending.
 
 ## Approval and next action
 
-The user approved the roadmap on 2026-10-30. The next named step is
-`$gsd-discuss-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`, to resolve Phase 08's
-loading/delivery details. Pause here for the workflow/model boundary; do not
-start that discussion automatically. No phase discussion, plan, phase directory,
-implementation, emulation or release was created by initialization.
+The user approved the roadmap on 2026-10-30. Phase 08 discussion and planning
+are complete; the independent final plan check and requirement/decision
+coverage pass. The next command is
+`$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`, to implement and
+check the eight saved plans. No plan has executed and Phase 08 is incomplete.
+Read the [planning handoff](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md).
+Keep the user/model pause; verification, shipping and Phase 09 do not start
+automatically. Missing SM1 remains a private-acceptance prerequisite. All six
+Phase 08 requirements stay Pending through execute; DEL-07 requires the separate
+qualifying publication, even after implementation/source/package checks pass.
 
 ## Next milestone outline
 

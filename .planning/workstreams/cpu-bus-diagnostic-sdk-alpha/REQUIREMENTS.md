@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.3 — Ordinary ZIP play and Playstead readiness
 **Defined:** 2026-10-30
-**Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap approved on the same date. No implementation has started.
+**Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap approved on the same date. Phase 08 planning is checked; no implementation has started.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -148,7 +148,7 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 Requirements were confirmed on 2026-10-30. The [execution roadmap](ROADMAP.md)
 maps every requirement to exactly one final owning phase, continuing after
 archived Phase 07. The roadmap was approved on 2026-10-30; all requirements remain pending
-implementation, and no phase plans exist yet.
+implementation. Phase 08 now has eight independently checked plans; no plan has executed.
 
 Phase 08 includes the working Metal Slug X archive layout, useful installable
 artifacts and player instructions immediately. Phase 09 owns final acceptance
