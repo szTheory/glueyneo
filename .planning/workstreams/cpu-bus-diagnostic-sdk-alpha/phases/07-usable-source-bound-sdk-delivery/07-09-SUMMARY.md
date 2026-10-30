@@ -141,6 +141,35 @@ recomputed save identity remains `1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d
 Fresh persistence observations above therefore retain their covered inputs.
 No observation was invented or repeated solely for planning edits.
 
+
+## Gap Repair 07-09 — Configured Regression Gate
+
+The configured `ctest --preset owned-debug` ran all 119 registered tests under
+the 600-second installed supervisor. The preserved full result is **116/119**
+in **437.33 seconds**, in `build/07-09-phase-regression.log`. Three failures:
+
+- `sdk_state_process`: the owned-debug witness retained an older source-content
+  identity. Reconfigured/rebuilt the affected target after final fixture metadata.
+- `sdk_state_exchange`: the SDK Debug/Release witnesses had different stale
+  source-content coverage. Reconfigured/rebuilt `sdk_state_process` for both
+  existing full-SDK presets; no runtime or acceptance assertion changed.
+- `owned_cpu_inventory_check`: its existing CMake source row still fingerprinted
+  pre-registration bytes. The sole mismatching row was updated to the actual
+  committed CMake file; all other source rows and semantics were retained.
+
+The targeted serial rerun of these three exact CTests passed **3/3 in 19.64 s**
+(`build/07-09-targeted-regression.log`). The manifest check also separately passed
+31 owned fields / 10 compiled sources / zero mutable globals and callback owner
+mutation. The 116 unchanged full-run passes plus these three current targeted
+passes cover all 119 registered tests; **no second full-run green is claimed**.
+The initial failures and their state-exchange JSON evidence remain preserved.
+
+The additional inventory edit is an in-scope source-metadata repair under the
+execute deviation rule, not a golden/criterion change. The policy-only WR-02
+repair and this inventory correction do not change `SAVE_SOURCE_PATHS` or the
+final observed save digest. Fresh save evidence in 07-09-SUMMARY.md remains
+applicable. No new sanitizer, GUI, private scenario or release campaign ran.
+
 ## Reopening Triggers
 
 | Coverage | Reopen when |

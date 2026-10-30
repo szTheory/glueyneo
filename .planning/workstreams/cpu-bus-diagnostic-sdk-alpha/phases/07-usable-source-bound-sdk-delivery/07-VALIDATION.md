@@ -128,3 +128,11 @@ acceptance is pending the separate named goal-verification step.
 | Resolved | 0 |
 | Escalated | 0 |
 | Tasks covered | 18 |
+
+## Gap Execution Regression Gate
+
+Configured full run: 116/119 in 437.33 s; three source-metadata/build-freshness
+failures preserved. Targeted repair rerun: 3/3 in 19.64 s. See 07-REGRESSION.md
+for commands, initial failures, affected rebuilds and the sole inventory-row
+correction. This is combined passing evidence for 119 tests, not a second green
+full run. No coverage criterion was weakened.
