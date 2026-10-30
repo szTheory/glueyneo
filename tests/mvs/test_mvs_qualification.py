@@ -128,7 +128,8 @@ def make_split_archives(*, replace_program: bool = False,
                         zero_byte_extra_member: str | None = None,
                         omit_bios_member: bool = False,
                         short_bios: bool = False,
-                        bios_extras: tuple[tuple[str, bytes], ...] = ()) -> tuple[bytes, bytes]:
+                        bios_extras: tuple[tuple[str, bytes], ...] = (),
+                        identity_markers: bool = False) -> tuple[bytes, bytes]:
     game, bios = io.BytesIO(), io.BytesIO()
     with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
                          allowZip64=False) as archive:
@@ -193,6 +194,8 @@ def make_split_archives(*, replace_program: bool = False,
                 payload[0x20 + 0x18] = 0x03
                 payload[0x20 + 0x00] = 0x05
                 payload[0x20 + 0x08] = 0x07
+            if identity_markers:
+                payload[-8:] = b"GNTEST" + bytes((index, 0xA5))
             if name == zip64_member or name == malformed_zip64_member:
                 info = zipfile.ZipInfo(name)
                 info.extra = struct.pack("<HHQ", 1, 8, 0)  # ZIP64 extended-information field
@@ -411,7 +414,7 @@ def repackage_zip(source: bytes, *, rename_members: bool = False,
                          allowZip64=False) as archive:
         for index, (name, payload) in enumerate(members):
             if rename_members:
-                name = f"renamed-member-{index:02}.bin"
+                name = f"opaque-member-{index:02}.dat"
             archive.writestr(name, payload)
     return output.getvalue()
 
@@ -2644,7 +2647,8 @@ class ImporterTests(unittest.TestCase):
             attract_guest=True,
             bios_extras=(("sm1.sm1", bytes([0xA7]) * AUDIO_BIOS_SIZE),
                          (Y_ZOOM_NAME, bytes((index * 13 + 7) & 0xff
-                                             for index in range(Y_ZOOM_SIZE)))))
+                                             for index in range(Y_ZOOM_SIZE)))),
+            identity_markers=True)
         renamed = repackage_zip(game, rename_members=True,
                                 reverse_members=True,
                                 compression=zipfile.ZIP_DEFLATED)
