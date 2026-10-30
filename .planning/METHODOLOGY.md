@@ -108,6 +108,14 @@ redundant mark-complete prompt for an already authorized verification step.
 It does not auto-start the next named GSD step or phase: retain the separate
 workflow/model pause and concrete next command.
 
+Reaffirmed 2026-10-29 during Phase 07 verify-work: use the existing automated
+routes first, keep CI additions proportional to recurring fault value, and
+persist the exact disposition/reopening trigger. The source-bound
+[Phase 07 UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-UAT.md)
+records two real machine failures and one verified repair plan; zero human
+checks does not mean those failures are accepted or erased. Resume that plan
+rather than repeating the policy discussion or unchanged passing campaigns.
+
 The 2026-10-26 Phase 04 verification request reaffirms this as the default for
 future work, without another policy interview. Reuse the existing automated
 entrypoints and CI coverage before adding infrastructure. Record the final

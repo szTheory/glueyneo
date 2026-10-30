@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.2 — Playable continuation and durable saves
 **Defined:** 2026-10-25
-**Status:** Requirements and roadmap approved by the user on 2026-10-25; mapped to Phases 04–07; Phases 04–06 goal-verified on 2026-10-26/27 and Phase 06 automated UAT accepted 12/12 on 2026-10-28. All 16/16 requirements now have execution evidence, including the Phase 07 v0.2.3 delivery and Linux Clang sanitizer result; Phase 07 goal verification remains pending.
+**Status:** All 16 requirements have execution evidence and the original Phase 07 goal report passes 8/8. Fresh Phase 07 automated UAT is 19/21: DOC-03/DEL-06 acceptance is reopened for G-07-1/G-07-2, with independently checked repair 07-09 pending. Zero required human checks; criterion text and ownership are unchanged.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -58,8 +58,8 @@ supplied matching immutable media; it does not redistribute that media.
 
 ### Usable and traceable delivery
 
-- [x] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
-- [x] **DEL-06**: An integrator can obtain and consume a source-bound distributable containing the new capabilities through the existing protected release/package workflow, with current-source static/shared consumer evidence and explicit platform/frontend support limits.
+- [ ] **DOC-03**: An integrator can build and run native continuation and persistence examples and inspect the supported boundaries, lifecycle/rollback policy, compatibility matrix, save-slot ownership and tested host durability/loss-window limits.
+- [ ] **DEL-06**: An integrator can obtain and consume a source-bound distributable containing the new capabilities through the existing protected release/package workflow, with current-source static/shared consumer evidence and explicit platform/frontend support limits.
 
 ## Acceptance interpretation
 
@@ -166,8 +166,8 @@ continues after archived Phase 03 within this workstream; carry
 | EVID-05 | Phase 04 | Complete |
 | EVID-06 | Phase 07 | Complete |
 | BUILD-05 | Phase 07 | Complete |
-| DOC-03 | Phase 07 | Complete |
-| DEL-06 | Phase 07 | Complete |
+| DOC-03 | Phase 07 | Execution complete; UAT gap G-07-1 |
+| DEL-06 | Phase 07 | Published delivery retained; local evidence gap G-07-2 |
 
 **Coverage:**
 - v1 requirements: 16 total
@@ -177,4 +177,4 @@ continues after archived Phase 03 within this workstream; carry
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-10-28 after Phase 06 automated UAT acceptance (12/12). Requirement text and acceptance interpretation unchanged.*
+*Last updated: 2026-10-29 after Phase 07 automated UAT diagnosis and verified gap plan 07-09. Requirement text and acceptance interpretation unchanged.*
