@@ -758,12 +758,14 @@ if(GLUEYNEO_BUILD_TESTS)
     src/libretro/libretro_core.c
   )
   target_include_directories(libretro_zip_adapter_test PRIVATE
-    src tests/sdk tests/fixture third_party/libretro third_party/chips)
+    src tests/sdk tests/fixture third_party/libretro third_party/chips
+    third_party/zlib)
   target_compile_features(libretro_zip_adapter_test PRIVATE c_std_17)
   set_target_properties(libretro_zip_adapter_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_zip_adapter_test PRIVATE
-    glueyneo_test glueyneo_mvs_archive_test ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_mvs_archive_test glueyneo_mvs_zlib
+    ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_zip_adapter_test PRIVATE /W4 /WX)
   else()

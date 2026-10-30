@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zlib.h>
 
 #define CONTENT_BYTES 602u
 #define FRAME_WIDTH 320u
@@ -46,6 +47,273 @@ static unsigned environment_command_order;
 static const char *test_system_directory = "system";
 static const char *test_content_path = "games/msx.zip";
 static struct retro_game_info_ext test_game_info_ext;
+static uint8_t *test_game_zip;
+static size_t test_game_zip_size;
+static uint8_t *test_system_bios_zip;
+static size_t test_system_bios_zip_size;
+static uint8_t *test_parent_bios_zip;
+static size_t test_parent_bios_zip_size;
+static size_t test_vfs_game_opens;
+static size_t test_vfs_system_bios_opens;
+static size_t test_vfs_parent_bios_opens;
+
+struct retro_vfs_file_handle {
+    const uint8_t *bytes;
+    size_t size;
+    size_t cursor;
+};
+
+typedef struct {
+    const char *name;
+    const uint8_t *bytes;
+    size_t size;
+    uint8_t fill;
+} fixture_zip_member;
+
+static uint8_t main_bios_fixture[0x20000u];
+static const fixture_zip_member selected_game_members[] = {
+    {"250-p1.p1", NULL, 0x100000u, 0u},
+    {"250-p2.ep1", NULL, 0x400000u, 0u},
+    {"250-s1.s1", NULL, 0x020000u, 0u},
+    {"250-m1.m1", NULL, 0x020000u, 0u},
+    {"250-v1.v1", NULL, 0x400000u, 0u},
+    {"250-v2.v2", NULL, 0x400000u, 0u},
+    {"250-v3.v3", NULL, 0x200000u, 0u},
+    {"250-c1.c1", NULL, 0x800000u, 0u},
+    {"250-c2.c2", NULL, 0x800000u, 0u},
+    {"250-c3.c3", NULL, 0x800000u, 0u},
+    {"250-c4.c4", NULL, 0x800000u, 0u},
+    {"250-c5.c5", NULL, 0x800000u, 0u},
+    {"250-c6.c6", NULL, 0x800000u, 0u}
+};
+static const fixture_zip_member selected_bios_members[] = {
+    {"sp-s2.sp1", main_bios_fixture, sizeof(main_bios_fixture), 0u},
+    {"sm1.sm1", NULL, 0x20000u, 0u},
+    {"000-lo.lo", NULL, 0x20000u, 0u}
+};
+
+static struct retro_vfs_interface fake_vfs;
+static bool fake_vfs_initialized;
+
+static void fixture_put_le16(uint8_t *bytes, uint16_t value) {
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+}
+
+static void fixture_put_le32(uint8_t *bytes, uint32_t value) {
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+    bytes[2] = (uint8_t)(value >> 16);
+    bytes[3] = (uint8_t)(value >> 24);
+}
+
+static uint32_t fixture_crc(const fixture_zip_member *member) {
+    if (member->bytes != NULL)
+        return (uint32_t)crc32(0L, member->bytes, (uInt)member->size);
+    uint8_t repeated[4096];
+    memset(repeated, member->fill, sizeof(repeated));
+    uLong value = crc32(0L, Z_NULL, 0u);
+    size_t remaining = member->size;
+    while (remaining != 0u) {
+        const size_t amount = remaining < sizeof(repeated)
+            ? remaining : sizeof(repeated);
+        value = crc32(value, repeated, (uInt)amount);
+        remaining -= amount;
+    }
+    return (uint32_t)value;
+}
+
+static uint8_t *fixture_make_zip(const fixture_zip_member *members,
+                                 size_t count, size_t *out_size) {
+    if (members == NULL || count == 0u || out_size == NULL || count > 64u)
+        return NULL;
+    uint64_t total = 22u;
+    uint32_t offsets[64];
+    uint32_t crcs[64];
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_size = strlen(members[index].name);
+        if (name_size == 0u || name_size > UINT16_MAX ||
+            members[index].size > UINT32_MAX || total > UINT32_MAX)
+            return NULL;
+        offsets[index] = (uint32_t)total;
+        crcs[index] = fixture_crc(&members[index]);
+        total += 30u + name_size + members[index].size;
+        if (total > UINT32_MAX) return NULL;
+    }
+    const uint32_t central_offset = (uint32_t)total;
+    for (size_t index = 0u; index < count; ++index)
+        total += 46u + strlen(members[index].name);
+    if (total > UINT32_MAX || total > SIZE_MAX) return NULL;
+    const uint32_t central_size = (uint32_t)(total - central_offset);
+    uint8_t *zip = (uint8_t *)malloc((size_t)total);
+    if (zip == NULL) return NULL;
+    size_t cursor = 0u;
+    for (size_t index = 0u; index < count; ++index) {
+        const fixture_zip_member *member = &members[index];
+        const size_t name_size = strlen(member->name);
+        uint8_t *record = zip + cursor;
+        fixture_put_le32(record, UINT32_C(0x04034b50));
+        fixture_put_le16(record + 4u, 20u);
+        fixture_put_le32(record + 14u, crcs[index]);
+        fixture_put_le32(record + 18u, (uint32_t)member->size);
+        fixture_put_le32(record + 22u, (uint32_t)member->size);
+        fixture_put_le16(record + 26u, (uint16_t)name_size);
+        memcpy(record + 30u, member->name, name_size);
+        uint8_t *payload = record + 30u + name_size;
+        if (member->bytes != NULL) memcpy(payload, member->bytes, member->size);
+        else memset(payload, member->fill, member->size);
+        cursor += 30u + name_size + member->size;
+    }
+    for (size_t index = 0u; index < count; ++index) {
+        const fixture_zip_member *member = &members[index];
+        const size_t name_size = strlen(member->name);
+        uint8_t *record = zip + cursor;
+        fixture_put_le32(record, UINT32_C(0x02014b50));
+        fixture_put_le16(record + 4u, 20u);
+        fixture_put_le16(record + 6u, 20u);
+        fixture_put_le32(record + 16u, crcs[index]);
+        fixture_put_le32(record + 20u, (uint32_t)member->size);
+        fixture_put_le32(record + 24u, (uint32_t)member->size);
+        fixture_put_le16(record + 28u, (uint16_t)name_size);
+        fixture_put_le32(record + 42u, offsets[index]);
+        memcpy(record + 46u, member->name, name_size);
+        cursor += 46u + name_size;
+    }
+    uint8_t *end = zip + cursor;
+    fixture_put_le32(end, UINT32_C(0x06054b50));
+    fixture_put_le16(end + 8u, (uint16_t)count);
+    fixture_put_le16(end + 10u, (uint16_t)count);
+    fixture_put_le32(end + 12u, central_size);
+    fixture_put_le32(end + 16u, central_offset);
+    cursor += 22u;
+    if (cursor != (size_t)total) { free(zip); return NULL; }
+    *out_size = cursor;
+    return zip;
+}
+
+static bool fixture_build_selected_archives(void) {
+    static const uint8_t reset_vectors[] = {
+        0x00u, 0x10u, 0xffu, 0xfeu, 0x00u, 0xc0u, 0x01u, 0x00u};
+    static const uint8_t bios_program[] = {
+        0x72u, 0x5au, 0x33u, 0xc1u, 0x00u, 0x10u,
+        0x00u, 0x00u, 0x4eu, 0x72u, 0x27u, 0x00u};
+    memset(main_bios_fixture, 0, sizeof(main_bios_fixture));
+    for (size_t index = 0u; index < sizeof(reset_vectors); index += 2u) {
+        main_bios_fixture[index] = reset_vectors[index + 1u];
+        main_bios_fixture[index + 1u] = reset_vectors[index];
+    }
+    for (size_t index = 0u; index < sizeof(bios_program); index += 2u) {
+        main_bios_fixture[0x100u + index] = bios_program[index + 1u];
+        main_bios_fixture[0x101u + index] = bios_program[index];
+    }
+    test_game_zip = fixture_make_zip(selected_game_members,
+        sizeof(selected_game_members) / sizeof(selected_game_members[0]),
+        &test_game_zip_size);
+    test_system_bios_zip = fixture_make_zip(selected_bios_members,
+        sizeof(selected_bios_members) / sizeof(selected_bios_members[0]),
+        &test_system_bios_zip_size);
+    test_parent_bios_zip = test_system_bios_zip;
+    test_parent_bios_zip_size = test_system_bios_zip_size;
+    return test_game_zip != NULL && test_system_bios_zip != NULL;
+}
+
+static const uint8_t *fixture_vfs_file(const char *path, size_t *out_size,
+                                       size_t *open_count) {
+    if (strcmp(path, test_content_path) == 0) {
+        ++test_vfs_game_opens;
+        if (open_count != NULL) *open_count = test_vfs_game_opens;
+        *out_size = test_game_zip_size;
+        return test_game_zip;
+    }
+    if (strcmp(path, "system/neogeo.zip") == 0) {
+        ++test_vfs_system_bios_opens;
+        if (open_count != NULL) *open_count = test_vfs_system_bios_opens;
+        *out_size = test_system_bios_zip_size;
+        return test_system_bios_zip;
+    }
+    if (strcmp(path, "games/neogeo.zip") == 0) {
+        ++test_vfs_parent_bios_opens;
+        if (open_count != NULL) *open_count = test_vfs_parent_bios_opens;
+        *out_size = test_parent_bios_zip_size;
+        return test_parent_bios_zip;
+    }
+    return NULL;
+}
+
+static int fake_vfs_stat(const char *path, int32_t *size) {
+    if (path == NULL || size == NULL) return 0;
+    if (strcmp(path, test_content_path) == 0) {
+        if (test_game_zip_size > INT32_MAX) return 0;
+        *size = (int32_t)test_game_zip_size;
+        return RETRO_VFS_STAT_IS_VALID;
+    }
+    if (strcmp(path, "system/neogeo.zip") == 0 && test_system_bios_zip != NULL) {
+        if (test_system_bios_zip_size > INT32_MAX) return 0;
+        *size = (int32_t)test_system_bios_zip_size;
+        return RETRO_VFS_STAT_IS_VALID;
+    }
+    if (strcmp(path, "games/neogeo.zip") == 0 && test_parent_bios_zip != NULL) {
+        if (test_parent_bios_zip_size > INT32_MAX) return 0;
+        *size = (int32_t)test_parent_bios_zip_size;
+        return RETRO_VFS_STAT_IS_VALID;
+    }
+    return 0;
+}
+
+static struct retro_vfs_file_handle *fake_vfs_open(const char *path,
+                                                    unsigned mode,
+                                                    unsigned hints) {
+    (void)hints;
+    if (path == NULL || mode != RETRO_VFS_FILE_ACCESS_READ) return NULL;
+    size_t size = 0u;
+    const uint8_t *bytes = fixture_vfs_file(path, &size, NULL);
+    if (bytes == NULL) return NULL;
+    struct retro_vfs_file_handle *handle =
+        (struct retro_vfs_file_handle *)malloc(sizeof(*handle));
+    if (handle == NULL) return NULL;
+    *handle = (struct retro_vfs_file_handle){bytes, size, 0u};
+    return handle;
+}
+
+static int fake_vfs_close(struct retro_vfs_file_handle *handle) {
+    free(handle);
+    return 0;
+}
+
+static int64_t fake_vfs_size(struct retro_vfs_file_handle *handle) {
+    return handle == NULL ? -1 : (int64_t)handle->size;
+}
+
+static int64_t fake_vfs_seek(struct retro_vfs_file_handle *handle,
+                             int64_t offset, int position) {
+    if (handle == NULL || offset != 0 ||
+        position != RETRO_VFS_SEEK_POSITION_START) return -1;
+    handle->cursor = 0u;
+    return 0;
+}
+
+static int64_t fake_vfs_read(struct retro_vfs_file_handle *handle,
+                             void *buffer, uint64_t length) {
+    if (handle == NULL || buffer == NULL || length > SIZE_MAX ||
+        handle->cursor > handle->size) return -1;
+    const size_t remaining = handle->size - handle->cursor;
+    const size_t amount = (size_t)length < remaining ? (size_t)length : remaining;
+    memcpy(buffer, handle->bytes + handle->cursor, amount);
+    handle->cursor += amount;
+    return (int64_t)amount;
+}
+
+static void initialize_fake_vfs(void) {
+    if (fake_vfs_initialized) return;
+    memset(&fake_vfs, 0, sizeof(fake_vfs));
+    fake_vfs.stat = fake_vfs_stat;
+    fake_vfs.open = fake_vfs_open;
+    fake_vfs.close = fake_vfs_close;
+    fake_vfs.size = fake_vfs_size;
+    fake_vfs.seek = fake_vfs_seek;
+    fake_vfs.read = fake_vfs_read;
+    fake_vfs_initialized = true;
+}
 static bool sound_mode;
 static uint16_t sound_buttons;
 enum sound_batch_return_mode {
@@ -113,8 +381,9 @@ static bool environment_callback(unsigned command, void *data) {
         struct retro_vfs_interface_info *info =
             (struct retro_vfs_interface_info *)data;
         info->required_interface_version = 3u;
-        info->iface = NULL;
-        return false;
+        initialize_fake_vfs();
+        info->iface = &fake_vfs;
+        return true;
     }
     if (command == RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY && data != NULL) {
         *(const char **)data = test_system_directory;
@@ -434,6 +703,8 @@ static int run_zip_adapter_contract(void) {
     retro_set_audio_sample_batch(audio_batch_callback);
     retro_set_input_poll(input_poll_callback);
     retro_set_input_state(input_state_callback);
+    CHECK(fixture_build_selected_archives(),
+          "compiled private synthetic profile fixtures are available");
     content_override_registered = false;
     content_override_command_order = 0u;
     environment_command_order = 0u;
@@ -471,7 +742,15 @@ static int run_zip_adapter_contract(void) {
               "whole ZIP advances and delivers an observable native frame");
         retro_unload_game();
     }
+    CHECK(test_vfs_game_opens == 1u && test_vfs_system_bios_opens == 1u &&
+              test_vfs_parent_bios_opens == 0u,
+          "system BIOS candidate is read once before the content parent");
     retro_deinit();
+    free(test_game_zip);
+    free(test_system_bios_zip);
+    test_game_zip = NULL;
+    test_system_bios_zip = NULL;
+    test_parent_bios_zip = NULL;
     return failures == 0u ? 0 : 1;
 }
 
