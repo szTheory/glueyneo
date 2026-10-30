@@ -533,6 +533,43 @@ class ImporterTests(unittest.TestCase):
                 self.assertTrue(is_normalized_mvs_bundle(imported))
                 self.assertEqual(int.from_bytes(imported[4:8], "big"), expected_version)
                 self.assertEqual(int.from_bytes(imported[12:16], "big"), expected_count)
+
+    def test_public_importer_links_shared_archive_and_reaches_native_loader(self) -> None:
+        build = Path(self.production_importer).resolve().parent
+        ninja_file = build / "build.ninja"
+        if ninja_file.is_file():
+            lines = ninja_file.read_text(encoding="utf-8").splitlines()
+            start = next((index for index, line in enumerate(lines)
+                          if line.startswith("build mvs_importer") and ":" in line), None)
+            self.assertIsNotNone(start, "configured build has no mvs_importer link rule")
+            block = []
+            for line in lines[start:]:
+                if block and not line:
+                    break
+                block.append(line)
+            link_rule = "\n".join(block)
+        else:
+            link_file = build / "CMakeFiles" / "mvs_importer.dir" / "link.txt"
+            self.assertTrue(link_file.is_file(), "configured build has no importer link command")
+            link_rule = link_file.read_text(encoding="utf-8")
+        self.assertIn("glueyneo_mvs_archive", link_rule,
+                      "the public importer must link the reusable host archive target")
+
+        with tempfile.TemporaryDirectory(prefix="mvs-shared-archive-route-") as directory:
+            source_path = Path(directory) / "public.zip"
+            output_path = Path(directory) / "normalized.gnmv"
+            source_path.write_bytes(make_archive())
+            imported = subprocess.run(
+                [self.production_importer, str(source_path), str(output_path)],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            bundle = output_path.read_bytes()
+            self.assertTrue(is_normalized_mvs_bundle(bundle))
+            runner = build / "mvs_qualify"
+            execution = subprocess.run([str(runner), str(output_path)],
+                                       capture_output=True, text=True, check=False)
+            self.assertEqual(execution.returncode, 0, execution.stdout)
+            self.assertEqual(execution.stdout.strip(), '{"status":"missing_audio_region"}')
     importer = os.environ.get("MVS_IMPORTER", "build/owned-debug/mvs_importer")
     production_importer = importer
     failure_driver: str | None = None
@@ -6902,7 +6939,7 @@ def main() -> int:
     parser.add_argument("--importer")
     parser.add_argument("--failure-driver")
     parser.add_argument("--fuzzer")
-    parser.add_argument("--mode", choices=("positive", "maximum-horizon", "mutation", "fuzz", "failure"))
+    parser.add_argument("--mode", choices=("positive", "maximum-horizon", "mutation", "fuzz", "failure", "archive-link"))
     args = parser.parse_args()
     if args.mode == "fuzz":
         if not args.fuzzer:
@@ -6929,6 +6966,10 @@ def main() -> int:
     if args.mode == "maximum-horizon":
         suite = unittest.TestSuite([
             ImporterTests("test_maximum_active_frame_horizon_completes_guest_and_capture"),
+        ])
+    elif args.mode == "archive-link":
+        suite = unittest.TestSuite([
+            ImporterTests("test_public_importer_links_shared_archive_and_reaches_native_loader"),
         ])
     elif args.mode == "positive":
         suite = unittest.TestSuite([
