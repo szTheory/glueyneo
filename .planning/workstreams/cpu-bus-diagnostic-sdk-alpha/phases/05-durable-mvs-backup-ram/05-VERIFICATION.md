@@ -1,8 +1,8 @@
 ---
 phase: 05-durable-mvs-backup-ram
-verified: 2026-10-27T12:13:41Z
+verified: 2026-10-30T13:09:13Z
 status: passed
-score: "7/7 must-haves verified"
+score: "7/7 consolidated goal truths; 20/20 plan truths"
 covered_files:
   - .github/workflows/ci.yml
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-01-PLAN.md
@@ -12,21 +12,32 @@ covered_files:
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-03-PLAN.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-04-PLAN.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-04-REVIEW.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-04-SUMMARY.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-ACCEPTANCE-EVIDENCE.json
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-CONTEXT.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-EXECUTION-RESUMPTION.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-PROVENANCE-REPAIR.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REGRESSION.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUME-REPAIR-REVIEW.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUME-REVIEW-FIX.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-RESUMPTION-EVIDENCE.json
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REVIEW-DISPOSITION.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-REVIEW.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-SECURITY.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-SOURCE-AUDIT.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-VALIDATION.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/deferred-items.md
-  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-initial-2026-10-27-56c639f2.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-accepted-before-2026-10-30-resumption.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md
   - CMakeLists.txt
   - docs/native-save.md
   - docs/native-state.md
   - docs/ownership-and-errors.md
+  - docs/public-content.md
+  - docs/rights-inventory.md
   - docs/state-inventory.md
   - docs/testing.md
   - experiments/owned_cpu/source-manifest.json
@@ -50,179 +61,188 @@ covered_files:
   - tests/sdk/test_save_process.py
   - tests/sdk/test_save_registration.py
   - tests/sdk/test_support.h
+  - tests/tools/test_verify_playable.py
   - tests/workflow/test_ci_policy.py
-  - tools/sdk_evidence.py
+  - tests/workflow/test_public_content.py
+  - tools/public_content.py
+  - tools/verify_playable.py
   - tools/verify_sdk.py
-covered_digest: "v3:sha256:9ad5fcac382c3ce9799dfbea426e9d33c152a937217a43a6db3176f264e7c757"
+covered_digest: "v4:sha256:b2feb7292e7cab464c7b8ff75f91a44c3c1f1859f9d78b67518f0dcd9c5bdef9"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
   honored: 19
   total: 19
   not_honored: []
-re_verification:
-  previous_status: human_needed
-  previous_score: 7/7
-  gaps_closed:
-    - "Plan 05-01 public-evidence prohibition now has a test-tier disposition with current/immutable rights checks and fail-closed tree/archive controls."
-    - "Plan 05-01 rollback/loss-claim prohibition now has a test-tier disposition with semantic mutations and behavioral rollback/publication evidence."
-  gaps_remaining: []
-  regressions: []
-deferred:
-  - truth: "The release-wide rights inventory does not yet list eleven Phase 05 save source paths; the public-content scan fails closed with rights-path-set."
-    addressed_in: "Phase 07 / DEL-06"
-    evidence: "Phase 07 owns the source-bound public delivery; deferred-items.md explicitly requires reconciling the global inventory before publication. The current failed gate remains preserved; no public source/package is claimed or published."
+previous_verification:
+  status: passed
+  score: "7/7"
+  mode_note: "Prior report had no gaps section; this report re-established every truth from current evidence."
+prohibition_verification:
+  test_tier_total: 2
+  verified: 2
+  unverified: 0
+human_verification: []
 ---
 
-# Phase 05: Durable MVS Backup RAM Verification Report
+# Phase 05: Durable MVS Backup RAM Verification
 
 **Phase Goal:** Native hosts retain the modeled MVS backup RAM across fresh processes while preserving explicit save ownership and one ordered authoritative disk history.
 
-**Verified:** 2026-10-27T12:13:41Z  
-**Status:** passed  
-**Re-verification:** Yes — focused closure of the two plan prohibition dispositions and correction of UAT regression wording; the initial report is preserved unchanged in phase history.
+**Verified:** 2026-10-30T13:09:13Z
+**Status:** passed
+**Scope:** SAVE-01 through SAVE-04; Phase 05 only.
 
 ## Goal Achievement
 
+The previous accepted report is preserved unchanged at `history/05-VERIFICATION-accepted-before-2026-10-30-resumption.md`; its SHA-256 was verified as `888fa7a8185087a45ba7e9400a2862fdea8765d66c578be8e91ae2f269b4389b`. This report uses fresh current-source evidence and does not reuse the prior verdict or fingerprint. The implementation source identity is `88d1576109d244499c7119aa24d271b8a2b7fc107065a336e9beac1e67e2a358`; source settled at `416cf860`, with `f7d9df40` disposition-only.
+
 ### Observable Truths
 
-| # | Truth | Status | Evidence |
+| # | Observable truth | Status | Current evidence |
 |---|---|---|---|
-| 1 | The same original guest writes distinct modeled MVS SRAM values; a writer exits, a fresh reader imports only the save file, and guest reads change observable output before new writes. | ✓ VERIFIED | `tests/sdk/test_save_process.py::test_guest_output_uses_value_from_previous_process` asserts writer exit before reader launch, distinct PIDs, equal media identity, six SRAM offsets, and guest output for A and B. The no-import and wrong-valid-value controls fail at `save.guest-output`. The current `sdk_save_process` CTest passed 11 Python tests / 276 assertions in `build/sdk-debug/verify-sdk/logs/save.log` (SHA-256 `51240b1ea4947d9ddd04201c663982bc8bfded7f130ebe32371555ec707076cb`). |
-| 2 | Stale, duplicate, reordered, foreign, recreated-address, old-state and restore-branch acknowledgments cannot clean newer pending SRAM; lineage exhaustion does not suppress guest stores. | ✓ VERIFIED | `src/instance.c` keeps save ownership on `gn_instance` and calls mutation/restore hooks from guest write and state-commit paths. `tests/sdk/test_save.c` exercises receipt ordering, A-B-A, foreign/recreated instances, restore and exhaustion; the stale-clean control requires `save.pending-newer`. `sdk_save_receipts` and the current state suite pass. |
-| 3 | Reset retains backup RAM; rejected imports/replacements preserve a usable old machine and its ownership; successful lifecycle transitions require host resolution or explicit discard and make no durability claim. | ✓ VERIFIED | `tests/sdk/test_save_lifecycle.c` covers reset/watchdog, startup-import closure, rejected import, equal-byte restore, checked discard, candidate/OOM failure atomicity and backing-address retention: 6 cases / 449 assertions passed. `tests/sdk/save_host.c` wraps restore, scope renewal, slot/replacement, unload and destroy with its unresolved-work barrier. No filesystem code is in the native core. |
-| 4 | The reference host maintains one ordered authoritative file history, reports pre-rename versus post-rename outcomes truthfully, retries the retained bytes through the full protocol before ACK, and recovers only from the authoritative target. | ✓ VERIFIED | `tests/sdk/save_host.c` performs exclusive temp creation, complete writes, `F_FULLFSYNC`, checked close, rename, directory `fsync`/close, then ACK. The 18-case fault matrix and 20 actual process interruptions pass; fresh readers ignore orphan temps. The separate `sdk_save_barriers` CTest passed in the current-source `ctest --preset owned-debug` log, test #49 (5.15 s), covering the six transition barriers and obsolete-publication control. Qualification is macOS 26.6.2 / Darwin 25.6.0 / APFS only; physical power loss and other host protocols remain unqualified. |
-| 5 | The native save surface transfers only the modeled 65,536-byte MVS SRAM in a bounded caller-owned envelope with a save identity separate from snapshot/media/ABI identities; unsupported profiles remain explicit and the core performs no file I/O. | ✓ VERIFIED | `include/glueyneo/glueyneo.h` declares sized query/export/import/ACK and checked lifecycle records; `src/instance.c` validates and copies a 96-byte header plus 65,536-byte payload (65,632 total). Diagnostic/unsupported identities remain unsupported. Four-document semantic checks compare declarations, encoded bytes, ownership and host ordering. |
-| 6 | Malformed or aliased transfers reject atomically; counter exhaustion preserves pending state and guest-store success. | ✓ VERIFIED | `tests/sdk/test_save.c` covers envelope field/digest/length/media errors, pointer overlap/bounds, counter limits and scope renewal. `tests/sdk/test_save_lifecycle.c` checks continuation, SRAM bytes, backing address and receipt eligibility after failed candidate/state work. The API, receipts and lifecycle CTests passed with positive assertion counts. |
-| 7 | The recurring save route fails closed on missing/extra/zero tests, failed controls or stale source evidence, while current docs and rights/oracle claims agree with the measured implementation. | ✓ VERIFIED | `tools/verify_sdk.py --suite save` passed its 7 required named CTests / 2,182 assertions, 881 direct documentation assertions, and 19 observation replays / 1,308 assertions. `tests/sdk/test_save_registration.py` passed 13 tests / 168 assertions including 52 table mutations. Provenance passed 4/4 / 143 assertions (139 rights); exports 14/14; sequential CI policy 2/2. All 19 trackable CONTEXT decisions are honored. |
+| 1 | The same original guest writes distinct SRAM values; an exited writer commits, and a fresh process imports only the save file and reads the prior value into checked guest output before new writes. | ✓ VERIFIED | The save route's process test asserts writer exit before fresh-reader launch, distinct PIDs, same media, six SRAM offsets, A/B values, and output. No-import and wrong-valid-value controls fail at the guest-output assertion. |
+| 2 | Save ownership is explicit and nonrewinding: stale, duplicate, reordered, foreign, old-load, and restore-branch receipts cannot clean newer guest mutations; lineage exhaustion does not suppress guest stores. | ✓ VERIFIED | `src/instance.c` keeps ownership on the instance outside serialized images and wires effective guest writes, restore, and load commit to ownership hooks. API/receipt tests exercise stale, foreign, recreated-address, A-B-A, same-value, restore, and exhaustion cases. |
+| 3 | Reset retains modeled RAM; failed import/replacement preserves a usable machine and ownership; destructive transitions require resolution or explicit discard. | ✓ VERIFIED | Lifecycle tests cover reset/watchdog, failed candidate/OOM atomicity, import rejection, startup gate, restore, backing address, and checked discard. Host barriers cover replacement, unload, teardown, scope, slot, and branch changes. Core performs no filesystem I/O. |
+| 4 | One synchronous host writer maintains an ordered authoritative file history, with truthful pre-rename and post-rename outcomes, full-protocol retry, and recovery from the authoritative target only. | ✓ VERIFIED | `tests/sdk/save_host.c` performs exclusive temp creation, complete writes, `F_FULLFSYNC`, checked close, rename, directory sync/close, then ACK. Current evidence covers 18 syscall fault cases and 20 actual process interruptions; orphan temps are not promoted. |
+| 5 | The transfer surface carries only the modeled MVS SRAM in bounded caller-owned bytes, with a save identity distinct from snapshot/media/ABI identities and explicit unsupported profiles. | ✓ VERIFIED | Header and implementation define a 96-byte header plus 65,536-byte payload (65,632 bytes total); diagnostic/unsupported cases remain explicit. Envelope checks include bounds, aliases, identity, digest, and atomic rejection. |
+| 6 | Malformed or aliased transfers reject atomically, and failed save/state operations preserve continuation and receipt eligibility. | ✓ VERIFIED | Save API and lifecycle CTests make positive byte, reason, backing-address, continuation, receipt, and counter-boundary assertions; rejected operations leave the machine usable. |
+| 7 | The recurring route fails closed on missing/extra/zero tests, bad controls, stale source identity, or contradictory contracts; docs and rights evidence match the measured implementation. | ✓ VERIFIED | Current `--suite save` has an exact seven-test inventory with positive per-case assertions; direct documentation and exact-method replay pass. Rights/provenance and CI policy routes pass, and no disabled requirement test was found. |
 
-**Score:** 7/7 must-haves verified; 0 behavior-unverified truths.
+**Score:** 7/7 consolidated truths and 20/20 plan truths verified; 0 behavior-unverified.
 
-The four roadmap success criteria are rows 1–4. Rows 5–7 add distinct plan must-haves; overlapping plan statements are merged into the roadmap truth they refine.
+### Plan Must-Have Crosswalk
 
-### Decision Coverage
+Each plan truth was assessed independently against source, wiring, and current behavioral evidence. The rows below preserve every declared plan truth; the seven goal truths above consolidate overlapping claims.
 
-All trackable CONTEXT.md decisions are honored by shipped artifacts. The installed decision-coverage check reports 19/19 honored, 0 not honored.
+| Plan | Plan truth | Status | Evidence mapping |
+|---|---|---|---|
+| 05-01 | D5-16: Same immutable guest, two input-selected values, exited writers/fresh readers, durable save only, guest output before new writes. | ✓ VERIFIED | Goal 1; fresh-process causal test and named negative controls. |
+| 05-01 | D5-01/02/03: Only modeled 65,536-byte MVS SRAM, canonical caller-owned bytes, separate save identity, unsupported media explicit. | ✓ VERIFIED | Goal 5; public header, codec, docs, API and direct documentation checks. |
+| 05-01 | D5-04/05/06/07/09: Production mutation, restore, reset, and load seams protect nonrewinding receipts. | ✓ VERIFIED | Goal 2; guest-write, restore, load-commit hooks plus receipt/lifecycle tests. |
+| 05-01 | D5-08/11/12/13/14: Host imports validated baseline, ACK follows ordered commit, unresolved work blocks transitions. | ✓ VERIFIED | Goals 3–4; host transaction path, barriers, fault and interruption tests. |
+| 05-02 | D5-03/17: Rejected save/state imports preserve future guest behavior, SRAM, backing address, receipt eligibility, and bounded reasons. | ✓ VERIFIED | Goals 3 and 6; failure-atomic lifecycle/API CTests. |
+| 05-02 | D5-04/05/06: A-B-A, writes after export, re-export, invalid ACK classes, and exhaustion preserve pending work and guest stores. | ✓ VERIFIED | Goal 2; receipt suite's positive assertions and stale-clean control. |
+| 05-02 | D5-07/08/09: Equal-byte restore invalidates receipts; startup import stays closed after execution through clean/reset/watchdog. | ✓ VERIFIED | Goals 2–3; lifecycle and startup-gate tests. |
+| 05-02 | D5-10: Failed checked replacement stages fallible candidate work before discard and preserves old machine/ownership. | ✓ VERIFIED | Goal 3; replacement/OOM failure-atomicity tests and host barriers. |
+| 05-02 | SAVE-03 idempotency: repeated baseline import renews lineage; repeated discard claims no durability; duplicate ACK is rejected. | ✓ VERIFIED | Goals 2–3; API receipt, discard, and import lifecycle assertions. |
+| 05-02 | SAVE-03 concurrency: instance ownership is isolated and host work resolves before destructive transition. | ✓ VERIFIED | Goals 2–3; per-instance ownership and transition barrier tests. |
+| 05-03 | D5-11/12: One synchronous writer retains immutable bytes and serializes publication before branch/slot/scope/lifecycle change. | ✓ VERIFIED | Goal 4; single-writer transaction implementation and barrier tests. |
+| 05-03 | D5-13: Pre-publication errors are not-committed; post-rename sync/close/ACK failures remain uncertain/unresolved until reconciliation. | ✓ VERIFIED | Goal 4; 18 fault injections, outcome assertions, and unresolved retry path. |
+| 05-03 | D5-14/18: Fresh-process recovery validates only authoritative target; interruptions never promote orphan temps. | ✓ VERIFIED | Goal 4; 20 process interruptions across create/replace and recovery tests. |
+| 05-03 | SAVE-04 idempotency: unresolved retry republishes retained bytes through full sync protocol; readback/duplicate ACK cannot fake completion. | ✓ VERIFIED | Goal 4; immutable retry and ACK-order tests plus failure-stage matrix. |
+| 05-03 | SAVE-04 concurrency: outstanding work blocks branch/slot/scope/teardown change and prevents an obsolete writer publishing after newer history. | ✓ VERIFIED | Goal 4; barrier and obsolete-publication control. |
+| 05-03 | D5-16/18: Missing/wrong import, false ACK, stale cleaning, obsolete publication controls fail named assertions. | ✓ VERIFIED | Goals 1–2/4; named controls and the 49-method origin/history regression run. |
+| 05-04 | D5-19: One focused existing SDK route enforces exact selected cases and positive per-case assertions; missing/zero selection fails. | ✓ VERIFIED | Goal 7; current `verify_sdk.py --suite save` and registration mutation tests. |
+| 05-04 | D5-15: Host qualification names actual Darwin/filesystem/sync/interruption evidence; other hosts and physical loss remain unqualified. | ✓ VERIFIED | Goal 4; measured current receipt and `docs/native-save.md`; limitation explicitly retained. |
+| 05-04 | D5-16/17/18: Guest causality, native ownership, and disk-history controls recur with separate named assertions. | ✓ VERIFIED | Goals 1–4; exact save CTest inventory and assertion counts. |
+| 05-04 | D5-01/02/03/10: Current headers/docs describe medium, identity, ownership, discard boundaries, and checked lifecycle. | ✓ VERIFIED | Goals 3/5; API/header/source plus 881 direct documentation assertions and 20-method replay. |
+
+### Context Decision Coverage
+
+The installed decision-coverage query reports 19/19 trackable CONTEXT decisions honored, with no unhonored decisions. This covers D5-01 through D5-19 as applicable to the phase's shipped artifacts.
 
 ### Prohibition Verification
 
-| Plan 05-01 prohibition | Verification tier | Evidence and disposition |
+| Plan 05-01 prohibition (test-tier) | Status | Evidence and limit |
 |---|---|---|
-| Do not publish commercial media, user saves or private derived outputs as public persistence evidence. | `test` — resolved | `SaveRegistrationTests.test_save_rights_manifest_binds_current_and_immutable_sources` executes the real fixture-rights validator against the current 20-source closure and rejects stale source bytes, a forged commercial-media declaration and a forged physical-loss claim. The validator also requires affirmative MIT rights, no BIOS/third-party/private-derived bytes, and an ignored build-only generated fixture. Existing public-content controls reject uncatalogued source/archive assets, missing notices, unknown or changed rights items, and privacy canaries; the tracked-plan privacy control was rerun after the plan edit. CMake registers `sdk_save_registration`, and the save route requires its positive assertions. These focused checks passed 13/13 methods / 168 assertions plus the four selected release controls. The separate release-wide scan still fails `rights-path-set` for eleven source paths and therefore blocks publication; it remains assigned to Phase 07 / DEL-06. No publication or universal rights conclusion is claimed. |
-| Do not describe intentional historical-SRAM rollback as preserving newer disk history, or process interruption as universal power-loss survival. | `test` — resolved | Existing contract-validation tests exercise all table families with 52 mutations, including changed historical-SRAM/host-commit semantics, removal of the physical-loss boundary, and unsupported-host overclaims. The rights mutation also rejects a forged `physical_power_loss: qualified` declaration. The previously verified save/lifecycle/barrier tests exercise actual rollback, ordered publication, unresolved-work barriers and interruption recovery. Focused registration checks passed 13/13 / 168 assertions; the earlier save route passed 7/7 with 881 direct documentation assertions, 18 syscall fault cases and 20 local process interruptions. Physical power loss, hardware behavior, and unsupported host protocols remain explicitly unqualified. |
+| Do not publish commercial media, user saves, or private derived outputs as public persistence evidence. | ✓ VERIFIED | Original first-party diagnostic fixture and current/immutable source-rights checks are wired into registration/provenance and public-content controls; current provenance route passed. The historical release-wide path scan failure is preserved. Phase 07/DEL-06 reconciled the v0.2.3 public-delivery inventory; this is not a new claim that the current working tree is ready for publication. |
+| Do not describe SRAM rollback as preservation of newer disk history, or process interruption as universal power-loss survival. | ✓ VERIFIED | Semantic document mutation controls and rollback, ordered publication, interruption, and recovery tests pass. Contract states physical power loss is unqualified. |
 
-## Deferred Items
+Both test-tier prohibitions have wired enforcement evidence and are verified; neither is silently inferred from prose.
 
-| # | Item | Addressed In | Evidence |
+### Required Artifacts and Wiring
+
+The installed artifact query passed all 13 plan declarations across four plans (11 distinct paths). The key-link query heuristically passed only 4/11; its source-to-header/test false negatives were checked manually against implementation, CMake registration/linking, and callers. All 11 are WIRED.
+
+| Artifact | Expected behavior | Status | Evidence |
 |---|---|---|---|
-| 1 | The release-wide rights inventory omits eleven Phase 05 source paths. The standalone public-content scan failed with `rights-path-set`; this is not a global publication pass or rights waiver. | Phase 07 / DEL-06 | `deferred-items.md` assigns the inventory reconciliation before public source/package delivery. Phase 07 owns the source-bound distributable and its delivery gates. The Phase 05-specific 20-source rights closure passed 139 assertions. |
+| `include/glueyneo/glueyneo.h` | Public bounded save API and lifecycle records | ✓ VERIFIED | Declarations match implementation and docs. |
+| `src/instance.c` / `src/sdk_private.h` | Instance-owned receipt lineage and save codec | ✓ VERIFIED | Effective guest mutations and restore/load paths update nonserialized owner; no core filesystem. |
+| `tests/sdk/save_process.c` / `test_save_process.py` | Host runner and distinct-process causal witness | ✓ VERIFIED | CMake target and supervisor launch fresh writer/reader processes. |
+| `tests/fixture/public_save_guest.c` | Original input-selected save guest | ✓ VERIFIED | Tracked source and rights/oracle ancestry. |
+| `tests/sdk/save_host.c` / `save_host.h` | Ordered host commit, uncertainty, retry, barriers | ✓ VERIFIED | Real syscall stages, explicit outcome handling, caller-owned immutable bytes. |
+| `tests/sdk/test_save.c` / `test_save_lifecycle.c` | API, receipt, exhaustion, lifecycle regressions | ✓ VERIFIED | Registered CTests link to the SDK implementation and assert behavior. |
+| `docs/native-save.md` | Medium, ownership, host support and limitations | ✓ VERIFIED | Direct semantic table assertions and exact-method replay. |
+| `tools/verify_sdk.py` / `tests/sdk/test_save_registration.py` | Exact recurring route and fail-closed contract checks | ✓ VERIFIED | Current seven named tests, positive case assertions, mutation controls. |
 
-## Required Artifacts
+### Key Link Verification
 
-| Artifact | Expected | Status | Details |
+| Link | Status | Evidence |
+|---|---|---|
+| Public header → `src/instance.c` | WIRED | Save API declarations are implemented by the core. |
+| Core ↔ guest write/restore/load seams | WIRED | Effective byte/word mutations and committed candidate/restore paths update owner state. |
+| Save runner → core | WIRED | CMake links runner/tests to the SDK test library. |
+| Python supervisor → runner | WIRED | Separate writer and reader invocations; writer exits before reader starts. |
+| Host → public save API | WIRED | Exported bytes and receipt are retained; ACK occurs after commit protocol. |
+| Host → filesystem authoritative slot | WIRED | Temp write, sync, rename, directory sync; recovery reads target only. |
+| Supervisor → interruption stages | WIRED | Bounded stage callbacks gate actual syscalls; parent terminates/reaps writer. |
+| Host transitions → unresolved barrier | WIRED | Restore/slot/scope/replacement/unload/destroy wrapper calls are checked. |
+| CMake → focused test inventory | WIRED | Save label and seven required Darwin named tests are registered and checked. |
+| CI workflow → verifier route | WIRED | Save route is present; CI policy parity passed. |
+| Rights manifest → guest/source ancestry | WIRED | Current and immutable source identities and rights are validated. |
+
+### Data-Flow Trace
+
+| Source to destination | Data flow | Status |
+|---|---|---|
+| Original guest → MVS bus → instance SRAM | Guest byte/word stores update the modeled SRAM and instance-owned mutation lineage. | ✓ FLOWING |
+| Instance → caller buffer | Public export emits the canonical 65,632-byte envelope and receipt. | ✓ FLOWING |
+| Host buffer → disk slot | The retained immutable bytes pass through actual temp-file write, sync, rename, and directory sync. | ✓ FLOWING |
+| Authoritative slot → fresh process → guest output | Fresh host reads only the target, validates/imports baseline, then guest reads old SRAM before writing. | ✓ FLOWING |
+
+### Current Preserved Evidence
+
+These are preserved outputs from the current-source resumption, not tests rerun during this report. SHA-256 values were independently checked against the raw logs.
+
+| Evidence | Result |
+|---|---|
+| `build/phase05-resume-save-final.log` | 7/7 CTests, 2,265 assertions; 881 direct documentation assertions; 20 exact-method replays / 1,350 assertions; 18 syscall faults and 20 actual writer interruptions; 193.976 s. Source digest `88d1576109d244499c7119a24d271b8a2b7fc107065a336e9beac1e67e2a358`. Log SHA-256 `5f412f58d8b81c6cc82009e88518c8bf8a5555bd3a1d729e79710feecd5888f9`. |
+| `build/phase05-resume-regression.log` | Configured full regression 119/119 passed in 473.86 s at `f7d9df40`; SHA-256 `a684fd9fa4630d9ecf4ab8d0654f14071922a5fcfd951e4f22631b8dcb5185d9`. |
+| `build/phase05-resume-state-final.log` | State route 13/13, 2,619 assertions; SHA-256 `f28bda5496f7094344b0ef85333aa2ed36589383fbba18f258dfc477203a7941`. |
+| `build/phase05-resume-provenance-final.log` | Provenance 4/4, 124 assertions; SHA-256 `c07f1a4759c03dc54e04db988776af98d3a00dfb97cbde85666492ad1b3dcd41`. |
+| `build/phase05-resume-ci-policy-final.log` | CI policy 2/2 routes; SHA-256 `4b55a8d707416e92bf3c18a147af902b595f8890419c506c06dc9cb2c8e869cb`. |
+| `build/phase05-resume-origin-regressions.log` | All 49 `SquashMergeHistoryTest` methods passed; SHA-256 `d0ae1fee1c0bf0bc48670a7ec6744a2a0851c6a7497996c8062fe5acd285e6e7`. |
+| `build/phase05-resume-docs-final.log` | `--check-docs` command passed; SHA-256 `6c4350cfd00f3867b9e234112d15d1240d81605f1967f99390d75ab7275cefdf`. |
+
+No tests or broad campaigns were run during this verification; only source/evidence reads, installed queries, and log/report hash checks were performed.
+
+### Requirements Coverage
+
+| Requirement | Plans | Status | Evidence |
 |---|---|---|---|
-| `tests/sdk/save_process.c` | Runnable native writer/reader host witness | ✓ VERIFIED | Uses public save APIs, reports guest output and ownership observations. |
-| `tests/sdk/test_save_process.py` | Fresh-process, fault, interruption and docs supervisor | ✓ VERIFIED | Real process separation, named causal controls, bounded stage handshakes and semantic document checks. |
-| `tests/fixture/public_save_guest.c` | Reproducible original save-only guest | ✓ VERIFIED | Tracked first-party C recipe; rights and oracle ancestry are recorded. |
-| `docs/native-save.md` | Current medium, ownership and measured-host contract | ✓ VERIFIED | Checked against the header, codec bytes, ownership observations and host trace. |
-| `tests/sdk/test_save.c` | API/receipt/exhaustion regressions | ✓ VERIFIED | Substantive guest and malformed-buffer cases; registered in CTest. |
-| `tests/sdk/test_save_lifecycle.c` | Lifecycle and failure-atomicity regressions | ✓ VERIFIED | Substantive transition, OOM and continuation witnesses; registered in CTest. |
-| `src/sdk_private.h` | Private test-only save ownership hooks | ✓ VERIFIED | Hook declarations remain outside the public installed ABI. |
-| `tests/sdk/save_host.c` | Synchronous commit/recovery implementation | ✓ VERIFIED | Real staged file operations, explicit outcomes and bounded reconciliation. |
-| `tests/sdk/save_host.h` | Host transaction/outcome contract | ✓ VERIFIED | Private host state and stage vocabulary; not part of the public ABI. |
-| `tools/verify_sdk.py` | Focused save verification route | ✓ VERIFIED | Exact required cases, positive denominators, source/rights identities, measured host qualification. |
-| `tests/sdk/test_save_registration.py` | Fail-closed route and documentation regressions | ✓ VERIFIED | Missing/extra/zero/control/source-drift and table mutations are exercised. |
+| SAVE-01 | 05-01–05-04 | ✓ SATISFIED | Fresh-process guest causality and named no-import/wrong-value controls. |
+| SAVE-02 | 05-01–05-04 | ✓ SATISFIED | Nonrewinding ownership, exact ACK lineage, restore branching, and exhaustion tests. |
+| SAVE-03 | 05-01–05-04 | ✓ SATISFIED | Reset/load/replacement/discard semantics, failure atomicity, and unresolved-work barriers. |
+| SAVE-04 | 05-01, 05-03, 05-04 | ✓ SATISFIED | Ordered authoritative host history, faults, retry, interruption, and recovery. |
 
-The installed artifact query passed all 13 declarations across the four plans; the table above lists the 11 distinct artifacts.
+No Phase 05 requirements are orphaned.
 
-## Key Link Verification
+### Anti-Patterns and Test Quality
 
-| From | To | Via | Status | Details |
-|---|---|---|---|---|
-| `src/instance.c` | `include/glueyneo/glueyneo.h` | Public save API implementation | WIRED | The implementation includes the public header and defines its declared save and checked-lifecycle functions. |
-| `tests/sdk/save_process.c` | `src/instance.c` | Public API through the linked SDK test library | WIRED | The runner calls query/export/import/ACK; CMake links it to `glueyneo_test`. |
-| `tests/sdk/test_save_process.py` | `tests/sdk/save_process.c` | Child process runner | WIRED | The supervisor launches separate writer and reader processes and asserts exit/PID ordering. |
-| `src/instance.c` | `tests/sdk/test_save.c` | Test calls public API in the linked implementation | WIRED | CTest target links `sdk_save_test` to the SDK test library; assertions cover guest mutations and receipts. |
-| `src/instance.c` | `tests/sdk/test_save_lifecycle.c` | Test calls checked lifecycle/state API | WIRED | Registered `sdk_save_lifecycle` uses the candidate/restore implementation and backing witnesses. |
-| `tests/sdk/save_host.c` | `include/glueyneo/glueyneo.h` | Export/receipt then ACK | WIRED | Host retains copied bytes and calls `gn_mvs_save_ack_v1` only after file and namespace stages. |
-| `tests/sdk/test_save_process.py` | `tests/sdk/save_process.c` | Stage pipes and process termination | WIRED | Stage callbacks gate actual C syscalls; parent kills and reaps the writer before fresh-reader recovery. |
-| `tests/sdk/save_host.c` | `tests/sdk/save_process.c` | Host transition wrappers | WIRED | The runner calls host wrappers for restore, scope/slot/replacement, unload and destruction. |
-| `tools/verify_sdk.py` | `CMakeLists.txt` | Save label and required CTest case set | WIRED | `sdk-save` selection and exact native/Darwin inventories are enforced. |
-| `.github/workflows/ci.yml` | `tools/verify_sdk.py` | Existing CI lane | WIRED | Existing Linux lane invokes `python3 tools/verify_sdk.py --suite save`; policy parity passed. |
-| `tests/fixture/rights-manifest.json` | `tests/fixture/public_save_guest.c` | Fixture source identity and rights ancestry | WIRED | Current and immutable source identities are included in the phase-specific 20-source closure. |
-
-The installed key-link heuristic reported several source-to-test links as “target not referenced”; direct source and CMake inspection confirms the test executables link and exercise the implementation. These are verified manually, not counted from the heuristic.
-
-## Data-Flow Trace (Level 4)
-
-| Artifact | Data | Source | Produces real data | Status |
-|---|---|---|---|---|
-| `tests/fixture/public_save_guest.c` → `src/instance.c` | MVS SRAM bytes | Guest byte/word stores through the actual emulated MVS write path | Yes | FLOWING |
-| `src/instance.c` → `tests/sdk/save_host.c` | Canonical 65,632-byte envelope and receipt | Public export into a caller-owned buffer | Yes | FLOWING |
-| `tests/sdk/save_host.c` → authoritative slot | Immutable exported bytes | Real temp-file write, file sync, rename and directory sync | Yes | FLOWING |
-| Fresh `tests/sdk/save_process.c` → guest output | Imported SRAM values | Exact authoritative file read, validated baseline import, guest read before write | Yes | FLOWING |
-
-The tested flow is a real local file, not a mock or static fallback. The native core itself remains filesystem-independent.
-
-## Behavioral Spot-Checks
-
-These results come from preserved current-source command outputs; no full suite was rerun during this verification.
-
-| Behavior | Command | Result | Status |
+| File | Finding | Severity | Disposition |
 |---|---|---|---|
-| A/B save survives writer exit and fresh guest consumes it | `python3 tools/verify_sdk.py --suite save` | `sdk_save_process` passed 11 methods / 276 assertions; raw save log SHA-256 matches `05-ACCEPTANCE-EVIDENCE.json`. | ✓ PASS |
-| Current receipt order, malformed API input and lifecycle ownership | `python3 tools/verify_sdk.py --suite save` | API 3 cases / 179 assertions; receipts 3 positive cases / 130 assertions plus named `save.pending-newer` control; lifecycle 6 cases / 449 assertions. | ✓ PASS |
-| Host syscall failures and false-ACK control | `python3 tools/verify_sdk.py --suite save` | 18 fault cases; host-fault CTest 4 methods / 460 assertions. | ✓ PASS |
-| Actual writer interruption and authoritative-target recovery | `python3 tools/verify_sdk.py --suite save` | 20 process interruptions; recovery CTest 1 method / 520 assertions, across first-create and replacement. | ✓ PASS |
-| Six transition barriers and obsolete-publication control | `ctest --preset owned-debug` (preserved `build/phase05-owned-regression.log`) | `sdk_save_barriers`, test #49, passed in 5.15 s at the recorded source. The aggregate failed 105/106 only on the stale owned-CPU CMake hash. | ✓ PASS (named test) |
-| Newly typed plan prohibitions and public-content enforcement | `python3 tests/sdk/test_save_registration.py`; four selected `PublicContentTests` methods listed in 05-01-PLAN.md | Registration 13/13 / 168 assertions; selected scanner/release controls 4/4. The full release-wide scan still fails `rights-path-set` and remains a pre-publication Phase 07 / DEL-06 gate. | ✓ PASS (test-tier enforcement; release scan deferred) |
-| Corrected UAT regression record | `gsd_run --ws cpu-bus-diagnostic-sdk-alpha phase uat-passed 05 --uat-only --pick passed` | Row 21 preserves the original 105/106, exit 8 result and records only the affected 2/2 inventory rerun. No fresh 106/106 claim. The workstream UAT-only gate returned `true`. | ✓ PASS |
-| Accepted snapshot behavior after save integration | `python3 tools/verify_sdk.py --suite state` | 13/13 CTests, 2,580 assertions, 44.611479 s; embedded output identity `cf1a236057743bf8f1e24c1ff2b12399db22e59f9653016a5543f6ea29797492`. | ✓ PASS |
-| Rights/provenance and test exports | `python3 tools/verify_sdk.py --suite provenance`; `python3 tests/consumers/test_exports.py` | Provenance 4/4 / 143 assertions (139 rights); exports 14/14. | ✓ PASS |
-| CI route parity | `python3 tools/verify_sdk.py --suite ci-policy` | Sequential rerun passed 2/2; initial shared-build race failure is preserved and not relabeled. | ✓ PASS (rerun) |
-| Full configured owned-debug regression after manifest repair | `ctest --preset owned-debug` | Initial run was 105/106, exit 8, 370.12 s. The only failure was the stale `CMakeLists.txt` source-manifest hash; the manifest-only repair changed no runtime/test bytes and the affected inventory checks passed 2/2. No fresh 106/106 aggregate is claimed. | ⚠️ PARTIAL (preserved failure; targeted repair verified) |
-| Release-wide public-content path inventory | `python3 tools/public_content.py --json build/phase05-verification-public-content.json` | Failed `rights-path-set`: eleven Phase 05 source paths are missing from the global documentation inventory. This is deferred to Phase 07 / DEL-06 before publication; phase-specific rights checks pass. | ⚠️ DEFERRED |
+| `src/instance.c:959` | Existing TODO for unrelated RTC serial commands 12–14 in pinned reference source. | Info | Does not affect save or any Phase 05 must-have. |
+| Phase 05 save paths | No debt markers, stub implementations, empty save outputs, or disconnected data paths found. | — | No blocker. |
 
-Fresh sanitizer execution is not claimed. Earlier sanitizer evidence is historical and remains bound to its recorded source/configuration.
+Exact test inventories use positive per-case assertions. The one FIFO-dependent skip is conditional on unsupported host capability and the case ran on the qualified Darwin host. Expected guest values are source/test-defined, not generated from emulator output. The 49-method history regression passed. No probe scripts are declared by these plans; no probe is required.
 
-## Requirements Coverage
+### Preserved Failures and Limits
 
-| Requirement | Source Plan | Description | Status | Evidence |
-|---|---|---|---|---|
-| SAVE-01 | 05-01, 05-02, 05-03, 05-04 | Fresh-process guest consumption of prior guest writes, separate from snapshot restoration | ✓ SATISFIED | Causal A/B writer-exit/fresh-reader tests, named no-import/wrong-value controls and 20 stage interruptions. |
-| SAVE-02 | 05-01, 05-02, 05-03, 05-04 | Nonrewinding ownership and stale/foreign/reordered ACK rejection | ✓ SATISFIED | Receipt tests, counter-exhaustion checks, restore branches, stale-clean and obsolete-disk controls. |
-| SAVE-03 | 05-01, 05-02, 05-03, 05-04 | Explicit save ownership across reset, import, replacement, unload and destruction | ✓ SATISFIED | Lifecycle/OOM witnesses and host barriers; no hidden core filesystem I/O or false durability result. |
-| SAVE-04 | 05-01, 05-03, 05-04 | One ordered reference-host slot with truthful commit, fault and recovery outcomes | ✓ SATISFIED | 18 syscall faults, full-protocol retry, 20 fresh-process interruptions, measured Darwin/APFS limits. |
+- The earlier full regression result of 105/106 and the original 14/15 registration metadata failure remain historical failures. The targeted manifest check passed after its repair; final current regression is separately recorded as 119/119.
+- Review findings WR-01 (prepublication discard) and WR-02 (shrinking positive inventories) were reproduced with RED tests, fixed, and independently re-reviewed clean. The stale-registration failure and provenance helper-origin failure are preserved in their repair records; final registration/provenance evidence passes. The origin repair preserves immutable sample-helper rows while validating historical blobs.
+- The original release-wide public-content scan failure for eleven missing source paths remains preserved. Phase 07/DEL-06 later reconciled the v0.2.3 delivery inventory; this verification does not claim a new publication scan for the current working tree.
+- Host claim is limited to local macOS 26.6.2 / Darwin 25.6.0 / APFS, with the tested syscall fault and writer-interruption matrix. Physical power loss, other filesystems/host protocols, other frontend integrations, private/commercial game media, hardware behavior, and broader platform compatibility remain unqualified. The immutable v0.2.3 receipt is unchanged.
 
-Orphaned requirement check: none. REQUIREMENTS.md assigns Phase 05 only SAVE-01 through SAVE-04, and all four are declared by phase plans.
+### Human Verification Required
 
-## Anti-Patterns Found
+None. The phase claims are native API, process, filesystem, and contract behaviors with current automated evidence; no visual or external-service judgment remains.
 
-| File | Line | Pattern | Severity | Impact |
-|---|---:|---|---|---|
-| `src/instance.c` | 959 | Pre-existing TODO for RTC serial commands 12–14, which have no effect in the pinned reference source | Warning | Unrelated to backup RAM/save behavior; does not affect any Phase 05 truth. No `TBD`, `FIXME` or `XXX` debt markers, save stubs, or disconnected data paths were found. |
-| — | — | No remaining Phase 05 stub or blocker anti-pattern. The previous UAT wording mismatch was corrected and the original 105/106 failure remains recorded. | Info | The affected owned-CPU inventory checks passed 2/2 after the manifest-only repair; no fresh 106/106 aggregate is claimed. |
+### Gaps Summary
 
-## Test Quality Audit
-
-| Test File | Linked Requirement | Active Evidence | Skipped | Circular | Assertion Level | Verdict |
-|---|---|---|---:|---|---|---|
-| `tests/sdk/test_save_process.py` | SAVE-01, SAVE-03, SAVE-04 | Process 11 methods; host faults 4; recovery 1; barriers test passed separately | 0 in Darwin run | No | Behavioral values, PIDs, file bytes and named controls | PASS |
-| `tests/sdk/test_save.c` / `tests/sdk/save_controls.py` | SAVE-01, SAVE-02 | API 3 cases; receipts 3 positive cases plus stale-clean control | 0 | No | Value and multi-step behavioral assertions | PASS |
-| `tests/sdk/test_save_lifecycle.c` | SAVE-02, SAVE-03 | 6 cases / 449 assertions | 0 | No | Continuation, SRAM, backing and receipt witnesses | PASS |
-| `tests/sdk/test_save_registration.py` | SAVE-01–04 | 13 methods / 168 assertions; 52 contract-table mutations | 0 | No | Exact source, expected-set and document-cell assertions | PASS |
-
-Disabled-test scan: no requirement-proving test is disabled. The single conditional `self.skipTest` covers POSIX FIFO absence on unsupported hosts; the FIFO case passed on this Darwin run. Write-operation matches create process input, malformed save files, or bounded output-flood data; none writes expected emulator output from the system under test. Expected guest values are explicit fixture/test values, not a captured emulator result. No circular expected-data generation found. No test-quality blocker.
-
-## Human Verification Required
-
-None. All Phase 05 success criteria and plan prohibition dispositions have automated evidence. Phase 07 / DEL-06 still owns the failed release-wide path inventory before any public delivery; that deferred gate does not require human UAT for this native save goal.
-
-## Gaps Summary
-
-The four roadmap success criteria and all four SAVE requirements remain verified by current-source behavior and direct file-flow evidence. All seven positive truths passed the initial verification and received a quick regression sanity check; no implementation or wiring changed. The two Plan 05-01 prohibitions now carry explicit test-tier dispositions, and their named checks are wired and pass. The release-wide rights-path omission still fails closed and is explicitly deferred to Phase 07 / DEL-06 before publication. The 105/106 owned-debug result, its exit 8, and the targeted 2/2 manifest-check rerun remain disclosed; no clean aggregate is claimed. There are no remaining Phase 05 goal gaps or human-verification items.
+No Phase 05 must-have or SAVE requirement remains failed or uncertain. All seven consolidated truths, all 20 plan truths, all 13 artifact declarations, all 11 manually confirmed key links, both typed test-tier prohibitions, and all 19 context decisions are verified. The narrow platform and publication limits above remain explicit.
 
 ---
 
-_Verified: 2026-10-27T12:13:41Z_  
+_Verified: 2026-10-30T13:09:13Z_
 _Verifier: the agent (gsd-verifier)_

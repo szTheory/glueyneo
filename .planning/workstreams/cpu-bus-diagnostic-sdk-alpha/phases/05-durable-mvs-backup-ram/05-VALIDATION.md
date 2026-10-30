@@ -19,8 +19,8 @@ This records the validation contract, preserved plan-level evidence and the form
 | Config | `CMakeLists.txt`, `CMakePresets.json`, `tools/verify_sdk.py` |
 | Quick run | `cmake --preset sdk-debug && cmake --build --preset sdk-debug && ctest --preset sdk-debug --no-tests=error -R '^sdk_save_' --output-on-failure` |
 | Full save route | `python3 tools/verify_sdk.py --suite save` |
-| Latest save route | 7/7 CTests, 2,182 assertions; 881 direct docs assertions and 19 replay tests / 1,308 assertions; 235.110 seconds |
-| Latest state route | `python3 tools/verify_sdk.py --suite state`: 13/13 CTests, 2,580 assertions; 54.896 seconds |
+| Latest save route | 7/7 CTests, 2,265 assertions; 881 direct docs assertions and 20 replay tests / 1,350 assertions; 193.976 seconds |
+| Latest state route | `python3 tools/verify_sdk.py --suite state`: 13/13 CTests, 2,619 assertions; 41.552 seconds |
 
 ## Sampling Rate
 
@@ -168,3 +168,20 @@ passes 4/4 / 124 assertions. No test generation or manual-only fallback is
 required. Raw evidence: ignored `build/phase05-resume-save.log` and
 `build/phase05-resume-provenance.log`; earlier results remain preserved.
 The save-source digest is `1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78`.
+
+## Post-repair validation — 2026-10-30
+
+Fresh settled source at `416cf8603f4ff8675e5c3cf787510b6df78b171d` passes
+7/7 save CTests / 2,265 assertions, 881 direct documentation checks, and the
+exact 20-method documentation replay / 1,350 assertions (193.976 seconds;
+build preparation 1.170 seconds). Explicit prepublication unload/destroy
+discard and exact Python method-inventory controls close WR-01/WR-02.
+Independent repair review is clean; original review and RED failures remain.
+The narrowly corrected immutable-helper-origin validator passes all 49 history
+regressions, including forged origin and strict-current-source controls.
+At source-identical `f7d9df40` the state suite passes 13/13 / 2,619 assertions
+(41.552 seconds), provenance 4/4 / 124 assertions, and CI policy 2/2 routes
+(10.669 seconds). All ten tasks / four SAVE requirements retain automated
+coverage, with zero manual-only checks. The earlier 14/15 registration error
+was stale metadata before source/rights commits; final save registration passes.
+Final full regression and goal verification have their own result records.

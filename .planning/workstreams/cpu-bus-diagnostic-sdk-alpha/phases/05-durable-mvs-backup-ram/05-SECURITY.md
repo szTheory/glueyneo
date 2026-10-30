@@ -108,3 +108,16 @@ contract, not physical power-loss qualification.
 | Threats found | 17 |
 | Closed | 17 |
 | Open | 0 |
+
+## Post-repair mitigation evidence — 2026-10-30
+
+The independent repair review is clean at `416cf860`. Explicit discard is
+permitted only outside in-flight publication and unresolved outcomes;
+successful checked teardown clears retained bytes and receipt. Exact per-mode
+method inventories strengthen T-05-14 without reducing the seven-CTest route.
+The sample-origin correction preserves immutable derivation records and all
+strict current-source checks; forged origin/strict-current controls pass.
+Fresh save checks pass 7/7 / 2,265 assertions with 18 syscall faults and
+20 writer interruptions; provenance passes 4/4 / 124 assertions. All 17 planned
+mitigations remain present, no accepted risk or new dependency, zero open
+threats. Tested host scope remains the same local Darwin/APFS process protocol.
