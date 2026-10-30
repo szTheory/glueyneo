@@ -308,7 +308,7 @@ for the original guest and its emulator-only assertion ancestry.
 | `child_timeout_bound_seconds` | bound | 15 |
 | `child_output_bound_bytes` | bound | 1,048,576 |
 | `tested_host_identity` | measured | macOS 26.6.2 / Darwin 25.6.0 / APFS |
-| `save_source_identity_sha256` | measured | `88d1576109d244499c7119aa24d271b8a2b7fc107065a336e9beac1e67e2a358` |
+| `save_source_identity_sha256` | measured | `ff91ad57ef9c948d3a67c3dcabc63d59d7582bc941f0cbed75fbc4a65bc5bbbd` |
 | `guest_fixture_source_sha256` | measured | `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d` |
 | `build_identity` | measured | AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE |
 | `supported_sync_operations` | measured | F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close |
@@ -352,7 +352,7 @@ and [GNST matrix](native-state.md#native-state-exchange-support-matrix).
 
 | Source/build identity | OS / filesystem | Host and slot ownership | Commit / failure evidence | Outcome | Limit |
 |---|---|---|---|---|---|
-| Save source SHA-256 `88d1576109d244499c7119aa24d271b8a2b7fc107065a336e9beac1e67e2a358`; fixture source SHA-256 `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d`; fixture 67,108,976 bytes; AppleClang 21.0.0.21000101, Debug, sanitizer NONE | macOS 26.6.2 / Darwin 25.6.0 / APFS | One owning writer per authoritative slot; trusted directory | Nine checked commit stages; 18 syscall-fault cases; 20 process-interruption stage cases; explicit ACK after directory sync and close | `pass` | Local process interruption and fresh-reader evidence only; not physical power-loss qualification |
+| Save source SHA-256 `ff91ad57ef9c948d3a67c3dcabc63d59d7582bc941f0cbed75fbc4a65bc5bbbd`; fixture source SHA-256 `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d`; fixture 67,108,976 bytes; AppleClang 21.0.0.21000101, Debug, sanitizer NONE | macOS 26.6.2 / Darwin 25.6.0 / APFS | One owning writer per authoritative slot; trusted directory | Nine checked commit stages; 18 syscall-fault cases; 20 process-interruption stage cases; explicit ACK after directory sync and close | `pass` | Local process interruption and fresh-reader evidence only; not physical power-loss qualification |
 | Non-Darwin host commit protocol | Linux / Windows host implementation boundary | No supported native host writer in this sample; portable save API has separate evidence | Non-Darwin host commit operation returns unsupported; host tests are marked skipped where the Darwin-only process path cannot run | `unsupported` | Does not assert that each listed OS/compiler pair was built by this host row |
 | Physical power-loss recovery and commercial board/game save behavior | No physical hardware/filesystem observation | No physical owner or storage path exercised | No matching measurement | `unknown` | Not qualified by emulator process termination |
 
@@ -367,3 +367,9 @@ continuation, which dirties the save lineage and requires a new commit.
 publish. All six restore/scope/slot/replacement/unload/destroy transitions stay
 blocked while a receipt is unresolved. Read [frontend policy](frontend-continuation.md)
 for the separate preserve-current versus historical SRAM route.
+
+Source freshness note, 2026-10-30: the frontend-only verifier repair changes
+the complete save harness identity above. Native save implementation and
+assertion function bodies are unchanged. The current row is rechecked by the
+existing save route; earlier source-bound measurements remain in Git and
+the Phase 05 reports. No acceptance threshold or host scope changed.
