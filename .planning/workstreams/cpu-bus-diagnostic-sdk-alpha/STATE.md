@@ -2,16 +2,16 @@
 gsd_state_version: "1.0"
 milestone: v0.2
 milestone_name: Playable continuation and durable saves
-current_phase: 05
+current_phase: 04
 status: in_progress
-stopped_at: Phase 05 verify-work complete — earliest remaining freshness gate is Phase 04
-last_updated: "2026-10-30T14:07:25.025565Z"
+stopped_at: Phase 04 freshness execution complete — verify-work 04 next
+last_updated: "2026-10-30T14:31:01.270406+00:00"
 last_activity: 2026-10-30
-last_activity_desc: Phase 05 UAT reconciled 23/23; current goal 7/7; execute-phase 04 next
-state_head: a5c621fbe1b7128207d229cedf640f05701aaade
+last_activity_desc: Phase 04 current goal passed; affected acceptance reconciliation next
+state_head: 42cff9661773143d9be23e99d6030a5d998b5a6e
 progress:
   total_phases: 4
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 29
   completed_plans: 29
   percent: 100
@@ -24,17 +24,17 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-30)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 05 UAT complete; refresh the remaining Phase 04/06/07 goal reports
+**Current focus:** Phase 04 goal refresh complete; affected automated acceptance reconciliation next
 **Last completed milestone:** v0.1 — CPU/bus diagnostic SDK alpha, `override_closeout`.
 
 ## Current Position
 
-Phase: 05
-Plan: 4 of 4 complete (last Phase 05 plan: 05-04; milestone execution last: 07-09)
-Status: Phase 05 complete, automated UAT 23/23; Phases 04/06/07 current goal reports stale
-Last activity: 2026-10-30 — Phase 05 named verify-work reconciled 23/23; zero required human checks
+Phase: 04
+Plan: 11 of 11 complete (last plan 04-11; no new plan executed)
+Status: Phase 04 execution/goal refresh complete; verify-work 04 next
+Last activity: 2026-10-30 — Current continuation goal and independent review pass
 
-Progress: [██████████] 100% execution — 29/29 plans executed; 4/4 historically accepted; 1/4 current verification gates pass
+Progress: [██████████] 100% execution — 29/29 plans executed; 4/4 historically accepted; 2/4 current verification gates pass
 
 ## Performance Metrics
 
@@ -171,9 +171,13 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 
 ### Pending Todos
 
-Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
-
-Completed named step: `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 07 and plan 07-09 are complete; all 9 plans / 18 tasks / 8 waves, 13/13 goal truths and 23/23 effective UAT checks are satisfied. G-07-1/G-07-2 retain original issue rows and executed resolution. Zero human checks. Existing validation 18/18 tasks, security 31/31 and clean independent source review remain applicable. Full regression 116/119 plus targeted repaired 3/3 remains distinct; no second full-run green is claimed. Public v0.2.3 source/receipt/assets remain unchanged; WR-01 stays deferred. Next: `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`, not started.
+Phase 04 freshness execution is complete; last plan 04-11 remains executed.
+Current goal verification passes and independent review found no actionable
+defects. The existing automated UAT stays closed for its covered native runtime.
+Next: `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` to reconcile
+only affected checks using the saved evidence. No required human checks.
+Phases 04/05 current goals pass; Phases 06/07 remain stale. No milestone
+closeout or other phase starts at this boundary.
 
 ### Blockers/Concerns
 
@@ -202,19 +206,25 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-30T14:07:25.025565Z
-Stopped at: Phase 05 verify-work complete; next named step execute-phase 04
+Last session: 2026-10-30T14:31:01.270406+00:00
+Stopped at: Phase 04 freshness execution complete — verify-work 04 next
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.
 
 ## Operator Next Steps
 
-Phase 05 current execution/goal resumption is complete: all four plans / ten tasks (last **05-04**) and current **7/7** consolidated truths / **20/20** plan truths pass the installed status owner. Both original review warnings were reproduced, fixed and independently re-reviewed clean. A narrow provenance repair preserves immutable sample origins. Fresh save passes 7/7 / 2,265 assertions with exact 20-method replay / 1,350 assertions; state 13/13 / 2,619; full configured regression 119/119. Validation covers all ten tasks and security closes 17/17 planned threats. Zero required human checks.
+Run `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` after reviewing
+this execution result or changing models. It reconciles affected automated
+acceptance checks with the saved evidence; unchanged private/gameplay and
+sanitizer campaigns need no repeat. Nothing is awaiting a human observation.
 
-Next command: `$gsd-verify-work 05 --ws cpu-bus-diagnostic-sdk-alpha`. It updates the affected Phase 05 acceptance checks using the saved test results. The accepted 23/23 UAT remains its historical source-bound record until that check is done. Do not repeat unchanged campaigns or ask for machine-covered confirmations. Phase 04 retains its completed 31/31 UAT and native-runtime evidence, but shared verifier/rights/doc changes now stale its report; Phase 06 and 07 reports also remain stale. Current owners pass only Phase 05 (4/16 requirements), distinct from 4/4 historical admissions.
-
-The completion tool sees four historical checked roadmap boxes and returns no next phase / is_last_phase; that projection does not establish current milestone completion. Preserve the dated audit and immutable v0.2.3 delivery. Do not archive, advance another phase, rewrite digests or replay unchanged release/sanitizer/private-scene/GUI campaigns. Apply standing automation and CI/CD-efficiency policy without another interview.
+Current goal owners pass Phases 04 and 05; Phases 06 and 07 remain stale.
+The completion tool sees four historical checked boxes and projects no next
+phase, but that does not establish current milestone completion. Preserve
+historical failures and the immutable v0.2.3 delivery. Do not advance another
+named step automatically. Detailed latest result and handoff are at the end
+of this STATE file and in the Phase 04 freshness resumption report.
 
 
 ## Historical Phase 07 diagnosis disposition — superseded by acceptance below
@@ -618,3 +628,41 @@ a new clone or deletion of build output loses those raw logs. This step changes
 only the reconciliation and current canonical planning documents; previous
 user edits/untracked audit, archived handoff and preparation files remain
 untouched. No shipping, publication or other phase started.
+
+## Current Phase 04 shared-source execution boundary — 2026-10-30
+
+Completed `$gsd-execute-phase 04 --ws cpu-bus-diagnostic-sdk-alpha`.
+All eleven plans / twenty-four tasks were already executed; last plan 04-11.
+The stale report was refreshed after five shared verifier/rights/docs edits.
+Current goal verification passes 5/5 with no human items; independent standard
+review of the five changed files is clean. Phase 04 execution/goal verification
+is complete. Its closed 31-row automated UAT is retained; next named step is
+`$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` for affected evidence
+reconciliation, not another private campaign. No runtime code changed.
+
+Fresh state, process, hostile-input, provenance, reporter/inventory, source
+content and CI policy checks pass. The [freshness record](phases/04-native-playable-continuation/04-FRESHNESS-RESUMPTION.md)
+names exact commands, source identity, log hashes, limits and failed command
+attempts. The [goal report](phases/04-native-playable-continuation/04-VERIFICATION.md)
+was fingerprinted by the installed CLI and accepted by its status owner.
+Earlier review and goal reports are preserved under phase history. Native
+private-scene and stable sanitizer results are explicitly retained, not rerun.
+No full-regression or hosted CI campaign ran in this step. Local preparation
+was small relative to the state suite; hosted timings/runner-minutes remain
+unavailable. No added cache, lane or speculative optimization is justified.
+
+Current owners pass Phases 04/05 (9/16 requirements); Phases 06/07 remain
+stale. Historical acceptance remains 4/4. The completion helper's all-checked
+projection is not current milestone completion. Its two unchanged SUMMARY
+warnings are command/glob path heuristics; no historical references were
+rewritten to suppress them. No matching phase todo, cleanup or phase learning
+promotion remains. New communication preferences are saved in METHODOLOGY.
+
+Fresh-chat handoff: STATE, PROJECT, ROADMAP, REQUIREMENTS and the Phase 04
+reports name the same next step. Read-only init resolves verify-work 04 in
+this workstream. Keep `build/phase04-refresh-*`, `build/phase04-resumption/`
+and the saved prior local evidence in this checkout; the essential raw logs
+and their hashes were checked. It is safe to clear context here; a fresh clone
+or deleted build tree loses ignored evidence. Existing user config/preparation
+edits, deleted HANDOFF and untracked audit/archive files remain separate.
+No other phase, milestone closeout, shipping or publication started.

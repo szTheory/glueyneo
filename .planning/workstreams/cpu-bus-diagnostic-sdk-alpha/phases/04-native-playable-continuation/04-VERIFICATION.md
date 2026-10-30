@@ -1,8 +1,8 @@
 ---
 phase: 04-native-playable-continuation
-verified: 2026-10-30T04:26:14Z
+verified: 2026-10-30T14:27:33Z
 status: passed
-score: 5/5 must-haves verified
+score: 5/5 roadmap truths verified
 covered_files:
   - .github/workflows/ci.yml
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md
@@ -29,8 +29,25 @@ covered_files:
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-10-SUMMARY.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-11-PLAN.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-11-SUMMARY.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-CONTEXT.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-FRESHNESS-RESUMPTION.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-REVIEW-DISPOSITION.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-REVIEW.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-SECURITY.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-UAT.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-VALIDATION.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/history/04-VERIFICATION-pre-refresh-2026-10-30-728a5ed8.md
   - CMakeLists.txt
   - CMakePresets.json
+  - build/phase04-refresh-coverage.json
+  - build/phase04-refresh-evidence.json
+  - build/phase04-refresh-policy.log
+  - build/phase04-refresh-provenance.log
+  - build/phase04-refresh-reporting-corrected.log
+  - build/phase04-refresh-reporting.log
+  - build/phase04-refresh-source-scan.json
+  - build/phase04-refresh-state.log
+  - build/phase04-resumption/sanitizer-stable-summary.json
   - docs/native-state.md
   - docs/rights-inventory.md
   - docs/state-ym-inventory.md
@@ -66,7 +83,7 @@ covered_files:
   - tools/mvs/qualify_local_state.py
   - tools/public_content.py
   - tools/verify_sdk.py
-covered_digest: "v4:sha256:d60246fd34297e9a329c6b47611b9e5a921992854c2375fcf3b6c7367d904927"
+covered_digest: "v4:sha256:32a15820b98bc57aa300362b326a766f752c6bffe54e48688adf4577bc212547"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -84,131 +101,128 @@ human_verification: []
 # Phase 04: Native Playable Continuation Verification Report
 
 **Phase Goal:** Native integrators can safely resume the existing bounded playable machine with complete deterministic continuation in independently loaded instances and fresh processes.
-**Verified:** 2026-10-30
+**Verified:** 2026-10-30T14:27:33Z
 **Status:** passed
-**Source revision:** `728a5ed8e467685e2ac4de0655810e2718c55e61`
-**Assessment:** Current-source goal reassessment after later milestone phases and the bounded 2026-10-30 repair. This is not a re-execution of all phase campaigns. The earlier accepted report is preserved byte-for-byte at [history/04-VERIFICATION-accepted-2026-10-26.md](history/04-VERIFICATION-accepted-2026-10-26.md); its SHA-256 matched the overwritten report before this update. The original negative report remains at [history/04-VERIFICATION-initial-2026-10-26-15d48708.md](history/04-VERIFICATION-initial-2026-10-26-15d48708.md).
+**Source revision:** 42cff9661773143d9be23e99d6030a5d998b5a6e
+
+The previous report was a pass with no gaps. This is a fresh source assessment after the installed execute-phase resumption, not a gap-closure round or a rerun of every historical campaign. The prior report was preserved byte-for-byte at history/04-VERIFICATION-pre-refresh-2026-10-30-728a5ed8.md. The native continuation runtime and its behavioral test files have no changes since the earlier 728a5ed8 assessment. The shared rights, public-content, and SDK verification files changed; their current checks are recorded below.
 
 ## Goal Achievement
 
-The five roadmap success criteria are the scored truths. Plan-specific details are folded into those truths where they refine the same behavior; all eleven plans and their requirements were reviewed. All 65 declared plan artifacts passed the artifact check. The key-link check's source-pattern heuristic missed several C/C++ and documentation edges, so those links were traced manually below.
+The five current roadmap success criteria are the scored truths. I inspected the capture and staged-restore paths, the nested chip validators, their CMake/CTest wiring, and the tests that compare future machine observations. Current-source tests exercise the same native continuation implementation whose source and behavioral tests are unchanged from the previous accepted revision.
 
 ### Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
-| 1 | A completed-call snapshot restores into a fresh matching loaded MVS instance and produces the uninterrupted future guest effects, raw video, exact PCM and deterministic time, including nonzero CPU/chip/audio/timer/filter state; capture does not advance execution or emit host output. | ✓ VERIFIED | Current-source `python3 tools/verify_sdk.py --suite state` passed 13/13 named CTests and 2,619 assertions at `728a5ed8`. Continuation, machine, YM and capture-boundary cases compare future observations. The selected private scene was independently rerun through the local qualifier: 31 assertions, four future frames, exact trace equality, historical SRAM restored and invalid import atomic. No private input, output or identity was recorded here. |
-| 2 | Fresh processes and distinguishable instances continue independently after exporter exit and repeated restores, with callbacks, output buffers, persistence ownership and retained SRAM addresses remaining destination-owned. | ✓ VERIFIED | Current state suite includes process exchange, isolation and repeat cases. A separate named check, `ctest --test-dir build/sdk-debug --no-tests=error -R '^sdk_state_process$' --output-on-failure`, passed 1/1 in 6.36 seconds. The exchange suite covers a real bidirectional full-SDK Debug/Release pair; the private run also reported independent processes. |
-| 3 | Malformed, truncated, oversized, incompatible, semantically invalid, nested-chip and allocation-failure imports reject with bounded diagnostics before live mutation; later output, persistence ownership and retained addresses remain intact. | ✓ VERIFIED | Current state suite passed the 48-case hostile matrix / 1,085 assertions and 856 OOM assertions, alongside identity, isolation and continuation witnesses. YM IRQ/timer/busy relation controls and boundary-valid cases run through the executing nested validators. The 2026-10-30 timer overflow repair now latches LIMIT until reset and accepts the representable `UINT64_MAX` deadline; its admission/YM regression passed. |
-| 4 | Snapshot, replay, durable-save and ABI identities remain distinct; canonical explicit-byte-order data is independent of host struct layout, and only tested exchange combinations are claimed. | ✓ VERIFIED | Identity checks passed 166 assertions; registration checks passed 3. Cross-build exchange was exercised only for the recorded Darwin arm64 / AppleClang 21.0.0.21000101 full-SDK Debug/Release pair. The report makes no additional platform, toolchain or hardware compatibility claim. |
-| 5 | Automated omission controls fail on meaningful missing state; hostile cases reach nested chip validation; public fixtures and dependency bytes are rights-audited; private scene evidence stays local. | ✓ VERIFIED | The current suite ran the omission controls and nested hostile recipes; the corrected hostile supervisor validates each emitted case/assertion denominator and reports 48/1,085. Current rights/provenance checks report zero errors and the tracked-source public-content scan reports zero findings. Stable sanitizer evidence passed 13 ASan/UBSan tests, 3 TSan tests, 8 installed-consumer cases and 2 native-audio checks (26 lane executions / 580,059 assertions; no unsupported lanes). The current private-scene pass is local only. |
+| 1 | A completed-call snapshot restores into a fresh matching loaded MVS instance and produces the uninterrupted future guest effects, raw video, exact PCM, and deterministic time, including carried CPU/chip/audio/timer/filter state; capture does not advance guest execution or emit host output. | VERIFIED | Current source run of python3 tools/verify_sdk.py --suite state passed 13/13 named CTests and 2,619 assertions. Continuation, machine, YM, and capture-boundary cases compare future outputs. The public API and src/instance.c capture path validate eligibility/capacity and encode caller-owned bytes; restore stages and validates the candidate before commit. |
+| 2 | Fresh processes and distinguishable instances continue independently after exporter exit and repeated restores, with destination callbacks, buffers, persistence ownership, and retained SRAM addresses preserved. | VERIFIED | Current state suite passed; the named sdk_state_process CTest also passed 1/1 in 5.66 seconds. It exports state, exits the exporter, and checks continuation in the independent importer; configured Debug/Release exchange covers both directions on the tested build pair. Prior local private-scene evidence recorded 31 assertions and four future frames, but was retained rather than rerun in this resumption. |
+| 3 | Malformed, truncated, oversized, incompatible, semantically invalid, nested-chip, and allocation-failure imports reject with bounded diagnostics before live mutation; subsequent output and destination ownership remain intact. | VERIFIED | Current state suite passed. The named sdk_state_hostile CTest passed its 48-case / 1,085-assertion matrix in 11.70 seconds; OOM contributes 856 assertions to the state run. The matrix includes nested YM IRQ/timer/busy relations, boundary-valid inputs, destination witnesses, and negative controls. |
+| 4 | Snapshot, replay, durable-save, and ABI identities remain distinct; serialized fields use explicit byte order; identity rejection precedes mutation; exchange claims stay within tested build combinations. | VERIFIED | Current identity and registration coverage passed within the state run. Provenance checks passed 4 cases / 124 assertions. The only cross-build exchange claim here is the tested Darwin arm64 AppleClang 21.0.0.21000101 full-SDK Debug/Release pair. No other platform or hardware compatibility is claimed. |
+| 5 | Required continuation, isolation, process, omission, hostile-input, and provenance checks are wired into recurring verification; public fixture rights are checked and private scene evidence remains local. | VERIFIED | Current state, provenance, Python reporter/right checks, policy checks, and tracked-source content scan passed. The installed artifact checker reports 65/65 declared artifacts present and substantive. The current rights source scan reports zero findings across 227 source files. Previous stable sanitizer evidence and private-scene results are retained with their original source revisions and are not presented as rerun. |
 
-**Score:** 5/5 roadmap truths verified; plan-specific acceptance details are included in the evidence above and in the coverage tables below.
-
-### Current Evidence and Limits
-
-- The current state-suite run used the clean source revision `728a5ed8`; it passed 13 named CTests / 2,619 assertions. The preserved raw test output is `build/sdk-debug/verify-sdk/logs/state.log`.
-- The stable sanitizer campaign is source-bound to `cee23b84b828840857235c0ee051651668c3d9c1`, after the runtime repair and before later evidence-only commits. Its preserved report is `build/phase04-resumption/sanitizer-stable-summary.json`. The earlier sanitizer invocation that refused a changing source identity remains preserved and is not counted as a pass.
-- The subsequent local display wrapper failed while reading a nonexistent `--output` file. The underlying `SDK_VERIFY` sanitizer result was parsed directly and passed; the wrapper error is not represented as a test failure or as a clean wrapper run.
-- Full `sdk-debug` CTest was not rerun on the current repair revision. Its previous 74/74 result remains historical. Current claims are limited to the source-bound state suite, named process test, stable sanitizer evidence and private local route described here. No hosted CI, broad compatibility, hardware-truth or platform-support claim is made.
-- The phase is the first phase of current milestone v0.2, so there is no earlier current-milestone phase regression gate. Archived v0.1 receipts remain historical.
+**Score:** 5/5 roadmap truths verified; 0 behavior-unverified truths.
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |---|---|---|---|
-| `include/glueyneo/glueyneo.h`, `src/instance.c` | Public versioned capture/restore surface and implementation | ✓ VERIFIED | API entrypoints route to diagnostic or MVS codecs; capture validates eligibility, capacity, overlap and ownership before writing. Restore stages and validates candidates before committing live state. |
-| `src/chips/z80_candidate.c`, `src/chips/ym2610_candidate.cpp`, `third_party/ymfm/src/*` | Independent staged chip continuation with destination binding | ✓ VERIFIED | Z80 and YM codecs validate decoded state; YM callbacks and wrapper/chip IRQ/timer relations are rebound and checked before commit. |
-| `tests/sdk/test_state.c`, `tests/sdk/state_process.c`, `tests/sdk/test_state_exchange.py` | Observable continuation, independent processes and exchange | ✓ VERIFIED | Executed by required state inventory; future values are compared after restoring into independently loaded instances and child processes. |
-| `tests/fuzz/state_mutation.c`, `tests/fuzz/verify_state_controls.py`, `tests/fuzz/test_state_controls.py` | Nested hostile-input, OOM, and fail-closed controls | ✓ VERIFIED | Supervisor now checks result structure and exact reported/emitted case and assertion totals; nested recipes and negative controls execute. |
-| `docs/native-state.md`, `docs/state-ym-inventory.md` | Current wire, ownership and enforced-relation contract | ✓ VERIFIED | Relation claims map to named validators and hostile recipes, with explicit non-enforcement notes. |
-| `.github/workflows/ci.yml`, `tools/verify_sdk.py`, `CMakeLists.txt` | Required state suite and sanitizer routing | ✓ VERIFIED | Existing test inventory is fail-closed on required names and nonzero evidence. Sanitizer evidence is reported with its exact source revision. |
-| `tests/fixture/rights-manifest.json`, `docs/rights-inventory.md`, `tools/public_content.py` | Fixture/dependency rights provenance and publication scan | ✓ VERIFIED | Rights digest/revision checks and source-only content scan passed; no private media or state data is included in the report. |
+| include/glueyneo/glueyneo.h and src/instance.c | Versioned caller-owned snapshot API and whole-machine capture/restore implementation | VERIFIED | Capture checks active/fault state, destination capacity and input/output overlap before writing. MVS restore decodes and validates staged CPU, board, sound, Z80, YM, identity, and cross-section relations before changing live state. |
+| src/chips/z80_candidate.c and src/chips/ym2610_candidate.cpp | Canonical nested state, validation, destination rebinding, and bounded staged commit | VERIFIED | State tests exercise staged decode, YM wrapper/chip relations, timers and IRQ wiring. The current source scan and direct source inspection show no state-runtime changes since the previous source-bound assessment. |
+| tests/sdk/test_state.c, tests/sdk/state_process.c, tests/sdk/test_state_exchange.py | Future-output, isolation, repeated restore, fresh-process, and build-exchange checks | VERIFIED | Registered in CMake/CTest and required by tools/verify_sdk.py. State and process checks passed on the current source revision. |
+| tests/fuzz/state_mutation.c, tests/fuzz/state_oom.c, tests/fuzz/verify_state_controls.py | Nested hostile recipes, OOM and persistent negative controls | VERIFIED | CMake targets and the hostile supervisor are connected; current matrix and state suite pass with nonzero exact case/assertion counts. |
+| docs/native-state.md, docs/state-ym-inventory.md | Wire, ownership, and enforced-relation contract | VERIFIED | The relation map names source validators and mutation recipes; the current hostile test emits those recipes. |
+| docs/rights-inventory.md, tests/fixture/rights-manifest.json, tests/workflow/test_public_content.py | Current fixture/dependency provenance and public-content checks | VERIFIED | Current provenance suite and 46-test corrected Python command pass; source-only content scan reports no findings. |
+| CMakeLists.txt, .github/workflows/ci.yml, tools/verify_sdk.py | Required native state and sanitizer test routing | VERIFIED | Required CTest names are registered and required by the verifier. Current local state lane passes; no hosted CI run is claimed. |
+
+The installed plan-artifact query passed all 65 of 65 declared artifacts across the eleven plans. Existence and substantive checks were supplemented by direct source inspection and the behavior runs above.
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |---|---|---|---|---|
-| Public API header | `src/instance.c` | Exported capture/restore definitions | ✓ WIRED | C consumer test includes and calls the public API; restore branches into diagnostic or MVS path. |
-| `src/instance.c` | Z80 and YM candidates | Stage, validate, rebind, commit | ✓ WIRED | Candidate validators run before live commit; the current hostile and YM relation tests exercise the links. |
-| SDK continuation tests | Public capture/restore API | Loaded fixture, capture, restore, future observation | ✓ WIRED | Test-only seeds establish starting states; the continuation result comes from the real machine execution. |
-| Fresh-process harness | SDK process runner | Exporter exit, serialized bytes, independent importer | ✓ WIRED | Named process test passed; exchange runner verifies both supported build directions. |
-| Hostile recipe corpus | Mutation runner and result supervisor | Named mutation, expected-rejection assertion, parsed `SDK_RESULT` | ✓ WIRED | Current state suite reports verified hostile counts; reporter regressions reject malformed or inconsistent totals. |
-| CMake / CI | SDK state verifier | Registered tests and exact required inventory | ✓ WIRED | `tools/verify_sdk.py` verifies the required names and nonzero assertions; configured local and sanitizer routes are present. |
-| Rights manifest | Rights/content tests | Recorded bytes and source revision checks | ✓ WIRED | Inventory test and source-only scan passed; current review disposition records zero open findings. |
+| Public header and src/instance.c | SDK state tests | Public capture/restore calls and loaded-instance future observations | WIRED | Tests include the public header, call capture/restore, and compare machine observations after real execution. CMake links the tests to the test library. |
+| Z80/YM candidate code | Chip and SDK tests | CMake targets and real chip/MVS restore path | WIRED | Z80 admission and YM continuation tests invoke candidate state paths; public machine tests exercise these paths through instance restore. |
+| src/instance.c | YM candidate and ymfm state | Staged IRQ/timer accessors before live commit | WIRED | The staged YM IRQ accessor is checked against decoded sound IRQ state; the wrapper/chip timer relation reads ymfm's staged engine state. The accessor and engine state are reached through the existing include and target graph. |
+| Mutation recipes | sdk_state_mutation and relation validators | Named hostile output, expected rejection, and negative controls | WIRED | Current hostile matrix validates the recipe inventory, reached validators, controls, and emitted result counts. |
+| sdk_state_process | test_state_exchange.py and verifier | CMake runner plus fresh-process Debug/Release exchange | WIRED | Current process CTest passed; current state suite includes the configured build exchange. |
+| Rights inventory and YM inventory | Public-content tests, scanner, and hostile corpus | Digest/source checks and recipe-to-output mapping | WIRED | Current provenance and public-content checks passed; source inventory rows and hostile recipe names are directly linked in code and documentation. |
 
-### Data-Flow Trace (Level 4)
+The installed key-link heuristic verified 3 of 14 links and reported 11 as unreferenced because it does not follow C/C++ include, CMake target, indirect chip accessor, or docs-to-test relationships. I manually traced those links through the source includes, function calls, target definitions, CTest registrations, and current test output. No broken runtime or evidence link was found.
 
-| Artifact | Data variable | Source | Produces real data | Status |
+### Data-Flow Trace
+
+| Artifact | Data | Source | Real data | Status |
 |---|---|---|---|---|
-| `gn_state_capture_v1` / MVS encoder | Serialized state buffer | Loaded instance's guest, board, CPU, sound and YM state | Yes; the caller-owned buffer receives canonical encoded state, not a static result | ✓ FLOWING |
-| `gn_state_restore_v1` / MVS staging | Candidate decoded sections | Supplied bytes checked against schema, identity and destination media | Yes; candidates are validated/rebound before destination state is committed | ✓ FLOWING |
-| Continuation tests | Guest effects, raw video, PCM and elapsed emulated time | Future execution of uninterrupted and restored instances | Yes; tests compare observed values and traces | ✓ FLOWING |
+| gn_state_capture_v1 and MVS encoder | Caller-owned encoded state buffer | Loaded instance's guest, CPU, board, sound, and YM state | Yes; canonical fields are encoded from the active instance | FLOWING |
+| gn_state_restore_v1 and MVS staging | Candidate decoded sections | Caller-supplied bytes checked against schema, identity, nested validity, and destination media | Yes; validated staged state is rebound and committed to the destination | FLOWING |
+| Continuation and process tests | Guest effects, pixels, PCM, and emulated time | Future execution of uninterrupted and restored instances | Yes; actual observations are compared across continuation traces | FLOWING |
 
-There is no rendered UI or database path in this native-library phase.
+No rendered UI or database data path is part of this native-library phase.
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |---|---|---|---|
-| Full required continuation/state behaviors at current source | `python3 tools/verify_sdk.py --suite state` | SDK_VERIFY pass at `728a5ed8`; 13/13 named cases, 2,619 assertions | ✓ PASS |
-| Fresh-process export/import after exporter exit | `ctest --test-dir build/sdk-debug --no-tests=error -R '^sdk_state_process$' --output-on-failure` | 1/1 passed in 6.36 seconds | ✓ PASS |
-| Selected private MVS scene, local-only route | Sanctioned local qualifier using the source-built MVS importer | 31 assertions; four future frames; exact trace equality; historical SRAM restore and invalid-import atomicity passed | ✓ PASS |
-| Stable sanitizer routes | `python3 tools/verify_sdk.py --suite sanitizer` at `cee23b84` | ASan/UBSan 13/13; TSan 3/3; 8 consumers and 2 native-audio checks; 0 unsupported lanes | ✓ PASS |
+| Required native continuation/state cases on current source | python3 tools/verify_sdk.py --suite state | PASS; 13 CTests, 2,619 assertions; 56.71-second critical path on source 42cff966 | PASS |
+| Fresh-process export/import after exporter exit | ctest --test-dir build/sdk-debug --no-tests=error -R '^sdk_state_process$' --output-on-failure | PASS; 1/1 in 5.66 seconds | PASS |
+| Nested hostile state and relation controls | ctest --test-dir build/sdk-debug --no-tests=error -R '^sdk_state_hostile$' --output-on-failure | PASS; 48 cases / 1,085 assertions in 11.70 seconds | PASS |
+| Provenance and fixture rights | python3 tools/verify_sdk.py --suite provenance | PASS; 4 cases / 124 assertions | PASS |
+| Corrected public-content/reporter tests | python3 -m unittest tests.fuzz.test_state_controls tests.workflow.test_public_content tests.sdk.test_save_registration | PASS; 46 tests | PASS |
+| CI policy checks | python3 tools/verify_sdk.py --suite ci-policy | PASS; 2 assertions | PASS |
+
+The required current state run exceeds the generic 10-second spot-check target; the hostile CTest also exceeded it by 1.70 seconds. Both completed successfully and their actual durations are recorded. The first Python reporting command named nonexistent unittest modules and ended with two import errors; that failed invocation is preserved in build/phase04-refresh-reporting.log. The corrected command passed. The SDK verifier emits success receipts in its logs and did not create the requested standalone state/provenance JSON files.
 
 ### Probe Execution
 
-Not applicable. No plan declares a `probe-*.sh`, and the phase has no conventional migration/tooling probe contract.
+No phase plan or conventional phase probe path declares a probe-*.sh script. Probe execution is not applicable.
 
 ### Requirements Coverage
 
 | Requirement | Source plans | Status | Evidence |
 |---|---|---|---|
-| STATE-01 | 04-01 through 04-08 | ✓ SATISFIED | Current continuation/machine/YM and capture-boundary cases compare post-restore guest effects, pixels, PCM and time. |
-| STATE-02 | 04-04 through 04-08 | ✓ SATISFIED | Process exchange, repeat restore, isolation and destination ownership cases pass; named process check independently passed. |
-| STATE-03 | 04-01 through 04-11 | ✓ SATISFIED | Current malformed/nested/OOM/relation controls reject atomically; hostile 48/1,085 and OOM 856 assertions pass. |
-| STATE-04 | 04-01, 04-04 through 04-08 | ✓ SATISFIED | Distinct identities and the tested bidirectional Debug/Release exchange pair pass; platform claim remains limited to the tested Darwin arm64 toolchain. |
-| EVID-05 | 04-01 through 04-11 | ✓ SATISFIED | Required omission controls, nested recipes, rights checks and fail-closed verifier passed. |
+| STATE-01 | 04-01 through 04-08 | SATISFIED | Current continuation, machine, YM, process, and exchange cases compare future guest effects, raw video, PCM, and time. |
+| STATE-02 | 04-04 through 04-08 | SATISFIED | Current process, isolation, repeat-restore, and destination-ownership cases pass; named process CTest rerun passed. |
+| STATE-03 | 04-01 through 04-11 | SATISFIED | Current malformed/nested/OOM/relation checks reject before mutation with witness and owner checks; hostile matrix passed. |
+| STATE-04 | 04-01, 04-04 through 04-08 | SATISFIED | Independent identities and the tested bidirectional Debug/Release exchange pair pass; platform wording is limited to the tested Darwin arm64 toolchain. |
+| EVID-05 | 04-01 through 04-11 | SATISFIED | Current omission and nested hostile checks, rights/provenance checks, exact verifier inventory, and public-source scan pass. |
 
-No orphaned phase requirements were found. The active workstream maps these five requirements to Phase 04.
+No phase requirement is orphaned. The active workstream maps these five requirements to Phase 04.
 
-### Test Quality Audit
+### Review and Security Disposition
 
-| Test file(s) | Linked requirement | Disabled | Circular expected values | Assertion level | Verdict |
-|---|---|---:|---:|---|---|
-| `tests/sdk/test_state.c`, `tests/sdk/state_fixture.h` | STATE-01, STATE-03, STATE-04 | 0 | 0 | Multi-step/value comparisons of guest, video, PCM and time | ✓ PASS |
-| `tests/sdk/state_process.c`, `tests/sdk/test_state_exchange.py` | STATE-01, STATE-02, STATE-04 | 0 | 0 | Independent child-process continuation and exact trace equality | ✓ PASS |
-| `tests/fuzz/state_mutation.c`, `tests/fuzz/verify_state_controls.py`, `tests/fuzz/test_state_controls.py` | STATE-03, EVID-05 | 0 | 0 | Named validation/rejection assertions, parsed result denominator | ✓ PASS |
-| `tests/chips/test_z80.c`, `tests/chips/test_ym2610.c`, `tests/chips/check_ym2610.py` | STATE-01, STATE-03 | 0 | 0 | State transition, future output, boundary and failure-injection values | ✓ PASS |
-| `tests/workflow/test_public_content.py` and rights fixtures | EVID-05 | 0 | 0 | Rights digest/source identity and publication-policy assertions | ✓ PASS |
+The independent review of the five resumption-changed files is clean with no actionable findings. The review disposition has eight historical rows and zero open items. The current security-register command confirms all 29 planned threats closed with no accepted risk. The validation map retains coverage for all 24 tasks and no uncovered requirement. These gates do not replace the direct continuation evidence above.
 
-The identified write operations create child-process traces or temporary archives used by the tests; they do not generate expected machine values from the implementation under test. The public fixture provenance is documented in `tests/fixture/ORACLE.md`. **Disabled tests:** 0. **Circular patterns:** 0. **Insufficient assertions:** 0.
+### Retained Evidence and Limits
+
+- The prior local private-scene continuation remains source-bound to revision 728a5ed8: 31 assertions, four future frames, exact trace equality, historical SRAM restore, and invalid-import atomicity. It was not rerun in this freshness resumption; private media and outputs remain local.
+- The stable sanitizer campaign remains source-bound to revision cee23b84b828840857235c0ee051651668c3d9c1: ASan/UBSan 13 tests, TSan 3 tests, eight installed-consumer cases, two native-audio checks, 26 lane executions, and 580,059 assertions. It was not rerun. The earlier changing-source refusal and wrapper error reading a nonexistent output JSON remain preserved and are not pass evidence.
+- The UAT record remains complete with 31 automated test rows and zero required human checks at its recorded evidence revision 7728404880b46f654d548268c2a339d82f41637d. It was not rewritten or rerun as a user acceptance campaign.
+- The previous full SDK Debug result, 74/74 CTests, is historical and was not rerun. No hosted CI was run.
+- The current source-content scan passed with zero findings over 227 tracked source files. It was called with synthetic empty history input, so it does not assess repository history; the full-history scan remains outside this report.
+- The measured toolchain is Darwin 26 arm64, AppleClang 21.0.0.21000101, CMake 4.4.3, and Ninja 1.13.2. No claim is made about other platforms, hardware truth, or broader game compatibility.
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |---|---:|---|---|---|
-| `src/instance.c` | 959 | Comment records unmodeled calendar interrupt-output commands as an upstream TODO | Info | Bounded hardware-scope limitation; unrelated to snapshot continuation and no unreferenced `TBD`/`FIXME`/`XXX` debt markers were found. |
+| src/instance.c | 959 | Existing TODO about unmodeled calendar interrupt-output behavior | Info | Bounded hardware-profile limitation outside snapshot continuation; no unreferenced TBD/FIXME/XXX marker was found in the changed files. |
 
-Empty returns found in test/report helpers are defensive parse fallbacks; placeholder paths are synthetic public-content test canaries. No production stub, hollow state path or console-only implementation was found.
-
-### Review and Security Disposition
-
-The independent focused repair review at `cea9fd6c` is clean (0 Critical, 0 Warning, 0 Info findings across the seven repair files). The phase review disposition records 8 findings and 0 open rows; WR-04 and WR-05 are fixed with current runtime/reporting regressions. The security audit reconciles 29 planned threats with 0 open. WR-01 and three diagnostic/robustness Info items remain explicitly deferred; the WR-01 disposition says current bounded mixing/filtering and final saturation meet the required truth, and this report makes no broader semantic-validity claim.
+No production stub, hollow continuation path, or console-only implementation was found.
 
 ### Human Verification Required
 
-N/A — infrastructure/foundation phase with no user-facing elements. All acceptance criteria have current automated behavioral evidence, including the private local continuation criterion. `human_verification` is empty.
+None. This phase's success criteria are machine-checkable native behaviors; visual, interaction, physical-hardware, and other subjective evidence is outside its claim. The private-scene result is retained from prior automated local evidence and does not require a new human observation.
 
 ### Gaps Summary
 
-No roadmap truth or required artifact is missing or unwired. The current source supports the bounded continuation goal. The prior report's private pass is historical; this reassessment obtained a new source-bound local result and did not expose private inputs or outputs. Full CTest remains a prior-revision receipt and is not claimed as rerun. Only the tested Darwin arm64 AppleClang Debug/Release combination is asserted; unsupported platforms and broader hardware behavior remain unqualified.
+No roadmap truth, phase requirement, required artifact, or runtime link is missing or unwired. Current source-bound state, process, hostile, provenance, and policy checks pass. The result is limited to the recorded build, fixture, and bounded machine profile; retained private-scene and sanitizer evidence is explicitly historical rather than newly rerun.
 
 ### Decision Coverage
 
-All 20 trackable decisions in `04-CONTEXT.md` are honored by shipped artifacts. The GSD decision-coverage gate reports no unhonored decisions.
+The installed decision-coverage gate reports all 20 trackable decisions in 04-CONTEXT.md honored by shipped artifacts, with no unhonored decisions.
 
 ---
 
-_Verified: 2026-10-30T04:26:14Z_
+_Verified: 2026-10-30T14:27:33Z_
 _Verifier: gsd-verifier_

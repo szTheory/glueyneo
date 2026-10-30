@@ -6,6 +6,21 @@ Adapt the analysis to the phase and evidence available.
 
 ## Workflow and model control
 
+### Communication preferences
+
+Standing user correction, 2026-10-30: speak as an engineering colleague in
+plain, direct language. Explain workflow terms through their practical
+consequence. Keep hashes, internal IDs, detailed counts and audit metadata in
+linked artifacts unless needed for a decision. Progress updates report new
+information; during long waits, one brief factual line suffices. End with the
+actual outcome, remaining defects or blockers and next useful action, usually
+one short paragraph or at most three bullets; say when no user action is needed.
+Ask only when the answer changes scope, authority, risk, cost, an irreversible
+action or a required workflow boundary. Continue routine authorized work and
+bookkeeping without acknowledgments or prescribed reply phrases. Preserve an
+unresolved safety stop automatically; removing a redundant confirmation grants
+no authority for live tests, risk acceptance, another budget/window or phase.
+
 - For plan/execute/verify work, apply [shift-left verification](#shift-left-verification-and-minimal-human-handoff). For CI, shipping, CD and release recovery, also apply [CI/CD efficiency review](#cicd-efficiency-review). These are standing defaults; do not repeat the policy interview.
 - Pause after each named GSD step: initialization, discuss, plan, execute,
   verify and shipping; also pause before a new phase or milestone.
