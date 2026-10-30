@@ -1500,6 +1500,7 @@ RIGHTS_INVENTORY = Path("docs/rights-inventory.md")
 FIXTURE_RIGHTS_MANIFEST = Path("tests/fixture/rights-manifest.json")
 HISTORICAL_RECIPE_ORIGIN_POINTER = "/mvs_save_fixture/recipe_origin"
 HISTORICAL_RECIPE_ORIGIN_PATH = "tests/sdk/save_process.c"
+HISTORICAL_SAMPLE_ORIGIN_PATHS = {"tests/sdk/save_host.c", "tests/sdk/save_host.h"}
 RIGHTS_REVISION = re.compile(r"[0-9a-f]{40}")
 RIGHTS_EXEMPT_PREFIX = "third_party/"
 
@@ -2040,6 +2041,8 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
     unverifiable; it is never presented as proof of the original commit's contents. A depth-limited
     checkout performs only the exact pin and checked-head byte checks; the required full-history
     public-content job remains responsible for proving source ancestry before merge.
+    The sample helper's two origin_sources name immutable derivation blobs, not
+    live helper bytes; their cited blobs are checked without a current-byte claim.
     """
     manifest_path = FIXTURE_RIGHTS_MANIFEST.as_posix()
     checked_entry = _head_blob_entry(repository, head, manifest_path)
@@ -2154,17 +2157,25 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
             errors.append(f"fixture source identity {pointer} has malformed path, revision, digest, or byte count")
             continue
         by_path_revision.add((path, revision))
-        head_entry = _head_blob_entry(repository, head, path)
-        if head_entry is None:
-            errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
+        historical_helper = re.fullmatch(r"/sample_owned_helper/origin_sources/[0-9]+", pointer) is not None
+        if historical_helper and path not in HISTORICAL_SAMPLE_ORIGIN_PATHS:
+            errors.append(f"fixture source identity {pointer} has an unexpected historical helper path")
             continue
-        head_bytes, source_mode = head_entry
-        current_bytes = _read_regular_source_bytes(
-            source_root, path, expected_size=size, expected_mode=source_mode)
-        if (current_bytes is None or current_bytes != head_bytes or
-                len(head_bytes) != size or hashlib.sha256(head_bytes).hexdigest() != digest):
-            errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
-            continue
+        # The copied sample's derivation origin is immutable history, even when
+        # the live test helper is repaired later. Only these two named origins
+        # use historical bytes; sample_sources and all current rows stay strict.
+        if not historical_helper:
+            head_entry = _head_blob_entry(repository, head, path)
+            if head_entry is None:
+                errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
+                continue
+            head_bytes, source_mode = head_entry
+            current_bytes = _read_regular_source_bytes(
+                source_root, path, expected_size=size, expected_mode=source_mode)
+            if (current_bytes is None or current_bytes != head_bytes or
+                    len(head_bytes) != size or hashlib.sha256(head_bytes).hexdigest() != digest):
+                errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
+                continue
         resolves = (_git_exit(repository, ["rev-parse", "--verify", "--quiet",
                                            f"{revision}^{{commit}}"] ) == 0)
         relation = _revision_relation(repository, revision, head)
@@ -2190,8 +2201,10 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
             if not outer_allowed:
                 errors.append(f"fixture source identity {pointer} is unavailable and the outer rights-manifest row is not pinned")
                 continue
+            detail = ("historical helper bytes are not verified" if historical_helper else
+                      "checked-head path and bytes match")
             _note_once(observed, f"fixture source identity {pointer} revision {revision[:12]}: historical commit unavailable; "
-                               "checked-head path and bytes match under the outer rights-manifest pin")
+                                 f"{detail} under the outer rights-manifest pin")
 
     ancestry = value.get("frontend_continuation", {}) if isinstance(value, dict) else {}
     ancestry = ancestry.get("public_fixture_ancestry", {}) if isinstance(ancestry, dict) else {}

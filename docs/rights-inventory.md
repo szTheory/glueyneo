@@ -52,6 +52,15 @@ checked-head bytes must match. Either state reports ancestry as
 public-content check is required before merge. Descendant revisions, unpinned
 or changed outer rows, and mismatching blobs still fail.
 
+The two `sample_owned_helper.origin_sources` records are immutable derivation
+identities for `tests/sdk/save_host.c` and `.h`, as documented in the fixture
+oracle. Their digest and size bind the cited historical blobs; repairing the
+live helper does not rewrite those origins or assert sample/helper parity.
+The same revision, regular-file and exact-blob checks apply. Missing historical
+objects require the existing exact outer-manifest pin and report the origin
+bytes as unverified. All current source records, including `sample_sources`,
+still require the checked-head bytes as well as their cited source blobs.
+
 The machine-readable list below is the scanner's canonical item-level record.
 Update it only with exact source revision, digest, license/permission evidence,
 and a notice that is present in each applicable package. Adding a fixture,

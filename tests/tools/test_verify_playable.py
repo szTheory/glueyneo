@@ -3442,6 +3442,45 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             fx.repo, fx.repo, "HEAD", allowlist=wrong_origin_pin)
         self.assertTrue(any("does not hold the recorded bytes" in problem for problem in problems), problems)
 
+    def test_sample_helper_origin_preserves_historical_bytes_after_live_helper_changes(self) -> None:
+        fx = self.source_identity_fixture()
+        self.git(fx.repo, "checkout", "-q", "feature")
+        relative = "tests/sdk/save_host.c"
+        helper = fx.repo / relative
+        helper.write_bytes(b"original helper\n")
+        origin_revision = self.commit(fx.repo, "original helper", relative)
+        origin = {"path": relative, "source_revision": origin_revision,
+                  "sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+                  "bytes": helper.stat().st_size, "license": "MIT", "notice": "LICENSE"}
+        helper.write_bytes(b"repaired live helper\n")
+        self.commit(fx.repo, "repair live helper", relative)
+        manifest_path = fx.repo / fx.manifest_path
+        baseline = json.loads(manifest_path.read_text(encoding="utf-8"))
+        baseline["sample_owned_helper"] = {"origin_sources": [origin]}
+
+        def check_manifest(value: object) -> list[str]:
+            manifest_path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            revision = self.commit(fx.repo, "bind helper origin", fx.manifest_path)
+            self.write_inventory(fx.repo, [{
+                "path": fx.manifest_path,
+                "sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+                "kind": "fixture-rights-manifest", "license": "MIT", "rights": "affirmative",
+                "source_revision": revision, "provenance": "fixture manifest", "notice": "LICENSE",
+            }])
+            self.commit(fx.repo, "bind outer helper manifest", playable.RIGHTS_INVENTORY.as_posix())
+            return playable.fixture_source_identity_errors(fx.repo, fx.repo, "HEAD")
+
+        self.assertEqual(check_manifest(baseline), [])
+        for field, value in (("sha256", "0" * 64), ("bytes", 1),
+                             ("path", "tests/source.c"), ("source_revision", "f" * 40)):
+            with self.subTest(field=field):
+                changed = json.loads(json.dumps(baseline))
+                changed["sample_owned_helper"]["origin_sources"][0][field] = value
+                self.assertTrue(check_manifest(changed), "forged helper origin must fail")
+        current = json.loads(json.dumps(baseline))
+        current["sample_owned_helper"]["sample_sources"] = [origin]
+        self.assertTrue(check_manifest(current), "current source rows must still match live bytes")
+
     def test_historical_recipe_origin_is_mirrored_and_separate_from_current_identities(self) -> None:
         fx = self.source_identity_fixture()
         manifest = json.loads((fx.repo / fx.manifest_path).read_text(encoding="utf-8"))

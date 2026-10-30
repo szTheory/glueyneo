@@ -487,9 +487,16 @@ class PublicContentTests(unittest.TestCase):
         self.assertRegex(origin_revision, r"^[0-9a-f]{40}$")
         self.assertTrue(all(row["source_revision"] == origin_revision for row in origins))
         for row in origins:
-            current = (ROOT / row["path"]).read_bytes()
-            self.assertEqual(len(current), row["bytes"])
-            self.assertEqual(hashlib.sha256(current).hexdigest(), row["sha256"])
+            self.assertIn(row["path"], playable.HISTORICAL_SAMPLE_ORIGIN_PATHS)
+            relation = playable._revision_relation(ROOT, row["source_revision"], "HEAD")
+            if relation == "ancestor":
+                original = playable._head_blob_entry(ROOT, row["source_revision"], row["path"])
+                self.assertIsNotNone(original)
+                self.assertEqual(len(original[0]), row["bytes"])
+                self.assertEqual(hashlib.sha256(original[0]).hexdigest(), row["sha256"])
+            else:
+                self.assertTrue(any("/sample_owned_helper/origin_sources/" in note
+                                    for note in identity_notes), identity_notes)
         for row in helper["sample_sources"]:
             self.assertRegex(row["source_revision"], r"^[0-9a-f]{40}$")
             current = (ROOT / row["path"]).read_bytes()
