@@ -2,9 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
-status: planning
-last_updated: "2026-10-30T18:21:01.660971+00:00"
+current_phase: 08
+current_phase_name: ZIP and BIOS first play
+status: Ready for planning — Phase 08 discussion complete
+stopped_at: Phase 08 discussion complete; saved handoff checks passed; user/model boundary before planning
+last_updated: "2026-10-30T18:37:26.999Z"
 last_activity: 2026-10-30
+last_activity_desc: Phase 08 discussion decisions and independent review saved; planning is the next named step
+state_head: 8a2144f6a19ae15c1abd85fa52a3129f96355696
 progress:
   total_phases: 3
   completed_phases: 0
@@ -20,15 +25,15 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.3 ordinary ZIP/BIOS gaming, Last Blade 2 and Playstead readiness; all 12 requirements and the three-phase roadmap approved; ready for Phase 08 discussion.
+**Current focus:** v0.3 Phase 08 ZIP and BIOS first play; discussion complete and ready for planning. Phase 08 is incomplete; Phases 09–10 remain pending.
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 08 — ZIP and BIOS first play (not started; 3 approved phases)
-Plan: —
-Status: Ready for Phase 08 discussion
-Last activity: 2026-10-30 — Approved Phases 08–10; milestone initialization complete, no phase started
+Phase: 08 — ZIP and BIOS first play (discussion complete; not implemented; 3 approved phases)
+Plan: — (no Phase 08 plans; last executed plan remains archived 07-09)
+Status: Ready for planning — Phase 08 discussion complete
+Last activity: 2026-10-30 — Phase 08 discussion decisions and independent review saved; planning is the next named step
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -145,7 +150,7 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Next command:** `$gsd-discuss-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`.
+**Next command:** `$gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 08 discussion is complete; read [phases/08-zip-and-bios-first-play/08-CONTEXT.md](phases/08-zip-and-bios-first-play/08-CONTEXT.md) and [phases/08-zip-and-bios-first-play/08-DISCUSSION-VALIDATION.md](phases/08-zip-and-bios-first-play/08-DISCUSSION-VALIDATION.md) for the current handoff. The initialization narrative below is historical and superseded; no Phase 08 plan or implementation exists.
 It resolves Phase 08's ZIP/BIOS loading, player artifact/docs and acceptance
 choices before detailed planning. Requirements and roadmap approval are
 complete; do not repeat either gate or resume new-milestone. Pause for the
@@ -180,6 +185,10 @@ No pending todo files exist to link; the pacing seed is retained unmodified.
 
 ## Session Continuity
 
-Last session: 2026-10-30
-Stopped at: v0.3 initialization complete; user/model boundary before Phase 08 discussion
-Resume file: None; use STATE.md, ROADMAP.md and REQUIREMENTS.md
+Last session: 2026-10-30T18:37:26.983Z
+Stopped at: Phase 08 discussion complete; saved handoff checks passed; user/model boundary before planning
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-CONTEXT.md
+
+## Decisions
+
+- [Phase 08]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
