@@ -6748,8 +6748,13 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     uint32_t *pixels_b = (uint32_t *)malloc(pixel_bytes);
     int16_t *audio_a = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
     int16_t *audio_b = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    uint8_t *save_sram_before = (uint8_t *)malloc(
+        GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    uint8_t *save_envelope = (uint8_t *)malloc(
+        GN_MVS_SAVE_ENVELOPE_V1_BYTES);
     assert(pixels_a != NULL && pixels_b != NULL && audio_a != NULL &&
-           audio_b != NULL);
+           audio_b != NULL && save_sram_before != NULL &&
+           save_envelope != NULL);
 
     gn_instance *subject = bb_start(&media);
     gn_instance *peer = bb_start(&media);
@@ -6782,10 +6787,57 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     assert(memcmp(pixels_a, pixels_b, pixel_bytes) == 0);
 
     /* A rejected replacement load leaves the live machine and its history
-     * unchanged. */
+     * unchanged, including its SRAM owner and an unacknowledged save receipt. */
+    uint8_t *subject_save_ram = NULL;
+    uint8_t *fresh_save_ram = NULL;
+    size_t subject_save_ram_size = 0u;
+    size_t fresh_save_ram_size = 0u;
+    assert(gn_private_mvs_save_ram_view(subject, &subject_save_ram,
+                                        &subject_save_ram_size) == GN_STATUS_OK);
+    assert(gn_private_mvs_save_ram_view(fresh, &fresh_save_ram,
+                                        &fresh_save_ram_size) == GN_STATUS_OK);
+    assert(subject_save_ram != NULL && fresh_save_ram != NULL &&
+           subject_save_ram_size == GN_MVS_SAVE_PAYLOAD_V1_BYTES &&
+           fresh_save_ram_size == subject_save_ram_size);
+    assert(gn_test_mvs_write_bus8(subject, UINT32_C(0xd00000), 0x5au) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(fresh, UINT32_C(0xd00000), 0x5au) ==
+           GN_STATUS_OK);
+    memcpy(save_sram_before, subject_save_ram, subject_save_ram_size);
+    gn_mvs_save_scope_v1 save_scope;
+    memset(&save_scope, 0, sizeof(save_scope));
+    save_scope.size = (uint32_t)sizeof(save_scope);
+    save_scope.scope[0] = 0x84u;
+    save_scope.scope[15] = 0x21u;
+    gn_mvs_save_detail_v1 save_detail;
+    memset(&save_detail, 0, sizeof(save_detail));
+    assert(gn_mvs_save_scope_renew_v1(subject, &save_scope,
+            sizeof(save_scope), &save_detail, sizeof(save_detail)) ==
+           GN_STATUS_OK);
+    size_t save_written = 0u;
+    gn_mvs_save_receipt_v1 pending_receipt;
+    memset(&pending_receipt, 0, sizeof(pending_receipt));
+    assert(gn_mvs_save_export_v1(subject, save_envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &save_written,
+            &pending_receipt, sizeof(pending_receipt), &save_detail,
+            sizeof(save_detail)) == GN_STATUS_OK);
+    assert(save_written == GN_MVS_SAVE_ENVELOPE_V1_BYTES &&
+           pending_receipt.export_sequence != 0u);
     gn_mvs_manifest invalid_manifest = media.manifest;
     invalid_manifest.region_count--;
     assert(gn_load_mvs(subject, &invalid_manifest) == GN_STATUS_INVALID_MEDIA);
+    uint8_t *subject_save_ram_after = NULL;
+    size_t subject_save_ram_size_after = 0u;
+    assert(gn_private_mvs_save_ram_view(subject, &subject_save_ram_after,
+            &subject_save_ram_size_after) == GN_STATUS_OK);
+    assert(subject_save_ram_after == subject_save_ram &&
+           subject_save_ram_size_after == subject_save_ram_size &&
+           memcmp(subject_save_ram_after, save_sram_before,
+                  subject_save_ram_size) == 0 &&
+           fresh_save_ram[0] == save_sram_before[0]);
+    assert(gn_mvs_save_ack_v1(subject, &pending_receipt,
+            sizeof(pending_receipt), &save_detail, sizeof(save_detail)) ==
+           GN_STATUS_OK);
     memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
     memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
     request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
@@ -6797,6 +6849,7 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     pcm_test_same_execution(&first, &second);
     assert(memcmp(audio_a, audio_b,
                   storage_frames * 2u * sizeof(int16_t)) == 0);
+    assert(memcmp(pixels_a, pixels_b, pixel_bytes) == 0);
 
     assert(gn_unload(subject) == GN_STATUS_OK);
     size_t capacity_after_unload = 77u;
@@ -6878,6 +6931,8 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     free(media.copy);
     free(audio_b);
     free(audio_a);
+    free(save_envelope);
+    free(save_sram_before);
     free(pixels_b);
     free(pixels_a);
 }

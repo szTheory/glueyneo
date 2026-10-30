@@ -67,6 +67,26 @@ longer valid after unload, successful image replacement, or instance
 destruction. The retention tests cover the actual Libretro endpoint and the
 native save tests cover their separate `GNSV` envelope.
 
+## Failed loads and frontend progress files
+
+Many frontends unload the current core content before attempting to load a
+replacement. If that replacement has a malformed ZIP, missing firmware, or
+another admission error, this adapter returns false with no machine loaded;
+it cannot restore the frontend's earlier machine. The frontend can retry with
+valid content in the same process, and the adapter reports fixed recovery text
+through the extended message interface, the ordinary message interface, or
+its existing error log.
+
+The core does not own or write the frontend's SRAM, state, or input archive
+files. Local regression tests use isolated temporary directories and verify
+sentinel bytes across load errors, allocation failures, unload, retry, and both
+existing SRAM state-load policies. A frontend may name its SRAM and state files
+from the selected archive path, so renaming or moving an archive can change
+which frontend progress files it associates with that game. Native media
+identity remains content based; there is no automatic save migration or
+universal save-game promise. Native callers retain their loaded instance when
+they submit an invalid replacement directly to the native load API.
+
 ## State load, undo, and SRAM policy
 
 The two `block_sram_overwrite` settings intentionally produce different

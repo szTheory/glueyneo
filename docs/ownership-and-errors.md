@@ -191,15 +191,18 @@ and digest identities are test-only and always carry
 qualification result. The `--check-fresh` command performs the same rebuild and
 identity comparison before it can print `qualifier fresh`.
 
-The private `glueyneo_mvs_archive` host target owns ZIP normalization and pinned
-zlib linkage for importer consumers; native runtime targets stay independent of
-it. The Libretro adapter consumes only `GNMV` and does not link this archive
-target in this plan. When the frontend offers
-`RETRO_ENVIRONMENT_GET_LOG_INTERFACE` it emits exactly one
-line per `GNMV` load, always fixed text, and `retro_load_game` returns false on
-every rejection with no instance retained, so the next valid load succeeds and
-`retro_deinit` leaves nothing to release. Without a log interface the loads
-behave the same and stay silent.
+The private `glueyneo_mvs_archive` host target owns bounded ZIP normalization
+and pinned zlib linkage for importer and Libretro consumers; native runtime
+targets stay independent of it. Libretro accepts normalized `GNMV` memory
+content and selected ZIP fullpaths. ZIP errors are mapped to fixed, actionable
+text by cause and firmware role. The adapter tries the supported extended
+frontend-message interface first, falls back to ordinary `SET_MESSAGE`, and
+keeps the fixed error log as the final reporting route. It never includes a
+selected path, archive member, byte sequence, or local digest in that text.
+Every rejected load returns false and leaves no newly loaded instance, so a
+frontend that unloads before replacement can retry with valid content. The
+native API has a separate atomic replacement contract: a rejected native
+candidate keeps the existing instance and its progress intact.
 
 | Log line | Cause |
 | --- | --- |

@@ -74,6 +74,12 @@ static size_t test_parent_bios_zip_size;
 static size_t test_vfs_game_opens;
 static size_t test_vfs_system_bios_opens;
 static size_t test_vfs_parent_bios_opens;
+static const uint8_t progress_sram_sentinel[] = {
+    0x52u, 0x41u, 0x4du, 0x21u, 0x08u};
+static const uint8_t progress_state_sentinel[] = {
+    0x47u, 0x4eu, 0x53u, 0x54u, 0x04u};
+static const uint8_t progress_archive_sentinel[] = {
+    0x50u, 0x4bu, 0x03u, 0x04u, 0x84u};
 
 typedef enum {
     TEST_VFS_NO_FAULT,
@@ -621,6 +627,67 @@ static void remove_local_fixture_directory(void) {
 #endif
 }
 
+static bool prepare_progress_sentinels(void) {
+    static const char directory[] = "glueyneo-08-04-progress";
+#if defined(_WIN32)
+    if (_mkdir(directory) != 0) return false;
+#else
+    if (mkdir(directory, 0700) != 0) return false;
+#endif
+    return write_local_fixture("glueyneo-08-04-progress/save.srm",
+                               progress_sram_sentinel,
+                               sizeof(progress_sram_sentinel)) &&
+        write_local_fixture("glueyneo-08-04-progress/state.bin",
+                            progress_state_sentinel,
+                            sizeof(progress_state_sentinel)) &&
+        write_local_fixture("glueyneo-08-04-progress/input.zip",
+                            progress_archive_sentinel,
+                            sizeof(progress_archive_sentinel));
+}
+
+static bool progress_sentinels_match(void) {
+    static const struct {
+        const char *path;
+        const uint8_t *bytes;
+        size_t size;
+    } sentinels[] = {
+        {"glueyneo-08-04-progress/save.srm", progress_sram_sentinel,
+         sizeof(progress_sram_sentinel)},
+        {"glueyneo-08-04-progress/state.bin", progress_state_sentinel,
+         sizeof(progress_state_sentinel)},
+        {"glueyneo-08-04-progress/input.zip", progress_archive_sentinel,
+         sizeof(progress_archive_sentinel)}
+    };
+    uint8_t actual[8];
+    for (size_t index = 0u;
+         index < sizeof(sentinels) / sizeof(sentinels[0]); ++index) {
+        FILE *file = gn_portable_fopen(sentinels[index].path, "rb");
+        if (file == NULL) return false;
+        const size_t read = fread(actual, 1u, sizeof(actual), file);
+        const int extra = fgetc(file);
+        const int close_status = fclose(file);
+        const bool matched = read == sentinels[index].size &&
+            memcmp(actual, sentinels[index].bytes, read) == 0 &&
+            extra == EOF && close_status == 0;
+        if (!matched) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void remove_progress_sentinels(void) {
+    static const char directory[] = "glueyneo-08-04-progress";
+    (void)remove("glueyneo-08-04-progress/save.srm");
+    (void)remove("glueyneo-08-04-progress/state.bin");
+    (void)remove("glueyneo-08-04-progress/input.zip");
+#if defined(_WIN32)
+    (void)_rmdir(directory);
+#else
+    (void)rmdir(directory);
+#endif
+}
+
 static void capture_log(enum retro_log_level level, const char *format, ...) {
     (void)level;
     if (continuation_observer_output) {
@@ -1123,6 +1190,8 @@ static int write_save_fixture(const char *path) {
 
 static int run_zip_adapter_contract(void) {
     static const uint8_t poisoned_data[32] = "GNMV-not-content";
+    CHECK(prepare_progress_sentinels(),
+          "private test-owned progress sentinel files are prepared");
     content_override_registered = false;
     content_override_command_order = 0u;
     environment_command_order = 0u;
@@ -1516,6 +1585,9 @@ static int run_zip_adapter_contract(void) {
     test_vfs_current_fault = TEST_VFS_NO_FAULT;
     sound_mode = true;
     check_load_error_messages_and_recovery();
+    CHECK(progress_sentinels_match(),
+          "failed firmware/archive loads and valid retries leave SRAM, state, and input files unchanged");
+    remove_progress_sentinels();
 
     retro_deinit();
     free(test_game_zip);

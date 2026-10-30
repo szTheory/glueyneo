@@ -23,6 +23,7 @@
 #else
 #include <errno.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -50,6 +51,17 @@ static unsigned audio_callbacks;
 static unsigned frontend_message_count;
 static bool frontend_message_was_extended;
 static char frontend_message[160];
+static unsigned progress_sentinel_generation;
+static char progress_sentinel_directory[96];
+static char progress_sentinel_sram_path[128];
+static char progress_sentinel_state_path[128];
+static char progress_sentinel_input_path[128];
+static const uint8_t progress_sram_expected[] = {
+    0x53u, 0x52u, 0x41u, 0x4du, 0x08u};
+static const uint8_t progress_state_expected[] = {
+    0x47u, 0x4eu, 0x53u, 0x54u, 0x08u};
+static const uint8_t progress_input_expected[] = {
+    0x50u, 0x4bu, 0x03u, 0x04u, 0x08u};
 static unsigned assertion_count;
 static unsigned assertion_failures;
 static const char *safety_executable_path;
@@ -63,6 +75,89 @@ static void safety_check(int passed, const char *label, unsigned line) {
         ++assertion_failures;
         (void)fprintf(stderr, "FAIL line %u: %s\n", line, label);
     }
+}
+
+static bool write_sentinel_file(const char *path, const uint8_t *bytes,
+                                size_t size) {
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) return false;
+    const bool wrote_all = fwrite(bytes, 1u, size, file) == size;
+    return fclose(file) == 0 && wrote_all;
+}
+
+static bool prepare_progress_sentinels(void) {
+    ++progress_sentinel_generation;
+#if defined(_WIN32)
+    const unsigned long process_id = (unsigned long)GetCurrentProcessId();
+#else
+    const unsigned long process_id = (unsigned long)getpid();
+#endif
+    (void)snprintf(progress_sentinel_directory,
+                   sizeof(progress_sentinel_directory),
+                   "glueyneo-08-04-policy-%lu-%u", process_id,
+                   progress_sentinel_generation);
+    (void)snprintf(progress_sentinel_sram_path,
+                   sizeof(progress_sentinel_sram_path), "%s/save.srm",
+                   progress_sentinel_directory);
+    (void)snprintf(progress_sentinel_state_path,
+                   sizeof(progress_sentinel_state_path), "%s/state.bin",
+                   progress_sentinel_directory);
+    (void)snprintf(progress_sentinel_input_path,
+                   sizeof(progress_sentinel_input_path), "%s/input.zip",
+                   progress_sentinel_directory);
+#if defined(_WIN32)
+    if (!CreateDirectoryA(progress_sentinel_directory, NULL)) return false;
+#else
+    if (mkdir(progress_sentinel_directory, 0700) != 0) return false;
+#endif
+    return write_sentinel_file(progress_sentinel_sram_path,
+                               progress_sram_expected,
+                               sizeof(progress_sram_expected)) &&
+        write_sentinel_file(progress_sentinel_state_path,
+                            progress_state_expected,
+                            sizeof(progress_state_expected)) &&
+        write_sentinel_file(progress_sentinel_input_path,
+                            progress_input_expected,
+                            sizeof(progress_input_expected));
+}
+
+static bool progress_sentinels_match(void) {
+    const struct {
+        const char *path;
+        const uint8_t *bytes;
+        size_t size;
+    } sentinels[] = {
+        {progress_sentinel_sram_path, progress_sram_expected,
+         sizeof(progress_sram_expected)},
+        {progress_sentinel_state_path, progress_state_expected,
+         sizeof(progress_state_expected)},
+        {progress_sentinel_input_path, progress_input_expected,
+         sizeof(progress_input_expected)}
+    };
+    uint8_t actual[8];
+    for (size_t index = 0u;
+         index < sizeof(sentinels) / sizeof(sentinels[0]); ++index) {
+        FILE *file = fopen(sentinels[index].path, "rb");
+        if (file == NULL) return false;
+        const size_t read = fread(actual, 1u, sizeof(actual), file);
+        const int extra = fgetc(file);
+        const int close_status = fclose(file);
+        if (read != sentinels[index].size ||
+            memcmp(actual, sentinels[index].bytes, read) != 0 ||
+            extra != EOF || close_status != 0) return false;
+    }
+    return true;
+}
+
+static void remove_progress_sentinels(void) {
+    (void)remove(progress_sentinel_sram_path);
+    (void)remove(progress_sentinel_state_path);
+    (void)remove(progress_sentinel_input_path);
+#if defined(_WIN32)
+    (void)RemoveDirectoryA(progress_sentinel_directory);
+#else
+    (void)rmdir(progress_sentinel_directory);
+#endif
 }
 
 static bool environment_callback(unsigned command, void *data) {
@@ -716,6 +811,9 @@ static void callback_restore_rejects_each_reachable_allocation_failure(void) {
     size_t c_attempted = 0u;
     size_t c_reached = 0u;
     size_t ym_reached = 0u;
+    const bool sentinels_ready = prepare_progress_sentinels();
+    SAFETY_CHECK(sentinels_ready,
+                 "allocation-failure test creates isolated progress sentinel files");
     const bool loaded = initialize_pair(&bundle, &bundle_size, &witness);
     SAFETY_CHECK(loaded, "allocation matrix loads the real adapter callback");
     if (!loaded) goto cleanup;
@@ -871,6 +969,11 @@ cleanup:
     destroy_pair(bundle, witness);
     free(sram_before);
     free(baseline);
+    if (sentinels_ready) {
+        SAFETY_CHECK(progress_sentinels_match(),
+                     "injected callback allocation failures leave progress files byte-identical");
+        remove_progress_sentinels();
+    }
     TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
                               "callback allocation-failure assertions pass");
 }
@@ -1310,10 +1413,18 @@ cleanup:
 }
 
 static void adapter_policy_and_isolation_matrix(void) {
+    const bool sentinels_ready = prepare_progress_sentinels();
+    SAFETY_CHECK(sentinels_ready,
+                 "SRAM policy test creates isolated progress sentinel files");
     native_instance_a_b_memory_isolation();
     simulate_frontend_policy_copies(0u);
     simulate_frontend_policy_copies(1u);
     adapter_replacement_unload_reload_and_deinit();
+    if (sentinels_ready) {
+        SAFETY_CHECK(progress_sentinels_match(),
+                     "both SRAM policies, unload, failed replacement, retry, and valid load leave progress files byte-identical");
+        remove_progress_sentinels();
+    }
     SAFETY_CHECK(assertion_failures == 0u,
                  "all quiescent policy, instance, and lifecycle assertions pass");
 }
