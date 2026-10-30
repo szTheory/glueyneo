@@ -1,5 +1,31 @@
 # Milestones: Glueyneo
 
+## v0.2 Playable continuation and durable saves (Shipped: 2026-10-30)
+
+**Delivered:** Accepted native continuation and durable MVS SRAM, pinned actual RetroArch policies, runnable installed examples and source-bound SDK delivery. Public SDK v0.2.3 retains its immutable source/artifact identity.
+
+**Closeout type:** `override_closeout`, explicitly approved by the user on 2026-10-30. **Known audit debt:** ten accepted nonblocking items. **Known verification overrides:** 5 newly acknowledged, 0 carried forward from a prior close (see [STATE.md Deferred Items](STATE.md#deferred-items)). All four phase gates pass; no unsatisfied requirement or phase-verification override.
+
+**Phases completed:** 04–07; **29 plans / 63 tasks**. Final executed plan: **07-09**. The installed archive rollup reports 55 tasks; plan XML and SUMMARY metrics independently establish 63. Historical summaries remain unchanged.
+
+**Key accomplishments:**
+
+- Captured/restored the bounded native machine across independent instances and fresh processes, with exact future guest/video/PCM/time observations and independent compatibility identities.
+- Added bounded nested state validation, staged atomic restore, hostile-input controls and swept allocation-failure evidence.
+- Retained guest-written MVS SRAM across fresh processes with nonrewinding ACK ownership and a measured ordered Darwin/APFS host protocol.
+- Exercised actual pinned RetroArch state restore, both SRAM policies, Undo Load, normal-exit writeback and a separate periodic-save route.
+- Shipped runnable relocated static/shared examples; repaired evidence object-row rejection and installed sanitizer runtime linkage; delivered protected source-bound SDK v0.2.3.
+
+**Stats:** Four phases, 29 plans, 63 tasks; five elapsed days, 2026-10-25 → 2026-10-30. The local `v0.1..` pre-closeout envelope contains 567 commits and 374 changed files (91,188 insertions / 922 deletions), including planning and delivery work; it is not isolated runtime churn. Local owned C/header inventory: 21,689 physical lines in 11 tracked files. [Exact accounting](milestones/v0.2-CLOSEOUT.md#plan-task-and-history-accounting).
+
+**Debt and limits:** [Ten dispositions](milestones/v0.2-CLOSEOUT.md#debt-disposition). Native exchange is one Darwin arm64 Debug/Release pair; host durability is the tested local Darwin/APFS process protocol; actual frontend evidence is pinned RetroArch 1.22.2 macOS arm64. Physical power loss, broad hardware/game/platform support and performance remain unqualified.
+
+**What's next:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha` selects fresh scope and requirements after the user continues. No new milestone or phase allocated here.
+
+[Roadmap](milestones/v0.2-ROADMAP.md) · [Requirements](milestones/v0.2-REQUIREMENTS.md) · [Audit](milestones/v0.2-MILESTONE-AUDIT.md) · [Closeout](milestones/v0.2-CLOSEOUT.md).
+
+---
+
 ## v0.1 CPU/bus diagnostic SDK alpha (Shipped: 2026-10-25)
 
 **Delivered:** An offline installable C diagnostic SDK, headless runner and qualified unsigned distribution; public package v0.2.1 is bound to `fdc241e0f554d61c7a270cad141fd51c2aa2b334`.

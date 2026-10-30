@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "milestone": "v0.2",
+  "checked_at": "2026-10-30T17:19:31.612791+00:00",
+  "archival_outcome": "pass",
+  "behavior_campaign_rerun": false,
+  "manifest_files": 226,
+  "phase_files": 223,
+  "approved_acknowledgment_changed_files": 3,
+  "plans": 29,
+  "summaries": 29,
+  "tasks": 63,
+  "requirements": {
+    "checked": 16,
+    "complete_traceability_rows": 16,
+    "wording_unchanged": true
+  },
+  "current_generated_local_links": 97,
+  "saved_evidence_integrity": {
+    "source_integrity": {
+      "checked": 119,
+      "matching": 119
+    },
+    "log_integrity": {
+      "checked": 20,
+      "matching": 20
+    },
+    "other_evidence_integrity": {
+      "checked": 25,
+      "matching": 25
+    }
+  },
+  "delivery_receipt_sha256": "b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee",
+  "generated_prose_content_findings": [],
+  "shared_project_unchanged": true,
+  "unrelated_edits_unchanged": true,
+  "scanner": {
+    "open": 0,
+    "acknowledged": 5
+  },
+  "next_init": {
+    "workstream": "cpu-bus-diagnostic-sdk-alpha",
+    "latest_completed_milestone": null,
+    "phase_dir_count": 0,
+    "starts_next_workflow": false,
+    "limitation": "Installed getLatestCompletedMilestone reads shared root MILESTONES.md, so latest_completed_milestone is null; actual workstream MILESTONES.md records v0.2 and all scoped paths resolve correctly."
+  },
+  "controls": {
+    "legacy_phase01_docs": {
+      "outcome": "fail",
+      "baseline_same_failure": true,
+      "tests": 8,
+      "failures": 5,
+      "reason": "Unchanged HEAD README omits historical test-required planning links. Out of v0.2 archive scope; retained as an existing repository control failure."
+    },
+    "ci_policy": {
+      "outcome": "pass",
+      "log": "build/milestone-v0.2-closeout-2026-10-30/ci-policy-after-staging.log"
+    },
+    "initial_transient_failure": {
+      "outcome": "fail_preserved",
+      "reason": "Archive move before staging leaves old paths in git ls-files; scanner refuses missing plan files."
+    }
+  },
+  "limitations": [
+    "Installed next-init reports null latest_completed_milestone because that helper reads shared root MILESTONES.md; manually checked workstream ledger and resolved scoped paths.",
+    "Original frozen phase/audit/state/machine evidence and unchanged shared PROJECT.md retain historical path/routing references; use archive index mapping.",
+    "No fresh runtime/sanitizer/frontend/release/public-download qualification.",
+    "Local planning tag must not publish private local history."
+  ],
+  "failures": []
+}
