@@ -384,6 +384,35 @@ class FrontendRegistrationTests(unittest.TestCase):
                 pin.assert_called_once()
                 self.assertIs(pin.call_args.kwargs["manifest"], manifest)
 
+    def test_frontend_metadata_rejects_extra_sibling_fields(self) -> None:
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        for field in (None, "rights", "pinned_frontend", "public_fixture_ancestry", "historical_results"):
+            candidate = copy.deepcopy(manifest)
+            target = candidate["frontend_continuation"]
+            if field is not None:
+                target = target[field]
+            target["private_scene_identifier"] = "synthetic-private-identifier"
+            with self.subTest(field=field), self.assertRaisesRegex(
+                    VERIFY.VerificationError, "frontend continuation metadata schema changed"):
+                VERIFY.validate_frontend_phase_provenance_contract(candidate, ROOT)
+
+    def test_frontend_raw_manifest_rejects_duplicate_keys(self) -> None:
+        scene = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))[
+            "frontend_continuation"]["selected_private_scene"]
+        raw_scene = json.dumps(scene).replace(
+            '"rights_basis":', '"rights_basis": "synthetic-private-identifier", "rights_basis":', 1)
+        self.assertTrue(VERIFY._frontend_private_manifest_safe(json.loads(raw_scene)))
+        for raw in (raw_scene, '{"row": [' + raw_scene + ']}', '{"x": 1, "x": 2}'):
+            with self.subTest(raw=raw), self.assertRaisesRegex(
+                    VERIFY.VerificationError, "duplicate fixture manifest key"):
+                VERIFY.parse_frontend_fixture_manifest(raw)
+        manifest = {"frontend_continuation": scene}
+        raw_manifest = '{"frontend_continuation":' + raw_scene + '}'
+        with mock.patch.object(VERIFY, "validate_frontend_phase_provenance_contract", return_value=1), \
+                mock.patch.object(Path, "read_text", return_value=raw_manifest), \
+                self.assertRaisesRegex(VERIFY.VerificationError, "duplicate fixture manifest key"):
+            VERIFY.validate_frontend_phase_provenance(manifest, ROOT)
+
     def test_documentation_and_provenance_modes_have_redacted_pass_receipts(self) -> None:
         for mode, marker in (("docs", "FRONTEND_DOCS_RESULT"),
                              ("provenance", "FRONTEND_PROVENANCE_RESULT")):

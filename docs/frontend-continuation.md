@@ -132,8 +132,8 @@ repair 2/2 remain separate historical results; neither is relabelled as a
 Phase 06 frontend result.
 
 The public fixture manifest's selected-private-scene row contains only the
-fixed public policy fields and values. Extra fields, identifiers, and free-form
-rights text are rejected. Provenance controls check each phase rule and its
+fixed public policy fields and values. Extra metadata fields, identifiers,
+free-form rights text, and duplicate JSON keys are rejected. Provenance controls check each phase rule and its
 specific rejection separately from the checked-HEAD manifest/source binding;
 both checks are required for the live manifest.
 

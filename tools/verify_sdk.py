@@ -1225,6 +1225,18 @@ def _frontend_private_manifest_safe(section: dict[str, Any]) -> bool:
 _SOURCE_HISTORY_REPORTS: set[str] = set()
 
 
+def parse_frontend_fixture_manifest(raw: str) -> Any:
+    """Retain every raw field for validation by refusing duplicate JSON keys."""
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise VerificationError("duplicate fixture manifest key")
+            value[key] = item
+        return value
+    return json.loads(raw, object_pairs_hook=unique_object)
+
+
 def _report_unverifiable_source_history(notes: list[str]) -> None:
     if not notes:
         return
@@ -1246,6 +1258,24 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
     section = manifest.get("frontend_continuation")
     if not isinstance(section, dict):
         raise VerificationError("phase-specific frontend continuation provenance is missing")
+    section_fields = {"scope", "license", "notice", "rights", "selected_private_scene",
+                      "pinned_frontend", "public_fixture_ancestry", "historical_results",
+                      "phase07_global_rights_inventory_closed", "source_files"}
+    metadata_fields = {
+        "rights": {"status", "license", "notice", "private_content_included",
+                   "commercial_media_included", "hashes_establish_redistribution_rights"},
+        "pinned_frontend": {"product", "version", "source_revision", "executable_sha256",
+                            "host_scope", "status"},
+        "public_fixture_ancestry": {"save_fixture_manifest_path", "save_guest_source_revision",
+                                   "recipe_origin_revision", "sound_fixture_source_path",
+                                   "sound_fixture_source_sha256", "hardware_truth_established"},
+        "historical_results": {"phase04_accepted_results", "phase05_original_regression",
+                               "phase05_targeted_manifest_repair", "relabelled_as_phase06"},
+    }
+    if (set(section) != section_fields or any(
+            not isinstance(section.get(key), dict) or set(section[key]) - fields
+            for key, fields in metadata_fields.items())):
+        raise VerificationError("frontend continuation metadata schema changed")
     required = {
         "scope": "Phase 06 frontend continuation tooling and source contracts",
         "license": "MIT", "notice": "LICENSE",
@@ -1271,7 +1301,8 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
     if (not isinstance(pinned, dict) or pinned.get("product") != "RetroArch" or
             pinned.get("version") != "1.22.2" or
             pinned.get("source_revision") != RETROARCH_PINNED_SOURCE_REVISION or
-            pinned.get("executable_sha256") != RETROARCH_PINNED_EXECUTABLE_SHA256):
+            pinned.get("executable_sha256") != RETROARCH_PINNED_EXECUTABLE_SHA256 or
+            pinned.get("host_scope") != "local macOS arm64" or pinned.get("status") != "measured"):
         raise VerificationError("frontend provenance no longer identifies the measured RetroArch pin")
 
     source_rows = section.get("source_files")
@@ -1284,11 +1315,20 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
         raise VerificationError("frontend source inventory omitted, duplicated, or widened phase files")
     for row in source_rows:
         relative = row.get("path")
-        if (not isinstance(relative, str) or Path(relative).is_absolute() or
+        fields = {"path", "bytes", "sha256", "license", "notice", "provenance"}
+        public_provenance = {
+            "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
+            "Original Glueyneo host-side test portability helper used by frontend contract harnesses.",
+            "Original Glueyneo first-party source; semantically equivalent fixed-width status masks preserve the current contract while removing strict MSVC narrowing warnings.",
+            "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
+        }
+        if (not fields <= set(row) or set(row) - (fields | {"source_revision"}) or
+                ("source_revision" in row and (not isinstance(row["source_revision"], str) or
+                 re.fullmatch(r"[0-9a-f]{40}", row["source_revision"]) is None)) or
+                not isinstance(relative, str) or Path(relative).is_absolute() or
                 ".." in Path(relative).parts or "\\" in relative or
                 row.get("license") != "MIT" or row.get("notice") != "LICENSE" or
-                not isinstance(row.get("provenance"), str) or
-                "Glueyneo" not in row["provenance"] or
+                not isinstance(row.get("provenance"), str) or row["provenance"] not in public_provenance or
                 not isinstance(row.get("sha256"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", row["sha256"]) is None or
                 type(row.get("bytes")) is not int or row["bytes"] <= 0):
@@ -1348,6 +1388,11 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
 def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
     """Require both phase rules and the live checked-HEAD source/rights binding."""
     assertions = validate_frontend_phase_provenance_contract(manifest, root)
+    # Check raw bytes here as well as in the recurring loader: callers may have
+    # used a parser that silently discarded an earlier duplicate value.
+    raw_manifest = (root / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8")
+    if parse_frontend_fixture_manifest(raw_manifest) != manifest:
+        raise VerificationError("fixture rights manifest differs from the supplied object")
     import verify_playable as source_provenance
     source_notes: list[str] = []
     source_errors = source_provenance.fixture_source_identity_errors(
@@ -1362,11 +1407,28 @@ def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
     """Run positive and source/private/history mutation controls on the phase manifest."""
     path = root / "tests/fixture/rights-manifest.json"
     try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest = parse_frontend_fixture_manifest(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise VerificationError("fixture rights manifest could not be read as JSON") from error
     assertions = validate_frontend_phase_provenance(manifest, root)
+    for raw in ('{"field": "synthetic-private-identifier", "field": "public"}',
+                '{"row": {"rights_basis": "synthetic-private-identifier", "rights_basis": "public"}}'):
+        try:
+            parse_frontend_fixture_manifest(raw)
+        except VerificationError as error:
+            if str(error) != "duplicate fixture manifest key":
+                raise VerificationError("duplicate-key control reached the wrong guard") from error
+            assertions += 1
+        else:
+            raise VerificationError("duplicate fixture manifest key passed unexpectedly")
     controls = []
+    for field in (None, "rights", "pinned_frontend", "public_fixture_ancestry", "historical_results"):
+        extra_metadata = json.loads(json.dumps(manifest))
+        target = extra_metadata["frontend_continuation"]
+        if field is not None:
+            target = target[field]
+        target["private_scene_identifier"] = "synthetic-private-identifier"
+        controls.append((extra_metadata, "frontend continuation metadata schema changed"))
     for required_path in FRONTEND_PHASE_SOURCE_FILES:
         missing_source = json.loads(json.dumps(manifest))
         missing_source["frontend_continuation"]["source_files"] = [
@@ -1409,7 +1471,7 @@ def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
         else:
             raise VerificationError("frontend provenance mutation passed unexpectedly")
     return {"source_files": len(FRONTEND_PHASE_SOURCE_FILES),
-            "mutation_controls": len(controls), "assertions": assertions}
+            "mutation_controls": len(controls) + 2, "assertions": assertions}
 
 
 def frontend_source_identity(root: Path = ROOT) -> str:
