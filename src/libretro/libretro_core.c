@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "glueyneo/glueyneo.h"
 #include "libretro.h"
+#include "glueyneo_build_identity.h"
 #include "../sdk_private.h"
 #include "../host/mvs_archive.h"
 
@@ -586,7 +587,7 @@ void retro_deinit(void) {
 void retro_get_system_info(struct retro_system_info *info) {
     if (info == NULL) return;
     info->library_name = "Glueyneo";
-    info->library_version = "0.1";
+    info->library_version = GLUEYNEO_BUILD_DISPLAY_VERSION;
     info->valid_extensions = "bin|gnmv|zip";
     info->need_fullpath = true;
     info->block_extract = true;

@@ -29,6 +29,55 @@ include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
+set(GLUEYNEO_SOURCE_COMMIT "" CACHE STRING
+    "Exact immutable source commit for extracted source builds")
+if(GLUEYNEO_SOURCE_COMMIT STREQUAL "")
+  execute_process(
+    COMMAND git rev-parse --verify HEAD^{commit}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    RESULT_VARIABLE GLUEYNEO_SOURCE_COMMIT_RESULT
+    OUTPUT_VARIABLE GLUEYNEO_SOURCE_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+  )
+  string(LENGTH "${GLUEYNEO_SOURCE_COMMIT}" GLUEYNEO_SOURCE_COMMIT_LENGTH)
+  if(NOT GLUEYNEO_SOURCE_COMMIT_RESULT EQUAL 0 OR
+     NOT GLUEYNEO_SOURCE_COMMIT_LENGTH EQUAL 40 OR
+     NOT GLUEYNEO_SOURCE_COMMIT MATCHES "^[0-9a-f]+$")
+    set(GLUEYNEO_SOURCE_COMMIT "unknown-development")
+  endif()
+else()
+  string(LENGTH "${GLUEYNEO_SOURCE_COMMIT}" GLUEYNEO_SOURCE_COMMIT_LENGTH)
+  if(NOT GLUEYNEO_SOURCE_COMMIT_LENGTH EQUAL 40 OR
+     NOT GLUEYNEO_SOURCE_COMMIT MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR
+      "GLUEYNEO_SOURCE_COMMIT must be an exact 40-character lowercase hexadecimal commit ID")
+  endif()
+endif()
+set(GLUEYNEO_BUILD_DISPLAY_VERSION
+    "${GLUEYNEO_PROJECT_VERSION} (source ${GLUEYNEO_SOURCE_COMMIT})")
+string(LENGTH "${GLUEYNEO_BUILD_DISPLAY_VERSION}" GLUEYNEO_BUILD_DISPLAY_VERSION_LENGTH)
+if(GLUEYNEO_BUILD_DISPLAY_VERSION_LENGTH GREATER_EQUAL 128)
+  message(FATAL_ERROR "Generated Libretro display version must be shorter than 128 characters")
+endif()
+set(GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS "bin|gnmv|zip")
+set(GLUEYNEO_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(GLUEYNEO_BUILD_INFO "${GLUEYNEO_GENERATED_INCLUDE_DIR}/glueyneo_libretro.info")
+file(MAKE_DIRECTORY "${GLUEYNEO_GENERATED_INCLUDE_DIR}")
+configure_file(cmake/glueyneo_build_identity.h.in
+  "${GLUEYNEO_GENERATED_INCLUDE_DIR}/glueyneo_build_identity.h" @ONLY)
+configure_file(src/libretro/glueyneo_libretro.info
+  "${GLUEYNEO_BUILD_INFO}" @ONLY)
+
+function(glueyneo_use_build_identity target)
+  target_include_directories(${target} PRIVATE "${GLUEYNEO_GENERATED_INCLUDE_DIR}")
+endfunction()
+
+function(glueyneo_use_build_info target)
+  target_compile_definitions(${target} PRIVATE
+    "GLUEYNEO_TEST_INFO_PATH=\"${GLUEYNEO_BUILD_INFO}\"")
+endfunction()
+
 # ZIP handling stays in host-only consumers. These exact upstream zlib 1.3.2
 # inflater/CRC sources are pinned at da607da739fa6047df13e66a2af6b8bec7c2a498.
 add_library(glueyneo_mvs_zlib STATIC
@@ -285,12 +334,17 @@ set_target_properties(glueyneo_libretro PROPERTIES
 target_include_directories(glueyneo_libretro PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
 )
+glueyneo_use_build_identity(glueyneo_libretro)
 target_link_libraries(glueyneo_libretro PRIVATE
   glueyneo_runtime_static glueyneo_mvs_archive)
 install(TARGETS glueyneo_libretro
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
   RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
 )
+install(FILES "${GLUEYNEO_BUILD_INFO}"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/libretro/info")
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/first-play.md"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/Glueyneo")
 if(MSVC)
   target_compile_options(glueyneo_libretro PRIVATE /W4 /WX)
 else()
@@ -317,6 +371,7 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   target_include_directories(glueyneo_libretro_observed PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
   )
+  glueyneo_use_build_identity(glueyneo_libretro_observed)
   target_link_libraries(glueyneo_libretro_observed PRIVATE
     glueyneo_runtime_static glueyneo_mvs_archive)
   if(MSVC)
@@ -328,17 +383,9 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   glueyneo_apply_sdk_sanitizer(glueyneo_libretro_observed)
 endif()
 
-# Source identity belongs to the checkout, independently of the C compiler.
-# An offline source archive without Git retains the explicit unknown identity.
-execute_process(
-  COMMAND git rev-parse --short=12 HEAD
-  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  RESULT_VARIABLE GLUEYNEO_SOURCE_REVISION_RESULT
-  OUTPUT_VARIABLE GLUEYNEO_SOURCE_REVISION
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-  ERROR_QUIET
-)
-if(NOT GLUEYNEO_SOURCE_REVISION_RESULT EQUAL 0 OR NOT GLUEYNEO_SOURCE_REVISION)
+if(GLUEYNEO_SOURCE_COMMIT MATCHES "^[0-9a-f]+$")
+  string(SUBSTRING "${GLUEYNEO_SOURCE_COMMIT}" 0 12 GLUEYNEO_SOURCE_REVISION)
+else()
   set(GLUEYNEO_SOURCE_REVISION "unknown")
 endif()
 
@@ -709,6 +756,8 @@ if(GLUEYNEO_BUILD_TESTS)
   target_include_directories(libretro_callback_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
   )
+  glueyneo_use_build_identity(libretro_callback_test)
+  glueyneo_use_build_info(libretro_callback_test)
   target_compile_features(libretro_callback_test PRIVATE c_std_17)
   set_target_properties(libretro_callback_test PROPERTIES
     C_STANDARD 17
@@ -762,6 +811,8 @@ if(GLUEYNEO_BUILD_TESTS)
   target_include_directories(libretro_zip_adapter_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
     third_party/zlib)
+  glueyneo_use_build_identity(libretro_zip_adapter_test)
+  glueyneo_use_build_info(libretro_zip_adapter_test)
   target_compile_features(libretro_zip_adapter_test PRIVATE c_std_17)
   set_target_properties(libretro_zip_adapter_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -796,6 +847,8 @@ if(GLUEYNEO_BUILD_TESTS)
   target_include_directories(libretro_frontend_observer_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
   )
+  glueyneo_use_build_identity(libretro_frontend_observer_test)
+  glueyneo_use_build_info(libretro_frontend_observer_test)
   target_compile_features(libretro_frontend_observer_test PRIVATE c_std_17)
   target_compile_definitions(libretro_frontend_observer_test PRIVATE
     GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
@@ -822,6 +875,8 @@ if(GLUEYNEO_BUILD_TESTS)
   target_include_directories(libretro_frontend_production_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
   )
+  glueyneo_use_build_identity(libretro_frontend_production_test)
+  glueyneo_use_build_info(libretro_frontend_production_test)
   target_compile_features(libretro_frontend_production_test PRIVATE c_std_17)
   set_target_properties(libretro_frontend_production_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -871,6 +926,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_include_directories(libretro_mvs_state_safety_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
   )
+  glueyneo_use_build_identity(libretro_mvs_state_safety_test)
   target_compile_features(libretro_mvs_state_safety_test PRIVATE c_std_17)
   target_compile_definitions(libretro_mvs_state_safety_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS
@@ -952,6 +1008,7 @@ if(GLUEYNEO_BUILD_TESTS)
     tests/fixture/public_guest.c src/libretro/libretro_core.c)
   target_include_directories(mvs_observations_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
+  glueyneo_use_build_identity(mvs_observations_test)
   target_compile_features(mvs_observations_test PRIVATE c_std_17)
   target_compile_definitions(mvs_observations_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS GLUEYNEO_MVS_INPUT_OBSERVATIONS)

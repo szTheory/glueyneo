@@ -2,6 +2,7 @@
 #include "../support/portable_stdio.h"
 
 #include "glueyneo/glueyneo.h"
+#include "glueyneo_build_identity.h"
 #include "libretro.h"
 
 #if defined(_WIN32)
@@ -30,6 +31,70 @@
 #define MVS_WORK_RAM_BYTES ((size_t)0x10000u)
 #define MVS_STATE_HEADER_BYTES 72u
 #define MVS_STATE_MEMORY_SECTION 2u
+
+static bool build_info_value_matches(const char *key, const char *expected) {
+    FILE *info = fopen(GLUEYNEO_TEST_INFO_PATH, "rb");
+    if (info == NULL) return false;
+
+    char prefix[96];
+    const int prefix_size = snprintf(prefix, sizeof(prefix), "%s = \"", key);
+    if (prefix_size < 0 || (size_t)prefix_size >= sizeof(prefix)) {
+        (void)fclose(info);
+        return false;
+    }
+    const size_t prefix_length = (size_t)prefix_size;
+    const size_t expected_length = strlen(expected);
+    char line[512];
+    bool found = false;
+    while (fgets(line, sizeof(line), info) != NULL) {
+        size_t line_length = strlen(line);
+        while (line_length > 0u &&
+               (line[line_length - 1u] == '\n' || line[line_length - 1u] == '\r'))
+            line[--line_length] = '\0';
+        if (line_length < prefix_length + expected_length + 1u ||
+            memcmp(line, prefix, prefix_length) != 0)
+            continue;
+        const char *value = line + prefix_length;
+        if (memcmp(value, expected, expected_length) == 0 &&
+            value[expected_length] == '"' && value[expected_length + 1u] == '\0') {
+            found = true;
+            break;
+        }
+    }
+    if (fclose(info) != 0) return false;
+    return found;
+}
+
+static bool build_identity_metadata_matches(const struct retro_system_info *info) {
+    const char *source = GLUEYNEO_BUILD_SOURCE_COMMIT;
+    if (strcmp(source, "unknown-development") != 0) {
+        if (strlen(source) != 40u) return false;
+        for (size_t index = 0u; index < 40u; ++index) {
+            if (!((source[index] >= '0' && source[index] <= '9') ||
+                  (source[index] >= 'a' && source[index] <= 'f')))
+                return false;
+        }
+    }
+
+    char expected_version[128];
+    const int version_size = snprintf(expected_version, sizeof(expected_version),
+                                      "%s (source %s)",
+                                      GLUEYNEO_BUILD_RELEASE_VERSION, source);
+    return info != NULL && info->library_version != NULL &&
+           info->valid_extensions != NULL && version_size > 0 &&
+           (size_t)version_size < sizeof(expected_version) &&
+           strcmp(expected_version, GLUEYNEO_BUILD_DISPLAY_VERSION) == 0 &&
+           strcmp(info->library_version, expected_version) == 0 &&
+           strcmp(info->valid_extensions, GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS) == 0 &&
+           build_info_value_matches("display_version", expected_version) &&
+           build_info_value_matches("supported_extensions",
+                                    GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS) &&
+           build_info_value_matches("firmware0_path", "neogeo.zip") &&
+           build_info_value_matches("firmware0_opt", "true") &&
+           build_info_value_matches(
+               "firmware0_desc",
+               "Required for raw MVS ZIP loading (Europe BIOS, SM1 audio BIOS, and zoom data); GNFX and self-contained GNMV need no external copy.");
+}
 
 size_t public_save_guest_size(void);
 int public_save_guest_build(uint8_t *bundle, size_t capacity);
@@ -2724,9 +2789,8 @@ int main(int argc, char **argv) {
     struct retro_system_info system_info;
     memset(&system_info, 0, sizeof(system_info));
     retro_get_system_info(&system_info);
-    CHECK(system_info.library_version != NULL &&
-              strcmp(system_info.library_version, "0.1") != 0,
-          "runtime version must not use the stale fixed development identity");
+    CHECK(build_identity_metadata_matches(&system_info),
+          "runtime identity and installed info metadata agree");
     CHECK(system_info.need_fullpath && system_info.block_extract,
           "global fullpath mode blocks frontend extraction while overrides enable memory content");
 
