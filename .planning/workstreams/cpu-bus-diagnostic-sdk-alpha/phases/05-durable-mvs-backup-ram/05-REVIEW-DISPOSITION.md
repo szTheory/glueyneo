@@ -5,13 +5,13 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Explicit discard is blocked before the first publish attempt"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Save evidence accepts a reduced Python test inventory"
-open: 2
+open: 0
 total: 2
 recorded: 2026-10-30T12:31:12.643Z
 ---
@@ -20,8 +20,8 @@ recorded: 2026-10-30T12:31:12.643Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
+| WR-01 | warning | fixed | 05-RESUME-REVIEW-FIX.md; independently verified in 05-RESUME-REPAIR-REVIEW.md |
+| WR-02 | warning | fixed | 05-RESUME-REVIEW-FIX.md; independently verified in 05-RESUME-REPAIR-REVIEW.md |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
