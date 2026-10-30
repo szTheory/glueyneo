@@ -377,7 +377,8 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
         # Match the CMake default MSVC runtime of the zlib library, or the link fails with LNK2038.
         runtime = "/MDd" if cache_values.get("CMAKE_BUILD_TYPE") == "Debug" else "/MD"
         command = [compiler, "/nologo", "/std:c17", runtime, "/DMVS_IMPORT_TEST_IDENTITIES",
-                   f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"), str(library),
+                   f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"),
+                   str(root / "src/host/mvs_archive.c"), str(library),
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
     else:
         library = build_dir / "libglueyneo_mvs_zlib.a"
@@ -392,7 +393,8 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
         }[sanitizer_mode]
         command = [compiler, "-std=c17", *sanitizer_flags,
                    "-DMVS_IMPORT_TEST_IDENTITIES",
-                   "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"), str(library),
+                   "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"),
+                   str(root / "src/host/mvs_archive.c"), str(library),
                    *sanitizer_flags, "-o", str(binary)]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     if result.returncode != 0:
@@ -555,21 +557,30 @@ class ImporterTests(unittest.TestCase):
         self.assertIn("glueyneo_mvs_archive", link_rule,
                       "the public importer must link the reusable host archive target")
 
-        with tempfile.TemporaryDirectory(prefix="mvs-shared-archive-route-") as directory:
-            source_path = Path(directory) / "public.zip"
-            output_path = Path(directory) / "normalized.gnmv"
-            source_path.write_bytes(make_archive())
-            imported = subprocess.run(
-                [self.production_importer, str(source_path), str(output_path)],
-                capture_output=True, text=True, check=False)
-            self.assertEqual(imported.returncode, 0, imported.stderr)
-            bundle = output_path.read_bytes()
-            self.assertTrue(is_normalized_mvs_bundle(bundle))
-            runner = build / "mvs_qualify"
-            execution = subprocess.run([str(runner), str(output_path)],
-                                       capture_output=True, text=True, check=False)
-            self.assertEqual(execution.returncode, 0, execution.stdout)
-            self.assertEqual(execution.stdout.strip(), '{"status":"missing_audio_region"}')
+        synthetic_importer, owner = test_identity_importer(self.production_importer)
+        try:
+            with tempfile.TemporaryDirectory(prefix="mvs-shared-archive-route-") as directory:
+                game, bios = make_split_archives(
+                    attract_guest=True,
+                    bios_extras=(("sm1.sm1", bytes([0xA7]) * AUDIO_BIOS_SIZE),))
+                game_path = Path(directory) / "game.zip"
+                bios_path = Path(directory) / "neogeo.zip"
+                output_path = Path(directory) / "normalized.gnmv"
+                game_path.write_bytes(game)
+                bios_path.write_bytes(bios)
+                imported = subprocess.run(
+                    [synthetic_importer, "--selected", str(game_path), str(bios_path),
+                     str(output_path)], capture_output=True, text=True, check=False)
+                self.assertEqual(imported.returncode, 0, imported.stderr)
+                bundle = output_path.read_bytes()
+                self.assertTrue(is_normalized_mvs_bundle(bundle))
+                runner = build / "mvs_qualify"
+                execution = subprocess.run([str(runner), str(output_path)],
+                                           capture_output=True, text=True, check=False)
+        finally:
+            owner.cleanup()
+        self.assertEqual(execution.returncode, 0, execution.stdout)
+        self.assertIn('"guest_executed":true', execution.stdout)
     importer = os.environ.get("MVS_IMPORTER", "build/owned-debug/mvs_importer")
     production_importer = importer
     failure_driver: str | None = None
@@ -6975,6 +6986,7 @@ def main() -> int:
         suite = unittest.TestSuite([
             ImporterTests("test_identity_importer_links_configured_sdk_sanitizer"),
             ImporterTests("test_media_identity_accepts_native_absolute_paths_and_rejects_relative_paths"),
+            ImporterTests("test_public_importer_links_shared_archive_and_reaches_native_loader"),
             ImporterTests("test_selected_import_output_reaches_frontend_bundle_validator"),
             ImporterTests("test_deflated_archive_normalizes_selected_profile"),
             ImporterTests("test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes"),

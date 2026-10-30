@@ -29,8 +29,8 @@ include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-# ZIP handling is isolated to the standalone importer. These exact upstream
-# zlib 1.3.2 inflater/CRC sources are pinned at da607da739fa6047df13e66a2af6b8bec7c2a498.
+# ZIP handling stays in host-only consumers. These exact upstream zlib 1.3.2
+# inflater/CRC sources are pinned at da607da739fa6047df13e66a2af6b8bec7c2a498.
 add_library(glueyneo_mvs_zlib STATIC
   third_party/zlib/adler32.c
   third_party/zlib/crc32.c
@@ -134,6 +134,23 @@ function(glueyneo_apply_sdk_sanitizer target)
 endfunction()
 
 glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
+
+# Buffer-only archive parsing and normalization stays on the host side. Native
+# runtime targets must not inherit ZIP, filesystem, or zlib dependencies.
+add_library(glueyneo_mvs_archive STATIC src/host/mvs_archive.c)
+target_compile_features(glueyneo_mvs_archive PRIVATE c_std_17)
+target_include_directories(glueyneo_mvs_archive PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib)
+target_link_libraries(glueyneo_mvs_archive PRIVATE glueyneo_mvs_zlib)
+set_target_properties(glueyneo_mvs_archive PROPERTIES C_STANDARD 17
+  C_STANDARD_REQUIRED YES C_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+  target_compile_options(glueyneo_mvs_archive PRIVATE /W4 /WX)
+else()
+  target_compile_options(glueyneo_mvs_archive PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+glueyneo_apply_sdk_sanitizer(glueyneo_mvs_archive)
+
 if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
@@ -833,8 +850,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_compile_features(mvs_import_lib PRIVATE c_std_17)
   set_target_properties(mvs_import_lib PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
-  target_include_directories(mvs_import_lib PRIVATE third_party/zlib)
-  target_link_libraries(mvs_import_lib PRIVATE glueyneo_mvs_zlib)
+  target_link_libraries(mvs_import_lib PRIVATE glueyneo_mvs_archive)
   if(MSVC)
     target_compile_options(mvs_import_lib PRIVATE /W4 /WX)
   else()
@@ -846,8 +862,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_compile_features(mvs_importer PRIVATE c_std_17)
   set_target_properties(mvs_importer PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
-  target_include_directories(mvs_importer PRIVATE third_party/zlib)
-  target_link_libraries(mvs_importer PRIVATE glueyneo_mvs_zlib)
+  target_link_libraries(mvs_importer PRIVATE glueyneo_mvs_archive)
   if(MSVC)
     target_compile_options(mvs_importer PRIVATE /W4 /WX)
   else()
