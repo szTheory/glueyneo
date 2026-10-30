@@ -1,36 +1,51 @@
 # Selected MVS media contract
 
-This document describes the current bounded `GNMV` version-3 zoom-table
-role-bundle, with explicit version-1/version-2 compatibility, and the public
-MAME metadata used for the selected Metal Slug X
-profile. Metadata alone does not establish boot or original-hardware behavior;
-the actual bounded qualification scope below is separate from that source map.
+This document owns the bounded `GNMV` formats, selected MVS ZIP normalization,
+and public MAME metadata used by the selected profile. Metadata alone does not
+establish successful boot or original-hardware behavior. Player install,
+firmware placement, controls, and recovery instructions live in the
+[first-play guide](first-play.md).
 
-## Current bounded qualification scope
+## Current source support and acceptance boundary
 
-Phase05 accepted the selected private import/boot/title path; Phase06 accepted
-first-character Mission1 opening control and composition. Phase07 machine checks
-now add native caller-owned PCM and actual pinned RetroArch1.22.2 recording,
-initialized route and causal music/fire/release evidence for that same bounded
-scene. Four audio roles pass strict current-source replay and common-input-history
-checks; ten fresh visual roles/60 bound captures pass all eight visual predicates.
-The final custom collection explicitly revalidates previously acquired actual
-audio before fresh visual acquisition, rather than claiming a single new
-fourteen-window recording. Exact private media/configuration/output identities
-remain local. A separate bound normal-route session supplies the user's
-confirmation of recognizable music and firing effects; see
-[Phase07 UAT](../.planning/milestones/ws-first-playable-game-2026-10-24/phases/07-sound-and-scenario-qualification/07-UAT.md).
-This observation does not establish performance or broader compatibility.
+The Libretro adapter recognizes `.bin`, `.gnmv`, and `.zip` routes. The `.bin`
+route is the bounded diagnostic format; `.gnmv` is a self-contained normalized
+MVS bundle; `.zip` invokes the selected host-side importer. Raw ZIP loading
+requires a complete game set and a `neogeo.zip` containing the Europe MVS main
+BIOS, SM1 audio BIOS, and zoom data. The `neogeo.zip` entry in Libretro info is
+marked optional because the diagnostic and self-contained GNMV routes do not
+need an external copy. For raw ZIP loading, all three roles are required.
 
-The public original sound guest separately exercises SSG and ADPCM-B through
-native/libretro and relocated static/shared C consumers. It does not qualify FM,
-ADPCM-A, arbitrary BIOS, later gameplay, raster/electrical accuracy or full-game
-compatibility. Source clock/cycle behavior and modeled original slowdown are
-preserved; host pacing and development latency are separate. See
-[audio-contract.md](audio-contract.md) for capacity, conversion, ownership,
-fixture/family coverage, stage-specific evidence and the separate listening observation.
-Older implementation and failed-run accounts below remain historical provenance;
-this section owns current scope.
+The source-level archive route and public metadata are not a published
+playability result. Private media acceptance and its user-facing evidence remain
+pending in Phase 08; this document does not claim that a commercial title or
+general BIOS set boots. Dated implementation, frontend, audio, and visual
+observations farther below are retained as provenance for their narrow inputs
+and source revisions. They do not substitute for current selected-media
+acceptance or establish broad compatibility. See
+[audio-contract.md](audio-contract.md) for the separate public sound guest and
+its limitations.
+
+## Raw ZIP use and host-side extraction
+
+For the Libretro route, select the game ZIP itself through RetroArch's **Load
+Content** command and keep its archive intact. The adapter reads the selected
+file by full path, checks bounded ZIP structure and member data, then hands a
+normalized bundle to the native loader. It looks for `neogeo.zip` in the
+RetroArch system directory first and beside the selected game ZIP only when no
+system-directory copy is present. The system-directory search is not a broad
+filesystem scan. See the [first-play guide](first-play.md) for the exact roles,
+controls, progress behavior, and recovery steps.
+
+The standalone `mvs_importer` is a separate host tool. Its selected-source mode
+accepts a game ZIP and a separate BIOS ZIP, then writes a normalized GNMV bundle;
+it is not required to extract files for Libretro. Its legacy role-based mode is
+for its documented bounded bundle format, not a general ROM importer. ZIP
+parsing and pinned zlib linkage stay in the host archive target used by the
+importer and Libretro adapter. The native runtime library does not link the
+archive parser or access the filesystem. Any older instruction that says to
+extract a game archive or treats the role-based importer as general ZIP support
+is superseded by this section.
 
 ## Public profile map
 
