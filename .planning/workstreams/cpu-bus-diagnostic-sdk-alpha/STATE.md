@@ -4,25 +4,25 @@ milestone: v0.2
 milestone_name: Playable continuation and durable saves
 current_phase: 07
 current_phase_name: Usable source-bound SDK delivery
-status: verifying
-stopped_at: Completed 07-08-PLAN.md
-last_updated: "2026-10-29T22:59:06.055Z"
+status: completed
+stopped_at: Phase 07 execute complete; pause before verify-work
+last_updated: "2026-10-30T00:56:15.123Z"
 last_activity: 2026-10-29
-last_activity_desc: Phase 07 Plan 07-08 execution complete; v0.2.3 published and live receipt verification passed; phase goal verification remains pending
-state_head: 35275041241437baf4d4730903f5203f97ae61a1
+last_activity_desc: Phase 07 execution and goal verification complete (8/8); v0.2.3 published; verify-work pending
+state_head: b2994c5acc83cf89cc1db35796d73d2a014b6cc4
 progress:
   total_phases: 4
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 28
   completed_plans: 28
-  percent: 75
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-28)
+See: .planning/PROJECT.md (updated 2026-10-29)
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
 **Current focus:** Phase 07 — Usable source-bound SDK delivery
@@ -30,17 +30,17 @@ See: .planning/PROJECT.md (updated 2026-10-28)
 
 ## Current Position
 
-Phase: 07 (Usable source-bound SDK delivery) — AWAITING VERIFICATION
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-10-29 — v0.2.3 published and live delivery receipt verified; named phase verification is next
+Phase: 07 (Usable source-bound SDK delivery) — EXECUTION COMPLETE
+Plan: 8 of 8 (last: 07-08)
+Status: Goal verification passed 8/8; paused before named verification/UAT
+Last activity: 2026-10-29 — execute-phase complete; next: `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`
 
-Progress: [████████░░] 75% — 3/4 v0.2 phases complete
+Progress: [██████████] 100% — 4/4 v0.2 phases execution/goal-verified; Phase 07 UAT pending
 
 ## Performance Metrics
 
 - v0.2 plans executed: 28; Phases 04–06 have execution summaries and passing goal verdicts, and all eight Phase 07 plans / sixteen tasks are execution-complete. Per-plan durations are recorded below.
-- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; all five Phase 06 plans are execution-complete; goal verification passes 27/27 and FRONT-01/02/03 are complete. Phase 07 has eight plans / sixteen tasks complete; EVID-06, DOC-03, BUILD-05 and DEL-06 have execution evidence. Phase 07 goal verification remains pending.
+- Phase 04: 11 plans / 24 tasks executed, including all three gap-closure plans; goal verification 5/5 and automated UAT 31/31 pass. Phase 05 has four plans / ten tasks in four serial waves; all four plans have execution summaries, and Phase 05 is accepted (7/7 goal truths, 23/23 automated UAT). Phase 06 has five plans / eleven tasks in five serial waves; all five Phase 06 plans are execution-complete; goal verification passes 27/27 and FRONT-01/02/03 are complete. Phase 07 has eight plans / sixteen tasks complete; EVID-06, DOC-03, BUILD-05 and DEL-06 have execution evidence. Phase 07 goal verification passes 8/8, with zero behavior-unverified items; named verify-work/UAT remains pending.
 - v0.1 historical accounting remains in [MILESTONES.md](MILESTONES.md): 39 execution-complete plans plus answered checkpoint 01-17; final executed plan 03-05.
 
 **Per-Plan Metrics:**
@@ -173,17 +173,19 @@ PROJECT-D-45 targets zero required human UAT in all phases and was reaffirmed on
 
 Phase 04 is complete: all 11 plans, five requirements, goal verification 5/5 and 31/31 automated UAT rows pass. No human check remains. Fresh Debug CTest 74/74, state 13/13, ASan+UBSan 10/10, TSan 3/3, CI policy 2/2, current-source rights/content and local-scene continuation pass.
 
-Completed named step: `$gsd-plan-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`; final planned plan is 07-08. Eight plans / sixteen tasks / seven waves pass independent review, structure checks, 20/20 decision coverage and 24/24 combined requirement/decision coverage. All sixteen commands state failure signals; the installed command-path probe is not applicable to their Python/CMake forms, so it establishes no path-resolution pass. Existing routes or owning tasks ground the commands. Phase 07 is not complete: 0/8 plans executed and EVID-06/BUILD-05/DOC-03/DEL-06 remain pending. Validation stays draft, not runtime-qualified. Phases 04–06 retain their accepted identities; final executed plan remains 06-05. Next named step after user continuation: `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`. No runtime implementation, qualification or release occurred during planning.
+Completed named step: `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`; last completed plan 07-08. Eight plans / sixteen tasks / seven waves are complete; EVID-06, BUILD-05, DOC-03 and DEL-06 are satisfied. Goal verification passes 8/8, Nyquist covers 16/16 tasks and security closes 28/28 entries. Published v0.2.3 is bound to public source `d030ad1125610fb80ed829bdb3157e589289b53b`; six staged/published profiles contain 78 cases. The original full regression was 115/118, followed by passing repairs for all three failed checks, including 198/198 qualification cases; no second full 118-test claim is made. WR-01 is pre-existing deferred scalar-schema debt. Next named step after user continuation: `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. No verify-work, ship, milestone audit or next-phase workflow has started.
 
 ### Blockers/Concerns
 
-- The released unsigned SDK is v0.2.1 at `fdc241e0f554d61c7a270cad141fd51c2aa2b334`; the local v0.1 planning tag and later private gameplay/audio tree are distinct identities.
+- The current unsigned SDK is v0.2.3 at `d030ad1125610fb80ed829bdb3157e589289b53b`. The old v0.2.1 receipt, failed v0.2.2 draft and archived acceptance identities remain distinct. Local post-publication evaluation repairs are identified separately in 07-REGRESSION.md.
 - Do not force stale fingerprints green, replay the finite silicon search or relabel historical failures as passes.
 - Live fork execution remains deferred/unverified under PROJECT-D-50; installation-wide App grants and actual expiry remain unmeasured. Phase 04 native state is accepted at its recorded identity; Phase 05 native persistence is accepted only for the tested local Darwin/APFS protocol. Phase 06 qualifies only its pinned actual macOS arm64 frontend policies; broader host protocols, physical power loss, broad compatibility and gameplay performance remain unqualified.
-- Complete native chip restoration and safe nested import pass the bounded Phase 04 checks; Phase 06 now verifies actual frontend retained-buffer lifetime for the pinned configuration. Existing MVS backup RAM does not add memory cards; public fixture/private scenario evidence must stay separate. Reconcile old PR #2 against intended public source during shipping rather than carrying private history forward.
+- Complete native chip restoration and safe nested import pass the bounded Phase 04 checks; Phase 06 now verifies actual frontend retained-buffer lifetime for the pinned configuration. Existing MVS backup RAM does not add memory cards; public fixture/private scenario evidence must stay separate. Old unrelated PR #2 remains untouched; this delivery pushed only isolated sanitized public history.
 - Guest staging-object/work-charge bounds cover the fixed diagnostic and MVS schemas. Allocator metadata, compiler-generated frames and RSS remain outside the claim. The selected local scene passed current continuation; wider profiles remain unqualified.
 
 ## Deferred Items
+
+Phase 07 WR-01: pre-existing `validate_case_record` boolean-as-integer scalar validation, deferred with source-base proof in `07-REVIEW-DISPOSITION.md`. Six completion-tool warnings misread verification command strings as file paths; all eight referenced files exist, as recorded in `07-COMPLETION-NOTES.md`.
 
 User accepted all six milestone-audit dispositions on 2026-10-25; original findings are preserved. Zero scanner acknowledgment markers were needed. [Detailed dispositions](milestones/v0.1-CLOSEOUT.md#debt-disposition).
 
@@ -198,8 +200,8 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Session Continuity
 
-Last session: 2026-10-29T22:59:05.815Z
-Stopped at: Completed 07-08-PLAN.md
+Last session: 2026-10-30T00:57:29Z
+Stopped at: Phase 07 execute complete; user checkpoint before verify-work
 Resume file: None
 
 Phase 04's 11 plans and current verdict are complete; WR-02/03 are closed and WR-01 remains nonblocking range hardening. Preserve historical RED/rights/freshness failures; prior private-config unavailability is superseded. Unrelated pre-existing workspace changes remain untouched.

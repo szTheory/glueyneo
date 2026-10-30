@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; Phase 05 also accepts bounded native durable MVS backup RAM with fresh-process guest consumption, nonrewinding receipt ownership and the tested local Darwin/APFS host protocol. The source-bound SDK v0.2.3 is now public at commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Linux x86_64, macOS arm64 and Windows x86_64 package-consumer evidence. Phase 07 goal verification remains pending. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
+Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; Phase 05 also accepts bounded native durable MVS backup RAM with fresh-process guest consumption, nonrewinding receipt ownership and the tested local Darwin/APFS host protocol. The source-bound SDK v0.2.3 is now public at commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Linux x86_64, macOS arm64 and Windows x86_64 package-consumer evidence. Phase 07 goal verification passes 8/8; named verification/UAT remains pending. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
 
 ## Core Value
 
@@ -28,7 +28,7 @@ requirements and sixteen decisions pass at the covered identity in its
 Actual state continuation and distinct SRAM policies are qualified only for the
 tested pinned RetroArch 1.22.2 macOS arm64 configuration. Its
 [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md)
-passes 12/12 with zero required human checks. Phase 07 planning and execution are complete. Source-bound SDK delivery with AUD-02/03 repairs has eight independently checked plans in seven waves; its protected v0.2.3 delivery is complete at public commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Phase 07 goal verification still pending. No new release is qualified by this frontend evidence.
+passes 12/12 with zero required human checks. Phase 07 planning and execution are complete. Source-bound SDK delivery with AUD-02/03 repairs has eight independently checked plans in seven waves; its protected v0.2.3 delivery is complete at public commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Phase 07 goal verification passing 8/8 and named verification/UAT pending. No new release is qualified by this frontend evidence.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
 
 Beyond v0.2, select expanded hardware coverage, a real shared-host consumer or
@@ -40,9 +40,11 @@ do not recreate them as pending work.
 
 ### Validated
 
+- ✓ v0.2 EVID-06, BUILD-05, DOC-03 and DEL-06: Phase 07 execution and [goal verification](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VERIFICATION.md) pass 8/8. [Published v0.2.3](https://github.com/szTheory/glueyneo/releases/tag/v0.2.3) binds source `d030ad1125610fb80ed829bdb3157e589289b53b`; staged and anonymous downloaded consumers pass on Linux x86_64, macOS arm64 and Windows x86_64. Host-file durability remains macOS/APFS only. Named UAT is pending; pre-existing scalar-schema warning WR-01 is explicitly deferred.
+
 - ✓ v0.2 FRONT-01..03: bounded actual frontend save/load continuation, retained raw SRAM, historical/preserve-current policies, undo, writeback and separate periodic-save/fresh-reader routes. Phase 06 goal verification passes 27/27 at `318e314a` with current-source frontend checks, Nyquist validation, security closure and independent review repairs. The [report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md) fingerprints covered bytes and limits the claim to the tested pinned macOS arm64 configuration. Automated [UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md) closes 12/12 deliverables on 2026-10-28 with zero required human checks. This establishes no simultaneous threaded autosave/restore, native ACK or crash-atomic raw-save guarantee.
 
-- ✓ v0.2 SAVE-01..04: original public guest consumption of reopened SRAM, nonrewinding receipt ownership, checked lifecycle and one ordered native host history. Phase 05 accepted 2026-10-27 at source `56c639f2e2fa4165809f8844df72f6fa68fe3a7f` plus a single-entry provenance-manifest repair; the [goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) fingerprints covered bytes and passes 7/7, and [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT.md) passes 23/23. Tested host scope is local Darwin/APFS process recovery, not physical power loss, other host protocols or frontend SAVE_RAM policies. New source/package publication remains gated on Phase 07 delivery and global rights inventory reconciliation.
+- ✓ v0.2 SAVE-01..04: original public guest consumption of reopened SRAM, nonrewinding receipt ownership, checked lifecycle and one ordered native host history. Phase 05 accepted 2026-10-27 at source `56c639f2e2fa4165809f8844df72f6fa68fe3a7f` plus a single-entry provenance-manifest repair; the [goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) fingerprints covered bytes and passes 7/7, and [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/05-durable-mvs-backup-ram/05-UAT.md) passes 23/23. Tested host scope is local Darwin/APFS process recovery, not physical power loss, other host protocols or frontend SAVE_RAM policies. Phase 07 subsequently delivered the sanitized source-bound SDK v0.2.3; those earlier acceptance identities and host limits remain unchanged.
 
 - ✓ v0.2 STATE-01..04 and EVID-05: native fresh-instance/process continuation, separate compatibility identities, bounded hostile-import/atomic rejection and meaningful negative controls for the existing diagnostic/public-fixture/selected-MVS scope. Phase 04 accepted 2026-10-26 at `66004aeb25a28aeb3a572865e7097f24cb4da5fc`; [goal report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-VERIFICATION.md) passes 5/5 and [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/04-native-playable-continuation/04-UAT.md) passes 31/31 with zero human checks. One Darwin arm64 AppleClang Debug/Release exchange pair is tested; durable saves, actual frontend state policies, broad compatibility and hardware fidelity remain unqualified.
 
@@ -62,14 +64,15 @@ do not recreate them as pending work.
 
 ### Active
 
-The approved v0.2 milestone has 16 requirements: Phases 04–06 satisfy twelve;
-four remain pending for evidence/sanitizer-package repairs and usable delivery
-in Phase 07. Phase 06 automated UAT is complete; Phase 07 planning is complete; execution is next. The
-active workstream requirements and roadmap own this scope. v0.1 remains
-archived with its explicit identity/debt override; its 27 obligations retain
-their recorded acceptance identities.
+All 16 approved v0.2 requirements have execution and goal-verification evidence.
+Phase 07 completes EVID-06, BUILD-05, DOC-03 and DEL-06 with runnable examples,
+AUD-02/03 repairs and actual protected v0.2.3 delivery. Its goal report passes
+8/8 with zero behavior-unverified items; named verify-work/UAT and the milestone
+audit remain separate pending steps. The active workstream requirements and
+roadmap own this scope. The archived v0.1 obligations retain their recorded
+acceptance identities and explicit debt override.
 
-The completed **First Playable Game** workstream qualified one private Metal Slug X MVS scenario in pinned macOS RetroArch, with movement, firing, scrolling and representative sound plus an original public fixture. Its [requirements](milestones/ws-first-playable-game-2026-10-24/REQUIREMENTS.md) and [state](milestones/ws-first-playable-game-2026-10-24/STATE.md) own that separate scope. It superseded the old interactive-only next outline; the diagnostic release does not publish or qualify later local gameplay/audio source. RetroArch remains the frontend until a separate shared host is ready.
+The completed **First Playable Game** workstream qualified one private Metal Slug X MVS scenario in pinned macOS RetroArch, with movement, firing, scrolling and representative sound plus an original public fixture. Its [requirements](milestones/ws-first-playable-game-2026-10-24/REQUIREMENTS.md) and [state](milestones/ws-first-playable-game-2026-10-24/STATE.md) own that separate scope. It superseded the old interactive-only next outline; the old diagnostic release retains its identity; v0.2.3 publishes sanitized source and public fixtures without commercial media, private captures or new private-scenario qualification. RetroArch remains the frontend until a separate shared host is ready.
 
 ### Out of Scope
 
@@ -158,4 +161,4 @@ After each milestone:
 4. Update the current milestone, next outline and revisable longer horizon.
 
 ---
-*Last updated: 2026-10-28 after Phase 07 planning (07-01–08, sixteen tasks, seven waves; independent check passed). Pause before `$gsd-execute-phase 07 --ws cpu-bus-diagnostic-sdk-alpha`. Phase 07 is incomplete; v0.1 archive and public release identities remain unchanged.*
+*Last updated: 2026-10-29 after Phase 07 execute (07-01–08, sixteen tasks, seven waves); goal verification passes 8/8 and v0.2.3 is published. Pause before `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. Milestone audit and named UAT have not started.*
