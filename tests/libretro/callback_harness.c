@@ -47,6 +47,16 @@ static bool callback_frame_valid;
 static bool content_override_registered;
 static unsigned content_override_command_order;
 static unsigned environment_command_order;
+static bool test_log_interface_available = true;
+static bool test_message_version_available = true;
+static unsigned test_message_interface_version = 1u;
+static bool test_extended_message_available = true;
+static bool test_ordinary_message_available = true;
+#define FRONTEND_MESSAGES_MAX 64u
+#define FRONTEND_MESSAGE_BYTES 256u
+static char frontend_messages[FRONTEND_MESSAGES_MAX][FRONTEND_MESSAGE_BYTES];
+static bool frontend_message_is_extended[FRONTEND_MESSAGES_MAX];
+static size_t frontend_message_count;
 static bool test_content_override_available = true;
 static bool test_game_info_ext_available = true;
 static bool test_vfs_available = true;
@@ -467,7 +477,14 @@ static void capture_log(enum retro_log_level level, const char *format, ...);
 
 static bool environment_callback(unsigned command, void *data) {
     if (command == RETRO_ENVIRONMENT_GET_LOG_INTERFACE && data != NULL) {
+        if (!test_log_interface_available) return false;
         ((struct retro_log_callback *)data)->log = capture_log;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION &&
+        data != NULL) {
+        if (!test_message_version_available) return false;
+        *(unsigned *)data = test_message_interface_version;
         return true;
     }
     ++environment_command_order;
@@ -501,7 +518,29 @@ static bool environment_callback(unsigned command, void *data) {
         *(const struct retro_game_info_ext **)data = &test_game_info_ext;
         return true;
     }
-    if (command == RETRO_ENVIRONMENT_SET_MESSAGE && data != NULL) return true;
+    if (command == RETRO_ENVIRONMENT_SET_MESSAGE_EXT && data != NULL) {
+        if (!test_extended_message_available) return false;
+        const struct retro_message_ext *message =
+            (const struct retro_message_ext *)data;
+        if (frontend_message_count < FRONTEND_MESSAGES_MAX) {
+            const size_t index = frontend_message_count++;
+            (void)snprintf(frontend_messages[index], FRONTEND_MESSAGE_BYTES,
+                           "%s", message->msg == NULL ? "" : message->msg);
+            frontend_message_is_extended[index] = true;
+        }
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_SET_MESSAGE && data != NULL) {
+        if (!test_ordinary_message_available) return false;
+        const struct retro_message *message = (const struct retro_message *)data;
+        if (frontend_message_count < FRONTEND_MESSAGES_MAX) {
+            const size_t index = frontend_message_count++;
+            (void)snprintf(frontend_messages[index], FRONTEND_MESSAGE_BYTES,
+                           "%s", message->msg == NULL ? "" : message->msg);
+            frontend_message_is_extended[index] = false;
+        }
+        return true;
+    }
     if (command != RETRO_ENVIRONMENT_SET_PIXEL_FORMAT || data == NULL) return false;
     ++format_calls;
     if (*(enum retro_pixel_format *)data != RETRO_PIXEL_FORMAT_XRGB8888) return false;
@@ -513,6 +552,7 @@ static void reset_fake_vfs_counts(void) {
     test_vfs_system_bios_opens = 0u;
     test_vfs_parent_bios_opens = 0u;
     log_line_count = 0u;
+    frontend_message_count = 0u;
 }
 
 static bool load_zip_candidate_case(const char *label, bool expected_loaded,
@@ -855,6 +895,204 @@ static size_t count_log_lines_containing(const char *needle) {
     for (size_t index = 0u; index < log_line_count; ++index)
         if (strstr(log_lines[index], needle) != NULL) ++matches;
     return matches;
+}
+
+static void configure_message_frontend(unsigned version, bool version_available,
+                                       bool extended_available,
+                                       bool ordinary_available,
+                                       bool log_available) {
+    retro_deinit();
+    test_message_interface_version = version;
+    test_message_version_available = version_available;
+    test_extended_message_available = extended_available;
+    test_ordinary_message_available = ordinary_available;
+    test_log_interface_available = log_available;
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+    reset_fake_vfs_counts();
+}
+
+static void test_put_be32(uint8_t *bytes, uint32_t value) {
+    bytes[0] = (uint8_t)(value >> 24);
+    bytes[1] = (uint8_t)(value >> 16);
+    bytes[2] = (uint8_t)(value >> 8);
+    bytes[3] = (uint8_t)value;
+}
+
+static void build_recovery_gnfx(uint8_t bytes[CONTENT_BYTES]) {
+    static const uint16_t program[] = {
+        UINT16_C(0x3039), UINT16_C(0x0030), UINT16_C(0x0000),
+        UINT16_C(0x3239), UINT16_C(0x0000), UINT16_C(0x1000),
+        UINT16_C(0xd240), UINT16_C(0x33c1), UINT16_C(0x0000),
+        UINT16_C(0x1000), UINT16_C(0x4e72), UINT16_C(0x2700)
+    };
+    memset(bytes, 0, CONTENT_BYTES);
+    memcpy(bytes, "GNFX", 4u);
+    test_put_be32(bytes + 4u, 1u);
+    test_put_be32(bytes + 8u, 586u);
+    test_put_be32(bytes + 12u, 16u);
+    uint8_t *rom = bytes + 16u;
+    uint8_t *ram = rom + 512u;
+    uint8_t *tile = ram + 10u;
+    test_put_be32(rom, UINT32_C(0x2000));
+    test_put_be32(rom + 4u, UINT32_C(0x0100));
+    for (size_t index = 0u; index < sizeof(program) / sizeof(program[0]);
+         ++index) {
+        ram[0] = 0u;
+        rom[0x100u + index * 2u] = (uint8_t)(program[index] >> 8);
+        rom[0x101u + index * 2u] = (uint8_t)program[index];
+    }
+    ram[0] = 0u;
+    ram[1] = 16u;
+    ram[2] = 0u;
+    ram[3] = 16u;
+    memset(tile, 0xff, 64u);
+}
+
+static bool malformed_zip_rejected_with_one_fixed_message(void) {
+    static uint8_t malformed_zip[] = {'P', 'K', 3u, 4u, 'p', 'r', 'i', 'v', 'a', 't', 'e'};
+    static const char private_marker[] = "private-rom-marker";
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_content_path = "games/private-rom-marker.zip";
+    test_game_info_ext.full_path = test_content_path;
+    test_game_info_ext.ext = "zip";
+    reset_fake_vfs_counts();
+    const struct retro_game_info game = {
+        test_content_path, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    const bool loaded = retro_load_game(&game);
+    CHECK(!loaded, "a malformed selected ZIP is rejected before a machine exists");
+    CHECK(retro_serialize_size() == 0u,
+          "a failed frontend load leaves the machine unloaded");
+    const unsigned videos_before = video_calls;
+    retro_run();
+    CHECK(video_calls == videos_before,
+          "a failed load leaves no stale callback-driven machine state");
+    CHECK(frontend_message_count == 1u,
+          "a failed ZIP load emits exactly one player notification");
+    if (frontend_message_count == 1u) {
+        CHECK(strstr(frontend_messages[0], "malformed") != NULL &&
+                  strstr(frontend_messages[0], "check") != NULL,
+              "malformed ZIP notification gives a fixed recovery action");
+        CHECK(strstr(frontend_messages[0], private_marker) == NULL,
+              "notification does not disclose the selected path or content marker");
+    }
+    return !loaded && retro_serialize_size() == 0u &&
+           frontend_message_count == 1u;
+}
+
+static void check_load_error_messages_and_recovery(void) {
+    static uint8_t malformed_zip[] = {'P', 'K', 3u, 4u, 'p', 'r', 'i', 'v', 'a', 't', 'e'};
+    uint8_t gnfx[CONTENT_BYTES];
+    uint8_t *gnmv = NULL;
+    const size_t gnmv_size = public_save_guest_size();
+    const uint8_t *valid_game_zip = test_game_zip;
+    const size_t valid_game_zip_size = test_game_zip_size;
+    const unsigned videos_before = video_calls;
+    const unsigned audio_batches_before = audio_batch_calls;
+    static const char malformed_path[] = "games/private-rom-marker.zip";
+
+    build_recovery_gnfx(gnfx);
+    gnmv = (uint8_t *)malloc(gnmv_size);
+    CHECK(gnmv != NULL && public_save_guest_build(gnmv, gnmv_size),
+          "a valid public GNMV recovery fixture is available");
+    if (gnmv == NULL) return;
+
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_content_path = malformed_path;
+    test_game_info_ext.full_path = malformed_path;
+    test_game_info_ext.ext = "zip";
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "the preferred notification route explains malformed ZIP failures");
+    CHECK(frontend_message_count == 1u && frontend_message_is_extended[0],
+          "message interface version one prefers the extended notification");
+
+    configure_message_frontend(0u, true, true, true, true);
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "legacy frontends receive the ordinary message fallback");
+    CHECK(frontend_message_count == 1u &&
+              !frontend_message_is_extended[0],
+          "message interface version zero uses SET_MESSAGE");
+
+    configure_message_frontend(1u, true, false, true, true);
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "unsupported extended messages fall back to ordinary messages");
+    CHECK(frontend_message_count == 1u &&
+              !frontend_message_is_extended[0],
+          "a rejected extended message is replaced by one ordinary message");
+
+    configure_message_frontend(0u, true, true, false, true);
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "load failures remain rejected when the frontend has no message API");
+    CHECK(frontend_message_count == 0u &&
+              count_log_lines_containing("malformed") == 1u,
+          "the existing log interface remains the final notification fallback");
+
+    configure_message_frontend(1u, true, true, true, true);
+    test_game_info_ext.ext = "bin";
+    const struct retro_game_info gnfx_game = {NULL, gnfx, sizeof(gnfx), NULL};
+    CHECK(retro_load_game(&gnfx_game),
+          "valid GNFX content loads after a malformed ZIP and frontend unload");
+    const unsigned gnfx_videos = video_calls;
+    retro_run();
+    CHECK(video_calls == gnfx_videos + 1u && callback_frame_valid,
+          "GNFX recovery delivers an actual post-failure video frame");
+    retro_unload_game();
+
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_game_info_ext.ext = "zip";
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "a second malformed ZIP leaves no stale frontend machine");
+    test_game_info_ext.ext = "gnmv";
+    const struct retro_game_info gnmv_game = {NULL, gnmv, gnmv_size, NULL};
+    const unsigned gnmv_audio_before = audio_batch_calls;
+    CHECK(retro_load_game(&gnmv_game),
+          "valid GNMV content loads after another failed ZIP");
+    callback_frame_valid = false;
+    observed_audio_frames = 0u;
+    retro_run();
+    CHECK(callback_frame_valid && audio_batch_calls > gnmv_audio_before &&
+              observed_audio_frames > 0u,
+          "GNMV recovery delivers a real video frame and PCM block");
+    retro_unload_game();
+
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_game_info_ext.ext = "zip";
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "malformed ZIP cleanup is repeatable before a private ZIP retry");
+    test_game_zip = (uint8_t *)valid_game_zip;
+    test_game_zip_size = valid_game_zip_size;
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+    const struct retro_game_info zip_game = {
+        test_content_path, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    const unsigned zip_audio_before = audio_batch_calls;
+    CHECK(retro_load_game(&zip_game),
+          "test-only admitted ZIP loads after a malformed ZIP failure");
+    callback_frame_valid = false;
+    observed_audio_frames = 0u;
+    retro_run();
+    CHECK(callback_frame_valid && audio_batch_calls > zip_audio_before &&
+              observed_audio_frames > 0u,
+          "private ZIP recovery delivers an actual video frame and PCM block");
+    retro_unload_game();
+    CHECK(video_calls >= videos_before + 3u &&
+              audio_batch_calls >= audio_batches_before + 2u,
+          "all valid recovery routes advance through the same callback lifecycle");
+
+    test_game_zip = (uint8_t *)valid_game_zip;
+    test_game_zip_size = valid_game_zip_size;
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+    free(gnmv);
 }
 
 static int write_save_fixture(const char *path) {
@@ -1269,6 +1507,8 @@ static int run_zip_adapter_contract(void) {
     test_parent_bios_zip = valid_parent_bios;
     test_parent_bios_zip_size = valid_parent_bios_size;
     test_vfs_current_fault = TEST_VFS_NO_FAULT;
+    sound_mode = true;
+    check_load_error_messages_and_recovery();
 
     retro_deinit();
     free(test_game_zip);
