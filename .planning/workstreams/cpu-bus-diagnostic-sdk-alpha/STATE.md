@@ -8,7 +8,7 @@ stopped_at: v0.2 archived — user/model boundary before new milestone
 last_updated: "2026-10-30T17:17:46.166657+00:00"
 last_activity: 2026-10-30
 last_activity_desc: v0.2 archived with approved debt and five scanner acknowledgments
-state_head: cdf38f7ff4697cbaa1e60c2bd6a0fa9d7ae62060
+state_head: c9ebd6b6ea2ec71f3b41188f44b1d99130e3826b
 progress:
   total_phases: 4
   completed_phases: 4
@@ -68,10 +68,10 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 
 ## Workflow Handoff
 
-Completed: `$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha`. All four phases are complete; final executed plan 07-09. Archives and compact routing are saved in this workstream; detailed archival verification and independent review are recorded in the closeout. Shared PROJECT.md is deliberately unchanged by the workstream manifest; use the archive index to resolve its pre-move phase/audit links. The archive commit is a safety checkpoint before deleting the active REQUIREMENTS.md. The final removal commit and local planning tag identify the completed closeout.
+Completed: `$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha`. All four phases are complete; final executed plan 07-09. Archives and compact routing are saved in this workstream; detailed archival verification and independent review are recorded in the closeout. Shared PROJECT.md is deliberately unchanged by the workstream manifest; use the archive index to resolve its pre-move phase/audit links. The safety archive commit is durable; all 226 archive hashes and both requirements copies were verified from Git before removing active REQUIREMENTS.md. The final removal commit and local planning tag identify the completed closeout.
 
 **Next command:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`. It selects fresh scope, then defines requirements and roadmap. No next version/phase is allocated here. Continue phase numbering after 07; the older interactive tracer/First Playable Game work already completed separately. Candidates are evidence-led hardware expansion, a real shared-host consumer, or measured performance work; none is selected.
 
-Context can be cleared in this checkout after the final saved-file/query check recorded in the closeout. Keep ignored `build/milestone-v0.2-closeout-2026-10-30/`, `build/phase04-refresh-*`, `build/phase04-resumption/`, `build/phase05-resume-*`, `build/phase06-resumption-2026-10-30/`, `build/phase07-resumption-2026-10-30/`, `build/phase07-uat-reconciliation-2026-10-30/` and the prior frontend/private evidence referenced by phase reports. A fresh clone or deleted build output loses raw local evidence. The next command's installed initialization is read-only and resolves this workstream with zero active phase directories. Its latest-completed milestone field is null because that installed helper reads the shared root ledger; the workstream MILESTONES.md explicitly records v0.2. Read the scoped ledger directly on resume; no next workflow is started here.
+The saved-file/hash/navigation and read-only next-init checks pass, and independent archive review has no actionable findings. Context can be cleared in this checkout; the closeout records exact checks and limitations. Keep ignored `build/milestone-v0.2-closeout-2026-10-30/`, `build/phase04-refresh-*`, `build/phase04-resumption/`, `build/phase05-resume-*`, `build/phase06-resumption-2026-10-30/`, `build/phase07-resumption-2026-10-30/`, `build/phase07-uat-reconciliation-2026-10-30/` and the prior frontend/private evidence referenced by phase reports. A fresh clone or deleted build output loses raw local evidence. The next command's installed initialization is read-only and resolves this workstream with zero active phase directories. Its latest-completed milestone field is null because that installed helper reads the shared root ledger; the workstream MILESTONES.md explicitly records v0.2. Read the scoped ledger directly on resume; no next workflow is started here.
 
 Existing user edits to config/preparation, deleted root HANDOFF.json and untracked sibling archive checkpoints remain outside these commits. No emulator, GUI/private-scene, sanitizer, hosted CI, physical-loss, release or public download campaign ran for archival.

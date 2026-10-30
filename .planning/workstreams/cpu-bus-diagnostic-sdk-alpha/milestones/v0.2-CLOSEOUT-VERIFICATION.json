@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "milestone": "v0.2",
-  "checked_at": "2026-10-30T17:19:31.612791+00:00",
+  "checked_at": "2026-10-30T17:21:07.341684+00:00",
   "archival_outcome": "pass",
   "behavior_campaign_rerun": false,
   "manifest_files": 226,
@@ -55,7 +55,10 @@
     },
     "ci_policy": {
       "outcome": "pass",
-      "log": "build/milestone-v0.2-closeout-2026-10-30/ci-policy-after-staging.log"
+      "log": "build/milestone-v0.2-closeout-2026-10-30/ci-policy-after-staging.log",
+      "log_sha256": "d09401a228457fcb145b298b9823b67189a4cd98d447913228f00d4ff7a7f280",
+      "public_content_cases": 27,
+      "public_content_assertions": 1757
     },
     "initial_transient_failure": {
       "outcome": "fail_preserved",
@@ -68,5 +71,12 @@
     "No fresh runtime/sanitizer/frontend/release/public-download qualification.",
     "Local planning tag must not publish private local history."
   ],
-  "failures": []
+  "failures": [],
+  "safety_checkpoint": "c9ebd6b6ea2ec71f3b41188f44b1d99130e3826b",
+  "independent_review": {
+    "outcome": "no_actionable_findings",
+    "reviewed_staged_binary_diff_sha256": "3b354a125e4637d077a76aaf243aef825655647e16fd0ea53f32c9823b4f31a8",
+    "scope": "Archive and verification disclosures; final supplement records completed safety checks."
+  },
+  "active_requirements_removed": true
 }
