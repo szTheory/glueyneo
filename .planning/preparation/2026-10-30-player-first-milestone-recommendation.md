@@ -1,5 +1,13 @@
 # Player-first milestone recommendation — 2026-10-30
 
+**Superseded direction:** subsequent owner feedback selected ordinary ZIP/BIOS
+gaming and Last Blade 2 explicitly. The supplied folder is now recorded
+privately. Current proposed scope lives in the workstream
+[requirements](../workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md) and
+[rolling roadmap](../workstreams/cpu-bus-diagnostic-sdk-alpha/PRODUCT-ROADMAP.md).
+The original recommendation and validation below are retained as dated
+provenance, not current absent-folder/approval routing.
+
 Status: researched proposal within `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
 The user has selected the direction for investigation; the milestone summary,
 requirements and execution roadmap have not yet been approved. No new milestone

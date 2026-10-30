@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.2
-milestone_name: Playable continuation and durable saves
-current_phase: "07"
-status: "Awaiting next milestone"
-stopped_at: v0.2 archived — user/model boundary before new milestone
-last_updated: "2026-10-30T17:17:46.166657+00:00"
+milestone: v0.3
+milestone_name: Ordinary ZIP play and Playstead readiness
+status: planning
+last_updated: "2026-10-30T18:01:40.342Z"
 last_activity: 2026-10-30
-last_activity_desc: v0.2 archived with approved debt and five scanner acknowledgments
-state_head: c9ebd6b6ea2ec71f3b41188f44b1d99130e3826b
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 29
-  completed_plans: 29
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -24,28 +20,27 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Next-milestone scoping: commercial-game spot-checking and core-side Playstead readiness; researched proposal awaiting approval.
+**Current focus:** v0.3 ordinary ZIP/BIOS gaming, Last Blade 2 and Playstead readiness; proposed requirements awaiting confirmation.
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 07 complete; all four v0.2 phases archived
-Plan: 07-09 was the final executed plan; all 29 plans / 63 tasks complete
-Status: Milestone closed; no next milestone, phase or requirements started
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-10-30 — Milestone v0.3 started
 
-All 16 requirements and four current goal/UAT completion gates passed before archival. Zero required human checks. The user selected option 1: close and archive with disclosed debt. Ten nonblocking audit items are accepted for deferral. Five open-artifact scanner entries were acknowledged through the installed CLI; zero prior acknowledgments were carried forward. No failed phase gate or incomplete requirement was overridden.
-
-## Evidence and Limits
+## Accepted Baseline Evidence and Limits
 
 [Closeout](milestones/v0.2-CLOSEOUT.md), [audit](milestones/v0.2-MILESTONE-AUDIT.md), [requirements](milestones/v0.2-REQUIREMENTS.md), [archive index](milestones/README.md) and [pre-closeout state](milestones/v0.2-STATE.md) preserve scope, dispositions, failures and source identities. The [manifest](milestones/v0.2-ARCHIVE-MANIFEST.json) records moved-file hashes and the three files changed only by approved acknowledgment writers.
 
-Public package v0.2.3 remains bound to `d030ad1125610fb80ed829bdb3157e589289b53b`. The local planning tag v0.2 identifies archival only. It does not publish private local history, rebuild or qualify current HEAD as that package. No tag push or new release is authorized. Native exchange remains one Darwin arm64 compiler pair; host persistence is the tested local Darwin/APFS process protocol; frontend behavior is pinned RetroArch 1.22.2 macOS arm64. Physical power loss, broad hardware/game/platform behavior and performance remain unqualified. Unknown original-silicon saved PC and the historical v0.1 overrides remain unknown/explicit.
+Public package v0.2.3 remains bound to `d030ad1125610fb80ed829bdb3157e589289b53b`. The local planning tag v0.2 identifies archival only. It does not publish private local history, rebuild or qualify current HEAD as that package. No tag push or release occurs in this initialization step. Future useful releases follow the existing authorized shipping/publication workflow. Native exchange remains one Darwin arm64 compiler pair; host persistence is the tested local Darwin/APFS process protocol; frontend behavior is pinned RetroArch 1.22.2 macOS arm64. Physical power loss, broad hardware/game/platform behavior and performance remain unqualified. Unknown original-silicon saved PC and the historical v0.1 overrides remain unknown/explicit.
 
-## Accumulated Context
+## Accumulated Baseline Context
 
 Full decisions and resolved blockers are retained in the [pre-closeout state](milestones/v0.2-STATE.md) and unchanged phase evidence. Do not reopen settled checks without affected source/input/environment/criteria changes or a concrete regression. Guest snapshots rewind SRAM; native ACK ownership does not. Native ordered persistence and frontend raw SAVE_RAM have separate contracts. No new runtime defect or required human evidence blocks this completed bounded milestone.
 
-## Deferred Items
+## Retained Deferred Items
 
 Phase 07 WR-01: pre-existing `validate_case_record` boolean-as-integer scalar validation, deferred with source-base proof in `07-REVIEW-DISPOSITION.md`. Completion-tool warnings misread verification command strings as file paths; all referenced files exist, as recorded in `07-COMPLETION-NOTES.md`.
 
@@ -66,83 +61,96 @@ User accepted all six milestone-audit dispositions on 2026-10-25; original findi
 | milestone_audit | AUD-06 stale phase/source identities | Explicit archival override | 2026-10-25 | v0.1 |
 
 
-## Previous Workflow Handoff — v0.2 Closeout
-
-Completed: `$gsd-complete-milestone v0.2 --ws cpu-bus-diagnostic-sdk-alpha`. All four phases are complete; final executed plan 07-09. Archives and compact routing are saved in this workstream; detailed archival verification and independent review are recorded in the closeout. Shared PROJECT.md is deliberately unchanged by the workstream manifest; use the archive index to resolve its pre-move phase/audit links. The safety archive commit is durable; all 226 archive hashes and both requirements copies were verified from Git before removing active REQUIREMENTS.md. The final removal commit and local planning tag identify the completed closeout.
-
-**Next command:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`. It selects fresh scope, then defines requirements and roadmap. No next version/phase is allocated here. Continue phase numbering after 07; the older interactive tracer/First Playable Game work already completed separately. Candidates are evidence-led hardware expansion, a real shared-host consumer, or measured performance work; none is selected.
-
-The saved-file/hash/navigation and read-only next-init checks pass, and independent archive review has no actionable findings. Context can be cleared in this checkout; the closeout records exact checks and limitations. Keep ignored `build/milestone-v0.2-closeout-2026-10-30/`, `build/phase04-refresh-*`, `build/phase04-resumption/`, `build/phase05-resume-*`, `build/phase06-resumption-2026-10-30/`, `build/phase07-resumption-2026-10-30/`, `build/phase07-uat-reconciliation-2026-10-30/` and the prior frontend/private evidence referenced by phase reports. A fresh clone or deleted build output loses raw local evidence. The next command's installed initialization is read-only and resolves this workstream with zero active phase directories. Its latest-completed milestone field is null because that installed helper reads the shared root ledger; the workstream MILESTONES.md explicitly records v0.2. Read the scoped ledger directly on resume; no next workflow is started here.
-
-Existing user edits to config/preparation, deleted root HANDOFF.json and untracked sibling archive checkpoints remain outside these commits. No emulator, GUI/private-scene, sanitizer, hosted CI, physical-loss, release or public download campaign ran for archival.
-
-## Current Workflow Handoff — Next-milestone Scoping, 2026-10-30
+## Current Workflow Handoff — v0.3 Initialization
 
 Active command: `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
-The owner requested commercial-game RetroArch spot checks, brief voluntary play
-feedback, read-only Muhtari lessons and a rolling view of future milestones.
-Three parallel research reports and the synthesized
-[milestone recommendation](../../preparation/2026-10-30-player-first-milestone-recommendation.md)
-save the direction, exact evidence, alternatives and pending scope decision.
-The new [methodology section](../../METHODOLOGY.md#player-feedback-sibling-lessons-and-rolling-direction)
-preserves the user's working preferences.
 
-Recommended proposal: planning **v0.3 — Commercial-game spot-checking and host
-readiness**. First make the current Metal Slug X path easy to try, inspect the
-owner-supplied media layout privately, choose a small useful profile cohort,
-repair its selected gaps, and deliver a short truthful README and core-side
-Playstead handoff. Exact titles and format scope follow inventory; the owner
-subsequently supplied a private folder (see feedback below). Actual Playstead source changes remain outside this
-repository's authorization. New requirements, milestone switch and phase
-allocation have not happened. Phase 07 / Plan 07-09 remain the last completed
-phase/plan; v0.2 remains complete and archived.
+The owner approved ordinary ZIP/BIOS loading for personal RetroArch gaming as
+priority, then Playstead. Last Blade 2 is the explicit second commercial target;
+Metal Slug X is the accepted baseline. Do not silently replace the selected new
+title or gate first useful play on a collection workbench or complete library.
+
+The installed `state.milestone-switch` started **v0.3 — Ordinary ZIP play and
+Playstead readiness**, resetting frontmatter and current position together.
+Outgoing version was read as v0.2 before the switch; scoped `phases.clear` with
+that archive version cleared zero directories. v0.2 remains complete and
+archived; final completed phase/plan was 07 / 07-09. No new phase/plan allocated.
+Shared PROJECT.md was excluded from milestone writes by the installed manifest;
+its Evolution section already exists. Use this workstream for current scope.
+
+[REQUIREMENTS.md](REQUIREMENTS.md) contains 12 proposed, unchecked requirements.
+They await the workflow's requirements confirmation. [ROADMAP.md](ROADMAP.md)
+records the selected direction and proposed delivery order, not allocated
+execution phases. [PRODUCT-ROADMAP.md](PRODUCT-ROADMAP.md) owns rolling horizons,
+preferred follow-on, alternatives and promotion triggers. Three focused
+upstream reports own design evidence:
+
+- [ZIP/profile discovery](../../preparation/2026-10-30-zip-profile-discovery.md)
+- [Delivery/Playstead discovery](../../preparation/2026-10-30-player-delivery-host-discovery.md)
+- [Independent gaming-scope review](../../preparation/2026-10-30-gaming-scope-review.md)
+
+The earlier Muhtari research, original proposal, fresh release/core download
+check and feedback are source provenance. The user has since supplied a media
+folder and selected gaming-first scope; earlier absent-folder/unselected-scope
+statements must not be used as current routing. The
+[methodology](../../METHODOLOGY.md#player-feedback-sibling-lessons-and-rolling-direction)
+retains the user's plain feedback, early delivery and rolling-roadmap preferences.
+
+## Current Prerequisites and Unknowns
+
+The supplied folder reference and private Last Blade 2 feedback are only in
+ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 failed to
+load in the user's RetroArch; read-only directory metadata is available, but
+payload integrity, exact launched core and precise frontend rejection are
+unverified. Source confirms direct ordinary ZIP loading is absent and MSX is
+the only admitted commercial machine. No Last Blade 2 gameplay occurred.
+
+The supplied board archive lacks SM1 required by the current accepted sound
+baseline. Preserve that media prerequisite; do not download, synthesize or
+silently substitute firmware. Additional title execution is not accepted until
+matching inputs or separately evidenced hardware/reset behavior exist. Exact
+new-profile behavior, first unsupported guest event, memory peak and actual
+match output remain unknown. These are not reasons to weaken existing gates.
+
+A fresh earlier download placed public v0.2.3's macOS arm64 core in ignored
+`build/player-release-v0.2.3/glueyneo_libretro.dylib`, with its public digest and
+local metadata check in `download-check.json`; no actual frontend/game ran in
+that check. The [release check](../../preparation/2026-10-30-release-player-path-check.md)
+retains public download/member identities if build output is later deleted.
+No new release was created. Current source and immutable public v0.2.3 differ.
+
+Actual Playstead implementation stays a separately scoped consumer project.
+Current inspection found relevant dirty host/adapter files; recheck them before
+implementation or pinning. This repository supplies the working core-side
+handoff and must not call it actual Playstead acceptance. The performance seed
+was considered but is not promoted to a speculative optimization project;
+revisit on a concrete gaming/pacing failure.
+
+## Next Action and Resume
 
 **Next command:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha` resumes
-this scope discussion from the saved proposal. Obtain milestone-summary approval
-or adjustments, then define requirements and a roadmap continuing after 07.
-Do not start discuss/plan/execute or interpret optional play as mandatory UAT.
-The current read-only installed initialization resolves this workstream and
-reports zero active phase directories; its shared-ledger latest-completed field
-is null, so continue to use the scoped ledger for v0.2 closure.
+at requirements confirmation. Show the saved 12 requirements and obtain approval
+or adjustments. After confirmation, invoke the installed roadmapper contract
+using these scoped paths, map each requirement exactly once, continue numbering
+after 07, preserve early usable releases/docs and present the roadmap for its
+own approval. Do not start discuss/plan/execute before that gate.
 
-No emulator/frontend/private-media, benchmark, build/test, hosted CI or release
-campaign ran for this research. Read-only GitHub triage found no open issues and
-one old unmerged/nonmergeable PR; its disposition is linked in the proposal and
-is not current gameplay truth. No sibling files were changed. Research and
-handoff document checks and independent review are recorded in the proposal's
-validation section. Existing user edits remain outside this work.
+No implementation, game, frontend, build/test, hosted workflow or release
+campaign ran in this discovery step. The three researchers completed; no
+unfinished agent work remains. Independent requirements/technical review and
+fresh document/source-reference/content checks are recorded in the
+[initialization validation note](../../preparation/2026-10-30-gaming-initialization-validation.md).
+Context can be cleared after these artifacts are saved: the next decision and
+command are in this file and the requirements. Keep the private feedback and
+older baseline evidence locally; a fresh clone loses ignored media references,
+raw acceptance outputs and the downloaded convenience core.
 
-Context can be cleared in this checkout after this handoff is saved. No new
-runtime evidence or private input was created by the research; retain the older
-local acceptance outputs listed in the previous handoff. Resume from the saved
-proposal rather than repeating sibling research or the completed v0.2 campaigns.
+Prior research handoff commits are `1042a764`, `bf9772ec`, `4a454cf3` and
+`689d2e48`; these are provenance, not public revisions. Existing user edits to
+root config/preparation, deleted root HANDOFF.json and untracked older sibling
+notes/checkpoints remain outside this work. No public push or sibling mutation.
 
-Research and durable instructions are saved in local commit `1042a764`
-(`docs: research player-first Neo Geo milestone direction`); no public push.
-
-Follow-up scope steering: the owner wants the existing core usable now and the
-GitHub release/download/install/play pathways exercised early. Do not defer
-first play until broad compatibility work. The
-[release/player-path check](../../preparation/2026-10-30-release-player-path-check.md)
-records live v0.2.3 publication, successful latest CI/release statuses and a
-fresh verified downloaded macOS core at ignored
-`build/player-release-v0.2.3/glueyneo_libretro.dylib`. Its dynamic-load/metadata
-probe passed; no RetroArch session, game or CI/release campaign ran. The core
-can be installed manually through RetroArch; playing still needs prepared
-content from the subsequently supplied media folder. Fold release-to-player usability
-into the pending milestone summary/requirements. The scope checkpoint and next
-GSD command above remain current.
-
-Latest player feedback: the owner tried The Last Blade 2 in RetroArch and it
-failed to load. Scoped read-only inspection of the supplied directory found
-159 top-level ZIPs and a readable `lastbld2.zip` directory. No payload integrity
-or runtime test was performed. Source confirms direct multi-ROM ZIP loading is
-absent and the machine accepts only the MSX profile; Last Blade 2 is outside
-that contract even after hypothetical archive conversion. No actual frontend
-error log/core identity was captured, so the precise host rejection stage is
-unverified. Treat ordinary ZIP/set loading and a second real profile as useful
-next-scope candidates, not a diagnosed Last Blade 2 CPU/rendering fault.
-The supplied absolute path and detailed local feedback are saved only in ignored
-`build/player-feedback/2026-10-30-input.json`; do not rediscover media disk-wide
-or publish that private record. Prior research's absent-folder statements are
-historical. The milestone remains in scoping; no new execution phase started.
+This initialization's saved local commit is titled
+`docs: scope v0.3 ordinary ZIP gaming requirements`; resolve its exact revision
+from Git history. The persisted `.planning/.gsd-ws-arg` remains untracked until
+the workflow's roadmap-commit cleanup; it is part of this unfinished step.

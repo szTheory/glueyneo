@@ -30,6 +30,7 @@ Paste that into a fresh Codex conversation with this project as its working dire
 
 | Question / search terms | Read | Source namespace |
 |---|---|---|
+| Ordinary ZIP loading, BIOS lookup, Last Blade 2, early playable releases, Playstead, current milestone scope | [ZIP/profile discovery](2026-10-30-zip-profile-discovery.md), [delivery/host discovery](2026-10-30-player-delivery-host-discovery.md), [scope review](2026-10-30-gaming-scope-review.md); current [proposed requirements](../workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md) and [rolling roadmap](../workstreams/cpu-bus-diagnostic-sdk-alpha/PRODUCT-ROADMAP.md) | 2026-10-30 owner-selected gaming-first direction; source-inspected design recommendations, no new runtime result |
 | Current readiness, Muhtari feedback, commercial-game spot checks, README, Playstead, rolling milestones | [2026-10-30 milestone recommendation](2026-10-30-player-first-milestone-recommendation.md) and its three specialist reports | Owner direction, sibling source/receipt inspection, current Glueyneo source; proposal awaiting scope approval |
 | Vision, constraints, user authorization, public privacy, first consumer | [Brief](BRIEF.md) | User instruction and synthesis |
 | Alternatives, stakeholder lenses, accepted defaults, reopening a choice | [Decision register](DECISIONS.md) | PREP-D-01 through PREP-D-44 |

@@ -133,8 +133,8 @@ deliverable, retain a preferred follow-on and alternatives, and keep longer
 horizons directional with promotion/revisit triggers. Only approved scope enters
 the execution roadmap. Player-facing docs should make current status, first
 play, controls, save/state distinctions and recovery easy to find; developer
-detail belongs in linked guides. This direction does not approve the pending
-milestone, alter source-bound acceptance or authorize changes in Playstead.
+detail belongs in linked guides. This methodology does not authorize later
+implementation steps, alter source-bound acceptance or authorize changes in Playstead.
 
 The researched recommendations and pending scope decision are recorded in
 [the milestone proposal](preparation/2026-10-30-player-first-milestone-recommendation.md).
@@ -145,6 +145,17 @@ path. Broad compatibility expansion must not delay trying the existing game.
 Treat CI/CD and player delivery as used, tested paths; retain their exact-source
 checks and existing publication boundaries. The [fresh release/path check](preparation/2026-10-30-release-player-path-check.md)
 records what is available now and what remains untested.
+
+Latest owner prioritization, 2026-10-30: ordinary game ZIP loading and BIOS
+discovery must lead to useful personal RetroArch gaming ASAP, then Playstead.
+Last Blade 2 is the explicit new target after its failed load; do not silently
+substitute an easier title or report archive recognition as successful play.
+Keep documentation and useful incremental releases alongside early vertical
+slices. A new title needs genuine board/runtime and progress behavior, not
+renaming bytes as the previously admitted profile. The current workstream's
+[requirements](workstreams/cpu-bus-diagnostic-sdk-alpha/REQUIREMENTS.md) and
+[rolling direction](workstreams/cpu-bus-diagnostic-sdk-alpha/PRODUCT-ROADMAP.md)
+own proposed scope and ordering; later workflow approval boundaries remain.
 
 ## Dependency preference
 
