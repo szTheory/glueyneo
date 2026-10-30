@@ -99,6 +99,15 @@ class ReplayTests(unittest.TestCase):
         changed["observations"][-1]["executed_cycles"] += 1
         self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"))
         self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, original, "other"))
+        for field, value in (("content_route", "zip"),
+                             ("frontend_content_sha256", "c" * 64),
+                             ("system_bios_sha256", "d" * 64)):
+            changed = copy.deepcopy(original)
+            changed[field] = value
+            self.assertNotEqual(
+                binding,
+                replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"),
+                f"replay evidence must bind {field}")
 
     def test_read_only_receipt_preserves_all_repeated_matches_and_rejects_mutation(self):
         inv = invocation()
