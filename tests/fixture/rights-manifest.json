@@ -331,9 +331,9 @@
       },
       {
         "path": "tests/sdk/save_host.c",
-        "sha256": "5cf5a701b05b60449fa0805252e40963e0aa5ed695763d3f5c00ff67de52c281",
-        "bytes": 22222,
-        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
+        "sha256": "fee8b64fa32ac0afe81f21bf85971ee77dbd1446dbeca255434853b28474112b",
+        "bytes": 22578,
+        "source_revision": "4ebe84eebb5442a53832abd439ed27c19667452b",
         "license": "MIT",
         "role": "Darwin synchronous host writer and transition barriers."
       },
@@ -347,9 +347,9 @@
       },
       {
         "path": "tests/sdk/save_process.c",
-        "sha256": "ec7bfb0da5d9644ad4cef07be3a0277fb3d58c07f0b9839088644226f2fb73cb",
-        "bytes": 58509,
-        "source_revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8",
+        "sha256": "b9d28e26ed1d85079832ee896de7446e6535c0b696ddbd4f15ad8e2088da3960",
+        "bytes": 61504,
+        "source_revision": "4ebe84eebb5442a53832abd439ed27c19667452b",
         "license": "MIT",
         "role": "Bounded host process, interruption, failed-commit barriers and retry assertions."
       },
@@ -371,17 +371,17 @@
       },
       {
         "path": "tests/sdk/test_save_process.py",
-        "sha256": "caa7a94322275aee1335dda6ddbaac65903b7749135d85a50eff9cbcea493023",
-        "bytes": 157602,
-        "source_revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3",
+        "sha256": "0ace7fc04cb68695ac0761fa2c300772932850cdae4a9a767611cb6c9cb60c58",
+        "bytes": 162781,
+        "source_revision": "4ebe84eebb5442a53832abd439ed27c19667452b",
         "license": "MIT",
         "role": "Process, fault, interruption and direct documentation assertion harness."
       },
       {
         "path": "tests/sdk/test_save_registration.py",
-        "sha256": "af5eee1b2cce826c8e4ecf112f21a508136196c9f830a02ab2f1a2f6e9543544",
-        "bytes": 34655,
-        "source_revision": "918ee84c064c58be10e88f424fcf0657a877a0b1",
+        "sha256": "24e73f70d442b8f1ef3cac8c732ca31372ef088f811e7ebd4257dc3336837d57",
+        "bytes": 42747,
+        "source_revision": "4ebe84eebb5442a53832abd439ed27c19667452b",
         "license": "MIT",
         "role": "Case denominator, manifest, portable docs and failed-control harness."
       },
@@ -395,9 +395,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "5ab26b732e5ff8249e2e5c195fd9138faac4e43544b8826c4c3a46d18bd347bc",
-        "bytes": 177983,
-        "source_revision": "6faa2d36d0665ac7db7a818501e1e08d75ac45ac",
+        "sha256": "053014269d5bbbd25940e78cf4d3636ddf762ac37064ab0aec28d29dcf7967c7",
+        "bytes": 185820,
+        "source_revision": "4ebe84eebb5442a53832abd439ed27c19667452b",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -594,12 +594,12 @@
       },
       {
         "path": "docs/native-save.md",
-        "bytes": 27665,
-        "sha256": "aec5617895bf626d952471aac9ed1f577aab172a93dca920395159c3d8b601ae",
+        "bytes": 27963,
+        "sha256": "3f69517512d0d0e28f9340fa9891b9e58458bfc975e8a12295583993d341719e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "26c901e94f00523891ae1f039657ab125140213b"
+        "source_revision": "faf037826dddbb68e8c75dbd21ecd8dbfd2d6b9a"
       },
       {
         "path": "docs/native-state.md",
@@ -611,12 +611,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 78616,
-        "sha256": "9151ef5de5a52ab6bb156920d0687640c114c92756b4e780210a2c3fe0c0ac63",
+        "bytes": 79047,
+        "sha256": "413cdb1af62d21dc148c444fd0e606bb48f3c4d20bf7ddf31c8c4e91c22d3dfa",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "5ee7d675fae39bd8cd2101eca366a0ac08d83033"
+        "source_revision": "faf037826dddbb68e8c75dbd21ecd8dbfd2d6b9a"
       },
       {
         "path": "src/instance.c",
@@ -725,12 +725,12 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 177983,
-        "sha256": "5ab26b732e5ff8249e2e5c195fd9138faac4e43544b8826c4c3a46d18bd347bc",
+        "bytes": 185820,
+        "sha256": "053014269d5bbbd25940e78cf4d3636ddf762ac37064ab0aec28d29dcf7967c7",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "6faa2d36d0665ac7db7a818501e1e08d75ac45ac"
+        "source_revision": "4ebe84eebb5442a53832abd439ed27c19667452b"
       }
     ]
   },
