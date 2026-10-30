@@ -285,7 +285,8 @@ set_target_properties(glueyneo_libretro PROPERTIES
 target_include_directories(glueyneo_libretro PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
 )
-target_link_libraries(glueyneo_libretro PRIVATE glueyneo_runtime_static)
+target_link_libraries(glueyneo_libretro PRIVATE
+  glueyneo_runtime_static glueyneo_mvs_archive)
 install(TARGETS glueyneo_libretro
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
   RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
@@ -316,7 +317,8 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   target_include_directories(glueyneo_libretro_observed PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
   )
-  target_link_libraries(glueyneo_libretro_observed PRIVATE glueyneo_runtime_static)
+  target_link_libraries(glueyneo_libretro_observed PRIVATE
+    glueyneo_runtime_static glueyneo_mvs_archive)
   if(MSVC)
     target_compile_options(glueyneo_libretro_observed PRIVATE /W4 /WX)
   else()
@@ -801,7 +803,7 @@ if(GLUEYNEO_BUILD_TESTS)
   set_target_properties(libretro_frontend_observer_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_observer_test PRIVATE
-    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_observer_test PRIVATE /W4 /WX)
   else()
@@ -824,7 +826,7 @@ if(GLUEYNEO_BUILD_TESTS)
   set_target_properties(libretro_frontend_production_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_production_test PRIVATE
-    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_production_test PRIVATE /W4 /WX)
   else()
@@ -879,7 +881,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_EXTENSIONS NO
   )
   target_link_libraries(libretro_mvs_state_safety_test PRIVATE
-    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS}
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive ${CMAKE_DL_LIBS}
   )
   if(MSVC)
     target_compile_options(libretro_mvs_state_safety_test PRIVATE /W4 /WX /UNDEBUG)
@@ -956,7 +958,8 @@ if(GLUEYNEO_BUILD_TESTS)
   set_target_properties(mvs_observations_test PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(mvs_observations_test PRIVATE
-    glueyneo_test glueyneo_unity mvs_import_lib ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity mvs_import_lib glueyneo_mvs_archive
+    ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(mvs_observations_test PRIVATE /W4 /WX /UNDEBUG)
   else()

@@ -46,7 +46,7 @@ static unsigned content_override_command_order;
 static unsigned environment_command_order;
 static const char *test_system_directory = "system";
 static const char *test_content_path = "games/msx.zip";
-static struct retro_game_info_ext test_game_info_ext;
+static struct retro_game_info_ext test_game_info_ext = {.ext = "bin"};
 static uint8_t *test_game_zip;
 static size_t test_game_zip_size;
 static uint8_t *test_system_bios_zip;
@@ -127,7 +127,7 @@ static uint8_t *fixture_make_zip(const fixture_zip_member *members,
                                  size_t count, size_t *out_size) {
     if (members == NULL || count == 0u || out_size == NULL || count > 64u)
         return NULL;
-    uint64_t total = 22u;
+    uint64_t total = 0u;
     uint32_t offsets[64];
     uint32_t crcs[64];
     for (size_t index = 0u; index < count; ++index) {
@@ -145,7 +145,9 @@ static uint8_t *fixture_make_zip(const fixture_zip_member *members,
         total += 46u + strlen(members[index].name);
     if (total > UINT32_MAX || total > SIZE_MAX) return NULL;
     const uint32_t central_size = (uint32_t)(total - central_offset);
-    uint8_t *zip = (uint8_t *)malloc((size_t)total);
+    total += 22u;
+    if (total > SIZE_MAX) return NULL;
+    uint8_t *zip = (uint8_t *)calloc((size_t)total, 1u);
     if (zip == NULL) return NULL;
     size_t cursor = 0u;
     for (size_t index = 0u; index < count; ++index) {
@@ -697,14 +699,6 @@ static int write_save_fixture(const char *path) {
 
 static int run_zip_adapter_contract(void) {
     static const uint8_t poisoned_data[32] = "GNMV-not-content";
-    retro_set_environment(environment_callback);
-    retro_set_video_refresh(video_callback);
-    retro_set_audio_sample(audio_callback);
-    retro_set_audio_sample_batch(audio_batch_callback);
-    retro_set_input_poll(input_poll_callback);
-    retro_set_input_state(input_state_callback);
-    CHECK(fixture_build_selected_archives(),
-          "compiled private synthetic profile fixtures are available");
     content_override_registered = false;
     content_override_command_order = 0u;
     environment_command_order = 0u;
@@ -715,6 +709,14 @@ static int run_zip_adapter_contract(void) {
     test_game_info_ext.ext = "zip";
     test_game_info_ext.data = (const void *)(uintptr_t)1u;
     test_game_info_ext.size = SIZE_MAX;
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    CHECK(fixture_build_selected_archives(),
+          "compiled private synthetic profile fixtures are available");
     retro_init();
 
     struct retro_system_info system_info;
@@ -730,7 +732,12 @@ static int run_zip_adapter_contract(void) {
 
     struct retro_game_info game = {
         test_content_path, poisoned_data, SIZE_MAX, NULL};
-    CHECK(retro_load_game(&game),
+    const bool zip_loaded = retro_load_game(&game);
+    if (!zip_loaded) {
+        for (size_t index = 0u; index < log_line_count; ++index)
+            fprintf(stderr, "ZIP_ADAPTER_LOG %s", log_lines[index]);
+    }
+    CHECK(zip_loaded,
           "whole ZIP loads through system BIOS to native content admission");
     if (retro_serialize_size() != 0u) {
         const unsigned old_videos = video_calls;
@@ -1880,7 +1887,8 @@ int main(int argc, char **argv) {
     struct retro_system_info system_info;
     memset(&system_info, 0, sizeof(system_info));
     retro_get_system_info(&system_info);
-    CHECK(system_info.need_fullpath == false, "in-memory content is requested");
+    CHECK(system_info.need_fullpath && system_info.block_extract,
+          "global fullpath mode blocks frontend extraction while overrides enable memory content");
 
     CHECK(!retro_load_game(NULL), "no-content load is rejected");
     struct retro_game_info game = {NULL, content, CONTENT_BYTES, NULL};

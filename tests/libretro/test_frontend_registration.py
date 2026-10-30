@@ -26,9 +26,6 @@ import retroarch_smoke as SMOKE  # noqa: E402
 
 EXPECTED_COMMANDS = {
     "libretro_callback": ("libretro_callback_test", "public-playable.bin"),
-    "libretro_zip_adapter_contract": (
-        "libretro_zip_adapter_test", "--zip-adapter-contract",
-    ),
     "libretro_audio_contract": ("libretro_callback_test", "--sound", "public-sound-mvs.bin"),
     "libretro_mvs_state_contract": ("libretro_callback_test", "--mvs-state", "public-save.gnmv"),
     "libretro_mvs_save_ram_contract": ("libretro_callback_test", "--mvs-save-ram", "public-save.gnmv"),

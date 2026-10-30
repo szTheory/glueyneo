@@ -63,6 +63,19 @@ static void safety_check(int passed, const char *label, unsigned line) {
 }
 
 static bool environment_callback(unsigned command, void *data) {
+    if (command == RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE && data != NULL) {
+        const struct retro_system_content_info_override *overrides =
+            (const struct retro_system_content_info_override *)data;
+        return overrides[0].extensions != NULL &&
+               strcmp(overrides[0].extensions, "bin|gnmv") == 0 &&
+               !overrides[0].need_fullpath && !overrides[0].persistent_data &&
+               overrides[1].extensions == NULL;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_GAME_INFO_EXT && data != NULL) {
+        static const struct retro_game_info_ext game_info = {.ext = "gnmv"};
+        *(const struct retro_game_info_ext **)data = &game_info;
+        return true;
+    }
     if (command == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT && data != NULL)
         return *(enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_XRGB8888;
     if (command == RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO && data != NULL)

@@ -206,7 +206,21 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
     }
     va_end(arguments);
 }
+static struct retro_game_info_ext mvs_game_info_ext = {.ext = "gnmv"};
+
 static bool environment(unsigned command, void *data) {
+    if (command == RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE && data != NULL) {
+        const struct retro_system_content_info_override *overrides =
+            (const struct retro_system_content_info_override *)data;
+        return overrides[0].extensions != NULL &&
+               strcmp(overrides[0].extensions, "bin|gnmv") == 0 &&
+               !overrides[0].need_fullpath && !overrides[0].persistent_data &&
+               overrides[1].extensions == NULL;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_GAME_INFO_EXT && data != NULL) {
+        *(const struct retro_game_info_ext **)data = &mvs_game_info_ext;
+        return true;
+    }
     if (command == RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO && data != NULL) {
         if (av_test_active) assert(av_test_in_run);
         ++av_update_calls;

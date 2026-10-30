@@ -2,10 +2,19 @@
 #include "glueyneo/glueyneo.h"
 #include "libretro.h"
 #include "../sdk_private.h"
+#include "../host/mvs_archive.h"
 
+#include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 #define GNFX_HEADER_SIZE 16u
 #define GNFX_ROM_SIZE 512u
@@ -19,12 +28,18 @@
 #define GN_FRAME_BYTES (GN_FRAME_PITCH * GN_FRAME_HEIGHT)
 #define GN_AUDIO_MAX_FRAMES 800u
 #define GN_MVS_AUDIO_MAX_FRAMES GN_MVS_AUDIO_CAPACITY_FRAMES_V1
+#define GN_FRONTEND_PATH_MAX 4096u
+#define GN_MVS_ARCHIVE_INPUT_MAX (96u * 1024u * 1024u)
+#define GN_MVS_ARCHIVE_READ_CHUNK (64u * 1024u)
+#define GN_MVS_FRONTEND_MESSAGE_FRAMES 300u
 
 _Static_assert(GN_MVS_AUDIO_CAPACITY_FRAMES_V1 <=
                    SIZE_MAX / (sizeof(int16_t) * (size_t)2u),
                "MVS PCM capacity must fit its interleaved S16 byte buffer");
 
 static retro_environment_t environment_cb;
+static struct retro_vfs_interface *vfs_interface;
+static bool content_override_supported;
 static retro_log_printf_t log_cb;
 static retro_video_refresh_t video_cb;
 static retro_audio_sample_t audio_cb;
@@ -49,6 +64,13 @@ static uint64_t mvs_audio_frames_discarded;
 static uint64_t mvs_audio_overreported_callbacks;
 static bool mvs_audio_drop_warning_logged;
 static bool mvs_audio_overreport_warning_logged;
+
+/* Libretro retains the descriptors supplied by SET_CONTENT_INFO_OVERRIDE.
+ * Keep them in static storage, and register them before advertising ZIP. */
+static const struct retro_system_content_info_override content_overrides[] = {
+    {"bin|gnmv", false, false},
+    {NULL, false, false}
+};
 
 #ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
 #define GN_CONTINUATION_WINDOW_FRAMES 4u
@@ -428,6 +450,11 @@ static void log_mvs_runtime_failure(const char *message) {
 
 static bool reject_mvs(const char *message) {
     log_mvs_outcome(RETRO_LOG_ERROR, message);
+    if (environment_cb != NULL) {
+        struct retro_message notification = {
+            message, GN_MVS_FRONTEND_MESSAGE_FRAMES};
+        (void)environment_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &notification);
+    }
     return false;
 }
 
@@ -463,6 +490,23 @@ unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 
 void retro_set_environment(retro_environment_t callback) {
     environment_cb = callback;
+    content_override_supported = false;
+    vfs_interface = NULL;
+    if (environment_cb == NULL) return;
+
+    content_override_supported = environment_cb(
+        RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE,
+        (void *)content_overrides);
+
+    struct retro_vfs_interface_info vfs_info;
+    memset(&vfs_info, 0, sizeof(vfs_info));
+    vfs_info.required_interface_version = 3u;
+    if (environment_cb(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_info) &&
+        vfs_info.required_interface_version >= 3u && vfs_info.iface != NULL &&
+        vfs_info.iface->stat != NULL && vfs_info.iface->open != NULL &&
+        vfs_info.iface->close != NULL && vfs_info.iface->size != NULL &&
+        vfs_info.iface->seek != NULL && vfs_info.iface->read != NULL)
+        vfs_interface = vfs_info.iface;
 }
 
 void retro_set_video_refresh(retro_video_refresh_t callback) {
@@ -502,6 +546,8 @@ void retro_init(void) {
 void retro_deinit(void) {
     unload_instance();
     environment_cb = NULL;
+    content_override_supported = false;
+    vfs_interface = NULL;
     log_cb = NULL;
     video_cb = NULL;
     audio_cb = NULL;
@@ -514,9 +560,9 @@ void retro_get_system_info(struct retro_system_info *info) {
     if (info == NULL) return;
     info->library_name = "Glueyneo";
     info->library_version = "0.1";
-    info->valid_extensions = "bin|gnmv";
-    info->need_fullpath = false;
-    info->block_extract = false;
+    info->valid_extensions = "bin|gnmv|zip";
+    info->need_fullpath = true;
+    info->block_extract = true;
 }
 
 static double content_frame_rate(void) {
@@ -552,14 +598,293 @@ void retro_reset(void) {
     }
 }
 
-bool retro_load_game(const struct retro_game_info *game) {
-    if (instance != NULL || game == NULL || game->data == NULL ||
-        environment_cb == NULL) {
-        return false;
+typedef enum {
+    HOST_FILE_OK,
+    HOST_FILE_ABSENT,
+    HOST_FILE_ERROR
+} host_file_status;
+
+static bool utf8_path_length(const char *path, size_t *out_length) {
+    if (path == NULL || out_length == NULL) return false;
+    size_t length = 0u;
+    while (length <= GN_FRONTEND_PATH_MAX && path[length] != '\0') ++length;
+    if (length == 0u || length > GN_FRONTEND_PATH_MAX) return false;
+
+    const uint8_t *bytes = (const uint8_t *)path;
+    for (size_t index = 0u; index < length;) {
+        const uint8_t first = bytes[index];
+        if (first < 0x20u || first == 0x7fu) return false;
+        if (first < 0x80u) { ++index; continue; }
+        size_t continuation = 0u;
+        uint32_t codepoint = 0u;
+        if (first >= 0xc2u && first <= 0xdfu) {
+            continuation = 1u;
+            codepoint = (uint32_t)(first & 0x1fu);
+        } else if (first >= 0xe0u && first <= 0xefu) {
+            continuation = 2u;
+            codepoint = (uint32_t)(first & 0x0fu);
+        } else if (first >= 0xf0u && first <= 0xf4u) {
+            continuation = 3u;
+            codepoint = (uint32_t)(first & 0x07u);
+        } else {
+            return false;
+        }
+        if (continuation > length - index - 1u) return false;
+        for (size_t part = 1u; part <= continuation; ++part) {
+            const uint8_t next = bytes[index + part];
+            if ((next & 0xc0u) != 0x80u) return false;
+            codepoint = (codepoint << 6) | (uint32_t)(next & 0x3fu);
+        }
+        if ((continuation == 1u && codepoint < 0x80u) ||
+            (continuation == 2u && codepoint < 0x800u) ||
+            (continuation == 3u && codepoint < 0x10000u) ||
+            codepoint > 0x10ffffu ||
+            (codepoint >= 0xd800u && codepoint <= 0xdfffu)) return false;
+        index += continuation + 1u;
+    }
+    *out_length = length;
+    return true;
+}
+
+#if defined(_WIN32)
+static wchar_t *path_to_wide(const char *path, size_t path_length) {
+    if (path_length > (size_t)INT_MAX) return NULL;
+    const int required = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+        path, (int)path_length, NULL, 0);
+    if (required <= 0 || (size_t)required >= SIZE_MAX / sizeof(wchar_t))
+        return NULL;
+    wchar_t *wide = (wchar_t *)malloc(((size_t)required + 1u) * sizeof(*wide));
+    if (wide == NULL) return NULL;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path,
+            (int)path_length, wide, required) != required) {
+        free(wide);
+        return NULL;
+    }
+    wide[required] = L'\0';
+    return wide;
+}
+#endif
+
+static host_file_status local_file_metadata(const char *path, size_t *out_size,
+                                            bool *out_regular) {
+    size_t path_length = 0u;
+    if (!utf8_path_length(path, &path_length) || out_size == NULL ||
+        out_regular == NULL) return HOST_FILE_ERROR;
+#if defined(_WIN32)
+    wchar_t *wide_path = path_to_wide(path, path_length);
+    if (wide_path == NULL) return HOST_FILE_ERROR;
+    struct _stat64 info;
+    const int result = _wstat64(wide_path, &info);
+    free(wide_path);
+    if (result != 0) {
+        return errno == ENOENT || errno == ENOTDIR
+            ? HOST_FILE_ABSENT : HOST_FILE_ERROR;
+    }
+    if (info.st_size < 0 || (uint64_t)info.st_size > SIZE_MAX)
+        return HOST_FILE_ERROR;
+    *out_size = (size_t)info.st_size;
+    *out_regular = (info.st_mode & _S_IFMT) == _S_IFREG;
+#else
+    struct stat info;
+    if (stat(path, &info) != 0)
+        return errno == ENOENT || errno == ENOTDIR
+            ? HOST_FILE_ABSENT : HOST_FILE_ERROR;
+    if (info.st_size < 0 || (uintmax_t)info.st_size > (uintmax_t)SIZE_MAX)
+        return HOST_FILE_ERROR;
+    *out_size = (size_t)info.st_size;
+    *out_regular = S_ISREG(info.st_mode);
+#endif
+    return HOST_FILE_OK;
+}
+
+static FILE *open_utf8_path(const char *path, size_t path_length) {
+#if defined(_WIN32)
+    wchar_t *wide_path = path_to_wide(path, path_length);
+    if (wide_path == NULL) return NULL;
+    FILE *file = _wfopen(wide_path, L"rb");
+    free(wide_path);
+    return file;
+#else
+    (void)path_length;
+    return fopen(path, "rb");
+#endif
+}
+
+static host_file_status read_bounded_path(const char *path,
+                                         uint8_t **out_bytes,
+                                         size_t *out_size,
+                                         bool *out_present) {
+    if (out_bytes != NULL) *out_bytes = NULL;
+    if (out_size != NULL) *out_size = 0u;
+    if (out_present != NULL) *out_present = false;
+    if (out_bytes == NULL || out_size == NULL || out_present == NULL)
+        return HOST_FILE_ERROR;
+    size_t path_length = 0u;
+    if (!utf8_path_length(path, &path_length)) return HOST_FILE_ERROR;
+
+    if (vfs_interface != NULL) {
+        int32_t stat_size = -1;
+        const int stat_flags = vfs_interface->stat(path, &stat_size);
+        if ((stat_flags & RETRO_VFS_STAT_IS_VALID) == 0)
+            return HOST_FILE_ABSENT;
+        *out_present = true;
+        if ((stat_flags & RETRO_VFS_STAT_IS_DIRECTORY) != 0 || stat_size < 0 ||
+            (uint32_t)stat_size > GN_MVS_ARCHIVE_INPUT_MAX)
+            return HOST_FILE_ERROR;
+
+        struct retro_vfs_file_handle *handle = vfs_interface->open(
+            path, RETRO_VFS_FILE_ACCESS_READ, 0u);
+        if (handle == NULL) return HOST_FILE_ERROR;
+        const int64_t measured = vfs_interface->size(handle);
+        bool valid = measured > 0 &&
+            (uint64_t)measured <= GN_MVS_ARCHIVE_INPUT_MAX &&
+            measured == (int64_t)stat_size &&
+            vfs_interface->seek(handle, 0, RETRO_VFS_SEEK_POSITION_START) == 0;
+        uint8_t *bytes = NULL;
+        if (valid) {
+            bytes = (uint8_t *)malloc((size_t)measured);
+            valid = bytes != NULL;
+        }
+        size_t cursor = 0u;
+        while (valid && cursor < (size_t)measured) {
+            const size_t remaining = (size_t)measured - cursor;
+            const uint64_t request = remaining > GN_MVS_ARCHIVE_READ_CHUNK
+                ? GN_MVS_ARCHIVE_READ_CHUNK : (uint64_t)remaining;
+            const int64_t read_count = vfs_interface->read(
+                handle, bytes + cursor, request);
+            if (read_count <= 0 || (uint64_t)read_count > request) {
+                valid = false;
+                break;
+            }
+            cursor += (size_t)read_count;
+        }
+        const int close_result = vfs_interface->close(handle);
+        if (close_result != 0) valid = false;
+        if (!valid) {
+            free(bytes);
+            return HOST_FILE_ERROR;
+        }
+        *out_bytes = bytes;
+        *out_size = (size_t)measured;
+        return HOST_FILE_OK;
     }
 
-    const uint8_t *content = (const uint8_t *)game->data;
-    if (game->size >= 16u && memcmp(content, "GNMV", 4u) == 0) {
+    size_t measured = 0u;
+    bool regular = false;
+    const host_file_status metadata = local_file_metadata(
+        path, &measured, &regular);
+    if (metadata != HOST_FILE_OK) {
+        if (metadata == HOST_FILE_ERROR) *out_present = true;
+        return metadata;
+    }
+    *out_present = true;
+    if (!regular || measured == 0u ||
+        measured > GN_MVS_ARCHIVE_INPUT_MAX) return HOST_FILE_ERROR;
+    FILE *file = open_utf8_path(path, path_length);
+    if (file == NULL) return HOST_FILE_ERROR;
+    uint8_t *bytes = (uint8_t *)malloc(measured);
+    bool valid = bytes != NULL;
+    size_t cursor = 0u;
+    while (valid && cursor < measured) {
+        const size_t amount = fread(bytes + cursor, 1u, measured - cursor, file);
+        if (amount == 0u) { valid = false; break; }
+        cursor += amount;
+    }
+    if (valid && (fgetc(file) != EOF || ferror(file) != 0)) valid = false;
+    if (fclose(file) != 0) valid = false;
+    if (!valid) {
+        free(bytes);
+        return HOST_FILE_ERROR;
+    }
+    *out_bytes = bytes;
+    *out_size = measured;
+    return HOST_FILE_OK;
+}
+
+static bool build_child_path(const char *directory, const char *basename,
+                             char out_path[GN_FRONTEND_PATH_MAX + 1u]) {
+    size_t directory_length = 0u;
+    if (!utf8_path_length(directory, &directory_length)) return false;
+    const size_t basename_length = strlen(basename);
+    const bool has_separator = directory[directory_length - 1u] == '/' ||
+        directory[directory_length - 1u] == '\\';
+    const size_t separator_size = has_separator ? 0u : 1u;
+    if (directory_length > GN_FRONTEND_PATH_MAX - basename_length - separator_size)
+        return false;
+    memcpy(out_path, directory, directory_length);
+    size_t cursor = directory_length;
+    if (separator_size != 0u) out_path[cursor++] = '/';
+    memcpy(out_path + cursor, basename, basename_length);
+    out_path[cursor + basename_length] = '\0';
+    return true;
+}
+
+static bool content_parent_path(const char *content_path,
+                                char out_path[GN_FRONTEND_PATH_MAX + 1u]) {
+    size_t length = 0u;
+    if (!utf8_path_length(content_path, &length)) return false;
+    size_t separator = SIZE_MAX;
+    for (size_t index = 0u; index < length; ++index)
+        if (content_path[index] == '/' || content_path[index] == '\\')
+            separator = index;
+    if (separator == SIZE_MAX) return false;
+    size_t parent_length = separator == 0u ? 1u : separator;
+#if defined(_WIN32)
+    if (separator == 2u && length >= 3u && content_path[1] == ':')
+        parent_length = 3u;
+#endif
+    memcpy(out_path, content_path, parent_length);
+    out_path[parent_length] = '\0';
+    return true;
+}
+
+static bool extension_equals(const char *extension, const char *expected) {
+    if (extension == NULL) return false;
+    size_t length = 0u;
+    while (length <= 16u && extension[length] != '\0') ++length;
+    if (length == 0u || length > 16u || strlen(expected) != length) return false;
+    for (size_t index = 0u; index < length; ++index) {
+        char value = extension[index];
+        if (value >= 'A' && value <= 'Z') value = (char)(value + ('a' - 'A'));
+        if (value != expected[index]) return false;
+    }
+    return true;
+}
+
+static const char *path_extension(const char *path) {
+    size_t length = 0u;
+    if (!utf8_path_length(path, &length)) return NULL;
+    size_t base = 0u;
+    size_t dot = SIZE_MAX;
+    for (size_t index = 0u; index < length; ++index) {
+        if (path[index] == '/' || path[index] == '\\') {
+            base = index + 1u;
+            dot = SIZE_MAX;
+        } else if (path[index] == '.') {
+            dot = index;
+        }
+    }
+    return dot == SIZE_MAX || dot < base || dot + 1u == length
+        ? NULL : path + dot + 1u;
+}
+
+static const struct retro_game_info_ext *current_game_info_ext(void) {
+    const struct retro_game_info_ext *info = NULL;
+    if (environment_cb != NULL && environment_cb(
+            RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, &info)) return info;
+    return NULL;
+}
+
+static const char *content_file_path(const struct retro_game_info *game,
+                                    const struct retro_game_info_ext *info) {
+    if (info != NULL && info->full_path != NULL) return info->full_path;
+    return game == NULL ? NULL : game->path;
+}
+
+static bool load_content_buffer(const uint8_t *content, size_t content_size) {
+    if (instance != NULL || content == NULL || environment_cb == NULL)
+        return false;
+    if (content_size >= 16u && memcmp(content, "GNMV", 4u) == 0) {
         const uint32_t version = read_u32_be(content + 4u);
         const uint32_t profile = read_u32_be(content + 8u);
         const uint32_t count = read_u32_be(content + 12u);
@@ -571,7 +896,7 @@ bool retro_load_game(const struct retro_game_info *game) {
                count == GN_MVS_MAX_REGIONS) ||
               (is_v3 && (count == GN_MVS_V3_MAX_REGIONS - 1u ||
                          count == GN_MVS_V3_MAX_REGIONS))) ||
-            game->size > GN_MVS_MAX_MEDIA_BYTES + 16u +
+            content_size > GN_MVS_MAX_MEDIA_BYTES + 16u +
                          GN_MVS_V3_MAX_REGIONS * 12u)
             return reject_mvs("glueyneo: MVS bundle rejected: unsupported profile");
         gn_mvs_manifest manifest;
@@ -590,7 +915,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         }
         size_t cursor = 16u;
         for (size_t index = 0u; index < count; ++index) {
-            if (cursor > game->size || game->size - cursor < 12u)
+            if (cursor > content_size || content_size - cursor < 12u)
                 return reject_mvs("glueyneo: MVS bundle rejected: malformed");
             const uint32_t role = read_u32_be(content + cursor);
             const uint32_t high = read_u32_be(content + cursor + 4u);
@@ -599,14 +924,14 @@ bool retro_load_game(const struct retro_game_info *game) {
                 return reject_mvs("glueyneo: MVS bundle rejected: malformed");
             const size_t region_size = (size_t)low;
             cursor += 12u;
-            if (region_size == 0u || region_size > game->size - cursor)
+            if (region_size == 0u || region_size > content_size - cursor)
                 return reject_mvs("glueyneo: MVS bundle rejected: malformed");
             regions[index] = (gn_mvs_region){
                 (gn_mvs_region_role)role, content + cursor, region_size,
                 region_size, GN_MVS_LAYOUT_LINEAR};
             cursor += region_size;
         }
-        if (cursor != game->size)
+        if (cursor != content_size)
             return reject_mvs("glueyneo: MVS bundle rejected: malformed");
         if (version == GN_MVS_MANIFEST_VERSION_LEGACY)
             return reject_mvs("glueyneo: MVS bundle rejected: missing audio BIOS");
@@ -666,7 +991,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
         return true;
     }
-    if (game->size != (size_t)GNFX_CONTENT_SIZE) return false;
+    if (content_size != (size_t)GNFX_CONTENT_SIZE) return false;
     if (memcmp(content, "GNFX", 4u) != 0 || read_u32_be(content + 4u) != 1u ||
         read_u32_be(content + 8u) != GNFX_PAYLOAD_SIZE ||
         read_u32_be(content + 12u) != GNFX_HEADER_SIZE) {
@@ -684,7 +1009,7 @@ bool retro_load_game(const struct retro_game_info *game) {
     manifest.profile = GN_PROFILE_PUBLIC_FIXTURE;
     manifest.region_count = 1u;
     manifest.regions[0] = (gn_region){
-        0u, GNFX_CONTENT_SIZE, content, game->size, GN_REGION_ROM};
+        0u, GNFX_CONTENT_SIZE, content, content_size, GN_REGION_ROM};
 
     if (gn_create(&instance) != GN_STATUS_OK) {
         instance = NULL;
@@ -700,6 +1025,154 @@ bool retro_load_game(const struct retro_game_info *game) {
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
     return true;
+}
+
+static const char *archive_player_message(gn_mvs_archive_status status,
+                                          gn_mvs_archive_role role) {
+    if (status == GN_MVS_ARCHIVE_BIOS_MISSING ||
+        status == GN_MVS_ARCHIVE_BIOS_INCOMPATIBLE ||
+        status == GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE) {
+        if (role == GN_MVS_ARCHIVE_ROLE_AUDIO_BIOS)
+            return "glueyneo: BIOS archive needs the required Europe SM1 sound BIOS.";
+        if (role == GN_MVS_ARCHIVE_ROLE_Y_ZOOM ||
+            status == GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE)
+            return "glueyneo: BIOS archive needs the required Neo Geo zoom data.";
+        return "glueyneo: BIOS archive needs the Europe MVS v2 main BIOS.";
+    }
+    return gn_mvs_archive_error_message(status, role);
+}
+
+static bool load_zip_content(const char *content_path) {
+    size_t checked_length = 0u;
+    if (!utf8_path_length(content_path, &checked_length))
+        return reject_mvs("glueyneo: selected ZIP path is invalid or too long.");
+    (void)checked_length;
+
+    uint8_t *game_zip = NULL;
+    size_t game_zip_size = 0u;
+    bool game_present = false;
+    const host_file_status game_status = read_bounded_path(
+        content_path, &game_zip, &game_zip_size, &game_present);
+    if (game_status != HOST_FILE_OK) {
+        free(game_zip);
+        return reject_mvs(game_status == HOST_FILE_ABSENT
+            ? "glueyneo: selected game ZIP could not be found."
+            : "glueyneo: selected game ZIP could not be read within the supported limits.");
+    }
+
+    char system_candidate[GN_FRONTEND_PATH_MAX + 1u];
+    bool have_system_candidate = false;
+    const char *system_directory = NULL;
+    if (environment_cb != NULL && environment_cb(
+            RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_directory) &&
+        system_directory != NULL && system_directory[0] != '\0') {
+        if (!build_child_path(system_directory, "neogeo.zip", system_candidate)) {
+            free(game_zip);
+            return reject_mvs("glueyneo: frontend system directory path is invalid or too long.");
+        }
+        have_system_candidate = true;
+    }
+
+    char content_directory[GN_FRONTEND_PATH_MAX + 1u];
+    char parent_candidate[GN_FRONTEND_PATH_MAX + 1u];
+    const bool have_content_directory = content_parent_path(
+        content_path, content_directory);
+    const bool have_parent_candidate = have_content_directory &&
+        build_child_path(content_directory, "neogeo.zip", parent_candidate);
+    if (have_content_directory && !have_parent_candidate) {
+        free(game_zip);
+        return reject_mvs("glueyneo: game directory path is invalid or too long.");
+    }
+
+    const char *candidates[2];
+    size_t candidate_count = 0u;
+    if (have_system_candidate)
+        candidates[candidate_count++] = system_candidate;
+    if (have_parent_candidate &&
+        (candidate_count == 0u || strcmp(candidates[0], parent_candidate) != 0))
+        candidates[candidate_count++] = parent_candidate;
+
+    for (size_t index = 0u; index < candidate_count; ++index) {
+        uint8_t *bios_zip = NULL;
+        size_t bios_zip_size = 0u;
+        bool bios_present = false;
+        const host_file_status bios_status = read_bounded_path(
+            candidates[index], &bios_zip, &bios_zip_size, &bios_present);
+        if (bios_status == HOST_FILE_ABSENT) continue;
+        if (bios_status != HOST_FILE_OK) {
+            free(bios_zip);
+            free(game_zip);
+            return reject_mvs(
+                "glueyneo: existing neogeo.zip could not be read; replace it or fix its file access.");
+        }
+
+        const gn_mvs_archive_input archive_input = {
+            GN_MVS_ARCHIVE_SELECTED, game_zip, game_zip_size,
+            bios_zip, bios_zip_size};
+        gn_mvs_archive_result normalized =
+            gn_mvs_archive_normalize(&archive_input);
+        free(bios_zip);
+        /* The normalizer owns every parser scratch buffer. Drop both raw ZIPs
+         * before native admission; only its normalized result remains live. */
+        free(game_zip);
+        game_zip = NULL;
+        if (normalized.status != GN_MVS_ARCHIVE_OK || normalized.bytes == NULL ||
+            normalized.size == 0u) {
+            const char *message = archive_player_message(
+                normalized.status, normalized.role);
+            gn_mvs_archive_result_dispose(&normalized);
+            return reject_mvs(message);
+        }
+        const bool loaded = load_content_buffer(normalized.bytes, normalized.size);
+        gn_mvs_archive_result_dispose(&normalized);
+        return loaded;
+    }
+
+    free(game_zip);
+    return reject_mvs(
+        "glueyneo: Europe MVS firmware was not found; put a complete neogeo.zip in the system folder or beside the game.");
+}
+
+bool retro_load_game(const struct retro_game_info *game) {
+    if (instance != NULL || game == NULL || environment_cb == NULL) return false;
+    const struct retro_game_info_ext *info = current_game_info_ext();
+    const char *path = content_file_path(game, info);
+    const char *extension = info != NULL && info->ext != NULL &&
+            info->ext[0] != '\0'
+        ? info->ext : path_extension(game->path);
+
+    if (extension_equals(extension, "zip")) {
+        if (path == NULL)
+            return reject_mvs("glueyneo: selected ZIP has no usable fullpath.");
+        return load_zip_content(path);
+    }
+
+    const bool memory_format = extension_equals(extension, "bin") ||
+        extension_equals(extension, "gnmv");
+    if (memory_format && content_override_supported) {
+        if (game->data == NULL)
+            return reject_mvs("glueyneo: frontend did not provide negotiated content memory.");
+        return load_content_buffer((const uint8_t *)game->data, game->size);
+    }
+    if (memory_format) {
+        if (path == NULL)
+            return reject_mvs("glueyneo: frontend did not provide a content path.");
+        uint8_t *bytes = NULL;
+        size_t size = 0u;
+        bool present = false;
+        const host_file_status status = read_bounded_path(path, &bytes, &size,
+                                                          &present);
+        if (status != HOST_FILE_OK) {
+            free(bytes);
+            return reject_mvs(status == HOST_FILE_ABSENT
+                ? "glueyneo: selected content file could not be found."
+                : "glueyneo: selected content file could not be read within the supported limits.");
+        }
+        const bool loaded = load_content_buffer(bytes, size);
+        free(bytes);
+        return loaded;
+    }
+    return reject_mvs("glueyneo: unsupported content extension; select BIN, GNMV, or ZIP media.");
 }
 
 bool retro_load_game_special(unsigned game_type,
