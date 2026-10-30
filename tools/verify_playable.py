@@ -1988,6 +1988,15 @@ def _fixture_source_records(value: object) -> tuple[list[tuple[str, dict[str, An
         errors.append(f"fixture source reference {HISTORICAL_RECIPE_ORIGIN_POINTER} is missing")
     elif not isinstance(save_fixture["recipe_origin"], dict):
         errors.append(f"fixture source reference {HISTORICAL_RECIPE_ORIGIN_POINTER} has an unexpected historical-origin schema")
+    if isinstance(value, dict) and "sample_owned_helper" in value:
+        helper = value["sample_owned_helper"]
+        origins = helper.get("origin_sources") if isinstance(helper, dict) else None
+        required = {"path", "source_revision", "sha256", "bytes"}
+        if (not isinstance(origins, list) or len(origins) != len(HISTORICAL_SAMPLE_ORIGIN_PATHS) or
+                any(not isinstance(row, dict) or not required.issubset(row) or
+                    not isinstance(row["path"], str) for row in origins) or
+                {row["path"] for row in origins} != HISTORICAL_SAMPLE_ORIGIN_PATHS):
+            errors.append("fixture sample helper origins must identify both helper paths exactly once")
     return identities, references, errors
 
 

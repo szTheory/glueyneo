@@ -3452,11 +3452,18 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         origin = {"path": relative, "source_revision": origin_revision,
                   "sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
                   "bytes": helper.stat().st_size, "license": "MIT", "notice": "LICENSE"}
+        header_relative = "tests/sdk/save_host.h"
+        header = fx.repo / header_relative
+        header.write_bytes(b"original helper header\n")
+        header_revision = self.commit(fx.repo, "original helper header", header_relative)
+        header_origin = {"path": header_relative, "source_revision": header_revision,
+                         "sha256": hashlib.sha256(header.read_bytes()).hexdigest(),
+                         "bytes": header.stat().st_size, "license": "MIT", "notice": "LICENSE"}
         helper.write_bytes(b"repaired live helper\n")
         self.commit(fx.repo, "repair live helper", relative)
         manifest_path = fx.repo / fx.manifest_path
         baseline = json.loads(manifest_path.read_text(encoding="utf-8"))
-        baseline["sample_owned_helper"] = {"origin_sources": [origin]}
+        baseline["sample_owned_helper"] = {"origin_sources": [origin, header_origin]}
 
         def check_manifest(value: object) -> list[str]:
             manifest_path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -3471,6 +3478,14 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
             return playable.fixture_source_identity_errors(fx.repo, fx.repo, "HEAD")
 
         self.assertEqual(check_manifest(baseline), [])
+        for origins in ([], [origin], [header_origin], [origin, origin],
+                        [origin, header_origin, origin], None, {},
+                        [origin, None], [origin, {"path": "tests/sdk/save_host.h"}],
+                        [origin, {**header_origin, "path": []}]):
+            with self.subTest(origins=origins):
+                changed = copy.deepcopy(baseline)
+                changed["sample_owned_helper"]["origin_sources"] = origins
+                self.assertTrue(check_manifest(changed), "helper origins must cover both paths exactly once")
         for field, value in (("sha256", "0" * 64), ("bytes", 1),
                              ("path", "tests/source.c"), ("source_revision", "f" * 40)):
             with self.subTest(field=field):
