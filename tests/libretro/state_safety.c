@@ -47,6 +47,9 @@ static bool captured_frame_valid;
 static uint32_t sampled_input;
 static unsigned video_callbacks;
 static unsigned audio_callbacks;
+static unsigned frontend_message_count;
+static bool frontend_message_was_extended;
+static char frontend_message[160];
 static unsigned assertion_count;
 static unsigned assertion_failures;
 static const char *safety_executable_path;
@@ -63,6 +66,29 @@ static void safety_check(int passed, const char *label, unsigned line) {
 }
 
 static bool environment_callback(unsigned command, void *data) {
+    if (command == RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION &&
+        data != NULL) {
+        *(unsigned *)data = 1u;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_SET_MESSAGE_EXT && data != NULL) {
+        const struct retro_message_ext *message =
+            (const struct retro_message_ext *)data;
+        ++frontend_message_count;
+        frontend_message_was_extended = true;
+        (void)snprintf(frontend_message, sizeof(frontend_message), "%s",
+                       message->msg == NULL ? "" : message->msg);
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_SET_MESSAGE && data != NULL) {
+        const struct retro_message *message =
+            (const struct retro_message *)data;
+        ++frontend_message_count;
+        frontend_message_was_extended = false;
+        (void)snprintf(frontend_message, sizeof(frontend_message), "%s",
+                       message->msg == NULL ? "" : message->msg);
+        return true;
+    }
     if (command == RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE && data != NULL) {
         const struct retro_system_content_info_override *overrides =
             (const struct retro_system_content_info_override *)data;
@@ -862,6 +888,9 @@ static void callback_fault_keeps_capacity_and_reset_recovers(void) {
     const bool loaded = initialize_pair(&bundle, &bundle_size, &witness);
     SAFETY_CHECK(loaded, "fault test loads the real adapter and native witness");
     if (!loaded) goto cleanup;
+    frontend_message_count = 0u;
+    frontend_message_was_extended = false;
+    frontend_message[0] = '\0';
     if (!check_pair_loaded(witness, &capacity, &retained_sram, &sram_size))
         goto cleanup;
     SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A),
@@ -882,6 +911,10 @@ static void callback_fault_keeps_capacity_and_reset_recovers(void) {
                  "known sound-device fault is armed on the adapter instance");
     sampled_input = 0u;
     retro_run();
+    SAFETY_CHECK(frontend_message_count == 1u &&
+                     frontend_message_was_extended &&
+                     strstr(frontend_message, "MVS frame advance failed") != NULL,
+                 "first runtime fault sends one fixed extended notification");
     SAFETY_CHECK(retro_serialize_size() == capacity,
                  "capture-blocking fault does not alter cached state capacity");
     memset(blocked, 0x6du, capacity);
@@ -907,11 +940,15 @@ static void callback_fault_keeps_capacity_and_reset_recovers(void) {
                      GN_TEST_MVS_FAILURE_SOUND_TICK_LIMIT) == GN_STATUS_OK,
                  "second one-shot fault is armed to check reset recovery");
     retro_run();
+    SAFETY_CHECK(frontend_message_count == 1u,
+                 "later runtime faults do not repeat the frontend notification");
     SAFETY_CHECK(retro_serialize_size() == capacity &&
                      !retro_serialize(blocked, capacity),
                  "second capture-blocking fault preserves capacity and rejects capture");
 
     retro_reset();
+    SAFETY_CHECK(frontend_message_count == 1u,
+                 "reset does not repeat the first runtime fault notification");
     SAFETY_CHECK(gn_reset(witness) == GN_STATUS_OK,
                  "independent witness resets to the same healthy boundary");
     SAFETY_CHECK(retro_serialize_size() == capacity &&

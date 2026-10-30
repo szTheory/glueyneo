@@ -973,17 +973,23 @@ static bool malformed_zip_rejected_with_one_fixed_message(void) {
     retro_run();
     CHECK(video_calls == videos_before,
           "a failed load leaves no stale callback-driven machine state");
-    CHECK(frontend_message_count == 1u,
-          "a failed ZIP load emits exactly one player notification");
+    const size_t expected_messages = test_ordinary_message_available ||
+        (test_message_version_available &&
+         test_message_interface_version >= 1u &&
+         test_extended_message_available) ? 1u : 0u;
+    CHECK(frontend_message_count == expected_messages,
+          "a failed ZIP load emits one notification when a frontend route accepts it");
     if (frontend_message_count == 1u) {
-        CHECK(strstr(frontend_messages[0], "malformed") != NULL &&
-                  strstr(frontend_messages[0], "check") != NULL,
+        CHECK((strstr(frontend_messages[0], "malformed") != NULL ||
+                  strstr(frontend_messages[0], "Malformed") != NULL) &&
+                  (strstr(frontend_messages[0], "check") != NULL ||
+                   strstr(frontend_messages[0], "Check") != NULL),
               "malformed ZIP notification gives a fixed recovery action");
         CHECK(strstr(frontend_messages[0], private_marker) == NULL,
               "notification does not disclose the selected path or content marker");
     }
     return !loaded && retro_serialize_size() == 0u &&
-           frontend_message_count == 1u;
+           frontend_message_count == expected_messages;
 }
 
 static void check_load_error_messages_and_recovery(void) {
@@ -1008,6 +1014,7 @@ static void check_load_error_messages_and_recovery(void) {
     test_content_path = malformed_path;
     test_game_info_ext.full_path = malformed_path;
     test_game_info_ext.ext = "zip";
+    configure_message_frontend(1u, true, true, true, true);
     CHECK(malformed_zip_rejected_with_one_fixed_message(),
           "the preferred notification route explains malformed ZIP failures");
     CHECK(frontend_message_count == 1u && frontend_message_is_extended[0],

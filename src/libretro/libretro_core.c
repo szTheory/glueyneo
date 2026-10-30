@@ -40,6 +40,7 @@ _Static_assert(GN_MVS_AUDIO_CAPACITY_FRAMES_V1 <=
 static retro_environment_t environment_cb;
 static struct retro_vfs_interface *vfs_interface;
 static bool content_override_supported;
+static unsigned message_interface_version;
 static retro_log_printf_t log_cb;
 static retro_video_refresh_t video_cb;
 static retro_audio_sample_t audio_cb;
@@ -442,19 +443,37 @@ static void account_mvs_audio_batch(size_t submitted, size_t reported) {
     }
 }
 
+static void notify_frontend_error(const char *message) {
+    if (environment_cb == NULL) return;
+    if (message_interface_version >= 1u) {
+        const struct retro_message_ext notification = {
+            .msg = message,
+            .duration = 5000u,
+            .priority = 3u,
+            .level = RETRO_LOG_ERROR,
+            .target = RETRO_MESSAGE_TARGET_OSD,
+            .type = RETRO_MESSAGE_TYPE_NOTIFICATION,
+            .progress = -1
+        };
+        if (environment_cb(RETRO_ENVIRONMENT_SET_MESSAGE_EXT,
+                           (void *)&notification)) return;
+    }
+    const struct retro_message notification = {
+        message, GN_MVS_FRONTEND_MESSAGE_FRAMES};
+    (void)environment_cb(RETRO_ENVIRONMENT_SET_MESSAGE,
+                         (void *)&notification);
+}
+
 static void log_mvs_runtime_failure(const char *message) {
     if (mvs_runtime_failure_logged) return;
     log_mvs_outcome(RETRO_LOG_ERROR, message);
+    notify_frontend_error(message);
     mvs_runtime_failure_logged = true;
 }
 
 static bool reject_mvs(const char *message) {
     log_mvs_outcome(RETRO_LOG_ERROR, message);
-    if (environment_cb != NULL) {
-        struct retro_message notification = {
-            message, GN_MVS_FRONTEND_MESSAGE_FRAMES};
-        (void)environment_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &notification);
-    }
+    notify_frontend_error(message);
     return false;
 }
 
@@ -491,6 +510,7 @@ unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 void retro_set_environment(retro_environment_t callback) {
     environment_cb = callback;
     content_override_supported = false;
+    message_interface_version = 0u;
     vfs_interface = NULL;
     if (environment_cb == NULL) return;
 
@@ -532,6 +552,7 @@ void retro_set_input_state(retro_input_state_t callback) {
 void retro_init(void) {
     struct retro_log_callback logging;
     log_cb = NULL;
+    message_interface_version = 0u;
     memset(&logging, 0, sizeof(logging));
     /* Acquire runtime interfaces once per initialization. RetroArch also calls
      * retro_set_environment while probing metadata with requests disabled.
@@ -541,12 +562,18 @@ void retro_init(void) {
         logging.log != NULL) {
         log_cb = logging.log;
     }
+    unsigned supported_message_version = 0u;
+    if (environment_cb != NULL && environment_cb(
+            RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION,
+            &supported_message_version) && supported_message_version >= 1u)
+        message_interface_version = supported_message_version;
 }
 
 void retro_deinit(void) {
     unload_instance();
     environment_cb = NULL;
     content_override_supported = false;
+    message_interface_version = 0u;
     vfs_interface = NULL;
     log_cb = NULL;
     video_cb = NULL;
@@ -991,16 +1018,20 @@ static bool load_content_buffer(const uint8_t *content, size_t content_size) {
         log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
         return true;
     }
-    if (content_size != (size_t)GNFX_CONTENT_SIZE) return false;
+    if (content_size != (size_t)GNFX_CONTENT_SIZE)
+        return reject_mvs(
+            "glueyneo: Diagnostic content has an unsupported size. Check the file and retry.");
     if (memcmp(content, "GNFX", 4u) != 0 || read_u32_be(content + 4u) != 1u ||
         read_u32_be(content + 8u) != GNFX_PAYLOAD_SIZE ||
         read_u32_be(content + 12u) != GNFX_HEADER_SIZE) {
-        return false;
+        return reject_mvs(
+            "glueyneo: Diagnostic content is malformed or unsupported. Check the file and retry.");
     }
 
     enum retro_pixel_format pixel_format = RETRO_PIXEL_FORMAT_XRGB8888;
     if (!environment_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &pixel_format)) {
-        return false;
+        return reject_mvs(
+            "glueyneo: Frontend does not support the required video format.");
     }
 
     gn_manifest manifest;
@@ -1013,11 +1044,13 @@ static bool load_content_buffer(const uint8_t *content, size_t content_size) {
 
     if (gn_create(&instance) != GN_STATUS_OK) {
         instance = NULL;
-        return false;
+        return reject_mvs(
+            "glueyneo: Not enough memory to load this media. Close other apps and retry.");
     }
     if (gn_load(instance, &manifest) != GN_STATUS_OK) {
         unload_instance();
-        return false;
+        return reject_mvs(
+            "glueyneo: Diagnostic content could not be loaded. Check the file and retry.");
     }
     instance_is_mvs = false;
     mvs_state_capacity = 0u;
@@ -1033,13 +1066,38 @@ static const char *archive_player_message(gn_mvs_archive_status status,
         status == GN_MVS_ARCHIVE_BIOS_INCOMPATIBLE ||
         status == GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE) {
         if (role == GN_MVS_ARCHIVE_ROLE_AUDIO_BIOS)
-            return "glueyneo: BIOS archive needs the required Europe SM1 sound BIOS.";
+            return "glueyneo: BIOS archive needs the Europe SM1 sound BIOS; supply a complete matching neogeo.zip.";
         if (role == GN_MVS_ARCHIVE_ROLE_Y_ZOOM ||
             status == GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE)
-            return "glueyneo: BIOS archive needs the required Neo Geo zoom data.";
-        return "glueyneo: BIOS archive needs the Europe MVS v2 main BIOS.";
+            return "glueyneo: BIOS archive needs compatible Neo Geo zoom data; supply the matching neogeo.zip.";
+        return "glueyneo: BIOS archive needs the Europe MVS v2 main BIOS; supply a complete matching neogeo.zip.";
     }
-    return gn_mvs_archive_error_message(status, role);
+    switch (status) {
+        case GN_MVS_ARCHIVE_MALFORMED:
+            return "glueyneo: Selected ZIP is malformed or incomplete. Check the archive and try again.";
+        case GN_MVS_ARCHIVE_UNSUPPORTED:
+            return "glueyneo: Selected ZIP uses an unsupported feature. Use a plain supported ZIP32 archive.";
+        case GN_MVS_ARCHIVE_LIMIT:
+            return "glueyneo: Selected ZIP exceeds supported media limits. Use the complete supported game archive.";
+        case GN_MVS_ARCHIVE_PROFILE:
+            return "glueyneo: Selected ZIP is missing required MVS regions. Use the complete supported game archive.";
+        case GN_MVS_ARCHIVE_DECOMPRESS:
+            return "glueyneo: A ZIP member failed decompression or CRC checks. Verify or replace the archive.";
+        case GN_MVS_ARCHIVE_MEMORY:
+            return "glueyneo: Not enough memory to load this media. Close other apps and retry.";
+        case GN_MVS_ARCHIVE_AMBIGUOUS:
+            return "glueyneo: Selected ZIP has ambiguous game entries. Use an archive with one matching revision.";
+        case GN_MVS_ARCHIVE_MISSING_INPUT:
+            return "glueyneo: Selected media or BIOS could not be read. Check the files and access permissions.";
+        case GN_MVS_ARCHIVE_UNSUPPORTED_SET:
+            return "glueyneo: This game ZIP is not the supported set. Use the supported game archive layout.";
+        case GN_MVS_ARCHIVE_OUTPUT:
+            return "glueyneo: Game data could not be prepared in memory. Free memory and retry.";
+        case GN_MVS_ARCHIVE_OK:
+            return "glueyneo: MVS media load failed. Check the supported game and BIOS archives.";
+        default:
+            return "glueyneo: MVS media load failed. Check the supported game and BIOS archives.";
+    }
 }
 
 static bool load_zip_content(const char *content_path) {
