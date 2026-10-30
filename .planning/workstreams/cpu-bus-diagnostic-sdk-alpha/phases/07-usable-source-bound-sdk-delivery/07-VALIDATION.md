@@ -1,121 +1,109 @@
 ---
 phase: "07"
 slug: "usable-source-bound-sdk-delivery"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-10-28"
+validated: "2026-10-29"
 ---
 
 # Phase 07 — Validation Strategy
 
-Planning contract only. No implementation, current-source runtime qualification,
-platform admission or release pass is established by this document.
+This is the executed coverage map for Phase 07's eight plans and sixteen tasks.
+All sixteen planned task checks map to existing behavioral tests and passing
+producer evidence. Validation covers test coverage; it does not accept the
+phase. Named goal verification remains a separate step.
+
+The package and protected-delivery evidence is bound to public source commit
+`d030ad1125610fb80ed829bdb3157e589289b53b`, release `v0.2.3`, and receipt
+`07-DELIVERY-RECEIPT.json`. The receipt verifier repair is separate private
+tooling at `35275041241437baf4d4730903f5203f97ae61a1`; it does not change the
+released source or artifact mapping.
 
 ## Test Infrastructure
 
 | Property | Value |
 |---|---|
-| Framework | Existing CMake/CTest, Unity and Python standard-library harnesses |
-| Configuration | CMakePresets.json, root CMakeLists.txt and tools/verify_sdk.py |
-| Quick evidence check | `python3 tools/verify_sdk.py --suite evidence` |
-| Build | `cmake --preset owned-debug && cmake --build --preset owned-debug` |
-| Full suite | `ctest --preset owned-debug --no-tests=error --output-on-failure` |
-| Package/source routes | `python3 tools/verify_sdk.py --suite public-content` and `python3 tools/verify_sdk.py --suite release-consumer` |
-| Instrumented route | `python3 tools/verify_sdk.py --suite sanitizer --lane linux-clang-sanitizer` on its capable runner |
-| Runtime | Unmeasured for Phase 07; measure task, critical-path and runner costs during execution |
+| Framework | C17, CMake/CTest, Unity, and Python standard-library tests |
+| Configuration | `CMakePresets.json`, root `CMakeLists.txt`, `tools/verify_sdk.py` |
+| Focused coverage | Existing installed-consumer, evidence, sanitizer, docs, archive, content, CI-policy, and release-identity tests listed below |
+| Current published source | `d030ad1125610fb80ed829bdb3157e589289b53b`, SDK `v0.2.3` |
+| Protected delivery | Workflow run `40959180494`, attempt 1; three staged and three anonymous-published platform consumer rows |
+| Downloaded consumer result | Six platform/distribution rows, 78 required cases, seven producer jobs, five public assets; live receipt verification passed |
+| Required hosted checks | Current-main run `40959180518`; all seven lanes passed, including `linux-clang-sanitizer`, with 1,163,145 aggregate assertions |
+| Current audit commands | `python3 tests/consumers/test_delivery_contract.py --mode unit` and `python3 tests/consumers/test_delivery_contract.py --mode verify --receipt .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json` |
 
-## Sampling Rate
-
-After each task, run its focused automated command and require a nonempty test
-selection. After each wave run the affected suites; before phase acceptance run
-the current-source regression and package routes. Serialize commands rebuilding
-the same output tree. A target feedback budget of 120 seconds applies to small
-boundary tests; builds, fixture generation and downloaded consumers have bounded
-supervisors and measured durations rather than an invented latency guarantee.
+The live receipt verifier was run during this audit. It returned `status: pass`,
+source `d030ad1125610fb80ed829bdb3157e589289b53b`, version `0.2.3`, six platform
+rows, 78 case rows, seven producer jobs, five public assets, and receipt digest
+`b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee`. The
+separate verifier unit suite passed 29/29. The package's broader release and CI
+campaigns were taken from their exact producer records; no duplicate package
+download campaign or unchanged full local rebuild was started for this audit.
 
 ## Per-Task Verification Map
 
-Every row below is a planned check, not execution evidence. New commands/test
-registrations are created by their owning task before verification. All commands
-assume the checkout root; CTest invocations use `--no-tests=error`. The exact
-observable failure signals are in each task immediately after its verify block.
+| Task | Requirement | Test type and observable behavior | Automated command actually run / producer evidence | Status |
+|---|---|---|---|---|
+| 07-01-01 | DOC-03 | Installed independent owners compare meaningful guest, cycle, full video, and PCM continuation; omission and private-input controls fail. | `python3 tests/consumers/test_continuation_install.py --variant static --mode instance`; producer tracer passed 3/3, then static/shared installed continuation CTests passed 2/2. The downloaded release consumers also exercised both linkages on Linux, macOS, and Windows. | green |
+| 07-01-02 | DOC-03 | A destroyed producer and fresh reader reproduce continuation; invalid import leaves future output usable; wrong-input, omitted-restore, and corrupted-trace controls are detected. | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --no-tests=error -R '^sdk_example_continuation_(static|shared)$' --output-on-failure`; 2/2 CTests passed. | green |
+| 07-02-01 | DOC-03 | Distinct guest-written save values change public guest output after fresh-process import; wrong/omitted import controls fail. | `python3 tests/consumers/test_persistence_install.py --variant static --mode full` and `--variant shared --mode full`; 11 tests / 363 assertions and 11 tests / 385 assertions passed respectively. Downloaded portable save consumers passed on all three platforms. | green |
+| 07-02-02 | DOC-03 | The installed sample writer publishes before ACK; invalid/repeated slots, uncertain publication, transitions, explicit reopen/discard, and unsupported-host claims are tested. | `python3 tests/consumers/test_persistence_install.py --variant static --mode faults`; 4 tests / 202 assertions passed, exercising all nine writer fault stages. The published host-file route passed on macOS and is explicitly unsupported on Linux and Windows. | green |
+| 07-02-03 | DOC-03 | Relocated static/shared examples use no source/build fallback; route membership and positive denominators are exact. | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --no-tests=error -R '^sdk_example_persistence_(static|shared|faults)$' --output-on-failure`; 3/3 CTests passed. | green |
+| 07-03-01 | EVID-06 | Matrix, source, Unity, runtime-artifact, and importer non-object/mixed rows produce stable errors; valid and order controls remain intact. | `python3 tests/sdk/test_evidence.py --all && python3 tests/sdk/test_matrix_evidence.py`; 40 named evidence cases / 782 assertions and 15 matrix tests passed. The evidence suite passed 33 generated controls / 768 assertions. | green |
+| 07-03-02 | EVID-06 | Manifest source/dependency/file/fixture rows reject malformed members before use; canonical bytes, frozen receipts, and exact unique case inventory are preserved. | `python3 tests/sdk/test_evidence.py --all && python3 tests/sdk/test_matrix_evidence.py`; the named manifest/cardinality/precision/canonical controls passed, as did the verifier inventory and evidence producer checks. | green |
+| 07-04-01 | BUILD-05 | Relocated installed C and C++ consumers load runtime/chip objects and run meaningful work; removed sanitizer usage fails at final link; NONE packages stay uninstrumented. | `python3 tests/sdk/controls.py --installed-sanitizers --mode ADDRESS_UNDEFINED && python3 tests/consumers/test_exports.py`; AppleClang installed C/C++ and NONE controls passed locally. The required Linux Clang route passed in current-main run `40959180518`. | green |
+| 07-04-02 | BUILD-05 | ASan+UBSan and TSan use separate routes; exact C/C++/negative/NONE inventory is enforced, and ordinary static/shared consumers remain usable. | `python3 tools/verify_sdk.py --suite sanitizer --lane linux-clang-sanitizer`; the exact named hosted lane passed in current-main run `40959180518`. Local AppleClang verification also passed its separate modes; it is not substituted for Linux evidence. | green |
+| 07-05-01 | DOC-03, BUILD-05 | Delivered guide commands build and run staged static/shared consumers without network/source fallback; missing-helper and safe-slot failures are observable. | `python3 tests/consumers/test_example_docs.py --mode commands`; 28 commands, 12 result records, 143 assertions passed. | green |
+| 07-05-02 | DOC-03, BUILD-05 | Four support matrices stay distinct; compatibility identities and lifecycle/frontend limitations reject misleading claims. | `python3 tests/consumers/test_example_docs.py --mode contracts && python3 tests/consumers/test_exports.py`; 3 contract tests / 13 mutation controls and 18 export tests passed. | green |
+| 07-06-01 | DEL-06, DOC-03, EVID-06 | Extracted archives build offline and relocated examples run with their shipped closure; missing helper/recipe/notice and archive/digest boundary controls fail. | `python3 -m unittest discover -s tests/consumers -p test_check_package.py && python3 tools/verify_sdk.py --suite release-consumer`; final source/archive consumer suite passed 22/22 after rights reconciliation; staged and downloaded release consumers passed all six platform/distribution rows. | green |
+| 07-06-02 | DEL-06, DOC-03, EVID-06 | Runtime/example path changes route through required CI; exact evidence/example inventories reject empty or partial selection. | `python3 -m unittest discover -s tests/workflow -p test_ci_policy.py && python3 tools/verify_sdk.py --suite evidence && python3 tools/verify_sdk.py --suite release-consumer`; CI-policy 2/2, evidence 33 cases / 768 assertions, release-consumer 22/22. Current-main CI run `40959180518` passed all seven lanes. | green |
+| 07-07-01 | DEL-06 | Rights/source/notice inventories and bounded scanner reject missing, stale, malformed, or over-limit inputs; final scan binds intended public bytes. | `python3 tools/verify_sdk.py --suite public-content`; content controls passed 27/27. Final selected-public-source report at `d030ad1125610fb80ed829bdb3157e589289b53b` passed over 227 source files / 11,724,040 bytes, 116 rights entries, four archives, six logs, and 1,611 selected-history files / 47,021,837 bytes with private refs excluded. | green |
+| 07-08-01 | DEL-06 | Release identity, trusted/untrusted authority separation, exact source mapping, unique runner-qualified jobs, and downloaded examples are checked. | `python3 tests/consumers/test_delivery_contract.py --mode unit` (run in this audit), release-identity/recovery tests, and `python3 tools/verify_sdk.py --suite release-consumer`; unit suite passed 29/29, and the exact main CI and release producer checks passed. | green |
+| 07-08-02 | DEL-06 | Actual published source/artifact identity, platform jobs, downloaded bytes, consumer cases, public refs, and rights/content evidence are checked against live producers. | `python3 tests/consumers/test_delivery_contract.py --mode verify --receipt .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json` (run in this audit); live verification passed with 6 platform rows / 78 case rows / 7 producer jobs / 5 assets. | green |
 
-| Task | Wave | Requirement | Test type | Automated route | Availability / creation | Threat Ref | Status |
-|---|---|---|---|---|---|---|---|
-| 07-01-01 | 1 | DOC-03 | integration | `python3 tests/consumers/test_continuation_install.py --variant static --mode instance` | New installed supervisor/target here | T-07-01, T-07-02, T-07-03 | pending |
-| 07-01-02 | 1 | DOC-03 | e2e | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --no-tests=error -R '^sdk_example_continuation_(static\|shared)$' --output-on-failure` | Process expansion; CTests created 07-01-01 | T-07-01, T-07-02, T-07-03 | pending |
-| 07-02-01 | 2 | DOC-03 | e2e | `python3 tests/consumers/test_persistence_install.py --variant static --mode portable` | New public guest/sample/supervisor here | T-07-04, T-07-05, T-07-06, T-07-07, T-07-08 | pending |
-| 07-02-02 | 2 | DOC-03 | integration | `python3 tests/consumers/test_persistence_install.py --variant static --mode faults` | Production helper/fault mode here | T-07-04, T-07-05, T-07-06, T-07-07, T-07-08 | pending |
-| 07-02-03 | 2 | DOC-03 | e2e | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --no-tests=error -R '^sdk_example_persistence_(static\|shared\|faults)$' --output-on-failure` | New CTest registrations here | T-07-04, T-07-05, T-07-06, T-07-07, T-07-08 | pending |
-| 07-03-01 | 2 | EVID-06 | unit | `python3 tests/sdk/test_evidence.py --all && python3 tests/sdk/test_matrix_evidence.py` | Existing Python routes; new row vectors here | T-07-09, T-07-10, T-07-11 | pending |
-| 07-03-02 | 2 | EVID-06 | unit | `python3 tests/sdk/test_evidence.py --all && python3 tests/sdk/test_matrix_evidence.py` | Existing Python routes; new manifest/inventory controls | T-07-09, T-07-10, T-07-11 | pending |
-| 07-04-01 | 3 | BUILD-05 | integration | `python3 tests/sdk/controls.py --installed-sanitizers --mode ADDRESS_UNDEFINED && python3 tests/consumers/test_exports.py` | New installed-sanitizer mode and C++ runtime target | T-07-12, T-07-13, T-07-14 | pending |
-| 07-04-02 | 3 | BUILD-05 | integration | `python3 tools/verify_sdk.py --suite sanitizer --lane linux-clang-sanitizer` | Existing capable Linux lane; new exact installed cases | T-07-12, T-07-13, T-07-14 | pending; capable runner required |
-| 07-05-01 | 4 | DOC-03, BUILD-05 | e2e | `python3 tests/consumers/test_example_docs.py --mode commands` | New guide/command supervisor here | T-07-15, T-07-16, T-07-17 | pending |
-| 07-05-02 | 4 | DOC-03, BUILD-05 | integration | `python3 tests/consumers/test_example_docs.py --mode contracts && python3 tests/consumers/test_exports.py` | Contract mode added here; existing exports route | T-07-15, T-07-16, T-07-17 | pending |
-| 07-06-01 | 5 | DEL-06, DOC-03, EVID-06 | e2e | `python3 -m unittest discover -s tests/consumers -p test_check_package.py && python3 tools/verify_sdk.py --suite release-consumer` | Existing archive routes; new closure/resource/exactness controls | T-07-19, T-07-20, T-07-21, T-07-22 | pending |
-| 07-06-02 | 5 | DEL-06, DOC-03, EVID-06 | integration | `python3 -m unittest discover -s tests/workflow -p test_ci_policy.py && python3 tools/verify_sdk.py --suite evidence && python3 tools/verify_sdk.py --suite release-consumer` | Existing routes; new exact source/test/routing inventory | T-07-19, T-07-20, T-07-21, T-07-22 | pending |
-| 07-07-01 | 6 | DEL-06 | integration | `python3 tools/verify_sdk.py --suite public-content` | Existing public-content route; full rights/scanner boundary controls | T-07-18, T-07-27 | pending |
-| 07-08-01 | 7 | DEL-06 | integration | `python3 tests/consumers/test_delivery_contract.py --mode unit && python3 -m unittest discover -s tests/workflow -p test_release_identity.py && python3 -m unittest discover -s tests/workflow -p test_release_recovery.py && python3 tools/verify_sdk.py --suite release-consumer` | New delivery contract script; existing protected release routes | T-07-23, T-07-24, T-07-25, T-07-26 | pending |
-| 07-08-02 | 7 | DEL-06 | e2e | `python3 tests/consumers/test_delivery_contract.py --mode verify --receipt .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json` | Verifier created 07-08-01; actual receipt from protected release in execute-phase | T-07-23, T-07-24, T-07-25, T-07-26 | pending actual execute-phase delivery |
+## Preserved Outcomes and Scope Limits
 
-T-07-SC is the shared reserved supply-chain threat in every plan. No package
-installs/new dependencies are planned. All other IDs are unique across Phase 07.
-ASVS level 1 is scoped to the applicable native/tooling trust boundaries; high
-severity findings block, and this is not a native ASVS conformance claim.
+- The failed v0.2.2 downloaded-consumer qualification and cancelled unchanged
+  retry remain failures in the record. They are not counted as passes; the
+  corrected v0.2.3 release passed its own protected staged and published gates.
+- The selected sanitized public history scan passed at the exact released
+  source and excluded private refs. A separate scan over the larger private
+  local history stopped at its configured aggregate-byte limit; that local
+  failure is not represented as a full-history pass.
+- The source and rights scans establish byte identity and scanner coverage,
+  not legal permission. The phase's independent review records are
+  content-only and state `origin_authenticated: false`.
+- Portable continuation and save consumers passed on Linux x86_64, macOS
+  arm64, and Windows x86_64. Host-file save commits are evidenced only on the
+  tested macOS/APFS runner; Linux and Windows explicitly report unsupported.
+  No physical power-loss guarantee is established.
+- This audit qualifies the published source/artifacts and separately
+  identified receipt verifier only. It does not qualify later private local
+  runtime/gameplay changes or broaden hardware/platform compatibility.
 
-## Dependencies and mutable resources
-
-Wave 1: 07-01. Wave 2: 07-02 and 07-03. Wave 3: 07-04, depending on both
-Wave 2 plans. Wave 4: 07-05. Wave 5: 07-06. Wave 6: 07-07. Wave 7: 07-08.
-The only parallel pair has disjoint files; 07-03's focused commands do not
-rebuild/collect mutable build artifacts. Integrated evidence runs after Wave 2.
-Serialize all commands that rebuild the same output tree. Plan 07-08-02 performs
-actual protected automated release qualification within authorized execute-phase
-under AGENTS.md standing PR/merge/release authority, after current-source targeted
-code/security/review/required checks and existing protected gates pass. It does
-not invoke named verify-work/ship workflows. Actual source/artifact evidence is
-required before completion; unavailable credentials/runners/rights stay narrow
-blockers. Refresh affected rights/provenance after 07-08 source edits and repeat
-final-current-source scans before publication. End execute with a named pause
-and $gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha; do not auto-start it.
-
-## Edge and prohibition coverage
-
-All seven spec-less edge findings are accounted for in COVERAGE.md. Six have
-explicit testable truths/actions; BUILD-05's unclassified detector finding is a
-flagged assumption with concrete C/C++ runtime/negative/NONE checks, not an
-auto-resolved backstop. Machine-checkable prohibitions in plan frontmatter carry
-`verification: test` and exact enforcing task/test names. Their status is pending
-until those tests run; a typed plan entry alone does not establish a pass.
-
-## Wave 0 Requirements
-
-No new framework or dependency. Each owning task introduces its regression
-before claiming the corresponding behavior: malformed-row vectors and inventory,
-real installed C/C++ sanitizer consumers with a missing-usage control, public
-guest-output example oracles and subprocess checks, and shipped-command/archive
-closure checks. Plans must name their new files, creation dependency, exact
-command, observable failure signal and explicit test-tier prohibition enforcement.
-
-## Manual-Only Verifications
-
-None planned for machine-observable criteria. Unavailable credentials, missing
-platform/runtime support, rights or physical evidence remain blocked/unknown;
-they cannot be converted into passes. Do not invent a ceremonial approval or
-repeat unchanged accepted private/frontend campaigns. Stop at the named GSD
-step boundaries even when all checks are automated.
+No required human-only verification remains for the machine-observable Phase
+07 requirements. The unsupported platform outcomes above are explicit scope
+limits, not skipped requirements.
 
 ## Validation Sign-Off
 
-- [ ] All actual tasks mapped to automated commands and threat references
-- [ ] New test references have creation dependencies
-- [ ] No three consecutive tasks lack automated verification
-- [ ] Every runnable automated command states its failure signal
-- [ ] Final consumer checks force loaded runtime/chip objects, not only archive creation
-- [ ] Current public source, inventories, source commands and downloaded bytes checked
-- [ ] Actual outcomes, failures, unknowns and measured costs recorded
-- [ ] Nyquist compliance assessed from execution evidence
+- [x] All sixteen executed tasks are mapped to sixteen automated behavior checks.
+- [x] Every mapped behavior has an existing test and passing recorded producer evidence.
+- [x] The required Linux Clang sanitizer lane passed on its named hosted runner.
+- [x] The published source, artifacts, current-source CI and exact producer matrix were verified.
+- [x] Historical failures and unsupported/unknown scope remain visible and are not counted as passes.
+- [x] No implementation files were modified by this validation audit.
+- [x] Nyquist compliance is assessed from executable tests and actual producer outcomes.
 
-Approval: pending execution and validation; planning creates no passing result.
+**Nyquist disposition:** compliant for all sixteen Phase 07 tasks. Phase
+acceptance is pending the separate named goal-verification step.
+
+## Validation Audit 2026-10-29
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 16 |
+| Escalated | 0 |
