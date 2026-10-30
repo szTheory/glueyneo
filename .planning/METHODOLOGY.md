@@ -38,6 +38,11 @@ recommend a concrete path when the user has no strong preference. Linked
 documents are optional detail, not required reading to understand the choice.
 An uninformed or indifferent response does not accept risk or remove a stop.
 
+Additional user correction, 2026-10-30: prefer the least disruptive remedy
+supported by evidence. For stuck project tests, inspect attributable processes
+and consider targeted cleanup first. Recommend a whole-machine restart only
+when its necessity and impact are established.
+
 - For plan/execute/verify work, apply [shift-left verification](#shift-left-verification-and-minimal-human-handoff). For CI, shipping, CD and release recovery, also apply [CI/CD efficiency review](#cicd-efficiency-review). These are standing defaults; do not repeat the policy interview.
 - Pause after each named GSD step: initialization, discuss, plan, execute,
   verify and shipping; also pause before a new phase or milestone.
