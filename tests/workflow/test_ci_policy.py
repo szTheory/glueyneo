@@ -27,6 +27,7 @@ import test_example_docs as example_docs  # noqa: E402
 
 
 DOCS_CONTRACTS_TIMEOUT_SECONDS = 120
+DOCS_CONTRACTS_EXPECTED_TESTS = 9
 _REAL_SUBPROCESS_RUN = subprocess.run
 
 
@@ -208,7 +209,13 @@ def run_docs_contract_handoff() -> int:
         preserved = _preserve_contract_output(output)
         preservation = "" if preserved else "; child output could not be preserved locally"
         raise ValueError(f"documentation contracts child reported no executed tests{preservation}")
-    return int(match.group(1))
+    count = int(match.group(1))
+    if count != DOCS_CONTRACTS_EXPECTED_TESTS:
+        _preserve_contract_output(output)
+        raise ValueError(
+            f"documentation contracts expected {DOCS_CONTRACTS_EXPECTED_TESTS} tests; got {count}"
+        )
+    return count
 
 
 class DocumentationContractHandoffTests(TestCase):
@@ -697,6 +704,16 @@ def main() -> int:
     except ValueError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
+
+    controls = unittest.TestSuite(
+        unittest.defaultTestLoader.loadTestsFromTestCase(case)
+        for case in (ExampleRoutingTests, DocumentationContractHandoffTests)
+    )
+    result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(controls)
+    if not result.wasSuccessful():
+        print("FAIL: documentation routing/handoff regression controls failed", file=sys.stderr)
+        return 1
+    print(f"Documentation routing/handoff regression controls: {result.testsRun} passed")
 
     with tempfile.TemporaryDirectory(prefix="ci-prepare-cli-") as temp:
         output_dir = Path(temp) / "inputs"
