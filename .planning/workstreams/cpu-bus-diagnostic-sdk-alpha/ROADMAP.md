@@ -50,12 +50,12 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 8 plans
+**Plans**: 1/8 plans executed
 **UI hint**: no
 
 Plans:
 **Wave 1**
-- [ ] 08-01-PLAN.md — Extract the shared bounded host parser while keeping executable import usable.
+- [x] 08-01-PLAN.md — Extract the shared bounded host parser while keeping executable import usable.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 08-02-PLAN.md — Validate aliases, unique normalized identity, continuation and resource bounds.
@@ -171,7 +171,7 @@ and phase boundaries preserved. Phase 08 has eight checked plans; no plan or pha
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 0/8 | Planned; ready to execute | - |
+| 08. ZIP and BIOS first play | v0.3 | 1/8 | In Progress; ready to execute | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 

@@ -159,17 +159,17 @@ qualifying release at a separately invoked Phase 08 shipping boundary.
 
 | Requirement | Phase | Status |
 |---|---|---|
-| LOAD-01 | Phase 08 | Pending |
+| LOAD-01 | Phase 08 | Pending|
 | LOAD-02 | Phase 09 | Pending |
-| LOAD-03 | Phase 08 | Pending |
-| LOAD-04 | Phase 08 | Pending |
-| PLAY-01 | Phase 08 | Pending |
+| LOAD-03 | Phase 08 | Pending|
+| LOAD-04 | Phase 08 | Pending|
+| PLAY-01 | Phase 08 | Pending|
 | PLAY-02 | Phase 09 | Pending |
 | FRONT-04 | Phase 09 | Pending |
 | STATE-05 | Phase 09 | Pending |
-| DEL-07 | Phase 08 | Pending |
+| DEL-07 | Phase 08 | Pending|
 | DEL-08 | Phase 10 | Pending |
-| DOC-04 | Phase 08 | Pending |
+| DOC-04 | Phase 08 | Pending|
 | HOST-01 | Phase 10 | Pending |
 
 **Coverage:** 12/12 approved current requirements allocated exactly once; zero

@@ -4,17 +4,17 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-status: Ready to execute
-stopped_at: Phase 08 planning complete; eight checked plans; user/model boundary before execution
-last_updated: "2026-10-30T19:28:58.290Z"
+status: executing
+stopped_at: Completed 08-01-PLAN.md
+last_updated: "2026-10-30T19:53:22.455Z"
 last_activity: 2026-10-30
-last_activity_desc: Phase 08 plans independently checked and coverage passed; next named step is execution
-state_head: 93187e543212248750605f9f8318d7d33850e9c0
+last_activity_desc: Phase 08 execution started
+state_head: e5d741f9205f812355174b867489e00df879e8b4
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,23 +25,28 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.3 Phase 08 ZIP and BIOS first play; planning checked and ready for execution. Phase 08 is incomplete; Phases 09–10 remain pending.
+**Current focus:** Phase 08 — ZIP and BIOS first play
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 08 (ZIP and BIOS first play) — READY TO EXECUTE
-Plan: 08-01 next; 08-01 through 08-08 planned, none executed. Last executed plan remains archived 07-09.
+Phase: 08 (ZIP and BIOS first play) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-10-30 — Phase 08 plans independently checked, both initial blockers repaired; planning coverage gates passed.
+Last activity: 2026-10-30 — Phase 08 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 8 plans allocated, 0 completed; eighteen tasks in seven waves.
+Current milestone: 8 plans allocated, 1 completed; eighteen tasks in seven waves.
 No execution duration or velocity measured. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 08 P01 | 19min | 3 tasks | 10 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -198,11 +203,14 @@ these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-30T19:28:58.270Z
-Stopped at: Phase 08 planning complete; eight checked plans; user/model boundary before execution
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md
+Last session: 2026-10-30T19:53:22.437Z
+Stopped at: Completed 08-01-PLAN.md
+Resume file: None
 
 ## Decisions
 
 - [Phase 08 planning]: Eight plans independently checked; explicit evidence-based completion guard prevents private or unpublished claims from summary-only completion. Exact next command is execute-phase above; preserve separate named boundaries.
 - [Phase 08 historical discussion]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
+- [Phase 08]: Keep archive parsing and pinned zlib in a private host target; native runtime targets remain independent.
+- [Phase 08]: Refuse ZIP data descriptors and validate full structure before selected-member policy; half-open touching extents remain valid.
+- [Phase 08]: Plan coverage does not complete Phase 08 requirements; shipping evidence remains a separate operation.
