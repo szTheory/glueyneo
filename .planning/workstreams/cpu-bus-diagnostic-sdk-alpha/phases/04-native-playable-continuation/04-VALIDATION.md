@@ -5,12 +5,12 @@ status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-10-25"
-audited: "2026-10-26"
+audited: "2026-10-29"
 ---
 
 # Phase 04 — Validation Strategy
 
-Focused recheck of the previously escalated 04-06-02 / STATE-03 resource-bound row after commit 019bef429b4830747880e472a95ebd7b77930b5f. The original 2026-10-26 partial audit remains below as history. The test-only accounting and negative control now demonstrate a per-import guest-staging-object envelope and deterministic work charge for the fixed diagnostic and MVS MSX schemas. Phase-level requirement checkboxes remain pending until the separate phase-goal verifier runs.
+This file records task-to-test Nyquist coverage for all eleven executed plans. The earlier 2026-10-26 resource-bound audit and its append-only audit entries remain below as history. Phase-level admission is owned by the separate goal-verification report; this validation refresh does not update that verdict.
 
 The claim is deliberately limited to the derived guest-staging object and work-charge bounds. Compiler-generated stack frames/spills, allocator metadata, and process RSS remain unmeasured and are not represented as bounded by these results.
 
@@ -24,20 +24,20 @@ The claim is deliberately limited to the derived guest-staging object and work-c
 | Focused hostile/minimizer command | <code>ctest --preset sdk-debug --no-tests=error -R '^sdk_state_minimizer$' --output-on-failure</code> |
 | Public local-qualifier command | <code>python3 tools/mvs/qualify_local_state.py --self-test</code> |
 | Full suite command | <code>ctest --preset sdk-debug --no-tests=error --output-on-failure</code> |
-| Latest focused runtime | State suite: 36.67 seconds, 13 named CTests, 2,372 assertions |
-| Last full-suite runtime | 293.21 seconds, 74/74 CTests in the 04-06 repair record; not repeated for this focused recheck |
+| Latest focused runtime | State suite: 59.06 seconds, 13 named CTests, 2,580 assertions |
+| Latest recorded full-suite runtime | 311.20 seconds, 74/74 CTests in the 04-11 record at revision 8f389d2b; not repeated for this focused recheck |
 
-Current focused state run identity: source revision 019bef429b4830747880e472a95ebd7b77930b5f, Debug, Darwin arm64, AppleClang 21.0.0.21000101, CMake 4.4.3, Ninja 1.13.2. The 13 tests include the configured distinct Debug/Release exchange test.
+Fresh state-suite identity: source revision 37743c0144b3c9430c1b79d9aec751b930b56327, Debug, Darwin 26 arm64, AppleClang 21.0.0.21000101, CMake 4.4.3, Ninja 1.13.2. The 13 named cases include the configured distinct Debug/Release exchange test.
 
 ## Sampling Rate
 
 - After each task, run its exact focused command in the task map.
 - After a plan wave, run the full SDK Debug CTest suite as recorded by the plans.
 - Before phase-goal verification, run <code>python3 tools/verify_sdk.py --suite state</code>; it rejects missing names and zero evidence.
-- The 04-08 summary records ASan+UBSan 10/10 tests and TSan 3/3 tests on the named Darwin arm64 / AppleClang toolchain. Those sanitizer checks were not repeated in this audit because acceptance-relevant source and test files did not change.
-- Feedback latency target: under 60 seconds for the focused state entrypoint. The current run measured 36.67 seconds.
+- The 04-11 summary records ASan+UBSan 10/10 tests and TSan 3/3 tests on the named Darwin arm64 / AppleClang toolchain. Those sanitizer checks were not repeated in this focused freshness audit.
+- Feedback latency target: under 60 seconds for the focused state entrypoint. The current run measured 59.06 seconds.
 
-The focused 04-06 repair record supersedes the older sanitizer counts above for the changed resource tests: it records ASan+UBSan 5/5 and TSan 1/1 on commit 019bef429b4830747880e472a95ebd7b77930b5f. The state entrypoint was rerun for this focused recheck and completed in 36.67 seconds.
+The focused 04-06 repair record separately records ASan+UBSan 5/5 and TSan 1/1 on commit 019bef429b4830747880e472a95ebd7b77930b5f for the changed resource tests. Those are historical targeted sanitizer results, not the later 04-11 sanitizer matrix and not a rerun in this audit.
 
 ## Requirement Coverage
 
@@ -51,7 +51,7 @@ The public encoded fixture size and a single observed import latency are measure
 
 ## Per-Task Verification Map
 
-All checkout-root-relative paths and commands below refer to the native public-fixture scope. CTest commands require the matching SDK preset to have been configured and built. “Green” means its required behavioral evidence ran and passed; the resource-bound row is scoped to the documented fixed-profile guest-staging object and work-charge envelope.
+All checkout-root-relative paths and commands below refer to the native public-fixture scope. CTest commands require the matching SDK preset to have been configured and built. “Green” means its required behavioral evidence ran and passed; the resource-bound row is scoped to the documented fixed-profile guest-staging object and work-charge envelope. Task-specific historical commands retain their SUMMARY evidence; the 2026-10-29 freshness commands and exact current results are separated below, and not every task command was repeated in this audit.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
@@ -72,8 +72,15 @@ All checkout-root-relative paths and commands below refer to the native public-f
 | 04-07-02 | 07 | 6 | STATE-01/02/04, EVID-05 | T-04-16/17 | Distinct full-SDK Debug and Release processes exchange and continue in both directions | integration | <code>python3 tests/sdk/test_state_exchange.py --debug-runner build/sdk-debug/sdk_state_process --release-runner build/sdk-release/sdk_state_process --mode exchange</code> | yes | green |
 | 04-08-01 | 08 | 7 | STATE-01/02/03/04, EVID-05 | T-04-19 | The fail-closed state entrypoint checks the exact required names and nonzero assertions | integration | <code>python3 tools/verify_sdk.py --suite state</code>; <code>python3 tools/verify_sdk.py --suite sanitizer</code> | yes | green |
 | 04-08-02 | 08 | 7 | STATE-01/02/03/04, EVID-05 | T-04-18 | Public self-test exercises the local comparison path; private continuation evidence remains local | integration | <code>python3 tools/mvs/qualify_local_state.py --self-test</code>; <code>python3 tools/mvs/qualify_local_state.py --run-local --config "$GLUEYNEO_PRIVATE_STATE_CONFIG"</code> | yes | green |
+| 04-09-01 | 09 | 1 | STATE-03, EVID-05 | T-04-20/24 | Forged sound-section YM IRQ mismatch rejects before live rebind and preserves the future witness | integration | <code>python3 tools/verify_sdk.py --suite state</code>; <code>python3 tests/fuzz/verify_state_controls.py build/sdk-debug/sdk_state_mutation</code> | yes | green |
+| 04-09-02 | 09 | 1 | STATE-03, EVID-05 | T-04-22 | YM validation bypass is single-use, consumed across allocation failure, and absent from the production archive | unit | <code>ctest --preset sdk-debug --no-tests=error -R '^ym2610_admission$' --output-on-failure</code>; <code>nm build/sdk-debug/libglueyneo.a | grep -c test_bypass</code> | yes | green |
+| 04-09-03 | 09 | 1 | EVID-05 | T-04-24 | Rights digests, source revisions, and tracked-source scan match shipped provenance | integration | <code>python3 tests/workflow/test_public_content.py PublicContentTests.test_repository_inventory_matches_recorded_fixture_and_dependency_bytes</code>; rights revision and source-only public-content checks | yes | green |
+| 04-10-01 | 10 | 2 | STATE-03, EVID-05 | T-04-21/25 | YM timer-running/active, active-deadline, and busy-window relations reject while bound values remain accepted | integration | <code>python3 tools/verify_sdk.py --suite state</code>; <code>python3 tests/fuzz/verify_state_controls.py build/sdk-debug/sdk_state_mutation</code> | yes | green |
+| 04-10-02 | 10 | 2 | STATE-03, EVID-05 | T-04-26 | IRQ, timer, and busy negative controls prove each validator is active before its one-shot bypass | integration | <code>NO_COLOR=1 python3 tests/fuzz/test_state_controls.py</code>; <code>python3 tools/verify_sdk.py --suite state</code> | yes | green |
+| 04-11-01 | 11 | 3 | STATE-03, EVID-05 | T-04-27 | Relation documentation maps enforced claims to current validator symbols and executing hostile recipes; unenforced relations are explicit | integration | Plan's inline relation-map check: 5 rows, each symbol present, each recipe emitted by <code>sdk_state_mutation hostile</code>, and each recipe cited in <code>docs/native-state.md</code> | inline command (no persistent test file) | green |
+| 04-11-02 | 11 | 3 | STATE-03, EVID-05 | T-04-23/28 | Current public state behavior, local self-test, policy, and provenance checks pass; sanitizer/full-suite/private-scene receipts retain their separate scope | integration | Current: <code>python3 tools/verify_sdk.py --suite state</code>, <code>python3 tools/verify_sdk.py --suite ci-policy</code>, public self-test and rights/source checks. Historical full CTest, sanitizer matrix, and private run are identified below. | yes | green |
 
-## Current Verification Results
+## Historical Verification Results (2026-10-26 focused resource recheck)
 
 | Evidence | Result | Revision/context |
 |----------|--------|------------------|
@@ -85,6 +92,28 @@ All checkout-root-relative paths and commands below refer to the native public-f
 | Private selected-scene continuation | 31 assertions, 4 future frames | Last recorded in 04-08 summary; input and report remain outside Git |
 
 The repaired bounds record a 224,113-byte MVS input, a conservative 6,353-byte guest stack-staging object sum, 6,840 requested heap-object bytes, and a 13,193-byte aggregate guest-staging object envelope. The per-import schema/bulk-byte charge is at most 253,099 bytes over 9 nonrepeatable stages; the diagnostic profile is 4,576 staging-object bytes and 9,152 work-charge bytes over 4 stages. The 2 Z80 allocation sites and 38 YM construction points are measured against derived object sizes. These are scoped object/work-charge bounds, not machine instruction counts, host deadlines, compiler stack/RSS limits, or a claim about other profiles/toolchains.
+
+## Current Source Freshness Recheck (2026-10-29)
+
+Current state evidence uses source revision `37743c0144b3c9430c1b79d9aec751b930b56327`, Debug, Darwin 26 arm64, AppleClang 21.0.0.21000101, CMake 4.4.3, and Ninja 1.13.2. This is a focused validation refresh, not a new phase-goal verdict.
+
+| Evidence | Result | Scope |
+|----------|--------|-------|
+| `python3 tools/verify_sdk.py --suite state` | PASS, 13 named CTests / 2,580 assertions, 59.06 seconds | Current public state suite, including exchange, hostile import, OOM, process, and relation cases |
+| `python3 tests/fuzz/verify_state_controls.py build/sdk-debug/sdk_state_mutation` | PASS, 48 cases / 1,046 assertions | Current hostile matrix and five validator-disabled controls |
+| `ym2610_admission`, `sdk_state_minimizer` CTests | PASS, 1/1 each | Current hook-only regression and state minimizer |
+| `NO_COLOR=1 python3 tests/fuzz/test_state_controls.py` | PASS, 1 test | Current selector reporter and expected-failure classification |
+| `python3 tools/verify_sdk.py --suite ci-policy` | PASS, 2 assertions | Current workflow and evidence policy |
+| `python3 tools/mvs/qualify_local_state.py --self-test` | PASS, 1 case / 30 assertions / 2 future frames / 224,113 state bytes | Public-fixture self-test only |
+| Rights inventory test; rights revision check; `public_content.scan_inputs(history_text='')` | PASS; 0 rights revision errors; source-only scan pass | Current tracked-source and recorded-provenance checks; excludes full Git history |
+| Production archive symbol check | PASS, 0 `test_bypass` symbols | Current Debug `libglueyneo.a` |
+| Relation-map check | PASS, 5 rows / `BAD []`; documented non-enforcement and limits present | Current inline check parsed docs/source and ran `sdk_state_mutation hostile` |
+
+The state, control, admission, minimizer, rights, policy, and public-fixture checks above were executed during this audit. Sanitizer lanes and the full 74-test Debug suite were not rerun here; their 04-11 results at revision `8f389d2b` and the earlier 04-06 resource-specific sanitizer results remain historical evidence, not current reruns. The selected private-scene run passed 31 assertions over four future frames in 04-08, but 04-11 recorded its later attempt as blocked/unavailable because the local configuration was not readable. This audit did not inspect that configuration or rerun private media. No new private-scene pass is claimed.
+
+### Optional coverage improvement
+
+Plan 04-11 Task 1 requires an automated relation-map check and supplies an inline command; it does not require persistent CI/CTest wiring. That check passed in this audit, so this is not a coverage gap. Revisit persistent wiring only if a future relation change causes a source, recipe, or documentation-map mismatch to recur or escape the inline check.
 
 ## Wave 0 Requirements
 
@@ -107,14 +136,14 @@ None. No machine-observable requirement is deferred to human UAT.
 
 ## Validation Sign-Off
 
-- [x] Every plan task has an automated command; all 17 task rows are covered.
+- [x] Every plan task has an automated command; all 24 task rows across Plans 01–11 are mapped.
 - [x] Sampling continuity has no three consecutive tasks without automated verification.
 - [x] Wave 0 test infrastructure is implemented and runs; no empty or watch-mode selection is accepted.
 - [x] Feedback latency is under 60 seconds for the focused state suite.
 - [x] The accepted fixed-profile guest-staging object and per-import work-charge bounds are measured and tested.
 - [x] nyquist_compliant: true
 
-**Approval:** validated — 2026-10-26 focused recheck. The prior STATE-03 resource-bound gap is closed for the explicitly declared fixed-profile object/work-charge scope. Phase-level requirement status remains pending.
+**Approval:** validated — 2026-10-29 freshness recheck. The prior STATE-03 resource-bound gap remains closed for the explicitly declared fixed-profile object/work-charge scope. Phase-level freshness is reported separately from this Nyquist map.
 
 ## Validation Audit 2026-10-26
 
@@ -131,3 +160,25 @@ None. No machine-observable requirement is deferred to human UAT.
 | Gaps found | 1 |
 | Resolved | 1 |
 | Escalated | 0 |
+
+## Validation Audit 2026-10-30
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+
+## Integrated execution-resumption repair evidence — 2026-10-30
+
+The initial current-source run above precedes repair `06c29b5d`. After the
+WR-04 timer boundary repair and WR-05 denominator repair, the state entrypoint
+passes 13 CTests / 2,619 assertions (53.59 seconds). Hostile controls now report
+48 cases / 1,085 assertions; the +39 is a correction to previously executed
+control counts, not additional runtime coverage. Four reporter tests and the
+two targeted admission/YM CTests pass. Admission includes the new timer
+overflow/reset/exact-maximum-deadline regression and now requires ten cases.
+Independent focused repair review at `cea9fd6c` reports no new findings.
+The first sanitizer rerun failed its changing-source-identity guard and is
+preserved in 04-REVIEW-FIX.md; it is not pass evidence. A stable-source rerun
+is required before goal verification. No private-scene pass is inferred.

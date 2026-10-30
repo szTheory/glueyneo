@@ -5,14 +5,14 @@ status: verified
 threats_open: 0
 asvs_level: 1
 register_authored_at_plan_time: true
-audited_head: 7bff1e76d
-runtime_evidence_revision: 019bef429b48
+audited_head: 37743c0144b3c9430c1b79d9aec751b930b56327
+runtime_evidence_revision: 37743c0144b3c9430c1b79d9aec751b930b56327
 created: 2026-10-26
 ---
 
 # Phase 04 — Security
 
-Independent plan-register audit: **20/20 closed** after the T-04-01 and T-04-06 repairs were re-audited. No risk acceptance.
+Independent plan-register reconciliation: **29/29 closed**, including Plans 04-09 through 04-11. No risk acceptance. The original 20-threat audit and repairs remain below.
 
 ## Trust Boundaries
 
@@ -42,6 +42,16 @@ Caller bytes cross the native/nested decoder boundary; staged guest state crosse
 | T-04-17 | Information disclosure | host subprocess artifacts | medium | mitigate | Public fixtures only, bounded temporary host files and sanitized provenance, no payload dumping; 04-07-01. | closed |
 | T-04-18 | Information disclosure | private MVS files/results | high | mitigate | Explicit local-only media/output configuration, redacted failure summaries and public self-test; 04-08-02. | closed |
 | T-04-19 | Tampering | CI evidence omission | high | mitigate | Exact required test-name/assertion set, fail-safe classification and no-tests failure; 04-08-01. | closed |
+
+| T-04-20 | Tampering | MVS sound/YM IRQ relation | medium | mitigate | Pre-rebind gn_state_mvs_ym_irq_relation_valid; state.sound.ym-irq-mismatch recipe and persistent ym-irq-relation control. | closed |
+| T-04-21 | Denial of service | wrapper/chip timer relation | medium | mitigate | check_wrapper_chip_relation requires running/active equality and source-derived deadline windows; three hostile recipes, boundaries and timer control. | closed |
+| T-04-22 | Elevation of privilege | YM validation-bypass hook | high | mitigate | Matching test-only guards; std::exchange consumes flag before allocation; single-use/OOM admission regression and production nm gate. | closed |
+| T-04-23 | Denial of service | genuine-capture false rejection | medium | mitigate | Current registered continuation/isolation/process/exchange suite passes; private scene remains conditional and latest attempt blocked, not passed. | closed |
+| T-04-24 | Tampering | ymfm accessor patch provenance | medium | mitigate | Read-only accessors, dated NOTICE, pinned byte/license checks and current rights inventory/revision gates. | closed |
+| T-04-25 | Denial of service | wrapper busy deadline | medium | mitigate | Overflow-safe 192-cycle source-derived window; busy-end-beyond-window recipe, boundary cases and busy control. | closed |
+| T-04-26 | Elevation of privilege | relation-bypass hooks | high | mitigate | Test-guarded instance/thread-local fields consumed once at entry; production archive has zero bypass symbols. | closed |
+| T-04-27 | Repudiation | relation-enforcement documentation | low | mitigate | Five-row symbol/recipe/native-contract map checked against source and executed hostile output; explicit non-enforcement statements retained. | closed |
+| T-04-28 | Information disclosure | RED records, notices and docs | low | mitigate | Current source-only public-content and rights scans cover added records; full-history limitation stays separate. | closed |
 
 ## Initial Blocking Findings
 
@@ -83,7 +93,43 @@ Object/work bounds are limited to the documented fixed-profile staging envelope,
 
 ## Sign-Off
 
-- [x] All 20 plan-authored threats have a disposition.
+- [x] All 29 unique plan-authored threats have a disposition.
 - [x] No risk acceptance was inferred.
 - [x] `threats_open: 0` confirmed.
 - [x] `status: verified` set.
+
+## Current Reconciliation — 2026-10-30
+
+Independent `gsd-security-auditor` inspected current source at
+`37743c0144b3c9430c1b79d9aec751b930b56327` against all plan-authored
+threats (T-04-01 through T-04-28 plus the shared T-04-SC). All 29 declared
+mitigations exist; no accepted risks or transfers. L1 register verification,
+not an exhaustive new vulnerability scan or web-ASVS qualification.
+
+Current execution evidence reused from this run: 13 state CTests / 2,580
+assertions; hostile matrix and controls 48 cases / 1,046 assertions; YM
+admission and minimizer 1/1 each; rights/source checks; zero production
+bypass symbols; five relation-map rows with no missing mapping. The audit
+freshly inspected source and did not duplicate those test campaigns.
+Full CTest and sanitizer results remain historical. The latest private
+selected-scene attempt remains blocked; no private-run pass is inferred.
+
+## Security Audit 2026-10-30
+
+| Metric | Count |
+|---|---|
+| Threats found | 29 |
+| Closed | 29 |
+| Open | 0 |
+
+## Repair security reconciliation — 2026-10-30
+
+The focused independent repair review at `cea9fd6c` verifies the timer LIMIT
+latch is fail-stop until reset and cannot be captured as valid continuation.
+The added boundary regression strengthens T-04-23 without weakening any
+import validation. The report denominator repair requires exactly the named
+expected failure and matching emitted case/assertion counts, strengthening
+T-04-13/19. Current integrated state evidence is 13 CTests / 2,619 assertions;
+hostile controls are 48 cases / 1,085 assertions. The first sanitizer attempt
+was refused by its source-identity guard and is not a sanitizer pass. All 29
+planned threat mitigations remain closed; no new risk acceptance.
