@@ -116,3 +116,6 @@ Context can be cleared in this checkout after this handoff is saved. No new
 runtime evidence or private input was created by the research; retain the older
 local acceptance outputs listed in the previous handoff. Resume from the saved
 proposal rather than repeating sibling research or the completed v0.2 campaigns.
+
+Research and durable instructions are saved in local commit `1042a764`
+(`docs: research player-first Neo Geo milestone direction`); no public push.
