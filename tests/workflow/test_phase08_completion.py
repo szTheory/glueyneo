@@ -168,6 +168,17 @@ class Phase08CompletionTests(unittest.TestCase):
                 cwd=PROJECT_ROOT, capture_output=True, check=False,
             )
             self.assertNotEqual(unknown_plan.returncode, 0)
+            phase = root / ".planning/workstreams" / WORKSTREAM / "phases" / PHASE_DIR
+            (phase / "08-99-PLAN.md").write_text(
+                "---\nphase: 08-zip-and-bios-first-play\nplan: \"99\"\n"
+                "requirements: [LOAD-01]\n---\n", encoding="utf-8")
+            unregistered_plan = subprocess.run(
+                [sys.executable, str(HELPER), "reconcile", "--ws", WORKSTREAM,
+                 "--stage", "execute", "--plan", "08-99", "--allow-missing-summary",
+                 "--project-root", str(root)],
+                cwd=PROJECT_ROOT, capture_output=True, check=False,
+            )
+            self.assertNotEqual(unregistered_plan.returncode, 0)
 
     @unittest.skipIf(sys.platform == "win32", "symlink creation requires extra privileges on Windows")
     def test_symlink_requirement_target_is_refused(self) -> None:

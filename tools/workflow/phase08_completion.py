@@ -19,6 +19,7 @@ from typing import Iterator
 WORKSTREAM = "cpu-bus-diagnostic-sdk-alpha"
 PHASE_DIR = "08-zip-and-bios-first-play"
 PHASE_REQUIREMENTS = ("LOAD-01", "LOAD-03", "LOAD-04", "PLAY-01", "DEL-07", "DOC-04")
+PHASE_PLANS = frozenset(f"08-{number:02d}" for number in range(1, 9))
 SOURCE_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 LOCK_WAIT_SECONDS = 10.0
@@ -91,7 +92,7 @@ def _yaml_array(value: str, label: str) -> list[str]:
 
 
 def _plan_requirements(root: Path, plan_id: str) -> tuple[Path, list[str]]:
-    if re.fullmatch(r"08-[0-9]{2}", plan_id) is None:
+    if plan_id not in PHASE_PLANS:
         raise CompletionError("plan ID must be a known Phase 08 plan such as 08-01")
     relative = (f".planning/workstreams/{WORKSTREAM}/phases/{PHASE_DIR}/"
                 f"{plan_id}-PLAN.md")
@@ -498,6 +499,7 @@ def check(project_root: Path | str, *, ws: str, stage: str, plan: str,
     if stage == "shipping" and (delivery_receipt is None or source_commit is None):
         raise CompletionError("shipping requires a delivery receipt and source commit")
     root = Path(project_root).resolve(strict=True)
+    _target_paths(root, plan, summary_required=not allow_missing_summary)
     if stage == "shipping":
         receipt_argument = Path(delivery_receipt).expanduser()
         if receipt_argument.is_symlink():
