@@ -12,19 +12,17 @@
 **APPROVED — 2026-10-25.** The user confirmed all 16 [requirements](REQUIREMENTS.md) and explicitly approved this roadmap. This coarse roadmap first proves complete native playable continuation, then durable MVS backup RAM, then the actual RetroArch consumer, and finally a usable source-bound distributable. Milestone initialization is complete. Phase 04 is complete at source `66004aeb25a28aeb3a572865e7097f24cb4da5fc`: all 11 plans, five requirements, 5/5 goal truths and 31/31 automated UAT checks pass. All four Phase 05 plans have execution summaries and Phase 05 acceptance is recorded. Phase 06 is complete: all five plans / eleven tasks and three FRONT requirements are satisfied by 27/27 goal verification, Nyquist validation, security closure and independent review repairs. Automated [UAT](phases/06-retroarch-continuation-and-save-policies/06-UAT.md) closes 12/12 deliverables on 2026-10-28 with zero required human checks. Phase 07 is complete: all nine plans / eighteen tasks, current 13/13 goal verification and 23/23 effective automated UAT checks pass. Executed repair 07-09 resolves G-07-1/G-07-2; original failed results remain preserved. Protected public v0.2.3 delivery retains its source/artifact identity. Zero required human checks. All four phases and sixteen requirements have historical acceptance. The [v0.2 milestone audit](v0.2-MILESTONE-AUDIT.md) is complete with `gaps_found`: installed freshness gates pass Phase 07 and report Phases 04–06 stale; current coverage is 4/16 versus 16/16 historical acceptance. Integration traces 14/14 seams and 7/7 flows without a broken edge.
 
 
-**Current continuation — 2026-10-30:** Phase 04 freshness execution is
-complete (last plan 04-11): current native-continuation goal verification and
-independent review pass after shared verifier/rights/docs repairs. Fresh
-state, process, hostile-input, provenance and reporter/policy checks pass;
-private-scene and sanitizer evidence is retained with its original limits.
-[Freshness evidence](phases/04-native-playable-continuation/04-FRESHNESS-RESUMPTION.md)
-preserves exact identities, failures and log hashes. Phase 05 current goal
-and automated UAT reconciliation remain complete. Current owners pass
-Phases 04/05 (9/16 requirements); Phases 06/07 remain stale. Next:
-`$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` to reconcile affected
-automated acceptance checks. No human observation is required. Historical
-admissions and immutable v0.2.3 delivery remain distinct; milestone closeout
-has not started.
+**Current continuation — 2026-10-30:** Phase 04 named verify-work is complete
+(last executed plan 04-11): current goal passes and all 31 automated acceptance
+checks remain satisfied with zero required human checks. The
+[reconciliation](phases/04-native-playable-continuation/04-UAT-RECONCILIATION.md)
+checks saved affected evidence against current source and retains unchanged
+private-scene/sanitizer evidence with its original limits. Phase 05 current
+goal/UAT also remains complete. Current owners pass Phases 04/05 (9/16
+requirements); Phases 06/07 remain stale. Next:
+`$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` to refresh the
+executed frontend phase's goal report. Historical admissions and immutable
+v0.2.3 delivery remain distinct; milestone closeout has not started.
 
 For archived v0.1, all three phases are complete at their recorded acceptance identities; final executed plan **03-05**. The [closeout](milestones/v0.1-CLOSEOUT.md) records 27/27 requirements, 39 execution-complete plans plus answered checkpoint 01-17, six accepted debt items and the stale Phase 01/02 current-tree projections. This is `override_closeout`, not fresh local-HEAD runtime verification. Public package v0.2.1 remains at its separately tested source.
 
@@ -198,7 +196,7 @@ Requirement ownership is unique; later phases exercise earlier capabilities with
 | 06. RetroArch continuation and save policies | v0.2 | 5/5 | Complete    | 2026-10-27 |
 | 07. Usable source-bound SDK delivery | v0.2 | 9/9 | Complete    | 2026-10-29 |
 
-**Next step:** `$gsd-verify-work 04 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation. Phase 04 execution/goal refresh is complete; reconcile affected automated acceptance evidence using saved results. Current goals pass Phases 04/05; Phases 06/07 remain stale. Historical completion boxes do not establish current milestone completion. No other named step starts here.
+**Next step:** `$gsd-execute-phase 06 --ws cpu-bus-diagnostic-sdk-alpha` after user continuation. Phase 04 goal verification and affected automated UAT reconciliation are complete; Phase 05 remains complete. Refresh the executed Phase 06 goal report; Phase 07 freshness remains afterward. Historical completion boxes do not establish current milestone completion. No other named step starts automatically.
 
 Phase 04 remains accepted at its recorded native-continuation identity. Phase 05 is accepted by [goal verification](phases/05-durable-mvs-backup-ram/05-VERIFICATION.md) (7/7) and [automated UAT](phases/05-durable-mvs-backup-ram/05-UAT.md) (23/23), with zero required human checks. All four plans, ten tasks, four SAVE requirements and 19 decisions are covered. Validation is Nyquist compliant; all 17 plan threats are closed. The original 105/106 regression and targeted 2/2 manifest repair remain distinct from the later current-source 119/119 resumption run; verify-work itself ran no new full suite. At Phase 05 acceptance the older release-wide inventory still omitted eleven new source paths; Phase 07 / DEL-06 reconciled current source and rights closure before the v0.2.3 publication.
 
