@@ -1,95 +1,46 @@
 ---
 phase: 07-usable-source-bound-sdk-delivery
-reviewed: 2026-10-30T00:19:55Z
+reviewed: 2026-10-30T02:09:13Z
 depth: standard
-files_reviewed: 43
+files_reviewed: 6
 files_reviewed_list:
-  - .github/workflows/ci.yml
-  - .github/workflows/release.yml
   - CMakeLists.txt
-  - README.md
-  - docs/evidence-schema.md
-  - docs/frontend-continuation.md
-  - docs/native-save.md
-  - docs/native-state.md
-  - docs/public-content.md
-  - docs/releasing.md
-  - docs/rights-inventory.md
-  - docs/sdk-examples.md
-  - docs/testing.md
-  - examples/continuation.c
-  - examples/persistence.c
-  - examples/persistence_host.c
-  - examples/persistence_host.h
-  - include/glueyneo/glueyneo.h
-  - tests/consumers/CMakeLists.txt
-  - tests/consumers/check_package.py
-  - tests/consumers/sanitizer_runtime.cpp
-  - tests/consumers/test_check_package.py
-  - tests/consumers/test_continuation_install.py
-  - tests/consumers/test_delivery_contract.py
-  - tests/consumers/test_example_docs.py
-  - tests/consumers/test_exports.py
-  - tests/consumers/test_persistence_install.py
-  - tests/consumers/test_release_consumer.py
-  - tests/fixture/ORACLE.md
-  - tests/fixture/public_persistence_guest.c
-  - tests/fixture/rights-manifest.json
-  - tests/sdk/controls.py
-  - tests/sdk/test_evidence.py
-  - tests/sdk/test_matrix_evidence.py
-  - tests/workflow/test_ci_policy.py
-  - tests/workflow/test_public_content.py
-  - tools/public_content.py
-  - tools/release_manifest.py
-  - tools/release_state.py
-  - tools/sdk_evidence.py
   - tools/verify_sdk.py
-  - tools/workflow/ci_policy.py
-  - tools/workflow/release_identity.py
+  - tests/workflow/test_ci_policy.py
+  - docs/native-save.md
+  - docs/rights-inventory.md
+  - tests/fixture/rights-manifest.json
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
-status: issues_found
+  total: 0
+status: clean
 ---
 
 # Phase 07: Code Review Report
 
-**Reviewed:** 2026-10-30T00:19:55Z
+**Reviewed:** 2026-10-30T02:09:13Z
 **Depth:** standard
-**Files Reviewed:** 43
-**Status:** issues_found
+**Files Reviewed:** 6
+**Status:** clean
 
 ## Summary
 
-Reviewed the 43 scoped source, workflow, consumer, and documentation files. The evidence validator accepts boolean values in integer fields, so one malformed passing receipt can pass schema validation. No critical or informational findings were confirmed.
+Reviewed the six-file 07-09 repair at current HEAD `c1532ee192330ddc47fd346138227069eecc3001`, including the WR-02 follow-up commits `2522c2358415a1e5b0662cdc49028c2a8c5c0ccb` and `c1532ee192330ddc47fd346138227069eecc3001`. The retained red log records three rejected wrong counts (1, 8, and 10). The fix enforces the maintained 9-test contracts denominator and runs `ExampleRoutingTests` plus `DocumentationContractHandoffTests` before the local/hosted branch; both policy logs report all six routing/handoff controls passing. The retained docs log also reports the documentation gate passing. WR-02 is resolved.
+
+The current save source identity remains `1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78`; `tests/workflow/test_ci_policy.py` is not in `SAVE_SOURCE_PATHS`, so the harness repair does not stale the measured save identity. Neither `docs/rights-inventory.md` nor `tests/fixture/rights-manifest.json` has a row for the changed test file. The previously checked repair metadata correspondence remains valid. The immutable delivery receipt remains 149,341 bytes with SHA-256 `b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee`; the published `d030ad1125610fb80ed829bdb3157e589289b53b` object remains absent locally, so no local ancestry claim is made.
+
+No tests or builds were rerun during this read-only follow-up; the retained red and green logs were inspected.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
+No unresolved findings remain in the reviewed repair scope. WR-02 is resolved by the exact child-test denominator and recurring execution of the handoff controls in both policy modes.
 
-### WR-01: Boolean values satisfy numeric evidence fields
-
-**Classification:** WARNING
-**File:** `tools/sdk_evidence.py:731, 760, 768-770`
-**Issue:** Python treats `bool` as a subclass of `int`, and `True == 1`. As a result, `validate_case_record` accepts a passing record with `schema_version: true`, `case_count: true`, `assertion_count: true`, and a passing case with `assertions: true`. I reproduced this with the existing valid-record fixture; the validator returned successfully. These fields are required to be integer schema values, but malformed evidence is accepted as valid.
-**Fix:** Require exact integer types for the schema and count fields (or explicitly reject booleans), including the per-case assertion count. For example:
-
-```python
-require(type(record.get("schema_version")) is int and record["schema_version"] == 1,
-        "schema-version", "unsupported evidence schema version")
-require(type(count) is int and count >= 0,
-        "invalid-count", "case assertion count must be a nonnegative integer")
-require(type(record.get("case_count")) is int and record["case_count"] == len(cases),
-        "count-mismatch", "case_count does not match executed named cases")
-require(type(record.get("assertion_count")) is int and record["assertion_count"] == assertions,
-        "count-mismatch", "assertion_count does not match named cases")
-```
+Previously deferred **WR-01** from the earlier Phase 07 review remains explicitly deferred per `07-REVIEW-DISPOSITION.md`; its boolean/numeric evidence-schema issue is unchanged and outside this six-file repair review. It is not counted as a new finding.
 
 ---
 
-_Reviewed: 2026-10-30T00:19:55Z_
+_Reviewed: 2026-10-30T02:09:13Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

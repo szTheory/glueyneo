@@ -67,7 +67,7 @@ download campaign or unchanged full local rebuild was started for this audit.
 
 | Task | Requirement | Test type and observable behavior | Executed evidence | Status |
 |---|---|---|---|---|
-| 07-09-01 | DOC-03 | Integration: exact recurring docs selection; real stale-matrix child, failure/timeout/redaction and both CLI handoffs | Focused unittest 14/14; contracts 9/9; exact five-test registration; docs CTest 5/5; default/hosted CI-policy pass | green |
+| 07-09-01 | DOC-03 | Integration: exact recurring docs selection; real stale-matrix child, failure/timeout/redaction and both CLI handoffs | Focused unittest 14/14; contracts 9/9; exact five-test registration; docs CTest 5/5; default/hosted CI-policy pass, each executing six routing/handoff controls; wrong child counts rejected | green |
 | 07-09-02 | DOC-03, DEL-06 | Integration: observed final save identity in both rows; current bytes/matching ancestor provenance; unchanged receipt | Save CTest 7 cases / 2,184 assertions; observations 19 tests / 1,308 assertions; public-content 27/27; revision negatives/current checks 2/2; --check-docs pass | green |
 
 The installed coverage classifier reports both 07-09 deliverables auto-covered,

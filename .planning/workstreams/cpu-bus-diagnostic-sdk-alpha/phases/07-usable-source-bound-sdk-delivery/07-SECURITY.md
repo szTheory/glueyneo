@@ -64,7 +64,7 @@ registers; T-07-SC is one shared entry, deduplicated across plans.
 | T-07-26 | high | mitigate | Live producer/API cross-check, unique exact profile/runner names and positive exact case inventory | closed |
 | T-07-27 | high | mitigate | Strict rights row shape/path/provenance/notice/digests; missing/stale/malformed controls | closed |
 | T-07-28 | medium | mitigate | Final save identity `1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78` matches both owning rows; real stale-matrix child rejection and final save/docs checks in 07-09-SUMMARY.md | closed |
-| T-07-29 | medium | mitigate | Exact five-test inventory; both policy modes execute bounded contracts child; 14 regression tests cover argv, timeout, fatal child status, redaction and preservation errors | closed |
+| T-07-29 | medium | mitigate | Exact five-test inventory; both policy modes execute bounded contracts child; 14 regression tests cover argv, timeout, fatal child status, redaction and preservation errors; both recurring CLI modes execute six routing/handoff controls and require exactly nine child contracts | closed |
 | T-07-30 | high | mitigate | Verifier digest and matching ancestor 35275041; committed harness/document/manifest chain; public-content 27/27, stale/current revision controls 2/2 and --check-docs pass | closed |
 | T-07-SC | high | mitigate | No new dependency; retained pinned vendored notices and helper origin/owner/drift controls | closed |
 

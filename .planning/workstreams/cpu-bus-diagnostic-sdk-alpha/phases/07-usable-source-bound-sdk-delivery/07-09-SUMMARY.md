@@ -122,6 +122,25 @@ The final `python3 tools/verify_sdk.py --suite save` run passed 7 CTest cases wi
 
 No stubs were introduced. No dependency, CI lane, release artifact, version, history allowlist, or scanner disposition changed.
 
+## Final Review Repair — WR-02
+
+The execute:post six-file review found that script-mode CI did not run the new
+handoff regression class and accepted any positive contracts-child count.
+Commit `2522c235` adds wrong-denominator cases (1/8/10) that failed three times
+before repair; `build/07-09-wr02-red.log` preserves that result. Commit `c1532ee1`
+requires exactly nine contract tests and runs both routing/handoff classes in
+`main()` before local/hosted divergence. The actual default and hosted CLI logs
+(`build/07-09-wr02-policy.log`, `build/07-09-wr02-hosted.log`) each report six
+routing/handoff controls and a passing full policy result; unittest discovery
+remains 14/14. The child count is an explicit maintained inventory: changing the
+contract test set must update the expected denominator and affected controls.
+
+Only `tests/workflow/test_ci_policy.py` changed in this repair. It is outside
+`SAVE_SOURCE_PATHS` and has no fixture-manifest or rights-row hash reference;
+recomputed save identity remains `1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78`.
+Fresh persistence observations above therefore retain their covered inputs.
+No observation was invented or repeated solely for planning edits.
+
 ## Reopening Triggers
 
 | Coverage | Reopen when |
