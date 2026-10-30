@@ -82,3 +82,29 @@ with no open threats at ASVS L1 requires no deeper auditor dispatch.
 - [x] `status: verified` set.
 
 **Approval:** verified 2026-10-27 for the bounded Phase 05 contract.
+
+## Current mitigation reconciliation — 2026-10-30
+
+Rechecked the 17 distinct plan-authored threats at `a5df3c039033dd71a6814a0571941a87c8c17433`.
+The bounded envelope parser validates before import; the exact current/latest
+receipt tuple and consumed flag guard ACK; candidate staging precedes commit;
+private hooks remain guarded. The host retains immutable bytes through
+uncertainty, blocks all six transitions, retries the whole sync/close/rename
+protocol and ACKs last. Startup accepts only the exact authoritative regular
+file; child supervision bounds time/output and reaps processes. The recurring
+route checks exact cases, positive assertions, source stability and rights.
+Current save/provenance checks pass 7/7 / 2,184 assertions and 4/4 / 124
+assertions, including 18 host faults, 20 interruptions and the direct docs
+controls. No new dependency/install or accepted risk is introduced.
+All 17 mitigations remain present, zero threats open. Under the installed
+ASVS L1 short-circuit, no deeper security agent is required. This is
+mitigation-presence evidence within the existing trusted single-writer
+contract, not physical power-loss qualification.
+
+## Security Audit 2026-10-30
+
+| Metric | Count |
+|---|---|
+| Threats found | 17 |
+| Closed | 17 |
+| Open | 0 |

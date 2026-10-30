@@ -153,3 +153,18 @@ four targeted public-content/release controls pass 4/4, with the plan privacy
 control rerun after the plan edit. No criteria or release gate is waived.
 UAT now records 23 automated checks, zero human checks; the failed release-wide
 rights inventory and original 105/106 regression remain explicitly preserved.
+
+## Current validation reconciliation — 2026-10-30
+
+All four plans / ten tasks remain mapped to automated commands above; the
+installed per-summary coverage classifier recognizes all 20 entries as
+`all_auto_covered: true`, with no human checkpoint. SAVE-01..04 are COVERED.
+Fresh `python3 tools/verify_sdk.py --suite save` at `a5df3c039033dd71a6814a0571941a87c8c17433`
+passes 7/7 named CTests / 2,184 assertions, 881 direct documentation checks,
+and 19 observation replay tests / 1,308 assertions in 205.457 seconds.
+Build preparation was 1.384 seconds. The 18 syscall-fault and 20 actual
+writer-interruption cases retain the local Darwin/APFS scope. Fresh provenance
+passes 4/4 / 124 assertions. No test generation or manual-only fallback is
+required. Raw evidence: ignored `build/phase05-resume-save.log` and
+`build/phase05-resume-provenance.log`; earlier results remain preserved.
+The save-source digest is `1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78`.
