@@ -194,9 +194,14 @@ four-document checker with measured values plus omission/contradiction
 controls. The shared portable and Darwin contract checks cover 13 table
 families; registration exercises missing, duplicate, extra, and appended
 contradiction mutations for each family (52 negative controls). It requires
-no human UAT.
+no human UAT. Each Python mode and the documentation replay additionally
+require their explicit class/method inventory: missing, extra or duplicate
+methods fail even when the remaining tests report positive assertions.
+The process and documentation checks cover explicit unload/destroy discard
+before the first publication, with no file written; active publication and
+unresolved outcomes continue to block those transitions.
 
-On this host the route passed 7/7 named tests (CTests) with 2,182 reported
+The historical Phase 05 execution receipt passed 7/7 named tests (CTests) with 2,182 reported
 assertions and 881 direct documentation assertions; its measured critical
 path was 235.110 seconds, including a 19-test observation replay with 1,308
 Python assertion calls. The executed identity was macOS 26.6.2 / Darwin
