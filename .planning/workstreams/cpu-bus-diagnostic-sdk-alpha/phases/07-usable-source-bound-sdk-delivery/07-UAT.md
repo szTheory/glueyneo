@@ -443,5 +443,17 @@ relevant implementation/assertions, inputs, environment, acceptance criteria or
 a concrete regression. Administrative continuity/policy edits alone do not
 reopen UAT. Optional play remains feedback. Hardware fidelity, physical power
 loss, wider platforms and overlapping frontend operations remain unqualified.
-The next named step after Phase 07 acceptance is `$gsd-audit-milestone --ws
-cpu-bus-diagnostic-sdk-alpha`; it has not started.
+The next named step after Phase 07 acceptance is `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`; it has not started.
+
+
+Canonical freshness handling: completing UAT changes a covered acceptance artifact,
+so the installed status owner correctly returns `stale` until its verifier
+reassesses this reconciliation. Verify-work invokes that owner within this
+already authorized step. Review, security/Nyquist and regression dispositions
+retain their final execution identities: no runtime, test assertion or configured
+gate input changed here. Under PROJECT-D-45 and METHODOLOGY, reuse those passing
+unchanged campaigns and assess only the changed UAT/requirement dispositions
+with the fresh focused checks above; do not launch another full suite, source
+review, sanitizer or security campaign for administrative reconciliation.
+The verifier owns the new report and CLI fingerprint; no orchestrator digest
+refresh or status-only pass is permitted.

@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; Phase 05 also accepts bounded native durable MVS backup RAM with fresh-process guest consumption, nonrewinding receipt ownership and the tested local Darwin/APFS host protocol. The source-bound SDK v0.2.3 is now public at commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Linux x86_64, macOS arm64 and Windows x86_64 package-consumer evidence. The earlier Phase 07 goal report passes 8/8; fresh automated UAT is 19/21, with two diagnosed evidence gaps; repair 07-09 is executed with passing affected checks and named UAT reconciliation pending. Zero human checks are required; Phase 07 is incomplete. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
+Glueyneo is a portable Neo Geo MVS/AES cartridge emulation core written in C, for frontend integrators, players, maintainers and hardware researchers. It is intended to make trustworthy emulation easy to embed in Playstead and other shared hosts, with a thin libretro adapter providing the first interactive path through RetroArch. Phase 01 accepted an owned C17 68000 backend for a bounded CPU/bus diagnostic subset, and Phase 02 produced the offline SDK implementation and consumer workflow. Phase 04 now accepts source-bound native continuation for the existing bounded diagnostic/public-fixture/selected-MVS paths, with automated fresh-process, isolation and hostile-import evidence; Phase 05 also accepts bounded native durable MVS backup RAM with fresh-process guest consumption, nonrewinding receipt ownership and the tested local Darwin/APFS host protocol. The source-bound SDK v0.2.3 is now public at commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with Linux x86_64, macOS arm64 and Windows x86_64 package-consumer evidence. Phase 07 is accepted: current goal verification passes 13/13 and reconciled automated UAT satisfies 23/23 checks after executed repair 07-09, with both original failures retained and resolved. Zero human checks are required. Broad platform support, game compatibility, original-silicon behavior, and performance remain unqualified.
 
 ## Core Value
 
@@ -28,7 +28,7 @@ requirements and sixteen decisions pass at the covered identity in its
 Actual state continuation and distinct SRAM policies are qualified only for the
 tested pinned RetroArch 1.22.2 macOS arm64 configuration. Its
 [automated UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md)
-passes 12/12 with zero required human checks. All nine Phase 07 plans are executed; repair 07-09 passes its affected checks. Source-bound SDK delivery with AUD-02/03 repairs has eight independently checked plans in seven waves; its protected v0.2.3 delivery is complete at public commit `d030ad1125610fb80ed829bdb3157e589289b53b`, with the earlier Phase 07 goal report passing 8/8. Fresh automated UAT is 19/21 with G-07-1/G-07-2; 07-09 is executed and its affected checks pass, with named UAT reconciliation pending. Phase 07 acceptance remains open, with zero required human checks. No new release is qualified by this frontend evidence.
+passes 12/12 with zero required human checks. Phase 07 is accepted after all nine plans / eighteen tasks, current 13/13 goal verification and 23/23 effective automated UAT checks. Repair 07-09 closes G-07-1/G-07-2 through fresh affected docs, rights/provenance and local/hosted policy checks; their original failures remain preserved. Its protected v0.2.3 delivery remains bound to public commit `d030ad1125610fb80ed829bdb3157e589289b53b`. Zero required human checks. Milestone audit is the next named step and has not started.
 Public package v0.2.1 and the archived v0.1 closeout retain their separate identities.
 
 Beyond v0.2, select expanded hardware coverage, a real shared-host consumer or
@@ -40,7 +40,7 @@ do not recreate them as pending work.
 
 ### Validated
 
-- ✓ v0.2 EVID-06, BUILD-05, DOC-03 and DEL-06: Phase 07 execution and [goal verification](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VERIFICATION.md) pass 8/8. [Published v0.2.3](https://github.com/szTheory/glueyneo/releases/tag/v0.2.3) binds source `d030ad1125610fb80ed829bdb3157e589289b53b`; staged and anonymous downloaded consumers pass on Linux x86_64, macOS arm64 and Windows x86_64. Host-file durability remains macOS/APFS only. Fresh automated UAT is 19/21; DOC-03/DEL-06 acceptance is reopened for bounded local evidence/contract gaps G-07-1/G-07-2, with repair 07-09 executed and its affected checks passing; UAT reconciliation remains pending. This does not alter the immutable delivered package; pre-existing scalar-schema warning WR-01 is explicitly deferred.
+- ✓ v0.2 EVID-06, BUILD-05, DOC-03 and DEL-06: Phase 07 execution and [goal verification](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-VERIFICATION.md) pass 13/13. [Published v0.2.3](https://github.com/szTheory/glueyneo/releases/tag/v0.2.3) binds source `d030ad1125610fb80ed829bdb3157e589289b53b`; staged and anonymous downloaded consumers pass on Linux x86_64, macOS arm64 and Windows x86_64. Host-file durability remains macOS/APFS only. Reconciled automated UAT satisfies 23/23 checks, with G-07-1/G-07-2 resolved by executed 07-09 and fresh affected evidence. Zero required human checks. This does not alter the immutable delivered package; pre-existing scalar-schema warning WR-01 is explicitly deferred.
 
 - ✓ v0.2 FRONT-01..03: bounded actual frontend save/load continuation, retained raw SRAM, historical/preserve-current policies, undo, writeback and separate periodic-save/fresh-reader routes. Phase 06 goal verification passes 27/27 at `318e314a` with current-source frontend checks, Nyquist validation, security closure and independent review repairs. The [report](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md) fingerprints covered bytes and limits the claim to the tested pinned macOS arm64 configuration. Automated [UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT.md) closes 12/12 deliverables on 2026-10-28 with zero required human checks. This establishes no simultaneous threaded autosave/restore, native ACK or crash-atomic raw-save guarantee.
 
@@ -64,15 +64,14 @@ do not recreate them as pending work.
 
 ### Active
 
-All 16 approved v0.2 requirements have execution and goal-verification evidence.
-Phase 07 execution covers EVID-06, BUILD-05, DOC-03 and DEL-06 with runnable examples,
-AUD-02/03 repairs and actual protected v0.2.3 delivery. Its goal report passes
-8/8 with zero behavior-unverified items at its original identity. Fresh named
-verify-work found two machine-evidence gaps (19/21 passing); the single
-07-09 repair is executed with passing affected checks; named UAT reconciliation remains pending. No required human check remains. The milestone
-audit follows acceptance and has not started. The active workstream requirements and
-roadmap own this scope. The archived v0.1 obligations retain their recorded
-acceptance identities and explicit debt override.
+All 16 approved v0.2 requirements are complete. Phase 07 is accepted by current
+13/13 goal verification and 23/23 effective automated UAT checks, including the
+executed 07-09 repair. The two original automated failures retain their evidence
+and executed resolution. No required human check remains. The next named step
+is `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`; it has not started.
+Public v0.2.3 remains bound to its immutable source/artifact receipt; local
+post-release evidence repair does not republish it. Archived v0.1 identities and
+explicit audit-debt override remain separate.
 
 The completed **First Playable Game** workstream qualified one private Metal Slug X MVS scenario in pinned macOS RetroArch, with movement, firing, scrolling and representative sound plus an original public fixture. Its [requirements](milestones/ws-first-playable-game-2026-10-24/REQUIREMENTS.md) and [state](milestones/ws-first-playable-game-2026-10-24/STATE.md) own that separate scope. It superseded the old interactive-only next outline; the old diagnostic release retains its identity; v0.2.3 publishes sanitized source and public fixtures without commercial media, private captures or new private-scenario qualification. RetroArch remains the frontend until a separate shared host is ready.
 
@@ -116,7 +115,7 @@ The local repository began with preparation only. The public [szTheory/glueyneo 
 - **Licensing:** MIT original work. Audit imported/generated files and fixtures at immutable revisions, preserve notices and retain redistribution evidence.
 - **Delivery:** Branches/PRs, independent review, current-revision required checks, protected green main and qualifying automatic merges/releases under standing user authorization. No bypasses or stale check approvals. Keep one local CI entrypoint in parity with hosted workflows when CI is introduced; stage complete, traceable releases before publication.
 - **Privacy/security:** No personal paths, private emails, machine identifiers, private account/repository URLs, credentials, commercial media or private captures in tracked content or release artifacts. Use established public/noreply author identity. Local automation may use ignored .env.local; CI secrets and nonsecret variables stay distinct. Other research repositories are read-only.
-- **Cost/clarity:** Small concrete modules, readable control flow and proportionate tests. Measure CI critical path/runner-minutes and bound parallelism; preserve cold paths. Optimize demonstrated bottlenecks rather than construct speculative frameworks.
+- **Cost/clarity:** Small concrete modules, readable control flow and proportionate tests. Whenever CI/CD is active or complete, apply the [efficiency review](METHODOLOGY.md#cicd-efficiency-review): inspect available timings, remove demonstrated duplicate work, and record action or retention rationale. Measure critical path/runner-minutes and bound parallelism; preserve cold paths and all correctness/security/release gates.
 - **Planning:** Detail the current deliverable, outline the next milestone and keep the longer horizon revisable. Pause between named GSD steps for user direction and model selection. Apply METHODOLOGY.md to discussion, dependency choices and shift-left verification. Ship a truthful small alpha without allowing automation setup to displace emulation.
 
 Development-process lessons and transfer limits are discoverable through the
@@ -163,4 +162,4 @@ After each milestone:
 4. Update the current milestone, next outline and revisable longer horizon.
 
 ---
-*Last updated: 2026-10-30 after Phase 07 repair 07-09 execution and affected automated checks. Phase 07 remains incomplete pending named verify-work reconciliation. Next: `$gsd-verify-work 07 --ws cpu-bus-diagnostic-sdk-alpha`. No milestone audit started.*
+*Last updated: 2026-10-30 after Phase 07 automated verification and acceptance. Next: `$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha`. No milestone audit started.*

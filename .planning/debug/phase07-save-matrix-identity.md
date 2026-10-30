@@ -1,11 +1,16 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "G-07-1: Automated contracts run 9 tests with 3 native persistence matrix errors."
 created: 2026-10-30T01:07:45Z
-updated: 2026-10-30T01:07:45Z
+updated: 2026-10-30T02:46:19.743690+00:00
 ---
 
 ## Current Focus
+
+hypothesis: Confirmed and repaired by executed Phase 07 plan 07-09.
+next_action: None for G-07-1; named verify-work reconciled the gap from fresh affected checks.
+
+## Historical diagnosis focus — superseded
 
 hypothesis: Confirmed: the last measurement refresh omitted the duplicate support-matrix digest; recurring verification excludes the separate contract mode.
 test: Completed bytecode-disabled in-memory original-versus-single-digest replacement and traced local/hosted selection.
@@ -99,3 +104,13 @@ recurrence_guard_direction:
   - Register a distinct sdk_example_docs_contracts CTest under sdk-package-docs with --mode contracts, and update tools/verify_sdk.py PACKAGE_CASES docs exact inventory/registration evidence accordingly.
   - Add a bounded execution of the existing --mode contracts CLI to tests/workflow/test_ci_policy.py's local and --hosted entrypoint, already run by the always-running ci-policy job, so Markdown-only changes are covered without another CI lane or build campaign.
   - Assert the recurring route's exact child argv/CTest membership; prove the stale-digest mutation fails through that entrypoint, then run the repaired contracts and affected documentation/CI-policy checks at the final revision.
+
+## Executed resolution — 2026-10-30
+
+Plan `07-09-PLAN.md` and matching SUMMARY execute the repair. Fresh verification
+passes contracts 9/9, CI-policy regressions 14/14, package docs 5/5, public-content
+27/27, provenance negatives 2/2, docs gate, and both actual CI-policy modes.
+`07-UAT.md` retains the original failure and marks G-07-1 resolved by that plan.
+The prior diagnose-only resolution below/above remains historical. No human UAT
+or new release is required. Reopen only for the affected evidence/criteria changes
+or a concrete regression recorded as a new finding; administrative edits do not reopen it.

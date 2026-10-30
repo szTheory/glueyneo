@@ -1,11 +1,16 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "G-07-2: Local current-source rights inventory and full CI-policy handoff fail after the separate post-release receipt-verifier repair. Diagnose only."
 created: 2026-10-29
-updated: 2026-10-30T01:13:00Z
+updated: 2026-10-30T02:46:19.743690+00:00
 ---
 
 ## Current Focus
+
+hypothesis: Confirmed and repaired by executed Phase 07 plan 07-09.
+next_action: None for G-07-2; named verify-work reconciled the gap from fresh affected checks.
+
+## Historical diagnosis focus — superseded
 
 hypothesis: CONFIRMED — commit 35275041 changed the verifier bytes but left its owned rights row at the pre-repair digest and source revision
 test: completed read-only all-row byte comparison, exact local Git ancestry/blob checks and single-row in-memory correction
@@ -74,3 +79,13 @@ fix: Not applied (diagnose-only). Change the row sha256 to cfa2f24cee047489de5f9
 verification: Existing red logs retained. Read-only counterfactual isolates one mismatch among 116 rows and proves corrected digest plus ancestor revision are consistent. Execute python3 tests/workflow/test_public_content.py and python3 tests/workflow/test_ci_policy.py after the actual repair; validate committed provenance with the existing --check-docs/qualification_runner route after committing metadata. No heavy history/release campaign or human UAT was run or is required by this diagnosis.
 oracle_type: specified (inventory digest and ancestor/blob contract)
 files_changed: []
+
+## Executed resolution — 2026-10-30
+
+Plan `07-09-PLAN.md` and matching SUMMARY execute the repair. Fresh verification
+passes contracts 9/9, CI-policy regressions 14/14, package docs 5/5, public-content
+27/27, provenance negatives 2/2, docs gate, and both actual CI-policy modes.
+`07-UAT.md` retains the original failure and marks G-07-2 resolved by that plan.
+The prior diagnose-only resolution below/above remains historical. No human UAT
+or new release is required. Reopen only for the affected evidence/criteria changes
+or a concrete regression recorded as a new finding; administrative edits do not reopen it.

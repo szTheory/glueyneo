@@ -1,12 +1,20 @@
 ---
 phase: "07"
 status: complete
-plans: 8/8
-goal_score: 8/8
-named_uat: pending
+plans: 9/9
+goal_score: 13/13
+named_uat: complete
 ---
 
-# Phase 07 — Execute Boundary
+# Phase 07 — Completion Notes
+
+Current disposition: Phase 07 accepted after named verify-work, 13/13 current
+goal truths and 23/23 effective UAT checks; zero required human checks. Both
+original issues retain executed resolution by 07-09. Next named command:
+`$gsd-audit-milestone --ws cpu-bus-diagnostic-sdk-alpha` (not started).
+The dated execution-boundary text below is historical and superseded.
+
+## Historical 07-08 execute boundary
 
 Last completed plan: **07-08**. All eight plans and sixteen tasks are complete.
 The installed verification owner accepts `07-VERIFICATION.md` as current and
@@ -51,7 +59,7 @@ files to graduate, and no matching pending todo files exist. Those optional
 post-completion actions were no-ops. Unrelated initial workspace changes remain
 untouched.
 
-## 07-09 execution boundary
+## Historical 07-09 execution boundary — superseded
 
 All nine plans and current goal verification are complete, but named UAT
 reconciliation remains pending. Keep the Phase 07 roadmap checkbox unchecked
@@ -59,3 +67,14 @@ and DOC-03/DEL-06 acceptance pending until `$gsd-verify-work 07 --ws cpu-bus-dia
 reconciles G-07-1/G-07-2. The analyzer's disk-complete/roadmap-incomplete
 projection at this boundary is intentional, not permission to auto-complete
 the phase or start milestone audit. Original UAT 19/21 remains preserved.
+
+
+## Final completion-tool warning disposition
+
+At UAT transition the installed completion handler repeats command-as-file
+warnings for eight legacy summary rows, including 07-09. These strings name
+verification commands, not missing implementation artifacts. All referenced
+Python files exist; no fabricated file is needed and no behavioral finding is
+waived. The bounded commit windows for all nine summaries also reconcile.
+Canonical goal verification and the installed UAT-plus-verification predicate
+pass after reconciliation. Do not reopen completed UAT from these parser warnings.

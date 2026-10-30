@@ -18,4 +18,12 @@
 
 - **Found during:** Phase 07 Plan 07, Task 07-07-01.
 - **Observation:** `python3 tools/verify_sdk.py --suite public-content` and a direct `tools/public_content.py --history-revision HEAD` scan both failed closed with `history-total-limit`: reachable local history exceeds the scanner's 512 MiB aggregate-byte bound. Neither report found a content finding before the bound was reached. Local refs and the limit remain unchanged.
-- **Handling:** The current source tree and actual source/SDK archive scans pass. 07-08 must scan the exact isolated sanitized intended-publication revision, supplied logs, and final source/SDK archives after its last source edits, recording the revision and denominators. Do not expand scanner bounds, prune local refs, or publish private local history. **Active status: pending 07-08.**
+- **Handling:** The current source tree and actual source/SDK archive scans pass. 07-08 must scan the exact isolated sanitized intended-publication revision, supplied logs, and final source/SDK archives after its last source edits, recording the revision and denominators. Do not expand scanner bounds, prune local refs, or publish private local history. **Historical status: pending 07-08 at discovery.**
+
+- **Resolution (2026-10-30 reconciliation):** Executed 07-08 and the immutable
+  `07-DELIVERY-RECEIPT.json` bind the selected sanitized public source
+  `d030ad1125610fb80ed829bdb3157e589289b53b`, public-ref scan and source/SDK
+  archives. UAT rows 19/20 plus resolved G-07-2 distinguish current local rights
+  closure from immutable publication. The local all-ref history-limit failure
+  remains retained and is not relabeled as passed. **Active status: resolved for
+  the recorded intended-publication identity.** No repeat full-history campaign.

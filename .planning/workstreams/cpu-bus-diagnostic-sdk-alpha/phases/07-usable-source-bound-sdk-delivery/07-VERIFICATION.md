@@ -1,6 +1,6 @@
 ---
 phase: 07-usable-source-bound-sdk-delivery
-verified: 2026-10-30T02:30:31.370Z
+verified: 2026-10-30T02:54:19Z
 status: passed
 score: 13/13 consolidated must-haves verified
 covered_files:
@@ -55,12 +55,18 @@ covered_files:
   - tools/sdk_evidence.py
   - tools/verify_sdk.py
   - tools/workflow/ci_policy.py
-covered_digest: "v4:sha256:94623443b8c2dfb55effb96c2f8f05fa9f775d44e26bd274daccbb67c2902a2b"
+covered_digest: "v4:sha256:883307337ad7aefbd9e34886c0c7211d2a63186610c765ad8a58a115e51df52b"
 behavior_unverified: 0
 overrides_applied: 0
+decision_coverage:
+  honored: 20
+  total: 20
+  not_honored: []
 re_verification:
   previous_status: passed
-  previous_score: 8/8
+  previous_score: 13/13
+  scope: UAT and requirement reconciliation after named verify-work
+  prior_report: history/07-VERIFICATION-before-UAT-reconciliation.md
   gaps_closed: []
   gaps_remaining: []
   regressions: []
@@ -69,13 +75,13 @@ re_verification:
 # Phase 07: Usable source-bound SDK delivery — Verification Report
 
 **Phase Goal:** Integrators can obtain and run a source-bound continuation/persistence SDK through the existing protected delivery workflow, with usable examples and the two selected audit defects repaired.
-**Verified:** 2026-10-30T02:30:31.370Z
+**Verified:** 2026-10-30T02:54:19Z
 **Status:** passed
-**Verification mode:** Initial goal-backward verification after additive Plan 09 evidence. The earlier report was passed (8/8) and had no gaps section, so it did not enter gap-only re-verification mode. Its exact bytes are archived at history/07-VERIFICATION-before-07-09.md.
+**Verification mode:** Focused UAT and requirement reconciliation after named verify-work. The prior 13/13 report is preserved at [history/07-VERIFICATION-before-UAT-reconciliation.md](history/07-VERIFICATION-before-UAT-reconciliation.md); the earlier pre-07-09 report remains at history/07-VERIFICATION-before-07-09.md.
 
 ## Goal Achievement
 
-The four roadmap success criteria are covered alongside the nine plans’ 42 declared truths. Closely related truths are consolidated into 13 observable groups; the plan-to-group mapping below keeps the plan detail in scope. All 29 plan artifact declarations passed existence, substantive-content and wiring checks. All 22 declared key links were traced; 12 matched the installed automated checker directly and the remaining 10 were verified through the actual CMake, test, CLI and workflow call paths.
+The four roadmap success criteria are covered alongside the nine plans’ 42 declared truths. Closely related truths are consolidated into 13 observable groups; the plan-to-group mapping below keeps the plan detail in scope. The installed artifact query passes all 29 declarations. The 21 declared key links are wired: 12 match the installed literal-path checker, and nine use import aliases, generated CMake exports/subdirectories, a runtime receipt argument, or a workflow-to-script caller edge that was traced manually.
 
 ### Observable Truths
 
@@ -92,8 +98,8 @@ The four roadmap success criteria are covered alongside the nine plans’ 42 dec
 | 9 | The existing protected workflow published and anonymously verified an actual source-bound SDK release with staged producer and downloaded-consumer evidence, bound to its exact source and artifact identities. | ✓ VERIFIED | The immutable 07-DELIVERY-RECEIPT.json records v0.2.3, source d030ad1125610fb80ed829bdb3157e589289b53b, release run 40959180494, CI run 40959180518, platform/distribution producer rows, downloaded consumer cases and anonymous assets. tools/workflow/release_identity.py, .github/workflows/release.yml and tests/consumers/test_delivery_contract.py implement and verify the protected identity chain. |
 | 10 | The delivered source has current-source static/shared consumer evidence and explicit platform/frontend/dependency limits; the old v0.2.1 diagnostic package is not used to qualify later source, and private gameplay history/media/states/captures are excluded. | ✓ VERIFIED | The immutable v0.2.3 receipt binds its public source and assets, current-main checks and named platform consumers; the receipt records its actual scope and the public-history scan excludes private refs. docs/sdk-examples.md and release/rights inventories distinguish tested package/platform rows and preserve notices. The local Plan 09 repair did not republish or alter those receipt bytes. |
 | 11 | Strict current-head checks, independent review, scoped delivery authority and bounded existing CI routes remain enforced for the released source; no fresh release or broader platform claim is inferred from the local repair. | ✓ VERIFIED | The receipt binds CI to the same source SHA and records required lanes and artifact evidence. The final independent 07-REVIEW.md is clean across seven changed source/metadata files, including the owned CPU source-manifest digest correction. Review metadata does not claim authenticated review origin or a second-account trial. |
-| 12 | Current native-save documentation rows match the final measured save-source identity and observations; local docs CTest and both local/hosted CI-policy routes execute the real contract, rejecting a stale matrix digest and failed child handoff. | ✓ VERIFIED | tools/verify_sdk.py computes save_source_identity as 1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78; both docs/native-save.md rows match. CMakeLists.txt registers sdk_example_docs_contracts in the exact five-case sdk-package-docs inventory. The policy runs the bounded --mode contracts child before local/hosted divergence; stale-matrix and failure-handoff controls exercise the actual subprocess path. Current 14/14 policy tests and both CLI paths passed. |
-| 13 | The repaired delivery-verifier rights row matches current bytes and an exact committed ancestor; the published v0.2.3 receipt remains immutable and distinct from local repairs, and affected review/goal verification completed without an unobservable human-only criterion. | ✓ VERIFIED | The verifier SHA-256 cfa2f24cee047489de5f9ce4c07255bb905d40068f7769b91be49dcb9b8ded07 matches ancestor 35275041241437baf4d4730903f5203f97ae61a1 and the committed fixture/outer rights entries. The release receipt remains byte-for-byte at SHA-256 b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee. The focused Plan 09 review and current affected checks are present. Its criteria are source-, test- and metadata-observable; no visual or physical-hardware check is required for this verification. |
+| 12 | Current native-save documentation rows match the final measured save-source identity and observations; local docs CTest and both local/hosted CI-policy routes execute the real contract, rejecting a stale matrix digest and failed child handoff. | ✓ VERIFIED | tools/verify_sdk.py computes save_source_identity as 1c40b6dfcbaa3afd9f19c55b718a9b2b734776c8ad830d105a10dc908c97db78; both docs/native-save.md rows match. CMakeLists.txt registers sdk_example_docs_contracts in the exact five-case sdk-package-docs inventory. Fresh reconciliation logs show contracts 9/9, docs CTest 5/5, policy unit tests 14/14, and default/hosted policy runs passing with six routing/handoff controls each. |
+| 13 | The repaired delivery-verifier rights row matches current bytes and an exact committed ancestor; the published v0.2.3 receipt remains immutable and distinct from local repairs, and affected review/goal verification completed without an unobservable human-only criterion. | ✓ VERIFIED | The verifier SHA-256 cfa2f24cee047489de5f9ce4c07255bb905d40068f7769b91be49dcb9b8ded07 matches ancestor 35275041241437baf4d4730903f5203f97ae61a1 and the committed fixture/outer rights entries. Fresh public-content checks pass 27/27, the docs provenance gate passes, and current/stale-revision controls pass 2/2. Receipt bytes remain at SHA-256 b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee. |
 
 **Score:** 13/13 consolidated truths verified (0 present, behavior-unverified).
 
@@ -129,6 +135,8 @@ The plan frontmatters declare 29 artifacts; each passed existence, substantive-c
 | 07-08 | release_identity.py → release workflow; workflow → downloaded consumer; delivery verifier → receipt | ✓ WIRED | Workflow invokes identity and package stages; verifier reads live and downloaded fields against the immutable receipt. |
 | 07-09 | CMake → docs contract test; policy → bounded docs CLI; save verifier → docs; rights inventory → delivery verifier | ✓ WIRED | Exact 5-test selector, both local/hosted CLI paths, measured save identity, verifier digest and ancestor revision are asserted by current tests. |
 
+The installed key-link query directly matched 12 of 21 declared links. For the other nine, the literal-path matcher does not follow import aliases, generated CMake package exports, file staging, command-line receipt arguments, or a workflow calling a helper in the reverse direction. Manual traces confirmed those edges: the continuation test imports and calls check_package helpers; persistence includes its helper header and stages the guest fixture into the consumer build; evidence tests import sdk_evidence by module alias; installed consumers load the exported target; release tests import release_manifest; CI routes the verifier through the workflow; and the release workflow invokes release_identity while the delivery verifier reads the supplied receipt argument. Plan 07-09's four key links passed the direct query.
+
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data variable | Source | Produces real data | Status |
@@ -143,15 +151,17 @@ The plan frontmatters declare 29 artifacts; each passed existence, substantive-c
 
 | Behavior | Command or retained producer evidence | Result | Status |
 |---|---|---|---|
-| Documentation contract is executable | python3 tests/consumers/test_example_docs.py --mode contracts | 9/9 passed | ✓ PASS |
-| Exact policy unit inventory | python3 -m unittest discover -s tests/workflow -p test_ci_policy.py | 14/14 passed | ✓ PASS |
-| Local and hosted docs handoff | python3 tests/workflow/test_ci_policy.py and --hosted | Both passed; each ran six routing/handoff controls and the contract child | ✓ PASS |
+| Documentation contract is executable | Fresh verify-work run; build/phase07-uat-reconcile-1.log | 9/9 passed in 0.395 s | ✓ PASS |
+| Exact policy unit inventory | Fresh verify-work run; build/phase07-uat-reconcile-2.log | 14/14 passed in 0.394 s | ✓ PASS |
+| Five-case SDK docs CTest route | Fresh verify-work run; build/phase07-uat-reconcile-3.log | 5/5 passed in 30.278 s | ✓ PASS |
+| Current public-content controls | Fresh verify-work run; build/phase07-uat-reconcile-4.log | 27/27 passed in 14.064 s | ✓ PASS |
+| Current docs provenance gate | Fresh verify-work run; build/phase07-uat-reconcile-5.log | Phase 04 documentation gate passed in 17.065 s | ✓ PASS |
+| Stale/current rights revision controls | Fresh named tests; build/phase07-uat-reconcile-6.log | 2/2 passed in 4.179 s | ✓ PASS |
+| Local and hosted docs handoff | Fresh default and --hosted routes; build/phase07-uat-reconcile-7.log and -8.log | Both passed in 16.401/16.329 s; six routing/handoff controls in each | ✓ PASS |
 | Row-shape regressions | python3 tests/sdk/test_evidence.py --case row_shape_matrix_aggregator; --case row_shape_manifest_source | 76 and 74 assertions passed | ✓ PASS |
-| Rights bytes and ancestor revision | Targeted RightsRevisionTest stale-revision and repository-rights-revisions-resolve | 2/2 passed | ✓ PASS |
-| Current public-content/provenance checks | Retained build/07-09-final-public-content.log and build/07-09-final-provenance.log | 27/27 controls; docs provenance gate passed | ✓ PASS |
-| Affected configured regression cases | Retained build/07-09-targeted-regression.log | 3/3 passed after rebuilding the stale state witnesses and correcting the owned source-manifest CMake digest | ✓ PASS |
+| Affected configured regression cases | Retained build/07-09-targeted-regression.log | 3/3 passed after rebuilding stale state witnesses and correcting the owned source-manifest CMake digest | ✓ PASS |
 
-The configured full regression run remains recorded as 116/119 in 437.33 seconds. The three failing cases were then rerun by name and passed 3/3 in 19.64 seconds. This report does not claim a second full-suite green run. The original producer evidence for save, continuation/persistence consumers, installed sanitizer consumers and protected release was retained and checked against the actual source, package and receipt paths; no release campaign or private gameplay run was repeated.
+The configured full regression run remains recorded as 116/119 in 437.33 seconds. The three failing cases were then rerun by name and passed 3/3 in 19.64 seconds. This report does not claim a second full-suite green run. The original producer evidence for save, continuation/persistence consumers, installed sanitizer consumers and protected release was retained and checked against the actual source, package and receipt paths; no release campaign, sanitizer campaign or private gameplay run was repeated for UAT bookkeeping.
 
 ### Probe Execution
 
@@ -168,6 +178,20 @@ No phase-declared or conventional scripts/*/tests/probe-*.sh probe was found. Pr
 
 All requirement IDs declared by the plans match the active workstream mapping; no additional Phase 07 requirement is orphaned.
 
+### Decision Coverage
+
+The installed decision-coverage gate evaluated all 20 trackable entries in 07-CONTEXT.md and reports 20 honored, zero not honored. The gate is non-blocking; its complete result is recorded here for drift visibility.
+
+### UAT and Requirement Reconciliation
+
+The current 07-UAT.md keeps its original issue results on rows 15 and 19 and records G-07-1 and G-07-2 as resolved by executed 07-09-PLAN.md. New rows 22 and 23 cover the documentation/CI contract repair and current rights/provenance repair. Its effective result is 23/23 satisfied, with zero unresolved issues, zero pending rows, and zero required human checks. REQUIREMENTS.md now marks DOC-03 and DEL-06 complete with the corresponding repair evidence; EVID-06 and BUILD-05 remain complete. Requirement wording and acceptance criteria did not change.
+
+All nine recorded plan commit windows reconcile at 5, 6, 5, 3, 3, 4, 4, 246, and 7 commits, with each recorded end an ancestor of the current local evidence revision. The coverage classifier reports no malformed summary entries. Its historical 07-04/D3 Linux handoff is not a current human item: UAT row 13 and the retained exact-source hosted 07-08/D2 evidence supersede that earlier unknown. The current phase roadmap commentary still says named verify-work reconciliation is pending; that sentence predates this UAT update and does not override the current row dispositions or fresh command logs.
+
+### Retained Phase Gates
+
+These source-level gates remain applicable because the UAT reconciliation changed no implementation, assertion, fixture, or native-save source bytes. The independent phase review is clean (seven reviewed files, zero findings; WR-02 fixed and WR-01 remains explicitly deferred). Security records 31/31 threats closed, including one accepted low risk. Nyquist validation is compliant across 18 tasks with zero new gaps or escalations. The configured regression evidence remains 116/119 from its recorded full run plus 3/3 targeted repaired cases; this report does not call that a full-suite green run.
+
 ### Anti-Patterns Found
 
 | File | Pattern | Severity | Impact |
@@ -178,22 +202,58 @@ All requirement IDs declared by the plans match the active workstream mapping; n
 
 No unreferenced TBD, FIXME or XXX debt marker, empty implementation, hardcoded user-visible empty value, or unimplemented example was found in the phase’s changed runtime/test/metadata files.
 
+### Test Quality Audit
+
+| Test files | Requirement | Active evidence | Skipped / circular review | Assertion strength | Verdict |
+|---|---|---|---|---|---|
+| tests/consumers/test_continuation_install.py; tests/consumers/test_persistence_install.py | DOC-03 | UAT rows 1–7; installed fresh-process, value-dependent guest reads, fault and recovery controls | No unconditional disabled tests. Trace comparisons prove the specified independent-run consistency, not hardware truth. | Multi-step behavioral/value checks | PASS |
+| tests/sdk/test_evidence.py; tests/sdk/test_matrix_evidence.py | EVID-06 | UAT rows 8–10; exact row-shape reasons, canonical-byte and retained-failure controls | No disabled tests or golden generation from the validators | Exact status, error-reason, byte and boundary assertions | PASS |
+| tests/consumers/test_exports.py; tests/sdk/controls.py | BUILD-05 | UAT rows 11–13 and 21; installed C/C++ final-link controls and hosted Linux Clang evidence | No disabled tests found | Actual link/run and removed-usage negative controls | PASS |
+| tests/consumers/test_example_docs.py; tests/workflow/test_ci_policy.py | DOC-03 | Fresh 9/9 contracts, 14/14 unit controls, five docs CTests, and default/hosted child handoffs | The skip token in test_ci_policy.py is generated as synthetic fixture text, not a disabled test | Exact inventory, stale-input and subprocess failure assertions | PASS |
+| tests/consumers/test_release_consumer.py; tests/consumers/test_check_package.py; tests/workflow/test_public_content.py; tests/consumers/test_delivery_contract.py; tests/workflow/test_release_identity.py; tests/tools/test_verify_playable.py | DEL-06 | UAT rows 16–20 and 23; fresh public-content 27/27, docs provenance gate, and named revision controls 2/2 | test_verify_playable.py contains 19 history-gated skip decorators; the relevant current/stale revision tests executed, and archive/rights/receipt controls independently cover DEL-06. Test writes create synthetic inputs and mutations, not expected production goldens. | Exact byte, path, revision, notice, source, receipt and consumer-behavior assertions | PASS |
+
+**Disabled tests on requirements:** No unconditional disabled test was found. Nineteen conditional history guards are present in test_verify_playable.py; the two current/stale revision controls relevant to this reconciliation passed, and no requirement relies solely on a history-guarded case. The single skip marker in test_ci_policy.py is fixture source used to test child discovery.
+
+**Circular patterns detected:** 0. Test fixture writers create malformed, missing, stale, or synthetic input. The continuation trace comparison is the independent-instance/process consistency behavior named by DOC-03; it is not presented as an independent hardware oracle.
+
+**Insufficient assertions:** 0 identified. The mapped evidence includes exact errors/bytes/identities and behavioral consumer outputs; it is not limited to existence or status-only checks.
+
+### Must-Not Prohibitions
+
+All ten test-tier prohibitions declared across the nine plans have enforcement evidence. The table maps each negative control group to the UAT row that records its behavior. For the rights limitations, docs/public-content.md and docs/rights-inventory.md explicitly state that scans and digests do not establish legal permission; public-content outputs retain detector_negative_only, while tests reject missing notices, uninventoried paths and stale bytes. This verifies that the tooling does not report legal permission; it does not claim to adjudicate license scope.
+
+| Plan | Must-not invariant | Enforcement evidence | Status |
+|---|---|---|---|
+| 07-01 | Example must not require private media or private accessors | Public-only installed example control; UAT rows 1–2; source/archive closure in row 16 | ✓ ENFORCED |
+| 07-02 | Malformed data is not silently replaced and uncertain publication is not acknowledged | Invalid-slot, publish-before-ACK and uncertain-transition controls; UAT rows 4–5 | ✓ ENFORCED |
+| 07-03 | Failures are not erased and frozen evidence is not rewritten | Erased-failure and frozen-evidence controls; UAT row 10 | ✓ ENFORCED |
+| 07-04 | Ordinary packages do not inherit sanitizer runtime needs and archive-only output is not accepted | NONE and removed-runtime-usage link controls plus installed consumers; UAT rows 12–13 and 21 | ✓ ENFORCED |
+| 07-05 | Portable success is not represented as universal durability or support | Separate matrix and wrong-claim mutation controls; fresh documentation contracts 9/9 and UAT rows 14–15 | ✓ ENFORCED |
+| 07-06 | Digest/scan is not treated as legal permission; shipped source/helper/notices are not omitted | detector_negative_only contract, missing-helper/notice and exact archive-membership negatives; UAT rows 16–17 | ✓ ENFORCED |
+| 07-07 | Changed source is not exempted from rights/provenance closure | Complete current-inventory, stale-source, missing-notice and archive rights controls; fresh 27/27 and UAT row 19 | ✓ ENFORCED |
+| 07-08 | Private history or stale source identities are not used for publication | Private-ref, stale-source, wrong-download negatives and retained actual protected-delivery receipt; UAT row 20 | ✓ ENFORCED |
+| 07-09 | Partial docs refresh or a failed child cannot produce a passing handoff | Stale-matrix, exact denominator, timeout and child-failure controls; fresh five-test CTest and both policy modes | ✓ ENFORCED |
+| 07-09 | Local evidence repair does not mutate the released identity or weaken rights provenance | Fresh rights/source checks, current/stale revision pair and unchanged receipt digest; UAT row 23 | ✓ ENFORCED |
+
+**Prohibition disposition:** 10/10 enforced; 0 unverified. No test-tier prohibition is silently counted as passed without named negative or current-state evidence.
+
 ### Human Verification Required
 
-None for the observable phase criteria. The separate 07-UAT.md remains at 19/21 pending named verify-work reconciliation. This goal verification does not rewrite or claim that UAT record complete. It is not required to run a GUI, private game/media scenario or physical power-loss test to verify the criteria covered here.
+None. Current UAT reconciliation reports 23/23 effective acceptance checks, zero unresolved issues, and zero required human checks. No auto-task <human-check> blocks are present in the nine plans. The observable phase criteria are evidenced by source, tests, and retained protected-delivery records; no GUI, private game/media scenario, or physical power-loss test is required for these criteria.
 
 ### Limits and Evidence Boundaries
 
 - The public v0.2.3 receipt is unchanged at SHA-256 b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee and records source d030ad1125610fb80ed829bdb3157e589289b53b. That public Git object is absent from this local checkout. The receipt is the retained publication evidence; no local ancestry or fresh publication claim is made.
 - Plan 09 repaired local documentation, policy and provenance gates; it did not publish or mutate the v0.2.3 artifacts.
+- The active roadmap and workstream state still contain pre-reconciliation continuity text saying verify-work is pending. The current UAT and requirement table supersede those sentences; this verification step only owns the Phase 07 verification report.
 - Durable host-file commit support is evidenced only for the tested macOS/APFS path. Other hosts remain explicitly unsupported for that protocol, and physical power-loss plus commercial board/game save behavior remain unknown.
 - The evidence supports the exact named compilers, platforms, public fixture, package layouts and source identities. It does not establish broad hardware, frontend, commercial-game or additional platform support.
 
 ### Gaps Summary
 
-No phase-goal gap was found. The local release-receipt boundary, retained full-regression failures and pending UAT reconciliation are stated above and do not change the evidence-backed status of the four roadmap success criteria. No later roadmap phase claims these criteria; the installed roadmap contains phases 04–07 only.
+No phase-goal gap was found. G-07-1/G-07-2 are reconciled by the executed Plan 09 repairs and fresh affected evidence; the original 19/21 UAT failures and their logs remain preserved as history. The retained 116/119 full-regression result and three targeted passes are reported without claiming a second full-suite green. The immutable release receipt remains the publication evidence because its public source commit object is unavailable locally. No later roadmap phase claims these criteria; the installed roadmap contains phases 04–07 only.
 
 ---
 
-_Verified: 2026-10-30T02:30:31.370Z_
+_Verified: 2026-10-30T02:54:19Z_
 _Verifier: gsd-verifier_

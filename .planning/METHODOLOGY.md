@@ -108,13 +108,20 @@ redundant mark-complete prompt for an already authorized verification step.
 It does not auto-start the next named GSD step or phase: retain the separate
 workflow/model pause and concrete next command.
 
+Reaffirmed again 2026-10-29 when resuming Phase 07 after repair 07-09: this is
+the standing default for future GSD steps, without another policy discussion.
+Use the recorded claim-to-command coverage and reopening triggers to avoid
+repeating settled UAT. CI/CD efficiency review below applies whenever a run is
+active or complete, including verification and shipping.
+
 Reaffirmed 2026-10-29 during Phase 07 verify-work: use the existing automated
 routes first, keep CI additions proportional to recurring fault value, and
 persist the exact disposition/reopening trigger. The source-bound
 [Phase 07 UAT](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/07-usable-source-bound-sdk-delivery/07-UAT.md)
-records two real machine failures and one verified repair plan; zero human
-checks does not mean those failures are accepted or erased. Resume that plan
-rather than repeating the policy discussion or unchanged passing campaigns.
+preserves two real machine failures, now resolved by executed repair 07-09 and
+fresh affected checks during named UAT reconciliation. Zero human checks does
+not erase those failures. Resume from the accepted disposition rather than
+repeating the policy discussion, completed gap plan or unchanged campaigns.
 
 The 2026-10-26 Phase 04 verification request reaffirms this as the default for
 future work, without another policy interview. Reuse the existing automated
@@ -291,6 +298,32 @@ not by disabling a gate or relabeling an unknown as passed. Check command
 support against the installed GSD runtime when workflow prose and the CLI
 disagree; record the supported validation path instead of repeating a rejected
 flag.
+
+## CI/CD efficiency review
+
+Standing user direction, 2026-10-29; applies during execution, verification,
+shipping and release recovery. Whenever a CI or CD run is active or complete,
+review available job/step timings, queue/dependency waits, critical path and
+total runner-minutes for inexpensive improvements. Record the run/revision,
+observed bottleneck, action or reason to retain it, and evidence needed for any
+unmeasured candidate in the existing phase verification/delivery record. If
+timings are unavailable, say so; do not claim a measured speedup or launch a
+duplicate run just to collect a metric.
+
+Prefer removing repeated preparation/builds and reusing source-bound artifacts,
+bounded independent parallelism, safe cancellation of obsolete CI runs, and
+existing change classification before adding a cache, job or service. Cache
+only when measured restoration savings justify its cost; retain distinct cold
+build, package and downloaded-consumer checks. Preserve unknown-path full
+verification, exact current-commit checks, independent review, failure evidence,
+privacy, untrusted-job isolation, signing/publishing boundaries and complete
+staging before publication. Verify any change with the affected policy, negative
+controls and consumer checks; fewer assertions or weaker gates are not savings.
+
+Apply low-risk in-scope repairs within the authorized step. Record larger or
+unmeasured opportunities once with a concrete revisit trigger; do not make
+speculative CI tuning another acceptance gate or restart an unchanged campaign.
+The aim is shorter feedback and lower runner cost with the same fault coverage.
 
 ## Solo-maintainer hosted approval policy
 
