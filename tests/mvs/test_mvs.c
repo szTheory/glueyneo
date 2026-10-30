@@ -19,6 +19,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 int mvs_import_memory(const uint8_t *zip, size_t zip_size,
                       uint8_t **out_bundle, size_t *out_size);
@@ -207,9 +212,12 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
     va_end(arguments);
 }
 static struct retro_game_info_ext mvs_game_info_ext = {.ext = "gnmv"};
+static bool mvs_content_override_available = true;
+static bool mvs_game_info_ext_available = true;
 
 static bool environment(unsigned command, void *data) {
     if (command == RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE && data != NULL) {
+        if (!mvs_content_override_available) return false;
         const struct retro_system_content_info_override *overrides =
             (const struct retro_system_content_info_override *)data;
         return overrides[0].extensions != NULL &&
@@ -218,6 +226,7 @@ static bool environment(unsigned command, void *data) {
                overrides[1].extensions == NULL;
     }
     if (command == RETRO_ENVIRONMENT_GET_GAME_INFO_EXT && data != NULL) {
+        if (!mvs_game_info_ext_available) return false;
         *(const struct retro_game_info_ext **)data = &mvs_game_info_ext;
         return true;
     }
@@ -3325,6 +3334,46 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     free(mutated);
     log_interface_offered = false;
     log_line_count = 0u;
+
+    char fullpath[96];
+#if defined(_WIN32)
+    const unsigned long process_id = (unsigned long)_getpid();
+#else
+    const unsigned long process_id = (unsigned long)getpid();
+#endif
+    const int fullpath_length = snprintf(fullpath, sizeof(fullpath),
+        "./glueyneo-08-03-fullpath-%lu.gnmv", process_id);
+    assert(fullpath_length > 0 && (size_t)fullpath_length < sizeof(fullpath));
+    mvs_content_override_available = false;
+    mvs_game_info_ext_available = false;
+    retro_set_environment(environment);
+    retro_init();
+    FILE *existing_fullpath = fopen(fullpath, "rb");
+    assert(existing_fullpath == NULL);
+    if (existing_fullpath != NULL) {
+        fclose(existing_fullpath);
+        abort();
+    }
+    FILE *fullpath_file = fopen(fullpath, "wb");
+    assert(fullpath_file != NULL);
+    if (fullpath_file == NULL) abort();
+    const bool fullpath_written = fwrite(bundle, 1u, bundle_size,
+                                          fullpath_file) == bundle_size;
+    const int fullpath_close_status = fclose(fullpath_file);
+    assert(fullpath_written && fullpath_close_status == 0);
+    if (!fullpath_written || fullpath_close_status != 0) {
+        (void)remove(fullpath);
+        abort();
+    }
+    struct retro_game_info fullpath_game = {
+        fullpath, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    assert(retro_load_game(&fullpath_game));
+    assert(retro_serialize_size() > 0u);
+    retro_unload_game();
+    retro_deinit();
+    assert(remove(fullpath) == 0);
+    mvs_content_override_available = true;
+    mvs_game_info_ext_available = true;
 }
 
 /* Board behavior (plan 05-10, D-07). Each case group is a synthetic, rights-clear
