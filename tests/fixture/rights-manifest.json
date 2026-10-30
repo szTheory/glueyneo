@@ -649,7 +649,7 @@
         "sha256": "110f7484228e410136aeb15e53d604f249abecdf3b886f35e181f2e3612dd5aa",
         "license": "MIT",
         "notice": "LICENSE",
-        "provenance": "Original Glueyneo first-party source; Phase 08 ZIP adapter and loading-matrix contract.",
+        "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
         "source_revision": "948029fd2e38c0bad24af486a9d33517359b2bcd"
       },
       {
