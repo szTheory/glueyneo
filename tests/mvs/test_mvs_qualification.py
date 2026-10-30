@@ -2679,6 +2679,41 @@ class ImporterTests(unittest.TestCase):
                 self.assertEqual(execution.returncode, 0, execution.stdout)
                 self.assertIn('"guest_executed":true', execution.stdout)
 
+    def test_selected_import_reports_bounded_allocation_and_candidate_stats(self) -> None:
+        game, bios = make_split_archives(
+            bios_extras=(("sm1.sm1", bytes([0xA7]) * AUDIO_BIOS_SIZE),
+                         (Y_ZOOM_NAME, bytes((index * 13 + 7) & 0xff
+                                             for index in range(Y_ZOOM_SIZE)))))
+        game = repackage_zip(game, reverse_members=True,
+                             compression=zipfile.ZIP_DEFLATED)
+        bios = repackage_zip(bios, reverse_members=True,
+                             compression=zipfile.ZIP_DEFLATED)
+        environment = dict(os.environ, MVS_IMPORT_TEST_STATS="1")
+        with tempfile.TemporaryDirectory(prefix="mvs-import-stats-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            output_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path),
+                 str(bios_path), str(output_path)],
+                capture_output=True, text=True, check=False, env=environment)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            reports = [line.removeprefix("MVS_ARCHIVE_TEST_STATS ")
+                       for line in imported.stderr.splitlines()
+                       if line.startswith("MVS_ARCHIVE_TEST_STATS ")]
+            self.assertEqual(len(reports), 1, imported.stderr)
+            stats = json.loads(reports[0])
+            self.assertEqual(set(stats), {
+                "live_bytes", "peak_bytes", "allocation_attempts",
+                "candidate_attempts"})
+            self.assertEqual(stats["live_bytes"], output_path.stat().st_size)
+            self.assertGreaterEqual(stats["peak_bytes"], stats["live_bytes"])
+            self.assertLessEqual(stats["peak_bytes"], 80 * 1024 * 1024)
+            self.assertGreater(stats["allocation_attempts"], 0)
+            self.assertGreater(stats["candidate_attempts"], 0)
+
     def test_selected_optional_audio_bios_emits_v2_bundle_and_loads(self) -> None:
         # Synthetic fixture identity deliberately bypasses only public BIOS
         # hashes; this verifies optional-region transport and loader handling.
@@ -7197,6 +7232,7 @@ def main() -> int:
         suite = unittest.TestSuite([
             ImporterTests("test_selected_archive_structure_is_fully_validated_before_membership"),
             ImporterTests("test_selected_renamed_members_normalize_to_same_media_identity"),
+            ImporterTests("test_selected_import_reports_bounded_allocation_and_candidate_stats"),
         ])
     elif args.mode == "positive":
         suite = unittest.TestSuite([
@@ -7204,6 +7240,8 @@ def main() -> int:
             ImporterTests("test_media_identity_accepts_native_absolute_paths_and_rejects_relative_paths"),
             ImporterTests("test_public_importer_links_shared_archive_and_reaches_native_loader"),
             ImporterTests("test_selected_import_output_reaches_frontend_bundle_validator"),
+            ImporterTests("test_selected_renamed_members_normalize_to_same_media_identity"),
+            ImporterTests("test_selected_import_reports_bounded_allocation_and_candidate_stats"),
             ImporterTests("test_deflated_archive_normalizes_selected_profile"),
             ImporterTests("test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes"),
             ImporterTests("test_optional_audio_bios_rejects_wrong_size_and_duplicate_role"),
