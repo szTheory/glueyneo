@@ -1,33 +1,28 @@
 ---
-phase: 05-durable-mvs-backup-ram
-status: clean
-reviewed_source: 7ab1d59e6d1117435098a3c61a6f56b5c23f6e32
-reconciled_source: 56c639f2e2fa4165809f8844df72f6fa68fe3a7f
-findings_open: 0
+phase: 05
+review: 05-REVIEW.md
+titles: json
+findings:
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "Explicit discard is blocked before the first publish attempt"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "Save evidence accepts a reduced Python test inventory"
+open: 2
+total: 2
+recorded: 2026-10-30T12:31:12.643Z
 ---
 
-# Phase 05 review disposition
+# Phase 05: Code Review Disposition
 
-The terminal full implementation/repair review is `05-04-REVIEW.md`: 31 files,
-zero critical, warning or informational findings. Its seven earlier finding
-IDs are all fixed with source/regression evidence in that report. Earlier
-wave reports and failed reviews remain preserved as dated history.
+| Finding | Severity | Disposition | Source |
+|---------|----------|-------------|--------|
+| WR-01 | warning | open | - |
+| WR-02 | warning | open | - |
 
-The verification boundary evaluated the enabled code-review hook. The installed
-scope resolver, with `--phase 05 --since 7ab1d59e --ws cpu-bus-diagnostic-sdk-alpha`,
-returns `files: []`, `changedFiles: []`, `unreachable: []`, reason
-`no-task-commits-since`; its phase-range fallback contains only three planning
-commits. A separate exact `git diff --exit-code` across all 31 reviewed paths
-confirms no change between the final reviewed source and verification HEAD.
-The code-review workflow's empty-scope rule therefore skips another reviewer
-dispatch. This preserves independent review without repeating an unchanged
-review campaign. Verification added planning artifacts only.
-
-| Current review | Critical | Warning | Info | Open disposition rows |
-|---|---|---|---|---|
-| `05-04-REVIEW.md`, final full implementation/repair review | 0 | 0 | 0 | None |
-| `05-REVIEW.md`, preserved Wave 1 review | 0 | 0 | 0 | None |
-
-There are no current findings to accept or defer. Later source changes require
-review of their affected diff; planning continuity edits alone do not reopen
-these reviewed source bytes.
+Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
+Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
+Re-running the gate keeps every row it can. A row the current review no longer reports is kept and its Source cell flagged, so a finding does not leave this record silently. ONE exception: when a finding id is REUSED by a different finding, the earlier decision cannot keep a row — the id is taken — and it is dropped. A RECORDED decision (anything but `open`) is named on the console when that happens; a row still at `open` is replaced silently, because `open` records no decision to lose.
