@@ -159,6 +159,225 @@ do {
 }
 '''
 
+FRONTEND_WINDOW_CAPTURE_SCRIPT = r'''import AppKit
+import CoreGraphics
+import Foundation
+import ImageIO
+let pidText = ProcessInfo.processInfo.environment["GLUEYNEO_TARGET_PID"] ?? ""
+let outputText = ProcessInfo.processInfo.environment["GLUEYNEO_WINDOW_CAPTURE"] ?? ""
+guard let pid = Int32(pidText), pid > 0,
+      let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                             kCGNullWindowID) as? [[String: Any]] else { exit(2) }
+let candidates = rows.compactMap { row -> (Int, Double)? in
+    guard (row[kCGWindowOwnerPID as String] as? Int32) == pid,
+          (row[kCGWindowLayer as String] as? Int) == 0,
+          let number = row[kCGWindowNumber as String] as? Int, number > 0,
+          let bounds = row[kCGWindowBounds as String] as? [String: Any],
+          let width = bounds["Width"] as? Double, let height = bounds["Height"] as? Double,
+          width >= 320, height >= 200 else { return nil }
+    return (number, width * height)
+}.sorted { $0.1 > $1.1 }
+guard let selected = candidates.first,
+      let image = CGWindowListCreateImage(.null, .optionIncludingWindow,
+                                          CGWindowID(selected.0), [.bestResolution]),
+      image.width >= 320, image.height >= 200, image.width <= 8192, image.height <= 8192,
+      let destination = CGImageDestinationCreateWithURL(
+        URL(fileURLWithPath: outputText) as CFURL, "public.png" as CFString, 1, nil) else { exit(3) }
+CGImageDestinationAddImage(destination, image, nil)
+guard CGImageDestinationFinalize(destination) else { exit(4) }
+print("\(pid) \(selected.0)")
+'''
+
+MISSING_SM1_OCR_SCRIPT = r'''import Foundation
+import Vision
+let path = ProcessInfo.processInfo.environment["GLUEYNEO_NOTIFICATION_CAPTURE"]!
+let request = VNRecognizeTextRequest()
+request.recognitionLevel = .accurate
+request.usesLanguageCorrection = false
+do {
+    try VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:]).perform([request])
+    let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+        .joined(separator: " ").replacingOccurrences(of: "[^a-z0-9.]+", with: " ",
+                                                        options: .regularExpression)
+    let required = ["glueyneo", "bios", "archive", "needs", "europe", "sm1", "sound",
+                    "supply", "complete", "matching", "neogeo.zip"]
+    if required.allSatisfy({ text.contains($0) }) {
+        print("missing_sm1_visible")
+    } else {
+        print("notification_not_observed")
+    }
+} catch {
+    print("notification_ocr_unknown")
+}
+'''
+
+
+def _read_owned_process_start(pid: int, execute=None) -> str | None:
+    """Return the host's process-start identity for one owned direct child."""
+    if type(pid) is not int or pid <= 0:
+        return None
+    execute = subprocess.run if execute is None else execute
+    try:
+        result = execute(["/bin/ps", "-o", "lstart=", "-p", str(pid)],
+                         capture_output=True, text=True, check=False, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    stdout = getattr(result, "stdout", "")
+    if (getattr(result, "returncode", 1) != 0 or not isinstance(stdout, str) or
+            len(stdout) > 128):
+        return None
+    value = stdout.strip()
+    return value if value else None
+
+
+def _capture_owned_frontend_window(process, destination: Path, execute=None) -> dict[str, int] | None:
+    """Capture the largest visible regular window owned by the supplied PID."""
+    execute = subprocess.run if execute is None else execute
+    pid = getattr(process, "pid", None)
+    if sys.platform != "darwin" or type(pid) is not int or pid <= 0:
+        return None
+    environment = dict(TITLE_OCR_ENVIRONMENT)
+    environment["GLUEYNEO_TARGET_PID"] = str(pid)
+    environment["GLUEYNEO_WINDOW_CAPTURE"] = str(destination)
+    try:
+        result = execute([TITLE_OCR_EXECUTABLE, "-e", FRONTEND_WINDOW_CAPTURE_SCRIPT],
+                         capture_output=True, text=True, check=False, timeout=12,
+                         env=environment)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    stdout = getattr(result, "stdout", "")
+    stderr = getattr(result, "stderr", "")
+    if (getattr(result, "returncode", 1) != 0 or not isinstance(stdout, str) or
+            not isinstance(stderr, str) or len(stdout) > 128 or len(stderr) > 1024):
+        return None
+    fields = stdout.strip().split()
+    if len(fields) != 2:
+        return None
+    try:
+        owner_pid, window_id = map(int, fields)
+    except ValueError:
+        return None
+    if owner_pid != pid or window_id <= 0:
+        return None
+    return {"owner_pid": owner_pid, "window_id": window_id}
+
+
+def recognize_missing_sm1_capture(path: Path, execute=None) -> str:
+    """Recognize only the fixed SM1 failure and matching neogeo.zip remedy."""
+    execute = subprocess.run if execute is None else execute
+    try:
+        if (path.is_symlink() or not path.is_file() or
+                not 0 < path.stat().st_size <= TITLE_CAPTURE_MAX_BYTES):
+            return "unknown"
+        width, height = read_png_capture_geometry(path)
+        if not (320 <= width <= 8192 and 200 <= height <= 8192):
+            return "unknown"
+        swift = Path(TITLE_OCR_EXECUTABLE)
+        if not swift.is_file() or not os.access(swift, os.X_OK):
+            return "unknown"
+        environment = dict(TITLE_OCR_ENVIRONMENT)
+        environment["GLUEYNEO_NOTIFICATION_CAPTURE"] = str(path)
+        result = execute([str(swift), "-e", MISSING_SM1_OCR_SCRIPT],
+                         capture_output=True, text=True, check=False,
+                         timeout=TITLE_OCR_TIMEOUT_SECONDS, env=environment)
+    except (OSError, subprocess.SubprocessError, UnicodeError, SmokeBlocked):
+        return "unknown"
+    stdout = getattr(result, "stdout", "")
+    stderr = getattr(result, "stderr", "")
+    if (getattr(result, "returncode", 1) != 0 or not isinstance(stdout, str) or
+            not isinstance(stderr, str) or len(stdout) > 128 or len(stderr) > 1024):
+        return "unknown"
+    token = stdout.strip()
+    if token == "missing_sm1_visible":
+        return token
+    if token == "notification_not_observed":
+        return token
+    return "unknown"
+
+
+def observe_missing_sm1_notification(
+    *, process, invocation: dict[str, object], capture_root: Path,
+    capture_window=None, read_foreground_pid=None, read_process_start=None,
+    recognize=None, clock_ns=time.time_ns, execute=None,
+) -> dict[str, object]:
+    """Bind exact missing-SM1 OCR to a fresh owned frontend-window capture."""
+    unknown = {"outcome": "unknown", "witness": None}
+    pid = getattr(process, "pid", None) if process is not None else None
+    if (type(pid) is not int or pid <= 0 or not isinstance(invocation, dict) or
+            invocation.get("pid") != pid or
+            not isinstance(invocation.get("run_nonce"), str) or
+            re.fullmatch(r"[0-9a-f]{32}", invocation["run_nonce"]) is None or
+            not isinstance(invocation.get("invocation_id"), str) or
+            re.fullmatch(r"[0-9a-f]{32}", invocation["invocation_id"]) is None or
+            not isinstance(invocation.get("process_start"), str) or
+            not invocation["process_start"] or
+            type(invocation.get("started_at_ns")) is not int or
+            type(invocation.get("ended_at_ns")) is not int or
+            invocation["started_at_ns"] <= 0 or
+            invocation["ended_at_ns"] < invocation["started_at_ns"]):
+        return unknown
+    poll = getattr(process, "poll", None)
+    if callable(poll):
+        try:
+            if poll() is not None:
+                return unknown
+        except (OSError, AttributeError):
+            return unknown
+    try:
+        root = Path(capture_root)
+        if root.is_symlink() or not root.is_dir():
+            return unknown
+        root = root.resolve(strict=True)
+        path = root / ("notification-" + invocation["run_nonce"] + "-" +
+                       invocation["invocation_id"] + ".png")
+        if path.exists() or path.is_symlink():
+            return unknown
+        foreground = frontmost_pid if read_foreground_pid is None else read_foreground_pid
+        process_start = (_read_owned_process_start if read_process_start is None
+                         else read_process_start)
+        capture = (_capture_owned_frontend_window if capture_window is None
+                   else capture_window)
+        ocr = recognize_missing_sm1_capture if recognize is None else recognize
+        start_before = process_start(pid)
+        foreground_before = foreground()
+        if (start_before != invocation["process_start"] or foreground_before != pid):
+            return unknown
+        captured = capture(process, path) if capture_window is None else capture(pid, path)
+        captured_at_ns = clock_ns()
+        foreground_after = foreground()
+        start_after = process_start(pid)
+        if (not isinstance(captured, dict) or captured.get("owner_pid") != pid or
+                type(captured.get("window_id")) is not int or captured["window_id"] <= 0 or
+                foreground_after != pid or start_after != start_before or
+                not invocation["started_at_ns"] <= captured_at_ns <= invocation["ended_at_ns"] or
+                path.is_symlink() or not path.is_file() or
+                path.stat().st_size > TITLE_CAPTURE_MAX_BYTES or
+                not path.resolve(strict=True).is_relative_to(root)):
+            return unknown
+        width, height = read_png_capture_geometry(path)
+        if not (320 <= width <= 8192 and 200 <= height <= 8192):
+            return unknown
+        capture_sha256 = sha256(path)
+        recognition = ocr(path)
+        if recognition not in {"missing_sm1_visible", "notification_not_observed"}:
+            return unknown
+        witness = {
+            "run_nonce": invocation["run_nonce"],
+            "invocation_id": invocation["invocation_id"],
+            "pid": pid,
+            "process_start": start_before,
+            "window_id": captured["window_id"],
+            "captured_at_ns": captured_at_ns,
+            "capture_path": str(path),
+            "capture_sha256": capture_sha256,
+            "recognition": recognition,
+        }
+        return {"outcome": "pass" if recognition == "missing_sm1_visible" else "fail",
+                "witness": witness}
+    except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+            subprocess.SubprocessError, SmokeBlocked):
+        return unknown
+
 
 class SmokeBlocked(RuntimeError):
     def __init__(self, stage: str, detail: str, *, diagnostic: dict[str, object] | None = None) -> None:

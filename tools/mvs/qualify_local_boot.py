@@ -6341,6 +6341,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                         "route_status": audio_trace.get("route_status"),
                         "audibility": "unknown", "recognizable_sound": "unknown"},
                     "sound_outcomes": audio_controls.get("sound_outcomes", {"overall": "unknown"})}
+    qualification_run_nonce = hashlib.sha256(os.urandom(32)).hexdigest()[:32]
     invocations = []
     runs = {}
     normalized_media_identities: set[str] = set()
@@ -6357,6 +6358,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             invocation_id = directory.name.removeprefix("run-")
             events = _active_scene_input_events(schedule, pair, role)
             record = {"pair": pair, "role": role, "invocation_id": invocation_id,
+                      "run_nonce": qualification_run_nonce,
                       "importer_identity_before": importer_identity}
             try:
                 with tempfile.TemporaryDirectory(prefix="glueyneo-active-import-") as temporary:
@@ -6386,6 +6388,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     # A replay failure must retain the original real frontend
                     # observations and captures, rather than erase that evidence.
                     record.update(actual)
+                    record["run_nonce"] = qualification_run_nonce
                     work = actual.get("configuration_work_directory")
                     replay_configuration = _frontend_configuration_identity(
                         actual.get("configuration_text"),
@@ -6417,6 +6420,15 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     capture_directory=(directory / "captures").resolve())
                 if app_identity is None:
                     app_identity, configuration_identity = stable_identity, config_identity
+                record["pid"] = actual.get("frontend_pid")
+                record["process_start"] = actual.get("process_start")
+                record["started_at_ns"] = actual.get("started_at_ns")
+                record["ended_at_ns"] = actual.get("ended_at_ns")
+                record["input_identity"] = input_identity
+                record["code_identity"] = {"frontend_sources": sources,
+                                            "importer": importer_identity}
+                record["frontend_identity"] = stable_identity
+                record["configuration_identity"] = config_identity
                 frozen_identity_matches = (calibrate or _active_frontend_identity_matches(
                     frontend.get("app_identity"), stable_identity, sources))
                 if (stable_identity != app_identity or config_identity is None or
@@ -6530,7 +6542,21 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         written = _write_active_scene_contract(contract_path, contract, report_directory)
     phase08_written = True
     if content_route == "zip":
-        notification_outcome = "unknown"
+        zip_context = {
+            "run_nonce": qualification_run_nonce,
+            "child_invocations": invocations,
+            "input_identity": input_identity,
+            "code_identity": {"frontend_sources": sources,
+                              "importer": importer_identity},
+            "frontend_identity": app_identity or "unknown",
+            "configuration_identity": configuration_identity or "unknown",
+            "recovery_observation": {
+                "run_nonce": qualification_run_nonce,
+                "child_invocations": invocations,
+            },
+        }
+        notification_outcome = _phase08_zip_recovery_observation(zip_context)[
+            "notification_outcome"]
         memory_measurement, memory_high_water = _phase08_zip_memory_measurement(
             audio_trace, audio_controls, invocations)
         phase08_written = write_phase08_zip_report({
@@ -6541,12 +6567,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                        notification_outcome=notification_outcome,
                        memory_high_water=memory_high_water) else "incomplete"),
             "content_route": "zip",
-            "input_identity": input_identity,
             "normalized_media_identity": sorted(normalized_media_identities),
-            "code_identity": {"frontend_sources": sources,
-                              "importer": importer_identity},
-            "frontend_identity": app_identity or "unknown",
-            "configuration_identity": configuration_identity or "unknown",
+            **zip_context,
             "predicate_results": outcomes,
             "sound_outcomes": sound_outcomes,
             "notification_outcome": notification_outcome,
@@ -6969,6 +6991,77 @@ def _phase08_zip_acceptance_complete(*, report_written: bool, identities_ok: boo
         memory_high_water > 0)
 
 
+def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
+    """Derive visible notification status from same-run, byte-bound evidence."""
+    unknown = {"notification_outcome": "unknown", "retry_outcome": "unknown",
+               "sentinel_outcome": "unknown", "outcome": "unknown"}
+    if not isinstance(result, dict):
+        return unknown
+    nonce = result.get("run_nonce")
+    children = result.get("child_invocations")
+    evidence = result.get("recovery_observation")
+    if (not isinstance(nonce, str) or re.fullmatch(r"[0-9a-f]{32}", nonce) is None or
+            not isinstance(children, list) or not children or not isinstance(evidence, dict) or
+            evidence.get("run_nonce") != nonce or evidence.get("child_invocations") != children):
+        return unknown
+
+    child_by_id: dict[str, dict[str, object]] = {}
+    for child in children:
+        if not isinstance(child, dict):
+            return unknown
+        invocation_id = child.get("invocation_id")
+        pid = child.get("pid")
+        process_start = child.get("process_start")
+        started_at = child.get("started_at_ns")
+        ended_at = child.get("ended_at_ns")
+        if (not isinstance(invocation_id, str) or
+                re.fullmatch(r"[0-9a-f]{32}", invocation_id) is None or
+                type(pid) is not int or pid <= 0 or not isinstance(process_start, str) or
+                not process_start or type(started_at) is not int or started_at <= 0 or
+                type(ended_at) is not int or ended_at < started_at or
+                invocation_id in child_by_id):
+            return unknown
+        child_by_id[invocation_id] = child
+
+    notification = evidence.get("notification")
+    if not isinstance(notification, dict):
+        return unknown
+    invocation_id = notification.get("invocation_id")
+    child = child_by_id.get(invocation_id) if isinstance(invocation_id, str) else None
+    if child is None:
+        return unknown
+    captured_at = notification.get("captured_at_ns")
+    path_text = notification.get("capture_path")
+    digest = notification.get("capture_sha256")
+    if (notification.get("run_nonce") != nonce or
+            notification.get("pid") != child.get("pid") or
+            notification.get("process_start") != child.get("process_start") or
+            type(notification.get("window_id")) is not int or notification["window_id"] <= 0 or
+            type(captured_at) is not int or
+            not child["started_at_ns"] <= captured_at <= child["ended_at_ns"] or
+            not isinstance(path_text, str) or not path_text or
+            not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None or
+            notification.get("recognition") not in
+            {"missing_sm1_visible", "notification_not_observed"}):
+        return unknown
+    for key in ("input_identity", "code_identity", "frontend_identity", "configuration_identity"):
+        if key not in result or child.get(key) != result.get(key):
+            return unknown
+    capture_path = Path(path_text)
+    try:
+        if (capture_path.is_symlink() or not capture_path.is_file() or
+                capture_path.stat().st_size <= 0 or
+                capture_path.stat().st_size > 12 * 1024 * 1024 or
+                not ignored(capture_path) or _sha256_path(capture_path) != digest):
+            return unknown
+    except (OSError, RuntimeError, ValueError):
+        return unknown
+    outcome = ("pass" if notification["recognition"] == "missing_sm1_visible"
+               else "fail")
+    return {"notification_outcome": outcome, "retry_outcome": "unknown",
+            "sentinel_outcome": "unknown", "outcome": "unknown"}
+
+
 def _phase08_zip_memory_measurement(*sources: object) -> tuple[dict[str, object], object]:
     """Summarize sampled RSS only when every retained owned-child sample is usable."""
     records: dict[str, dict[str, object]] = {}
@@ -7100,9 +7193,12 @@ def write_phase08_zip_report(result: dict[str, object],
                           ("scene", "composition", "right", "left", "projectile",
                            "release", "combined", "scroll", "overall")}
     unknown_sound = {name: "unknown" for name in ("music", "fire", "release", "overall")}
+    recovery = _phase08_zip_recovery_observation(result)
     report = {
         "schema_version": 1,
         "content_route": result.get("content_route", "zip"),
+        "run_nonce": result.get("run_nonce", "unknown"),
+        "child_invocations": result.get("child_invocations", []),
         "input_identity": result.get("input_identity", "not-established"),
         "normalized_media_identity": result.get("normalized_media_identity", "not-established"),
         "code_identity": result.get("code_identity", "not-run"),
@@ -7110,7 +7206,8 @@ def write_phase08_zip_report(result: dict[str, object],
         "configuration_identity": result.get("configuration_identity", "not-run"),
         "predicate_results": result.get("predicate_results", unknown_predicates),
         "sound_outcomes": result.get("sound_outcomes", unknown_sound),
-        "notification_outcome": result.get("notification_outcome", "unknown"),
+        "recovery_observation": result.get("recovery_observation"),
+        "notification_outcome": recovery["notification_outcome"],
         "memory_high_water": result.get("memory_high_water", "unknown"),
         "memory_measurement": result.get("memory_measurement", {
             "status": "unknown", "method": "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID",
@@ -7121,6 +7218,7 @@ def write_phase08_zip_report(result: dict[str, object],
             "limitation": ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
                            "process-level resident-set snapshot, not allocator-stage accounting.")}),
         "status": ("complete" if result.get("status") == "complete" and
+                   recovery["notification_outcome"] == "pass" and
                    _phase08_zip_memory_measurement_is_valid(
                        result.get("memory_measurement"), result.get("memory_high_water"))
                    else "incomplete"),
