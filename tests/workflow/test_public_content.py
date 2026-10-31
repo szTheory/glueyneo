@@ -25,7 +25,7 @@ import verify_playable as playable  # noqa: E402
 
 PHASE08_PUBLIC_SOURCE_INPUTS = {
     ".github/workflows/ci.yml", ".github/workflows/release.yml",
-    "CMakeLists.txt", "README.md", "cmake/glueyneo_build_identity.h.in",
+    "CMakeLists.txt", "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
     "docs/first-play.md", "docs/first-playable-build.md",
     "docs/frontend-continuation.md", "docs/mvs-media.md",
     "docs/native-save.md", "docs/native-state.md", "docs/ownership-and-errors.md",
@@ -43,7 +43,7 @@ PHASE08_PUBLIC_SOURCE_INPUTS = {
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
     "tests/sdk/test_matrix_evidence.py",
-    "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",

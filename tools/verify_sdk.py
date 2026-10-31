@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import time
+import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,7 +142,8 @@ SAVE_DOCS_REPLAY_TEST_IDS = (
     "SaveProcessTests.test_wrong_valid_value_control_fails_at_guest_output",
 )
 SAVE_SOURCE_PATHS = (
-    "CMakeLists.txt", "CMakePresets.json", "include/glueyneo/glueyneo.h", "src/instance.c",
+    "CMakeLists.txt", "CMakePresets.json", "cmake/GlueyneoBuildIdentity.cmake",
+    "include/glueyneo/glueyneo.h", "src/instance.c",
     "src/sdk_private.h", "tests/sdk/save_process.c", "tests/sdk/save_host.c",
     "tests/sdk/save_host.h", "tests/sdk/save_controls.py",
     "tests/sdk/save_fixture.c", "tests/sdk/save_fixture.h",
@@ -205,7 +207,7 @@ FRONTEND_CTEST_REGEX = (
 )
 FRONTEND_PHASE_SOURCE_FILES = (
     ".github/workflows/ci.yml", ".github/workflows/release.yml", "CMakeLists.txt",
-    "README.md", "cmake/glueyneo_build_identity.h.in",
+    "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
     "docs/first-play.md", "docs/first-playable-build.md",
     "docs/frontend-continuation.md", "docs/mvs-media.md", "docs/native-save.md",
     "docs/native-state.md", "docs/ownership-and-errors.md", "docs/releasing.md",
@@ -223,7 +225,7 @@ FRONTEND_PHASE_SOURCE_FILES = (
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
     "tests/sdk/test_matrix_evidence.py",
-    "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
@@ -232,6 +234,37 @@ FRONTEND_PHASE_SOURCE_FILES = (
     "tools/sdk_evidence.py", "tools/verify_sdk.py",
     "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 )
+FRONTEND_WORKFLOW_TEST_IDS = {
+    "test_build_identity.py": (
+        "BuildIdentityTests.test_git_checkout_rejects_explicit_identity_that_differs_from_head",
+        "BuildIdentityTests.test_incremental_build_tracks_commit_and_detached_packed_ref_checkout",
+        "BuildIdentityTests.test_linked_worktree_uses_its_own_head_and_shared_packed_refs",
+        "BuildIdentityTests.test_clearing_explicit_pin_restores_automatic_checkout_identity",
+        "BuildIdentityTests.test_gitless_archive_does_not_inherit_unrelated_parent_repository",
+        "BuildIdentityTests.test_gitless_archive_accepts_exact_identity_or_honest_unknown",
+        "BuildIdentityTests.test_malformed_or_truncated_explicit_identities_are_rejected",
+        "BuildIdentityTests.test_exact_checkout_identity_is_accepted_but_cannot_survive_head_change",
+    ),
+    "test_phase08_completion.py": (
+        "Phase08CompletionTests.test_execute_reconcile_demotes_stale_generic_completion",
+        "Phase08CompletionTests.test_check_is_read_only_and_rejects_stale_generic_completion",
+        "Phase08CompletionTests.test_missing_summary_requires_explicit_mode_and_is_never_fabricated",
+        "Phase08CompletionTests.test_wrong_workstream_and_unknown_plan_are_refused",
+        "Phase08CompletionTests.test_symlink_requirement_target_is_refused",
+        "Phase08CompletionTests.test_atomic_replace_failure_rolls_back_the_first_document",
+        "Phase08CompletionTests.test_concurrent_reconciles_serialize_and_leave_consistent_documents",
+        "Phase08CompletionTests.test_current_player_receipt_promotes_only_delivery_and_preserves_summary",
+        "Phase08CompletionTests.test_historical_generic_proof_remains_valid_but_cannot_qualify_player_shipping",
+        "Phase08CompletionTests.test_shipping_rejects_historical_proof_selected_during_receipt_replacement",
+        "Phase08CompletionTests.test_failed_shipping_proof_demotes_stale_delivery_only",
+        "Phase08CompletionTests.test_shipping_check_rejects_historical_proof_without_any_writes",
+        "Phase08CompletionTests.test_shipping_keeps_latest_unrelated_rows_written_during_verification",
+        "Phase08CompletionTests.test_shipping_failure_demotes_delivery_independently_of_execution_summary",
+        "Phase08CompletionTests.test_shipping_success_and_check_ignore_unowned_execution_summary",
+        "Phase08CompletionTests.test_shipping_refuses_unsafe_layout_before_changing_any_documents",
+    ),
+}
+
 FRONTEND_DOC_PATHS = {
     "frontend": "docs/frontend-continuation.md",
     "first_playable": "docs/first-playable-build.md",
@@ -243,7 +276,7 @@ RETROARCH_PINNED_SOURCE_REVISION = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 RETROARCH_PINNED_EXECUTABLE_SHA256 = "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65"
 FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
-    ".github/workflows/release.yml", "README.md", "cmake/glueyneo_build_identity.h.in",
+    ".github/workflows/release.yml", "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
     "docs/first-play.md", "docs/first-playable-build.md", "docs/frontend-continuation.md",
     "docs/mvs-media.md", "docs/native-save.md", "docs/native-state.md",
     "docs/ownership-and-errors.md", "docs/releasing.md", "docs/testing.md",
@@ -260,7 +293,7 @@ FRONTEND_SOURCE_PATHS = (
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
     "tests/sdk/test_matrix_evidence.py",
-    "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
@@ -3220,6 +3253,71 @@ def suite_save() -> dict[str, Any]:
     }
 
 
+def run_frontend_workflow_controls() -> dict[str, Any]:
+    """Run both workflow modules once via real unittest discovery, counting assertions."""
+    # A temporary, child-only sitecustomize retains the ordinary -m unittest
+    # command and discovery semantics while measuring executed TestCase calls.
+    # It is inherited by helper processes, but only a TestRunner emits a receipt.
+    instrumentation = r'''import inspect, json, unittest
+counts = {"assertions": 0}
+for name in dir(unittest.TestCase):
+    method = getattr(unittest.TestCase, name)
+    if name.startswith(("assert", "fail")) and inspect.isfunction(method):
+        def counted(self, *args, _method=method, **kwargs):
+            counts["assertions"] += 1
+            return _method(self, *args, **kwargs)
+        setattr(unittest.TestCase, name, counted)
+original_run = unittest.TextTestRunner.run
+def counted_run(self, test):
+    result = original_run(self, test)
+    print("FRONTEND_WORKFLOW_RESULT " + json.dumps({
+        "tests": result.testsRun, "assertions": counts["assertions"],
+        "failures": len(result.failures), "errors": len(result.errors),
+        "skipped": len(result.skipped), "expected_failures": len(result.expectedFailures),
+        "unexpected_successes": len(result.unexpectedSuccesses)}, sort_keys=True))
+    return result
+unittest.TextTestRunner.run = counted_run
+'''
+    reports = {}
+    with tempfile.TemporaryDirectory(prefix="glueyneo-unittest-counter-") as temporary:
+        Path(temporary, "sitecustomize.py").write_text(instrumentation, encoding="utf-8")
+        env = clean_environment()
+        env["PYTHONPATH"] = os.pathsep.join((temporary, str(ROOT)))
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        for name, expected_ids in FRONTEND_WORKFLOW_TEST_IDS.items():
+            command = [sys.executable, "-m", "unittest", "discover",
+                       "-s", "tests/workflow", "-p", name, "-v"]
+            started = time.monotonic()
+            try:
+                result = subprocess.run(command, cwd=ROOT, env=env, text=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        timeout=600, check=False)
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or b""
+                preserve_output(name, output.decode(errors="replace") if isinstance(output, bytes) else output)
+                raise VerificationError(f"frontend workflow control timed out: {name}") from error
+            output_hash = preserve_output(name, result.stdout)
+            if result.returncode != 0:
+                raise VerificationError(f"frontend workflow control failed: {name}")
+            observed = _validate_python_test_inventory(result.stdout, expected_ids, name)
+            rows = marker_records(result.stdout, "FRONTEND_WORKFLOW_RESULT")
+            if len(rows) != 1:
+                raise VerificationError(f"{name} omitted or duplicated measured assertion evidence")
+            row = rows[0]
+            if (set(row) != {"tests", "assertions", "failures", "errors", "skipped",
+                             "expected_failures", "unexpected_successes"} or
+                    any(type(value) is not int for value in row.values()) or
+                    row["tests"] != len(observed) or row["assertions"] <= 0 or
+                    any(row[field] != 0 for field in ("failures", "errors", "skipped",
+                                                     "expected_failures", "unexpected_successes"))):
+                raise VerificationError(f"{name} emitted empty, skipped, or failed assertion evidence")
+            reports[name] = {"cases": row["tests"], "assertions": row["assertions"],
+                             "named_tests": list(observed), "output_sha256": output_hash,
+                             "critical_path_seconds": round(time.monotonic() - started, 6),
+                             "command": ["python", *command[1:]]}
+    return reports
+
+
 def suite_frontend() -> dict[str, Any]:
     """Build the owned-debug adapter and run only the recurring public frontend boundary."""
     started = time.monotonic()
@@ -3276,6 +3374,9 @@ def suite_frontend() -> dict[str, Any]:
         raise VerificationError("frontend public export controls omitted a passing positive denominator")
     export_tests = int(export_match.group(1))
 
+    workflow_controls = run_frontend_workflow_controls()
+    workflow_cases = sum(row["cases"] for row in workflow_controls.values())
+    workflow_assertions = sum(row["assertions"] for row in workflow_controls.values())
     identity = evidence.current_identity(ROOT, "build/owned-debug")
     require_frontend_evidence_identity_stable(source_identity, frontend_source_identity(ROOT))
     return {
@@ -3288,9 +3389,9 @@ def suite_frontend() -> dict[str, Any]:
         "provenance_source_files": provenance["source_files"],
         "provenance_mutation_controls": provenance["mutation_controls"],
         "provenance_assertions": provenance["assertions"],
-        "public_export_tests": export_tests,
-        "cases": observed["cases"] + export_tests + provenance["mutation_controls"],
-        "assertions": registration_counts["assertions"] + export_tests + provenance["assertions"],
+        "public_export_tests": export_tests, "workflow_controls": workflow_controls,
+        "cases": observed["cases"] + export_tests + provenance["mutation_controls"] + workflow_cases,
+        "assertions": registration_counts["assertions"] + export_tests + provenance["assertions"] + workflow_assertions,
         "critical_path_seconds": round(time.monotonic() - started, 6),
         "stage_seconds": {"configure": configure_seconds, "build": build_seconds,
                           "registration": registration_seconds, "ctest": ctest_seconds,

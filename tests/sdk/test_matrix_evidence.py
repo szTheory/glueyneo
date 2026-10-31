@@ -1209,7 +1209,7 @@ class MvsLaneTests(unittest.TestCase):
 
     def test_mvs_importer_source_closure_is_in_sdk_identity(self) -> None:
         expected = {
-            "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
+            "CMakeLists.txt", "CMakePresets.json", "cmake/GlueyneoBuildIdentity.cmake", "docs/mvs-media.md",
             "src/host/mvs_archive.c", "src/host/mvs_archive.h",
             "tools/mvs/mvs_import.c", "third_party/zlib/LICENSE",
             "tools/verify_sdk.py",
@@ -1227,7 +1227,7 @@ class MvsLaneTests(unittest.TestCase):
 
     def test_replay_and_public_fixture_mutations_change_identity_and_dirty_flag(self) -> None:
         targets = {"tools/mvs/frontend_replay.py", "tests/libretro/test_frontend_replay.py",
-                   "docs/audio-contract.md", "tests/fixture/public_guest.c",
+                   "cmake/GlueyneoBuildIdentity.cmake", "docs/audio-contract.md", "tests/fixture/public_guest.c",
                    "tests/fixture/test_public_guest.c"}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

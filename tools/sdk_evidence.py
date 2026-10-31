@@ -36,7 +36,7 @@ YM2610_RUNTIME_SOURCE_FILES = (
     "third_party/ymfm/src/ymfm_ssg.h",
 )
 MVS_IMPORTER_SOURCE_FILES = tuple(sorted(set((
-    "CMakeLists.txt",
+    "CMakeLists.txt", "cmake/GlueyneoBuildIdentity.cmake",
     "CMakePresets.json",
     "docs/mvs-media.md",
     "src/host/mvs_archive.c",
@@ -160,7 +160,7 @@ RELEVANT_FILES = (
     "third_party/unity/PROVENANCE.md",
 )
 EXAMPLE_SOURCE_FILES = (
-    "CMakeLists.txt",
+    "CMakeLists.txt", "cmake/GlueyneoBuildIdentity.cmake",
     "docs/frontend-continuation.md", "docs/native-save.md", "docs/native-state.md",
     "docs/ownership-and-errors.md", "docs/public-content.md", "docs/releasing.md",
     "docs/sdk-examples.md", "docs/testing.md",

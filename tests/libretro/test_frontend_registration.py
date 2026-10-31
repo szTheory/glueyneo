@@ -183,6 +183,75 @@ class FrontendRegistrationTests(unittest.TestCase):
             with self.subTest(output=candidate[-80:]), self.assertRaises(VERIFY.VerificationError):
                 VERIFY.validate_frontend_ctest_output(candidate)
 
+    def test_workflow_controls_run_exact_discovery_commands_and_measure_assertions(self) -> None:
+        outputs = []
+        for name, ids in VERIFY.FRONTEND_WORKFLOW_TEST_IDS.items():
+            lines = [f"{method.split('.')[-1]} (test_module.{method}) ... ok" for method in ids]
+            lines += [f"Ran {len(ids)} tests in 0.001s", "OK",
+                      "FRONTEND_WORKFLOW_RESULT " + json.dumps({
+                          "tests": len(ids), "assertions": len(ids) * 2,
+                          "failures": 0, "errors": 0, "skipped": 0,
+                          "expected_failures": 0, "unexpected_successes": 0})]
+            outputs.append(subprocess.CompletedProcess([], 0, "\n".join(lines)))
+        with mock.patch.object(VERIFY.subprocess, "run", side_effect=outputs) as runner, \
+                mock.patch.object(VERIFY, "preserve_output", return_value="a" * 64):
+            report = VERIFY.run_frontend_workflow_controls()
+        self.assertEqual(runner.call_count, 2)
+        self.assertEqual(set(report), set(VERIFY.FRONTEND_WORKFLOW_TEST_IDS))
+        for call, (name, ids) in zip(runner.call_args_list, VERIFY.FRONTEND_WORKFLOW_TEST_IDS.items()):
+            self.assertEqual(call.args[0], [sys.executable, "-m", "unittest", "discover",
+                                           "-s", "tests/workflow", "-p", name, "-v"])
+            self.assertEqual(report[name]["cases"], len(ids))
+            self.assertEqual(report[name]["assertions"], len(ids) * 2)
+            self.assertIn("PYTHONPATH", call.kwargs["env"])
+
+    def test_workflow_controls_reject_missing_empty_failed_skipped_and_zero_evidence(self) -> None:
+        name, ids = next(iter(VERIFY.FRONTEND_WORKFLOW_TEST_IDS.items()))
+        lines = [f"{method.split('.')[-1]} (test_module.{method}) ... ok" for method in ids]
+        block = "\n".join(lines + [f"Ran {len(ids)} tests in 0.001s", "OK"])
+        receipt = {"tests": len(ids), "assertions": 16, "failures": 0, "errors": 0,
+                   "skipped": 0, "expected_failures": 0, "unexpected_successes": 0}
+        positive = block + "\nFRONTEND_WORKFLOW_RESULT " + json.dumps(receipt)
+        mutations = [(0, ""), (0, block), (1, positive),
+                     (0, positive + "\nFRONTEND_WORKFLOW_RESULT " + json.dumps(receipt)),
+                     (0, positive.replace("OK", "OK (skipped=1)")),
+                     (0, positive.replace(lines[0], ""))]
+        for field in receipt:
+            candidate = dict(receipt, **{field: 0 if field in {"tests", "assertions"} else 1})
+            mutations.append((0, block + "\nFRONTEND_WORKFLOW_RESULT " + json.dumps(candidate)))
+        for returncode, output in mutations:
+            with self.subTest(returncode=returncode, output=output[-100:]), \
+                    mock.patch.object(VERIFY.subprocess, "run", return_value=
+                                      subprocess.CompletedProcess([], returncode, output)), \
+                    mock.patch.object(VERIFY, "preserve_output", return_value="a" * 64), \
+                    self.assertRaises(VERIFY.VerificationError):
+                VERIFY.run_frontend_workflow_controls()
+
+    def test_recurring_frontend_lane_executes_workflow_controls_once(self) -> None:
+        counts = {name: {"cases": 1, "assertions": 2} for name in
+                  ("test_build_identity.py", "test_phase08_completion.py")}
+        registration = 'FRONTEND_REGISTRATION_RESULT {"tests":1,"assertions":1}'
+        def fake_run(command, **kwargs):
+            output = ("{}" if "--show-only=json-v1" in command else
+                      registration if "registration" in command else
+                      "Ran 1 test in 0.001s\nOK" if "tests/consumers/test_exports.py" in command else "")
+            return subprocess.CompletedProcess(command, 0, output)
+        with mock.patch.object(VERIFY, "run", side_effect=fake_run), \
+                mock.patch.object(VERIFY, "frontend_provenance_checks", return_value={
+                    "source_files": 1, "mutation_controls": 1, "assertions": 1}), \
+                mock.patch.object(VERIFY, "frontend_source_identity", return_value="a" * 64), \
+                mock.patch.object(VERIFY, "validate_frontend_ctest_registration", return_value={}), \
+                mock.patch.object(VERIFY, "validate_frontend_ctest_output", return_value={
+                    "cases": 15, "named_tests": sorted(VERIFY.FRONTEND_REQUIRED_CASES)}), \
+                mock.patch.object(VERIFY.evidence, "current_identity", return_value={}), \
+                mock.patch.object(VERIFY, "preserve_output", return_value="a" * 64), \
+                mock.patch.object(VERIFY, "run_frontend_workflow_controls", return_value=counts) as controls:
+            report = VERIFY.suite_frontend()
+        controls.assert_called_once_with()
+        self.assertEqual(report["workflow_controls"], counts)
+        self.assertEqual(report["cases"], 19)
+        self.assertEqual(report["assertions"], 7)
+
     def test_dependency_surface_has_no_new_package_or_link_dependency(self) -> None:
         cmake_source = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
         self.assertGreater(VERIFY.validate_frontend_dependency_surface(cmake_source), 0)

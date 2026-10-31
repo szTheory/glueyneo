@@ -68,7 +68,7 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/sdk/test_support.h", "tests/workflow/test_ci_policy.py",
     "tests/workflow/test_phase01_admission.py", "tests/workflow/test_phase01_docs.py",
     "tests/workflow/test_app_scope.py", "tests/workflow/test_release_build_reuse.py", "tests/workflow/test_release_identity.py",
-    "tests/workflow/test_phase08_completion.py", "tests/workflow/test_public_content.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_phase08_completion.py", "tests/workflow/test_public_content.py",
     "tests/workflow/test_release_recovery.py",
 })
 
@@ -100,7 +100,7 @@ SOURCE_FINDING_DISPOSITIONS = {
         "rules": {"private-identity"},
         "reason": "upstream public copyright contacts in unchanged zlib.h at da607da739fa6047df13e66a2af6b8bec7c2a498",
     },
-    ("tests/libretro/retroarch_smoke.py", "ab1cbca39d62c0e42a5082d0fd9f8030af75bc5e4d6cfab7a658866dbb4ed159"): {
+    ("tests/libretro/retroarch_smoke.py", "869fb0b2716a5eede0423eab1831a979fd45dd85f8bb0564db436ae30fff6986"): {
         "rules": {"machine-identifier"},
         "reason": "serial is a zero-initialized Carbon ProcessSerialNumber local variable, not a host identifier value",
     },
