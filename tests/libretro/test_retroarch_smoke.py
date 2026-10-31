@@ -2900,6 +2900,24 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 with self.assertRaisesRegex(smoke.SmokeBlocked, "unexpected sampled input"):
                     collector.wait_for_video(2,32,0)
 
+    def test_replay_wait_can_accept_target_video_after_later_neutral_frames(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "fresh.log"
+            collector = smoke.MVSObservationCollector(object(), log, "fresh")
+            log.write_text(self.CHAIN +
+                           "glueyneo: mvs S 41 0 40 8110080\n"
+                           "glueyneo: mvs V 41 0 41 8312832\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                try:
+                    records = collector.wait_for_video(
+                        40, 32, 0, accept_historical_match=True)
+                except TypeError:
+                    self.fail("replay waits must accept a matching target video already in history")
+        self.assertTrue(any(record["event_kind"] == "V" and
+                            record["successful_video_sequence"] == 40 and
+                            record["sampled_mask"] == 32 for record in records))
+        self.assertEqual(records[-1]["sampled_mask"], 0)
+
     def test_capture_upper_bound_precedes_post_completion_keyup_callbacks(self):
         test = self
         actions = []
