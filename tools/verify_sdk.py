@@ -274,6 +274,7 @@ FRONTEND_WORKFLOW_TEST_IDS = {
         "Phase08CompletionTests.test_shipping_success_and_check_ignore_unowned_execution_summary",
         "Phase08CompletionTests.test_shipping_refuses_unsafe_layout_before_changing_any_documents",
         "Phase08CompletionTests.test_gap_plan_ids_are_supported_and_unknown_ids_remain_refused",
+        "Phase08CompletionTests.test_coverage_only_gap_plans_stay_pending",
     ),
     "test_phase08_prohibitions.py": (
         "Phase08ProhibitionTests.test_actual_zip_evidence_required",

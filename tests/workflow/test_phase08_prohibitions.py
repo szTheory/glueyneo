@@ -588,6 +588,9 @@ class Phase08GapRegistrationTests(unittest.TestCase):
         }
         source_paths = {
             "tools/verify_sdk.py", "tools/public_content.py",
+            "tools/workflow/phase08_completion.py",
+            "tests/workflow/test_build_identity.py",
+            "tests/workflow/test_phase08_completion.py",
             "tests/workflow/test_phase08_prohibitions.py",
             *[f"tests/workflow/{name}" for name in self.NODE_TESTS],
             *fixture_subjects,

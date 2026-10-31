@@ -131,7 +131,7 @@ class Phase08CompletionTests(unittest.TestCase):
             make_project(root)
             phase = (root / ".planning" / "workstreams" / WORKSTREAM / "phases"
                      / PHASE_DIR)
-            for number in range(9, 14):
+            for number in range(9, 16):
                 plan_id = f"08-{number:02d}"
                 (phase / f"{plan_id}-PLAN.md").write_text(
                     f"---\nphase: {PHASE_DIR}\nplan: \"{number:02d}\"\n"
@@ -142,7 +142,71 @@ class Phase08CompletionTests(unittest.TestCase):
                 self.assertEqual(requirements, ["DEL-07", "DOC-04"])
 
             with self.assertRaises(completion.CompletionError):
+                completion._plan_requirements(root, "08-16")
+            with self.assertRaises(completion.CompletionError):
                 completion._plan_requirements(root, "08-99")
+
+    def test_coverage_only_gap_plans_stay_pending(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="phase08-coverage-only-") as directory:
+            root = Path(directory)
+            make_project(root)
+            requirements_path = root / ".planning/workstreams" / WORKSTREAM / "REQUIREMENTS.md"
+            phase = (root / ".planning" / "workstreams" / WORKSTREAM / "phases"
+                     / PHASE_DIR)
+
+            for number in (14, 15):
+                plan_id = f"08-{number:02d}"
+                (phase / f"{plan_id}-PLAN.md").write_text(
+                    f"---\nphase: {PHASE_DIR}\nplan: \"{number:02d}\"\n"
+                    "requirements: []\n---\n",
+                    encoding="utf-8",
+                )
+                summary_path = phase / f"{plan_id}-SUMMARY.md"
+                summary_path.write_text(
+                    f"---\nphase: {PHASE_DIR}\nplan: \"{number:02d}\"\n"
+                    "requirements-covered: [LOAD-01, LOAD-03]\n"
+                    "requirements-completed: [LOAD-04]\nstatus: complete\n---\n",
+                    encoding="utf-8",
+                )
+
+                reconciled = subprocess.run(
+                    [sys.executable, str(HELPER), "reconcile", "--ws", WORKSTREAM,
+                     "--stage", "execute", "--plan", plan_id,
+                     "--project-root", str(root)],
+                    cwd=PROJECT_ROOT, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(reconciled.returncode, 0, reconciled.stderr)
+                self.assertEqual(json.loads(reconciled.stdout), {
+                    "status": "pass", "stage": "execute", "plan": plan_id,
+                    "requirements-covered": [], "requirements-completed": [],
+                })
+
+                checkbox_rows, trace_rows = read_requirement_rows(requirements_path)
+                pending = {requirement: "Pending" for requirement in PHASE_REQUIREMENTS}
+                self.assertEqual(checkbox_rows, pending)
+                self.assertEqual(trace_rows, pending)
+                summary = summary_path.read_text(encoding="utf-8")
+                _lines, covered, completed, _end = completion._summary_arrays(summary)
+                self.assertEqual(covered, [])
+                self.assertEqual(completed, [])
+
+                before_check = requirements_path.read_bytes(), summary_path.read_bytes()
+                checked = subprocess.run(
+                    [sys.executable, str(HELPER), "check", "--ws", WORKSTREAM,
+                     "--stage", "execute", "--plan", plan_id,
+                     "--project-root", str(root)],
+                    cwd=PROJECT_ROOT, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(checked.returncode, 0, checked.stderr)
+                self.assertEqual(json.loads(checked.stdout), {
+                    "status": "pass", "stage": "execute", "plan": plan_id,
+                    "requirements-covered": [], "requirements-completed": [],
+                })
+                self.assertEqual((requirements_path.read_bytes(), summary_path.read_bytes()),
+                                 before_check)
+
+            with self.assertRaises(completion.CompletionError):
+                completion._plan_requirements(root, "08-16")
 
     def test_execute_reconcile_demotes_stale_generic_completion(self) -> None:
         with tempfile.TemporaryDirectory(prefix="phase08-completion-") as directory:
