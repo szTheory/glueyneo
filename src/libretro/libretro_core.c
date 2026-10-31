@@ -1134,29 +1134,27 @@ static bool load_zip_content(const char *content_path) {
 
     char content_directory[GN_FRONTEND_PATH_MAX + 1u];
     char parent_candidate[GN_FRONTEND_PATH_MAX + 1u];
-    const bool have_content_directory = content_parent_path(
-        content_path, content_directory);
-    const bool have_parent_candidate = have_content_directory &&
-        build_child_path(content_directory, "neogeo.zip", parent_candidate);
-    if (have_content_directory && !have_parent_candidate) {
-        free(game_zip);
-        return reject_mvs("glueyneo: game directory path is invalid or too long.");
-    }
-
-    const char *candidates[2];
-    size_t candidate_count = 0u;
-    if (have_system_candidate)
-        candidates[candidate_count++] = system_candidate;
-    if (have_parent_candidate &&
-        (candidate_count == 0u || strcmp(candidates[0], parent_candidate) != 0))
-        candidates[candidate_count++] = parent_candidate;
-
-    for (size_t index = 0u; index < candidate_count; ++index) {
+    for (size_t index = 0u; index < 2u; ++index) {
+        const char *candidate = system_candidate;
+        if (index == 0u) {
+            if (!have_system_candidate) continue;
+        } else {
+            /* An unused adjacent path must not prevent a valid system BIOS
+             * from loading. Derive it only after system fallback is needed. */
+            if (!content_parent_path(content_path, content_directory)) continue;
+            if (!build_child_path(content_directory, "neogeo.zip", parent_candidate)) {
+                free(game_zip);
+                return reject_mvs("glueyneo: game directory path is invalid or too long.");
+            }
+            if (have_system_candidate &&
+                strcmp(system_candidate, parent_candidate) == 0) continue;
+            candidate = parent_candidate;
+        }
         uint8_t *bios_zip = NULL;
         size_t bios_zip_size = 0u;
         bool bios_present = false;
         const host_file_status bios_status = read_bounded_path(
-            candidates[index], &bios_zip, &bios_zip_size, &bios_present);
+            candidate, &bios_zip, &bios_zip_size, &bios_present);
         if (bios_status == HOST_FILE_ABSENT) continue;
         if (bios_status != HOST_FILE_OK) {
             free(bios_zip);

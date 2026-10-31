@@ -113,16 +113,18 @@ def _plan_requirements(root: Path, plan_id: str) -> tuple[Path, list[str]]:
     return path, requirements
 
 
-def _target_paths(root: Path, plan_id: str, *, summary_required: bool
+def _target_paths(root: Path, plan_id: str, *, summary_required: bool,
+                  inspect_summary: bool = True
                   ) -> tuple[Path, Path, Path, list[str]]:
     root = root.resolve(strict=True)
     req_path = _path(root, f".planning/workstreams/{WORKSTREAM}/REQUIREMENTS.md")
     _plan_path, plan_requirements = _plan_requirements(root, plan_id)
-    summary_path = _path(
-        root,
-        f".planning/workstreams/{WORKSTREAM}/phases/{PHASE_DIR}/{plan_id}-SUMMARY.md",
-        required=summary_required,
-    )
+    summary_relative = (f".planning/workstreams/{WORKSTREAM}/phases/{PHASE_DIR}/"
+                        f"{plan_id}-SUMMARY.md")
+    # Shipping owns the plan/requirements scope only. Do not inspect even the
+    # existence or target of an execution summary in that mode.
+    summary_path = (_path(root, summary_relative, required=summary_required)
+                    if inspect_summary else root / summary_relative)
     return root, req_path, summary_path, plan_requirements
 
 
@@ -438,7 +440,8 @@ def reconcile(project_root: Path | str, *, ws: str, stage: str, plan: str,
         raise CompletionError("delivery receipt and source commit are shipping-only")
     root = Path(project_root).resolve(strict=True)
     _root, requirements_path, summary_path, plan_requirements = _target_paths(
-        root, plan, summary_required=not allow_missing_summary)
+        root, plan, summary_required=not allow_missing_summary,
+        inspect_summary=stage == "execute")
     shipping_error: CompletionError | None = None
     if stage == "shipping":
         try:
@@ -449,7 +452,8 @@ def reconcile(project_root: Path | str, *, ws: str, stage: str, plan: str,
         # Reinspect paths and reread documents after the external verification
         # wait. Another cooperating writer may have updated unrelated rows.
         _root, requirements_path, summary_path, plan_requirements = _target_paths(
-            root, plan, summary_required=not allow_missing_summary)
+            root, plan, summary_required=not allow_missing_summary,
+            inspect_summary=stage == "execute")
         original_requirements = _read_text(requirements_path)
         desired = ({"DEL-07": "Pending"} if shipping_error is not None
                    else _requirements_for_stage(stage))
@@ -459,17 +463,15 @@ def reconcile(project_root: Path | str, *, ws: str, stage: str, plan: str,
         originals = {requirements_path: original_requirements}
         if updated_requirements != original_requirements:
             changes[requirements_path] = updated_requirements
-        if summary_path.exists():
-            original_summary = _read_text(summary_path)
-            # Validate identity in both modes, but shipping owns no summary
-            # fields or private acceptance bookkeeping.
-            updated_summary = _set_summary_arrays(original_summary, plan, plan_requirements)
-            if stage == "execute":
+        if stage == "execute":
+            if summary_path.exists():
+                original_summary = _read_text(summary_path)
+                updated_summary = _set_summary_arrays(original_summary, plan, plan_requirements)
                 originals[summary_path] = original_summary
                 if updated_summary != original_summary:
                     changes[summary_path] = updated_summary
-        elif not allow_missing_summary:
-            raise CompletionError("real plan summary is missing")
+            elif not allow_missing_summary:
+                raise CompletionError("real plan summary is missing")
         if changes:
             _replace_files(changes, originals)
         if shipping_error is not None:
@@ -486,14 +488,15 @@ def _check_local(project_root: Path | str, *, ws: str, stage: str, plan: str,
         raise CompletionError("stage must be execute or shipping")
     root = Path(project_root).resolve(strict=True)
     _root, requirements_path, summary_path, plan_requirements = _target_paths(
-        root, plan, summary_required=not allow_missing_summary)
+        root, plan, summary_required=not allow_missing_summary,
+        inspect_summary=stage == "execute")
     statuses = _requirement_statuses(_read_text(requirements_path))
     expected = _requirements_for_stage(stage)
     mismatched = [requirement for requirement in expected
                   if statuses[requirement] != (expected[requirement], expected[requirement])]
     if mismatched:
         raise CompletionError("Phase 08 requirement rows are not reconciled")
-    if summary_path.exists():
+    if stage == "execute" and summary_path.exists():
         summary = _read_text(summary_path)
         lines, _covered, completed, end = _summary_arrays(summary)
         declared_plan = _field_value(lines, end, "plan", "summary").strip("\"'")
@@ -505,9 +508,9 @@ def _check_local(project_root: Path | str, *, ws: str, stage: str, plan: str,
             _yaml_array(_field_value(lines, end, "requirements-completed", "summary"),
                         "summary requirements-completed"),
         )
-        if stage == "execute" and (covered != plan_requirements or completed):
+        if covered != plan_requirements or completed:
             raise CompletionError("summary coverage/completion fields do not match execute policy")
-    elif not allow_missing_summary:
+    elif stage == "execute" and not allow_missing_summary:
         raise CompletionError("real plan summary is missing")
     return {"status": "pass", "stage": stage, "plan": plan,
             "requirements-covered": plan_requirements,
@@ -526,7 +529,8 @@ def check(project_root: Path | str, *, ws: str, stage: str, plan: str,
     if stage == "execute" and (delivery_receipt is not None or source_commit is not None):
         raise CompletionError("delivery receipt and source commit are shipping-only")
     root = Path(project_root).resolve(strict=True)
-    _target_paths(root, plan, summary_required=not allow_missing_summary)
+    _target_paths(root, plan, summary_required=not allow_missing_summary,
+                  inspect_summary=stage == "execute")
     if stage == "shipping":
         _verify_shipping_receipt(root, delivery_receipt, source_commit)
     return _check_local(root, ws=ws, stage=stage, plan=plan,
