@@ -3315,6 +3315,37 @@ class ActiveSceneObservationTests(unittest.TestCase):
         launch.assert_not_called()
 
 
+    def test_zip_audio_run_without_replay_can_omit_visual_capture_frames(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            game=root/"game.zip"; bios=root/"bios.zip"
+            with zipfile.ZipFile(game,"w") as archive:
+                archive.writestr("roms/p1.bin",b"synthetic game")
+            with zipfile.ZipFile(bios,"w") as archive:
+                archive.writestr("neogeo.bin",b"synthetic BIOS")
+            args=mock.Mock(timeout=1,capture_dir=root/"captures",child_pid_file=None,
+                           content=game,comparison_bundle=game,system_bios=bios)
+            identity={"content_kind":"selected-mvs","content_route":"zip",
+                      "bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            with mock.patch.object(smoke,"validate_inputs",
+                                   return_value=(Path("app"),Path("core"),game,identity)), \
+                 mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"refuse_stacked_launch"), \
+                 mock.patch.object(smoke,"launch_window",return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke.subprocess,"Popen",
+                                   side_effect=OSError("synthetic stop after input validation")) as launch:
+                try:
+                    smoke.run_mvs_active_scene(
+                        args,{"events":[[10,0]],"capture_frames":[],"active_frames":48},
+                        invocation_id="a"*32,audio_control="normal")
+                except smoke.SmokeBlocked as error:
+                    self.assertEqual(error.stage,"launch",
+                                     "ZIP audio-only bounds must pass before frontend launch")
+                else:
+                    self.fail("synthetic launch stop should be reported")
+            launch.assert_called_once()
+
+
 class OwnedProcessRssSamplerTests(unittest.TestCase):
     def test_samples_only_the_live_owned_child_and_reports_synthetic_rss(self):
         process = subprocess.Popen(
