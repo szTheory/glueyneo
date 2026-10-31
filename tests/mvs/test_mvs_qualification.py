@@ -6244,6 +6244,50 @@ class ImporterTests(unittest.TestCase):
                 current.assert_called_once_with(observations=True)
                 build.assert_not_called()
 
+    def test_phase06_fresh_cmake_observation_core_survives_ninja_dry_run_glob_check(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary)
+            source = project / "runtime.c"
+            source.write_text("int glueyneo_test(void) { return 0; }\n", encoding="utf-8")
+            (project / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.20)\n"
+                "project(glob_freshness_probe C)\n"
+                "file(GLOB RUNTIME_SOURCES CONFIGURE_DEPENDS \"${CMAKE_CURRENT_SOURCE_DIR}/*.c\")\n"
+                "add_library(glueyneo_libretro SHARED ${RUNTIME_SOURCES})\n"
+                f"set_target_properties(glueyneo_libretro PROPERTIES PREFIX \"\" SUFFIX \"{suffix}\")\n",
+                encoding="utf-8")
+            build = project / "build" / "local-frontend-observations"
+            configured = subprocess.run(
+                ["cmake", "-S", str(project), "-B", str(build), "-G", "Ninja"],
+                capture_output=True, text=True, check=False, timeout=60)
+            self.assertEqual(configured.returncode, 0, configured.stderr)
+            compiled = subprocess.run(
+                ["cmake", "--build", str(build), "--target", "glueyneo_libretro", "--parallel", "2"],
+                capture_output=True, text=True, check=False, timeout=60)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            with mock.patch.object(qualification, "PROJECT_ROOT", project):
+                identity = qualification._file_identity(build / ("glueyneo_libretro" + suffix))
+                current = qualification._current_frontend_core(observations=True)
+                self.assertEqual(
+                    current, identity,
+                    "A fresh CMake CONFIGURE_DEPENDS target must not be rejected because Ninja's dry run predicts its glob check.")
+                (project / "CMakeLists.txt").write_text(
+                    (project / "CMakeLists.txt").read_text(encoding="utf-8") + "# stale configure input\n",
+                    encoding="utf-8")
+                self.assertIsNone(
+                    qualification._current_frontend_core(observations=True),
+                    "A changed CMake configure input must reject the old core without rebuilding it.")
+                extra = project / "added_runtime.c"
+                extra.write_text("int glueyneo_added(void) { return 1; }\n", encoding="utf-8")
+                self.assertIsNone(
+                    qualification._current_frontend_core(observations=True),
+                    "A changed CONFIGURE_DEPENDS source set must reject the old core without rebuilding it.")
+                self.assertEqual(
+                    qualification._file_identity(build / ("glueyneo_libretro" + suffix)), identity,
+                    "Freshness checks must not relink or mutate the retained core.")
+
     def test_phase06_observation_core_rejects_stale_runtime_input_without_rebuilding(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
         suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
