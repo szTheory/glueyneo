@@ -361,20 +361,53 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
                          "an interrupted first configure exposed a generated info file")
 
     def test_interrupted_install_refuses_mixed_identity(self) -> None:
-        self.init_repository()
+        previous = self.init_repository()
         self.assert_configures()
         self.build_installable()
         prefix = self.base / "install-prefix"
         result = self._install(prefix)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         previous_info = next(prefix.rglob("glueyneo_libretro.info")).read_bytes()
+        installed_cores = [path for path in prefix.rglob("glueyneo_libretro.*")
+                           if path.suffix in (".so", ".dylib", ".dll")]
+        self.assertEqual(len(installed_cores), 1, installed_cores)
+        installed_core = installed_cores[0]
+        previous_core = installed_core.read_bytes()
+        old_query = self.run_command(sys.executable, "-c", QUERY_CORE, str(installed_core))
+        self.assertEqual(old_query.returncode, 0, old_query.stdout + old_query.stderr)
+        previous_identity = json.loads(old_query.stdout)["version"]
+        self.assertEqual(previous_identity, self.assert_generated_identity(previous))
 
         current = self._bump_manifest_and_commit()
         self.assert_configures()
         self.build_installable()
+        built_cores = [path for path in self.build.rglob("glueyneo_libretro.*")
+                       if path.suffix in (".so", ".dylib", ".dll")]
+        self.assertEqual(len(built_cores), 1, built_cores)
+        new_core_bucket = built_cores[0].stat().st_mtime_ns // 1_000_000_000
+        old_core_stat = installed_core.stat()
+        forced_old_bucket = new_core_bucket - 1
+        os.utime(installed_core,
+                 ns=(old_core_stat.st_atime_ns, forced_old_bucket * 1_000_000_000))
+        installed_core_bucket = installed_core.stat().st_mtime_ns // 1_000_000_000
+        self.assertEqual(installed_core_bucket, forced_old_bucket)
+        self.assertLess(installed_core_bucket, new_core_bucket,
+                        "installed core must be in an earlier whole-second bucket")
+        expected_new_identity = self.assert_generated_identity(current)
         original_install_script = self._inject_install_barrier()
         self._interrupt_at_barrier("cmake", "--install", str(self.build), "--prefix", str(prefix),
                                    barrier_timeout=60)
+
+        self.assertNotEqual(installed_core.read_bytes(), previous_core,
+                            "the interrupted install must replace the previous core")
+        installed_query = self.run_command(sys.executable, "-c", QUERY_CORE,
+                                           str(installed_core))
+        self.assertEqual(installed_query.returncode, 0,
+                         installed_query.stdout + installed_query.stderr)
+        installed_identity = json.loads(installed_query.stdout)["version"]
+        self.assertEqual(installed_identity, expected_new_identity,
+                         "the interrupted install must expose the new source identity")
+        self.assertNotEqual(installed_identity, previous_identity)
 
         with self.assertRaisesRegex(AssertionError, "installed info does not match"):
             self._assert_installed_consumer_matches(prefix)
