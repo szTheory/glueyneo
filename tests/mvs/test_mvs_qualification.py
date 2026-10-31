@@ -1326,6 +1326,11 @@ class Phase08RecoveryCliTests(unittest.TestCase):
                 chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
             return {"owner_pid": pid, "window_id": 42}
 
+        def reap(process, _timeout):
+            result = process.wait()
+            events.append(("reap", process.pid, result))
+            return result
+
         host = {
             "popen": popen,
             "launch_window": contextlib.nullcontext,
@@ -1344,7 +1349,7 @@ class Phase08RecoveryCliTests(unittest.TestCase):
             "preflight_keyboard_posting": lambda **_kwargs: None,
             "post_key_transition": lambda *_args, **_kwargs: None,
             "release_neutral_input": lambda process: events.append(("release", process.pid)),
-            "reap_frontend": lambda process, _timeout: process.wait(),
+            "reap_frontend": reap,
             "kill_launched_group": lambda process: process.kill(),
         }
         counter = [0]

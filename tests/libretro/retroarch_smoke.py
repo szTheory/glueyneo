@@ -24,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 import traceback
 import zipfile
 import zlib
@@ -316,6 +317,10 @@ def observe_missing_sm1_notification(
             invocation["started_at_ns"] <= 0 or
             invocation["ended_at_ns"] < invocation["started_at_ns"]):
         return unknown
+    capture_deadline = invocation.get("capture_deadline_ns", invocation["ended_at_ns"])
+    if (type(capture_deadline) is not int or
+            capture_deadline < invocation["started_at_ns"]):
+        return unknown
     poll = getattr(process, "poll", None)
     if callable(poll):
         try:
@@ -349,7 +354,7 @@ def observe_missing_sm1_notification(
         if (not isinstance(captured, dict) or captured.get("owner_pid") != pid or
                 type(captured.get("window_id")) is not int or captured["window_id"] <= 0 or
                 foreground_after != pid or start_after != start_before or
-                not invocation["started_at_ns"] <= captured_at_ns <= invocation["ended_at_ns"] or
+                not invocation["started_at_ns"] <= captured_at_ns <= capture_deadline or
                 path.is_symlink() or not path.is_file() or
                 path.stat().st_size > TITLE_CAPTURE_MAX_BYTES or
                 not path.resolve(strict=True).is_relative_to(root)):
@@ -575,8 +580,9 @@ def run_phase08_zip_recovery_sequence(
                 "completed_at_ns": completed_at, "status": status}
 
     try:
+        service_context = dict(identity_context, _capture_root=captures)
         launch = services["launch_invalid"](
-            source_game, bad_system_bios, progress, bad_system, run_nonce, identity_context)
+            source_game, bad_system_bios, progress, bad_system, run_nonce, service_context)
         if not isinstance(launch, dict):
             raise RuntimeError("invalid recovery launch result")
         process = launch.get("process")
@@ -597,6 +603,9 @@ def run_phase08_zip_recovery_sequence(
             notification = notification_result["witness"]
 
         failed_child_cleanup = cleanup_owned(process, str(failed_child.get("invocation_id", "")))
+        completed_at = failed_child_cleanup.get("completed_at_ns")
+        if type(completed_at) is int and completed_at >= failed_child.get("started_at_ns", 0):
+            failed_child["ended_at_ns"] = completed_at
         if failed_child_cleanup["status"] == "complete":
             processes.remove(process)
         else:
@@ -612,7 +621,7 @@ def run_phase08_zip_recovery_sequence(
         # so it cannot reuse the bad child's live process or system directory.
         retry_result = services["retry_valid"](
             source_game, valid_system_bios, progress, valid_system,
-            run_nonce, identity_context)
+            run_nonce, service_context)
         if not isinstance(retry_result, dict):
             raise RuntimeError("invalid recovery retry result")
         retry_process = retry_result.get("process")
@@ -641,6 +650,12 @@ def run_phase08_zip_recovery_sequence(
             invocation_id = next((child.get("invocation_id") for child in children
                                   if child.get("pid") == getattr(process, "pid", None)), "")
             cleanup_record = cleanup_owned(process, str(invocation_id))
+            child = next((row for row in children
+                          if row.get("invocation_id") == invocation_id), None)
+            completed_at = cleanup_record.get("completed_at_ns")
+            if (isinstance(child, dict) and type(completed_at) is int and
+                    completed_at >= child.get("started_at_ns", 0)):
+                child["ended_at_ns"] = completed_at
             if cleanup_record["status"] != "complete":
                 cleanup_status = "interrupted"
         if cleanup_status == "complete" and failed_child_cleanup is not None:
@@ -708,6 +723,8 @@ def run_phase08_zip_recovery_sequence(
     observation = {
         "run_nonce": run_nonce, "child_invocations": children,
         "bad_bios_derivation": derivation,
+        "source_inputs": {"game_zip": str(source_game.resolve()),
+                          "bios_zip": str(source_bios.resolve())},
         "notification": notification, "retry": retry,
         "failed_child_cleanup": failed_child_cleanup,
         "sentinels": {"progress_before": progress_before,
@@ -741,6 +758,488 @@ class SmokeBlocked(RuntimeError):
         self.availability = (
             "unavailable" if stage == "input" and "could not inject" in detail else None
         )
+
+
+class OwnedPhase08RecoveryFrontend:
+    """Own the two bounded RetroArch children used by ordinary ZIP recovery."""
+
+    def __init__(self, *, core: dict[str, object], frontend_identity: dict[str, object],
+                 configuration_identity: object, report_directory: Path,
+                 host_services: dict[str, object] | None = None):
+        self.core_identity = dict(core)
+        self.frontend_identity = dict(frontend_identity)
+        self.configuration_identity = configuration_identity
+        self.report_directory = Path(report_directory).resolve(strict=True)
+        self.host = dict(host_services or {})
+        self.owned: dict[int, dict[str, object]] = {}
+        self.run_nonce: str | None = None
+
+    def services(self) -> dict[str, object]:
+        return {
+            "launch_invalid": self.launch_invalid,
+            "observe_notification": self.observe_notification,
+            "retry_valid": self.retry_valid,
+            "release_neutral_input": self.release_neutral_input,
+            "cleanup_child": self.cleanup_child,
+            "clock_ns": self._clock_ns,
+        }
+
+    def _host(self, name: str, fallback):
+        value = self.host.get(name)
+        return value if callable(value) else fallback
+
+    def _clock_ns(self) -> int:
+        return int(self._host("clock_ns", time.time_ns)())
+
+    def _path_is_owned(self, path: Path, root: Path) -> bool:
+        try:
+            return (not path.is_symlink() and path.resolve(strict=True).is_relative_to(
+                root.resolve(strict=True)))
+        except (OSError, RuntimeError, ValueError):
+            return False
+
+    def _validate_context(self, game_zip: Path, bios_zip: Path,
+                          run_nonce: str, identity_context: dict[str, object]) -> None:
+        if (self.run_nonce not in (None, run_nonce) or
+                identity_context.get("frontend_identity") != self.frontend_identity or
+                identity_context.get("configuration_identity") != self.configuration_identity):
+            raise SmokeBlocked("identity", "recovery run identity changed")
+        code = identity_context.get("code_identity")
+        sources = code.get("frontend_sources") if isinstance(code, dict) else None
+        if (not isinstance(sources, dict) or
+                sources.get("core_sha256") != self.core_identity.get("sha256")):
+            raise SmokeBlocked("identity", "recovery core source identity changed")
+        inputs = identity_context.get("input_identity")
+        def input_row(role: str) -> dict[str, object] | None:
+            if isinstance(inputs, dict):
+                return inputs
+            if isinstance(inputs, list):
+                matches = [row for row in inputs if isinstance(row, dict) and row.get("role") == role]
+                return matches[0] if len(matches) == 1 else None
+            return None
+        game_row = input_row("game_zip")
+        bios_row = input_row("bios_zip")
+        game_hash = (game_row.get("game_zip_sha256", game_row.get("sha256"))
+                     if isinstance(game_row, dict) else None)
+        if (not isinstance(game_hash, str) or re.fullmatch(r"[0-9a-f]{64}", game_hash) is None or
+                not game_zip.is_file() or game_zip.is_symlink() or sha256(game_zip) != game_hash or
+                not bios_zip.is_file() or bios_zip.is_symlink() or not zipfile.is_zipfile(bios_zip)):
+            raise SmokeBlocked("identity", "recovery ZIP input identity is unavailable")
+        if isinstance(bios_row, dict) and isinstance(bios_row.get("path"), str):
+            source_bios = Path(bios_row["path"])
+            expected_bios = bios_row.get("bios_zip_sha256", bios_row.get("sha256"))
+            if (not isinstance(expected_bios, str) or
+                    re.fullmatch(r"[0-9a-f]{64}", expected_bios) is None or
+                    source_bios.is_symlink() or not source_bios.is_file() or
+                    sha256(source_bios) != expected_bios):
+                raise SmokeBlocked("identity", "accepted BIOS source identity changed")
+        if (not self.core_identity.get("path") or
+                not isinstance(self.core_identity.get("sha256"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", self.core_identity["sha256"]) is None):
+            raise SmokeBlocked("identity", "recovery core identity is malformed")
+        self.run_nonce = run_nonce
+
+    def _validated_launch_inputs(self, *, game_zip: Path, bios_zip: Path,
+                                 core: Path, captures: Path):
+        args = argparse.Namespace(
+            retroarch=Path("/Applications/RetroArch.app"), core=core,
+            content=game_zip, timeout=120, capture_dir=captures,
+            child_pid_file=None, content_route="zip", system_bios=bios_zip,
+            comparison_bundle=core)
+        validator = self._host("validate_inputs", None)
+        if validator is not None:
+            executable, observed_core, content, identity = validator(args)
+            if (Path(observed_core).resolve(strict=True) != core.resolve(strict=True) or
+                    Path(content).resolve(strict=True) != game_zip.resolve(strict=True) or
+                    not isinstance(identity, dict) or
+                    identity.get("content_route") != "zip" or
+                    identity.get("content_kind") != "selected-mvs" or
+                    any(identity.get(key) != value for key, value in self.frontend_identity.items())):
+                raise SmokeBlocked("identity", "host launch identity did not match the pinned recovery inputs")
+            return Path(executable), Path(observed_core), Path(content), identity
+
+        if sys.platform != "darwin":
+            raise SmokeBlocked("identity", "production frontend recovery is supported only on macOS")
+        bundle = Path("/Applications/RetroArch.app")
+        plist_path = bundle / "Contents" / "Info.plist"
+        try:
+            with plist_path.open("rb") as stream:
+                info = plistlib.load(stream)
+        except (OSError, plistlib.InvalidFileException):
+            raise SmokeBlocked("identity", "pinned RetroArch bundle identity is unavailable") from None
+        executable_name = info.get("CFBundleExecutable")
+        executable = bundle / "Contents" / "MacOS" / str(executable_name or "")
+        core_path = Path(str(self.core_identity["path"])).resolve(strict=True)
+        expected_core = Path(core).resolve(strict=True)
+        if (info.get("CFBundleIdentifier") != EXPECTED_BUNDLE_IDENTIFIER or
+                str(info.get("CFBundleShortVersionString", "")) != EXPECTED_VERSION or
+                not executable.is_file() or
+                sha256(executable) != EXPECTED_EXECUTABLE_SHA256 or
+                sha256(executable) != self.frontend_identity.get("retroarch_executable_sha256") or
+                core_path != expected_core or sha256(core_path) != self.core_identity.get("sha256") or
+                self.frontend_identity.get("core_sha256") != self.core_identity.get("sha256") or
+                game_zip.suffix.lower() != ".zip" or not zipfile.is_zipfile(game_zip)):
+            raise SmokeBlocked("identity", "pinned RetroArch, core or ZIP input changed")
+        identity = {
+            "retroarch_version": EXPECTED_VERSION,
+            "retroarch_executable_sha256": EXPECTED_EXECUTABLE_SHA256,
+            "core_sha256": self.core_identity["sha256"],
+            "content_kind": "selected-mvs", "content_route": "zip",
+            "bundle_id": EXPECTED_BUNDLE_IDENTIFIER,
+        }
+        if any(identity.get(key) != value for key, value in self.frontend_identity.items()
+               if key in identity):
+            raise SmokeBlocked("identity", "current frontend identity differs from the frozen identity")
+        return executable, core_path, game_zip.resolve(strict=True), identity
+
+    @staticmethod
+    def _configuration_digest(text: str) -> str:
+        destinations = {
+            "content_history_path", "savefile_directory", "savestate_directory",
+            "system_directory", "cache_directory", "screenshot_directory", "log_dir",
+            "playlist_directory", "content_history_directory", "content_favorites_directory",
+            "content_image_history_directory", "content_music_history_directory",
+            "content_video_directory",
+        }
+        lines = []
+        for line in text.splitlines():
+            key = line.partition("=")[0].strip()
+            lines.append(f'{key} = "<private-destination>"' if key in destinations else line)
+        return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+    def _prepare_child(self, *, game_zip: Path, bios_zip: Path, system_directory: Path,
+                       run_nonce: str, role: str, captures_root: Path,
+                       progress: Path, identity_context: dict[str, object]) -> dict[str, object]:
+        self._validate_context(game_zip, bios_zip, run_nonce, identity_context)
+        if (not system_directory.is_dir() or system_directory.is_symlink() or
+                (system_directory / "neogeo.zip").resolve(strict=True) != bios_zip.resolve(strict=True)):
+            raise SmokeBlocked("identity", "recovery BIOS is outside its isolated system directory")
+        capture_root = Path(captures_root).resolve(strict=True)
+        report_root = self.report_directory
+        try:
+            if not capture_root.is_relative_to(report_root) and not self.host:
+                raise SmokeBlocked("identity", "recovery capture root escaped the private report directory")
+        except (OSError, RuntimeError, ValueError):
+            raise SmokeBlocked("identity", "recovery capture root is unavailable") from None
+        invocation_id = uuid.uuid4().hex
+        runtime = capture_root / "frontend-runtime"
+        if runtime.exists() and (runtime.is_symlink() or not runtime.is_dir()):
+            raise SmokeBlocked("identity", "recovery frontend runtime path is not private")
+        runtime.mkdir(mode=0o700, exist_ok=True)
+        child_root = runtime / invocation_id
+        child_root.mkdir(mode=0o700)
+        work, screenshots = child_root / "work", child_root / "captures"
+        work.mkdir(mode=0o700)
+        screenshots.mkdir(mode=0o700)
+        config = write_frontend_config(work, screenshots, direct_log=True,
+                                       system_directory=system_directory)
+        with config.open("a", encoding="utf-8") as stream:
+            stream.write('config_save_on_exit = "false"\n')
+        config_text = config.read_text(encoding="utf-8")
+        if not validate_active_config_destinations(
+                config_text, work, screenshots, system_directory=system_directory):
+            raise SmokeBlocked("identity", "recovery frontend destination configuration is invalid")
+        config_digest = sha256(config)
+        if (isinstance(self.configuration_identity, str) and
+                self._configuration_digest(config_text) != self.configuration_identity):
+            raise SmokeBlocked("identity", "recovery frontend configuration differs from the frozen identity")
+        log, process_log = work / "retroarch.log", work / "process-output.log"
+        log.touch(mode=0o600)
+        return {
+            "invocation_id": invocation_id, "role": role, "work": work,
+            "captures": screenshots, "config": config, "config_sha256": config_digest,
+            "log": log, "process_log": process_log, "system_directory": system_directory,
+            "bios_sha256": sha256(bios_zip), "game_sha256": sha256(game_zip),
+            "progress": progress,
+        }
+
+    def _start_child(self, game_zip: Path, bios_zip: Path, progress: Path,
+                     system_directory: Path, run_nonce: str,
+                     identity_context: dict[str, object], role: str) -> dict[str, object]:
+        core = Path(str(self.core_identity["path"])).resolve(strict=True)
+        fields = self._prepare_child(
+            game_zip=game_zip, bios_zip=bios_zip, system_directory=system_directory,
+            run_nonce=run_nonce, role=role,
+            captures_root=Path(identity_context.get("_capture_root", "")),
+            progress=progress, identity_context=identity_context)
+        executable, core, content, identity = self._validated_launch_inputs(
+            game_zip=game_zip, bios_zip=bios_zip, core=core, captures=fields["captures"])
+        # A fresh core log is bounded and invocation-owned. Its writer is closed
+        # in the launch window after Popen returns, even on partial initialization.
+        stream = fields["process_log"].open("xb")
+        sink = BoundedFrontendLog(stream)
+        try:
+            sink.__enter__()
+        except BaseException:
+            stream.close()
+            raise
+        process = None
+        entry = {**fields, "process": None, "pid": None, "stream": stream, "sink": sink,
+                 "collector": None, "process_start": None, "cleaned": False,
+                 "cleanup_error": None, "released": False,
+                 "executable": executable, "observed_core": core,
+                 "deadline_monotonic": self._host("monotonic", time.monotonic)() + 120.0}
+        command = [str(executable), "--verbose", "--max-frames=8192", "--no-patch",
+                   "--sram-mode=noload-nosave", "--config", str(fields["config"]),
+                   "-L", str(core), str(content)]
+        try:
+            with self._host("launch_window", launch_window)():
+                process = self._host("popen", subprocess.Popen)(
+                    command, stdout=subprocess.DEVNULL, stderr=sink.writer,
+                    start_new_session=True)
+                entry["process"] = process
+                self.owned[id(process)] = entry
+                sink.close_writer()
+                pid = getattr(process, "pid", None)
+                if type(pid) is not int or pid <= 0:
+                    raise SmokeBlocked("launch", "owned recovery child has no valid PID")
+                entry["pid"] = pid
+                start_reader = self._host("read_process_start", _read_owned_process_start)
+                process_start = start_reader(pid)
+                if not isinstance(process_start, str) or not process_start:
+                    raise SmokeBlocked("identity", "owned recovery process-start identity is unavailable")
+                invocation_started = self._clock_ns()
+                entry["process_start"] = process_start
+                entry["collector"] = MVSObservationCollector(process, fields["process_log"],
+                                                               fields["invocation_id"])
+                entry["collector"].log_guard = sink
+                entry["collector"].expect_mask(0)
+                entry["invocation"] = {
+                    "run_nonce": run_nonce, "invocation_id": fields["invocation_id"],
+                    "pid": pid, "process_start": process_start,
+                    "started_at_ns": invocation_started,
+                    "ended_at_ns": invocation_started,
+                    "capture_deadline_ns": invocation_started + 12_000_000_000,
+                    "content_route": "zip", "content_sha256": fields["game_sha256"],
+                    "launch_configuration_sha256": fields["config_sha256"],
+                }
+            if process is None or frontend_exited(process):
+                raise SmokeBlocked("launch", "owned recovery child exited before readiness")
+            if sha256(fields["config"]) != fields["config_sha256"]:
+                raise SmokeBlocked("identity", "recovery launch configuration changed during startup")
+            return entry
+        except BaseException:
+            if process is not None:
+                try:
+                    self.cleanup_child(process)
+                except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                        subprocess.SubprocessError, SmokeBlocked):
+                    pass
+            else:
+                sink.close_writer()
+                sink.finish()
+                stream.close()
+            raise
+
+    def _entry(self, process: object) -> dict[str, object] | None:
+        entry = self.owned.get(id(process))
+        if (not isinstance(entry, dict) or entry.get("process") is not process or
+                getattr(process, "pid", None) != entry.get("pid")):
+            return None
+        return entry
+
+    def launch_invalid(self, game_zip: Path, bios_zip: Path, progress: Path,
+                       system_directory: Path, run_nonce: str,
+                       identity_context: dict[str, object]) -> dict[str, object]:
+        entry = self._start_child(game_zip, bios_zip, progress, system_directory,
+                                  run_nonce, identity_context, "missing_sm1")
+        return {"process": entry["process"], "invocation": entry["invocation"]}
+
+    def observe_notification(self, process: object,
+                            invocation: dict[str, object]) -> dict[str, object]:
+        entry = self._entry(process)
+        if entry is None or invocation.get("invocation_id") != entry["invocation_id"]:
+            return {"outcome": "unknown", "witness": None}
+        collector = entry.get("collector")
+        try:
+            if (not isinstance(collector, MVSObservationCollector) or collector.drain() or
+                    frontend_exited(process)):
+                return {"outcome": "unknown", "witness": None}
+            foreground = self._host("frontmost_pid", frontmost_pid)()
+            if foreground != process.pid:
+                self._host("focus_owned_frontend", focus_owned_frontend)(process)
+            result = observe_missing_sm1_notification(
+                process=process, invocation=invocation,
+                capture_root=Path(invocation.get("capture_root", entry["captures"])),
+                capture_window=self.host.get("capture_window"),
+                read_foreground_pid=self._host("frontmost_pid", frontmost_pid),
+                read_process_start=self._host("read_process_start", _read_owned_process_start),
+                recognize=self.host.get("recognize"), clock_ns=self._clock_ns)
+            monotonic = self._host("monotonic", time.monotonic)
+            sleep = self._host("sleep", time.sleep)
+            settle_deadline = monotonic() + 0.25
+            while True:
+                if collector.drain() or frontend_exited(process):
+                    return {"outcome": "unknown", "witness": None}
+                remaining = settle_deadline - monotonic()
+                if remaining <= 0:
+                    break
+                sink = entry.get("sink")
+                if isinstance(sink, BoundedFrontendLog):
+                    sink.thread.join(min(0.005, remaining))
+                sleep(min(0.005, remaining))
+            return result
+        except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                subprocess.SubprocessError, SmokeBlocked):
+            return {"outcome": "unknown", "witness": None}
+
+    def retry_valid(self, game_zip: Path, bios_zip: Path, progress: Path,
+                    system_directory: Path, run_nonce: str,
+                    identity_context: dict[str, object]) -> dict[str, object]:
+        entry = self._start_child(game_zip, bios_zip, progress, system_directory,
+                                  run_nonce, identity_context, "valid_retry")
+        invocation = entry["invocation"]
+        collector = entry.get("collector")
+        try:
+            monotonic = self._host("monotonic", time.monotonic)
+            sleep = self._host("sleep", time.sleep)
+            deadline = entry.get("deadline_monotonic")
+            if (type(deadline) not in (int, float) or
+                    not math.isfinite(float(deadline))):
+                raise SmokeBlocked("observations", "valid recovery deadline is unavailable")
+            videos: list[dict[str, object]] = []
+            while True:
+                if not isinstance(collector, MVSObservationCollector):
+                    raise SmokeBlocked("observations", "recovery video collector is unavailable")
+                records = collector.drain()
+                videos = [row for row in records if row.get("event_kind") == "V"]
+                if (len(videos) >= 2 and
+                        all(row.get("sampled_mask") == 0 for row in videos[-2:]) and
+                        videos[-2]["successful_video_sequence"] <
+                        videos[-1]["successful_video_sequence"]):
+                    break
+                if frontend_exited(entry["process"]):
+                    raise SmokeBlocked("observations", "valid recovery child exited before video")
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise SmokeBlocked("observations", "valid recovery video timed out")
+                sleep(min(0.005, remaining))
+            if sha256(entry["config"]) != entry["config_sha256"]:
+                raise SmokeBlocked("identity", "valid recovery launch configuration changed")
+            if (self._host("read_process_start", _read_owned_process_start)(entry["pid"]) !=
+                    invocation["process_start"] or frontend_exited(entry["process"])):
+                raise SmokeBlocked("identity", "valid recovery child ownership changed before video receipt")
+            ended = self._clock_ns()
+            receipt = {
+                "run_nonce": run_nonce, "invocation_id": invocation["invocation_id"],
+                "pid": invocation["pid"], "process_start": invocation["process_start"],
+                "started_at_ns": invocation["started_at_ns"], "ended_at_ns": ended,
+                "route": "retroarch_load_content", "content_route": "zip",
+                "content_sha256": entry["game_sha256"],
+                "configuration_identity": {
+                    "base_identity": identity_context["configuration_identity"],
+                    "system_directory": str(Path(system_directory).resolve()),
+                    "system_bios_sha256": entry["bios_sha256"],
+                },
+                "launch_configuration_sha256": entry["config_sha256"],
+                "video_witness": {"status": "complete", "policy": "adapter_video",
+                                  "video_sequences": [row["successful_video_sequence"]
+                                                      for row in videos[-2:]]},
+            }
+            return {"process": entry["process"], "invocation": invocation, "receipt": receipt}
+        except BaseException:
+            # The orchestrator can't clean a callback that failed before return.
+            try:
+                self.release_neutral_input(entry["process"])
+            finally:
+                self.cleanup_child(entry["process"])
+            raise
+
+    def release_neutral_input(self, process: object) -> None:
+        entry = self._entry(process)
+        if entry is None:
+            raise SmokeBlocked("input", "refusing neutral release for a foreign frontend")
+        release = self._host("release_neutral_input", None)
+        if release is not None:
+            release(process)
+        else:
+            HeldMVSKeys(process).release_all()
+        entry["released"] = True
+
+    def cleanup_child(self, process: object) -> None:
+        entry = self._entry(process)
+        if entry is None:
+            raise SmokeBlocked("unload", "refusing cleanup for a foreign frontend")
+        if entry.get("cleaned") is True:
+            return
+        first_error = None
+        try:
+            try:
+                if (entry.get("config").is_symlink() or
+                        sha256(entry["config"]) != entry.get("config_sha256")):
+                    raise SmokeBlocked("identity", "recovery launch configuration changed before cleanup")
+                if not self.host:
+                    executable = Path(entry["executable"])
+                    observed_core = Path(entry["observed_core"])
+                    if (sha256(executable) != self.frontend_identity.get(
+                            "retroarch_executable_sha256") or
+                            sha256(observed_core) != self.core_identity.get("sha256")):
+                        raise SmokeBlocked("identity", "pinned executable or core changed during recovery")
+            except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                    SmokeBlocked) as error:
+                first_error = error
+            reaper = self._host("reap_frontend", reap_frontend)
+            if not frontend_exited(process):
+                try:
+                    result = reaper(process, 2.0)
+                    if result is None:
+                        raise SmokeBlocked("unload", "owned recovery child exceeded cleanup deadline")
+                except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                        subprocess.SubprocessError, SmokeBlocked) as error:
+                    first_error = error
+                    try:
+                        self._host("kill_launched_group", kill_launched_group)(process)
+                    except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                            subprocess.SubprocessError, SmokeBlocked):
+                        pass
+                    try:
+                        if not frontend_exited(process):
+                            reaper(process, 2.0)
+                    except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                            subprocess.SubprocessError):
+                        pass
+        finally:
+            sink = entry.get("sink")
+            stream = entry.get("stream")
+            try:
+                if isinstance(sink, BoundedFrontendLog):
+                    sink.close_writer()
+                    sink.finish()
+                    sink.check()
+            except (OSError, RuntimeError, ValueError, AttributeError, SmokeBlocked) as error:
+                if first_error is None:
+                    first_error = error
+            finally:
+                try:
+                    if stream is not None and not getattr(stream, "closed", True):
+                        stream.close()
+                except OSError as error:
+                    if first_error is None:
+                        first_error = error
+        if not frontend_exited(process):
+            raise SmokeBlocked("unload", "owned recovery child survived bounded cleanup")
+        entry["cleaned"] = first_error is None
+        entry["cleanup_error"] = (None if first_error is None else type(first_error).__name__)
+        if first_error is not None:
+            raise SmokeBlocked("unload", "owned recovery cleanup was interrupted") from first_error
+
+
+def create_phase08_recovery_services(
+        *, core: dict[str, object], frontend_identity: dict[str, object],
+        configuration_identity: object, report_directory: Path,
+        host_services: dict[str, object] | None = None) -> dict[str, object]:
+    """Construct inert callbacks for the owned ordinary-ZIP recovery lifecycle."""
+    if (not isinstance(core, dict) or not isinstance(frontend_identity, dict) or
+            configuration_identity is None or
+            not isinstance(report_directory, (str, Path))):
+        raise SmokeBlocked("identity", "recovery service factory inputs are incomplete")
+    if host_services is not None and not isinstance(host_services, dict):
+        raise SmokeBlocked("identity", "recovery test host services are malformed")
+    owner = OwnedPhase08RecoveryFrontend(
+        core=core, frontend_identity=frontend_identity,
+        configuration_identity=configuration_identity,
+        report_directory=Path(report_directory), host_services=host_services)
+    return owner.services()
 
 
 def extract_rastate_mem(container: bytes) -> bytes:

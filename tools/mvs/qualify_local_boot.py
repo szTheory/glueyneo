@@ -6349,6 +6349,13 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     identities_ok = True
     app_identity = None
     configuration_identity = None
+    if not calibrate and isinstance(frontend, dict):
+        frozen_app = frontend.get("app_identity")
+        frozen_configuration = frontend.get("configuration_identity")
+        if isinstance(frozen_app, dict) and isinstance(core, dict):
+            app_identity = {**frozen_app, "core_sha256": core.get("sha256")}
+        if frozen_configuration is not None:
+            configuration_identity = frozen_configuration
     for pair in ("right", "left", "fire", "combined", "scroll"):
         runs[pair] = {}
         for role in ("action", "control"):
@@ -6546,6 +6553,25 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         written = _write_active_scene_contract(contract_path, contract, report_directory)
     phase08_written = True
     if content_route == "zip":
+        if not calibrate and phase08_recovery_services is None:
+            recovery_factory_identity_current = False
+            try:
+                recovery_factory_identity_current = (
+                    isinstance(core, dict) and
+                    _active_frontend_sources(core) == sources and
+                    _file_identity(Path(core["path"]))["sha256"] == core["sha256"] and
+                    _active_scene_importer_identity_stable(content_route, importer_identity) and
+                    isinstance(frontend, dict) and isinstance(app_identity, dict) and
+                    _active_frontend_identity_matches(
+                        frontend.get("app_identity"), app_identity, sources) and
+                    configuration_identity is not None)
+            except (OSError, RuntimeError, TypeError, ValueError, KeyError, AttributeError):
+                recovery_factory_identity_current = False
+            if recovery_factory_identity_current:
+                phase08_recovery_services = _create_phase08_recovery_services(
+                    smoke, core=core, app_identity=app_identity,
+                    configuration_identity=configuration_identity,
+                    report_directory=report_directory)
         zip_context = _run_phase08_zip_recovery_observation(
             smoke, report_directory, run_nonce=qualification_run_nonce,
             child_invocations=invocations, input_identity=input_identity,
@@ -6587,6 +6613,32 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             "audio_evidence": {key: audio_trace.get(key) for key in
                                ("status", "capture_status", "route_status", "audibility",
                                 "recognizable_sound")}}
+
+
+def _create_phase08_recovery_services(
+        smoke, *, core: dict[str, object], app_identity: dict[str, object],
+        configuration_identity: object, report_directory: Path) -> dict[str, object] | None:
+    """Build the inert owned recovery adapter only from current private identities."""
+    factory = getattr(smoke, "create_phase08_recovery_services", None)
+    if (not callable(factory) or not isinstance(core, dict) or
+            not isinstance(app_identity, dict) or configuration_identity is None):
+        return None
+    try:
+        core_path = Path(str(core.get("path", "")))
+        report_root = Path("local/qualification").resolve(strict=True)
+        report = Path(report_directory)
+        report_resolved = report.resolve(strict=True)
+        if (core_path.is_symlink() or not core_path.is_file() or
+                hashlib.sha256(core_path.read_bytes()).hexdigest() != core.get("sha256") or
+                app_identity.get("core_sha256") != core.get("sha256") or
+                not report.is_dir() or report.is_symlink() or
+                not report_resolved.is_relative_to(report_root) or not ignored(report)):
+            return None
+        return factory(core=core, frontend_identity=app_identity,
+                       configuration_identity=configuration_identity,
+                       report_directory=report)
+    except (OSError, RuntimeError, TypeError, ValueError, AttributeError):
+        return None
 
 
 def _run_phase08_zip_recovery_observation(
@@ -7079,11 +7131,34 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
 
     game_sha256 = input_digest(result.get("input_identity"), "game_zip")
     bios_sha256 = input_digest(result.get("input_identity"), "bios_zip")
+    source_inputs = evidence.get("source_inputs")
+    if source_inputs is not None:
+        if not isinstance(source_inputs, dict) or set(source_inputs) != {"game_zip", "bios_zip"}:
+            return unknown
+        for role, expected_digest in (("game_zip", game_sha256), ("bios_zip", bios_sha256)):
+            source_path = Path(str(source_inputs.get(role, "")))
+            try:
+                if (source_path.is_symlink() or not source_path.is_file() or
+                        not ignored(source_path) or
+                        _sha256_path(source_path) != expected_digest):
+                    return unknown
+            except (OSError, RuntimeError, ValueError):
+                return unknown
     bad_bios = evidence.get("bad_bios_derivation")
     child_by_id: dict[str, dict[str, object]] = {}
     for child in children:
         if not isinstance(child, dict):
             return unknown
+        if (full_recovery and child.get("role") in {"action", "control"} and
+                child.get("status") == "incomplete" and
+                child.get("pair") in {"right", "left", "fire", "combined", "scroll"} and
+                child.get("run_nonce") == nonce and
+                not any(key in child for key in
+                        ("pid", "process_start", "started_at_ns", "ended_at_ns"))):
+            # Ordinary scene acquisition can fail before acquiring a child PID.
+            # Those unknown attempts don't join or weaken the explicit two-child
+            # recovery membership; malformed recovery rows still fail below.
+            continue
         invocation_id = child.get("invocation_id")
         pid = child.get("pid")
         process_start = child.get("process_start")
