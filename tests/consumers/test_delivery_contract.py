@@ -1456,6 +1456,7 @@ class DeliveryReceiptTests(unittest.TestCase):
     def test_valid_source_bound_delivery_receipt_passes(self) -> None:
         self.assertEqual(validate_receipt(_valid_receipt())["status"], "pass")
 
+
     def test_actual_platform_matrix_names_bind_all_profiles_and_runners(self) -> None:
         expected_names = {
             ("staged", "linux-x86_64"): "verify-downloaded-release (linux-x86_64, ubuntu-24.04)",
@@ -1826,6 +1827,21 @@ class DeliveryWorkflowTests(unittest.TestCase):
     def test_verify_mode_requires_live_git_hub_observations(self) -> None:
         self.assertIn("result = verify_receipt_live(_read_json(args.receipt))",
                       (ROOT / "tests/consumers/test_delivery_contract.py").read_text(encoding="utf-8"))
+
+
+class PlayerDeliveryTests(unittest.TestCase):
+    def test_current_release_asset_allowlist_includes_player_archives_and_digests(self) -> None:
+        import release_state
+        names = release_state.required_archive_names("1.2.3")
+        expected = {
+            f"glueyneo-player-1.2.3-{profile}.tar.gz"
+            for profile in PROFILES
+        } | {
+            f"glueyneo-player-1.2.3-{profile}.tar.gz.sha256"
+            for profile in PROFILES
+        }
+        self.assertTrue(expected.issubset(names),
+                        "current release allowlist must include each platform player archive and sidecar")
 
 
 def _read_json(path: Path) -> object:
