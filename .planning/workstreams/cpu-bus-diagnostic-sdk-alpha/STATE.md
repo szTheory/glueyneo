@@ -4,18 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-current_plan: 12 of 13
+current_plan: 13 of 13
 status: executing
-stopped_at: Completed 08-11-PLAN.md
-last_updated: "2026-10-31T16:08:39.478Z"
+stopped_at: Completed 08-12-PLAN.md
+last_updated: "2026-10-31T16:25:17.244Z"
 last_activity: 2026-10-31
-last_activity_desc: Plan 08-11 complete; Plan 08-12 is next.
-state_head: baf0f3dd5e9182b739e947e5258bef86b2705b1d
+last_activity_desc: Plan 08-12 complete; Plan 08-13 is next.
+state_head: d2211464cf73ac6fce57c5e7dbc7aef49dee4bb7
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 13
-  completed_plans: 10
+  completed_plans: 11
   percent: 0
 ---
 
@@ -32,17 +32,17 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 12 of 13
+Current Plan: 13 of 13
 Total Plans in Phase: 13
-Last finished plan: 08-10 complete; 08-09 implementation complete; 08-06-02 remains under GUIHOLD
+Last finished plan: 08-12 complete; 08-06-02 remains under GUIHOLD
 Status: Ready to execute
-Last activity: 2026-10-31 — Plan 08-09 production recovery lifecycle and regressions complete
+Last activity: 2026-10-31 — Plan 08-12 prohibition projections and evidence complete
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 13 plans allocated; Plans 01–05, 07–10 have summaries; Plan 06 remains partial under GUIHOLD; Plan 09's production recovery lifecycle is implemented and tested; Plans 11–13 are next in dependency order.
+Current milestone: 13 plans allocated; Plans 01–05 and 07–12 have complete summaries; Plan 06 remains partial under GUIHOLD; Plan 09's production recovery lifecycle is implemented and tested; Plan 13 is next.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -60,6 +60,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
 | Phase 08 P09 | 30min | 3 tasks | 4 files |
 | Phase 08 P11 | 14m | 2 tasks | 8 files |
+| Phase 08 P12 | 7m | 2 tasks | 5 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -191,19 +192,20 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Completed named step:** `$gsd-execute-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`.
-Plan 08-09 is complete, including its production-default factory, owned
-two-child lifecycle, real-main report regression, and lifecycle fault controls.
-See [08-09-SUMMARY.md](phases/08-zip-and-bios-first-play/08-09-SUMMARY.md).
+**Completed plan:** 08-12 — each original prohibition now has its own installed
+test projection and named clean/violation evidence. See
+[08-12-SUMMARY.md](phases/08-zip-and-bios-first-play/08-12-SUMMARY.md) and the
+[08-VALIDATION.md supplement](phases/08-zip-and-bios-first-play/08-VALIDATION.md#projection-enforcement-supplement--2026-10-31).
 GUIHOLD and the actual 08-06-02 acceptance boundary remain unchanged.
 
 **Next command:**
 
 `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
 
-This executes the remaining dependency-ordered gap Plans 11, 12 and 13. Plans
-08-09 and 08-10 are complete; 08-09's Tasks 01/02 stay preserved as separate
-commits. Held 08-06 is non-gap and excluded; the phase remains incomplete.
+This resumes with the only remaining gap plan, 08-13, for recurring
+registration and current-source rights closure. Gap plans 08-09, 08-10, 08-11
+and 08-12 are complete. Held 08-06 is non-gap and excluded; the phase remains
+incomplete.
 
 There is no blocker to this non-GUI execution. GUIHOLD remains active
 automatically: no frontend launch, input or focus action until
@@ -215,9 +217,9 @@ phase-level verification, shipping or Phase 09 starts in this planning step.
 ## Session Continuity
 
 Planning and independent checking are finished; no subagent work remains.
-Plan 08-09's implementation summary and task commit evidence are saved. The
-non-GUI source/test gates are retained in that summary; the actual frontend
-acceptance remains under GUIHOLD. Plans 11–13 continue the non-GUI work.
+Plan 08-12's projection summary and per-entry producer evidence are saved.
+Plans 08-11 and 08-12 record the isolated test gates; actual frontend
+acceptance remains under GUIHOLD. Only Plan 08-13 remains in non-GUI gap work.
 
 Context can be cleared **in this checkout**. Required plans, checkpoints,
 reports and essential ignored evidence were read back, and both private input
@@ -232,8 +234,8 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T16:08:11.066Z
-Stopped at: Completed 08-11-PLAN.md
+Last session: 2026-10-31T16:25:17.218Z
+Stopped at: Completed 08-12-PLAN.md
 Resume file: None
 Next actor: user starts the exact gaps-only execute command; no separate acknowledgment or GUI action is required
 
@@ -266,6 +268,9 @@ Next actor: user starts the exact gaps-only execute command; no separate acknowl
 - [Phase 08]: Keep each Phase 08 prohibition target independent; foreign-key failures cannot satisfy its fail-first evidence.
 - [Phase 08]: Reuse existing production validators through bounded Node-to-Python adapters and synthetic clean/violation subjects.
 - [Phase 08]: Leave original projection wiring to 08-12 and preserve actual acceptance and publication as pending.
+- [Phase 08]: Keep every original prohibition statement unchanged and map it to one distinct flat target, key and fixture pair.
+- [Phase 08]: Resolve a prohibition only from its installed producer's selected named clean pass and matching fail-first evidence.
+- [Phase 08]: Keep actual ZIP acceptance, all six Phase 08 requirements and publication pending after enforcement evidence.
 
 ### Blockers
 
@@ -277,4 +282,4 @@ is absent, SM1 missing, host preflight unavailable, parent review pending or
 Plan 08 public work unstarted are historical. Plan 08-09 now has its tested
 production CLI recovery implementation and summary. GUIHOLD, private actual
 acceptance unknowns and separate publication remain current. The checked
-gap-execution command above resumes Plans 11–13.
+gap-execution command above resumes Plan 08-13.
