@@ -5532,14 +5532,14 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
     if not isinstance(schedule, dict) or set(schedule) != {"events", "capture_frames", "active_frames"}:
         raise SmokeBlocked("input", "invalid active scene schedule")
     total, events, targets = schedule["active_frames"], schedule["events"], schedule["capture_frames"]
-    audio_only_replay = audio_control is not None and input_replay is not None
+    zip_audio_only = content_route == "zip" and audio_control is not None and not targets
     if (type(total) is not int or not 1 <= total <= 3600 or not isinstance(events, list)
             or not isinstance(targets, list) or
-            not (1 <= len(targets) <= 6 or audio_only_replay and not targets) or len(events) > 64
+            not (1 <= len(targets) <= 6 or zip_audio_only) or len(events) > 64
             or any(type(frame) is not int or not 0 <= frame <= total for frame in targets)
             or targets != sorted(set(targets))):
         raise SmokeBlocked("input", "invalid active scene bounds")
-    if audio_only_replay and not events:
+    if zip_audio_only and not events:
         raise SmokeBlocked("input", "audio-only replay requires a bounded input event anchor")
     previous = -1
     for event in events:
@@ -5719,6 +5719,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         # arm the diagnostic burst before the first capture target.
                         if targets:
                             timeline.append((max(0, targets[0] - 40), -1, None))
+                        elif zip_audio_only and replay_masks is None:
+                            timeline.append((max(0, events[0][0] - 40), -1, None))
+                            timeline.append((min(total, events[-1][0] + 32), -2, None))
                         last_replay_event_video = origin
                         for frame, kind, value in sorted(timeline):
                             wait_mask = (replay_masks[min(len(replay_masks), origin + frame)-1]
@@ -5729,6 +5732,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                             if kind == -1:
                                 if replay_masks is None:
                                     keys.set_observation_burst(True)
+                            elif kind == -2:
+                                if replay_masks is None:
+                                    keys.set_observation_burst(False)
                             elif kind == 0:
                                 before_video = latest_video(records)["successful_video_sequence"]
                                 if replay_masks is None:
