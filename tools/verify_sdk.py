@@ -3360,7 +3360,7 @@ def suite_frontend() -> dict[str, Any]:
     ctest_started = time.monotonic()
     ctest = run([
         "ctest", "--preset", "owned-debug", "--verbose", "--output-on-failure",
-        "--no-tests=error", "-R", FRONTEND_CTEST_REGEX,
+        "--no-tests=error", "--parallel", "1", "-R", FRONTEND_CTEST_REGEX,
     ], timeout=900)
     ctest_seconds = round(time.monotonic() - ctest_started, 6)
     observed = validate_frontend_ctest_output(ctest.stdout)

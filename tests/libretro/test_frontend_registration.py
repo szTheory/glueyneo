@@ -231,7 +231,9 @@ class FrontendRegistrationTests(unittest.TestCase):
         counts = {name: {"cases": 1, "assertions": 2} for name in
                   ("test_build_identity.py", "test_phase08_completion.py")}
         registration = 'FRONTEND_REGISTRATION_RESULT {"tests":1,"assertions":1}'
+        commands = []
         def fake_run(command, **kwargs):
+            commands.append(command)
             output = ("{}" if "--show-only=json-v1" in command else
                       registration if "registration" in command else
                       "Ran 1 test in 0.001s\nOK" if "tests/consumers/test_exports.py" in command else "")
@@ -248,6 +250,8 @@ class FrontendRegistrationTests(unittest.TestCase):
                 mock.patch.object(VERIFY, "run_frontend_workflow_controls", return_value=counts) as controls:
             report = VERIFY.suite_frontend()
         controls.assert_called_once_with()
+        ctest = next(command for command in commands if "--verbose" in command)
+        self.assertEqual(ctest[ctest.index("--parallel") + 1], "1")
         self.assertEqual(report["workflow_controls"], counts)
         self.assertEqual(report["cases"], 19)
         self.assertEqual(report["assertions"], 7)
