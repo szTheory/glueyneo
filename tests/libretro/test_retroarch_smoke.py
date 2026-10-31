@@ -3345,6 +3345,14 @@ class ActiveSceneObservationTests(unittest.TestCase):
                     self.fail("synthetic launch stop should be reported")
             launch.assert_called_once()
 
+    def test_audio_only_without_captures_does_not_request_video_observation_burst(self):
+        burst_start = getattr(smoke, "_active_scene_observation_burst_start", None)
+        self.assertTrue(callable(burst_start), "observation burst scheduling must be explicit")
+        self.assertIsNone(burst_start([]),
+                          "audio-only traces already retain frame audio and input transitions")
+        self.assertEqual(burst_start([3470, 3478, 3486, 3496, 3526, 3590]), 3430,
+                         "visual captures still arm bounded dense video observations")
+
 
 class OwnedProcessRssSamplerTests(unittest.TestCase):
     def test_samples_only_the_live_owned_child_and_reports_synthetic_rss(self):
