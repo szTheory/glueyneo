@@ -5192,6 +5192,46 @@ def _frontend_configuration_identity(text: object, *, work_directory: Path | Non
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
+def _active_frontend_configuration_matches_historical(
+        historical_identity: object, current_identity: object, text: object, *,
+        work_directory: Path | None, capture_directory: Path,
+        system_directory: Path | None = None) -> bool:
+    """Bind the current config while allowing the later private-save safety policy.
+
+    Phase 06 froze a frontend config before the active-scene runner explicitly
+    disabled periodic SRAM writes and pinned uncompressed save files. Keep every
+    other setting bound to that historical identity; report the full current
+    config identity separately for this route.
+    """
+    validated_current = _frontend_configuration_identity(
+        text, work_directory=work_directory, capture_directory=capture_directory,
+        system_directory=system_directory)
+    if (not isinstance(historical_identity, str) or
+            not isinstance(current_identity, str) or
+            validated_current != current_identity):
+        return False
+    if current_identity == historical_identity:
+        return True
+    if not isinstance(text, str):
+        return False
+    settings = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if separator:
+            settings[key.strip()] = value.strip()
+    safety_settings = {"autosave_interval": '"0"',
+                       "save_file_compression": '"false"'}
+    if any(settings.get(key) != value for key, value in safety_settings.items()):
+        return False
+    historical_text = "\n".join(
+        line for line in text.splitlines()
+        if line.partition("=")[0].strip() not in safety_settings)
+    compatible_identity = _frontend_configuration_identity(
+        historical_text, work_directory=work_directory,
+        capture_directory=capture_directory, system_directory=system_directory)
+    return compatible_identity == historical_identity
+
+
 def _active_frontend_route_valid(actual: object, media_pair: tuple[Path, Path],
                                  comparison_bundle: Path, content_route: str) -> bool:
     if not isinstance(actual, dict):
@@ -6523,13 +6563,12 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     identities_ok = True
     app_identity = None
     configuration_identity = None
+    historical_configuration_identity = None
     if not calibrate and isinstance(frontend, dict):
         frozen_app = frontend.get("app_identity")
-        frozen_configuration = frontend.get("configuration_identity")
+        historical_configuration_identity = frontend.get("configuration_identity")
         if isinstance(frozen_app, dict) and isinstance(core, dict):
             app_identity = {**frozen_app, "core_sha256": core.get("sha256")}
-        if frozen_configuration is not None:
-            configuration_identity = frozen_configuration
     for pair in ("right", "left", "fire", "combined", "scroll"):
         runs[pair] = {}
         for role in ("action", "control"):
@@ -6604,7 +6643,9 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                                       if content_route == "zip" and
                                       isinstance(work_directory, str) else None))
                 if app_identity is None:
-                    app_identity, configuration_identity = stable_identity, config_identity
+                    app_identity = stable_identity
+                if configuration_identity is None:
+                    configuration_identity = config_identity
                 record["pid"] = actual.get("frontend_pid")
                 record["process_start"] = actual.get("process_start")
                 record["started_at_ns"] = actual.get("started_at_ns")
@@ -6616,10 +6657,20 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 record["configuration_identity"] = config_identity
                 frozen_identity_matches = (calibrate or _active_frontend_identity_matches(
                     frontend.get("app_identity"), stable_identity, sources))
+                historical_configuration_matches = (calibrate or
+                    _active_frontend_configuration_matches_historical(
+                        historical_configuration_identity, config_identity,
+                        actual.get("configuration_text"),
+                        work_directory=(Path(work_directory) if isinstance(work_directory, str)
+                                        else None),
+                        capture_directory=(directory / "captures").resolve(),
+                        system_directory=(Path(work_directory) / "system"
+                                          if content_route == "zip" and
+                                          isinstance(work_directory, str) else None)))
                 if (stable_identity != app_identity or config_identity is None or
                         config_identity != configuration_identity or
                         (not calibrate and (not frozen_identity_matches or
-                                            frontend.get("configuration_identity") != config_identity))):
+                                            not historical_configuration_matches))):
                     raise ValueError("identity")
                 observations = actual.get("observations")
                 captures = actual.get("captures")
@@ -7327,7 +7378,7 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
                 child.get("status") == "incomplete" and
                 child.get("pair") in {"right", "left", "fire", "combined", "scroll"} and
                 child.get("run_nonce") == nonce and
-                not any(key in child for key in
+                not any(child.get(key) is not None for key in
                         ("pid", "process_start", "started_at_ns", "ended_at_ns"))):
             # Ordinary scene acquisition can fail before acquiring a child PID.
             # Those unknown attempts don't join or weaken the explicit two-child
