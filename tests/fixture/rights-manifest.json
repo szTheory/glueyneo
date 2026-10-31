@@ -403,9 +403,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "e4bcd5a7d601f06b963d03b23448cd8054494412eec49e7e71f3e6ca8ab54eff",
-        "bytes": 203125,
-        "source_revision": "8071e421ec233bcb729e658c3a452ef557b97bfb",
+        "sha256": "968a68a5b14ce2f3f80c5f7702324228d2aa8852321ed498d024fb9624a9caab",
+        "bytes": 203144,
+        "source_revision": "789e21c623fb8cd06d453532c948a1bedfdbaa13",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -660,11 +660,11 @@
       {
         "path": "docs/native-save.md",
         "bytes": 28333,
-        "sha256": "12834ce7786b8695caddb0e1403b49a65552418960b62ada97a1b4a546cdfbef",
+        "sha256": "ab8d8cf3463c8f713cf14fe983fd5a99845660f60ce8aff014a497b8990a0142",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "efddda4a3b9c97bd05d83d4c69480a41ceaf2e33"
+        "source_revision": "789e21c623fb8cd06d453532c948a1bedfdbaa13"
       },
       {
         "path": "docs/native-state.md",
@@ -857,12 +857,12 @@
       },
       {
         "path": "tests/libretro/test_frontend_registration.py",
-        "bytes": 34365,
-        "sha256": "d339fe9cdfffd256b5a1c56b6f53b2d621e104e36c7b2b75386376d454069a9e",
+        "bytes": 34572,
+        "sha256": "f6e8133acc54fe916943071efe6e92beb54f27000564ca4badaaae53330ba0f2",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "8071e421ec233bcb729e658c3a452ef557b97bfb"
+        "source_revision": "789e21c623fb8cd06d453532c948a1bedfdbaa13"
       },
       {
         "path": "tests/libretro/test_frontend_replay.py",
@@ -1064,12 +1064,12 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 203125,
-        "sha256": "e4bcd5a7d601f06b963d03b23448cd8054494412eec49e7e71f3e6ca8ab54eff",
+        "bytes": 203144,
+        "sha256": "968a68a5b14ce2f3f80c5f7702324228d2aa8852321ed498d024fb9624a9caab",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "8071e421ec233bcb729e658c3a452ef557b97bfb"
+        "source_revision": "789e21c623fb8cd06d453532c948a1bedfdbaa13"
       },
       {
         "path": "tools/workflow/ci_policy.py",
