@@ -1776,16 +1776,136 @@ def _build_frontend_core(*, observations: bool = False) -> dict[str, object] | N
 
 
 def _frontend_core_build_is_fresh(build_directory: Path) -> bool:
-    """Check the configured frontend target's dependency graph without building it."""
+    """Check a frontend target's Ninja and CMake inputs without building it."""
+    suffix = {"darwin": ".dylib", "win32": ".dll"}.get(
+        sys.platform, ".so")
+    core = build_directory / ("glueyneo_libretro" + suffix)
+    manifest = build_directory / "build.ninja"
+    glob_check = build_directory / "CMakeFiles" / "VerifyGlobs.cmake"
+    glob_stamp = build_directory / "CMakeFiles" / "cmake.verify_globs"
+
     try:
-        result = subprocess.run(
-            ["ninja", "-C", str(build_directory), "-n", "glueyneo_libretro"],
+        if not core.is_file() or not manifest.is_file():
+            return False
+
+        # Ninja's dry run cannot know that a CONFIGURE_DEPENDS verification
+        # leaves its restat stamp unchanged, so it reports a spurious CMake
+        # regeneration. Run only CMake's generated membership check directly.
+        if glob_check.is_file():
+            if not glob_stamp.is_file():
+                return False
+            stamp_before = glob_stamp.stat().st_mtime_ns
+            checked = subprocess.run(
+                ["cmake", "-P", str(glob_check)], cwd=build_directory,
+                capture_output=True, text=True, check=False, timeout=30)
+            if (checked.returncode != 0 or
+                    "GLOB mismatch!" in (checked.stdout + checked.stderr) or
+                    glob_stamp.stat().st_mtime_ns != stamp_before):
+                return False
+
+            # CMake's RERUN_CMAKE edge lists every configure dependency. A
+            # newer input means the existing generated graph is not current.
+            queried = subprocess.run(
+                ["ninja", "-C", str(build_directory), "-t", "query", "build.ninja"],
+                capture_output=True, text=True, check=False, timeout=30)
+            if queried.returncode != 0:
+                return False
+            query_lines = (getattr(queried, "stdout", "") or "").splitlines()
+            if not query_lines or not query_lines[0].startswith("build.ninja:"):
+                return False
+            in_inputs = False
+            rerun_cmake = False
+            configure_inputs: list[str] = []
+            for line in query_lines[1:]:
+                stripped = line.strip()
+                if stripped.startswith("input:"):
+                    in_inputs = True
+                    rerun_cmake = "RERUN_CMAKE" in stripped
+                    continue
+                if stripped.startswith("outputs:"):
+                    break
+                if not in_inputs or not stripped:
+                    continue
+                if stripped.startswith("|"):
+                    stripped = stripped[1:].strip()
+                if stripped:
+                    configure_inputs.append(stripped)
+            if not rerun_cmake:
+                return False
+            manifest_mtime = manifest.stat().st_mtime_ns
+            for item in configure_inputs:
+                path = Path(item)
+                if not path.is_absolute():
+                    path = build_directory / path
+                try:
+                    if path.is_file() and path.stat().st_mtime_ns > manifest_mtime:
+                        return False
+                    if not path.exists():
+                        return False
+                except OSError:
+                    return False
+
+        # Check Ninja's actual target inputs instead of its speculative dry
+        # run. Include compiler depfile headers, which are not listed by
+        # `-t inputs`, and compare each header with the object compiled from it.
+        inputs = subprocess.run(
+            ["ninja", "-C", str(build_directory), "-t", "inputs", "glueyneo_libretro"],
             capture_output=True, text=True, check=False, timeout=30)
+        if inputs.returncode != 0:
+            return False
+        object_paths: list[Path] = []
+        core_mtime = core.stat().st_mtime_ns
+        for line in (getattr(inputs, "stdout", "") or "").splitlines():
+            value = line.strip()
+            if not value:
+                continue
+            path = Path(value)
+            if not path.is_absolute():
+                path = build_directory / path
+            if path.is_dir():
+                continue
+            if not path.is_file() or path.stat().st_mtime_ns > core_mtime:
+                return False
+            if path.suffix == ".o":
+                object_paths.append(path)
+
+        if object_paths:
+            relative_objects = [str(path.relative_to(build_directory))
+                                if path.is_relative_to(build_directory) else str(path)
+                                for path in object_paths]
+            dependencies = subprocess.run(
+                ["ninja", "-C", str(build_directory), "-t", "deps", *relative_objects],
+                capture_output=True, text=True, check=False, timeout=30)
+            if dependencies.returncode != 0:
+                return False
+            deps_by_object: dict[str, list[str]] = {}
+            current_object: str | None = None
+            for line in (getattr(dependencies, "stdout", "") or "").splitlines():
+                if ": #deps " in line:
+                    current_object = line.split(": #deps ", 1)[0]
+                    if not line.endswith("(VALID)"):
+                        return False
+                    deps_by_object[current_object] = []
+                elif line.startswith("    ") and current_object is not None:
+                    deps_by_object[current_object].append(line.strip())
+                elif line.strip().endswith(": deps not found"):
+                    return False
+            for object_name in relative_objects:
+                object_deps = deps_by_object.get(object_name)
+                if not object_deps:
+                    return False
+                object_path = build_directory / object_name
+                object_mtime = object_path.stat().st_mtime_ns
+                for item in object_deps:
+                    dependency_path = Path(item)
+                    if not dependency_path.is_absolute():
+                        dependency_path = build_directory / dependency_path
+                    if (not dependency_path.is_file() or
+                            dependency_path.stat().st_mtime_ns > object_mtime):
+                        return False
     except (OSError, subprocess.SubprocessError):
         return False
-    lines = (getattr(result, "stdout", "") or "").splitlines()
-    return (result.returncode == 0 and bool(lines) and
-            lines[-1].strip() == NINJA_UP_TO_DATE)
+    return True
 
 
 def _current_frontend_core(*, observations: bool = False) -> dict[str, object] | None:
