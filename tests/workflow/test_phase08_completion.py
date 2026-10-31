@@ -321,6 +321,46 @@ class Phase08CompletionTests(unittest.TestCase):
             self.assertEqual(req_path.read_text(encoding="utf-8"), with_delivery_pending(original))
             self.assertEqual(summary_path.read_bytes(), summary_before)
 
+    def test_shipping_rejects_historical_proof_selected_during_receipt_replacement(self) -> None:
+        player_receipt = delivery._valid_receipt(manifest_schema_version=2)
+        historical_receipt = delivery._valid_receipt(manifest_schema_version=1)
+        historical_live = delivery._valid_live_observations(historical_receipt)
+        self.assertEqual(player_receipt["source"]["commit"], historical_receipt["source"]["commit"])
+        with tempfile.TemporaryDirectory(prefix="phase08-proof-binding-") as directory:
+            root = Path(directory).resolve()
+            make_project(root)
+            receipt = root / "receipt.json"
+            player_bytes = json.dumps(player_receipt).encode("utf-8")
+            receipt.write_bytes(player_bytes)
+            req_path, summary_path = planning_paths(root)
+            original = req_path.read_text(encoding="utf-8")
+            summary_before = summary_path.read_bytes()
+
+            def observe(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess:
+                self.assertEqual(command[-1], str(receipt))
+                # The actual generic validator reads the historical receipt.
+                # Restore current bytes before returning: neither a precheck
+                # nor before/after file comparison identifies its proof class.
+                receipt.write_text(json.dumps(historical_receipt), encoding="utf-8")
+                try:
+                    selected = json.loads(receipt.read_text(encoding="utf-8"))
+                    verified = verifier_process(selected, historical_live)
+                    self.assertEqual(verified.returncode, 0, verified.stderr)
+                    self.assertEqual(json.loads(verified.stdout)["verified_public_assets"], 5)
+                finally:
+                    receipt.write_bytes(player_bytes)
+                return verified
+
+            with mock.patch.object(completion.subprocess, "run", side_effect=observe) as run:
+                with self.assertRaises(completion.CompletionError):
+                    completion.reconcile(
+                        root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                        delivery_receipt=receipt, source_commit=player_receipt["source"]["commit"])
+                run.assert_called_once()
+            self.assertEqual(receipt.read_bytes(), player_bytes)
+            self.assertEqual(req_path.read_text(encoding="utf-8"), with_delivery_pending(original))
+            self.assertEqual(summary_path.read_bytes(), summary_before)
+
     def test_failed_shipping_proof_demotes_stale_delivery_only(self) -> None:
         valid = delivery._valid_receipt(manifest_schema_version=2)
         live = delivery._valid_live_observations(valid)
@@ -384,7 +424,7 @@ class Phase08CompletionTests(unittest.TestCase):
             req_path, _summary_path = planning_paths(root)
             req_path.write_text(req_path.read_text(encoding="utf-8").replace(
                 "- [ ] **DEL-07**", "- [x] **DEL-07**").replace(
-                "| DEL-07 | Phase 08 | Pending|", "| DEL-07 | Phase 08 | Complete|"),
+                "| DEL-07 | Phase 08 | Pending", "| DEL-07 | Phase 08 | Complete"),
                 encoding="utf-8")
             receipt = root / "receipt.json"
             receipt.write_text(json.dumps(receipt_data), encoding="utf-8")
