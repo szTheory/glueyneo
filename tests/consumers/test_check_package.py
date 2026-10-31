@@ -131,7 +131,7 @@ class DocumentationClosureTest(unittest.TestCase):
             (source / relative).mkdir(parents=True, exist_ok=True)
         files = (
             "CMakeLists.txt", "LICENSE", ".release-please-manifest.json",
-            "docs/sdk-examples.md", "tools/diagnostic/main.c",
+            "docs/first-play.md", "docs/sdk-examples.md", "tools/diagnostic/main.c",
             "docs/native-state.md", "docs/native-save.md", "docs/frontend-continuation.md",
             "docs/testing.md", "docs/ownership-and-errors.md",
             "tests/sdk/guest_fixture.c", "tests/sdk/guest_fixture.h",
@@ -172,6 +172,22 @@ class DocumentationClosureTest(unittest.TestCase):
         source = self.source_tree("third_party/ymfm/LICENSE")
         with self.assertRaisesRegex(check_package.CheckError, "missing notice"):
             self.stage(source)
+
+    def test_missing_first_play_guide_fails_with_a_named_reason(self) -> None:
+        source = self.source_tree("docs/first-play.md")
+        with self.assertRaisesRegex(check_package.CheckError, "missing guide"):
+            self.stage(source)
+
+    def test_first_play_guide_is_copied_into_documentation_project(self) -> None:
+        source = self.source_tree()
+        with tempfile.TemporaryDirectory(prefix="glueyneo-doc-stage-") as temporary, \
+                mock.patch.object(check_package, "ROOT", source):
+            staged = Path(temporary) / "staged"
+            check_package.stage_documentation_project(staged)
+            self.assertEqual(
+                (staged / "docs/first-play.md").read_bytes(),
+                (source / "docs/first-play.md").read_bytes(),
+            )
 
 
 class PlayerBundleContractTest(unittest.TestCase):

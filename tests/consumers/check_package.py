@@ -1275,7 +1275,8 @@ def stage_documentation_project(destination: Path, source_root: Path | None = No
             "third_party/ymfm/NOTICE.md", "third_party/unity/LICENSE.txt",
         ),
         "guide": (
-            "docs/sdk-examples.md", "docs/native-state.md", "docs/native-save.md",
+            "docs/first-play.md", "docs/sdk-examples.md",
+            "docs/native-state.md", "docs/native-save.md",
             "docs/frontend-continuation.md", "docs/testing.md", "docs/ownership-and-errors.md",
         ),
     }
@@ -1296,6 +1297,7 @@ def stage_documentation_project(destination: Path, source_root: Path | None = No
     licenses.mkdir()
     shutil.copy2(source_root / "third_party/unity/LICENSE.txt", licenses / "Unity-LICENSE.txt")
     for relative in (
+        "docs/first-play.md",
         "docs/sdk-examples.md",
         "docs/native-state.md",
         "docs/native-save.md",
