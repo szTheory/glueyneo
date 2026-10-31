@@ -5870,7 +5870,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                   "unavailable" if capture_status == "unavailable" else "fail")
         result.update(status=status, capture_status=capture_status,
                       route_status=route_status, audibility="unknown",
-                      recognizable_sound="unknown")
+                      recognizable_sound="unknown",
+                      process_memory=actual.get("process_memory"))
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:
         _record_active_scene_failure(record, error)
@@ -6530,7 +6531,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     phase08_written = True
     if content_route == "zip":
         notification_outcome = "unknown"
-        memory_high_water = "unknown"
+        memory_measurement, memory_high_water = _phase08_zip_memory_measurement(
+            audio_trace, audio_controls, invocations)
         phase08_written = write_phase08_zip_report({
             "status": ("complete" if _phase08_zip_acceptance_complete(
                        report_written=written, identities_ok=identities_ok,
@@ -6549,6 +6551,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             "sound_outcomes": sound_outcomes,
             "notification_outcome": notification_outcome,
             "memory_high_water": memory_high_water,
+            "memory_measurement": memory_measurement,
         }, path=phase08_report_path)
     return {"status": ("active_scene_frontend_calibration_recorded" if calibrate else
                        "active_scene_frontend_recorded") if written and identities_ok and (not calibrate or temporal_ok) else
@@ -6966,6 +6969,78 @@ def _phase08_zip_acceptance_complete(*, report_written: bool, identities_ok: boo
         memory_high_water > 0)
 
 
+def _phase08_zip_memory_measurement(*sources: object) -> tuple[dict[str, object], object]:
+    """Summarize sampled RSS only when every retained owned-child sample is usable."""
+    records: dict[str, dict[str, object]] = {}
+
+    def collect(value: object) -> None:
+        if isinstance(value, dict):
+            memory = value.get("process_memory")
+            if isinstance(memory, dict):
+                invocation_id = memory.get("invocation_id")
+                if isinstance(invocation_id, str):
+                    records[invocation_id] = memory
+            for nested in value.values():
+                collect(nested)
+        elif isinstance(value, (list, tuple)):
+            for nested in value:
+                collect(nested)
+
+    for source in sources:
+        collect(source)
+    values = list(records.values())
+    method = "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID"
+    attribution = "owned_direct_child"
+    limitation = ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+                  "process-level resident-set snapshot, not allocator-stage accounting.")
+    if (not values or any(
+            value.get("status") != "measured" or value.get("unit") != "bytes" or
+            value.get("attribution") != attribution or
+            value.get("method") != "/bin/ps -o rss=,lstart= -p <owned_pid>" or
+            value.get("sampling_interval_target_ms") != 250 or
+            type(value.get("sample_count")) is not int or value["sample_count"] <= 0 or
+            type(value.get("max_observed_rss_bytes")) is not int or
+            value["max_observed_rss_bytes"] <= 0 or
+            value.get("peak_claim") != "observed_sampled_maximum_not_true_peak" or
+            value.get("limitation") !=
+            ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+             "process-level resident-set snapshot, not allocator-stage accounting.")
+            for value in values)):
+        return ({"status": "unknown", "method": method, "unit": "bytes",
+                 "attribution": attribution, "sampling_interval_target_ms": 250,
+                 "process_count": len(values), "sample_count": 0,
+                 "max_observed_rss_bytes": None,
+                 "peak_claim": "observed_sampled_maximum_not_true_peak",
+                 "limitation": limitation}, "unknown")
+    maximum = max(value["max_observed_rss_bytes"] for value in values)
+    summary = {"status": "measured", "method": method, "unit": "bytes",
+               "attribution": attribution, "sampling_interval_target_ms": 250,
+               "process_count": len(values),
+               "sample_count": sum(value["sample_count"] for value in values),
+               "max_observed_rss_bytes": maximum,
+               "peak_claim": "observed_sampled_maximum_not_true_peak",
+               "limitation": limitation}
+    return summary, maximum
+
+
+def _phase08_zip_memory_measurement_is_valid(value: object,
+                                             memory_high_water: object) -> bool:
+    return (isinstance(value, dict) and value.get("status") == "measured" and
+            value.get("method") ==
+            "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID" and
+            value.get("unit") == "bytes" and
+            value.get("attribution") == "owned_direct_child" and
+            value.get("sampling_interval_target_ms") == 250 and
+            type(value.get("process_count")) is int and value["process_count"] > 0 and
+            type(value.get("sample_count")) is int and value["sample_count"] > 0 and
+            type(memory_high_water) is int and memory_high_water > 0 and
+            value.get("max_observed_rss_bytes") == memory_high_water and
+            value.get("peak_claim") == "observed_sampled_maximum_not_true_peak" and
+            value.get("limitation") ==
+            ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+             "process-level resident-set snapshot, not allocator-stage accounting."))
+
+
 def _record_phase08_zip_frontend_block(*, input_identity: object,
                                        sources: object, importer_identity: object,
                                        failure_stage: object,
@@ -6975,6 +7050,7 @@ def _record_phase08_zip_frontend_block(*, input_identity: object,
                           ("scene", "composition", "right", "left", "projectile",
                            "release", "combined", "scroll", "overall")}
     unknown_sound = {name: "unknown" for name in ("music", "fire", "release", "overall")}
+    unknown_memory, _ = _phase08_zip_memory_measurement()
     stage = (failure_stage if isinstance(failure_stage, str) and
              re.fullmatch(r"[A-Za-z0-9._-]{1,64}", failure_stage) else "unknown")
     reason = ("frontend_input_authority_unavailable" if stage == "input" else
@@ -6988,6 +7064,7 @@ def _record_phase08_zip_frontend_block(*, input_identity: object,
         "configuration_identity": "not-observed",
         "predicate_results": unknown_predicates, "sound_outcomes": unknown_sound,
         "notification_outcome": "unknown", "memory_high_water": "unknown",
+        "memory_measurement": unknown_memory,
         "blocked_reason": reason, "blocked_stage": stage,
         "unverified_roles": ["memory_high_water", "notification", "scene", "sound"],
     }, path=report_path)
@@ -7035,7 +7112,18 @@ def write_phase08_zip_report(result: dict[str, object],
         "sound_outcomes": result.get("sound_outcomes", unknown_sound),
         "notification_outcome": result.get("notification_outcome", "unknown"),
         "memory_high_water": result.get("memory_high_water", "unknown"),
-        "status": result.get("status", "incomplete"),
+        "memory_measurement": result.get("memory_measurement", {
+            "status": "unknown", "method": "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID",
+            "unit": "bytes", "attribution": "owned_direct_child",
+            "sampling_interval_target_ms": 250, "process_count": 0,
+            "sample_count": 0, "max_observed_rss_bytes": None,
+            "peak_claim": "observed_sampled_maximum_not_true_peak",
+            "limitation": ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+                           "process-level resident-set snapshot, not allocator-stage accounting.")}),
+        "status": ("complete" if result.get("status") == "complete" and
+                   _phase08_zip_memory_measurement_is_valid(
+                       result.get("memory_measurement"), result.get("memory_high_water"))
+                   else "incomplete"),
     }
     for key in ("blocked_reason", "blocked_stage", "missing_roles", "unverified_roles"):
         if key in result:

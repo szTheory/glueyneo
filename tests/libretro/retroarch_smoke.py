@@ -3014,6 +3014,115 @@ def _active_scene_process_readbacks(process, *, foreground_pid: int | None = Non
             if pid is not None and retroarch_pids is not None else None}
 
 
+class OwnedProcessRssSampler:
+    """Sample RSS for one owned RetroArch child, without claiming its true peak."""
+
+    METHOD = "/bin/ps -o rss=,lstart= -p <owned_pid>"
+    INTERVAL_SECONDS = 0.25
+
+    def __init__(self, process, *, invocation_id: str,
+                 interval_seconds: float = INTERVAL_SECONDS) -> None:
+        pid = getattr(process, "pid", None)
+        if (type(pid) is not int or pid <= 0 or
+                not isinstance(invocation_id, str) or
+                re.fullmatch(r"[0-9a-f]{32}", invocation_id) is None or
+                type(interval_seconds) not in (int, float) or
+                not 0 < interval_seconds <= 5):
+            raise ValueError("invalid owned-process RSS sampling bounds")
+        self.process = process
+        self.pid = pid
+        self.invocation_id = invocation_id
+        self.interval_seconds = float(interval_seconds)
+        self.stop_event = threading.Event()
+        self.lock = threading.Lock()
+        self.thread: threading.Thread | None = None
+        self.process_start: str | None = None
+        self.sample_count = 0
+        self.max_rss_kib = 0
+        self.failure = None
+
+    def _sample_once(self) -> None:
+        if self.process.poll() is not None:
+            self.stop_event.set()
+            return
+        try:
+            sample = subprocess.run(
+                ["/bin/ps", "-o", "rss=,lstart=", "-p", str(self.pid)],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True, check=False, timeout=1.0)
+        except (OSError, subprocess.SubprocessError):
+            with self.lock:
+                self.failure = "sampler_unavailable"
+            self.stop_event.set()
+            return
+        line = sample.stdout.strip()
+        fields = line.split(maxsplit=1)
+        if sample.returncode != 0 or len(fields) != 2 or not fields[0].isdigit():
+            with self.lock:
+                self.failure = "owned_process_readback_unavailable"
+            self.stop_event.set()
+            return
+        if self.process.poll() is not None:
+            return
+        rss_kib, process_start = int(fields[0]), fields[1]
+        if rss_kib <= 0 or not process_start:
+            with self.lock:
+                self.failure = "invalid_owned_process_readback"
+            self.stop_event.set()
+            return
+        with self.lock:
+            if self.process_start is None:
+                self.process_start = process_start
+            elif self.process_start != process_start:
+                self.failure = "owned_pid_identity_changed"
+                self.stop_event.set()
+                return
+            self.sample_count += 1
+            self.max_rss_kib = max(self.max_rss_kib, rss_kib)
+
+    def _run(self) -> None:
+        while not self.stop_event.is_set():
+            self.stop_event.wait(self.interval_seconds)
+            if not self.stop_event.is_set():
+                self._sample_once()
+
+    def start(self) -> None:
+        if self.thread is not None:
+            raise RuntimeError("owned-process RSS sampler already started")
+        self._sample_once()
+        self.thread = threading.Thread(
+            target=self._run, name="owned-retroarch-rss-sampler", daemon=True)
+        self.thread.start()
+
+    def stop(self) -> dict[str, object]:
+        self.stop_event.set()
+        if self.thread is not None:
+            self.thread.join(timeout=2.0)
+            if self.thread.is_alive():
+                with self.lock:
+                    self.failure = "sampler_shutdown_timeout"
+        with self.lock:
+            failure = self.failure
+            sample_count = self.sample_count
+            max_rss_bytes = self.max_rss_kib * 1024
+        return {
+            "status": "measured" if sample_count > 0 and failure is None else "unavailable",
+            "method": self.METHOD,
+            "unit": "bytes",
+            "attribution": "owned_direct_child",
+            "owned_pid": self.pid,
+            "invocation_id": self.invocation_id,
+            "sampling_interval_target_ms": round(self.interval_seconds * 1000),
+            "sample_count": sample_count,
+            "max_observed_rss_bytes": max_rss_bytes if sample_count > 0 else None,
+            "peak_claim": "observed_sampled_maximum_not_true_peak",
+            "scope": "owned RetroArch direct child process only",
+            "limitation": ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+                           "process-level resident-set snapshot, not allocator-stage accounting."),
+            "failure": failure,
+        }
+
+
 def preflight_keyboard_posting(*, process=None) -> None:
     """Check posting authority before focusing or holding any input."""
     try:
@@ -4430,6 +4539,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             replay_path.write_bytes(replay_bytes)
             command.extend(("--play-replay", str(replay_path)))
         process = None
+        memory_sampler = None
         collector = MVSObservationCollector(None, process_log, invocation_id)
         if manual_handoff is None and replay_masks is None:
             collector.expect_mask(0)
@@ -4460,6 +4570,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     except OSError as error:
                         raise SmokeBlocked("pid-record", "active scene child PID could not be recorded") from error
                 collector.process = process
+                memory_sampler = OwnedProcessRssSampler(
+                    process, invocation_id=invocation_id)
+                memory_sampler.start()
                 def wait_event(kind):
                     while True:
                         records = collector.drain()
@@ -4643,7 +4756,14 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                             if getattr(process, "returncode", None) is None:
                                 request_frontend_quit(identity["bundle_id"], process, 2.0)
                         finally:
-                            kill_launched_group(process)
+                            try:
+                                kill_launched_group(process)
+                            finally:
+                                if memory_sampler is not None:
+                                    result["process_memory"] = memory_sampler.stop()
+                                    diagnostic = getattr(primary_error, "diagnostic", None)
+                                    if isinstance(diagnostic, dict):
+                                        diagnostic["process_memory"] = result["process_memory"]
                 finally:
                     log_sink.finish()
                     log_status, _, _ = retain_frontend_logs(log, process_log, stream, captures)
