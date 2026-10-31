@@ -5859,7 +5859,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:
         _record_active_scene_failure(record, error)
-        result.update(status="unavailable", reason="actual-audio-trace-incomplete")
+        result.update(status="unavailable", reason="actual-audio-trace-incomplete",
+                      failure_stage=record.get("failure_stage"))
     finally:
         record["result"] = dict(result)
         record["report_written"] = write_report(directory / "frontend-audio-trace.json", record)
@@ -6284,9 +6285,17 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 importer_identity=importer_identity)
         audio_trace = acquire_audio()
         if audio_trace.get("status") != "pass":
+            phase08_report_written = None
+            if content_route == "zip":
+                phase08_report_written = _record_phase08_zip_frontend_block(
+                    input_identity=input_identity, sources=sources,
+                    importer_identity=importer_identity,
+                    failure_stage=audio_trace.get("failure_stage"))
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
                     ("status", "capture_status", "route_status", "audibility",
-                     "recognizable_sound")}}
+                     "recognizable_sound")},
+                    "content_route": content_route,
+                    "phase08_report_written": phase08_report_written}
         if audio_only:
             return {"status": "active_scene_frontend_audio_recorded",
                     "private_identity_recorded": True, "predicate_results": unknown,
@@ -6499,10 +6508,15 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         written = _write_active_scene_contract(contract_path, contract, report_directory)
     phase08_written = True
     if content_route == "zip":
+        notification_outcome = "unknown"
+        memory_high_water = "unknown"
         phase08_written = write_phase08_zip_report({
-            "status": ("complete" if written and identities_ok and temporal_ok and
-                       outcomes.get("overall") == "pass" and
-                       sound_outcomes.get("overall") == "pass" else "incomplete"),
+            "status": ("complete" if _phase08_zip_acceptance_complete(
+                       report_written=written, identities_ok=identities_ok,
+                       temporal_ok=temporal_ok, predicates=outcomes,
+                       sound_outcomes=sound_outcomes,
+                       notification_outcome=notification_outcome,
+                       memory_high_water=memory_high_water) else "incomplete"),
             "content_route": "zip",
             "input_identity": input_identity,
             "normalized_media_identity": sorted(normalized_media_identities),
@@ -6512,8 +6526,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             "configuration_identity": configuration_identity or "unknown",
             "predicate_results": outcomes,
             "sound_outcomes": sound_outcomes,
-            "notification_outcome": "unknown",
-            "memory_high_water": "unknown",
+            "notification_outcome": notification_outcome,
+            "memory_high_water": memory_high_water,
         })
     return {"status": ("active_scene_frontend_calibration_recorded" if calibrate else
                        "active_scene_frontend_recorded") if written and identities_ok and (not calibrate or temporal_ok) else
@@ -6917,6 +6931,46 @@ def load_phase08_input_manifest(path: Path = PHASE08_INPUTS_PATH
     return "phase08_input_manifest_valid", (paths[0], paths[1]), identities
 
 
+def _phase08_zip_acceptance_complete(*, report_written: bool, identities_ok: bool,
+                                     temporal_ok: bool, predicates: object,
+                                     sound_outcomes: object,
+                                     notification_outcome: object,
+                                     memory_high_water: object) -> bool:
+    """Keep missing actual notification or process-memory evidence incomplete."""
+    return (
+        report_written is True and identities_ok is True and temporal_ok is True and
+        isinstance(predicates, dict) and predicates.get("overall") == "pass" and
+        isinstance(sound_outcomes, dict) and sound_outcomes.get("overall") == "pass" and
+        notification_outcome == "pass" and type(memory_high_water) is int and
+        memory_high_water > 0)
+
+
+def _record_phase08_zip_frontend_block(*, input_identity: object,
+                                       sources: object, importer_identity: object,
+                                       failure_stage: object) -> bool:
+    """Persist a ZIP frontend prelaunch/trace block without promoting claims."""
+    unknown_predicates = {name: "unknown" for name in
+                          ("scene", "composition", "right", "left", "projectile",
+                           "release", "combined", "scroll", "overall")}
+    unknown_sound = {name: "unknown" for name in ("music", "fire", "release", "overall")}
+    stage = (failure_stage if isinstance(failure_stage, str) and
+             re.fullmatch(r"[A-Za-z0-9._-]{1,64}", failure_stage) else "unknown")
+    reason = ("frontend_input_authority_unavailable" if stage == "input" else
+              "frontend_audio_trace_incomplete")
+    return write_phase08_zip_report({
+        "status": "incomplete", "content_route": "zip",
+        "input_identity": input_identity,
+        "normalized_media_identity": "not-established",
+        "code_identity": {"frontend_sources": sources, "importer": importer_identity},
+        "frontend_identity": "not-observed",
+        "configuration_identity": "not-observed",
+        "predicate_results": unknown_predicates, "sound_outcomes": unknown_sound,
+        "notification_outcome": "unknown", "memory_high_water": "unknown",
+        "blocked_reason": reason, "blocked_stage": stage,
+        "unverified_roles": ["memory_high_water", "notification", "scene", "sound"],
+    })
+
+
 def _resolve_active_scene_media(input_root: Path, content_route: str,
                                 zip_input_manifest: Path
                                 ) -> tuple[str, tuple[Path, Path] | None,
@@ -6961,7 +7015,7 @@ def write_phase08_zip_report(result: dict[str, object],
         "memory_high_water": result.get("memory_high_water", "unknown"),
         "status": result.get("status", "incomplete"),
     }
-    for key in ("blocked_reason", "missing_roles", "unverified_roles"):
+    for key in ("blocked_reason", "blocked_stage", "missing_roles", "unverified_roles"):
         if key in result:
             report[key] = result[key]
     return write_report(Path(path), report)
