@@ -93,6 +93,29 @@ class Phase08ZipRouteTests(unittest.TestCase):
         self.assertTrue(q._phase08_zip_acceptance_complete(
             **shared, notification_outcome="pass", memory_high_water=4096))
 
+    def test_zip_memory_evidence_requires_method_units_attribution_and_sampling_limits(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        evidence = {
+            "status": "measured",
+            "method": "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID",
+            "unit": "bytes",
+            "attribution": "owned_direct_child",
+            "sampling_interval_target_ms": 250,
+            "process_count": 2,
+            "sample_count": 20,
+            "max_observed_rss_bytes": 4096,
+            "peak_claim": "observed_sampled_maximum_not_true_peak",
+            "limitation": "Fixed-interval RSS samples can miss shorter peaks; RSS is a process-level resident-set snapshot, not allocator-stage accounting.",
+        }
+        self.assertTrue(q._phase08_zip_memory_measurement_is_valid(evidence, 4096))
+        for field, value in (("unit", "KiB"), ("attribution", "whole_host"),
+                             ("sampling_interval_target_ms", 0),
+                             ("peak_claim", "true_peak"),
+                             ("max_observed_rss_bytes", 8192)):
+            invalid = dict(evidence, **{field: value})
+            with self.subTest(field=field):
+                self.assertFalse(q._phase08_zip_memory_measurement_is_valid(invalid, 4096))
+
     def test_first_frontend_fault_keeps_its_bounded_local_stage(self) -> None:
         from tools.mvs import qualify_local_boot as q
         error = q._load_retroarch_smoke().SmokeBlocked("audio-route", "synthetic failure")
