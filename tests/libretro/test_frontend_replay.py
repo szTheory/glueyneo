@@ -370,19 +370,34 @@ class ReplayTests(unittest.TestCase):
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
+struct retro_game_info { const char *path; const void *data; size_t size; const char *meta; };
+struct retro_game_info_ext {
+ const char *full_path; const char *archive_path; const char *archive_file;
+ const char *dir; const char *name; const char *ext; const char *meta;
+ const void *data; size_t size; bool file_in_archive; bool persistent_data;
+};
 static bool (*env)(unsigned, void*);
 static void (*video)(const void*, unsigned, unsigned, size_t);
 static void (*poll)(void);
 static int16_t (*input)(unsigned, unsigned, unsigned, unsigned);
 static size_t (*audio)(const int16_t*, size_t);
 static uint32_t pixels[320*224];
-void retro_set_environment(bool (*f)(unsigned, void*)) { env=f; }
+static bool content_override_supported;
+void retro_set_environment(bool (*f)(unsigned, void*)) { env=f; content_override_supported=env(65,NULL); }
 void retro_set_video_refresh(void (*f)(const void*,unsigned,unsigned,size_t)) { video=f; }
 void retro_set_input_poll(void (*f)(void)) { poll=f; }
 void retro_set_input_state(int16_t (*f)(unsigned,unsigned,unsigned,unsigned)) { input=f; }
 void retro_set_audio_sample_batch(size_t (*f)(const int16_t*,size_t)) { audio=f; }
 void retro_init(void) { }
-bool retro_load_game(const void *game) { int format=1; (void)game; return env(10,&format); }
+bool retro_load_game(const struct retro_game_info *game) {
+ const struct retro_game_info_ext *info=NULL; int format=1;
+ return content_override_supported && game && game->path && game->data && game->size &&
+        env(66,&info) && info && info->full_path && info->ext &&
+        strcmp(game->path,info->full_path)==0 && strcmp(info->ext,"gnmv")==0 &&
+        info->data==game->data && info->size==game->size && !info->file_in_archive &&
+        env(10,&format);
+}
 void retro_run(void) {
   poll(); uint32_t rgb=input(0,1,0,2) ? 0x00010203 : 0x00040506;
   for(unsigned i=0;i<320*224;i++) pixels[i]=rgb;

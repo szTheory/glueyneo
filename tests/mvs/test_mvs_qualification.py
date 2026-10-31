@@ -48,6 +48,26 @@ Y_ZOOM_SIZE = 0x20000
 
 
 class Phase08ZipRouteTests(unittest.TestCase):
+    def test_zip_report_allows_a_fresh_ignored_attempt_path_without_replacing_it(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+        try:
+            with mock.patch.object(q, "ignored", return_value=True):
+                self.assertTrue(q.write_phase08_zip_report(
+                    {"status": "incomplete", "blocked_reason": "first-fault"},
+                    path=path))
+                first = path.read_bytes()
+                self.assertFalse(q.write_phase08_zip_report(
+                    {"status": "complete"}, path=path))
+                self.assertEqual(path.read_bytes(), first)
+                self.assertFalse(q.write_phase08_zip_report(
+                    {"status": "complete"}, path=Path("local/qualification/other.json")))
+                self.assertFalse(q.write_phase08_zip_report(
+                    {"status": "complete"},
+                    path=Path("local/qualification/phase08-zip-../escape.json")))
+        finally:
+            path.unlink(missing_ok=True)
+
     def test_zip_prelaunch_failure_is_retained_as_incomplete_report(self) -> None:
         from tools.mvs import qualify_local_boot as q
         with mock.patch.object(q, "write_phase08_zip_report", return_value=True) as write:
