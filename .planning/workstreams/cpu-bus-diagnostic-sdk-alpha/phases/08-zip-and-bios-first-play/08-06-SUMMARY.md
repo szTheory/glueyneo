@@ -21,11 +21,11 @@ key-files:
 decisions:
   - Keep frozen Phase 06/07 contracts as schedule and semantic references; bind current ZIP execution to current importer, source, core, frontend and configuration evidence.
   - Keep all six Phase 08 requirement rows Pending and all task acceptance claims incomplete while actual frontend evidence remains inconclusive.
-  - The user explicitly resumed GUIHOLD; the first resumed actual run is blocked at macOS keyboard-event authority, and the user will grant Accessibility permission before the next attempt.
+  - The user explicitly resumed GUIHOLD; Terminal's input-authority preflight now passes, and the latest run stopped before frontend launch because the observation-enabled core build graph was stale.
 metrics:
   duration: 67m
   completed: 2026-10-31
-  tasks: 1 of 2 complete; task 2 resumed and incomplete pending macOS Accessibility permission
+  tasks: 1 of 2 complete; task 2 resumed and incomplete pending fresh Terminal-context qualification
   files: 6
 commits: 53
 plan_head_before: b07bbd3afffb3c29786101daa100b4ccef226b20
@@ -41,7 +41,7 @@ status: blocked
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**The ZIP harness fixes and regressions are current; actual acceptance remains blocked because macOS denied keyboard-event posting during the resumed GUI run.**
+**The ZIP harness fixes and regressions are current; actual acceptance remains blocked pending a fresh Terminal-context frontend run.**
 
 ## Current Resumption Update (2026-10-31)
 
@@ -51,13 +51,17 @@ The fresh actual attempt used the accepted ZIP/BIOS baseline, current observatio
 
 The earlier visual attempt's six captures and replay still failed the old frozen-config identity comparison; the narrow compatibility regression now validates that retained receipt. It remains historical evidence and does not replace a new complete actual run. All six Phase 08 requirements remain Pending.
 
+## Latest Terminal-Context Attempt (2026-10-31)
+
+The user ran `local/qualification/phase08-zip-terminal-run.zsh`. Its read-only event-access preflight passed, but the qualifier returned `active_scene_frontend_build_failed` before launching RetroArch. The observation-enabled core's generated CMake/Ninja graph was stale; no scene predicates ran. The attempt log is retained under `build/phase08-06/phase08-zip-terminal-<nonce>.log`, but the CLI did not create the requested JSON receipt before this early failure. I reconfigured and rebuilt the observation-enabled core; `_current_frontend_core(observations=True)` now returns a fresh identity. The local launcher is corrected to bind its unique path with `--phase08-report` as well as `--report`. No actual behavior result is claimed. The user should rerun the guarded launcher from Terminal; it will fail closed before RetroArch if event access is unavailable.
+
 ## Outcome
 
 Task 1 is complete. The existing finite scene runner accepts an explicit `zip` or `gnmv` route and an explicit two-file manifest. On the ZIP route, RetroArch receives the original game ZIP and an isolated copy of the explicit BIOS; normalized GNMV output remains a private comparison and replay reference. Route evidence binds the ZIP, BIOS, isolated system directory, adapter video callback witness, current source/core, frontend and configuration.
 
 The exact already-accepted Phase 06 baseline pair contains the pinned main BIOS, SM1 and zoom roles. Managed host preflights passed, and the bounded actual ZIP attempt launched RetroArch. It timed out waiting for sampled video after the owned frontend was no longer foreground. No pause action appears in the runner flow; retained observations show the scheduled coin/start/release sequence and a neutral final guest mask. The owned child was alive at the failure snapshot, the existing owned cleanup path completed, and a fresh exact process check found no RetroArch process afterward. Because the user observed a paused emulator and may have interacted with it, classify this attempt as potentially interfered, not as a proven native/core fault. Its scene and sound outcomes remain unknown.
 
-The fresh ignored ZIP receipt remains `incomplete` at the observation stage. The existing canonical prelaunch report is preserved unchanged, and the interruption classification is in the ignored `build/phase08-06/` receipt. The accepted bad-BIOS presentation, valid actual ZIP retry, save/input sentinel comparison, and actual memory high-water remain unverified. The explicit GUIHOLD has been lifted, but no retry should start until the Terminal-context access preflight passes. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
+The fresh ignored ZIP receipt remains `incomplete` at the observation stage. The existing canonical prelaunch report is preserved unchanged, and the interruption classification is in the ignored `build/phase08-06/` receipt. The accepted bad-BIOS presentation, valid actual ZIP retry, save/input sentinel comparison, and actual memory high-water remain unverified. The explicit GUIHOLD has been lifted. Terminal event access passed on the latest attempt, which stopped before frontend launch because the observation core was stale; that core is now rebuilt and fresh. Rerun the guarded launcher. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
 
 ## Verification
 
@@ -72,6 +76,7 @@ The 67-minute duration is the original Task 1 measurement; Task 2 continuation t
 - `python3 -m py_compile` on the six owned runner/test files and `git diff --check` — passed.
 - Resumed continuation: RetroArch smoke passed (255 tests, one existing skip); MVS qualification passed (173 tests, 21 existing skips); frontend replay passed (16 tests); `mvs_callback_contract` passed. The observation-enabled Libretro core was rebuilt and freshness rechecked.
 - The fresh actual ZIP attempt stopped before audio/video capture because macOS denied `CGPreflightPostEventAccess`; the ignored report records `frontend_input_authority_unavailable`. This attempt contributes no actual behavior pass.
+- Latest Terminal-context attempt: event-access preflight passed; stale observation-core build stopped the runner before frontend launch. CMake reconfiguration and the core rebuild succeeded, and current-core freshness now passes. The attempt log is retained; the runner did not create its JSON receipt. The helper now passes the unique path using `--phase08-report`.
 - The committed-source Task 1 tracer gate passed after commit `d6c74608`.
 
 Task 2 first exposed a replay-harness defect: the child claimed extended game-info support without providing content metadata, and the core rejected a null-path load. The harness now supplies a real temporary `.gnmv` path plus the `GET_GAME_INFO_EXT` fields, with a compiled-child regression. Fresh report paths preserve earlier no-replace receipts. A second actual attempt reached the frontend but became inconclusive when sampled video stopped and foreground ownership was lost. The host preflights passed in the managed context; the earlier sandbox-false report remains untouched and is superseded for current routing.
@@ -104,6 +109,8 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 - Actual scene/sound, visible notification, retry/sentinel evidence, and accepted `memory_high_water` remain `unknown`. Plan 08-09 completed the notification/retry/sentinel producer, but only synthetic evidence has exercised it. The memory sampler has not been exercised in an accepted actual run.
 
 ## Next Action
+
+The prior invocation passed the Terminal-context input check but stopped before frontend launch on a stale core. The observation core is now rebuilt and freshness-checked; rerun the guarded launcher below.
 
 The next action belongs to the user: from the repository root in a fresh Terminal window, run `zsh local/qualification/phase08-zip-terminal-run.zsh`. It uses Terminal's existing permission, performs a no-input access preflight, and launches no frontend if access is still denied. If the campaign starts, leave the Mac idle until it exits, then tell the agent; the script prints fresh ignored report and log paths. It never changes macOS permissions. Plan 06 remains incomplete at 1/2 tasks; all actual outcomes and all six Phase 08 requirements remain unaccepted until a valid report passes.
 

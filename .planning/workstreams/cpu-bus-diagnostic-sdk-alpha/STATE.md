@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Task 08-06-02 blocked pending user Accessibility grant after keyboard posting was denied
-last_updated: "2026-10-31T22:44:06Z"
+stopped_at: Task 08-06-02 retry needed after stale observation-core build; Terminal input preflight passed
+last_updated: "2026-10-31T22:49:32Z"
 last_activity: 2026-10-31
-last_activity_desc: Python.app permission did not clear the shell preflight and was turned back off; a guarded Terminal launcher is ready for the user.
+last_activity_desc: Terminal permission preflight passed; runner stopped before frontend due stale observation-core build, now rebuilt and fresh.
 state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
 progress:
   total_phases: 3
@@ -32,11 +32,11 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting user Accessibility grant)
+Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting fresh Terminal-context run)
 Total Plans in Phase: 15
 Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and blocked before keyboard input
-Status: Executing Phase 08; Task 08-06-02 incomplete, waiting for user permission change
-Last activity: 2026-10-31 — configuration/recovery fixes and automated checks passed; the actual run stopped before audio/video capture because macOS denied keyboard posting
+Status: Executing Phase 08; Task 08-06-02 incomplete, awaiting retry after core rebuild
+Last activity: 2026-10-31 — Terminal input preflight passed; runner stopped before frontend because the observation-enabled core build graph was stale, then core was rebuilt and freshness passed
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -154,21 +154,22 @@ interfered, not a proven native/core fault. Its scene, sound, notification,
 retry/sentinel, and actual memory outcomes remain unknown; its receipt and
 interruption log are preserved.
 
-The user explicitly resumed GUIHOLD. The fresh attempt then stopped before
-audio/video acquisition because macOS denied `CGPreflightPostEventAccess` for
-keyboard posting. The ignored report
-`local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json` records
-`frontend_input_authority_unavailable`. A fresh preflight still returned
-denied after `Python.app` (`org.python.python`) was enabled in System Settings.
-The supported request API also returned false without posting input. Python's
-entry has been turned off again. `Terminal.app` was already enabled, so the
-guarded local launcher
-`local/qualification/phase08-zip-terminal-run.zsh` is ready to run in a fresh
-Terminal window. It checks the access state first and launches no frontend if
-the preflight is denied; if granted, it runs the existing bounded campaign
-with unique ignored report/log paths. It does not change macOS permissions.
-Keep all actual scene, sound, notification, retry/sentinel, memory, and six
-Phase 08 requirement outcomes unknown/Pending until an accepted report exists.
+The user explicitly resumed GUIHOLD. The earlier attempt stopped before
+audio/video acquisition because macOS denied keyboard posting; its ignored
+receipt records `frontend_input_authority_unavailable`. Enabling `Python.app`
+did not authorize the assistant shell process, so that entry is off again.
+The user then ran the guarded script in Terminal; its no-input event-access
+preflight passed. The runner stopped before frontend launch with
+`active_scene_frontend_build_failed` because the observation-enabled core's
+generated CMake/Ninja graph was stale. Its log is retained under
+`build/phase08-06/phase08-zip-terminal-<nonce>.log`; the requested JSON path was
+not created before this failure. Reconfigured and rebuilt
+`build/local-frontend-observations/glueyneo_libretro.dylib`; the current-core
+freshness check now passes. The local launcher now passes its unique report
+path to `--phase08-report` as well as the outer report option. The user should
+rerun it from Terminal; its guarded preflight will prevent launch if access is
+no longer available. No actual scene, sound, notification, retry/sentinel,
+memory, or Phase 08 requirement outcome is accepted yet.
 
 The supplied folder reference and private Last Blade 2 feedback remain only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
@@ -186,12 +187,12 @@ incomplete. Do not repeat completed gap plans or create a duplicate plan from
 the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
 **Next actor: user.** From the repository root in a fresh Terminal window, run
-`zsh local/qualification/phase08-zip-terminal-run.zsh`.
-The script uses Terminal's existing permission, checks access before launch,
-and stops without starting RetroArch if the preflight is denied. If it starts,
-leave the Mac idle until it exits, then tell the agent; the printed report and
-log paths are under ignored `local/qualification/` and `build/phase08-06/`.
-Keep this checkout and its ignored evidence. All six requirements remain
+`zsh local/qualification/phase08-zip-terminal-run.zsh` again. The observation
+core has been reconfigured, rebuilt, and checked fresh. The script uses
+Terminal's existing permission, checks access before launch, and stops without
+starting RetroArch if the preflight is denied. If it starts, leave the Mac idle
+until it exits, then tell the agent; it prints fresh ignored report and log
+paths. Keep this checkout and ignored evidence. All six requirements remain
 Pending, Phase 08 remains incomplete, and publication stays a later shipping
 step.
 
@@ -201,16 +202,16 @@ Plans 08-14 and 08-15 repair G-08-1 and G-08-2. Their focused checks and the
 current save, CI-policy and frontend suites passed. This continuation also
 passed the RetroArch smoke, MVS qualification, frontend replay, and callback
 contract checks. The current UAT preserves the earlier failures and automated
-resolutions; actual acceptance remains blocked on the user-side Accessibility
-change and the separate unpublished-release boundary. No GitHub Actions run
+resolutions; actual acceptance remains blocked pending a fresh Terminal-context
+run and the separate unpublished-release boundary. No GitHub Actions run
 was found for current HEAD. The standing zero-human-first and CI-efficiency
 preferences are recorded in [METHODOLOGY.md](../../METHODOLOGY.md).
 
 The phase-goal report is stale relative to the completed gap plans. Do not
 repeat the closed machine checks or create another gap plan until a refreshed
 goal assessment establishes remaining repository work. The prior GUIHOLD has
-been lifted; actual frontend acceptance is currently waiting on the user's
-Accessibility change. The separate shipping check is not started.
+been lifted; actual frontend acceptance is waiting on a fresh Terminal-context
+run after the observation-core rebuild. The separate shipping check is not started.
 
 Context can be cleared **in this checkout**; both gap summaries, the clean
 incremental code review, current state, roadmap, plans, UAT, diagnosis reports,
@@ -284,7 +285,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 
 ### Blockers
 
-- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. The assistant shell's event-posting preflight remains denied even with `Python.app` enabled, so no frontend run started; that entry is now off. `Terminal.app` already has Accessibility access. The user must run the guarded local launcher from Terminal; it will stop before frontend launch unless that process-context preflight passes. Keep all actual claims unknown.
+- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. Terminal's event-posting preflight passed, but the runner found a stale observation-enabled core and stopped before frontend launch. That core is now rebuilt and fresh; the user must rerun the guarded launcher from Terminal. The assistant shell still lacks event-posting access and must not be used for a GUI retry. Keep all actual claims unknown.
 
 
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
@@ -295,22 +296,24 @@ also complete, and their UAT reconciliation is recorded above. The old
 gap-execution command in this historical handoff is no longer current. The
 installed phase route still reflects the stale 08-VERIFICATION report;
 reconcile it against current evidence before planning. The prior GUIHOLD was
-released, but actual acceptance is waiting on the user's Accessibility change.
-Publication remains separate.
+released, Terminal event access passed, and actual acceptance is waiting on a
+fresh run after the observation-core rebuild. Publication remains separate.
 
 **Current pause (2026-10-31):** Commits `19726a9a` and `96f29628` record the
 config-policy and pre-launch recovery fixes. RetroArch smoke (255 tests, one
 existing skip), MVS qualification (173, 21 existing skips), frontend replay
-(16), and `mvs_callback_contract` passed. The observation-enabled core was
-rebuilt and is fresh. The latest actual receipt is
+(16), and `mvs_callback_contract` passed. The observation-enabled core is
+reconfigured, rebuilt and fresh. The earlier actual receipt is
 `local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json`; it is
 incomplete because macOS denied `CGPreflightPostEventAccess` before audio or
-visual acquisition. No local build or ignored qualification evidence was
-deleted. The Python.app switch failed to authorize the assistant shell process
-and was turned off again. The guarded local Terminal launcher is syntax-checked
-at `local/qualification/phase08-zip-terminal-run.zsh`; it does not post input
-during preflight and only starts the campaign if access is granted. The user
-acts next by running `zsh local/qualification/phase08-zip-terminal-run.zsh`
-from the repository root in a fresh Terminal window, then sharing its printed
-result. Phase 08 and all six requirements remain incomplete/Pending. Keep this
-checkout and its ignored evidence.
+visual acquisition. The user's new Terminal attempt passed the input preflight
+but stopped at the stale core build before any frontend launch. Its log remains
+under `build/phase08-06/`; the named JSON report was not created. No local
+qualification evidence was deleted. Python.app access is off; Terminal's
+pre-existing permission was not changed. The syntax-checked local launcher at
+`local/qualification/phase08-zip-terminal-run.zsh` now supplies a fresh Phase
+08 report path and will only launch after its own preflight passes. The user
+acts next by rerunning `zsh local/qualification/phase08-zip-terminal-run.zsh`
+from the repository root in Terminal and sharing its printed result. Phase 08
+and all six requirements remain incomplete/Pending. Keep this checkout and its
+ignored evidence.
