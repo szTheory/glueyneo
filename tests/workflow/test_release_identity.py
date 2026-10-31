@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise draft recovery across a protected workflow repair without retagging."""
+import hashlib
 import json
 import os
 import re
@@ -138,6 +139,11 @@ class ReleaseIdentityTests(unittest.TestCase):
             archive_dir = self.repo / 'build/release-matrix' / ('release-matrix-' + platform)
             archive_dir.mkdir(parents=True)
             (archive_dir / f'glueyneo-sdk-0.2.0-{platform}.tar.gz').write_bytes(platform.encode())
+            player = archive_dir / f'glueyneo-player-0.2.0-{platform}.tar.gz'
+            player_bytes = f'player fixture: {platform}'.encode()
+            player.write_bytes(player_bytes)
+            (archive_dir / (player.name + '.sha256')).write_text(
+                hashlib.sha256(player_bytes).hexdigest() + '  ' + player.name + '\n', encoding='ascii')
             if platform == 'linux-x86_64':
                 (archive_dir / 'glueyneo-source-0.2.0.tar.gz').write_bytes(b'original source fixture')
         environment = {**os.environ, 'RELEASE_COMMIT': self.source, 'RELEASE_VERSION': '0.2.0',
@@ -148,6 +154,17 @@ class ReleaseIdentityTests(unittest.TestCase):
                                   capture_output=True, text=True, timeout=10)
         result = execute('false')
         self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = json.loads((self.repo / 'build/expected-release-manifest.json').read_text())
+        self.assertEqual(manifest['schema_version'], 2)
+        manifest_names = {row['name'] for row in manifest['assets']}
+        self.assertEqual(manifest_names, {
+            'glueyneo-source-0.2.0.tar.gz',
+            *(f'glueyneo-sdk-0.2.0-{profile}.tar.gz'
+              for profile in ('linux-x86_64', 'macos-arm64', 'windows-x86_64')),
+            *(name for profile in ('linux-x86_64', 'macos-arm64', 'windows-x86_64')
+              for name in (f'glueyneo-player-0.2.0-{profile}.tar.gz',
+                           f'glueyneo-player-0.2.0-{profile}.tar.gz.sha256')),
+        })
         prior = self.repo / 'build/prior/expected-release-manifest.json'
         prior.parent.mkdir()
         shutil.copy2(self.repo / 'build/expected-release-manifest.json', prior)
@@ -242,6 +259,14 @@ class ReleaseIdentityTests(unittest.TestCase):
         self.assertIn('sparse-checkout: tools/release_manifest.py', workflow)
         self.assertIn('python3 build/release-tools/tools/release_manifest.py build --repo . --commit', workflow)
         self.assertIn('python build/release-tools/tools/release_manifest.py build --repo . --commit', workflow)
+        self.assertIn('path: build/release-assets/*', workflow)
+        for profile in ('linux-x86_64', 'macos-arm64', 'windows-x86_64'):
+            archive = f'glueyneo-player-${{RELEASE_VERSION}}-{profile}.tar.gz'
+            self.assertIn(archive, stage)
+            self.assertIn(archive + '.sha256', stage)
+            self.assertIn(f'--archive "build/release-download/{archive}"', workflow)
+        self.assertIn('python tests/consumers/test_release_consumer.py --verify-downloaded', workflow)
+        self.assertIn('player-core-system-info', (ROOT / 'tests/consumers/test_release_consumer.py').read_text())
         ci = (ROOT / '.github/workflows/ci.yml').read_text()
         self.assertIn('Verify Windows release archives and relocated consumers', ci)
         self.assertIn('&& python tools/verify_sdk.py --suite release-consumer', ci)

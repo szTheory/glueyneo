@@ -322,6 +322,41 @@ class ReleaseManifestBoundaryTests(unittest.TestCase):
             with self.assertRaisesRegex(release_state.ReleaseStateError, "identity is malformed"):
                 release_state.expected_api_assets(manifest_path)
 
+    def test_player_sidecars_are_exact_and_bound_to_manifest_archives(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-player-sidecar-") as temporary:
+            root = Path(temporary)
+            files: dict[str, bytes] = {}
+            for name in sorted(release_state.required_archive_names(self.VERSION, schema_version=2)):
+                if name.endswith(".sha256"):
+                    archive_name = name.removesuffix(".sha256")
+                    archive_digest = hashlib.sha256(files[archive_name]).hexdigest()
+                    content = f"{archive_digest}  {archive_name}\n".encode("ascii")
+                else:
+                    content = f"archive bytes: {name}".encode("ascii")
+                files[name] = content
+            rows = []
+            for name, content in files.items():
+                (root / name).write_bytes(content)
+                rows.append({"name": name, "size": len(content),
+                             "sha256": hashlib.sha256(content).hexdigest()})
+            manifest = {"schema_version": 2, "tag": f"v{self.VERSION}",
+                        "source_commit": self.COMMIT, "version": self.VERSION,
+                        "assets": rows}
+            manifest_path = root / "release-manifest.json"
+            manifest_path.write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
+            manifest_download = root / "release-manifest.json"
+            manifest_download.write_bytes(manifest_path.read_bytes())
+            self.assertEqual(release_state.validate_downloaded_assets(root, manifest_path)["schema_version"], 2)
+            sidecar_name = "glueyneo-player-0.1.0-linux-x86_64.tar.gz.sha256"
+            sidecar = f"{'0' * 64}  {sidecar_name.removesuffix('.sha256')}\n".encode("ascii")
+            (root / sidecar_name).write_bytes(sidecar)
+            sidecar_row = next(row for row in manifest["assets"] if row["name"] == sidecar_name)
+            sidecar_row.update(size=len(sidecar), sha256=hashlib.sha256(sidecar).hexdigest())
+            manifest_path.write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
+            manifest_download.write_bytes(manifest_path.read_bytes())
+            with self.assertRaisesRegex(release_state.ReleaseStateError, "sidecar differs"):
+                release_state.validate_downloaded_assets(root, manifest_path)
+
 
 def packaged_record(output: str, marker: str, *, role: str | None = None) -> dict[str, object]:
     rows = [line[len(marker):] for line in output.splitlines() if line.startswith(marker)]
@@ -1138,6 +1173,23 @@ class PlayerArchiveTests(unittest.TestCase):
             else:
                 self.assertEqual((root / packaged).read_bytes(), (static / installed).read_bytes())
 
+    def test_downloaded_player_consumer_emits_source_and_archive_bound_runtime_proof(self) -> None:
+        download = Path(self.temp.name) / "player-download"
+        download.mkdir()
+        shutil.copy2(self.player_archive, download / self.player_archive.name)
+        proof = verify_downloaded_player(
+            download, commit=self.commit, version=self.version,
+            platform_name=self.platform_name,
+            source_archive_sha256=self.record["source_sha256"],
+            destination=Path(self.temp.name) / "player-consumer-proof",
+        )
+        self.assertEqual(proof["outcome"], "pass")
+        self.assertEqual(proof["case_id"], "player.core-system-info")
+        self.assertEqual(proof["source_commit"], self.commit)
+        self.assertEqual(proof["archive_sha256"], self.record["player_sha256"])
+        self.assertEqual(proof["source_archive_sha256"], self.record["source_sha256"])
+        self.assertRegex(proof["core_sha256"], r"^[0-9a-f]{64}$")
+
     def test_player_archive_rejects_missing_and_extra_members(self) -> None:
         for label, mutate in (
             ("missing", lambda root: (root / "licenses/zlib/LICENSE").unlink()),
@@ -1199,9 +1251,40 @@ def _consumer_cache_values(cache: Path) -> dict[str, str]:
     return values
 
 
+def verify_downloaded_player(download: Path, *, commit: str, version: str,
+                            platform_name: str, source_archive_sha256: str,
+                            destination: Path) -> dict[str, object]:
+    """Extract the exact downloaded player asset and return its real-core proof."""
+    archive = download / f"glueyneo-player-{version}-{platform_name}.tar.gz"
+    archive_sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+    extracted = destination / "player"
+    release_manifest.safe_extract(archive, extracted)
+    bundle = extracted / f"glueyneo-player-{version}"
+    try:
+        result = check_package.verify_player_bundle(
+            bundle, platform_name=platform_name, source_commit=commit,
+            version=version, source_archive_sha256=source_archive_sha256,
+        )
+    except check_package.CheckError as error:
+        raise RuntimeError(f"downloaded player consumer failed: {error}") from error
+    return {
+        "outcome": result["outcome"],
+        "case_id": result["case_id"],
+        "platform": result["platform"],
+        "source_commit": result["source_commit"],
+        "version": result["version"],
+        "archive": archive.name,
+        "archive_sha256": archive_sha256,
+        "source_archive_sha256": source_archive_sha256,
+        "core_sha256": result["core_sha256"],
+        "library_version": result["library_version"],
+        "valid_extensions": result["valid_extensions"],
+    }
+
+
 def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: str, version: str,
                               platform_name: str | None = None) -> dict[str, object]:
-    """Rebuild source offline and execute consumers from this host's downloaded SDK bytes."""
+    """Rebuild source offline and execute consumers from downloaded release bytes."""
     identity = release_state.validate_downloaded_assets(download, staged_manifest)
     if identity["source_commit"] != commit or identity["version"] != version:
         raise RuntimeError("downloaded release identity differs from the tested commit and version")
@@ -1211,6 +1294,7 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
         platform.machine().lower(), platform.machine().lower())
     platform_name = platform_name or f"{os_name}-{machine_name}"
     sdk_archive = download / f"glueyneo-sdk-{version}-{platform_name}.tar.gz"
+    source_archive_sha256 = hashlib.sha256(source_archive.read_bytes()).hexdigest()
     cmake = shutil.which("cmake")
     if cmake is None:
         raise RuntimeError("CMake is required for downloaded release verification")
@@ -1303,12 +1387,21 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
             toolchain_builds.append({"linkage": variant, "compiler_id": cache["CMAKE_C_COMPILER_ID"],
                                      "compiler_version": cache["CMAKE_C_COMPILER_VERSION"],
                                      "generator": cache.get("CMAKE_GENERATOR", "unknown")})
+        player_proof: dict[str, object] | None = None
+        if identity.get("schema_version") == 2:
+            player_proof = verify_downloaded_player(
+                download, commit=commit, version=version, platform_name=platform_name,
+                source_archive_sha256=source_archive_sha256, destination=work,
+            )
+            cases.append({"id": "player-core-system-info", "status": "pass",
+                          "detail": "downloaded player archive was relocated and its real core reported matching system info"})
         return {"outcome": "pass", "source_commit": commit, "version": version,
                 "platform": platform_name, "variants": ["static", "shared"], "downloaded_byte_verification": "pass",
-                "source_archive_sha256": hashlib.sha256(source_archive.read_bytes()).hexdigest(),
+                "source_archive_sha256": source_archive_sha256,
                 "sdk_archive_sha256": hashlib.sha256(sdk_archive.read_bytes()).hexdigest(),
                 "offline_source_rebuild": "pass", "guide_command_closure": "pass",
                 "relocated_consumer": "pass", "packaged_examples": "pass", "cases": cases,
+                **({"player": player_proof} if player_proof is not None else {}),
                 "toolchain": {"cmake_version": cmake_version, "configuration": "Release",
                               "source_compiler_id": source_toolchain["CMAKE_C_COMPILER_ID"],
                               "source_compiler_version": source_toolchain["CMAKE_C_COMPILER_VERSION"],

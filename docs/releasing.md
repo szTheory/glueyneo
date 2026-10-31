@@ -19,8 +19,15 @@ deletion or replacement.
 The workflow builds an offline source archive and complete static/shared SDK
 archives on Linux x86_64 with GNU 13.3.0, macOS arm64 with AppleClang
 17.0.0.17000013, and Windows x86_64 with MSVC 19.51.36260.0. It writes
-`release-manifest.json` with the exact source commit and final archive hashes,
-then stages the five expected release assets in the draft. The trusted staging
+`release-manifest.json` with the exact source commit and final archive hashes.
+The current schema-v2 inventory contains ten distributable files plus the
+manifest: the source archive, three SDK archives, three player archives, and
+one SHA-256 sidecar for each player archive. Schema-v1 inventories and receipts
+remain readable for historical deliveries. Each player archive is assembled
+from that platform's existing static Release install tree and includes the
+Libretro core, matching `.info` metadata, first-play guide, project license,
+dependency notices, and a per-member digest manifest. No separate player build
+lane is added. The trusted staging
 job downloads those private draft assets with its scoped App token and verifies
 all bytes against the expected manifest without extracting or executing them.
 It relays the raw downloaded files as an immutable workflow artifact. Three
@@ -66,9 +73,16 @@ recipes/helpers, CMake consumer project, linked guides and notices. It does not
 claim that the broad repository test tree is an offline consumer suite. These
 local archive checks are not evidence of a new hosted or public release. The
 07-06 source archive rights-path failure was reconciled in 07-07; the current
-inventory now also includes this plan's delivery-contract test source. Actual
-publication and downloaded public-release qualification remain pending until the
-protected 07-08 route completes. The published v0.2.1 package remains
+inventory now also includes this plan's delivery-contract test source. A
+schema-v2 staged and anonymously downloaded platform consumer must verify the
+player archive against the manifest, relocate the extracted bundle, and load
+the real core to check Libretro system-info. Its producer record binds the
+player archive and core digests to the source archive, commit, version, and
+platform. Missing or extra assets, altered sidecars, wrong-platform bundles,
+stale identity, or missing player consumer evidence fail closed. A prepared
+manifest or staged draft does not establish publication; player delivery and
+anonymous-download qualification remain pending the rights gate in phase 08-08.
+The published v0.2.1 package remains
 diagnostic-only. See the aggregate hosted CI
 measurements in [the testing guide](testing.md#current-platform-and-cost-evidence).
 
@@ -313,15 +327,17 @@ the manifest, build archives, staged consumers and published consumers all bind
 to that immutable source SHA. Release Please remains the only version authority.
 
 Each staged and post-publication platform job retains a producer record with
-the exact manifest rows, observed downloaded archive digests, source and SDK
-digests, 13 named consumer cases, compiler/CMake configuration, linkage, and
-exact workflow/job URLs. The evidence job queries only its own read-only
+the exact manifest rows, observed downloaded asset digests, source and SDK
+digests, compiler/CMake configuration, linkage, and exact workflow/job URLs.
+Historical schema-v1 records retain their original 13 consumer cases. Current
+schema-v2 records also require player-core system-info evidence tied to the
+matching platform archive and source bytes. The evidence job queries only its own read-only
 Actions job metadata after the consumer processes have exited. It never gives
 that token or publisher credentials to downloaded examples. A second read-only
 matrix anonymously downloads the actual public tag assets after publication,
-revalidates them against the staged manifest, then rebuilds the source offline
-and repeats the static/shared relocated examples on Linux x86_64, macOS arm64,
-and Windows x86_64. The always-run release policy requires this final matrix to
+revalidates them against the staged manifest, then rebuilds the source offline,
+repeats the static/shared relocated examples, and loads each downloaded player
+core on Linux x86_64, macOS arm64, and Windows x86_64. The always-run release policy requires this final matrix to
 pass whenever publication is expected.
 
 `tests/consumers/test_delivery_contract.py --mode verify --receipt PATH`
