@@ -82,7 +82,7 @@ Plans:
 - [x] 08-10-PLAN.md — Test interrupted identity and info generation and staging.
 
 **Wave 9** *(after completed Wave 8)*
-- [ ] 08-11-PLAN.md — Implement isolated prohibition enforcement controls.
+- [x] 08-11-PLAN.md — Implement isolated prohibition enforcement controls.
 
 **Wave 10** *(blocked on Wave 9)*
 - [ ] 08-12-PLAN.md — Attach each prohibition to its verified control.
@@ -192,7 +192,7 @@ and phase boundaries preserved. The original Phase 08 plan set has seven of eigh
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 9/13 | Incomplete; Plan 06 actual acceptance remains under GUIHOLD and Plans 11–13 remain | - |
+| 08. ZIP and BIOS first play | v0.3 | 10/13 | Incomplete; Plan 06 actual acceptance remains under GUIHOLD and Plans 11–13 remain | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 

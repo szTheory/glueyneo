@@ -4,18 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-current_plan: 11 of 13
+current_plan: 12 of 13
 status: executing
-stopped_at: Completed 08-09-PLAN.md
-last_updated: "2026-10-31T15:49:38.324Z"
+stopped_at: Completed 08-11-PLAN.md
+last_updated: "2026-10-31T16:08:39.478Z"
 last_activity: 2026-10-31
-last_activity_desc: Plan 08-09 production recovery complete; Plan 08-11 is next.
-state_head: 637d8ae2439d983da26dcb696867e3c355392625
+last_activity_desc: Plan 08-11 complete; Plan 08-12 is next.
+state_head: baf0f3dd5e9182b739e947e5258bef86b2705b1d
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 13
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 11 of 13
+Current Plan: 12 of 13
 Total Plans in Phase: 13
 Last finished plan: 08-10 complete; 08-09 implementation complete; 08-06-02 remains under GUIHOLD
 Status: Ready to execute
@@ -59,6 +59,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
 | Phase 08 P09 | 30min | 3 tasks | 4 files |
+| Phase 08 P11 | 14m | 2 tasks | 8 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -231,8 +232,8 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T15:49:38.284Z
-Stopped at: Completed 08-09-PLAN.md
+Last session: 2026-10-31T16:08:11.066Z
+Stopped at: Completed 08-11-PLAN.md
 Resume file: None
 Next actor: user starts the exact gaps-only execute command; no separate acknowledgment or GUI action is required
 
@@ -262,6 +263,9 @@ Next actor: user starts the exact gaps-only execute command; no separate acknowl
 - [Phase 08]: Player staging binds bytes and runtime consumer proof to exact source identity; publication remains separate.
 - [Phase 08]: Plan 08-06 summary frontmatter is blocked so installed progress tooling excludes its partial run; the task-level evidence remains one complete and one blocked, with plan acceptance incomplete.
 - [Phase 08]: Plan 08-09: The ordinary ZIP CLI uses two distinct owned children under one run nonce; only the shared validator promotes captured notification, retry, and sentinel evidence.
+- [Phase 08]: Keep each Phase 08 prohibition target independent; foreign-key failures cannot satisfy its fail-first evidence.
+- [Phase 08]: Reuse existing production validators through bounded Node-to-Python adapters and synthetic clean/violation subjects.
+- [Phase 08]: Leave original projection wiring to 08-12 and preserve actual acceptance and publication as pending.
 
 ### Blockers
 
