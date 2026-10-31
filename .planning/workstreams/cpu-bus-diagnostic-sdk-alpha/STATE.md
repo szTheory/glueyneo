@@ -5,10 +5,10 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: executing
-stopped_at: Completed 08-08-PLAN.md
-last_updated: "2026-10-31T01:44:19.500Z"
-last_activity: 2026-10-30
-last_activity_desc: 08-08 public closure complete; 08-06 actual ZIP acceptance remains host-blocked before launch; phase verification and parent review pending
+stopped_at: GUIHOLD during 08-06-02; parent review pending
+last_updated: "2026-10-31T02:17:14Z"
+last_activity: 2026-10-31
+last_activity_desc: 08-06 ZIP run inconclusive after foreground loss; owned-child RSS instrumentation committed; GUIHOLD active and parent review pending
 state_head: 151ce6d044a9c242bb2a4fd93b82ccf284a3dc4c
 progress:
   total_phases: 3
@@ -32,8 +32,8 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
 Plan: 8 of 8
-Status: Plan 08-08 public closure complete; Phase 08 incomplete; Plan 08-06 actual run remains host-blocked; parent review and phase verification pending
-Last activity: 2026-10-30 — Plan 08-08 public source, rights, CI, sanitizer, and archive consumer gates passed
+Status: Plans 01–05, 07, and 08 complete; Phase 08 incomplete; Plan 08-06 actual run inconclusive and GUIHOLD active; parent review pending
+Last activity: 2026-10-31 — Plan 08-06 actual ZIP attempt classified as potentially interfered; GUIHOLD saved
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -139,20 +139,30 @@ payload integrity, exact launched core and precise frontend rejection are
 unverified. Source confirms direct ordinary ZIP loading is absent and MSX is
 the only admitted commercial machine. No Last Blade 2 gameplay occurred.
 
-**Phase 08 Plan 06 execution correction (2026-10-30):** The explicit supplied
-folder/candidate may still be incomplete, but the exact already-accepted Phase
-06 baseline pair contains the pinned main BIOS, SM1, and zoom roles. This pair
-was checked through its frozen media identity and is the only source used for
-the Plan 06 ZIP attempt. Do not ask for or acquire more firmware.
+**Phase 08 Plan 06 execution correction (2026-10-31):** The exact already-
+accepted Phase 06 baseline pair contains the pinned main BIOS, SM1, and zoom
+roles; it remains the only source for this ZIP attempt. Do not ask for or
+acquire more firmware. The host preflights now pass in the managed host
+context; the earlier sandbox-false result remains preserved and is superseded
+for current routing.
 
-The actual attempt stopped before RetroArch or the game launched. macOS event
-posting preflight returned unavailable, and local process enumeration failed
-closed. The private run record has zero observations/events and no owned child.
-The current blocker is host keyboard-event authority and process visibility,
-not SM1. Keep PLAY-01 and affected loading/sound claims Pending; do not repeat
-an actual launch until those host capabilities are available. The ignored
-evidence is `build/phase08-06/phase08-host-blocker.json`; the ignored runner
-report is `local/qualification/phase08-zip.json`.
+The post-fix actual ZIP attempt reached RetroArch, then timed out waiting for
+sampled video after foreground ownership was lost. The runner issued no pause
+action; retained observations show only the scheduled coin/start/release
+inputs and a neutral final guest mask. The child was still alive at the fault
+snapshot, was cleaned up through its owned-process cleanup path, and a fresh
+exact process check found no RetroArch process afterward. The user's observed
+pause may have involved external interaction, so this attempt is potentially
+interfered and is not evidence of a native/core fault. Its scene, sound,
+notification, retry/sentinel, and actual memory outcomes remain unknown.
+Keep Plan 06 blocked at 1/2 tasks, the plan counter at 7/8, and all six Phase
+08 requirements Pending.
+
+**Active GUIHOLD:** The user explicitly chose to hold GUI tests. No frontend
+launch, keyboard/mouse posting, or focus changes are authorized until the user
+explicitly resumes them. The parent continues independent review. The ignored
+interruption classification is in `build/phase08-06/08-06-02-interrupted-attempt-*.json`;
+the new runner receipt is under `local/qualification/phase08-zip-<attempt>.json`.
 
 The selected Last Blade 2 payload integrity, exact launched core and precise
 frontend rejection remain unverified. No Last Blade 2 gameplay occurred. Exact
@@ -175,11 +185,12 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-Plan 08-06 public implementation and regression evidence are complete; its
-private actual ZIP task remains blocked before launch on host capabilities.
-Plan 08-07 and 08-08 public work remain independent and may proceed within the
-authorized Phase 08 execute step. Phase 08 remains incomplete, and Plan 08-06
-must not be counted complete.
+Plan 08-06 public implementation and regression evidence are complete. Its
+private actual ZIP task remains incomplete after a potentially interfered
+attempt. The user-selected GUIHOLD is active until the user explicitly resumes
+GUI testing; do not run frontend, keyboard, mouse, or focus actions during the
+hold. Parent review and independent non-GUI validation can proceed. Phase 08
+remains incomplete, and Plan 08-06 must not be counted complete.
 
 Read [08-PLANNING-VALIDATION.md](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md)
 for the checked handoff, [08-PLAN-CHECK.md](phases/08-zip-and-bios-first-play/08-PLAN-CHECK.md)
@@ -205,22 +216,26 @@ pass or publication prerequisite circularity.
 Planning ran artifact/schema/structure/coverage/content/consistency checks and
 read-only ZIP central-directory preflight, not builds, tests, gameplay,
 frontend, hosted CI or release campaigns. Plan 06 later verified the exact
-accepted baseline roles, passed the required public tests, and stopped before
-launch when host input authority and process enumeration were unavailable.
-Actual scene, VFS/notification behavior and memory high-water remain unknown.
+accepted baseline roles and public synthetic tests. Managed host preflights
+passed; the actual route stopped inconclusively after foreground loss. Actual
+scene, VFS/notification behavior, retry/sentinel behavior and memory high-water
+remain unknown. Current-source RSS instrumentation is committed but has not
+been measured in an accepted actual run.
 Five bespoke prohibitions and one unclassified edge remain flagged for later
 evidence.
 
 Context can be cleared in this checkout after the saved handoff checks.
 Retain ignored private feedback, earlier downloaded core/receipt and prior
-accepted local evidence plus `build/phase08-06/phase08-host-blocker.json` and
-the ignored `local/qualification/phase08-zip.json`. A fresh clone/deleted build
+accepted local evidence plus the preserved host preflight records, the
+interrupted-attempt receipt under `build/phase08-06/`, and the fresh incomplete
+ZIP report under `local/qualification/phase08-zip-<attempt>.json`. A fresh clone/deleted build
 output loses those local inputs; temporary orchestration probes are
-reproducible and not resume inputs. The active execute orchestrator continues
-with independent Plans 07 and 08. No firmware request is needed. If Plan 06 is
-resumed after host capabilities change, refresh identities against current
-HEAD and rerun the exact ZIP command retained in the blocker record; do not
-retry while input authority or process enumeration is unavailable.
+reproducible and not resume inputs. Plans 07 and 08 are already complete. No
+firmware request is needed. Do not perform any GUI action while GUIHOLD is
+active. If the user explicitly resumes GUI testing, coordinate with the parent,
+recheck host preflights, refresh current code/core/importer/frontend/configuration
+identities, and use the same accepted baseline pair. Do not relabel the
+incomplete receipt as a pass.
 
 The validation-strategy commit is `3e815f39`; the plan commit is `93187e54`, titled
 `docs(08): create phase plan` and the handoff commit
@@ -230,15 +245,16 @@ these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-31T01:44:06.046Z
-Stopped at: Completed 08-08-PLAN.md
-Resume file: None
+Last session: 2026-10-31T02:17:14Z
+Stopped at: GUIHOLD during 08-06-02; parent review pending
+Resume file: None. The user must explicitly resume GUI tests before any launch, input, or focus action.
 
 ## Decisions
 
 - [Phase 08 planning]: Eight plans independently checked; explicit evidence-based completion guard prevents private or unpublished claims from summary-only completion. Exact next command is execute-phase above; preserve separate named boundaries.
 - [Phase 08 historical discussion]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
 - **Execution supersession (2026-10-30):** The historical planning note that SM1 was missing is superseded for the existing MSX baseline: its exact accepted input pair contains the pinned roles. Plan 08-06's actual attempt instead stopped before launch because macOS event posting and process enumeration were unavailable. See [Current Prerequisites and Unknowns](#current-prerequisites-and-unknowns); do not request firmware or retry before the host preflight succeeds.
+- **GUIHOLD (2026-10-31):** Managed host preflights passed, but the post-fix actual ZIP run timed out after foreground ownership was lost; possible user interaction makes the evidence inconclusive. The owned child was cleaned up and no RetroArch process remains. The user explicitly selected GUIHOLD; no GUI/input/focus actions until explicit user resume. See the current prerequisites and ignored interruption receipt.
 - [Phase 08]: Keep archive parsing and pinned zlib in a private host target; native runtime targets remain independent.
 - [Phase 08]: Refuse ZIP data descriptors and validate full structure before selected-member policy; half-open touching extents remain valid.
 - [Phase 08]: Plan coverage does not complete Phase 08 requirements; shipping evidence remains a separate operation.
@@ -259,4 +275,4 @@ Resume file: None
 
 ### Blockers
 
-- Plan 08-06 actual ZIP acceptance is blocked before launch: macOS keyboard-event posting authority and process enumeration are unavailable. The exact accepted Phase 06 BIOS/SM1/zoom input roles are present; do not request firmware. Resume only after both host preflights pass, then refresh current execution identities.
+- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. Host preflights pass, but the latest run is potentially interfered after foreground loss; keep all actual claims unknown. The user-selected GUIHOLD remains active until explicit resume. No firmware or permission request is needed.
