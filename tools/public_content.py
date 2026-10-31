@@ -69,6 +69,12 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/workflow/test_phase01_admission.py", "tests/workflow/test_phase01_docs.py",
     "tests/workflow/test_app_scope.py", "tests/workflow/test_release_build_reuse.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_build_identity.py", "tests/workflow/test_phase08_completion.py", "tests/workflow/test_public_content.py",
+    "tests/workflow/test_phase08_prohibitions.py",
+    "tests/workflow/phase08-prohibition-actual-zip.test.cjs",
+    "tests/workflow/phase08-prohibition-firmware.test.cjs",
+    "tests/workflow/phase08-prohibition-privacy.test.cjs",
+    "tests/workflow/phase08-prohibition-publication.test.cjs",
+    "tests/workflow/phase08-prohibition-scope.test.cjs",
     "tests/workflow/test_release_recovery.py",
 })
 

@@ -226,6 +226,14 @@ FRONTEND_PHASE_SOURCE_FILES = (
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
     "tests/sdk/test_matrix_evidence.py",
     "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+    "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+    "tests/workflow/phase08-prohibition-actual-zip.test.cjs",
+    "tests/workflow/phase08-prohibition-firmware.test.cjs",
+    "tests/workflow/phase08-prohibition-privacy.test.cjs",
+    "tests/workflow/phase08-prohibition-publication.test.cjs",
+    "tests/workflow/phase08-prohibition-scope.test.cjs",
+    "tests/workflow/test_phase08_prohibitions.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
@@ -244,6 +252,9 @@ FRONTEND_WORKFLOW_TEST_IDS = {
         "BuildIdentityTests.test_gitless_archive_accepts_exact_identity_or_honest_unknown",
         "BuildIdentityTests.test_malformed_or_truncated_explicit_identities_are_rejected",
         "BuildIdentityTests.test_exact_checkout_identity_is_accepted_but_cannot_survive_head_change",
+        "InterruptedBuildIdentityTests.test_interrupt_existing_and_empty_generation_refuses_partial",
+        "InterruptedBuildIdentityTests.test_interrupted_install_refuses_mixed_identity",
+        "InterruptedBuildIdentityTests.test_clean_retry_matches_runtime_and_info",
     ),
     "test_phase08_completion.py": (
         "Phase08CompletionTests.test_execute_reconcile_demotes_stale_generic_completion",
@@ -263,7 +274,60 @@ FRONTEND_WORKFLOW_TEST_IDS = {
         "Phase08CompletionTests.test_shipping_success_and_check_ignore_unowned_execution_summary",
         "Phase08CompletionTests.test_shipping_refuses_unsafe_layout_before_changing_any_documents",
     ),
+    "test_phase08_prohibitions.py": (
+        "Phase08ProhibitionTests.test_actual_zip_evidence_required",
+        "Phase08ProhibitionTests.test_adapter_rejects_missing_and_malformed_subject",
+        "Phase08ProhibitionTests.test_bounded_compatibility_claim",
+        "Phase08ProhibitionTests.test_explicit_firmware_only",
+        "Phase08ProhibitionTests.test_private_output_refusal",
+        "Phase08ProhibitionTests.test_prohibition_targets_are_isolated",
+        "Phase08ProhibitionTests.test_scope_and_privacy_projections_are_isolated",
+        "Phase08ProhibitionTests.test_staging_is_not_publication",
+        "Phase08ProhibitionTests.test_prohibition_descriptors_are_isolated",
+        "Phase08GapRegistrationTests.test_recurring_registration_requires_all_gap_ids",
+        "Phase08GapRegistrationTests.test_missing_duplicate_skipped_gap_cases_fail",
+        "Phase08GapRegistrationTests.test_current_rights_cover_gap_source_files",
+        "Phase08GapRegistrationTests.test_missing_or_stale_gap_fingerprint_refused",
+    ),
 }
+PHASE08_RECOVERY_TEST_IDS = {
+    "test_retroarch_smoke.py": (
+        "Phase08RecoveryObservationTests.test_owned_window_visibility_and_freshness",
+        "Phase08RecoveryObservationTests.test_callback_and_log_are_not_visible_evidence",
+        "Phase08RecoveryObservationTests.test_failed_then_valid_zip_same_lifecycle",
+        "Phase08RecoveryObservationTests.test_retry_cleanup_releases_owned_resources",
+        "Phase08RecoveryLifecycleTests.test_production_two_child_order_and_evidence",
+        "Phase08RecoveryLifecycleTests.test_timeout_and_fault_reap_only_owned_children",
+        "Phase08RecoveryLifecycleTests.test_stale_or_foreign_child_and_missing_records_refused",
+        "Phase08RecoveryLifecycleTests.test_failed_retry_and_changed_sentinels_remain_incomplete",
+    ),
+    "test_mvs_qualification.py": (
+        "Phase08RecoveryObservationTests.test_zip_frontend_configuration_identity_binds_isolated_system_directory",
+        "Phase08RecoveryObservationTests.test_visible_notification_reaches_report",
+        "Phase08RecoveryObservationTests.test_notification_identity_and_image_substitutions_refused",
+        "Phase08RecoveryObservationTests.test_retry_and_sentinel_negative_controls",
+        "Phase08RecoveryObservationTests.test_recovery_does_not_accept_unknown_scene_sound_or_memory",
+        "Phase08RecoveryCliTests.test_main_zip_uses_production_recovery_factory",
+        "Phase08RecoveryCliTests.test_main_zip_missing_recovery_evidence_stays_incomplete",
+    ),
+}
+PHASE08_NODE_TESTS = {
+    "phase08-prohibition-scope.test.cjs":
+        "bounded compatibility claims stay within the selected ZIP contract",
+    "phase08-prohibition-privacy.test.cjs":
+        "public outputs contain no private media or identity material",
+    "phase08-prohibition-firmware.test.cjs":
+        "ZIP firmware uses only explicit inputs and never acquires substitutes",
+    "phase08-prohibition-actual-zip.test.cjs":
+        "actual ZIP acceptance requires same-run ZIP route and sound evidence",
+    "phase08-prohibition-publication.test.cjs":
+        "staged artifacts are not published-release proof",
+}
+RELEASE_CONSUMER_GAP_TEST_IDS = (
+    "InterruptedPlayerStagingTests.test_interrupted_copy_manifest_and_archive_refused",
+    "InterruptedPlayerStagingTests.test_interruption_preserves_prior_qualified_output",
+    "InterruptedPlayerStagingTests.test_retry_matches_real_runtime_and_info",
+)
 
 FRONTEND_DOC_PATHS = {
     "frontend": "docs/frontend-continuation.md",
@@ -294,6 +358,14 @@ FRONTEND_SOURCE_PATHS = (
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
     "tests/sdk/test_matrix_evidence.py",
     "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+    "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+    "tests/workflow/phase08-prohibition-actual-zip.test.cjs",
+    "tests/workflow/phase08-prohibition-firmware.test.cjs",
+    "tests/workflow/phase08-prohibition-privacy.test.cjs",
+    "tests/workflow/phase08-prohibition-publication.test.cjs",
+    "tests/workflow/phase08-prohibition-scope.test.cjs",
+    "tests/workflow/test_phase08_prohibitions.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
@@ -1828,6 +1900,29 @@ def _validate_python_test_inventory(
     return tuple(sorted(observed_ids))
 
 
+def _validate_node_single_test_output(block: str, expected_name: str, target: Path) -> int:
+    """Require one exact TAP semantic test, no skips, and its sole assertion call."""
+    summary = {}
+    for field in ("tests", "pass", "fail", "cancelled", "skipped", "todo"):
+        rows = re.findall(rf"(?m)^# {field} (\d+)$", block)
+        if len(rows) != 1:
+            raise VerificationError(f"{target.name} omitted or duplicated TAP {field} denominator")
+        summary[field] = int(rows[0])
+    passed = re.findall(r"(?m)^ok \d+ - (.+)$", block)
+    failed = re.findall(r"(?m)^not ok \d+ - (.+)$", block)
+    if (summary != {"tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0} or
+            passed != [expected_name] or failed):
+        raise VerificationError(f"{target.name} did not run its single exact semantic test without skips")
+    try:
+        source = target.read_text(encoding="utf-8")
+    except OSError as error:
+        raise VerificationError(f"{target.name} source was unavailable after its TAP run") from error
+    assertions = len(re.findall(r"(?m)^\s*assert\.[A-Za-z_][A-Za-z0-9_]*\s*\(", source))
+    if assertions != 1:
+        raise VerificationError(f"{target.name} must retain one named semantic assertion")
+    return assertions
+
+
 def _python_assertion_count(block: str, name: str) -> int:
     """Require the Python harness's exact test inventory and assertion count."""
     records = marker_records(block, "SAVE_PYTHON_RESULT")
@@ -3282,7 +3377,9 @@ unittest.TextTestRunner.run = counted_run
     with tempfile.TemporaryDirectory(prefix="glueyneo-unittest-counter-") as temporary:
         Path(temporary, "sitecustomize.py").write_text(instrumentation, encoding="utf-8")
         env = clean_environment()
-        env["PYTHONPATH"] = os.pathsep.join((temporary, str(ROOT)))
+        env["PYTHONPATH"] = os.pathsep.join((
+            temporary, str(ROOT), str(ROOT / "tests/libretro"), str(ROOT / "tests/mvs"),
+        ))
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         for name, expected_ids in FRONTEND_WORKFLOW_TEST_IDS.items():
             command = [sys.executable, "-m", "unittest", "discover",
@@ -3315,6 +3412,73 @@ unittest.TextTestRunner.run = counted_run
                              "named_tests": list(observed), "output_sha256": output_hash,
                              "critical_path_seconds": round(time.monotonic() - started, 6),
                              "command": ["python", *command[1:]]}
+
+        for name, expected_ids in PHASE08_RECOVERY_TEST_IDS.items():
+            module = Path(name).stem
+            selectors = [f"{module}.{test_id}" for test_id in expected_ids]
+            command = [sys.executable, "-B", "-m", "unittest", "-v", *selectors]
+            started = time.monotonic()
+            try:
+                result = subprocess.run(command, cwd=ROOT, env=env, text=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        timeout=120, check=False)
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or b""
+                preserve_output(f"phase08-recovery-{name}",
+                                output.decode(errors="replace") if isinstance(output, bytes) else output)
+                raise VerificationError(f"Phase 08 recovery case group timed out: {name}") from error
+            output_hash = preserve_output(f"phase08-recovery-{name}", result.stdout)
+            if result.returncode != 0:
+                raise VerificationError(f"Phase 08 recovery case group failed: {name}")
+            observed = _validate_python_test_inventory(result.stdout, expected_ids, name)
+            rows = marker_records(result.stdout, "FRONTEND_WORKFLOW_RESULT")
+            if len(rows) != 1:
+                raise VerificationError(f"{name} omitted or duplicated measured recovery evidence")
+            row = rows[0]
+            if (set(row) != {"tests", "assertions", "failures", "errors", "skipped",
+                             "expected_failures", "unexpected_successes"} or
+                    any(type(value) is not int for value in row.values()) or
+                    row["tests"] != len(observed) or row["tests"] != len(expected_ids) or
+                    row["assertions"] <= 0 or
+                    any(row[field] != 0 for field in ("failures", "errors", "skipped",
+                                                     "expected_failures", "unexpected_successes"))):
+                raise VerificationError(f"{name} emitted empty, skipped, or failed recovery evidence")
+            reports[f"phase08-recovery:{name}"] = {
+                "cases": row["tests"], "assertions": row["assertions"],
+                "named_tests": list(observed), "output_sha256": output_hash,
+                "critical_path_seconds": round(time.monotonic() - started, 6),
+                "command": ["python", *command[1:]],
+            }
+
+        node = shutil.which("node")
+        if node is None:
+            raise VerificationError("Phase 08 prohibition Node test runner is unavailable")
+        node_env = clean_environment()
+        node_env["GSD_PROHIB_SUBJECT"] = str(
+            ROOT / "tests/workflow/fixtures/phase08-prohibitions-clean.json")
+        for target_name, test_name in PHASE08_NODE_TESTS.items():
+            target = ROOT / "tests/workflow" / target_name
+            command = [node, "--test", "--test-reporter=tap", "--", target.relative_to(ROOT).as_posix()]
+            started = time.monotonic()
+            try:
+                result = subprocess.run(command, cwd=ROOT, env=node_env, text=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        timeout=45, check=False)
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or b""
+                preserve_output(f"phase08-node-{target_name}",
+                                output.decode(errors="replace") if isinstance(output, bytes) else output)
+                raise VerificationError(f"Phase 08 Node semantic target timed out: {target_name}") from error
+            output_hash = preserve_output(f"phase08-node-{target_name}", result.stdout)
+            if result.returncode != 0:
+                raise VerificationError(f"Phase 08 Node semantic target failed: {target_name}")
+            assertions = _validate_node_single_test_output(result.stdout, test_name, target)
+            reports[f"phase08-node:{target_name}"] = {
+                "cases": 1, "assertions": assertions, "named_tests": [test_name],
+                "output_sha256": output_hash,
+                "critical_path_seconds": round(time.monotonic() - started, 6),
+                "command": command,
+            }
     return reports
 
 
@@ -3435,12 +3599,22 @@ def suite_public_content() -> dict[str, Any]:
 
 
 def suite_release_consumer() -> dict[str, Any]:
-    output = run([sys.executable, "tests/consumers/test_release_consumer.py"], timeout=1800).stdout
+    output = run([sys.executable, "-B", "tests/consumers/test_release_consumer.py"], timeout=1800).stdout
     match = re.search(r"(?m)^Ran (\d+) tests? in [\d.]+s$", output)
     if match is None or int(match.group(1)) <= 0 or "OK" not in output.splitlines()[-1:]:
         raise VerificationError("release-consumer suite omitted a positive unittest denominator")
+    denominator = _unittest_denominator(output, "release-consumer")
+    observed = _python_test_ids(output, "release-consumer")
+    if (len(observed) != denominator or len(observed) != len(set(observed)) or
+            any(observed.count(test_id) != 1 for test_id in RELEASE_CONSUMER_GAP_TEST_IDS)):
+        missing = sorted(test_id for test_id in RELEASE_CONSUMER_GAP_TEST_IDS
+                         if observed.count(test_id) != 1)
+        raise VerificationError(
+            f"release-consumer suite omitted, duplicated, or renamed interruption cases: {missing}")
     return {"suite": "release-consumer", "outcome": "pass", "cases": int(match.group(1)),
-            "assertion_count": int(match.group(1)), "output_sha256": evidence.sha256_bytes(output.encode())}
+            "assertion_count": int(match.group(1)),
+            "required_named_tests": list(RELEASE_CONSUMER_GAP_TEST_IDS),
+            "output_sha256": evidence.sha256_bytes(output.encode())}
 
 
 def suite_release_recovery() -> dict[str, Any]:

@@ -531,7 +531,17 @@ class Phase08GapRegistrationTests(unittest.TestCase):
         }
         self.assertTrue(required_sources <= set(getattr(verify_sdk, "FRONTEND_PHASE_SOURCE_FILES", ())))
         self.assertTrue(required_sources <= set(getattr(verify_sdk, "FRONTEND_SOURCE_PATHS", ())))
-        self.assertTrue(required_sources & set(public_content.TEST_SOURCE_PATHS))
+        source_code = {
+            "tests/workflow/test_phase08_prohibitions.py",
+            *[f"tests/workflow/{name}" for name in self.NODE_TESTS],
+        }
+        fixture_subjects = {
+            "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+            "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+        }
+        self.assertTrue(source_code <= set(public_content.TEST_SOURCE_PATHS))
+        self.assertTrue(fixture_subjects.isdisjoint(public_content.TEST_SOURCE_PATHS))
+        self.assertTrue(all(public_content._is_rights_candidate(path) for path in fixture_subjects))
 
         report, _calls = self._run_injected_collector()
         for path, ids in self.RECOVERY_TEST_IDS.items():
@@ -569,6 +579,61 @@ class Phase08GapRegistrationTests(unittest.TestCase):
                          "node_missing", "node_duplicate", "node_skipped", "node_unrelated"):
             with self.subTest(mutation=mutation), self.assertRaises(verify_sdk.VerificationError):
                 self._run_injected_collector(mutation=mutation)
+
+    def test_current_rights_cover_gap_source_files(self) -> None:
+        fixture_subjects = {
+            "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+            "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+        }
+        source_paths = {
+            "tools/verify_sdk.py", "tools/public_content.py",
+            "tests/workflow/test_phase08_prohibitions.py",
+            *[f"tests/workflow/{name}" for name in self.NODE_TESTS],
+            *fixture_subjects,
+        }
+        raw = (ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8")
+        manifest = verify_sdk.parse_frontend_fixture_manifest(raw)
+        self.assertGreater(verify_sdk.validate_frontend_phase_provenance_contract(manifest, ROOT), 0)
+        declared_sources = {row["path"] for row in manifest["frontend_continuation"]["source_files"]}
+        self.assertTrue(source_paths <= declared_sources)
+
+        inventory = public_content.load_rights_inventory(ROOT)
+        items = {row["path"]: row for row in inventory["items"]}
+        self.assertTrue(fixture_subjects <= items.keys())
+        for path in fixture_subjects:
+            self.assertEqual(items[path]["rights"], "affirmative")
+            self.assertEqual(items[path]["license"], "MIT")
+        checked = public_content.validate_repository_inventory(ROOT)
+        self.assertTrue(checked["passed"])
+
+    def test_missing_or_stale_gap_fingerprint_refused(self) -> None:
+        inventory = public_content.load_rights_inventory(ROOT)
+        source_paths = public_content._git_source_paths(ROOT)
+        actual = {
+            path: (ROOT / path).read_bytes()
+            for path in source_paths if public_content._is_rights_candidate(path)
+        }
+        fixture_path = "tests/workflow/fixtures/phase08-prohibitions-clean.json"
+        missing = copy.deepcopy(inventory)
+        missing["items"] = [row for row in missing["items"] if row["path"] != fixture_path]
+        with self.assertRaises(public_content.ContentError):
+            public_content.validate_inventory(missing, actual)
+
+        stale = copy.deepcopy(inventory)
+        row = next(row for row in stale["items"] if row["path"] == fixture_path)
+        row["sha256"] = "0" * 64
+        with self.assertRaisesRegex(public_content.ContentError, "differ from the rights inventory"):
+            public_content.validate_inventory(stale, actual)
+
+        raw = (ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8")
+        source_manifest = verify_sdk.parse_frontend_fixture_manifest(raw)
+        source_row = next(
+            row for row in source_manifest["frontend_continuation"]["source_files"]
+            if row["path"] == "tests/workflow/fixtures/phase08-prohibitions-clean.json"
+        )
+        source_row["sha256"] = "0" * 64
+        with self.assertRaisesRegex(verify_sdk.VerificationError, "frontend source fingerprint is stale"):
+            verify_sdk.validate_frontend_phase_provenance_contract(source_manifest, ROOT)
 
     def _run_injected_collector(self, *, mutation: str | None = None):
         recovery_by_module = {

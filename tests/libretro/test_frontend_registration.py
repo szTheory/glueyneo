@@ -193,17 +193,55 @@ class FrontendRegistrationTests(unittest.TestCase):
                           "failures": 0, "errors": 0, "skipped": 0,
                           "expected_failures": 0, "unexpected_successes": 0})]
             outputs.append(subprocess.CompletedProcess([], 0, "\n".join(lines)))
+
+        for name, ids in VERIFY.PHASE08_RECOVERY_TEST_IDS.items():
+            module = Path(name).stem
+            lines = [f"{method.split('.')[-1]} ({module}.{method}) ... ok" for method in ids]
+            lines += [f"Ran {len(ids)} tests in 0.001s", "OK",
+                      "FRONTEND_WORKFLOW_RESULT " + json.dumps({
+                          "tests": len(ids), "assertions": len(ids) * 2,
+                          "failures": 0, "errors": 0, "skipped": 0,
+                          "expected_failures": 0, "unexpected_successes": 0})]
+            outputs.append(subprocess.CompletedProcess([], 0, "\n".join(lines)))
+
+        for test_name in VERIFY.PHASE08_NODE_TESTS.values():
+            tap = (f"# TAP version 13\nok 1 - {test_name}\n1..1\n# tests 1\n# pass 1\n"
+                   "# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n")
+            outputs.append(subprocess.CompletedProcess([], 0, tap))
+
         with mock.patch.object(VERIFY.subprocess, "run", side_effect=outputs) as runner, \
                 mock.patch.object(VERIFY, "preserve_output", return_value="a" * 64):
             report = VERIFY.run_frontend_workflow_controls()
-        self.assertEqual(runner.call_count, 2)
-        self.assertEqual(set(report), set(VERIFY.FRONTEND_WORKFLOW_TEST_IDS))
-        for call, (name, ids) in zip(runner.call_args_list, VERIFY.FRONTEND_WORKFLOW_TEST_IDS.items()):
+        expected_report = set(VERIFY.FRONTEND_WORKFLOW_TEST_IDS)
+        expected_report.update(f"phase08-recovery:{name}" for name in VERIFY.PHASE08_RECOVERY_TEST_IDS)
+        expected_report.update(f"phase08-node:{name}" for name in VERIFY.PHASE08_NODE_TESTS)
+        self.assertEqual(runner.call_count, len(outputs))
+        self.assertEqual(set(report), expected_report)
+        workflow_calls = runner.call_args_list[:len(VERIFY.FRONTEND_WORKFLOW_TEST_IDS)]
+        for call, (name, ids) in zip(workflow_calls, VERIFY.FRONTEND_WORKFLOW_TEST_IDS.items()):
             self.assertEqual(call.args[0], [sys.executable, "-m", "unittest", "discover",
                                            "-s", "tests/workflow", "-p", name, "-v"])
             self.assertEqual(report[name]["cases"], len(ids))
             self.assertEqual(report[name]["assertions"], len(ids) * 2)
             self.assertIn("PYTHONPATH", call.kwargs["env"])
+
+        recovery_start = len(VERIFY.FRONTEND_WORKFLOW_TEST_IDS)
+        for offset, (name, ids) in enumerate(VERIFY.PHASE08_RECOVERY_TEST_IDS.items()):
+            call = runner.call_args_list[recovery_start + offset]
+            module = Path(name).stem
+            self.assertEqual(call.args[0], [sys.executable, "-B", "-m", "unittest", "-v",
+                                             *[f"{module}.{test_id}" for test_id in ids]])
+            self.assertEqual(report[f"phase08-recovery:{name}"]["cases"], len(ids))
+            self.assertEqual(report[f"phase08-recovery:{name}"]["assertions"], len(ids) * 2)
+        node_start = recovery_start + len(VERIFY.PHASE08_RECOVERY_TEST_IDS)
+        for offset, (name, test_name) in enumerate(VERIFY.PHASE08_NODE_TESTS.items()):
+            call = runner.call_args_list[node_start + offset]
+            self.assertEqual(call.args[0], [VERIFY.shutil.which("node"), "--test",
+                                             "--test-reporter=tap", "--",
+                                             f"tests/workflow/{name}"])
+            self.assertEqual(report[f"phase08-node:{name}"]["named_tests"], [test_name])
+            self.assertEqual(report[f"phase08-node:{name}"]["cases"], 1)
+            self.assertEqual(report[f"phase08-node:{name}"]["assertions"], 1)
 
     def test_workflow_controls_reject_missing_empty_failed_skipped_and_zero_evidence(self) -> None:
         name, ids = next(iter(VERIFY.FRONTEND_WORKFLOW_TEST_IDS.items()))
@@ -228,8 +266,13 @@ class FrontendRegistrationTests(unittest.TestCase):
                 VERIFY.run_frontend_workflow_controls()
 
     def test_recurring_frontend_lane_executes_workflow_controls_once(self) -> None:
-        counts = {name: {"cases": 1, "assertions": 2} for name in
-                  ("test_build_identity.py", "test_phase08_completion.py")}
+        counts = {name: {"cases": len(ids), "assertions": len(ids) * 2} for name, ids in
+                  VERIFY.FRONTEND_WORKFLOW_TEST_IDS.items()}
+        counts.update({f"phase08-recovery:{name}": {
+            "cases": len(ids), "assertions": len(ids) * 2,
+        } for name, ids in VERIFY.PHASE08_RECOVERY_TEST_IDS.items()})
+        counts.update({f"phase08-node:{name}": {"cases": 1, "assertions": 1}
+                       for name in VERIFY.PHASE08_NODE_TESTS})
         registration = 'FRONTEND_REGISTRATION_RESULT {"tests":1,"assertions":1}'
         commands = []
         def fake_run(command, **kwargs):
@@ -253,8 +296,10 @@ class FrontendRegistrationTests(unittest.TestCase):
         ctest = next(command for command in commands if "--verbose" in command)
         self.assertEqual(ctest[ctest.index("--parallel") + 1], "1")
         self.assertEqual(report["workflow_controls"], counts)
-        self.assertEqual(report["cases"], 19)
-        self.assertEqual(report["assertions"], 7)
+        workflow_cases = sum(row["cases"] for row in counts.values())
+        workflow_assertions = sum(row["assertions"] for row in counts.values())
+        self.assertEqual(report["cases"], 15 + 1 + 1 + workflow_cases)
+        self.assertEqual(report["assertions"], 1 + 1 + 1 + workflow_assertions)
 
     def test_dependency_surface_has_no_new_package_or_link_dependency(self) -> None:
         cmake_source = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
