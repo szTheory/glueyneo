@@ -379,6 +379,360 @@ def observe_missing_sm1_notification(
         return unknown
 
 
+def _phase08_recovery_directory_snapshot(directory: Path) -> list[dict[str, object]] | None:
+    """Hash bounded recovery directory membership without following links."""
+    rows = []
+    try:
+        if directory.is_symlink() or not directory.is_dir():
+            return None
+        for current, directories, files in os.walk(directory, followlinks=False):
+            current_path = Path(current)
+            for name in sorted(directories):
+                path = current_path / name
+                if path.is_symlink() or not stat_module.S_ISDIR(path.lstat().st_mode):
+                    return None
+                rows.append({"name": path.relative_to(directory).as_posix(), "kind": "directory"})
+            for name in sorted(files):
+                path = current_path / name
+                info = path.lstat()
+                if (not stat_module.S_ISREG(info.st_mode) or info.st_size < 0 or
+                        info.st_size > MAX_FRONTEND_ZIP_BYTES or path.is_symlink()):
+                    return None
+                rows.append({"name": path.relative_to(directory).as_posix(), "kind": "file",
+                             "size": info.st_size, "sha256": sha256(path)})
+            if len(rows) > 256:
+                return None
+    except OSError:
+        return None
+    return sorted(rows, key=lambda row: row["name"])
+
+
+def _derive_missing_sm1_bios(accepted_bios_zip: Path, scratch_directory: Path) -> dict[str, object] | None:
+    """Build a local BIOS derivative by removing only the exact SM1 role member."""
+    source = Path(accepted_bios_zip)
+    destination = Path(scratch_directory) / "missing-sm1-neogeo.zip"
+    try:
+        if (source.is_symlink() or not source.is_file() or
+                not 0 < source.stat().st_size <= MAX_FRONTEND_ZIP_BYTES or
+                destination.exists() or destination.is_symlink()):
+            return None
+        with zipfile.ZipFile(source, "r") as archive:
+            members = archive.infolist()
+            sm1 = [item for item in members if item.filename.casefold() == "sm1.sm1"]
+            if (len(members) > 4096 or len(sm1) != 1 or
+                    sum(max(item.file_size, 0) for item in members) > MAX_FRONTEND_ZIP_BYTES):
+                return None
+            with zipfile.ZipFile(destination, "x", allowZip64=False) as output:
+                for item in members:
+                    if item is sm1[0]:
+                        continue
+                    if item.file_size < 0 or item.file_size > MAX_FRONTEND_ZIP_BYTES:
+                        return None
+                    output.writestr(item, archive.read(item))
+        if not 0 < destination.stat().st_size <= MAX_FRONTEND_ZIP_BYTES:
+            destination.unlink(missing_ok=True)
+            return None
+        return {"source_path": str(source.resolve()),
+                "source_sha256": sha256(source),
+                "derived_path": str(destination.resolve()),
+                "derived_sha256": sha256(destination),
+                "omitted_member": sm1[0].filename}
+    except (OSError, RuntimeError, ValueError, zipfile.BadZipFile,
+            zipfile.LargeZipFile, NotImplementedError):
+        try:
+            destination.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+
+
+def run_phase08_zip_recovery_sequence(
+    *, run_nonce: str, game_zip: Path, accepted_bios_zip: Path,
+    progress_directory: Path, scratch_directory: Path, capture_root: Path,
+    identity_context: dict[str, object], services: dict[str, object],
+) -> dict[str, object]:
+    """Orchestrate injected owned-child recovery and retain bounded witnesses.
+
+    Production callers provide the already-pinned RetroArch lifecycle services;
+    tests inject fake children, window capture, retry and cleanup operations.
+    No fallback can synthesize a successful observation when a host service is
+    unavailable.
+    """
+    unknown = {"run_nonce": run_nonce, "child_invocations": [],
+               "recovery_observation": {"run_nonce": run_nonce,
+                   "child_invocations": [], "notification": None, "retry": None,
+                   "sentinels": None, "bad_bios_derivation": None,
+                   "notification_outcome": "unknown", "retry_outcome": "unknown",
+                   "sentinel_outcome": "unknown", "outcome": "unknown"},
+               "status": "incomplete"}
+    if (not isinstance(run_nonce, str) or re.fullmatch(r"[0-9a-f]{32}", run_nonce) is None or
+            not isinstance(identity_context, dict) or not isinstance(services, dict)):
+        return unknown
+    required_services = ("launch_invalid", "observe_notification", "retry_valid",
+                         "release_neutral_input", "cleanup_child")
+    if any(not callable(services.get(name)) for name in required_services):
+        return unknown
+    source_game, source_bios = Path(game_zip), Path(accepted_bios_zip)
+    progress, scratch, captures = (Path(progress_directory), Path(scratch_directory),
+                                   Path(capture_root))
+    try:
+        if (any(path.is_symlink() or not path.is_dir() for path in (progress, scratch, captures)) or
+                len({path.resolve(strict=True) for path in (progress, scratch, captures)}) != 3 or
+                any(left.resolve(strict=True).is_relative_to(right.resolve(strict=True)) or
+                    right.resolve(strict=True).is_relative_to(left.resolve(strict=True))
+                    for index, left in enumerate((progress, scratch, captures))
+                    for right in (progress, scratch, captures)[index + 1:]) or
+                any(source.is_symlink() or not source.is_file() or
+                    not 0 < source.stat().st_size <= MAX_FRONTEND_ZIP_BYTES
+                    for source in (source_game, source_bios))):
+            return unknown
+        game_before, bios_before = sha256(source_game), sha256(source_bios)
+        context_input = identity_context.get("input_identity")
+        context_code = identity_context.get("code_identity")
+        context_frontend = identity_context.get("frontend_identity")
+        context_configuration = identity_context.get("configuration_identity")
+        if not all(value is not None for value in
+                   (context_input, context_code, context_frontend, context_configuration)):
+            return unknown
+        expected_game = (context_input.get("game_zip_sha256")
+                         if isinstance(context_input, dict) else None)
+        if expected_game is not None and expected_game != game_before:
+            return unknown
+        for name, contents in (
+                ("phase08-sram-sentinel.bin", b"phase08 recovery SRAM sentinel v1\n"),
+                ("phase08-state-sentinel.bin", b"phase08 recovery state sentinel v1\n")):
+            path = progress / name
+            if path.exists() or path.is_symlink():
+                return unknown
+            with path.open("xb") as stream:
+                stream.write(contents)
+        progress_before = _phase08_recovery_directory_snapshot(progress)
+        scratch_before = _phase08_recovery_directory_snapshot(scratch)
+        derivation = _derive_missing_sm1_bios(source_bios, scratch)
+        if progress_before is None or scratch_before is None or derivation is None:
+            return unknown
+        bad_system = scratch / "bad-system"
+        valid_system = scratch / "valid-system"
+        bad_system.mkdir()
+        valid_system.mkdir()
+        bad_system_bios = bad_system / "neogeo.zip"
+        valid_system_bios = valid_system / "neogeo.zip"
+        shutil.copyfile(derivation["derived_path"], bad_system_bios)
+        shutil.copyfile(source_bios, valid_system_bios)
+        if (sha256(bad_system_bios) != derivation["derived_sha256"] or
+                sha256(valid_system_bios) != bios_before):
+            return unknown
+        progress_rejected_base = _phase08_recovery_directory_snapshot(progress)
+        scratch_rejected_base = _phase08_recovery_directory_snapshot(scratch)
+        valid_configuration = {"base_identity": context_configuration,
+                               "system_directory": str(valid_system.resolve()),
+                               "system_bios_sha256": bios_before}
+        bad_configuration = {"base_identity": context_configuration,
+                             "system_directory": str(bad_system.resolve()),
+                             "system_bios_sha256": derivation["derived_sha256"]}
+        derivation = {**derivation,
+                      "derived_system_directory": str(bad_system.resolve()),
+                      "valid_system_directory": str(valid_system.resolve()),
+                      "isolated": bad_system.resolve() != valid_system.resolve()}
+    except (OSError, RuntimeError, ValueError, TypeError):
+        return unknown
+
+    children: list[dict[str, object]] = []
+    processes: list[object] = []
+    notification = None
+    retry = None
+    failed_child_cleanup = None
+    cleanup_status = "complete"
+    progress_after_rejection = progress_rejected_base
+    scratch_after_rejection = scratch_rejected_base
+    failure = False
+    clock_ns = services.get("clock_ns")
+    if not callable(clock_ns):
+        clock_ns = time.time_ns
+
+    def cleanup_owned(process: object, invocation_id: str) -> dict[str, object]:
+        release_status = "complete"
+        child_cleanup_status = "complete"
+        try:
+            services["release_neutral_input"](process)
+        except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                subprocess.SubprocessError, SmokeBlocked):
+            release_status = "interrupted"
+        try:
+            services["cleanup_child"](process)
+        except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                subprocess.SubprocessError, SmokeBlocked):
+            child_cleanup_status = "interrupted"
+        try:
+            completed_at = clock_ns()
+        except (OSError, RuntimeError, TypeError, ValueError):
+            completed_at = None
+        status = ("complete" if release_status == child_cleanup_status == "complete"
+                  and type(completed_at) is int and completed_at > 0 else "interrupted")
+        return {"run_nonce": run_nonce, "invocation_id": invocation_id,
+                "release_status": release_status,
+                "cleanup_status": child_cleanup_status,
+                "completed_at_ns": completed_at, "status": status}
+
+    try:
+        launch = services["launch_invalid"](
+            source_game, bad_system_bios, progress, bad_system, run_nonce, identity_context)
+        if not isinstance(launch, dict):
+            raise RuntimeError("invalid recovery launch result")
+        process = launch.get("process")
+        invocation = launch.get("invocation")
+        if process is not None:
+            processes.append(process)
+        if (process is None or not isinstance(invocation, dict) or
+                invocation.get("pid") != getattr(process, "pid", None)):
+            raise RuntimeError("missing owned recovery child")
+        failed_child = dict(invocation)
+        failed_child.update({"run_nonce": run_nonce, "role": "missing_sm1",
+                             "input_identity": context_input, "code_identity": context_code,
+                             "frontend_identity": context_frontend,
+                             "configuration_identity": bad_configuration})
+        children.append(failed_child)
+        notification_result = services["observe_notification"](process, failed_child)
+        if isinstance(notification_result, dict) and isinstance(notification_result.get("witness"), dict):
+            notification = notification_result["witness"]
+
+        failed_child_cleanup = cleanup_owned(process, str(failed_child.get("invocation_id", "")))
+        if failed_child_cleanup["status"] == "complete":
+            processes.remove(process)
+        else:
+            cleanup_status = "interrupted"
+            failure = True
+        progress_after_rejection = _phase08_recovery_directory_snapshot(progress)
+        scratch_after_rejection = _phase08_recovery_directory_snapshot(scratch)
+        if failed_child_cleanup["status"] != "complete":
+            raise RuntimeError("missing-SM1 frontend child cleanup was incomplete")
+
+        # The failed child is fully cleaned before a new frontend child starts.
+        # The retry service receives only the original ZIP and valid BIOS route,
+        # so it cannot reuse the bad child's live process or system directory.
+        retry_result = services["retry_valid"](
+            source_game, valid_system_bios, progress, valid_system,
+            run_nonce, identity_context)
+        if not isinstance(retry_result, dict):
+            raise RuntimeError("invalid recovery retry result")
+        retry_process = retry_result.get("process")
+        retry_invocation = retry_result.get("invocation")
+        receipt = retry_result.get("receipt")
+        if retry_process is not None and retry_process is not process:
+            processes.append(retry_process)
+        if (retry_process is None or retry_process is process or
+                not isinstance(retry_invocation, dict) or not isinstance(receipt, dict) or
+                retry_invocation.get("pid") != getattr(retry_process, "pid", None) or
+                retry_invocation.get("invocation_id") == failed_child.get("invocation_id")):
+            raise RuntimeError("valid retry must be a distinct owned frontend child")
+        retry_child = dict(retry_invocation)
+        retry_child.update({"run_nonce": run_nonce, "role": "valid_retry",
+                            "input_identity": context_input, "code_identity": context_code,
+                            "frontend_identity": context_frontend,
+                            "configuration_identity": valid_configuration})
+        children.append(retry_child)
+        retry = dict(receipt)
+        retry.setdefault("configuration_identity", valid_configuration)
+    except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+            subprocess.SubprocessError, SmokeBlocked):
+        failure = True
+    finally:
+        for process in reversed(processes):
+            invocation_id = next((child.get("invocation_id") for child in children
+                                  if child.get("pid") == getattr(process, "pid", None)), "")
+            cleanup_record = cleanup_owned(process, str(invocation_id))
+            if cleanup_record["status"] != "complete":
+                cleanup_status = "interrupted"
+        if cleanup_status == "complete" and failed_child_cleanup is not None:
+            # An earlier cleanup failure remains visible even if a retry of the
+            # owned cleanup operation later succeeds.
+            if failed_child_cleanup.get("status") != "complete":
+                cleanup_status = "interrupted"
+
+    retry_outcome = "unknown"
+    retry_child = next((child for child in children if child.get("role") == "valid_retry"), None)
+    if retry is not None and isinstance(retry_child, dict):
+        sequences = (retry.get("video_witness", {}).get("video_sequences")
+                     if isinstance(retry.get("video_witness"), dict) else None)
+        if (retry.get("run_nonce") == run_nonce and
+                retry.get("invocation_id") == retry_child.get("invocation_id") and
+                retry.get("pid") == retry_child.get("pid") and
+                retry.get("process_start") == retry_child.get("process_start") and
+                retry.get("route") == "retroarch_load_content" and
+                retry.get("content_route") == "zip" and
+                retry.get("content_sha256") == game_before and
+                retry.get("configuration_identity") == valid_configuration and
+                isinstance(failed_child_cleanup, dict) and
+                type(failed_child_cleanup.get("completed_at_ns")) is int and
+                failed_child_cleanup["completed_at_ns"] < retry_child.get("started_at_ns", 0) and
+                isinstance(sequences, list) and len(sequences) >= 2 and
+                all(type(value) is int and value > 0 for value in sequences) and
+                sequences == sorted(set(sequences)) and
+                isinstance(retry.get("video_witness"), dict) and
+                retry["video_witness"].get("status") == "complete" and
+                retry["video_witness"].get("policy") == "adapter_video" and
+                cleanup_status == "complete"):
+            retry_outcome = "pass"
+        elif retry is not None:
+            retry_outcome = "fail"
+        else:
+            retry_outcome = "unknown"
+
+    progress_after_recovery = _phase08_recovery_directory_snapshot(progress)
+    scratch_after_recovery = _phase08_recovery_directory_snapshot(scratch)
+
+    notification_outcome = "unknown"
+    failed_child = next((child for child in children if child.get("role") == "missing_sm1"), None)
+    if isinstance(notification, dict) and isinstance(failed_child, dict):
+        notification_outcome = ("pass" if
+            notification.get("run_nonce") == run_nonce and
+            notification.get("invocation_id") == failed_child.get("invocation_id") and
+            notification.get("pid") == failed_child.get("pid") and
+            notification.get("process_start") == failed_child.get("process_start") and
+            notification.get("recognition") == "missing_sm1_visible" else "unknown")
+    progress_after_rejection = progress_after_rejection or []
+    scratch_after_rejection = scratch_after_rejection or []
+    progress_after_recovery = progress_after_recovery or []
+    scratch_after_recovery = scratch_after_recovery or []
+    progress_sentinels = {row.get("name") for row in progress_before or []}
+    expected_sentinels = {"phase08-sram-sentinel.bin", "phase08-state-sentinel.bin"}
+    sentinel_outcome = "unknown"
+    if progress_before is not None and scratch_before is not None:
+        sentinel_outcome = "pass" if (
+            expected_sentinels <= progress_sentinels and
+            progress_before == progress_after_rejection == progress_after_recovery and
+            scratch_after_rejection == scratch_after_recovery and
+            sha256(source_game) == game_before and sha256(source_bios) == bios_before and
+            cleanup_status == "complete" and isinstance(failed_child_cleanup, dict) and
+            failed_child_cleanup.get("status") == "complete") else "fail"
+    observation = {
+        "run_nonce": run_nonce, "child_invocations": children,
+        "bad_bios_derivation": derivation,
+        "notification": notification, "retry": retry,
+        "failed_child_cleanup": failed_child_cleanup,
+        "sentinels": {"progress_before": progress_before,
+                      "progress_after_rejection": progress_after_rejection,
+                      "progress_after_recovery": progress_after_recovery,
+                      "scratch_before": scratch_before,
+                      "scratch_after_rejection": scratch_after_rejection,
+                      "scratch_after_recovery": scratch_after_recovery,
+                      "game_zip_sha256_before": game_before,
+                      "game_zip_sha256_after": sha256(source_game),
+                      "bios_zip_sha256_before": bios_before,
+                      "bios_zip_sha256_after": sha256(source_bios),
+                      "cleanup_status": cleanup_status},
+        "notification_outcome": notification_outcome,
+        "retry_outcome": retry_outcome,
+        "sentinel_outcome": sentinel_outcome,
+        "outcome": "pass" if notification_outcome == retry_outcome == sentinel_outcome == "pass" else "unknown",
+    }
+    return {"run_nonce": run_nonce, "child_invocations": children,
+            **{key: identity_context[key] for key in
+               ("input_identity", "code_identity", "frontend_identity", "configuration_identity")},
+            "recovery_observation": observation,
+            "status": "complete" if observation["outcome"] == "pass" and not failure else "incomplete"}
+
+
 class SmokeBlocked(RuntimeError):
     def __init__(self, stage: str, detail: str, *, diagnostic: dict[str, object] | None = None) -> None:
         super().__init__(detail)

@@ -133,7 +133,7 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
         valid_process = type("OwnedProcess", (), {"pid": 732, "poll": lambda self: None})()
         invocation = {"run_nonce": "a" * 32, "invocation_id": "b" * 32,
                       "pid": 731, "process_start": "start-1",
-                      "started_at_ns": 100, "ended_at_ns": 500}
+                      "started_at_ns": 100, "ended_at_ns": 200}
         valid_invocation = {"run_nonce": "a" * 32, "invocation_id": "c" * 32,
                             "pid": 732, "process_start": "start-2",
                             "started_at_ns": 210, "ended_at_ns": 500}
@@ -181,6 +181,7 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
         services = {"launch_invalid": launch_invalid,
                     "observe_notification": observe,
                     "retry_valid": retry,
+                    "clock_ns": lambda: 205,
                     "release_neutral_input": lambda child: events.append(
                         "release-invalid" if child is process else "release-valid"),
                     "cleanup_child": lambda child: events.append(
@@ -221,6 +222,9 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             self.assertEqual(failed_child["run_nonce"], valid_child["run_nonce"])
             self.assertNotEqual(failed_child["configuration_identity"],
                                 valid_child["configuration_identity"])
+            self.assertEqual(observation["failed_child_cleanup"]["invocation_id"],
+                             failed_child["invocation_id"])
+            self.assertEqual(observation["failed_child_cleanup"]["status"], "complete")
             self.assertLess(events.index("cleanup-invalid"), events.index("launch-valid"))
             self.assertEqual(observation["retry_outcome"], "pass")
             self.assertEqual(observation["sentinel_outcome"], "pass")
@@ -244,8 +248,10 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             result, events, _game, _bios, _services, _identity_context, _observation_root = self._run_sequence(
                 Path(temporary), retry_fails=True)
             self.assertNotEqual(result["recovery_observation"]["retry_outcome"], "pass")
-            self.assertIn("release-neutral", events)
-            self.assertIn("cleanup-child", events)
+            self.assertIn("release-invalid", events)
+            self.assertIn("cleanup-invalid", events)
+            self.assertLess(events.index("cleanup-invalid"), events.index("launch-valid"))
+            self.assertNotIn("release-valid", events)
 
     def test_recovery_sequence_is_wired_through_qualification_report(self):
         from tools.mvs import qualify_local_boot as q

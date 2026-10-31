@@ -217,9 +217,21 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                  "configuration_identity": (bad_configuration_identity if full_recovery
                                              else configuration_identity),
                  "role": "missing_sm1" if full_recovery else "ordinary"}
+        retry_invocation_id = "c" * 32
+        retry_child = {"invocation_id": retry_invocation_id, "pid": 732,
+                       "run_nonce": nonce, "process_start": "retry-start-identity",
+                       "started_at_ns": 210, "ended_at_ns": 400,
+                       "input_identity": input_identity, "code_identity": code_identity,
+                       "frontend_identity": frontend_identity,
+                       "configuration_identity": {
+                           "base_identity": valid_configuration_identity,
+                           "system_directory": "/tmp/phase08-valid-system",
+                           "system_bios_sha256": "2" * 64},
+                       "role": "valid_retry"}
+        children = [child, retry_child] if full_recovery else [child]
         evidence = {
             "run_nonce": nonce,
-            "child_invocations": [child],
+            "child_invocations": children,
             "bad_bios_derivation": ({
                 "source_sha256": "2" * 64, "derived_sha256": derived_bios_sha256,
                 "derived_path": str(derived_bios),
@@ -250,9 +262,9 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                         "size": derived_bios.stat().st_size,
                         "sha256": derived_bios_sha256}]
             evidence["retry"] = {
-                "run_nonce": nonce, "invocation_id": invocation_id,
-                "pid": 731, "process_start": "owned-start-identity",
-                "started_at_ns": 151, "ended_at_ns": 190,
+                "run_nonce": nonce, "invocation_id": retry_invocation_id,
+                "pid": 732, "process_start": "retry-start-identity",
+                "started_at_ns": 220, "ended_at_ns": 300,
                 "route": "retroarch_load_content", "content_route": "zip",
                 "content_sha256": "1" * 64,
                 "configuration_identity": {"base_identity": valid_configuration_identity,
@@ -260,6 +272,11 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                                             "system_bios_sha256": "2" * 64},
                 "video_witness": {"status": "complete", "policy": "adapter_video",
                                   "video_sequences": [12, 13]},
+            }
+            evidence["failed_child_cleanup"] = {
+                "run_nonce": nonce, "invocation_id": invocation_id,
+                "release_status": "complete", "cleanup_status": "complete",
+                "completed_at_ns": 205, "status": "complete",
             }
             evidence["sentinels"] = {
                 "progress_before": progress, "progress_after_rejection": progress,
@@ -274,7 +291,7 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             }
         return {
             "status": "incomplete", "content_route": "zip",
-            "run_nonce": nonce, "child_invocations": [child],
+            "run_nonce": nonce, "child_invocations": children,
             "input_identity": input_identity, "code_identity": code_identity,
             "frontend_identity": frontend_identity,
             "configuration_identity": (valid_configuration_identity if full_recovery
@@ -423,6 +440,9 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 ("changed original archive", "sentinel_outcome", lambda e: e["sentinels"].update(game_zip_sha256_after="f" * 64)),
                 ("foreign retry child", "retry_outcome", lambda e: e["retry"].update(invocation_id="f" * 32)),
                 ("interrupted cleanup", "sentinel_outcome", lambda e: e["sentinels"].update(cleanup_status="interrupted")),
+                ("failed child not cleaned", "retry_outcome", lambda e: e["failed_child_cleanup"].update(status="interrupted")),
+                ("retry uses failed child", "retry_outcome", lambda e: e["retry"].update(invocation_id=e["notification"]["invocation_id"], pid=731, process_start="owned-start-identity")),
+                ("retry child uses bad BIOS config", "retry_outcome", lambda e: next(row for row in e["child_invocations"] if row["role"] == "valid_retry").update(configuration_identity={"wrong": True})),
                 ("partial video evidence", "retry_outcome", lambda e: e["retry"].pop("video_witness")),
             ]
             for label, field, mutate in mutations:

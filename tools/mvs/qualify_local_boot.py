@@ -6197,7 +6197,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               audio_controls_only: bool = False,
                               content_route: str = "gnmv",
                               zip_input_manifest: Path = PHASE08_INPUTS_PATH,
-                              phase08_report_path: Path = PHASE08_ZIP_REPORT_PATH) -> dict[str, object]:
+                              phase08_report_path: Path = PHASE08_ZIP_REPORT_PATH,
+                              phase08_recovery_services: dict[str, object] | None = None) -> dict[str, object]:
     """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
     unknown = {name: "unknown" for name in
                ("scene", "composition", "right", "left", "projectile", "release",
@@ -6416,8 +6417,11 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                                    ("retroarch_version", "retroarch_executable_sha256", "bundle_id", "core_sha256")}
                 work_directory = actual.get("configuration_work_directory")
                 config_identity = _frontend_configuration_identity(actual.get("configuration_text"),
-                    work_directory=Path(work_directory) if isinstance(work_directory,str) else None,
-                    capture_directory=(directory / "captures").resolve())
+                    work_directory=Path(work_directory) if isinstance(work_directory, str) else None,
+                    capture_directory=(directory / "captures").resolve(),
+                    system_directory=(Path(work_directory) / "system"
+                                      if content_route == "zip" and
+                                      isinstance(work_directory, str) else None))
                 if app_identity is None:
                     app_identity, configuration_identity = stable_identity, config_identity
                 record["pid"] = actual.get("frontend_pid")
@@ -6542,21 +6546,15 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         written = _write_active_scene_contract(contract_path, contract, report_directory)
     phase08_written = True
     if content_route == "zip":
-        zip_context = {
-            "run_nonce": qualification_run_nonce,
-            "child_invocations": invocations,
-            "input_identity": input_identity,
-            "code_identity": {"frontend_sources": sources,
-                              "importer": importer_identity},
-            "frontend_identity": app_identity or "unknown",
-            "configuration_identity": configuration_identity or "unknown",
-            "recovery_observation": {
-                "run_nonce": qualification_run_nonce,
-                "child_invocations": invocations,
-            },
-        }
-        notification_outcome = _phase08_zip_recovery_observation(zip_context)[
-            "notification_outcome"]
+        zip_context = _run_phase08_zip_recovery_observation(
+            smoke, report_directory, run_nonce=qualification_run_nonce,
+            child_invocations=invocations, input_identity=input_identity,
+            code_identity={"frontend_sources": sources, "importer": importer_identity},
+            frontend_identity=app_identity,
+            configuration_identity=configuration_identity,
+            media_pair=media_pair, services=phase08_recovery_services)
+        recovery_outcomes = _phase08_zip_recovery_observation(zip_context)
+        notification_outcome = recovery_outcomes["notification_outcome"]
         memory_measurement, memory_high_water = _phase08_zip_memory_measurement(
             audio_trace, audio_controls, invocations)
         phase08_written = write_phase08_zip_report({
@@ -6565,7 +6563,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                        temporal_ok=temporal_ok, predicates=outcomes,
                        sound_outcomes=sound_outcomes,
                        notification_outcome=notification_outcome,
-                       memory_high_water=memory_high_water) else "incomplete"),
+                       memory_high_water=memory_high_water,
+                       recovery_outcome=recovery_outcomes["outcome"]) else "incomplete"),
             "content_route": "zip",
             "normalized_media_identity": sorted(normalized_media_identities),
             **zip_context,
@@ -6588,6 +6587,61 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             "audio_evidence": {key: audio_trace.get(key) for key in
                                ("status", "capture_status", "route_status", "audibility",
                                 "recognizable_sound")}}
+
+
+def _run_phase08_zip_recovery_observation(
+        smoke, run_directory: Path, *, run_nonce: str,
+        child_invocations: list[dict[str, object]], input_identity: object,
+        code_identity: object, frontend_identity: object,
+        configuration_identity: object, media_pair: tuple[Path, Path] | None,
+        services: dict[str, object] | None) -> dict[str, object]:
+    """Run the injected owned-child recovery producer and retain one same-run witness."""
+    base = {
+        "run_nonce": run_nonce,
+        "child_invocations": child_invocations,
+        "input_identity": input_identity,
+        "code_identity": code_identity,
+        "frontend_identity": frontend_identity if frontend_identity is not None else "unknown",
+        "configuration_identity": (configuration_identity if configuration_identity is not None
+                                   else "unknown"),
+        "recovery_observation": {"run_nonce": run_nonce,
+                                 "child_invocations": child_invocations},
+    }
+    if (not isinstance(services, dict) or media_pair is None or
+            len(media_pair) != 2 or frontend_identity is None or
+            configuration_identity is None):
+        return base
+    recovery_root = Path(run_directory) / "phase08-recovery"
+    progress, scratch, captures = (recovery_root / name
+                                   for name in ("progress", "scratch", "captures"))
+    try:
+        recovery_root.mkdir(mode=0o700, exist_ok=False)
+        for directory in (progress, scratch, captures):
+            directory.mkdir(mode=0o700, exist_ok=False)
+    except OSError:
+        return base
+    produced = smoke.run_phase08_zip_recovery_sequence(
+        run_nonce=run_nonce, game_zip=Path(media_pair[0]),
+        accepted_bios_zip=Path(media_pair[1]), progress_directory=progress,
+        scratch_directory=scratch, capture_root=captures,
+        identity_context={"input_identity": input_identity,
+                          "code_identity": code_identity,
+                          "frontend_identity": frontend_identity,
+                          "configuration_identity": configuration_identity},
+        services=services)
+    recovery_children = produced.get("child_invocations") if isinstance(produced, dict) else None
+    observation = produced.get("recovery_observation") if isinstance(produced, dict) else None
+    if (not isinstance(recovery_children, list) or
+            not isinstance(observation, dict) or
+            produced.get("run_nonce") != run_nonce or
+            produced.get("input_identity") != input_identity or
+            produced.get("code_identity") != code_identity or
+            produced.get("frontend_identity") != frontend_identity):
+        return base
+    all_children = list(child_invocations) + recovery_children
+    observation = dict(observation, child_invocations=all_children)
+    return {**base, "child_invocations": all_children,
+            "recovery_observation": observation}
 
 
 def run_selected_acceptance(input_root: Path,
@@ -6981,13 +7035,15 @@ def _phase08_zip_acceptance_complete(*, report_written: bool, identities_ok: boo
                                      temporal_ok: bool, predicates: object,
                                      sound_outcomes: object,
                                      notification_outcome: object,
-                                     memory_high_water: object) -> bool:
+                                     memory_high_water: object,
+                                     recovery_outcome: object = "unknown") -> bool:
     """Keep missing actual notification or process-memory evidence incomplete."""
     return (
         report_written is True and identities_ok is True and temporal_ok is True and
         isinstance(predicates, dict) and predicates.get("overall") == "pass" and
         isinstance(sound_outcomes, dict) and sound_outcomes.get("overall") == "pass" and
-        notification_outcome == "pass" and type(memory_high_water) is int and
+        notification_outcome == "pass" and recovery_outcome == "pass" and
+        type(memory_high_water) is int and
         memory_high_water > 0)
 
 
@@ -7004,7 +7060,26 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
             not isinstance(children, list) or not children or not isinstance(evidence, dict) or
             evidence.get("run_nonce") != nonce or evidence.get("child_invocations") != children):
         return unknown
+    full_recovery = any(evidence.get(key) is not None for key in
+                        ("bad_bios_derivation", "retry", "sentinels", "failed_child_cleanup"))
 
+    def input_digest(identity: object, role: str) -> str | None:
+        key = "game_zip_sha256" if role == "game_zip" else "bios_zip_sha256"
+        if isinstance(identity, dict):
+            value = identity.get(key)
+            if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
+                return value
+        if isinstance(identity, list):
+            matches = [row.get("sha256") for row in identity
+                       if isinstance(row, dict) and row.get("role") == role]
+            if len(matches) == 1 and isinstance(matches[0], str) and re.fullmatch(
+                    r"[0-9a-f]{64}", matches[0]):
+                return matches[0]
+        return None
+
+    game_sha256 = input_digest(result.get("input_identity"), "game_zip")
+    bios_sha256 = input_digest(result.get("input_identity"), "bios_zip")
+    bad_bios = evidence.get("bad_bios_derivation")
     child_by_id: dict[str, dict[str, object]] = {}
     for child in children:
         if not isinstance(child, dict):
@@ -7016,12 +7091,37 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
         ended_at = child.get("ended_at_ns")
         if (not isinstance(invocation_id, str) or
                 re.fullmatch(r"[0-9a-f]{32}", invocation_id) is None or
+                child.get("run_nonce") != nonce or
                 type(pid) is not int or pid <= 0 or not isinstance(process_start, str) or
                 not process_start or type(started_at) is not int or started_at <= 0 or
                 type(ended_at) is not int or ended_at < started_at or
                 invocation_id in child_by_id):
             return unknown
         child_by_id[invocation_id] = child
+
+    derivation_valid = False
+    if isinstance(bad_bios, dict):
+        source_sha256 = bad_bios.get("source_sha256")
+        derived_sha256 = bad_bios.get("derived_sha256")
+        omitted_member = bad_bios.get("omitted_member")
+        derived_directory = bad_bios.get("derived_system_directory")
+        valid_directory = bad_bios.get("valid_system_directory")
+        derived_path_text = bad_bios.get("derived_path")
+        derived_path = Path(derived_path_text) if isinstance(derived_path_text, str) else None
+        if (isinstance(source_sha256, str) and source_sha256 == bios_sha256 and
+                isinstance(derived_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", derived_sha256) and
+                omitted_member == "sm1.sm1" and isinstance(derived_directory, str) and
+                derived_directory and isinstance(valid_directory, str) and valid_directory and
+                derived_directory != valid_directory and bad_bios.get("isolated") is True and
+                derived_path is not None):
+            try:
+                if (not derived_path.is_symlink() and derived_path.is_file() and
+                        ignored(derived_path) and _sha256_path(derived_path) == derived_sha256):
+                    with zipfile.ZipFile(derived_path, "r") as archive:
+                        derivation_valid = not any(
+                            item.filename.casefold() == "sm1.sm1" for item in archive.infolist())
+            except (OSError, RuntimeError, ValueError, zipfile.BadZipFile):
+                derivation_valid = False
 
     notification = evidence.get("notification")
     if not isinstance(notification, dict):
@@ -7044,9 +7144,30 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
             notification.get("recognition") not in
             {"missing_sm1_visible", "notification_not_observed"}):
         return unknown
-    for key in ("input_identity", "code_identity", "frontend_identity", "configuration_identity"):
+    for key in ("input_identity", "code_identity", "frontend_identity"):
         if key not in result or child.get(key) != result.get(key):
             return unknown
+    child_configuration = child.get("configuration_identity")
+    child_role = child.get("role", "ordinary")
+    if child_role == "missing_sm1":
+        if (not derivation_valid or not isinstance(child_configuration, dict) or
+                child_configuration.get("base_identity") != result.get("configuration_identity") or
+                child_configuration.get("system_directory") != bad_bios.get(
+                    "derived_system_directory") or
+                child_configuration.get("system_bios_sha256") != bad_bios.get("derived_sha256")):
+            return unknown
+    elif child_role == "valid_retry":
+        if (not derivation_valid or not isinstance(child_configuration, dict) or
+                child_configuration.get("base_identity") != result.get("configuration_identity") or
+                child_configuration.get("system_directory") != bad_bios.get(
+                    "valid_system_directory") or
+                child_configuration.get("system_bios_sha256") != bios_sha256):
+            return unknown
+    elif child_role == "ordinary" and not full_recovery:
+        if child_configuration != result.get("configuration_identity"):
+            return unknown
+    else:
+        return unknown
     capture_path = Path(path_text)
     try:
         if (capture_path.is_symlink() or not capture_path.is_file() or
@@ -7056,10 +7177,150 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
             return unknown
     except (OSError, RuntimeError, ValueError):
         return unknown
-    outcome = ("pass" if notification["recognition"] == "missing_sm1_visible"
-               else "fail")
-    return {"notification_outcome": outcome, "retry_outcome": "unknown",
-            "sentinel_outcome": "unknown", "outcome": "unknown"}
+    notification_outcome = ("pass" if notification["recognition"] == "missing_sm1_visible"
+                            else "fail")
+    retry_outcome = "unknown"
+    sentinel_outcome = "unknown"
+    retry = evidence.get("retry")
+    sentinels = evidence.get("sentinels")
+    recovery_shape_valid = not full_recovery
+    failed_child = None
+    retry_child = None
+    failed_child_cleanup = evidence.get("failed_child_cleanup")
+    if full_recovery:
+        failed_children = [row for row in child_by_id.values()
+                           if row.get("role") == "missing_sm1"]
+        retry_children = [row for row in child_by_id.values()
+                          if row.get("role") == "valid_retry"]
+        failed_child = failed_children[0] if len(failed_children) == 1 else None
+        retry_child = retry_children[0] if len(retry_children) == 1 else None
+        cleanup_at = (failed_child_cleanup.get("completed_at_ns")
+                      if isinstance(failed_child_cleanup, dict) else None)
+        recovery_shape_valid = (
+            failed_child is not None and retry_child is not None and
+            failed_child.get("invocation_id") != retry_child.get("invocation_id") and
+            (failed_child.get("pid"), failed_child.get("process_start")) !=
+            (retry_child.get("pid"), retry_child.get("process_start")) and
+            failed_child.get("invocation_id") == notification.get("invocation_id") and
+            all(row.get(key) == result.get(key) for row in (failed_child, retry_child)
+                for key in ("input_identity", "code_identity", "frontend_identity")) and
+            isinstance(retry_child.get("configuration_identity"), dict) and
+            retry_child["configuration_identity"].get("base_identity") ==
+            result.get("configuration_identity") and
+            retry_child["configuration_identity"].get("system_directory") ==
+            (bad_bios.get("valid_system_directory") if isinstance(bad_bios, dict) else None) and
+            retry_child["configuration_identity"].get("system_bios_sha256") == bios_sha256 and
+            isinstance(failed_child_cleanup, dict) and
+            failed_child_cleanup.get("run_nonce") == nonce and
+            failed_child_cleanup.get("invocation_id") == failed_child.get("invocation_id") and
+            failed_child_cleanup.get("release_status") == "complete" and
+            failed_child_cleanup.get("cleanup_status") == "complete" and
+            failed_child_cleanup.get("status") == "complete" and
+            type(cleanup_at) is int and cleanup_at >= captured_at and
+            cleanup_at >= failed_child.get("ended_at_ns", 0) and
+            cleanup_at < retry_child.get("started_at_ns", 0))
+    if isinstance(retry, dict):
+        retry_id = retry.get("invocation_id")
+        retry_child = child_by_id.get(retry_id) if isinstance(retry_id, str) else None
+        retry_started, retry_ended = retry.get("started_at_ns"), retry.get("ended_at_ns")
+        video = retry.get("video_witness")
+        sequences = video.get("video_sequences") if isinstance(video, dict) else None
+        retry_configuration = retry.get("configuration_identity")
+        valid_configuration = (isinstance(retry_configuration, dict) and derivation_valid and
+                               recovery_shape_valid and retry_child is not None and
+                               retry_child.get("role") == "valid_retry" and
+                               retry_configuration == retry_child.get("configuration_identity") and
+                               retry_configuration.get("base_identity") == result.get(
+                                   "configuration_identity") and
+                               retry_configuration.get("system_directory") == bad_bios.get(
+                                   "valid_system_directory") and
+                               retry_configuration.get("system_bios_sha256") == bios_sha256)
+        if (retry_child is not None and retry.get("run_nonce") == nonce and
+                retry.get("pid") == retry_child.get("pid") and
+                retry.get("process_start") == retry_child.get("process_start") and
+                type(retry_started) is int and type(retry_ended) is int and
+                retry_started > captured_at and retry_ended >= retry_started and
+                retry.get("route") == "retroarch_load_content" and
+                retry.get("content_route") == "zip" and
+                retry.get("content_sha256") == game_sha256 and valid_configuration and
+                retry_child.get("invocation_id") != notification.get("invocation_id") and
+                retry_child.get("started_at_ns", 0) <= retry_started <= retry_ended <=
+                retry_child.get("ended_at_ns", -1) and
+                isinstance(video, dict) and video.get("status") == "complete" and
+                video.get("policy") == "adapter_video" and isinstance(sequences, list) and
+                len(sequences) >= 2 and all(type(value) is int and value > 0 for value in sequences) and
+                sequences == sorted(set(sequences))):
+            retry_outcome = "pass"
+        else:
+            retry_outcome = "fail"
+
+    if isinstance(sentinels, dict) and derivation_valid:
+        progress_before = sentinels.get("progress_before")
+        progress_rejected = sentinels.get("progress_after_rejection")
+        progress_recovered = sentinels.get("progress_after_recovery")
+        scratch_before = sentinels.get("scratch_before")
+        scratch_rejected = sentinels.get("scratch_after_rejection")
+        scratch_recovered = sentinels.get("scratch_after_recovery")
+
+        def snapshot_valid(rows: object) -> bool:
+            if not isinstance(rows, list) or len(rows) > 256:
+                return False
+            names: set[str] = set()
+            for row in rows:
+                if not isinstance(row, dict):
+                    return False
+                name, kind = row.get("name"), row.get("kind")
+                if (not isinstance(name, str) or not name or name.startswith("/") or
+                        any(part in ("", ".", "..") for part in name.split("/")) or
+                        name in names or kind not in {"file", "directory"}):
+                    return False
+                names.add(name)
+                if kind == "file" and (
+                        type(row.get("size")) is not int or row["size"] < 0 or
+                        not isinstance(row.get("sha256"), str) or
+                        re.fullmatch(r"[0-9a-f]{64}", row["sha256"]) is None):
+                    return False
+            return rows == sorted(rows, key=lambda row: row["name"])
+
+        expected_sentinels = {
+            "phase08-sram-sentinel.bin": hashlib.sha256(
+                b"phase08 recovery SRAM sentinel v1\n").hexdigest(),
+            "phase08-state-sentinel.bin": hashlib.sha256(
+                b"phase08 recovery state sentinel v1\n").hexdigest(),
+        }
+        progress_map = ({row.get("name"): row for row in progress_before}
+                        if isinstance(progress_before, list) else {})
+        scratch_rows_valid = all(snapshot_valid(rows) for rows in
+                                 (scratch_before, scratch_rejected, scratch_recovered))
+        scratch_has_derived = (isinstance(scratch_rejected, list) and any(
+            row.get("name") == Path(str(bad_bios.get("derived_path"))).name and
+            row.get("kind") == "file" and row.get("sha256") == bad_bios.get("derived_sha256")
+            for row in scratch_rejected if isinstance(row, dict)))
+        unchanged_inputs = (sentinels.get("game_zip_sha256_before") == game_sha256 ==
+                            sentinels.get("game_zip_sha256_after") and
+                            sentinels.get("bios_zip_sha256_before") == bios_sha256 ==
+                            sentinels.get("bios_zip_sha256_after"))
+        if (recovery_shape_valid and snapshot_valid(progress_before) and
+                snapshot_valid(progress_rejected) and
+                snapshot_valid(progress_recovered) and scratch_rows_valid and
+                progress_before == progress_rejected == progress_recovered and
+                isinstance(scratch_before, list) and scratch_rejected == scratch_recovered and
+                scratch_has_derived and unchanged_inputs and
+                sentinels.get("cleanup_status") == "complete" and
+                all(name in progress_map and progress_map[name].get("kind") == "file" and
+                    progress_map[name].get("sha256") == digest
+                    for name, digest in expected_sentinels.items())):
+            sentinel_outcome = "pass"
+        else:
+            sentinel_outcome = "fail"
+    elif sentinels is not None:
+        sentinel_outcome = "fail"
+
+    overall = ("pass" if notification_outcome == retry_outcome == sentinel_outcome == "pass"
+               else "unknown")
+    return {"notification_outcome": notification_outcome,
+            "retry_outcome": retry_outcome, "sentinel_outcome": sentinel_outcome,
+            "outcome": overall}
 
 
 def _phase08_zip_memory_measurement(*sources: object) -> tuple[dict[str, object], object]:
@@ -7208,6 +7469,9 @@ def write_phase08_zip_report(result: dict[str, object],
         "sound_outcomes": result.get("sound_outcomes", unknown_sound),
         "recovery_observation": result.get("recovery_observation"),
         "notification_outcome": recovery["notification_outcome"],
+        "retry_outcome": recovery["retry_outcome"],
+        "sentinel_outcome": recovery["sentinel_outcome"],
+        "recovery_outcome": recovery["outcome"],
         "memory_high_water": result.get("memory_high_water", "unknown"),
         "memory_measurement": result.get("memory_measurement", {
             "status": "unknown", "method": "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID",
@@ -7218,7 +7482,11 @@ def write_phase08_zip_report(result: dict[str, object],
             "limitation": ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
                            "process-level resident-set snapshot, not allocator-stage accounting.")}),
         "status": ("complete" if result.get("status") == "complete" and
-                   recovery["notification_outcome"] == "pass" and
+                   recovery["outcome"] == "pass" and
+                   isinstance(result.get("predicate_results"), dict) and
+                   result["predicate_results"].get("overall") == "pass" and
+                   isinstance(result.get("sound_outcomes"), dict) and
+                   result["sound_outcomes"].get("overall") == "pass" and
                    _phase08_zip_memory_measurement_is_valid(
                        result.get("memory_measurement"), result.get("memory_high_water"))
                    else "incomplete"),
