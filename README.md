@@ -25,3 +25,7 @@ playable. No game or BIOS files are included.
 - [Native state format](docs/native-state.md)
 - [Native durable-save contract](docs/native-save.md)
 - [Build and test instructions](docs/testing.md)
+
+## Releases
+
+- [Source, SDK/player archives, and publication checks](docs/releasing.md)

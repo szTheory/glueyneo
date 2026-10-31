@@ -1329,8 +1329,10 @@ def command_argv(command: str, cwd: Path) -> list[str]:
 
 def check_readme_links_and_contracts() -> int:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme_normalized = " ".join(readme.split())
     link_pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
     local_links = 0
+    local_targets = set()
     for target in link_pattern.findall(readme):
         target = target.strip().split()[0]
         if target.startswith(("https://", "http://", "mailto:")) or target.startswith("#"):
@@ -1338,28 +1340,30 @@ def check_readme_links_and_contracts() -> int:
         path = target.split("#", 1)[0]
         if path and not (ROOT / path).is_file() and not (ROOT / path).is_dir():
             raise CheckError(f"README link points to a missing local path: {target}")
+        if path:
+            local_targets.add(path)
         local_links += 1
-    if local_links < 9:
-        raise CheckError(f"README local-link verification found too few links: {local_links}")
+    required_local_targets = {
+        "docs/first-play.md", "docs/mvs-media.md", "docs/sdk-examples.md",
+        "docs/ownership-and-errors.md", "docs/native-state.md",
+        "docs/native-save.md", "docs/testing.md", "docs/releasing.md",
+    }
+    missing_targets = sorted(required_local_targets - local_targets)
+    if missing_targets:
+        raise CheckError(f"README omits current guide links: {missing_targets}")
 
-    required_contracts = (
-        'find_package(Glueyneo "${GLUEYNEO_CONSUMER_VERSION}" EXACT CONFIG REQUIRED)',
-        "callbacks receive the low 24 address bits",
-        "GN_STATUS_INVALID_MEDIA",
-        "invalid diagnostic media",
-        "GN_RUN_STOPPED",
-        "overshoot",
-        "stopped-idle",
-        "0x4AFC",
-        "saved-PC behavior remains unknown",
-        "phase_admitted: false",
-        "WR-01",
-        "without reading `0x106`",
-        "do not qualify a platform support matrix",
+    required_readme_claims = (
+        "Glueyneo is a C17 Neo Geo MVS/AES core and SDK project.",
+        "no released Libretro core/info package.",
+        "published SDK packages are native C libraries; they cannot be installed as RetroArch cores.",
+        "loader routes, not general game compatibility.",
+        "complete Europe MVS BIOS, SM1 audio BIOS, and zoom data.",
+        "Private media acceptance and package publication remain pending",
+        "No game or BIOS files are included.",
     )
-    for phrase in required_contracts:
-        if phrase not in readme:
-            raise CheckError(f"README is missing required current contract text: {phrase}")
+    for phrase in required_readme_claims:
+        if phrase not in readme_normalized:
+            raise CheckError(f"README is missing a current scope or publication claim: {phrase}")
     stale_phrases = (
         "There is no public SDK yet",
         "no public SDK qualification is established",
@@ -1370,7 +1374,7 @@ def check_readme_links_and_contracts() -> int:
             raise CheckError(f"README retains stale scope text: {phrase}")
     guide_path = ROOT / "docs" / "sdk-examples.md"
     guide = guide_path.read_text(encoding="utf-8")
-    if "[runnable SDK examples](docs/sdk-examples.md)" not in readme:
+    if "docs/sdk-examples.md" not in local_targets:
         raise CheckError("README does not route first-run users to the SDK example guide")
     for phrase in (
         "glueyneo-installed-continuation", "glueyneo-installed-persistence",
@@ -1382,7 +1386,7 @@ def check_readme_links_and_contracts() -> int:
     for variant in ("static", "shared"):
         if f"<!-- sdk-examples:{variant}-commands:start -->" not in guide:
             raise CheckError(f"SDK example guide omits the {variant} installed target commands")
-    return (local_links + len(required_contracts) + len(stale_phrases)
+    return (local_links + len(required_local_targets) + len(required_readme_claims) + len(stale_phrases)
             + 11 + check_ownership_error_guide())
 
 
