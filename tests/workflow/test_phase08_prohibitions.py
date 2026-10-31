@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "tests" / "mvs"))
 
 import public_content  # noqa: E402
 import verify_playable  # noqa: E402
+import verify_sdk  # noqa: E402
 from tools.mvs import qualify_local_boot as qualification  # noqa: E402
 from tools.workflow import phase08_completion as completion  # noqa: E402
 import test_mvs_qualification as mvs_tests  # noqa: E402
@@ -441,6 +442,212 @@ class Phase08ProhibitionTests(unittest.TestCase):
     def _projection_pair(self, first: str, second: str) -> None:
         _assert_projection(first)
         _assert_projection(second)
+
+
+class Phase08GapRegistrationTests(unittest.TestCase):
+    RECOVERY_TEST_IDS = {
+        "test_retroarch_smoke.py": (
+            "Phase08RecoveryObservationTests.test_owned_window_visibility_and_freshness",
+            "Phase08RecoveryObservationTests.test_callback_and_log_are_not_visible_evidence",
+            "Phase08RecoveryObservationTests.test_failed_then_valid_zip_same_lifecycle",
+            "Phase08RecoveryObservationTests.test_retry_cleanup_releases_owned_resources",
+            "Phase08RecoveryLifecycleTests.test_production_two_child_order_and_evidence",
+            "Phase08RecoveryLifecycleTests.test_timeout_and_fault_reap_only_owned_children",
+            "Phase08RecoveryLifecycleTests.test_stale_or_foreign_child_and_missing_records_refused",
+            "Phase08RecoveryLifecycleTests.test_failed_retry_and_changed_sentinels_remain_incomplete",
+        ),
+        "test_mvs_qualification.py": (
+            "Phase08RecoveryObservationTests.test_zip_frontend_configuration_identity_binds_isolated_system_directory",
+            "Phase08RecoveryObservationTests.test_visible_notification_reaches_report",
+            "Phase08RecoveryObservationTests.test_notification_identity_and_image_substitutions_refused",
+            "Phase08RecoveryObservationTests.test_retry_and_sentinel_negative_controls",
+            "Phase08RecoveryObservationTests.test_recovery_does_not_accept_unknown_scene_sound_or_memory",
+            "Phase08RecoveryCliTests.test_main_zip_uses_production_recovery_factory",
+            "Phase08RecoveryCliTests.test_main_zip_missing_recovery_evidence_stays_incomplete",
+        ),
+    }
+    NODE_TESTS = {
+        "phase08-prohibition-scope.test.cjs":
+            "bounded compatibility claims stay within the selected ZIP contract",
+        "phase08-prohibition-privacy.test.cjs":
+            "public outputs contain no private media or identity material",
+        "phase08-prohibition-firmware.test.cjs":
+            "ZIP firmware uses only explicit inputs and never acquires substitutes",
+        "phase08-prohibition-actual-zip.test.cjs":
+            "actual ZIP acceptance requires same-run ZIP route and sound evidence",
+        "phase08-prohibition-publication.test.cjs":
+            "staged artifacts are not published-release proof",
+    }
+    PROHIBITION_TEST_IDS = (
+        "Phase08ProhibitionTests.test_actual_zip_evidence_required",
+        "Phase08ProhibitionTests.test_adapter_rejects_missing_and_malformed_subject",
+        "Phase08ProhibitionTests.test_bounded_compatibility_claim",
+        "Phase08ProhibitionTests.test_explicit_firmware_only",
+        "Phase08ProhibitionTests.test_private_output_refusal",
+        "Phase08ProhibitionTests.test_prohibition_targets_are_isolated",
+        "Phase08ProhibitionTests.test_scope_and_privacy_projections_are_isolated",
+        "Phase08ProhibitionTests.test_staging_is_not_publication",
+        "Phase08ProhibitionTests.test_prohibition_descriptors_are_isolated",
+        "Phase08GapRegistrationTests.test_recurring_registration_requires_all_gap_ids",
+        "Phase08GapRegistrationTests.test_missing_duplicate_skipped_gap_cases_fail",
+        "Phase08GapRegistrationTests.test_current_rights_cover_gap_source_files",
+        "Phase08GapRegistrationTests.test_missing_or_stale_gap_fingerprint_refused",
+    )
+    BUILD_INTERRUPTION_TEST_IDS = (
+        "InterruptedBuildIdentityTests.test_interrupt_existing_and_empty_generation_refuses_partial",
+        "InterruptedBuildIdentityTests.test_interrupted_install_refuses_mixed_identity",
+        "InterruptedBuildIdentityTests.test_clean_retry_matches_runtime_and_info",
+    )
+    RELEASE_INTERRUPTION_TEST_IDS = (
+        "InterruptedPlayerStagingTests.test_interrupted_copy_manifest_and_archive_refused",
+        "InterruptedPlayerStagingTests.test_interruption_preserves_prior_qualified_output",
+        "InterruptedPlayerStagingTests.test_retry_matches_real_runtime_and_info",
+    )
+
+    def test_recurring_registration_requires_all_gap_ids(self) -> None:
+        self.assertEqual(
+            getattr(verify_sdk, "PHASE08_RECOVERY_TEST_IDS", {}),
+            self.RECOVERY_TEST_IDS,
+            "the recurring frontend collector must pin every recovery, lifecycle, CLI and configuration identity",
+        )
+        self.assertEqual(
+            getattr(verify_sdk, "PHASE08_NODE_TESTS", {}),
+            self.NODE_TESTS,
+            "each Phase 08 Node target must have its own exact semantic test name",
+        )
+        workflow_ids = getattr(verify_sdk, "FRONTEND_WORKFLOW_TEST_IDS", {})
+        self.assertEqual(workflow_ids.get("test_phase08_prohibitions.py"), self.PROHIBITION_TEST_IDS)
+        self.assertTrue(set(self.BUILD_INTERRUPTION_TEST_IDS) <= set(workflow_ids.get("test_build_identity.py", ())))
+        self.assertEqual(
+            getattr(verify_sdk, "RELEASE_CONSUMER_GAP_TEST_IDS", ()),
+            self.RELEASE_INTERRUPTION_TEST_IDS,
+        )
+
+        required_sources = {
+            "tests/workflow/test_phase08_prohibitions.py",
+            *[f"tests/workflow/{name}" for name in self.NODE_TESTS],
+            "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+            "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+        }
+        self.assertTrue(required_sources <= set(getattr(verify_sdk, "FRONTEND_PHASE_SOURCE_FILES", ())))
+        self.assertTrue(required_sources <= set(getattr(verify_sdk, "FRONTEND_SOURCE_PATHS", ())))
+        self.assertTrue(required_sources & set(public_content.TEST_SOURCE_PATHS))
+
+        report, _calls = self._run_injected_collector()
+        for path, ids in self.RECOVERY_TEST_IDS.items():
+            key = f"phase08-recovery:{path}"
+            self.assertEqual(report[key]["named_tests"], sorted(ids))
+            self.assertGreater(report[key]["assertions"], 0)
+        for target, test_name in self.NODE_TESTS.items():
+            row = report[f"phase08-node:{target}"]
+            self.assertEqual(row["named_tests"], [test_name])
+            self.assertEqual(row["cases"], 1)
+
+        env = {
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join((str(ROOT / "tests/mvs"), str(ROOT / "tests/libretro"), str(ROOT))),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        focused = subprocess.run(
+            [sys.executable, "-B", "-m", "unittest", "-v",
+             "test_mvs_qualification.Phase08RecoveryCliTests.test_main_zip_uses_production_recovery_factory"],
+            cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            check=False, timeout=60,
+        )
+        self.assertEqual(focused.returncode, 0, focused.stdout)
+        self.assertIn("Ran 1 test", focused.stdout)
+        self.assertRegex(focused.stdout, r"(?m)^test_main_zip_uses_production_recovery_factory ")
+
+    def test_missing_duplicate_skipped_gap_cases_fail(self) -> None:
+        report, _calls = self._run_injected_collector()
+        self.assertIn(
+            "phase08-recovery:test_retroarch_smoke.py",
+            report,
+            "the recurring collector must execute exact recovery selectors before mutation controls can qualify",
+        )
+        for mutation in ("missing", "duplicate", "zero", "skipped", "unrelated", "failed",
+                         "node_missing", "node_duplicate", "node_skipped", "node_unrelated"):
+            with self.subTest(mutation=mutation), self.assertRaises(verify_sdk.VerificationError):
+                self._run_injected_collector(mutation=mutation)
+
+    def _run_injected_collector(self, *, mutation: str | None = None):
+        recovery_by_module = {
+            "test_retroarch_smoke": self.RECOVERY_TEST_IDS["test_retroarch_smoke.py"],
+            "test_mvs_qualification": self.RECOVERY_TEST_IDS["test_mvs_qualification.py"],
+        }
+        calls = []
+
+        def python_output(ids: list[str], module: str, *, altered: str | None = None):
+            observed = list(ids)
+            skipped = 0
+            returncode = 0
+            if altered == "missing":
+                observed.pop()
+            elif altered == "duplicate":
+                observed.append(observed[0])
+            elif altered == "zero":
+                observed = []
+            elif altered == "skipped":
+                skipped = 1
+            elif altered == "unrelated":
+                observed[-1] = "Phase08RecoveryLifecycleTests.test_unrelated_green_case"
+            elif altered == "failed":
+                returncode = 1
+            lines = []
+            for index, case in enumerate(observed):
+                suite, method = case.split(".", 1)
+                status = "skipped 'not executed'" if skipped and index == 0 else "ok"
+                lines.append(f"{method} ({module}.{suite}.{method}) ... {status}")
+            count = len(observed)
+            lines.append(f"Ran {count} tests in 0.001s")
+            lines.append("OK (skipped=1)" if skipped else "OK")
+            receipt = {"tests": count, "assertions": count * 2 if count and not skipped else 0,
+                       "failures": 1 if returncode else 0, "errors": 0, "skipped": skipped,
+                       "expected_failures": 0, "unexpected_successes": 0}
+            lines.append("FRONTEND_WORKFLOW_RESULT " + json.dumps(receipt, sort_keys=True))
+            return subprocess.CompletedProcess([], returncode, "\n".join(lines))
+
+        def fake_run(command, **kwargs):
+            calls.append(command)
+            if "--test-reporter=tap" in command:
+                target = Path(command[-1]).name
+                test_name = self.NODE_TESTS[target]
+                altered = mutation if mutation and mutation.startswith("node_") and \
+                    (mutation == "node_skipped" or target == "phase08-prohibition-scope.test.cjs") else None
+                if altered == "node_missing":
+                    output = "# TAP version 13\n1..0\n# tests 0\n# pass 0\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n"
+                elif altered == "node_duplicate":
+                    output = (f"# TAP version 13\nok 1 - {test_name}\nok 2 - {test_name}\n1..2\n"
+                              "# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n")
+                elif altered == "node_skipped":
+                    output = (f"# TAP version 13\nok 1 - {test_name} # SKIP not executed\n1..1\n"
+                              "# tests 1\n# pass 0\n# fail 0\n# cancelled 0\n# skipped 1\n# todo 0\n")
+                elif altered == "node_unrelated":
+                    output = ("# TAP version 13\nok 1 - unrelated green test\n1..1\n# tests 1\n"
+                              "# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n")
+                else:
+                    output = (f"# TAP version 13\nok 1 - {test_name}\n1..1\n# tests 1\n"
+                              "# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n")
+                return subprocess.CompletedProcess(command, 0, output)
+
+            if "-p" in command:
+                name = command[command.index("-p") + 1]
+                ids = list(verify_sdk.FRONTEND_WORKFLOW_TEST_IDS[name])
+                return python_output(ids, name[:-3].replace(".", "_"))
+
+            selectors = command[command.index("-v") + 1:]
+            module = selectors[0].split(".", 1)[0]
+            if module in recovery_by_module:
+                ids = list(recovery_by_module[module])
+                altered = mutation if module == "test_retroarch_smoke" and \
+                    mutation in {"missing", "duplicate", "zero", "skipped", "unrelated", "failed"} else None
+                return python_output(ids, module, altered=altered)
+            raise AssertionError(f"unexpected recurring collector command: {command}")
+
+        with mock.patch.object(verify_sdk.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(verify_sdk, "preserve_output", return_value="a" * 64):
+            report = verify_sdk.run_frontend_workflow_controls()
+        return report, calls
 
 
 def main(argv: list[str] | None = None) -> int:
