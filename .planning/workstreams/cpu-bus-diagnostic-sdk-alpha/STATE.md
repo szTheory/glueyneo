@@ -7,7 +7,7 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 15 of 15 (all non-GUI gap plans complete; 08-06 remains under GUIHOLD)
 status: executing
 stopped_at: Completed Phase 08 UAT; machine gaps resolved, 08-06 remains under GUIHOLD
-last_updated: "2026-10-31T20:22:19Z"
+last_updated: "2026-10-31T20:27:13Z"
 last_activity: 2026-10-31
 last_activity_desc: Phase 08 UAT reconciled G-08-1 and G-08-2 to Plans 08-14/15; GUIHOLD and separate publication keep UAT partial and the phase incomplete.
 state_head: 1640b3824a4ee4ae47fcfc9252a7ade949599d15
@@ -236,20 +236,19 @@ inputs, the incomplete ZIP receipt, interruption classification, host
 preflight records and final gate logs named in execution validation. A fresh
 clone or deleting ignored local/build output loses that evidence.
 
-The updated UAT and STATE files are saved but uncommitted because this managed
-runtime cannot stage `.git`. From the repository root, commit only these two
-files with:
-
-`node "$HOME/.codex/gsd-core/bin/gsd-tools.cjs" query commit "docs(08): record partial UAT and phase handoff" --files .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-UAT.md .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/STATE.md`
-
-Existing unrelated edits, the HANDOFF deletion and other untracked notes were
-left untouched.
+The UAT and STATE handoff was committed as `fc4d06fa`, containing only those
+two records. The plain UAT completion writer could update them but could not
+stage `.git`; one narrowly scoped `require_escalated` GSD commit succeeded.
+This Codex behavior and the efficient first-call route are recorded in
+[METHODOLOGY.md](../../METHODOLOGY.md#codex-git-metadata-access). No global
+Codex settings were changed. Existing unrelated edits, the HANDOFF deletion
+and other untracked notes were left untouched.
 
 Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T20:22:19Z
+Last session: 2026-10-31T20:27:13Z
 Stopped at: Completed $gsd-verify-work 08; UAT partial, phase incomplete, GUIHOLD remains
 Resume file: None
 Next actor: user; no action is needed to preserve GUIHOLD. If actual GUI acceptance should resume, explicitly release GUIHOLD, then run `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. Do not repeat verify-work or plan the already resolved G-08-1/G-08-2 gaps.

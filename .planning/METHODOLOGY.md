@@ -54,6 +54,33 @@ when its necessity and impact are established.
   specified run. Inherit the user-selected session model; do not assume the
   expensive kickoff model should be used throughout the project.
 
+### Codex Git metadata access
+
+Standing workflow correction, 2026-10-31: Codex's macOS `workspace-write`
+sandbox protects the entire `.git` path as read-only, even when the project
+files are writable. This is a runtime boundary, not a repository permission
+mistake; adding `.git` to writable roots does not override the protection.
+OpenAI documents this behavior in its
+[sandbox guidance](https://learn.chatgpt.com/docs/agent-approvals-security#protected-paths-in-writable-roots).
+
+At the time of this inspection (2026-10-31), the user's Codex settings already
+used `workspace-write`, `approval_policy = "on-request"`, and
+`approvals_reviewer = "auto_review"`.
+For a user-authorized, file-scoped GSD writer that also stages/commits, invoke
+the exact command through the tool's `require_escalated` path on its first
+call, with the worktree and target files named in the justification. Let
+auto-review handle that one command. A permanent allow rule for the general
+GSD commit prefix would cover more files than each scoped commit needs. Do not
+switch the session to full access, add broad permanent Git rules, or hand
+routine commits to the user.
+
+If a plain GSD writer has already returned `staging_failed`, preserve its file
+changes and issue one narrowly scoped GSD `query commit --files ...` call with
+`require_escalated`; do not rerun the writer, because it may rewrite timestamps
+or other evidence. If the scoped escalation is rejected or unavailable, stop
+and give the user the exact command and affected files. Keep the writer or
+commit invocation isolated from `git status`, diffs, and unrelated commands.
+
 ### Workflow handoffs
 
 Standing user direction, 2026-10-30. The pause between steps lets the user
@@ -401,15 +428,18 @@ a check the agent could run itself). Before rendering any UAT checkpoint:
 5. A runtime permission denial is not a verification result (added 2026-10-12
    after the user had to run `--record-frontend-evidence` by hand during the
    history scrub). Run tracked-file writers such as `--record-frontend-evidence`,
-   `--history-allowlist write` and receipt commits as a single plain command
-   from an explicit absolute worktree root. Do not chain them with `cd`,
-   `git status`, `git diff` or log queries, and check that the target worktree
-   is the one the evidence belongs to. If the safety check still denies the
-   command, do not work around it. Hand the user that one command as
-   `! <command>`, say which files it writes, and keep doing independent
-   work. New repository tooling should write tracked evidence in the same
-   command that produced and checked it, so that no separate write step is
-   left to be denied.
+   `--history-allowlist write` and receipt commits as one command from an
+   explicit absolute worktree root. Do not chain them with `cd`, `git status`,
+   `git diff` or log queries, and check that the target worktree is the one the
+   evidence belongs to. On Codex/macOS workspace-write, follow
+   [Codex Git metadata access](#codex-git-metadata-access): request a
+   file-scoped escalation on the first authorized GSD writer call because
+   `.git` is protected read-only. If that scoped escalation is rejected or
+   unavailable, do not try a broader workaround; hand the user the exact
+   command as `! <command>`, name its files, and continue independent work. New
+   repository tooling should write tracked evidence in the same command that
+   produced and checked it, so that no separate write step is left to be
+   denied.
 
 Write each UAT row as a check whose outcome a command decides, naming the
 command and the expected result, so a later verify-work resolves it without
