@@ -7,9 +7,9 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 15 of 15 (all non-GUI gap plans complete; 08-06 remains under GUIHOLD)
 status: executing
 stopped_at: Completed 08-15; non-GUI gap plans done, 08-06 remains under GUIHOLD
-last_updated: "2026-10-31T20:06:37Z"
+last_updated: "2026-10-31T20:13:04Z"
 last_activity: 2026-10-31
-last_activity_desc: Plan 08-15 current-save and combined frontend evidence passed; all non-GUI gaps are complete, six requirements remain Pending, and GUIHOLD remains.
+last_activity_desc: Plan 08-15 evidence passed and the incremental code review found no new issues; all non-GUI gaps are complete, six requirements remain Pending, and GUIHOLD remains.
 state_head: 2d26e32aa46429e8424627bc98be308fedcc10ca
 progress:
   total_phases: 3
@@ -36,7 +36,7 @@ Current Plan: 15 of 15 (non-GUI gap plans complete; 08-06 remains under GUIHOLD)
 Total Plans in Phase: 15
 Last finished plan: 08-15 complete; 08-06-02 remains under GUIHOLD
 Status: Ready to verify
-Last activity: 2026-10-31 — Current-save, CI-policy and combined frontend evidence passed for 08-15; GUIHOLD remains.
+Last activity: 2026-10-31 — Current-save, CI-policy and combined frontend evidence passed for 08-15; the incremental code review is clean and GUIHOLD remains.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -216,13 +216,16 @@ Phase 08 remains incomplete.
 
 The Phase 08 index and handoff are reconciled. Plans 08-14 and 08-15 repair
 G-08-1 and G-08-2, and their focused checks plus the current save, CI-policy
-and frontend suites pass. The UAT issue rows are ready for machine-only
+and frontend suites pass. The incremental standard review found no new issues
+in the eight changed files; see [08-REVIEW.md](phases/08-zip-and-bios-first-play/08-REVIEW.md).
+The UAT issue rows are ready for machine-only
 reconciliation in the next verify-work step. Actual frontend acceptance
 remains under GUIHOLD; the separate shipping check is not started.
 
-Context can be cleared **in this checkout**; both gap summaries, current
-state, roadmap, plans, UAT, diagnosis reports, save/CI-policy/frontend results,
-and execute-stage rights/reconciliation checks were checked from disk. The
+Context can be cleared **in this checkout**; both gap summaries, the clean
+incremental code review, current state, roadmap, plans, UAT, diagnosis reports,
+save/CI-policy/frontend results and execute-stage rights/reconciliation checks
+were checked from disk. The
 ignored private evidence listed below remains preserved for any later 08-06
 resume.
 The checked receipt is

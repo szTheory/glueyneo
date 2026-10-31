@@ -148,7 +148,7 @@ status: complete
 
 ## Next Phase Readiness
 
-Both diagnosed machine evidence defects are repaired. Phase 08 itself remains incomplete: GUIHOLD remains active, actual ZIP scene/sound/notification/retry/sentinel/memory outcomes remain unknown, all six requirements remain Pending, and release publication remains at the separate shipping boundary. The next named phase-acceptance step must reconcile current evidence without starting a GUI or publication action.
+Both diagnosed machine evidence defects are repaired. The enabled standard incremental code review covered the eight files changed by plans 08-14 and 08-15 and found no new issues; see [08-REVIEW.md](08-REVIEW.md). Phase 08 itself remains incomplete: GUIHOLD remains active, actual ZIP scene/sound/notification/retry/sentinel/memory outcomes remain unknown, all six requirements remain Pending, and release publication remains at the separate shipping boundary. The next named phase-acceptance step must reconcile current evidence without starting a GUI or publication action.
 
 ## Self-Check: PASSED
 
