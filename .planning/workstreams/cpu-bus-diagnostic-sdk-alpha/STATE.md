@@ -5,16 +5,16 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: blocked
-stopped_at: Phase 08 08-06-02 remains under GUIHOLD; non-GUI gap plans are proceeding
-last_updated: "2026-10-31T13:41:55Z"
+stopped_at: Plan 08-10 complete; 08-09 Task 2 continues, and 08-06-02 remains under GUIHOLD
+last_updated: "2026-10-31T14:14:03Z"
 last_activity: 2026-10-31
-last_activity_desc: 08-09 task 1 is committed with focused non-GUI evidence; the user selected two owned child launches in one run for task 2, and GUI qualification remains held
-state_head: 13007f0a97727098ae0abad009854332254d88c1
+last_activity_desc: Plan 08-10 completed with interruption tests and private archive finalization; Plan 08-09's selected two-child recovery design remains in progress and GUI qualification remains held
+state_head: dfaa7db4b8c6fffd8004b56c5d76eaf72951cf7b
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 13
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -31,16 +31,16 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — INCOMPLETE
-Last finished plan: 08-08; 08-09 task 1 is complete and task 2 is continuing with the user's selected two-child recovery design; 08-06-02 remains unfinished
-Status: Seven plans complete; Plan 09 is in progress, Plan 06 remains under GUIHOLD, and all six requirements are Pending
-Last activity: 2026-10-31 — user selected the 08-09 recovery design; details are saved in [08-09-CHECKPOINT.md](phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md)
+Last finished plan: 08-10 gap closure is complete; 08-09 Task 2 continues with the user's selected two-child recovery design; 08-06-02 remains unfinished
+Status: Eight of thirteen plan IDs complete; Plan 08-09 is in progress, Plan 08-06 remains under GUIHOLD, and all six requirements are Pending
+Last activity: 2026-10-31 — Plan 08-10 completed; the selected 08-09 recovery design remains saved in [08-09-CHECKPOINT.md](phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md)
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 13 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial under GUIHOLD, Plan 09 task 1 complete with task 2 continuing, and Plans 10–13 pending.
-Plan 08-08 duration recorded; broader velocity is not established. Phase 09–10 plan counts remain TBD.
+Current milestone: 13 plans allocated; Plans 01–05, 07, 08, and gap plan 10 complete; Plan 06 partial under GUIHOLD; Plan 09 Task 1 complete with Task 2 continuing; Plans 11–13 pending.
+Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
 
@@ -54,6 +54,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P06 | 67min | 1/2 tasks complete; Task 2 unfinished/GUIHOLD | 6 files |
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
+| Phase 08 P10 | 16min+ | 2 tasks | 4 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -185,32 +186,32 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Current planning handoff (2026-10-31):** Phase 08 gap planning is complete;
-plans 08-09 through 08-13 are independently checked and ready for the next
-named execution step. They cover the same-run notification/retry/sentinel
-producer, interrupted identity/info generation, isolated prohibition controls
-and their recurring/rights integration. The checker initially found missing-test
-and cross-control false-pass risks; the revised plans address both and passed
-independent recheck. Decision coverage is 20/20. These are plans, not executed
-repairs; Phase 08 remains incomplete, with Plan 06 partial and all six
-requirements Pending. GUIHOLD and the separate shipping boundary remain active.
+**Current execute handoff (2026-10-31):** Plan 08-10 is complete and committed.
+It adds deterministic identity/install interruption evidence and private player
+archive finalization; those checks do not qualify actual gameplay or publication.
+Plan 08-09 Task 1 is committed and Task 2 continues with the user's selected
+two-child, same-run recovery design. Preserve its existing checkpoint and four
+uncommitted implementation files. Plan 08-06 Task 2 remains under GUIHOLD, Plans
+08-11 through 08-13 remain pending, and all six Phase 08 requirements remain
+Pending. The separate shipping boundary remains active.
 
-Next, the user starts `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`.
-It executes the five non-GUI gap plans; it does not authorize frontend launch,
-input/focus changes, publication, or advancing to Phase 09. Resume actual
-08-06-02 only after explicit GUI resumption. The earlier routing below is
-historical and superseded by this handoff. The existing ignored evidence named
-in the execution validation must remain local. Unrelated pre-existing edits
-remain untouched.
+Next, continue `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
+from Plan 08-09 Task 2, then proceed through the remaining checked gap plans in
+dependency order. This does not authorize GUI launch/input/focus actions,
+publication, phase-level verification, or advancing to Phase 09. Resume actual
+08-06-02 only after explicit GUI resumption. Keep the selected recovery design,
+the existing ignored evidence and unrelated pre-existing edits unchanged.
 
-The authorized non-GUI execution, fixes, recurring checks and independent
-repair reviews are finished at source `05e8211c`. Read
+The original non-GUI execution, fixes, recurring checks and independent repair
+reviews are finished at source `05e8211c`. Plan 08-10 was subsequently executed
+at `e53394d4`; its result is in [08-10-SUMMARY.md](phases/08-zip-and-bios-first-play/08-10-SUMMARY.md). Read
 [execution validation](phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md)
 for exact source-bound outcomes, failed attempts, resource costs and essential
 ignored evidence. [Goal verification](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
-records the phase verdict. Plans 01–05, 07 and 08 are complete, Plan 06 is
-partial at 1/2 tasks, the counter is 7/8, the phase is unchecked and all six
-requirements remain Pending.
+records the earlier phase verdict. Of the original eight plans, 01–05, 07 and
+08 are complete and Plan 06 is partial at 1/2 tasks. Gap plan 08-10 is complete;
+08-09 Task 2 continues, 08-11 through 08-13 remain pending, and the total
+counter is 8/13. Phase 08 is unchecked and all six requirements remain Pending.
 
 The current source/rights, CI policy, public content, recurring frontend, save,
 affected ASan/UBSan, real extracted source/SDK/player consumer and documentation
@@ -226,10 +227,10 @@ unknown after the potentially interfered run. Matching established inputs
 exist and managed host preflights passed; do not request firmware or revive the
 obsolete sandbox-denial blocker.
 
-The goal assessment also flags the Plan 08-05 identity/info interruption
-invariant as missing a named automated behavioral test, and five descriptor-less
-prohibitions still need explicit verification-tier/enforcement disposition.
-These are gap-planning work, not manual-test requests or accepted passes.
+Plan 08-10 closes the goal assessment's missing identity/info interruption
+test. Five descriptor-less prohibitions still need explicit verification-tier
+and enforcement disposition in the remaining gap plans; these are automation
+tasks, not manual-test requests or accepted passes.
 
 **GUIHOLD remains active.** No actual frontend launch, keyboard/mouse posting
 or focus change may resume until the user explicitly resumes GUI testing.
@@ -241,18 +242,16 @@ a separate unstarted workflow; DEL-07 remains Pending.
 
 The concrete next command is:
 
-`$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`
+`$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
 
-It refines unfinished automation and private qualification using the saved goal
-report; reuse existing 08-06-02 where appropriate. Planning does not resume GUI
-tests. Do not create a duplicate plan solely for the hold or separate shipping.
-The user acts next when ready to start that named step. No action is required
-to keep GUI tests held. No next workflow or Phase 09 starts automatically.
+It resumes Plan 08-09 Task 2 under the recorded recovery decision and continues
+the remaining gap plans. It does not start GUI tests, phase-level verification,
+separate shipping, or Phase 09. No action is required to keep GUI tests held.
 
-Final handoff checks confirmed the current reports, all eight plans/summaries,
-read-only installed routing and essential ignored files from disk. The owner
-accepts `gaps_found` and routes to Phase 08 gap planning; its scoped read-only
-initialization resolves this same phase/workstream. Saved check receipt:
+At the prior gap-planning handoff, checks confirmed the then-current reports,
+eight original plans/summaries, read-only installed routing and essential
+ignored files. The owner accepted `gaps_found` and routed to Phase 08 gap
+planning; its scoped read-only initialization resolved this workstream. Saved check receipt:
 `build/phase08-final-closure/handoff-checks.json`. Context can be cleared in this checkout. Retain the private manifest
 and accepted inputs, Phase 06/07 contracts, incomplete ZIP receipt,
 interruption classification, host preflight records and final gate logs listed
@@ -265,15 +264,17 @@ release or sibling-project edit occurred.
 
 ## Session Continuity
 
-Current handoff: Phase 08 gap planning and independent plan review complete;
-next actor is the user invoking the gaps-only execution command above. Context
-may be cleared in this checkout after preserving the ignored evidence noted
-below. No GUI or shipping action is authorized by this planning step.
+Current handoff: Plan 08-10 complete; the phase executor/orchestrator resumes
+Plan 08-09 Task 2 under the saved same-run two-child decision, then continues
+the remaining gap plans. Phase 08 remains incomplete; GUIHOLD and the separate
+shipping boundary remain active. No phase-level verification is authorized by
+this plan. Context may be cleared in this checkout after preserving the ignored
+evidence noted below.
 
-Last session: 2026-10-31T03:49:06Z
-Stopped at: Phase 08 non-GUI execution/review handoff; private task unfinished and GUIHOLD active
-Resume file: phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md
-Next actor: user starts the named planning step when ready; no GUI action until explicit resume
+Last session: 2026-10-31T14:06:47Z
+Stopped at: Plan 08-10 complete; continue Plan 08-09 Task 2; Plan 08-06 GUIHOLD active
+Resume file: phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md
+Next actor: phase executor/orchestrator continues Plan 08-09 Task 2; no GUI action until explicit resume
 
 ## Decisions
 
