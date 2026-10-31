@@ -5186,6 +5186,10 @@ class ImporterTests(unittest.TestCase):
             actual=dict(status="complete",identity=app,configuration_text="original config",
                         captures=[{"path":str(directory/"captures"/"sample.png")}],observations=[],
                         active_origin_video_sequence=1,selected_bundle_sha256="e"*64,
+                        content_route="zip",frontend_content_sha256="f"*64,
+                        system_bios_sha256="c"*64,system_directory_scope="isolated",
+                        adapter_frame_witness={"policy":"libretro_video_callback_v1",
+                                               "video_sequences":[1]},
                         audio_evidence=dict(capture={"status":"pass","sample_frames":2},
                                             route={"status":"pass"},delivery={"status":"pass"}))
             smoke=mock.Mock(); smoke.run_mvs_active_scene.return_value=actual
@@ -5202,6 +5206,14 @@ class ImporterTests(unittest.TestCase):
             def imported(command,**kwargs):
                 Path(command[-1]).write_bytes(b"original fixture")
                 return subprocess.CompletedProcess(command,0)
+            route_checks=[]
+            def validate_route(actual_run,media_pair,comparison_bundle,content_route):
+                self.assertEqual(content_route,"zip")
+                self.assertTrue(Path(comparison_bundle).is_file(),
+                                "ZIP route validation must run while the comparison bundle exists")
+                route_checks.append(comparison_bundle)
+                return True
+            importer_identity={"scope":"production","path":"importer","sha256":"a"*64}
             values={"_create_active_scene_run_directory":directory,
                     "_active_scene_input_events":[(10,0),(30,0)],"_phase07_sound_windows":"control:10-29",
                     "_active_frontend_sources":source,"_phase07_contract_files_unchanged":True,
@@ -5211,20 +5223,26 @@ class ImporterTests(unittest.TestCase):
                     "_active_frontend_events_valid":True,"active_scene_frontend_capture_is_valid":True,
                     "_frontend_audio_frame_history_valid":True,"_frontend_audio_replay_plan":{"masks":[0],"origin":1},
                     "_phase07_sound_contract_scene_binding_valid":True,"_load_frontend_replay":replay,
+                    "_active_scene_importer_identity_stable":True,
+                    "_production_importer_identity":importer_identity,
                     "write_report":True}
             for name,value in values.items(): patches.enter_context(mock.patch.object(q,name,return_value=value))
+            patches.enter_context(mock.patch.object(q,"_active_frontend_route_valid",side_effect=validate_route))
             patches.enter_context(mock.patch.object(q,"_file_identity",side_effect=lambda p:
                 {"sha256":"a"*64} if str(p)=="core" else {"sha256":"c"*64}))
             patches.enter_context(mock.patch.object(q.subprocess,"run",side_effect=imported))
             result=q._run_active_scene_audio_trace(Path("local/roms"),None,contract,schedule,core,source,smoke,
                 sound_contract={},contract_path=Path("scene"),sound_contract_path=Path("sound"),
                 scene_digest="f"*64,sound_digest="f"*64,expected_app_identity=app,
-                role="control",audio_control="disabled",input_reference={"original":"history"})
+                role="control",audio_control="disabled",input_reference={"original":"history"},
+                content_route="zip",importer_identity=importer_identity)
             self.assertEqual(result["status"],"pass")
             self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["audio_control"],"disabled")
             self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["input_replay"],{"masks":[0],"origin":1})
             self.assertEqual(smoke.frontend_audio_evidence_is_valid.call_args.kwargs["expected_control"],"disabled")
             replay.run_replay.assert_called_once()
+            self.assertEqual(len(route_checks),1,
+                             "a route bound while normalized media exists must not be rechecked after cleanup")
             q.write_report.return_value=False
             missing=q._run_active_scene_audio_trace(Path("local/roms"),None,contract,schedule,core,source,smoke,
                 sound_contract={},contract_path=Path("scene"),sound_contract_path=Path("sound"),
