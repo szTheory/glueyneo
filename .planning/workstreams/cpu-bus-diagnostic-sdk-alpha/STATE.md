@@ -4,17 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-status: ready_to_execute
-stopped_at: Phase 08 gap planning checked; resume 08-09-03 production CLI lifecycle repair; 08-06-02 remains under GUIHOLD
-last_updated: "2026-10-31T15:05:49Z"
+current_plan: 11 of 13
+status: executing
+stopped_at: Completed 08-09-PLAN.md
+last_updated: "2026-10-31T15:49:38.324Z"
 last_activity: 2026-10-31
-last_activity_desc: Revised 08-09 and 08-13 pass independent plan review and coverage gates; non-GUI gap execution is ready, actual ZIP acceptance remains held
-state_head: ef1cdb7ecbced1542a40089e31ffca6d63235711
+last_activity_desc: Plan 08-09 production recovery complete; Plan 08-11 is next.
+state_head: 637d8ae2439d983da26dcb696867e3c355392625
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 13
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -30,16 +31,18 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 08 (ZIP and BIOS first play) — INCOMPLETE; NON-GUI GAP REPAIR READY
-Last finished plan: 08-10 complete; 08-09 Tasks 01/02 committed, new Task 03 planned and checked; 08-06-02 unfinished
-Status: Ready to execute non-GUI gap repair. Eight of thirteen plan IDs complete; 08-09 lacks production CLI wiring and its summary; 08-06 remains under GUIHOLD and all six requirements remain Pending
-Last activity: 2026-10-31 — production CLI recovery replan and independent review pass; see [08-CLI-GAP-PLANNING.md](phases/08-zip-and-bios-first-play/08-CLI-GAP-PLANNING.md)
+Phase: 08 (ZIP and BIOS first play) — EXECUTING
+Current Plan: 11 of 13
+Total Plans in Phase: 13
+Last finished plan: 08-10 complete; 08-09 implementation complete; 08-06-02 remains under GUIHOLD
+Status: Ready to execute
+Last activity: 2026-10-31 — Plan 08-09 production recovery lifecycle and regressions complete
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 13 plans allocated; Plans 01–05, 07, 08, and gap plan 10 complete; Plan 06 partial under GUIHOLD; Plan 09 has committed implementation/tests but no summary because the CLI recovery service is missing; Plans 11–13 remain blocked by Plan 09.
+Current milestone: 13 plans allocated; Plans 01–05, 07–10 have summaries; Plan 06 remains partial under GUIHOLD; Plan 09's production recovery lifecycle is implemented and tested; Plans 11–13 are next in dependency order.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -55,6 +58,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
+| Phase 08 P09 | 30min | 3 tasks | 4 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -186,29 +190,22 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Completed named step:** `$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`.
-Revised [08-09-PLAN.md](phases/08-zip-and-bios-first-play/08-09-PLAN.md)
-in place: preserve Tasks 01/02 and their commits, implement new Task 03's
-production default factory and owned two-child lifecycle. Revised 08-13 adds
-the exact CLI/lifecycle regression registration and final source/rights scope.
-No new plan was added. [Planning rationale](phases/08-zip-and-bios-first-play/08-CLI-GAP-PLANNING.md)
-and [independent review](phases/08-zip-and-bios-first-play/08-CLI-GAP-CHECK.md)
-record alternatives, checks and retained unknowns. Review has no blockers or
-warnings; all phase requirements and trackable decisions retain allocation.
+**Completed named step:** `$gsd-execute-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`.
+Plan 08-09 is complete, including its production-default factory, owned
+two-child lifecycle, real-main report regression, and lifecycle fault controls.
+See [08-09-SUMMARY.md](phases/08-zip-and-bios-first-play/08-09-SUMMARY.md).
+GUIHOLD and the actual 08-06-02 acceptance boundary remain unchanged.
 
 **Next command:**
 
 `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
 
-This implements 08-09-03 and runs its non-GUI regressions, then continues
-dependency-ordered gap Plans 11, 12 and 13. Skip completed 08-10 and do not
-replay committed Tasks 09-01/02. Installed read-only init and plan-index plus
-the execute workflow's gap filter confirm the four incomplete gap plans.
-Held 08-06 is non-gap and excluded; the phase remains incomplete.
+This executes the remaining dependency-ordered gap Plans 11, 12 and 13. Plans
+08-09 and 08-10 are complete; 08-09's Tasks 01/02 stay preserved as separate
+commits. Held 08-06 is non-gap and excluded; the phase remains incomplete.
 
-There is no blocker to this non-GUI execution. The missing production CLI
-service is the planned defect, not a request for more user input. GUIHOLD
-remains active automatically: no frontend launch, input or focus action until
+There is no blocker to this non-GUI execution. GUIHOLD remains active
+automatically: no frontend launch, input or focus action until
 explicit user resume. Actual scene/sound/notification/retry/sentinel/RSS
 acceptance remains unknown in 08-06-02. All six requirements remain Pending;
 publication and anonymous download proof require separate shipping. No
@@ -217,11 +214,9 @@ phase-level verification, shipping or Phase 09 starts in this planning step.
 ## Session Continuity
 
 Planning and independent checking are finished; no subagent work remains.
-Parent orchestration used installed planned-phase, decision-coverage and
-plan:post queries, then reconciled this state with the existing GUI hold.
-The source/rights and full runtime campaigns are retained evidence, not rerun
-by this documentation-only plan step. Last completed plan stays 08-10; no
-08-09 SUMMARY is created until the production repair executes.
+Plan 08-09's implementation summary and task commit evidence are saved. The
+non-GUI source/test gates are retained in that summary; the actual frontend
+acceptance remains under GUIHOLD. Plans 11–13 continue the non-GUI work.
 
 Context can be cleared **in this checkout**. Required plans, checkpoints,
 reports and essential ignored evidence were read back, and both private input
@@ -236,9 +231,9 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T15:05:49Z
-Stopped at: Phase 08 gap planning complete; non-GUI execution ready at 08-09-03
-Resume file: phases/08-zip-and-bios-first-play/08-CLI-GAP-PLANNING.md
+Last session: 2026-10-31T15:49:38.284Z
+Stopped at: Completed 08-09-PLAN.md
+Resume file: None
 Next actor: user starts the exact gaps-only execute command; no separate acknowledgment or GUI action is required
 
 ## Decisions
@@ -266,16 +261,16 @@ Next actor: user starts the exact gaps-only execute command; no separate acknowl
 - [Phase 08]: Current release manifests use schema v2; schema v1 historical inventories remain verifiable.
 - [Phase 08]: Player staging binds bytes and runtime consumer proof to exact source identity; publication remains separate.
 - [Phase 08]: Plan 08-06 summary frontmatter is blocked so installed progress tooling excludes its partial run; the task-level evidence remains one complete and one blocked, with plan acceptance incomplete.
+- [Phase 08]: Plan 08-09: The ordinary ZIP CLI uses two distinct owned children under one run nonce; only the shared validator promotes captured notification, retry, and sentinel evidence.
 
 ### Blockers
 
-- No planning blocker remains. Production CLI recovery wiring is unimplemented and is the checked 08-09-03 execution task; injected tests alone do not close it.
 - Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. Host preflights pass, but the latest run is potentially interfered after foreground loss; keep all actual claims unknown. The user-selected GUIHOLD remains active until explicit resume. No firmware or permission request is needed.
 
 
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
 is absent, SM1 missing, host preflight unavailable, parent review pending or
-Plan 08 public work unstarted are historical. The current position, execution
-validation and goal report above control routing. GUIHOLD, the unimplemented production CLI task,
-private acceptance unknowns and separate publication remain current. The
-checked gap-execution command above supersedes earlier gaps-planning routing.
+Plan 08 public work unstarted are historical. Plan 08-09 now has its tested
+production CLI recovery implementation and summary. GUIHOLD, private actual
+acceptance unknowns and separate publication remain current. The checked
+gap-execution command above resumes Plans 11–13.
