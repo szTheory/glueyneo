@@ -1,7 +1,7 @@
 # Phase 08 Plan 09 Checkpoint
 
 Date: 2026-10-31
-Status: awaiting a design decision at task 08-09-02
+Status: user selected the two-child, same-run recovery design; task 08-09-02 may continue
 
 ## Completed work
 
@@ -20,7 +20,7 @@ while the task 2 action also says the valid retry must use the same frontend
 lifecycle. The existing frontend load route does not change the running
 process's system directory.
 
-Recommended interpretation: treat the qualification run as the lifecycle and
+User decision: treat the qualification run as the lifecycle and
 use two explicitly owned frontend children under one fresh run nonce. Capture
 the rejection from the missing-SM1 child; after owned cleanup, launch the valid
 child with an explicit valid-BIOS configuration and load the same original ZIP
@@ -28,9 +28,7 @@ through the pinned frontend route. Bind both child identities/configurations,
 the retry video witness, and unchanged progress/input sentinels to that run.
 Keep all frontend activity uninvoked until GUIHOLD is explicitly resumed.
 
-Alternative: require rejection and retry in one process, which needs a live
-system-directory change or a different frontend recovery mechanism and may
-require revising the plan's current architecture and scope.
+This resolves the task checkpoint. A same-process retry is not required.
 
 ## Execution state
 
@@ -46,8 +44,8 @@ require revising the plan's current architecture and scope.
 
 ## Resume
 
-After the user chooses the retry lifecycle, continue plan 08-09 from task
-08-09-02 with a fresh `gsd-executor` and the completed-task table from this
-checkpoint. Then execute plan 08-10 and the newly ready gap plans in dependency
+Continue plan 08-09 from task 08-09-02 with a fresh `gsd-executor` and the
+completed-task table from this checkpoint, applying the user's two-child
+decision. Then execute plan 08-10 and the newly ready gap plans in dependency
 order. Do not start GUI work or phase verification while 08-06 task 2 remains
 held.

@@ -5,11 +5,11 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: blocked
-stopped_at: Phase 08 plan 08-09 task 2 awaits retry-lifecycle decision; 08-06-02 remains under GUIHOLD
-last_updated: "2026-10-31T13:40:56Z"
+stopped_at: Phase 08 08-06-02 remains under GUIHOLD; non-GUI gap plans are proceeding
+last_updated: "2026-10-31T13:41:55Z"
 last_activity: 2026-10-31
-last_activity_desc: 08-09 task 1 is committed with focused non-GUI evidence; task 2 awaits a retry-lifecycle decision, and GUI qualification remains held
-state_head: 12fcbe9facfefa99d296a32a2b278c5eb173787b
+last_activity_desc: 08-09 task 1 is committed with focused non-GUI evidence; the user selected two owned child launches in one run for task 2, and GUI qualification remains held
+state_head: 13007f0a97727098ae0abad009854332254d88c1
 progress:
   total_phases: 3
   completed_phases: 0
@@ -31,15 +31,15 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — INCOMPLETE
-Last finished plan: 08-08; 08-09 task 1 is complete and task 2 is at a decision checkpoint; 08-06-02 remains unfinished
-Status: Seven plans complete; 08-09 task 2 awaits a retry-lifecycle decision, Plan 06 remains under GUIHOLD, and all six requirements are Pending
-Last activity: 2026-10-31 — 08-09 task 1 committed; checkpoint details saved in [08-09-CHECKPOINT.md](phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md)
+Last finished plan: 08-08; 08-09 task 1 is complete and task 2 is continuing with the user's selected two-child recovery design; 08-06-02 remains unfinished
+Status: Seven plans complete; Plan 09 is in progress, Plan 06 remains under GUIHOLD, and all six requirements are Pending
+Last activity: 2026-10-31 — user selected the 08-09 recovery design; details are saved in [08-09-CHECKPOINT.md](phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md)
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 13 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial under GUIHOLD, Plan 09 task 1 complete with task 2 at a decision checkpoint, and Plans 10–13 pending.
+Current milestone: 13 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial under GUIHOLD, Plan 09 task 1 complete with task 2 continuing, and Plans 10–13 pending.
 Plan 08-08 duration recorded; broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
