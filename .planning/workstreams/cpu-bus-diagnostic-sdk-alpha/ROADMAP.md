@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05, 07, 08 and gap plan 10 have summaries, Plan 06 remains incomplete under GUIHOLD, and Plan 09 Task 2 is continuing; Phase 08 remains incomplete.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05, 07, 08 and gap plan 10 have summaries. Plan 06 remains under GUIHOLD; Plan 09's injected-service tests pass but its CLI has no production recovery service path and no summary; Phase 08 remains incomplete.
 
 ## Current position
 
@@ -51,7 +51,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 7 of the original 8 complete; Plan 06 remains partial. Gap plan 08-10 is complete, Plan 08-09 Task 2 is continuing, and 08-11 through 08-13 are independently checked and pending; phase acceptance remains pending.
+**Plans**: 7 of the original 8 complete; Plan 06 remains partial. Gap plan 08-10 is complete. Plan 08-09's two-child implementation and injected-service tests pass, but its production CLI recovery-service path is missing and no summary exists. Plans 08-11 through 08-13 remain dependency-gated; phase acceptance remains pending.
 **UI hint**: no
 
 Plans:
@@ -188,11 +188,11 @@ Design evidence: [ZIP/profile discovery](../../preparation/2026-10-30-zip-profil
 ## Progress
 
 **Approved execution order:** 08 → 09 → 10, with named workflow
-and phase boundaries preserved. The original Phase 08 plan set has seven of eight complete and one partial; gap plan 08-10 is complete while 08-09 Task 2 and later gap plans remain open. Phase 08 is incomplete.
+and phase boundaries preserved. The original Phase 08 plan set has seven of eight complete and one partial; gap plan 08-10 is complete. Plan 08-09 is blocked before summary on the missing production CLI recovery-service path, so 08-11 through 08-13 remain dependency-gated. Phase 08 is incomplete.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 7/8 base + 1 gap | Incomplete; Plan 06 GUIHOLD, Plan 09 Task 2 continuing, and gap plans remain | - |
+| 08. ZIP and BIOS first play | v0.3 | 7/8 base + 1 gap | Incomplete; Plan 06 GUIHOLD and Plan 09 lacks production CLI recovery wiring and summary; later gaps are dependency-gated | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
@@ -204,20 +204,22 @@ remains pending.
 
 The user approved the roadmap on 2026-10-30. Discussion/planning, original
 non-GUI execution/review, and gap plan 08-10 are saved. Plans 01–05, 07, 08,
-and gap plan 10 are complete; Plan 06 remains partial and Plan 09 Task 2
-continues under its selected recovery design. Current source/rights, frontend, save, affected
+and gap plan 10 are complete; Plan 06 remains partial. Plan 09's injected
+two-child recovery tests pass, but the real CLI service path is absent and its
+summary has not been written. Current source/rights, frontend, save, affected
 sanitizer, package-consumer and documentation gates pass for the source in
 [execution validation](phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md).
 The [goal assessment](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
 and [scoped state](STATE.md) own remaining gaps and routing.
 
-The next named command is `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
-to continue Plan 08-09 Task 2 under the saved two-child decision and then proceed
-through the remaining checked gap plans. Execution does not resume GUI tests.
-Preserve explicit GUIHOLD until user resume; do not create duplicate ceremony
-for that hold or separate shipping. All six Phase 08 requirements stay Pending
-through execute; DEL-07 still requires separately invoked qualifying publication
-and anonymous downloads. No phase-level verification or Phase 09 starts here.
+The next named command is `$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`
+to scope the missing production CLI lifecycle adapter using the saved
+[08-09 checkpoint](phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md).
+Do not resume execution until the plan is updated. Planning does not resume GUI
+tests. Preserve explicit GUIHOLD until user resume; do not create duplicate
+ceremony for that hold or separate shipping. All six Phase 08 requirements stay
+Pending; DEL-07 still requires separately invoked qualifying publication and
+anonymous downloads. No phase-level verification or Phase 09 starts here.
 
 ## Next milestone outline
 

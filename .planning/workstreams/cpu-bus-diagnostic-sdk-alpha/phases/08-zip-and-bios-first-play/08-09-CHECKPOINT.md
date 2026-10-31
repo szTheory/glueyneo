@@ -1,15 +1,15 @@
 # Phase 08 Plan 09 Checkpoint
 
 Date: 2026-10-31
-Status: user selected the two-child, same-run recovery design; task 08-09-02 may continue
+Status: paused before summary; production CLI recovery services are missing
 
 ## Completed work
 
-Task 08-09-01 is committed as `5a694b07` and `a0d7de49`. The owned-window
-notification observer, same-run report validation, ZIP configuration identity
-fix, and 22 focused non-GUI recovery/route tests are present. No frontend was
-launched. The current qualification and report paths reject missing or
-substituted notification evidence.
+Task 08-09-01 is committed as `5a694b07` and `a0d7de49`. Task 08-09-02's
+two-child same-run recovery implementation and regression tests are committed
+as `6c106df7` and `d17f8a01`. The focused and full Plan 08-09 test suites pass.
+No frontend or actual acceptance command was run. The production CLI path
+still emits unknown recovery evidence.
 
 ## Open decision
 
@@ -28,24 +28,27 @@ through the pinned frontend route. Bind both child identities/configurations,
 the retry video witness, and unchanged progress/input sentinels to that run.
 Keep all frontend activity uninvoked until GUIHOLD is explicitly resumed.
 
-This resolves the task checkpoint. A same-process retry is not required.
+The user selected this two-child design. A same-process retry is not required.
+The selected design is implemented in the injected orchestration seam, but the
+CLI does not provide real recovery services. `main()` calls
+`run_active_scene_frontend(...)` without `phase08_recovery_services`; the
+existing `run_mvs_active_scene` owns and reaps its child before returning, and
+there is no production notification/retry service factory. A real adapter
+therefore needs a new owned frontend lifecycle path. Without it, a later
+08-06-02 run cannot produce a recovery pass.
 
 ## Execution state
 
-- Task 08-09-02 implementation and test changes are uncommitted in
-  `tools/mvs/qualify_local_boot.py`, `tests/mvs/test_mvs_qualification.py`,
-  `tests/libretro/retroarch_smoke.py`, and
-  `tests/libretro/test_retroarch_smoke.py`.
-- Plan 08-09 has no SUMMARY yet and is incomplete. Do not re-dispatch from a
-  fresh phase invocation without reconciling its existing task commits.
-- Plan 08-10 has not started. Plans 08-11 through 08-13 remain dependency-gated.
+- Both 08-09 task commit sets are present, but 08-09 has no SUMMARY and remains
+  incomplete because the production CLI service path is absent.
+- Plan 08-10 is complete with a committed summary. Plans 08-11 through 08-13
+  remain dependency-gated on 08-09.
 - Plan 08-06 task 2 remains held by GUIHOLD. The six Phase 08 requirements
   remain Pending; private acceptance and publication remain incomplete.
 
 ## Resume
 
-Continue plan 08-09 from task 08-09-02 with a fresh `gsd-executor` and the
-completed-task table from this checkpoint, applying the user's two-child
-decision. Then execute plan 08-10 and the newly ready gap plans in dependency
-order. Do not start GUI work or phase verification while 08-06 task 2 remains
-held.
+Use `$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha` to scope the
+missing production CLI lifecycle adapter against this checkpoint before
+resuming execution. Do not start GUI work or phase verification while 08-06
+task 2 remains held.
