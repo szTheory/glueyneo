@@ -403,9 +403,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "19de5a2bda4dff3fb85d3490699eb0f2210c9eec77c600ffce30271e81b144eb",
-        "bytes": 214170,
-        "source_revision": "a0a30f004dc2f4e7466e95c9a12a5d0d12213d74",
+        "sha256": "5db7cbe519f5247cd0e9beebc751a922eb7e7baa16ce388cecb17b3b3a8d0d01",
+        "bytes": 214185,
+        "source_revision": "2db5ab0a47ed1c8395c7fd4dfebefe73e705d9cb",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
