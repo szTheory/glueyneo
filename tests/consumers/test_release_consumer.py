@@ -1027,6 +1027,47 @@ class ReleaseConsumerTests(unittest.TestCase):
             release_state.validate_downloaded_assets(download, staged_manifest)
 
 
+class PlayerArchiveTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.temp = tempfile.TemporaryDirectory(prefix="glueyneo-player-archive-")
+        cls.addClassCleanup(cls.temp.cleanup)
+        root = Path(cls.temp.name)
+        repo = root / "repo"
+        copy_release_fixture(ROOT, repo, include_git_attributes=True)
+        subprocess.run(["git", "init", "--quiet", str(repo)], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(["git", "add", "--all"], cwd=repo, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(
+            ["git", "-c", "user.name=Glueyneo Tests", "-c", "user.email=tests@example.org",
+             "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test: snapshot player release source"],
+            cwd=repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+        cls.repo = repo
+        cls.commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo, check=True, text=True,
+            stdout=subprocess.PIPE, timeout=10,
+        ).stdout.strip()
+        cls.output = root / "artifacts"
+        workspace = root / "workspace"
+        workspace.mkdir()
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools/release_manifest.py"), "build",
+             "--repo", str(repo), "--commit", cls.commit, "--output-dir", str(cls.output),
+             "--workspace-dir", str(workspace)],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            check=False, timeout=900,
+        )
+        if result.returncode:
+            raise AssertionError("release archive build failed:\n" + result.stdout + result.stderr)
+        cls.record = json.loads(result.stdout)
+
+    def test_release_build_produces_player_archive(self) -> None:
+        self.assertIn("player", self.record,
+                      "release build must expose the player archive from its static Release install")
+
+
 def _consumer_cache_values(cache: Path) -> dict[str, str]:
     """Read cached generator settings and compiler identity from CMake's generated compiler file."""
     values: dict[str, str] = {}
