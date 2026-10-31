@@ -17,7 +17,7 @@ started planning v0.3. The user approved all [12 requirements](REQUIREMENTS.md)
 on 2026-10-30; they are mapped exactly once below. The user also approved this
 roadmap on 2026-10-30. Milestone initialization is complete; numbering continues
 after 07. Phase 08 discussion/planning and the original non-GUI review are
-complete; gap execution is continuing, and no phase is accepted as complete.
+complete; revised non-GUI gap execution is ready, and no phase is accepted as complete.
 
 [Archive index](milestones/README.md) · [Current state](STATE.md) · [v0.2 requirements](milestones/v0.2-REQUIREMENTS.md).
 
@@ -74,11 +74,11 @@ Plans:
 - [ ] 08-06-PLAN.md — Prove the existing finite MSX scene through actual ZIP loading, retaining private-input blockers.
 - [x] 08-07-PLAN.md — Prepare source-bound player artifacts through the existing protected delivery pipeline.
 
-**Wave 7** *(blocked on Wave 6 completion)*
+**Wave 7** *(depends on completed 08-07; independent of held 08-06)*
 - [x] 08-08-PLAN.md — Close public source/rights, CI/sanitizer and package checks; preserve separate shipping.
 
 **Wave 8** *(after Wave 7; independent work)*
-- [ ] 08-09-PLAN.md — Bind actual notification, retry and sentinel observations to the same run.
+- [ ] 08-09-PLAN.md — Resume Task 03: wire the production CLI to the owned two-child notification/retry lifecycle; retain committed Tasks 01/02.
 - [x] 08-10-PLAN.md — Test interrupted identity and info generation and staging.
 
 **Wave 9** *(blocked on Wave 8)*
@@ -212,14 +212,21 @@ sanitizer, package-consumer and documentation gates pass for the source in
 The [goal assessment](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
 and [scoped state](STATE.md) own remaining gaps and routing.
 
-The next named command is `$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`
-to scope the missing production CLI lifecycle adapter using the saved
-[08-09 checkpoint](phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md).
-Do not resume execution until the plan is updated. Planning does not resume GUI
-tests. Preserve explicit GUIHOLD until user resume; do not create duplicate
-ceremony for that hold or separate shipping. All six Phase 08 requirements stay
-Pending; DEL-07 still requires separately invoked qualifying publication and
-anonymous downloads. No phase-level verification or Phase 09 starts here.
+The production CLI recovery replan and independent checking are complete:
+[planning rationale](phases/08-zip-and-bios-first-play/08-CLI-GAP-PLANNING.md),
+[passed review](phases/08-zip-and-bios-first-play/08-CLI-GAP-CHECK.md). No new
+plan was added; 08-09 resumes at Task 03 and 08-13 registers the new evidence.
+
+The next named command is
+`$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`.
+It repairs the production CLI lifecycle and executes the remaining dependent
+non-GUI gap plans 11–13, skipping completed 10 and held non-gap 06. There is
+no non-GUI execution blocker. GUIHOLD remains until explicit user resume;
+planning does not resume frontend launch/input/focus. All six Phase 08
+requirements stay Pending; DEL-07 still requires separate qualifying
+publication and anonymous downloads. Phase 08 remains incomplete; no
+phase-level verification, shipping or Phase 09 starts here. Context can be
+cleared in this checkout after retaining the ignored evidence in STATE.md.
 
 ## Next milestone outline
 

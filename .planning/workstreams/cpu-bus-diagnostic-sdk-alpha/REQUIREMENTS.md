@@ -2,7 +2,7 @@
 
 **Planning milestone:** v0.3 — Ordinary ZIP play and Playstead readiness
 **Defined:** 2026-10-30
-**Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap approved on the same date. Phase 08 planning is checked; no implementation has started.
+**Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap approved on the same date. Phase 08 original non-GUI implementation and Plan 08-10 are complete; the production CLI recovery replan is checked. Actual ZIP acceptance, all six Phase 08 requirement admissions and publication remain Pending.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
 
 ## Scope and provenance
@@ -78,10 +78,11 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
   the supplied board archive as lacking SM1. Phase 08 Plan 06 later checked the
   exact already-accepted Phase 06 baseline pair and found its pinned main BIOS,
   SM1, and zoom roles present; the explicit supplied folder may still be
-  incomplete. The actual ZIP attempt remains Pending because macOS
-  keyboard-event authority and process enumeration failed before launching
-  RetroArch. Do not request or acquire more firmware for this stop; restore the
-  host capabilities before retrying the actual route. Missing media is not a
+  incomplete. Managed host preflights subsequently passed and the actual ZIP attempt
+  reached RetroArch, then lost foreground ownership and timed out. That run is
+  inconclusive; explicit GUIHOLD remains until user resume. The production CLI
+  recovery-service gap is planned in 08-09-03. Do not request or acquire more
+  firmware, repeat held GUI activity or treat injected tests as actual acceptance. Missing media is not a
   runtime defect or pass.
 - Pinned public metadata supports an ordinary-board Last Blade 2 hypothesis,
   not a gameplay result. PLAY-02 requires a genuine profile, correct region
@@ -153,7 +154,9 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 Requirements were confirmed on 2026-10-30. The [execution roadmap](ROADMAP.md)
 maps every requirement to exactly one final owning phase, continuing after
 archived Phase 07. The roadmap was approved on 2026-10-30; all requirements remain pending
-implementation. Phase 08 now has eight independently checked plans; no plan has executed.
+implementation. Phase 08 has thirteen allocated plans, eight complete. Revised 08-09 and
+08-13 pass independent planning review; 08-06 actual acceptance is held and
+the remaining four gap plans are uncompleted. All requirement rows stay Pending.
 
 Phase 08 includes the working Metal Slug X archive layout, useful installable
 artifacts and player instructions immediately. Phase 09 owns final acceptance

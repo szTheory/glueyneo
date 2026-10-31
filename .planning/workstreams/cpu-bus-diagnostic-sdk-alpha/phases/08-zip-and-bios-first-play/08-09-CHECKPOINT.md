@@ -1,7 +1,7 @@
 # Phase 08 Plan 09 Checkpoint
 
 Date: 2026-10-31
-Status: paused before summary; production CLI recovery services are missing
+Status: production CLI services still missing; gap replan checked, ready to resume Task 03
 
 ## Completed work
 
@@ -48,7 +48,13 @@ therefore needs a new owned frontend lifecycle path. Without it, a later
 
 ## Resume
 
-Use `$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha` to scope the
-missing production CLI lifecycle adapter against this checkpoint before
-resuming execution. Do not start GUI work or phase verification while 08-06
-task 2 remains held.
+The requested gaps planning is complete. See
+[08-CLI-GAP-PLANNING.md](08-CLI-GAP-PLANNING.md) and
+[08-CLI-GAP-CHECK.md](08-CLI-GAP-CHECK.md). Revised 08-09 preserves both
+committed tasks and adds Task 03 for the production factory/owned lifecycle.
+
+Next: `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`.
+Resume 08-09-03; use completed 01/02 tests as regressions, skip completed
+08-10, then run dependency-ordered 11–13. The actual missing wiring remains
+unfixed until execution. Do not launch frontend/input/focus or phase verification
+while 08-06-02 remains under GUIHOLD. No confirmation is needed to keep it held.
