@@ -2,6 +2,10 @@
 """Scoped mutation controls for Phase 08 completion bookkeeping."""
 from __future__ import annotations
 
+import contextlib
+import copy
+import importlib.util
+import io
 import json
 import subprocess
 import sys
@@ -19,6 +23,34 @@ HELPER = PROJECT_ROOT / "tools" / "workflow" / "phase08_completion.py"
 WORKSTREAM = "cpu-bus-diagnostic-sdk-alpha"
 PHASE_DIR = "08-zip-and-bios-first-play"
 PHASE_REQUIREMENTS = ("LOAD-01", "LOAD-03", "LOAD-04", "PLAY-01", "DEL-07", "DOC-04")
+
+# Use the existing receipt fixtures and validator together: historical SDK
+# verification remains valid even though it cannot establish Phase 08 shipping.
+_delivery_spec = importlib.util.spec_from_file_location(
+    "phase08_delivery_contract", PROJECT_ROOT / "tests/consumers/test_delivery_contract.py")
+assert _delivery_spec is not None and _delivery_spec.loader is not None
+delivery = importlib.util.module_from_spec(_delivery_spec)
+_delivery_spec.loader.exec_module(delivery)
+
+
+def verifier_process(receipt: dict, live: dict) -> subprocess.CompletedProcess:
+    """Substitute external observations, keeping the actual receipt checks."""
+    try:
+        evidence = delivery.validate_live_observations(receipt, live)
+    except delivery.DeliveryContractError as error:
+        return subprocess.CompletedProcess([], 1, "", str(error))
+    return subprocess.CompletedProcess([], 0, json.dumps(evidence), "")
+
+
+def planning_paths(root: Path) -> tuple[Path, Path]:
+    workstream = root / ".planning/workstreams" / WORKSTREAM
+    return (workstream / "REQUIREMENTS.md",
+            workstream / "phases" / PHASE_DIR / "08-01-SUMMARY.md")
+
+
+def with_delivery_pending(text: str) -> str:
+    return text.replace("- [x] **DEL-07**", "- [ ] **DEL-07**").replace(
+        "| DEL-07 | Phase 08 | Complete |", "| DEL-07 | Phase 08 | Pending |")
 
 
 def make_project(root: Path, *, summary: bool = True) -> None:
@@ -230,74 +262,208 @@ class Phase08CompletionTests(unittest.TestCase):
             self.assertTrue(all(result["status"] == "pass" for result in results))
             completion.check(root, ws=WORKSTREAM, stage="execute", plan="08-01")
 
-    def test_shipping_requires_exact_source_and_live_anonymous_asset_proof(self) -> None:
-        commit = "a" * 40
+    def test_current_player_receipt_promotes_only_delivery_and_preserves_summary(self) -> None:
+        receipt_data = delivery._valid_receipt(manifest_schema_version=2)
+        live = delivery._valid_live_observations(receipt_data)
+        verified = verifier_process(receipt_data, live)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        commit = receipt_data["source"]["commit"]
         with tempfile.TemporaryDirectory(prefix="phase08-shipping-") as directory:
             root = Path(directory)
             make_project(root)
             receipt = root / "receipt.json"
-            receipt.write_text(json.dumps({"status": "published",
-                                           "source": {"commit": commit}}), encoding="utf-8")
-            req_path = root / ".planning/workstreams" / WORKSTREAM / "REQUIREMENTS.md"
-            original = req_path.read_bytes()
+            receipt.write_text(json.dumps(receipt_data), encoding="utf-8")
+            req_path, summary_path = planning_paths(root)
+            # Other Phase 08 acceptance has its own evidence owner. Shipping
+            # must neither promote pending rows nor revoke completed ones.
+            original = req_path.read_text(encoding="utf-8").replace(
+                "- [x] **PLAY-01**", "- [ ] **PLAY-01**").replace(
+                "| PLAY-01 | Phase 08 | Complete |", "| PLAY-01 | Phase 08 | Pending |")
+            req_path.write_text(with_delivery_pending(original), encoding="utf-8")
+            summary_before = summary_path.read_bytes()
             command_expected = [sys.executable,
                                 str(root.resolve() / "tests/consumers/test_delivery_contract.py"),
                                 "--mode", "verify", "--receipt", str(receipt.resolve())]
-            evidence = {"status": "pass", "source_commit": commit,
-                        "live_status": "pass", "verified_public_assets": 9}
-            with mock.patch.object(
-                completion.subprocess, "run",
-                return_value=subprocess.CompletedProcess(command_expected, 0,
-                                                         json.dumps(evidence), ""),
-            ) as run:
-                completion.reconcile(root, ws=WORKSTREAM, stage="shipping", plan="08-01",
-                                     delivery_receipt=receipt, source_commit=commit)
-            self.assertEqual(run.call_args.args[0], command_expected)
-            checkbox_rows, trace_rows = read_requirement_rows(req_path)
-            for requirement in set(PHASE_REQUIREMENTS) - {"DEL-07"}:
-                self.assertEqual(checkbox_rows[requirement], "Pending")
-                self.assertEqual(trace_rows[requirement], "Pending")
-            self.assertEqual(checkbox_rows["DEL-07"], "Complete")
-            self.assertEqual(trace_rows["DEL-07"], "Complete")
-            summary = (root / ".planning/workstreams" / WORKSTREAM / "phases"
-                       / PHASE_DIR / "08-01-SUMMARY.md").read_text(encoding="utf-8")
-            self.assertIn("requirements-completed: []", summary)
-            self.assertNotEqual(req_path.read_bytes(), original)
+            with mock.patch.object(completion.subprocess, "run", return_value=verified) as run:
+                result = completion.reconcile(
+                    root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                    delivery_receipt=receipt, source_commit=commit)
+                checked = completion.check(
+                    root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                    delivery_receipt=receipt, source_commit=commit)
+            self.assertTrue(all(call.args[0] == command_expected for call in run.call_args_list))
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(checked["status"], "pass")
+            self.assertEqual(req_path.read_text(encoding="utf-8"), original)
+            self.assertEqual(summary_path.read_bytes(), summary_before)
 
-    def test_shipping_refuses_staged_wrong_source_failed_live_and_no_public_assets(self) -> None:
-        commit = "b" * 40
-        with tempfile.TemporaryDirectory(prefix="phase08-shipping-refusal-") as directory:
+    def test_historical_generic_proof_remains_valid_but_cannot_qualify_player_shipping(self) -> None:
+        receipt_data = delivery._valid_receipt(manifest_schema_version=1)
+        live = delivery._valid_live_observations(receipt_data)
+        verified = verifier_process(receipt_data, live)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertEqual(json.loads(verified.stdout)["verified_public_assets"], 5)
+        self.assertFalse(any(row["name"].startswith("glueyneo-player-")
+                             for row in receipt_data["release"]["manifest"]["assets"]))
+        with tempfile.TemporaryDirectory(prefix="phase08-historical-") as directory:
             root = Path(directory)
             make_project(root)
             receipt = root / "receipt.json"
-            req_path = root / ".planning/workstreams" / WORKSTREAM / "REQUIREMENTS.md"
-            original = req_path.read_bytes()
-            receipt.write_text(json.dumps({"status": "staged", "source": {"commit": commit}}),
-                               encoding="utf-8")
-            with mock.patch.object(completion.subprocess, "run") as run:
+            receipt.write_text(json.dumps(receipt_data), encoding="utf-8")
+            req_path, summary_path = planning_paths(root)
+            original = req_path.read_text(encoding="utf-8")
+            summary_before = summary_path.read_bytes()
+            with mock.patch.object(completion.subprocess, "run", return_value=verified):
                 with self.assertRaises(completion.CompletionError):
-                    completion.reconcile(root, ws=WORKSTREAM, stage="shipping", plan="08-01",
-                                         delivery_receipt=receipt, source_commit=commit)
-                run.assert_not_called()
-                receipt.write_text(json.dumps({"status": "published",
-                                               "source": {"commit": "c" * 40}}), encoding="utf-8")
-                with self.assertRaises(completion.CompletionError):
-                    completion.reconcile(root, ws=WORKSTREAM, stage="shipping", plan="08-01",
-                                         delivery_receipt=receipt, source_commit=commit)
-                run.assert_not_called()
-                receipt.write_text(json.dumps({"status": "published", "source": {"commit": commit}}),
-                                   encoding="utf-8")
-                run.return_value = subprocess.CompletedProcess([], 1, "", "failed")
-                with self.assertRaises(completion.CompletionError):
-                    completion.reconcile(root, ws=WORKSTREAM, stage="shipping", plan="08-01",
-                                         delivery_receipt=receipt, source_commit=commit)
-                run.return_value = subprocess.CompletedProcess(
-                    [], 0, json.dumps({"status": "pass", "source_commit": commit,
-                                       "live_status": "pass", "verified_public_assets": 0}), "")
-                with self.assertRaises(completion.CompletionError):
-                    completion.reconcile(root, ws=WORKSTREAM, stage="shipping", plan="08-01",
-                                         delivery_receipt=receipt, source_commit=commit)
-            self.assertEqual(req_path.read_bytes(), original)
+                    completion.reconcile(
+                        root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                        delivery_receipt=receipt, source_commit=receipt_data["source"]["commit"])
+            self.assertEqual(req_path.read_text(encoding="utf-8"), with_delivery_pending(original))
+            self.assertEqual(summary_path.read_bytes(), summary_before)
+
+    def test_failed_shipping_proof_demotes_stale_delivery_only(self) -> None:
+        valid = delivery._valid_receipt(manifest_schema_version=2)
+        live = delivery._valid_live_observations(valid)
+        commit = valid["source"]["commit"]
+        # Include actual invalid player consumers and anonymous inventories;
+        # the real generic validator must reject them before guard promotion.
+        no_consumer = copy.deepcopy(valid)
+        item = no_consumer["platform_evidence"][0]
+        item["consumer_result"].pop("player")
+        item["consumer_result_sha256"] = delivery.digest(item["consumer_result"])
+        item.pop("evidence_sha256")
+        item["evidence_sha256"] = delivery.digest(item)
+        no_download = copy.deepcopy(live)
+        no_download["anonymous_asset_rows"] = [
+            row for row in no_download["anonymous_asset_rows"]
+            if row["name"] != "glueyneo-player-1.2.3-macos-arm64.tar.gz"]
+        staged = copy.deepcopy(valid)
+        staged["status"] = "staged"
+        wrong_source = copy.deepcopy(valid)
+        wrong_source["source"]["commit"] = "b" * 40
+        cases = (
+            ("missing receipt", None, None),
+            ("staged", staged, None),
+            ("wrong source", wrong_source, None),
+            ("failed live verifier", valid, subprocess.CompletedProcess([], 1, "", "failed")),
+            ("absent player consumer", no_consumer, verifier_process(no_consumer, live)),
+            ("absent anonymous player download", valid, verifier_process(valid, no_download)),
+            ("no anonymous assets", valid, subprocess.CompletedProcess(
+                [], 0, json.dumps({"status": "pass", "source_commit": commit,
+                                   "live_status": "pass", "verified_public_assets": 0}), "")),
+        )
+        for label, data, verified in cases:
+            with self.subTest(reason=label), tempfile.TemporaryDirectory(
+                    prefix="phase08-refusal-") as directory:
+                root = Path(directory)
+                make_project(root)
+                req_path, summary_path = planning_paths(root)
+                original = req_path.read_text(encoding="utf-8")
+                summary_before = summary_path.read_bytes()
+                receipt = root / "receipt.json"
+                if data is not None:
+                    receipt.write_text(json.dumps(data), encoding="utf-8")
+                with mock.patch.object(completion.subprocess, "run", return_value=verified):
+                    with self.assertRaises(completion.CompletionError):
+                        completion.reconcile(
+                            root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                            delivery_receipt=receipt, source_commit=commit)
+                self.assertEqual(req_path.read_text(encoding="utf-8"), with_delivery_pending(original))
+                self.assertEqual(summary_path.read_bytes(), summary_before)
+
+    def test_shipping_check_rejects_historical_proof_without_any_writes(self) -> None:
+        receipt_data = delivery._valid_receipt(manifest_schema_version=1)
+        verified = verifier_process(receipt_data, delivery._valid_live_observations(receipt_data))
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        with tempfile.TemporaryDirectory(prefix="phase08-readonly-") as directory:
+            root = Path(directory)
+            make_project(root)
+            # Reconcile only execute bookkeeping so that the old guard would
+            # otherwise accept exactly the historical DEL-07 shipping claim.
+            completion.reconcile(root, ws=WORKSTREAM, stage="execute", plan="08-01")
+            req_path, _summary_path = planning_paths(root)
+            req_path.write_text(req_path.read_text(encoding="utf-8").replace(
+                "- [ ] **DEL-07**", "- [x] **DEL-07**").replace(
+                "| DEL-07 | Phase 08 | Pending|", "| DEL-07 | Phase 08 | Complete|"),
+                encoding="utf-8")
+            receipt = root / "receipt.json"
+            receipt.write_text(json.dumps(receipt_data), encoding="utf-8")
+            before = {path.relative_to(root): path.read_bytes()
+                      for path in root.rglob("*") if path.is_file()}
+            with mock.patch.object(completion.subprocess, "run", return_value=verified), \
+                    contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                status = completion.main([
+                    "check", "--ws", WORKSTREAM, "--stage", "shipping", "--plan", "08-01",
+                    "--delivery-receipt", str(receipt), "--source-commit", receipt_data["source"]["commit"],
+                    "--project-root", str(root)])
+            self.assertNotEqual(status, 0)
+            self.assertEqual({path.relative_to(root): path.read_bytes()
+                              for path in root.rglob("*") if path.is_file()}, before)
+
+    def test_shipping_keeps_latest_unrelated_rows_written_during_verification(self) -> None:
+        receipt_data = delivery._valid_receipt(manifest_schema_version=2)
+        verified = verifier_process(receipt_data, delivery._valid_live_observations(receipt_data))
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        with tempfile.TemporaryDirectory(prefix="phase08-writer-") as directory:
+            root = Path(directory)
+            make_project(root)
+            req_path, summary_path = planning_paths(root)
+            summary_before = summary_path.read_bytes()
+            receipt = root / "receipt.json"
+            receipt.write_text(json.dumps(receipt_data), encoding="utf-8")
+            expected = req_path.read_text(encoding="utf-8").replace(
+                "unrelated completed requirement", "independently updated requirement")
+
+            def observe(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess:
+                # Represents a cooperating writer completing before the guard
+                # acquires its metadata lock; stale pre-verifier reads lose it.
+                req_path.write_text(expected, encoding="utf-8")
+                return verified
+
+            with mock.patch.object(completion.subprocess, "run", side_effect=observe):
+                completion.reconcile(
+                    root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                    delivery_receipt=receipt, source_commit=receipt_data["source"]["commit"])
+            self.assertEqual(req_path.read_text(encoding="utf-8"), expected)
+            self.assertEqual(summary_path.read_bytes(), summary_before)
+
+    @unittest.skipIf(sys.platform == "win32", "symlink creation requires extra privileges on Windows")
+    def test_shipping_refuses_unsafe_layout_before_changing_any_documents(self) -> None:
+        for unsafe in ("wrong workstream", "unknown plan", "symlink requirements",
+                       "symlink summary", "escaping phase directory"):
+            with self.subTest(layout=unsafe), tempfile.TemporaryDirectory(
+                    prefix="phase08-layout-") as directory:
+                root = Path(directory) / "project"
+                make_project(root)
+                req_path, summary_path = planning_paths(root)
+                outside = Path(directory) / "outside"
+                outside.mkdir()
+                ws, plan = WORKSTREAM, "08-01"
+                if unsafe == "wrong workstream":
+                    ws = "another-workstream"
+                elif unsafe == "unknown plan":
+                    plan = "08-99"
+                elif unsafe in {"symlink requirements", "symlink summary"}:
+                    path = req_path if unsafe == "symlink requirements" else summary_path
+                    target = outside / path.name
+                    target.write_bytes(path.read_bytes())
+                    path.unlink()
+                    path.symlink_to(target)
+                else:
+                    phase = summary_path.parent
+                    moved = outside / PHASE_DIR
+                    phase.rename(moved)
+                    phase.symlink_to(moved, target_is_directory=True)
+                before = {path.relative_to(directory): path.read_bytes()
+                          for path in Path(directory).rglob("*") if path.is_file()}
+                with mock.patch.object(completion.subprocess, "run") as run:
+                    with self.assertRaises(completion.CompletionError):
+                        completion.reconcile(
+                            root, ws=ws, stage="shipping", plan=plan,
+                            delivery_receipt=root / "missing.json", source_commit="a" * 40)
+                    run.assert_not_called()
+                self.assertEqual({path.relative_to(directory): path.read_bytes()
+                                  for path in Path(directory).rglob("*") if path.is_file()}, before)
 
 
 if __name__ == "__main__":
