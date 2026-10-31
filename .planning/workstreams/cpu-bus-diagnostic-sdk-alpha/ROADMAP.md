@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05 and 07 are complete, Plan 06 is incomplete/host-blocked, and Plan 08 remains.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05, 07, and 08 have public execution summaries, Plan 06 is incomplete/host-blocked, and Phase 08 verification remains pending.
 
 ## Current position
 
@@ -50,7 +50,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 6/8 complete; Plan 06 remains incomplete and Plan 08 is pending
+**Plans**: 7/8 complete; Plan 06 remains incomplete, Plan 08 public execution is complete, and Phase 08 verification is pending
 **UI hint**: no
 
 Plans:
@@ -74,7 +74,7 @@ Plans:
 - [x] 08-07-PLAN.md — Prepare source-bound player artifacts through the existing protected delivery pipeline.
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 08-08-PLAN.md — Close public source/rights, CI/sanitizer and package checks; preserve separate shipping.
+- [x] 08-08-PLAN.md — Close public source/rights, CI/sanitizer and package checks; preserve separate shipping.
 
 ### Phase 09: Last Blade 2 and safe progress
 

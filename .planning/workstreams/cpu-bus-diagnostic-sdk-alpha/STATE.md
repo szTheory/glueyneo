@@ -5,16 +5,16 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: executing
-stopped_at: Completed 08-07-PLAN.md
-last_updated: "2026-10-31T00:35:08.066Z"
+stopped_at: Completed 08-08-PLAN.md
+last_updated: "2026-10-31T01:44:19.500Z"
 last_activity: 2026-10-30
-last_activity_desc: 08-07 complete; 08-06 actual ZIP acceptance remains host-blocked before launch
-state_head: bcb3a05e073b8e79bf6f27d137d33edc3a4dd493
+last_activity_desc: 08-08 public closure complete; 08-06 actual ZIP acceptance remains host-blocked before launch; phase verification and parent review pending
+state_head: 151ce6d044a9c242bb2a4fd93b82ccf284a3dc4c
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -31,16 +31,16 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Plan: 7 of 8
-Status: Plan 08-07 complete; Phase 08 incomplete; Plan 08-06 actual run remains host-blocked
-Last activity: 2026-10-30 — Plan 08-07 player packaging and delivery contract complete
+Plan: 8 of 8
+Status: Plan 08-08 public closure complete; Phase 08 incomplete; Plan 08-06 actual run remains host-blocked; parent review and phase verification pending
+Last activity: 2026-10-30 — Plan 08-08 public source, rights, CI, sanitizer, and archive consumer gates passed
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 8 plans allocated; Plans 01–05 and 07 complete, Plan 06 partial/host-blocked, Plan 08 pending; eighteen tasks in seven waves.
-Plan 08-07 duration recorded; broader velocity is not established. Phase 09–10 plan counts remain TBD.
+Current milestone: 8 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial/host-blocked; eighteen tasks in seven waves.
+Plan 08-08 duration recorded; broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
 
@@ -53,6 +53,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
 | Phase 08 P06 | 67min | 1/2 tasks complete; Task 2 host-blocked | 6 files |
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
+| Phase 08 P08 | 63min | 3 tasks | 15 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -229,8 +230,8 @@ these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-31T00:35:08.045Z
-Stopped at: Completed 08-07-PLAN.md
+Last session: 2026-10-31T01:44:06.046Z
+Stopped at: Completed 08-08-PLAN.md
 Resume file: None
 
 ## Decisions
@@ -254,6 +255,7 @@ Resume file: None
 - [Phase 08]: 08-05: Distinguish source-level ZIP recognition from private-media acceptance, release availability, and gameplay claims.
 - [Phase 08]: Current release manifests use schema v2; schema v1 historical inventories remain verifiable.
 - [Phase 08]: Player staging binds bytes and runtime consumer proof to exact source identity; publication remains separate.
+- [Phase 08]: Plan 08-06 summary frontmatter is blocked so installed progress tooling excludes its partial run; the task-level evidence remains one complete and one blocked, with plan acceptance incomplete.
 
 ### Blockers
 
