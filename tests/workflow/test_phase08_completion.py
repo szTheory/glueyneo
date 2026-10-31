@@ -335,8 +335,13 @@ class Phase08CompletionTests(unittest.TestCase):
             req_path, summary_path = planning_paths(root)
             original = req_path.read_text(encoding="utf-8")
             summary_before = summary_path.read_bytes()
+            real_run = completion.subprocess.run
 
             def observe(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess:
+                # The real validator may inspect source closure using local
+                # Git reads when this regression runs alone with cold caches.
+                if command[0] == "git":
+                    return real_run(command, **_kwargs)
                 self.assertEqual(command[-1], str(receipt))
                 # The actual generic validator reads the historical receipt.
                 # Restore current bytes before returning: neither a precheck
@@ -356,7 +361,8 @@ class Phase08CompletionTests(unittest.TestCase):
                     completion.reconcile(
                         root, ws=WORKSTREAM, stage="shipping", plan="08-01",
                         delivery_receipt=receipt, source_commit=player_receipt["source"]["commit"])
-                run.assert_called_once()
+                self.assertEqual(sum(call.args[0][0] == sys.executable
+                                     for call in run.call_args_list), 1)
             self.assertEqual(receipt.read_bytes(), player_bytes)
             self.assertEqual(req_path.read_text(encoding="utf-8"), with_delivery_pending(original))
             self.assertEqual(summary_path.read_bytes(), summary_before)

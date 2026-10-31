@@ -610,6 +610,7 @@ def validate_receipt(receipt: object) -> dict[str, object]:
     require(next(row for row in rows if row["name"] == f"glueyneo-source-{version}.tar.gz")["sha256"] == source_sha,
             "rights source archive digest differs from release bytes")
     return {"status": "pass", "source_commit": commit, "version": version,
+            "manifest_schema_version": release["manifest"]["schema_version"],
             "platform_rows": len(evidence), "case_rows": len(evidence) * len(CASE_IDS),
             "review_evidence_scope": "content-only", "review_origin_authenticated": False}
 
@@ -1914,9 +1915,13 @@ class PlayerDeliveryTests(unittest.TestCase):
                         "current release allowlist must include each platform player archive and sidecar")
 
     def test_historical_sdk_receipt_remains_valid_and_player_receipt_requires_real_consumer_proof(self) -> None:
-        self.assertEqual(validate_receipt(_valid_receipt())['status'], 'pass')
+        historical = validate_receipt(_valid_receipt())
+        self.assertEqual(historical['status'], 'pass')
+        self.assertEqual(historical['manifest_schema_version'], 1)
         receipt = _valid_receipt(manifest_schema_version=2)
-        self.assertEqual(validate_receipt(receipt)['status'], 'pass')
+        player = validate_receipt(receipt)
+        self.assertEqual(player['status'], 'pass')
+        self.assertEqual(player['manifest_schema_version'], 2)
         first = receipt['platform_evidence'][0]
         first['consumer_result'].pop('player')
         first['consumer_result']['cases'] = [

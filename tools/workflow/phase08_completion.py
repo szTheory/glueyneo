@@ -197,8 +197,9 @@ def _set_requirement_statuses(text: str, desired: dict[str, str]) -> str:
         index = trace_rows[requirement]
         line = lines[index]
         changed, count = re.subn(
-            r"^(\s*\|\s*[A-Z0-9-]+\s*\|\s*Phase 08\s*\|\s*)[^|]+(\|.*)$",
-            lambda match: match.group(1) + status + match.group(2),
+            r"^(\s*\|\s*[A-Z0-9-]+\s*\|\s*Phase 08\s*\|\s*)([^|]+)(\|.*)$",
+            lambda match: (match.group(1) + status
+                           + re.search(r"\s*$", match.group(2)).group() + match.group(3)),
             line,
             count=1,
         )
@@ -350,10 +351,9 @@ def _read_text(path: Path) -> str:
 
 
 def _requirements_for_stage(stage: str) -> dict[str, str]:
-    desired = {requirement: "Pending" for requirement in PHASE_REQUIREMENTS}
     if stage == "shipping":
-        desired["DEL-07"] = "Complete"
-    return desired
+        return {"DEL-07": "Complete"}
+    return {requirement: "Pending" for requirement in PHASE_REQUIREMENTS}
 
 
 def _receipt_source(receipt_path: Path, source_commit: str) -> dict[str, object]:
@@ -367,7 +367,7 @@ def _receipt_source(receipt_path: Path, source_commit: str) -> dict[str, object]
         raise CompletionError("delivery receipt is unreadable or malformed") from error
     source = receipt.get("source") if isinstance(receipt, dict) else None
     actual_commit = source.get("commit") if isinstance(source, dict) else None
-    if receipt.get("status") != "published" or actual_commit != source_commit:
+    if not isinstance(receipt, dict) or receipt.get("status") != "published" or actual_commit != source_commit:
         raise CompletionError("delivery receipt does not prove the exact requested published source")
     return receipt
 
@@ -391,13 +391,35 @@ def _run_delivery_verifier(root: Path, receipt_path: Path) -> dict[str, object]:
     return evidence
 
 
-def _verify_shipping_receipt(root: Path, receipt_path: Path,
-                             source_commit: str) -> None:
-    _receipt_source(receipt_path, source_commit)
+def _verify_shipping_receipt(root: Path, delivery_receipt: Path | str | None,
+                             source_commit: str | None) -> None:
+    if delivery_receipt is None or source_commit is None:
+        raise CompletionError("shipping requires a delivery receipt and source commit")
+    try:
+        receipt_argument = Path(delivery_receipt).expanduser()
+        if receipt_argument.is_symlink():
+            raise CompletionError("delivery receipt is missing or unsafe")
+        receipt_path = receipt_argument.resolve(strict=True)
+    except (OSError, RuntimeError) as error:
+        raise CompletionError("delivery receipt is missing or unsafe") from error
+    if root != receipt_path and root not in receipt_path.parents:
+        raise CompletionError("delivery receipt must be inside the project root")
+    receipt = _receipt_source(receipt_path, source_commit)
+    release = receipt.get("release")
+    manifest = release.get("manifest") if isinstance(release, dict) else None
+    # Schema 1 is still a valid historical SDK delivery. Only schema 2 makes
+    # the existing verifier require the full player inventory, staged/published
+    # real-core consumers and matching anonymous player archive downloads.
+    if (not isinstance(manifest, dict)
+            or type(manifest.get("schema_version")) is not int
+            or manifest["schema_version"] != 2):
+        raise CompletionError("Phase 08 shipping requires the current player delivery manifest")
     evidence = _run_delivery_verifier(root, receipt_path)
     if (evidence.get("status") != "pass"
             or evidence.get("source_commit") != source_commit
             or evidence.get("live_status") != "pass"
+            or type(evidence.get("manifest_schema_version")) is not int
+            or evidence["manifest_schema_version"] != 2
             or type(evidence.get("verified_public_assets")) is not int
             or evidence["verified_public_assets"] < 1):
         raise CompletionError("live evidence does not prove exact-source anonymous published assets")
@@ -414,37 +436,44 @@ def reconcile(project_root: Path | str, *, ws: str, stage: str, plan: str,
         raise CompletionError("stage must be execute or shipping")
     if stage == "execute" and (delivery_receipt is not None or source_commit is not None):
         raise CompletionError("delivery receipt and source commit are shipping-only")
-    if stage == "shipping" and (delivery_receipt is None or source_commit is None):
-        raise CompletionError("shipping requires a delivery receipt and source commit")
     root = Path(project_root).resolve(strict=True)
     _root, requirements_path, summary_path, plan_requirements = _target_paths(
         root, plan, summary_required=not allow_missing_summary)
+    shipping_error: CompletionError | None = None
     if stage == "shipping":
-        receipt_argument = Path(delivery_receipt).expanduser()
-        if receipt_argument.is_symlink():
-            raise CompletionError("delivery receipt is missing or unsafe")
-        receipt_path = receipt_argument.resolve(strict=True)
-        if root != receipt_path and root not in receipt_path.parents:
-            raise CompletionError("delivery receipt must be inside the project root")
-        _verify_shipping_receipt(root, receipt_path, source_commit or "")
+        try:
+            _verify_shipping_receipt(root, delivery_receipt, source_commit)
+        except CompletionError as error:
+            shipping_error = error
     with _exclusive_lock(root):
+        # Reinspect paths and reread documents after the external verification
+        # wait. Another cooperating writer may have updated unrelated rows.
+        _root, requirements_path, summary_path, plan_requirements = _target_paths(
+            root, plan, summary_required=not allow_missing_summary)
         original_requirements = _read_text(requirements_path)
+        desired = ({"DEL-07": "Pending"} if shipping_error is not None
+                   else _requirements_for_stage(stage))
         updated_requirements = _set_requirement_statuses(
-            original_requirements, _requirements_for_stage(stage))
+            original_requirements, desired)
         changes: dict[Path, str] = {}
         originals = {requirements_path: original_requirements}
         if updated_requirements != original_requirements:
             changes[requirements_path] = updated_requirements
         if summary_path.exists():
             original_summary = _read_text(summary_path)
+            # Validate identity in both modes, but shipping owns no summary
+            # fields or private acceptance bookkeeping.
             updated_summary = _set_summary_arrays(original_summary, plan, plan_requirements)
-            originals[summary_path] = original_summary
-            if updated_summary != original_summary:
-                changes[summary_path] = updated_summary
+            if stage == "execute":
+                originals[summary_path] = original_summary
+                if updated_summary != original_summary:
+                    changes[summary_path] = updated_summary
         elif not allow_missing_summary:
             raise CompletionError("real plan summary is missing")
         if changes:
             _replace_files(changes, originals)
+        if shipping_error is not None:
+            raise shipping_error
         return _check_local(root, ws=ws, stage=stage, plan=plan,
                             allow_missing_summary=allow_missing_summary)
 
@@ -460,7 +489,7 @@ def _check_local(project_root: Path | str, *, ws: str, stage: str, plan: str,
         root, plan, summary_required=not allow_missing_summary)
     statuses = _requirement_statuses(_read_text(requirements_path))
     expected = _requirements_for_stage(stage)
-    mismatched = [requirement for requirement in PHASE_REQUIREMENTS
+    mismatched = [requirement for requirement in expected
                   if statuses[requirement] != (expected[requirement], expected[requirement])]
     if mismatched:
         raise CompletionError("Phase 08 requirement rows are not reconciled")
@@ -476,7 +505,7 @@ def _check_local(project_root: Path | str, *, ws: str, stage: str, plan: str,
             _yaml_array(_field_value(lines, end, "requirements-completed", "summary"),
                         "summary requirements-completed"),
         )
-        if covered != plan_requirements or completed:
+        if stage == "execute" and (covered != plan_requirements or completed):
             raise CompletionError("summary coverage/completion fields do not match execute policy")
     elif not allow_missing_summary:
         raise CompletionError("real plan summary is missing")
@@ -496,18 +525,10 @@ def check(project_root: Path | str, *, ws: str, stage: str, plan: str,
         raise CompletionError("stage must be execute or shipping")
     if stage == "execute" and (delivery_receipt is not None or source_commit is not None):
         raise CompletionError("delivery receipt and source commit are shipping-only")
-    if stage == "shipping" and (delivery_receipt is None or source_commit is None):
-        raise CompletionError("shipping requires a delivery receipt and source commit")
     root = Path(project_root).resolve(strict=True)
     _target_paths(root, plan, summary_required=not allow_missing_summary)
     if stage == "shipping":
-        receipt_argument = Path(delivery_receipt).expanduser()
-        if receipt_argument.is_symlink():
-            raise CompletionError("delivery receipt is missing or unsafe")
-        receipt_path = receipt_argument.resolve(strict=True)
-        if root != receipt_path and root not in receipt_path.parents:
-            raise CompletionError("delivery receipt must be inside the project root")
-        _verify_shipping_receipt(root, receipt_path, source_commit or "")
+        _verify_shipping_receipt(root, delivery_receipt, source_commit)
     return _check_local(root, ws=ws, stage=stage, plan=plan,
                         allow_missing_summary=allow_missing_summary)
 
@@ -525,8 +546,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.stage != "shipping" and (args.delivery_receipt or args.source_commit):
         parser.error("--delivery-receipt and --source-commit are shipping-only")
-    if args.stage == "shipping" and (not args.delivery_receipt or not args.source_commit):
-        parser.error("shipping requires --delivery-receipt and --source-commit")
     root = Path(args.project_root) if args.project_root else DEFAULT_ROOT
     operation = reconcile if args.operation == "reconcile" else check
     try:
