@@ -42,11 +42,24 @@ endif()
 set(GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS "bin|gnmv|zip")
 set(GLUEYNEO_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(GLUEYNEO_BUILD_INFO "${GLUEYNEO_GENERATED_INCLUDE_DIR}/glueyneo_libretro.info")
+set(GLUEYNEO_IDENTITY_STAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated-stage")
+set(GLUEYNEO_IDENTITY_STAGE_HEADER
+  "${GLUEYNEO_IDENTITY_STAGE_DIR}/glueyneo_build_identity.h")
+set(GLUEYNEO_IDENTITY_STAGE_INFO
+  "${GLUEYNEO_IDENTITY_STAGE_DIR}/glueyneo_libretro.info")
 file(MAKE_DIRECTORY "${GLUEYNEO_GENERATED_INCLUDE_DIR}")
+file(MAKE_DIRECTORY "${GLUEYNEO_IDENTITY_STAGE_DIR}")
 configure_file(cmake/glueyneo_build_identity.h.in
-  "${GLUEYNEO_GENERATED_INCLUDE_DIR}/glueyneo_build_identity.h" @ONLY)
+  "${GLUEYNEO_IDENTITY_STAGE_HEADER}" @ONLY)
 configure_file(src/libretro/glueyneo_libretro.info
-  "${GLUEYNEO_BUILD_INFO}" @ONLY)
+  "${GLUEYNEO_IDENTITY_STAGE_INFO}" @ONLY)
+# Keep the last complete public pair visible until both new files have been
+# generated. Consumers compare the runtime and info display versions, so an
+# interrupted later replacement is rejected rather than treated as complete.
+configure_file("${GLUEYNEO_IDENTITY_STAGE_HEADER}"
+  "${GLUEYNEO_GENERATED_INCLUDE_DIR}/glueyneo_build_identity.h" COPYONLY)
+configure_file("${GLUEYNEO_IDENTITY_STAGE_INFO}"
+  "${GLUEYNEO_BUILD_INFO}" COPYONLY)
 
 function(glueyneo_use_build_identity target)
   target_include_directories(${target} PRIVATE "${GLUEYNEO_GENERATED_INCLUDE_DIR}")

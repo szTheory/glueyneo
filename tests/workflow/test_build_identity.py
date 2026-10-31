@@ -230,7 +230,7 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
 
     @staticmethod
     def _cmake_literal(value: str) -> str:
-        return f"[==[{value}]==]"
+        return f"[===[{value}]===]"
 
     def _barrier_code(self) -> str:
         return ("execute_process(COMMAND " + self._cmake_literal(sys.executable) + " " +
@@ -248,13 +248,13 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
         cmake = self.source / "CMakeLists.txt"
         contents = cmake.read_text(encoding="utf-8")
         boundary = 'install(FILES "${GLUEYNEO_BUILD_INFO}"'
-        install_code = ("install(CODE [==[\n" + self._barrier_code() +
-                        "\n]==])\n")
+        install_code = ("install(CODE [====[\n" + self._barrier_code() +
+                        "\n]====])\n")
         self.assertEqual(contents.count(boundary), 1)
         cmake.write_text(contents.replace(boundary, install_code + boundary), encoding="utf-8")
 
-    def _interrupt_at_barrier(self, *command: str,
-                              cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def _interrupt_at_barrier(self, *command: str, cwd: Path | None = None,
+                              barrier_timeout: float = 60) -> subprocess.CompletedProcess[str]:
         ready_fifo = self.base / f"ready-{time.monotonic_ns()}"
         block_fifo = self.base / f"block-{time.monotonic_ns()}"
         os.mkfifo(ready_fifo)
@@ -267,7 +267,7 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
         process = subprocess.Popen(command, cwd=cwd or self.source, env=env,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    text=True, start_new_session=True)
-        ready, _, _ = select.select([ready_fd], [], [], 60)
+        ready, _, _ = select.select([ready_fd], [], [], barrier_timeout)
         if not ready:
             os.killpg(process.pid, signal.SIGKILL)
             stdout, stderr = process.communicate(timeout=10)
@@ -371,7 +371,7 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
         self.assert_configures()
         self.build_installable()
         self._interrupt_at_barrier("cmake", "--install", str(self.build), "--prefix", str(prefix),
-                                   timeout=60)
+                                   barrier_timeout=60)
 
         with self.assertRaisesRegex(AssertionError, "installed info does not match"):
             self._assert_installed_consumer_matches(prefix)
@@ -381,7 +381,7 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
 
         cmake = self.source / "CMakeLists.txt"
         contents = cmake.read_text(encoding="utf-8")
-        install_code = "install(CODE [==[\n" + self._barrier_code() + "\n]==])\n"
+        install_code = "install(CODE [====[\n" + self._barrier_code() + "\n]====])\n"
         self.assertIn(install_code, contents)
         cmake.write_text(contents.replace(install_code, ""), encoding="utf-8")
         self.assert_configures()
