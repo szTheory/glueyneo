@@ -3042,7 +3042,7 @@ class OwnedProcessRssSampler:
         self.failure = None
 
     def _sample_once(self) -> None:
-        if self.process.poll() is not None:
+        if frontend_exited(self.process):
             self.stop_event.set()
             return
         try:
@@ -3062,7 +3062,8 @@ class OwnedProcessRssSampler:
                 self.failure = "owned_process_readback_unavailable"
             self.stop_event.set()
             return
-        if self.process.poll() is not None:
+        if frontend_exited(self.process):
+            self.stop_event.set()
             return
         rss_kib, process_start = int(fields[0]), fields[1]
         if rss_kib <= 0 or not process_start:

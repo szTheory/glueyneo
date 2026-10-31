@@ -1598,6 +1598,16 @@ class RetroArchSRAMPersistenceTests(unittest.TestCase):
 
 
 class ActiveSceneObservationTests(unittest.TestCase):
+    def setUp(self):
+        # Observation and log tests own their fake frontend process. Keep its
+        # Popen replacement away from sampler subprocesses; sampler behavior
+        # has separate real-child and deterministic-readback coverage below.
+        sampler = mock.Mock()
+        sampler.stop.return_value = {"status": "unavailable", "failure": "synthetic_not_measured"}
+        patcher = mock.patch.object(smoke, "OwnedProcessRssSampler", return_value=sampler)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_complete_sampled_video_chain_has_strict_host_binding(self):
         parser = getattr(smoke, "parse_mvs_input_observations", None)
         self.assertTrue(callable(parser), "active-scene input observations require a strict parser")
@@ -2518,7 +2528,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
             def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"plausible header but invalid pixel stream")
-                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
+                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="a" * 32)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -2534,7 +2544,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"decode_png",side_effect=full_decode), \
                  mock.patch.object(smoke.subprocess,"Popen",return_value=process):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"invalid pixel stream"):
-                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
         self.assertEqual(order,["quit","full-decode"])
 
     def test_async_png_is_polled_while_hotkey_held_before_release_cleanup(self):
@@ -2599,7 +2609,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
             def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"synthetic pixels")
-                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
+                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="a" * 32)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),content,
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -2615,7 +2625,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"decode_png",return_value=(320,224,3,b"")), \
                  mock.patch.object(smoke.subprocess,"Popen",side_effect=launch):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"configuration changed"):
-                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
         self.assertIn('config_save_on_exit = "false"',launch_identity["text"])
 
     def test_active_preflight_failure_retains_private_diagnostic(self):
@@ -2625,10 +2635,10 @@ class ActiveSceneObservationTests(unittest.TestCase):
             with mock.patch.object(smoke,"validate_inputs",side_effect=failure):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic invalid selected content") as caught:
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
-                                               invocation_id="fresh")
+                                               invocation_id="a" * 32)
         self.assertEqual(caught.exception.diagnostic,{
             "status":"incomplete","stage":"input",
-            "failure_reason":"synthetic invalid selected content","invocation_id":"fresh",
+            "failure_reason":"synthetic invalid selected content","invocation_id":"a" * 32,
             "observations":[],"captures":[],"observed_events":[]})
 
     def test_active_keyboard_preflight_failure_retains_readbacks_before_focus(self):
@@ -2694,7 +2704,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess,"Popen",return_value=process):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic stop before ready event"):
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
-                                               invocation_id="fresh")
+                                               invocation_id="a" * 32)
         self.assertEqual(order,["drain","focus","drain"],
                          "focus the owned frontend after its window renders, before waiting on guest readiness")
 
@@ -2764,7 +2774,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess,"Popen",return_value=process):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"unexpected sampled input mask") as caught:
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
-                                               invocation_id="fresh")
+                                               invocation_id="a" * 32)
         self.assertEqual(getattr(caught.exception,"diagnostic",{}).get("failure_process_readbacks"),{
             "owned_pid":4321,"owned_process_exited":False,
             "foreground_pid":1234,"foreground_readback":"available",
@@ -2784,7 +2794,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"refuse_stacked_launch"), \
                  mock.patch.object(smoke.subprocess,"Popen",side_effect=OSError("synthetic unavailable launch")) as launch:
                 with self.assertRaises(smoke.SmokeBlocked):
-                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
             command=launch.call_args.args[0]
             for flag in ("--max-frames=8192","--no-patch","--sram-mode=noload-nosave"):
                 self.assertIn(flag,command,"active invocation must bound frames and isolate persistent inputs")
@@ -2801,39 +2811,129 @@ class ActiveSceneObservationTests(unittest.TestCase):
                              {"events": [[-1,32]], "capture_frames": [1], "active_frames": 10},
                              {"events": [], "capture_frames": [2,1], "active_frames": 10}):
                 with self.assertRaises(smoke.SmokeBlocked):
-                    smoke.run_mvs_active_scene(mock.Mock(timeout=1), schedule, invocation_id="fresh")
+                    smoke.run_mvs_active_scene(mock.Mock(timeout=1), schedule, invocation_id="a" * 32)
         launch.assert_not_called()
 
 
 class OwnedProcessRssSamplerTests(unittest.TestCase):
-    def test_samples_only_the_live_owned_child_and_reports_observed_rss(self):
+    def test_samples_only_the_live_owned_child_and_reports_synthetic_rss(self):
         process = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(3)"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True)
         sampler = None
+        def readback(command, **kwargs):
+            self.assertEqual(command, ["/bin/ps", "-o", "rss=,lstart=", "-p", str(process.pid)])
+            self.assertEqual(kwargs["timeout"], 1.0)
+            return subprocess.CompletedProcess(command, 0, "512 Thu Oct 30 12:00:00 2026\n")
         try:
             sampler = smoke.OwnedProcessRssSampler(
                 process, invocation_id="a" * 32, interval_seconds=0.02)
-            sampler.start()
-            time.sleep(0.08)
-            receipt = sampler.stop()
+            with mock.patch.object(smoke.subprocess, "run", side_effect=readback):
+                sampler.start()
+                time.sleep(0.08)
+                receipt = sampler.stop()
             self.assertEqual(receipt["status"], "measured")
             self.assertEqual(receipt["owned_pid"], process.pid)
             self.assertEqual(receipt["attribution"], "owned_direct_child")
             self.assertEqual(receipt["unit"], "bytes")
             self.assertGreater(receipt["sample_count"], 0)
-            self.assertGreater(receipt["max_observed_rss_bytes"], 0)
+            self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
             self.assertEqual(receipt["peak_claim"], "observed_sampled_maximum_not_true_peak")
+            self.assertFalse(sampler.thread.is_alive())
         finally:
             if sampler is not None:
                 sampler.stop()
-            if process.poll() is None:
-                smoke.kill_launched_group(process)
+            smoke.kill_launched_group(process)
             process.wait(timeout=2)
+
+    def test_unavailable_readback_is_explicit_and_never_a_memory_measurement(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(3)"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="b" * 32)
+        try:
+            with mock.patch.object(smoke.subprocess, "run", return_value=
+                                   subprocess.CompletedProcess([], 1, "")):
+                sampler.start()
+                receipt = sampler.stop()
+            self.assertEqual(receipt["status"], "unavailable")
+            self.assertEqual(receipt["failure"], "owned_process_readback_unavailable")
+            self.assertEqual(receipt["sample_count"], 0)
+            self.assertIsNone(receipt["max_observed_rss_bytes"])
+            self.assertFalse(sampler.thread.is_alive())
+        finally:
+            sampler.stop()
+            smoke.kill_launched_group(process)
+            process.wait(timeout=2)
+
+    def test_exited_leader_stays_unreaped_until_owned_group_cleanup(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "pass"], stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="c" * 32)
+        try:
+            deadline = time.monotonic() + 2
+            while not smoke.frontend_exited(process) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(smoke.frontend_exited(process))
+            with mock.patch.object(process, "poll", side_effect=AssertionError("sampler reaped leader")), \
+                    mock.patch.object(smoke.subprocess, "run") as readback:
+                sampler.start()
+                receipt = sampler.stop()
+                readback.assert_not_called()
+            self.assertTrue(sampler.stop_event.is_set())
+            self.assertFalse(sampler.thread.is_alive())
+            self.assertEqual(receipt["sample_count"], 0)
+            self.assertIsNone(process.returncode)
+            sweeps = []
+            original_killpg = os.killpg
+            def sweep(pgid, signum):
+                sweeps.append(process.returncode)
+                original_killpg(pgid, signum)
+            with mock.patch.object(smoke.os, "killpg", side_effect=sweep):
+                self.assertEqual(smoke.reap_frontend(process, 2.0), 0)
+            self.assertEqual(sweeps, [None])
+            self.assertIsNotNone(process.returncode)
+        finally:
+            sampler.stop()
+            smoke.kill_launched_group(process)
+            process.wait(timeout=2)
+
+    def test_exit_during_readback_discards_sample_and_stops_sampling(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="d" * 32)
+        with mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]) as exited, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "512 synthetic-start\n")):
+            sampler._sample_once()
+        self.assertEqual(exited.call_count, 2)
+        process.poll.assert_not_called()
+        self.assertEqual(sampler.stop()["sample_count"], 0)
+        self.assertTrue(sampler.stop_event.is_set())
+
+    def test_invalid_owned_pid_invocation_and_sampling_bounds_are_rejected(self):
+        for pid, invocation, interval in ((True, "a" * 32, 0.25), (0, "a" * 32, 0.25),
+                                          (4321, "fresh", 0.25), (4321, "a" * 32, 0),
+                                          (4321, "a" * 32, 6)):
+            with self.subTest(pid=pid, invocation=invocation, interval=interval), \
+                    self.assertRaises(ValueError):
+                smoke.OwnedProcessRssSampler(mock.Mock(pid=pid), invocation_id=invocation,
+                                            interval_seconds=interval)
 
 
 class FrontendLogBoundTests(unittest.TestCase):
+    def setUp(self):
+        # Observation and log tests own their fake frontend process. Keep its
+        # Popen replacement away from sampler subprocesses; sampler behavior
+        # has separate real-child and deterministic-readback coverage below.
+        sampler = mock.Mock()
+        sampler.stop.return_value = {"status": "unavailable", "failure": "synthetic_not_measured"}
+        patcher = mock.patch.object(smoke, "OwnedProcessRssSampler", return_value=sampler)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_bounded_stderr_sink_preserves_exact_limit_and_rejects_one_more_byte(self):
         for size in (4096, 4097):
             with self.subTest(size=size), tempfile.TemporaryDirectory() as temporary:
@@ -2913,7 +3013,7 @@ class FrontendLogBoundTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess, "Popen", side_effect=launch):
                 with self.assertRaisesRegex(smoke.SmokeBlocked, "synthetic primary observation failure") as caught:
                     smoke.run_mvs_active_scene(args, {"events": [], "capture_frames": [1], "active_frames": 2},
-                                               invocation_id="public-dual-fault")
+                                               invocation_id="b" * 32)
             diagnostic = caught.exception.diagnostic
             self.assertEqual(diagnostic["failure_process_readbacks"], readbacks)
             self.assertEqual(diagnostic["failure_reason"], "synthetic primary observation failure")
@@ -2947,7 +3047,7 @@ class FrontendLogBoundTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess, "Popen", side_effect=launch):
                 with self.assertRaises(smoke.SmokeBlocked) as caught:
                     smoke.run_mvs_active_scene(args, {"events": [], "capture_frames": [1], "active_frames": 2},
-                                               invocation_id="public-noisy-child")
+                                               invocation_id="c" * 32)
             self.assertEqual(caught.exception.diagnostic["status"], "incomplete")
             self.assertIn("log output budget", json.dumps(caught.exception.diagnostic))
             self.assertEqual(len(children), 1)
