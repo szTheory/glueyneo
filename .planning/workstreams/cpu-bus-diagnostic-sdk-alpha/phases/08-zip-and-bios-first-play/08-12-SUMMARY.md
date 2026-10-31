@@ -60,7 +60,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 10m
+duration: 12m
 completed: 2026-10-31
 status: complete
 ---

@@ -7,10 +7,10 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 13 of 13
 status: executing
 stopped_at: Completed 08-12-PLAN.md
-last_updated: "2026-10-31T16:25:17.244Z"
+last_updated: "2026-10-31T16:26:44.641Z"
 last_activity: 2026-10-31
 last_activity_desc: Plan 08-12 complete; Plan 08-13 is next.
-state_head: d2211464cf73ac6fce57c5e7dbc7aef49dee4bb7
+state_head: 10d3f79ee5d1cab9518397e00a6eea8bac8cb6b1
 progress:
   total_phases: 3
   completed_phases: 0
@@ -60,7 +60,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
 | Phase 08 P09 | 30min | 3 tasks | 4 files |
 | Phase 08 P11 | 14m | 2 tasks | 8 files |
-| Phase 08 P12 | 7m | 2 tasks | 5 files |
+| Phase 08 P12 | 12m | 2 tasks | 5 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -234,7 +234,7 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T16:25:17.218Z
+Last session: 2026-10-31T16:26:44.606Z
 Stopped at: Completed 08-12-PLAN.md
 Resume file: None
 Next actor: user starts the exact gaps-only execute command; no separate acknowledgment or GUI action is required
