@@ -403,9 +403,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "6dee5356b54f1468a3a116ac1b3c941c3768964ddb726d25a59d5532fba7b06d",
-        "bytes": 214282,
-        "source_revision": "5a1280e652852f25b0928cf6fea7dd3df63830ff",
+        "sha256": "cb68e76a34458944a026b6c05e61156926e49e03d4c7403acfe48c5b9572d959",
+        "bytes": 214358,
+        "source_revision": "44129980d8e5c3ed1072f32a3c6d686e625ca823",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -660,11 +660,11 @@
       {
         "path": "docs/native-save.md",
         "bytes": 28333,
-        "sha256": "6c3af80c15e6683875a1e36aed4d21818ef3e4fc17b7330c862a6d2775350680",
+        "sha256": "57c76a6942d389d9640eeffdace25dcde0c43d1d9441597d305926005b8a198e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "f364a455e7b1cc436c76b7dc8c6bb8dd770f53a9"
+        "source_revision": "2352f75f792abc137a1da4bf08281b55000beeda"
       },
       {
         "path": "docs/native-state.md",
