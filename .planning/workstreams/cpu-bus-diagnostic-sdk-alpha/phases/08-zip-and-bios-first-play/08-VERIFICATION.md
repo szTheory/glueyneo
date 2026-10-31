@@ -327,5 +327,5 @@ The codebase provides a real bounded ZIP parser, deterministic role/BIOS validat
 
 ---
 
-_Verified: 2026-10-31T04:32:17Z_  
+_Verified: 2026-10-31T04:32:17Z_
 _Verifier: gsd-verifier agent_
