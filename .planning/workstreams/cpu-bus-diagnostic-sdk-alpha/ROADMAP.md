@@ -134,11 +134,14 @@ earlier capability is a dependency obligation, not a second requirement owner:
 
 The selected Last Blade 2 payload integrity is unverified; only candidate
 directory metadata and upstream/source evidence have been inspected. No Last
-Blade 2 gameplay has occurred. The supplied board archive lacks SM1 required
-by the accepted sound baseline, affecting useful sound-ready play. Matching
-private inputs or a separately evidenced hardware/reset contract are required;
-missing media stays unresolved. Do not download, synthesize or silently
-substitute firmware, another title or an unknown outcome for a pass.
+Blade 2 gameplay has occurred. Plan 08-06 checked the exact already-accepted
+Phase 06 baseline pair and confirmed its pinned main BIOS, SM1, and zoom roles;
+the explicit supplied folder/candidate may still be incomplete. This
+supersedes the planning-time missing-SM1 blocker for the MSX attempt. That
+attempt stopped before launching RetroArch because macOS event posting and
+process enumeration were unavailable. Keep actual scene/sound claims Pending;
+do not request or acquire additional firmware. Preserve the host-capability
+stop and rerun only after input authority and process visibility are restored.
 
 Keep bounded ZIP32 stored/DEFLATE handling, whole-archive frontend handoff,
 validated payload identities and explicit refusals. Host-side archive and
@@ -171,7 +174,7 @@ and phase boundaries preserved. Phase 08 has eight checked plans; no plan or pha
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 5/8 | In Progress; ready to execute | - |
+| 08. ZIP and BIOS first play | v0.3 | 5/8 | In Progress; Plan 06 host-blocked, public Plans 07/08 independent | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
@@ -183,13 +186,14 @@ remains pending.
 
 The user approved the roadmap on 2026-10-30. Phase 08 discussion and planning
 are complete; the independent final plan check and requirement/decision
-coverage pass. The next command is
-`$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`, to implement and
-check the eight saved plans. No plan has executed and Phase 08 is incomplete.
-Read the [planning handoff](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md).
-Keep the user/model pause; verification, shipping and Phase 09 do not start
-automatically. Missing SM1 remains a private-acceptance prerequisite. All six
-Phase 08 requirements stay Pending through execute; DEL-07 requires the separate
+coverage pass. Execute has completed Plans 01–05 and the public work in 06;
+Plan 06's private actual run is blocked before launch by host capabilities.
+Plans 07 and 08 remain independent and are the next work within the authorized
+execute step. Read the
+[planning handoff](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md)
+and the current [scoped state](STATE.md) before resuming. Do not retry Plan 06
+until keyboard event authority and process visibility pass preflight. All six
+Phase 08 requirements stay Pending through execute; DEL-07 requires separate
 qualifying publication, even after implementation/source/package checks pass.
 
 ## Next milestone outline

@@ -74,10 +74,15 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 - LOAD-03 initially retains the admitted MVS board/BIOS choice. Prefer the
   frontend system directory, with a documented bounded content-parent fallback
   where available. Do not silently change BIOS/platform, synthesize firmware,
-  search the disk recursively or download missing inputs. The current private
-  supplied board archive lacks SM1 needed by the accepted sound baseline;
-  that prerequisite stays unresolved until matching bytes or a separately
-  evidenced reset contract exists. Missing media is not a runtime defect or pass.
+  search the disk recursively or download missing inputs. Planning recorded
+  the supplied board archive as lacking SM1. Phase 08 Plan 06 later checked the
+  exact already-accepted Phase 06 baseline pair and found its pinned main BIOS,
+  SM1, and zoom roles present; the explicit supplied folder may still be
+  incomplete. The actual ZIP attempt remains Pending because macOS
+  keyboard-event authority and process enumeration failed before launching
+  RetroArch. Do not request or acquire more firmware for this stop; restore the
+  host capabilities before retrying the actual route. Missing media is not a
+  runtime defect or pass.
 - Pinned public metadata supports an ordinary-board Last Blade 2 hypothesis,
   not a gameplay result. PLAY-02 requires a genuine profile, correct region
   extents/resource accounting, conditional board/protection dispatch and the

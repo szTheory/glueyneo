@@ -5,11 +5,11 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: executing
-stopped_at: Completed 08-05-PLAN.md
-last_updated: "2026-10-30T23:09:26.054Z"
+stopped_at: 08-06 public work complete; private Task 2 blocked before frontend launch
+last_updated: "2026-10-31T00:18:11.977Z"
 last_activity: 2026-10-30
-last_activity_desc: Phase 08 execution started
-state_head: 60e3e254af4f10b864ae342f44d69c1e8cea2940
+last_activity_desc: 08-06 public implementation complete; actual ZIP acceptance host-blocked
+state_head: 6062222e96d4736d976daaa55d484948a0048bb8
 progress:
   total_phases: 3
   completed_phases: 0
@@ -32,8 +32,8 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
 Plan: 6 of 8
-Status: Ready to execute
-Last activity: 2026-10-30 — Phase 08 execution started
+Status: Public work complete; private Task 2 blocked before frontend launch
+Last activity: 2026-10-30 — Plan 08-06 tests passed; host preflight blocked actual run
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -51,6 +51,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P03 | 36min+ | 2 tasks | 8 files |
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
+| Phase 08 P06 | 67min | 1/2 tasks complete; Task 2 host-blocked | 6 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -136,10 +137,23 @@ payload integrity, exact launched core and precise frontend rejection are
 unverified. Source confirms direct ordinary ZIP loading is absent and MSX is
 the only admitted commercial machine. No Last Blade 2 gameplay occurred.
 
-The supplied board archive lacks SM1 required by the current accepted sound
-baseline. Preserve that media prerequisite; do not download, synthesize or
-silently substitute firmware. Additional title execution is not accepted until
-matching inputs or separately evidenced hardware/reset behavior exist. Exact
+**Phase 08 Plan 06 execution correction (2026-10-30):** The explicit supplied
+folder/candidate may still be incomplete, but the exact already-accepted Phase
+06 baseline pair contains the pinned main BIOS, SM1, and zoom roles. This pair
+was checked through its frozen media identity and is the only source used for
+the Plan 06 ZIP attempt. Do not ask for or acquire more firmware.
+
+The actual attempt stopped before RetroArch or the game launched. macOS event
+posting preflight returned unavailable, and local process enumeration failed
+closed. The private run record has zero observations/events and no owned child.
+The current blocker is host keyboard-event authority and process visibility,
+not SM1. Keep PLAY-01 and affected loading/sound claims Pending; do not repeat
+an actual launch until those host capabilities are available. The ignored
+evidence is `build/phase08-06/phase08-host-blocker.json`; the ignored runner
+report is `local/qualification/phase08-zip.json`.
+
+The selected Last Blade 2 payload integrity, exact launched core and precise
+frontend rejection remain unverified. No Last Blade 2 gameplay occurred. Exact
 new-profile behavior, first unsupported guest event, memory peak and actual
 match output remain unknown. These are not reasons to weaken existing gates.
 
@@ -159,10 +173,11 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Next command:** `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`.
-It implements and checks the eight Phase 08 plans, starting with 08-01. Do not
-restart discussion/planning or start shipping/Phase 09 automatically. Phase 08
-is incomplete; no plan completed, and archived 07-09 remains last executed.
+Plan 08-06 public implementation and regression evidence are complete; its
+private actual ZIP task remains blocked before launch on host capabilities.
+Plan 08-07 and 08-08 public work remain independent and may proceed within the
+authorized Phase 08 execute step. Phase 08 remains incomplete, and Plan 08-06
+must not be counted complete.
 
 Read [08-PLANNING-VALIDATION.md](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md)
 for the checked handoff, [08-PLAN-CHECK.md](phases/08-zip-and-bios-first-play/08-PLAN-CHECK.md)
@@ -174,10 +189,11 @@ all twenty decisions; none is accepted as implemented.
 
 Plans 01–05 are ordered. Wave 6 has 06 (private actual ZIP scene) and 07
 (player package), with distinct build directories. Plan 08 closes public
-source/rights/CI checks. Missing SM1/validated payloads may block only affected
-private claims; public source work remains independent. Keep the exact
-finite scene and failure controls, no input substitution/search or GNMV-only
-ZIP acceptance. All six requirements stay Pending through execute under the
+source/rights/CI checks. Plan 06 has matching established media, but host
+keyboard posting and process enumeration block actual acceptance; public
+source work remains independent. Keep the exact finite scene and failure
+controls, no input substitution/search or GNMV-only ZIP acceptance. All six
+requirements stay Pending through execute under the
 explicit per-plan completion contract; task 08-01-03 produces its executable
 reconcile/check guard before summary bookkeeping. Phase verification may
 accept evidence-backed IDs later; DEL-07 remains Pending until separate
@@ -186,18 +202,23 @@ pass or publication prerequisite circularity.
 
 Planning ran artifact/schema/structure/coverage/content/consistency checks and
 read-only ZIP central-directory preflight, not builds, tests, gameplay,
-frontend, hosted CI or release campaigns. The supplied BIOS still lacks SM1;
-other payload identity, actual VFS/notifications and memory high-water remain
-execution observations, explicitly dispositioned in research. Five bespoke
-prohibitions and one unclassified edge remain flagged for later evidence.
+frontend, hosted CI or release campaigns. Plan 06 later verified the exact
+accepted baseline roles, passed the required public tests, and stopped before
+launch when host input authority and process enumeration were unavailable.
+Actual scene, VFS/notification behavior and memory high-water remain unknown.
+Five bespoke prohibitions and one unclassified edge remain flagged for later
+evidence.
 
 Context can be cleared in this checkout after the saved handoff checks.
 Retain ignored private feedback, earlier downloaded core/receipt and prior
-accepted local evidence. A fresh clone/deleted build output loses those local
-inputs; temporary orchestration probes are reproducible and not resume inputs.
-No planning blocker remains. I am stopped at the planning boundary; the user
-acts next by invoking the saved execute command when ready. There is no
-request to provide missing firmware merely to complete planning.
+accepted local evidence plus `build/phase08-06/phase08-host-blocker.json` and
+the ignored `local/qualification/phase08-zip.json`. A fresh clone/deleted build
+output loses those local inputs; temporary orchestration probes are
+reproducible and not resume inputs. The active execute orchestrator continues
+with independent Plans 07 and 08. No firmware request is needed. If Plan 06 is
+resumed after host capabilities change, refresh identities against current
+HEAD and rerun the exact ZIP command retained in the blocker record; do not
+retry while input authority or process enumeration is unavailable.
 
 The validation-strategy commit is `3e815f39`; the plan commit is `93187e54`, titled
 `docs(08): create phase plan` and the handoff commit
@@ -207,14 +228,15 @@ these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-30T23:09:26.036Z
-Stopped at: Completed 08-05-PLAN.md
-Resume file: None
+Last session: 2026-10-31T00:18:06.768Z
+Stopped at: 08-06 public work complete; private Task 2 blocked before frontend launch
+Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-SUMMARY.md
 
 ## Decisions
 
 - [Phase 08 planning]: Eight plans independently checked; explicit evidence-based completion guard prevents private or unpublished claims from summary-only completion. Exact next command is execute-phase above; preserve separate named boundaries.
 - [Phase 08 historical discussion]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
+- **Execution supersession (2026-10-30):** The historical planning note that SM1 was missing is superseded for the existing MSX baseline: its exact accepted input pair contains the pinned roles. Plan 08-06's actual attempt instead stopped before launch because macOS event posting and process enumeration were unavailable. See [Current Prerequisites and Unknowns](#current-prerequisites-and-unknowns); do not request firmware or retry before the host preflight succeeds.
 - [Phase 08]: Keep archive parsing and pinned zlib in a private host target; native runtime targets remain independent.
 - [Phase 08]: Refuse ZIP data descriptors and validate full structure before selected-member policy; half-open touching extents remain valid.
 - [Phase 08]: Plan coverage does not complete Phase 08 requirements; shipping evidence remains a separate operation.
@@ -229,3 +251,7 @@ Resume file: None
 - [Phase 08]: 08-05: Join the manifest version to an exact Git or explicit source ID; mark Gitless development unknown.
 - [Phase 08]: 08-05: neogeo.zip is optional for diagnostic and self-contained GNMV formats, but raw MVS ZIP requires all three selected firmware/board roles.
 - [Phase 08]: 08-05: Distinguish source-level ZIP recognition from private-media acceptance, release availability, and gameplay claims.
+
+### Blockers
+
+- Plan 08-06 actual ZIP acceptance is blocked before launch: macOS keyboard-event posting authority and process enumeration are unavailable. The exact accepted Phase 06 BIOS/SM1/zoom input roles are present; do not request firmware. Resume only after both host preflights pass, then refresh current execution identities.
