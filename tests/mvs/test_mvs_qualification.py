@@ -48,6 +48,31 @@ Y_ZOOM_SIZE = 0x20000
 
 
 class Phase08ZipRouteTests(unittest.TestCase):
+    def test_zip_prelaunch_failure_is_retained_as_incomplete_report(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        with mock.patch.object(q, "write_phase08_zip_report", return_value=True) as write:
+            self.assertTrue(q._record_phase08_zip_frontend_block(
+                input_identity=[{"sha256": "a" * 64}], sources={"core_sha256": "b" * 64},
+                importer_identity={"scope": "production", "path": "/current/importer",
+                                  "sha256": "c" * 64}, failure_stage="input"))
+        report = write.call_args.args[0]
+        self.assertEqual(report["status"], "incomplete")
+        self.assertEqual(report["blocked_reason"], "frontend_input_authority_unavailable")
+        self.assertEqual(report["blocked_stage"], "input")
+        self.assertEqual(report["unverified_roles"],
+                         ["memory_high_water", "notification", "scene", "sound"])
+
+    def test_zip_report_requires_notification_and_memory_evidence_for_completion(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        shared = dict(report_written=True, identities_ok=True, temporal_ok=True,
+                      predicates={"overall": "pass"}, sound_outcomes={"overall": "pass"})
+        self.assertFalse(q._phase08_zip_acceptance_complete(
+            **shared, notification_outcome="unknown", memory_high_water="unknown"))
+        self.assertFalse(q._phase08_zip_acceptance_complete(
+            **shared, notification_outcome="pass", memory_high_water="unknown"))
+        self.assertTrue(q._phase08_zip_acceptance_complete(
+            **shared, notification_outcome="pass", memory_high_water=4096))
+
     def test_first_frontend_fault_keeps_its_bounded_local_stage(self) -> None:
         from tools.mvs import qualify_local_boot as q
         error = q._load_retroarch_smoke().SmokeBlocked("audio-route", "synthetic failure")
