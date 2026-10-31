@@ -1311,6 +1311,55 @@ static int run_zip_adapter_contract(void) {
               test_vfs_parent_bios_opens == 0u,
           "system BIOS candidate is read once before the content parent");
 
+    /* The selected path fits the frontend's 4096-byte limit, but replacing
+     * its short basename with neogeo.zip would exceed that same limit. */
+    char near_limit_content_path[4097];
+    static const char short_zip_suffix[] = "/g.zip";
+    memset(near_limit_content_path, 'p', sizeof(near_limit_content_path) - 1u);
+    memcpy(near_limit_content_path + sizeof(near_limit_content_path) -
+               sizeof(short_zip_suffix),
+           short_zip_suffix, sizeof(short_zip_suffix));
+    test_content_path = near_limit_content_path;
+    test_game_info_ext.full_path = test_content_path;
+    reset_fake_vfs_counts();
+    const struct retro_game_info near_limit_game = {
+        test_content_path, poisoned_data, SIZE_MAX, NULL};
+    const bool near_limit_loaded = retro_load_game(&near_limit_game);
+    CHECK(near_limit_loaded,
+          "a valid system BIOS loads when the unused adjacent path would overflow");
+    if (near_limit_loaded) {
+        const unsigned old_videos = video_calls;
+        const unsigned old_audio_batches = audio_batch_calls;
+        callback_frame_valid = false;
+        observed_audio_frames = 0u;
+        retro_run();
+        CHECK(video_calls == old_videos + 1u && callback_frame_valid &&
+                  audio_batch_calls > old_audio_batches &&
+                  observed_audio_frames > 0u,
+              "near-limit ZIP with system BIOS delivers native video and audio");
+        retro_unload_game();
+    }
+    CHECK(test_vfs_game_opens == 1u && test_vfs_system_bios_opens == 1u &&
+              test_vfs_parent_bios_opens == 0u,
+          "near-limit game reads only the valid higher-priority system BIOS");
+
+    test_vfs_current_fault = TEST_VFS_SYSTEM_STAT_ABSENT;
+    (void)load_zip_candidate_case(
+        "an overflowing adjacent path is rejected when system BIOS fallback is required",
+        false, 0u, 0u);
+    CHECK(log_contains("game directory path is invalid or too long"),
+          "required adjacent path overflow reports the fixed path remedy");
+    test_vfs_current_fault = TEST_VFS_NO_FAULT;
+    test_system_directory_available = false;
+    (void)load_zip_candidate_case(
+        "an unavailable system directory still rejects required adjacent path overflow",
+        false, 0u, 0u);
+    CHECK(log_contains("game directory path is invalid or too long"),
+          "unavailable system directory preserves the required path bound");
+    test_system_directory_available = true;
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+
     static const char invalid_utf8_path[] = {
         'g', 'a', 'm', 'e', 's', '/', (char)0xff, '.', 'z', 'i', 'p', '\0'};
     reset_fake_vfs_counts();

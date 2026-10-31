@@ -53,6 +53,27 @@ def with_delivery_pending(text: str) -> str:
         "| DEL-07 | Phase 08 | Complete |", "| DEL-07 | Phase 08 | Pending |")
 
 
+def unowned_summary(root: Path, condition: str) -> Path:
+    """Prepare execution metadata that shipping has no authority to interpret."""
+    _requirements, summary = planning_paths(root)
+    if condition == "missing":
+        summary.unlink()
+    elif condition == "malformed":
+        summary.write_text("Unfinished execution summary with no frontmatter.\n", encoding="utf-8")
+    elif condition == "unrelated":
+        summary.write_text(summary.read_text(encoding="utf-8").replace(
+            "phase: 08-zip-and-bios-first-play", "phase: another-phase").replace(
+            'plan: "01"', 'plan: "99"'), encoding="utf-8")
+    elif condition == "symlink":
+        target = root.parent / "unowned-summary.md"
+        target.write_bytes(summary.read_bytes())
+        summary.unlink()
+        summary.symlink_to(target)
+    else:
+        raise AssertionError("unknown summary fixture condition")
+    return summary
+
+
 def make_project(root: Path, *, summary: bool = True) -> None:
     phase = (root / ".planning" / "workstreams" / WORKSTREAM / "phases"
              / "08-zip-and-bios-first-play")
@@ -473,10 +494,75 @@ class Phase08CompletionTests(unittest.TestCase):
             self.assertEqual(req_path.read_text(encoding="utf-8"), expected)
             self.assertEqual(summary_path.read_bytes(), summary_before)
 
+    def test_shipping_failure_demotes_delivery_independently_of_execution_summary(self) -> None:
+        for condition in ("missing", "malformed", "unrelated", "symlink"):
+            if condition == "symlink" and sys.platform == "win32":
+                continue
+            for proof in ("missing", "staged"):
+                with self.subTest(summary=condition, proof=proof), tempfile.TemporaryDirectory(
+                        prefix="phase08-summary-failure-") as directory:
+                    root = Path(directory).resolve() / "project"
+                    make_project(root)
+                    summary = unowned_summary(root, condition)
+                    summary_before = summary.read_bytes() if summary.exists() else None
+                    req_path, _summary = planning_paths(root)
+                    original = req_path.read_text(encoding="utf-8")
+                    receipt = root / "receipt.json"
+                    if proof == "staged":
+                        receipt.write_text(json.dumps({"status": "staged", "source": {
+                            "commit": "a" * 40}}), encoding="utf-8")
+                    with mock.patch.object(completion.subprocess, "run") as run:
+                        with self.assertRaises(completion.CompletionError) as refused:
+                            completion.reconcile(
+                                root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                                delivery_receipt=receipt, source_commit="a" * 40)
+                        run.assert_not_called()
+                    self.assertEqual(req_path.read_text(encoding="utf-8"),
+                                     with_delivery_pending(original))
+                    self.assertIn("delivery receipt", str(refused.exception))
+                    self.assertEqual(summary.read_bytes() if summary.exists() else None,
+                                     summary_before)
+                    self.assertEqual(summary.is_symlink(), condition == "symlink")
+
+    def test_shipping_success_and_check_ignore_unowned_execution_summary(self) -> None:
+        receipt_data = delivery._valid_receipt(manifest_schema_version=2)
+        verified = verifier_process(receipt_data, delivery._valid_live_observations(receipt_data))
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        for condition in ("missing", "malformed", "unrelated", "symlink"):
+            if condition == "symlink" and sys.platform == "win32":
+                continue
+            with self.subTest(summary=condition), tempfile.TemporaryDirectory(
+                    prefix="phase08-summary-success-") as directory:
+                root = Path(directory).resolve() / "project"
+                make_project(root)
+                summary = unowned_summary(root, condition)
+                summary_before = summary.read_bytes() if summary.exists() else None
+                req_path, _summary = planning_paths(root)
+                original = req_path.read_text(encoding="utf-8")
+                req_path.write_text(with_delivery_pending(original), encoding="utf-8")
+                receipt = root / "receipt.json"
+                receipt.write_text(json.dumps(receipt_data), encoding="utf-8")
+                with mock.patch.object(completion.subprocess, "run", return_value=verified):
+                    result = completion.reconcile(
+                        root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                        delivery_receipt=receipt, source_commit=receipt_data["source"]["commit"])
+                    before_check = {path.relative_to(directory): path.read_bytes()
+                                    for path in Path(directory).rglob("*") if path.is_file()}
+                    checked = completion.check(
+                        root, ws=WORKSTREAM, stage="shipping", plan="08-01",
+                        delivery_receipt=receipt, source_commit=receipt_data["source"]["commit"])
+                self.assertEqual(result["status"], "pass")
+                self.assertEqual(checked["status"], "pass")
+                self.assertEqual(req_path.read_text(encoding="utf-8"), original)
+                self.assertEqual(summary.read_bytes() if summary.exists() else None, summary_before)
+                self.assertEqual(summary.is_symlink(), condition == "symlink")
+                self.assertEqual({path.relative_to(directory): path.read_bytes()
+                                  for path in Path(directory).rglob("*") if path.is_file()}, before_check)
+
     @unittest.skipIf(sys.platform == "win32", "symlink creation requires extra privileges on Windows")
     def test_shipping_refuses_unsafe_layout_before_changing_any_documents(self) -> None:
         for unsafe in ("wrong workstream", "unknown plan", "symlink requirements",
-                       "symlink summary", "escaping phase directory"):
+                       "symlink plan", "escaping phase directory"):
             with self.subTest(layout=unsafe), tempfile.TemporaryDirectory(
                     prefix="phase08-layout-") as directory:
                 root = Path(directory) / "project"
@@ -489,8 +575,9 @@ class Phase08CompletionTests(unittest.TestCase):
                     ws = "another-workstream"
                 elif unsafe == "unknown plan":
                     plan = "08-99"
-                elif unsafe in {"symlink requirements", "symlink summary"}:
-                    path = req_path if unsafe == "symlink requirements" else summary_path
+                elif unsafe in {"symlink requirements", "symlink plan"}:
+                    path = (req_path if unsafe == "symlink requirements"
+                            else summary_path.with_name("08-01-PLAN.md"))
                     target = outside / path.name
                     target.write_bytes(path.read_bytes())
                     path.unlink()
