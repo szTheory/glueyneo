@@ -14,6 +14,7 @@ import re
 import selectors
 import subprocess
 import sys
+import tempfile
 import time
 import io
 import wave
@@ -350,6 +351,14 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
     class Game(c.Structure):
         _fields_ = [("path", c.c_char_p), ("data", c.c_void_p), ("size", c.c_size_t), ("meta", c.c_char_p)]
 
+    class GameInfoExt(c.Structure):
+        _fields_ = [("full_path", c.c_char_p), ("archive_path", c.c_char_p),
+                    ("archive_file", c.c_char_p), ("dir", c.c_char_p),
+                    ("name", c.c_char_p), ("ext", c.c_char_p),
+                    ("meta", c.c_char_p), ("data", c.c_void_p),
+                    ("size", c.c_size_t), ("file_in_archive", c.c_bool),
+                    ("persistent_data", c.c_bool)]
+
     state = dict(sequence=0, mask=0, polls=0, videos=0, format=False)
     errors, frames = [], {}
     if audio_pcm is not None:
@@ -381,6 +390,12 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
         return call
 
     def environment(command, data):
+        if command == 65:  # RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE
+            return True
+        if command == 66:  # RETRO_ENVIRONMENT_GET_GAME_INFO_EXT
+            _require(bool(data))
+            c.cast(data, c.POINTER(c.c_void_p))[0] = c.addressof(game_info_ext)
+            return True
         if command == 10:
             _require(bool(data) and c.cast(data, c.POINTER(c.c_int))[0] == 1)
             state["format"] = True
@@ -425,30 +440,38 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
     for name in ("retro_init", "retro_run", "retro_unload_game", "retro_deinit"):
         getattr(core, name).argtypes, getattr(core, name).restype = [], None
     core.retro_load_game.argtypes, core.retro_load_game.restype = [c.POINTER(Game)], c.c_bool
-    core.retro_init()
-    storage = c.create_string_buffer(bundle)
-    game = Game(None, c.cast(storage, c.c_void_p), len(bundle), None)
-    loaded = False
-    try:
-        loaded = bool(core.retro_load_game(c.byref(game)))
-        _require(loaded and not errors, "native load failure")
-        maximum = max(candidates) if audio_pcm is None else MAX_FRAMES
-        for sequence in range(1, maximum + 1):
-            state.update(sequence=sequence, mask=changes.get(sequence, state["mask"]), polls=0, videos=0)
-            core.retro_run()
-            _require(not errors and state["polls"] == state["videos"] == 1, "native replay failure")
+    with tempfile.TemporaryDirectory(prefix="glueyneo-replay-content-") as temporary:
+        content_path = Path(temporary) / "selected.gnmv"
+        content_path.write_bytes(bundle)
+        full_path = os.fsencode(str(content_path.resolve()))
+        content_directory = os.fsencode(str(content_path.parent.resolve()))
+        storage = c.create_string_buffer(bundle)
+        game_info_ext = GameInfoExt(
+            full_path, None, None, content_directory, b"selected", b"gnmv", None,
+            c.cast(storage, c.c_void_p), len(bundle), False, False)
+        game = Game(full_path, c.cast(storage, c.c_void_p), len(bundle), None)
+        core.retro_init()
+        loaded = False
+        try:
+            loaded = bool(core.retro_load_game(c.byref(game)))
+            _require(loaded and not errors, "native load failure")
+            maximum = max(candidates) if audio_pcm is None else MAX_FRAMES
+            for sequence in range(1, maximum + 1):
+                state.update(sequence=sequence, mask=changes.get(sequence, state["mask"]), polls=0, videos=0)
+                core.retro_run()
+                _require(not errors and state["polls"] == state["videos"] == 1, "native replay failure")
+                if audio_pcm is not None:
+                    _require(len(audio_counts) == sequence, "missing audio callback")
+                    if audio_offset == len(audio_pcm):
+                        _require(sequence >= max(candidates), "video outside recorded audio horizon")
+                        break
+            _require(set(frames) == candidates, "missing replay candidate")
             if audio_pcm is not None:
-                _require(len(audio_counts) == sequence, "missing audio callback")
-                if audio_offset == len(audio_pcm):
-                    _require(sequence >= max(candidates), "video outside recorded audio horizon")
-                    break
-        _require(set(frames) == candidates, "missing replay candidate")
-        if audio_pcm is not None:
-            _require(audio_offset == len(audio_pcm), "incomplete PCM replay")
-    finally:
-        if loaded:
-            core.retro_unload_game()
-        core.retro_deinit()
+                _require(audio_offset == len(audio_pcm), "incomplete PCM replay")
+        finally:
+            if loaded:
+                core.retro_unload_game()
+            core.retro_deinit()
     _require(not errors, "native cleanup failure")
     if audio_pcm is not None:
         return frames, dict(status="pass", stage="frontend_libretro_audio_callback_pre_flush",

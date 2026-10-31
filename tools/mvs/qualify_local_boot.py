@@ -2530,6 +2530,21 @@ PHASE06_RUN_ROOT = Path("local/qualification/phase06")
 PHASE07_SOUND_CONTRACT_PATH = Path("local/qualification/phase07-sound-contract.json")
 PHASE08_INPUTS_PATH = Path("local/qualification/phase08-inputs.json")
 PHASE08_ZIP_REPORT_PATH = Path("local/qualification/phase08-zip.json")
+
+
+def phase08_zip_report_path_is_allowed(path: Path) -> bool:
+    """Allow one ignored, no-replace receipt per attempt in the private report family."""
+    candidate = Path(path)
+    if (candidate.is_absolute() or candidate.parent != PHASE08_ZIP_REPORT_PATH.parent or
+            re.fullmatch(r"phase08-zip(?:-[0-9a-f]{32})?\.json", candidate.name) is None or
+            candidate.is_symlink() or candidate.parent.is_symlink()):
+        return False
+    try:
+        if candidate.parent.resolve(strict=True) != PHASE08_ZIP_REPORT_PATH.parent.resolve(strict=True):
+            return False
+    except OSError:
+        return False
+    return ignored(candidate)
 PHASE07_RUN_ROOT = Path("local/qualification/phase07")
 PHASE06_CALIBRATION_FRAMES = (2523, 2550, 2560, 2580, 2620, 2700)
 # The existing frame API repays the previous frame's instruction excess. A
@@ -6180,7 +6195,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               audio_only: bool = False,
                               audio_controls_only: bool = False,
                               content_route: str = "gnmv",
-                              zip_input_manifest: Path = PHASE08_INPUTS_PATH) -> dict[str, object]:
+                              zip_input_manifest: Path = PHASE08_INPUTS_PATH,
+                              phase08_report_path: Path = PHASE08_ZIP_REPORT_PATH) -> dict[str, object]:
     """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
     unknown = {name: "unknown" for name in
                ("scene", "composition", "right", "left", "projectile", "release",
@@ -6192,6 +6208,10 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
         return failure
     if content_route not in ("gnmv", "zip"):
         return {**failure, "status": "active_scene_route_rejected"}
+    if ((content_route == "zip" and
+         not phase08_zip_report_path_is_allowed(phase08_report_path)) or
+            (content_route != "zip" and phase08_report_path != PHASE08_ZIP_REPORT_PATH)):
+        return {**failure, "status": "phase08_report_path_rejected"}
     media_pair = None
     input_identity = None
     if content_route == "zip":
@@ -6203,7 +6223,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 "content_route": "zip",
                 "blocked_reason": media_status,
                 "missing_roles": ["game_zip", "bios.main", "bios.sm1", "bios.zoom"],
-            })
+            }, path=phase08_report_path)
             return {**failure, "status": "blocked_private_input",
                     "content_route": "zip", "blocked_reason": media_status}
     status, contract = validate_scene_contract(
@@ -6217,7 +6237,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             "status": "incomplete", "content_route": "zip",
             "blocked_reason": "current_importer_identity_unavailable",
             "missing_roles": [],
-        })
+        }, path=phase08_report_path)
         return {**failure, "status": "active_scene_importer_identity_unavailable"}
     core = (_build_frontend_core(observations=True) if calibrate else
             _current_frontend_core(observations=True))
@@ -6290,7 +6310,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 phase08_report_written = _record_phase08_zip_frontend_block(
                     input_identity=input_identity, sources=sources,
                     importer_identity=importer_identity,
-                    failure_stage=audio_trace.get("failure_stage"))
+                    failure_stage=audio_trace.get("failure_stage"),
+                    report_path=phase08_report_path)
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
                     ("status", "capture_status", "route_status", "audibility",
                      "recognizable_sound")},
@@ -6528,7 +6549,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             "sound_outcomes": sound_outcomes,
             "notification_outcome": notification_outcome,
             "memory_high_water": memory_high_water,
-        })
+        }, path=phase08_report_path)
     return {"status": ("active_scene_frontend_calibration_recorded" if calibrate else
                        "active_scene_frontend_recorded") if written and identities_ok and (not calibrate or temporal_ok) else
                       "active_scene_frontend_incomplete",
@@ -6947,7 +6968,8 @@ def _phase08_zip_acceptance_complete(*, report_written: bool, identities_ok: boo
 
 def _record_phase08_zip_frontend_block(*, input_identity: object,
                                        sources: object, importer_identity: object,
-                                       failure_stage: object) -> bool:
+                                       failure_stage: object,
+                                       report_path: Path = PHASE08_ZIP_REPORT_PATH) -> bool:
     """Persist a ZIP frontend prelaunch/trace block without promoting claims."""
     unknown_predicates = {name: "unknown" for name in
                           ("scene", "composition", "right", "left", "projectile",
@@ -6968,7 +6990,7 @@ def _record_phase08_zip_frontend_block(*, input_identity: object,
         "notification_outcome": "unknown", "memory_high_water": "unknown",
         "blocked_reason": reason, "blocked_stage": stage,
         "unverified_roles": ["memory_high_water", "notification", "scene", "sound"],
-    })
+    }, path=report_path)
 
 
 def _resolve_active_scene_media(input_root: Path, content_route: str,
@@ -6995,7 +7017,7 @@ def _resolve_active_scene_media(input_root: Path, content_route: str,
 def write_phase08_zip_report(result: dict[str, object],
                              path: Path = PHASE08_ZIP_REPORT_PATH) -> bool:
     """Write a bounded ignored report; never project private identities into tracked docs."""
-    if Path(path) != PHASE08_ZIP_REPORT_PATH or not ignored(Path(path)):
+    if not phase08_zip_report_path_is_allowed(Path(path)):
         return False
     unknown_predicates = {name: "unknown" for name in
                           ("scene", "composition", "right", "left", "projectile",
@@ -7189,6 +7211,8 @@ def main() -> int:
                         help="actual frontend content route; GNMV remains the legacy default")
     parser.add_argument("--zip-input-manifest", default=PHASE08_INPUTS_PATH.as_posix(),
                         help="ignored local manifest with explicit game_zip and bios_zip paths")
+    parser.add_argument("--phase08-report", default=PHASE08_ZIP_REPORT_PATH.as_posix(),
+                        help="fresh ignored Phase 08 ZIP receipt path within local/qualification")
     parser.add_argument("--freeze-sound-contract", action="store_true",
                         help="freeze the current sound schedule and causal rules without "
                              "accepting unknown sound outcomes")
@@ -7217,6 +7241,12 @@ def main() -> int:
              args.active_frontend_freeze or
              args.zip_input_manifest != PHASE08_INPUTS_PATH.as_posix())):
         parser.error("--content-route zip requires frontend acceptance and the canonical local input manifest")
+    if (args.content_route == "zip" and
+            not phase08_zip_report_path_is_allowed(Path(args.phase08_report))):
+        parser.error("--phase08-report must be an ignored phase08-zip report path under local/qualification")
+    if (args.content_route != "zip" and
+            args.phase08_report != PHASE08_ZIP_REPORT_PATH.as_posix()):
+        parser.error("--phase08-report requires --content-route zip")
     if args.content_route != "zip" and args.zip_input_manifest != PHASE08_INPUTS_PATH.as_posix():
         parser.error("--zip-input-manifest requires --content-route zip")
     if (args.sound_contract is not None and
@@ -7325,7 +7355,8 @@ def main() -> int:
         result = run_active_scene_frontend(
             Path(args.input_root), args.importer, Path(args.scene_contract),
             content_route=args.content_route,
-            zip_input_manifest=Path(args.zip_input_manifest), **options)
+            zip_input_manifest=Path(args.zip_input_manifest),
+            phase08_report_path=Path(args.phase08_report), **options)
         print(json.dumps(result, sort_keys=True))
         predicates = result.get("predicate_results")
         if args.frontend_audio_only:
