@@ -2813,7 +2813,8 @@ class OwnedProcessRssSamplerTests(unittest.TestCase):
             start_new_session=True)
         sampler = None
         try:
-            sampler = smoke.OwnedProcessRssSampler(process, interval_seconds=0.02)
+            sampler = smoke.OwnedProcessRssSampler(
+                process, invocation_id="a" * 32, interval_seconds=0.02)
             sampler.start()
             time.sleep(0.08)
             receipt = sampler.stop()

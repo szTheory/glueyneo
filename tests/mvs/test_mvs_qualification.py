@@ -116,6 +116,44 @@ class Phase08ZipRouteTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertFalse(q._phase08_zip_memory_measurement_is_valid(invalid, 4096))
 
+    def test_zip_report_downgrades_complete_without_measured_rss_metadata(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+        try:
+            with mock.patch.object(q, "ignored", return_value=True):
+                self.assertTrue(q.write_phase08_zip_report(
+                    {"status": "complete", "memory_high_water": 4096}, path=path))
+            self.assertEqual(json.loads(path.read_text())["status"], "incomplete")
+        finally:
+            path.unlink(missing_ok=True)
+
+    def test_zip_memory_summary_uses_owned_process_samples_and_fails_closed(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        method = "/bin/ps -o rss=,lstart= -p <owned_pid>"
+        limitation = ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+                      "process-level resident-set snapshot, not allocator-stage accounting.")
+        first = {"process_memory": {
+            "status": "measured", "method": method, "unit": "bytes",
+            "attribution": "owned_direct_child", "invocation_id": "a" * 32,
+            "sampling_interval_target_ms": 250, "sample_count": 5,
+            "max_observed_rss_bytes": 4096,
+            "peak_claim": "observed_sampled_maximum_not_true_peak",
+            "limitation": limitation}}
+        second = {"process_memory": {
+            **first["process_memory"], "invocation_id": "b" * 32,
+            "sample_count": 7, "max_observed_rss_bytes": 8192}}
+        summary, high_water = q._phase08_zip_memory_measurement(first, second, first)
+        self.assertEqual(high_water, 8192)
+        self.assertEqual(summary["process_count"], 2)
+        self.assertEqual(summary["sample_count"], 12)
+        self.assertTrue(q._phase08_zip_memory_measurement_is_valid(summary, high_water))
+        incomplete = {"process_memory": {
+            **second["process_memory"], "invocation_id": "c" * 32,
+            "status": "unavailable"}}
+        unknown, value = q._phase08_zip_memory_measurement(first, incomplete)
+        self.assertEqual(value, "unknown")
+        self.assertEqual(unknown["status"], "unknown")
+
     def test_first_frontend_fault_keeps_its_bounded_local_stage(self) -> None:
         from tools.mvs import qualify_local_boot as q
         error = q._load_retroarch_smoke().SmokeBlocked("audio-route", "synthetic failure")
