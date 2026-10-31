@@ -244,14 +244,17 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
         cmake.write_text(contents.replace(boundary, self._barrier_code() + "\n" + boundary),
                           encoding="utf-8")
 
-    def _inject_install_barrier(self) -> None:
-        cmake = self.source / "CMakeLists.txt"
-        contents = cmake.read_text(encoding="utf-8")
-        boundary = 'install(FILES "${GLUEYNEO_BUILD_INFO}"'
-        install_code = ("install(CODE [====[\n" + self._barrier_code() +
-                        "\n]====])\n")
-        self.assertEqual(contents.count(boundary), 1)
-        cmake.write_text(contents.replace(boundary, install_code + boundary), encoding="utf-8")
+    def _inject_install_barrier(self) -> str:
+        script = self.build / "cmake_install.cmake"
+        contents = script.read_text(encoding="utf-8")
+        lines = contents.splitlines()
+        matches = [index for index, line in enumerate(lines)
+                   if "file(INSTALL DESTINATION" in line and
+                   "TYPE SHARED_LIBRARY" in line and "glueyneo_libretro." in line]
+        self.assertEqual(len(matches), 1, "expected one real Libretro shared-library install")
+        lines.insert(matches[0] + 1, self._barrier_code())
+        script.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return contents
 
     def _interrupt_at_barrier(self, *command: str, cwd: Path | None = None,
                               barrier_timeout: float = 60) -> subprocess.CompletedProcess[str]:
@@ -367,9 +370,9 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
         previous_info = next(prefix.rglob("glueyneo_libretro.info")).read_bytes()
 
         current = self._bump_manifest_and_commit()
-        self._inject_install_barrier()
         self.assert_configures()
         self.build_installable()
+        original_install_script = self._inject_install_barrier()
         self._interrupt_at_barrier("cmake", "--install", str(self.build), "--prefix", str(prefix),
                                    barrier_timeout=60)
 
@@ -379,13 +382,8 @@ class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
         self.assertEqual(installed_info.read_bytes(), previous_info,
                          "interruption before info copy must not expose a new info generation")
 
-        cmake = self.source / "CMakeLists.txt"
-        contents = cmake.read_text(encoding="utf-8")
-        install_code = "install(CODE [====[\n" + self._barrier_code() + "\n]====])\n"
-        self.assertIn(install_code, contents)
-        cmake.write_text(contents.replace(install_code, ""), encoding="utf-8")
-        self.assert_configures()
-        self.build_installable()
+        (self.build / "cmake_install.cmake").write_text(original_install_script,
+                                                        encoding="utf-8")
         result = self._install(prefix)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self._assert_installed_consumer_matches(prefix)
