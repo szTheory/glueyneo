@@ -1641,6 +1641,45 @@ class Phase08RecoveryCliTests(unittest.TestCase):
             self.assertEqual(report["status"], "incomplete")
 
 
+class Phase08RecoveryContinuationCliTests(unittest.TestCase):
+    def test_recovery_only_cli_dispatches_without_repeating_frontend_campaign(self):
+        from tools.mvs import qualify_local_boot as q
+        report = "local/qualification/phase06/run-" + "a" * 32 + "/frontend-report.json"
+        receipt = "local/qualification/phase08-zip-" + uuid.uuid4().hex + ".json"
+        completed = {
+            "status": "active_scene_frontend_recovery_recorded",
+            "private_identity_recorded": True,
+            "phase08_report_written": True,
+            "predicate_results": {"overall": "pass"},
+            "sound_outcomes": {"overall": "pass"},
+            "notification_outcome": "pass",
+            "retry_outcome": "pass",
+            "sentinel_outcome": "pass",
+            "recovery_outcome": "pass",
+        }
+        arguments = [
+            "qualify_local_boot.py", "--active-scene", "frontend",
+            "--scene-contract", "local/qualification/phase06-contract.json",
+            "--sound-contract", "local/qualification/phase07-sound-contract.json",
+            "--content-route", "zip", "--phase08-recovery-report", report,
+            "--phase08-report", receipt,
+        ]
+        with (mock.patch.object(q.sys, "argv", arguments),
+              mock.patch.object(q, "phase08_zip_report_path_is_allowed", return_value=True),
+              mock.patch.object(q, "run_phase08_zip_recovery_continuation",
+                                return_value=completed, create=True) as continue_recovery,
+              mock.patch.object(q, "run_active_scene_frontend",
+                                side_effect=AssertionError("visual campaign must not repeat")) as full_campaign,
+              redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO())):
+            try:
+                exit_code = q.main()
+            except SystemExit as error:
+                exit_code = error.code
+        self.assertEqual(exit_code, 0, "saved-report recovery mode should pass CLI validation")
+        continue_recovery.assert_called_once()
+        full_campaign.assert_not_called()
+
+
 class ImporterTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
