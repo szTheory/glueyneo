@@ -5184,10 +5184,11 @@ class ImporterTests(unittest.TestCase):
             contract=dict(code_identity={"importer":{}},media_identity=[{"sha256":"c"*64}]*2,
                           frontend={"app_identity":app},contract_identity="d"*64)
             actual=dict(status="complete",identity=app,configuration_text="original config",
-                        captures=[{"path":str(directory/"captures"/"sample.png")}],observations=[],
+                        captures=[],observations=[],
                         active_origin_video_sequence=1,selected_bundle_sha256="e"*64,
                         content_route="zip",frontend_content_sha256="f"*64,
                         system_bios_sha256="c"*64,system_directory_scope="isolated",
+                        audio_recording_directory=str(directory/"captures"),
                         adapter_frame_witness={"policy":"libretro_video_callback_v1",
                                                "video_sequences":[1]},
                         audio_evidence=dict(capture={"status":"pass","sample_frames":2},
@@ -5237,6 +5238,8 @@ class ImporterTests(unittest.TestCase):
                 role="control",audio_control="disabled",input_reference={"original":"history"},
                 content_route="zip",importer_identity=importer_identity)
             self.assertEqual(result["status"],"pass")
+            self.assertEqual(smoke.run_mvs_active_scene.call_args.args[1]["capture_frames"], [],
+                             "ZIP audio traces must not wait for visual screenshots")
             self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["audio_control"],"disabled")
             self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["input_replay"],{"masks":[0],"origin":1})
             self.assertEqual(smoke.frontend_audio_evidence_is_valid.call_args.kwargs["expected_control"],"disabled")
