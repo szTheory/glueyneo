@@ -839,12 +839,12 @@
       },
       {
         "path": "tests/libretro/retroarch_smoke.py",
-        "bytes": 403967,
-        "sha256": "869fb0b2716a5eede0423eab1831a979fd45dd85f8bb0564db436ae30fff6986",
+        "bytes": 403997,
+        "sha256": "0e41c187d2f4ab83992b4a7aae54b4ac0e981ed2f4a077ee0bba9ff182ca7b4f",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "6a098c3bdfd339a13fbfa4c392e212e91a197e87"
+        "source_revision": "a5310b9e769aa69ef299509b30508bfebe1544a0"
       },
       {
         "path": "tests/libretro/state_safety.c",
@@ -875,12 +875,12 @@
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
-        "bytes": 289526,
-        "sha256": "be9486c108ffcd08924b21865c1b21be438514ed164a7b61da34f42877313a53",
+        "bytes": 295028,
+        "sha256": "66d6e368391ab6a39eeca2596b85bfb8ef5ce0798479b6da2bbf3a09d5a66a06",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "a52835b4a2df9b24b84f9eda5206a81e5ab58f61"
+        "source_revision": "a5310b9e769aa69ef299509b30508bfebe1544a0"
       },
       {
         "path": "tests/mvs/fuzz_import.c",
@@ -1020,11 +1020,11 @@
       {
         "path": "tools/public_content.py",
         "bytes": 52533,
-        "sha256": "40f5400e3ba3cf38e1dec0080fd10b59355041c26b2a12edfa3d2f53298b8d5f",
+        "sha256": "9d532133c08de43a56ade27a41cff4e4bab28a9b35fab2a16c42051cebe126a5",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "8071e421ec233bcb729e658c3a452ef557b97bfb"
+        "source_revision": "a5310b9e769aa69ef299509b30508bfebe1544a0"
       },
       {
         "path": "tools/release_manifest.py",
