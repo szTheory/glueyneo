@@ -7,9 +7,9 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
 stopped_at: Task 08-06-02 blocked pending user Accessibility grant after keyboard posting was denied
-last_updated: "2026-10-31T22:34:04Z"
+last_updated: "2026-10-31T22:39:56Z"
 last_activity: 2026-10-31
-last_activity_desc: Configuration/recovery fixes passed and the handoff was saved; resumed GUI run awaits the user's Accessibility change before retry.
+last_activity_desc: macOS event-access request was attempted without posting input; System Settings requires user authentication before adding the Python interpreter to Accessibility.
 state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
 progress:
   total_phases: 3
@@ -159,9 +159,15 @@ audio/video acquisition because macOS denied `CGPreflightPostEventAccess` for
 keyboard posting. The ignored report
 `local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json` records
 `frontend_input_authority_unavailable`. The user said they will grant
-Accessibility permission; do not retry until they confirm it is enabled. Keep
-all actual scene, sound, notification, retry/sentinel, memory, and six Phase 08
-requirement outcomes unknown/Pending.
+Accessibility permission; do not retry until they confirm it is enabled. A
+supported `CGRequestPostEventAccess` request from the qualifier's Python
+interpreter returned false, and no keyboard events were posted. System Settings
+is open at Privacy & Security → Accessibility; macOS requires the user to
+authenticate before adding an app. The candidate is `Python.app`
+(`org.python.python`), which is the app bundle for the interpreter used by the
+runner. Add and enable only that entry for the qualification, then disable it
+after the run. Keep all actual scene, sound, notification, retry/sentinel,
+memory, and six Phase 08 requirement outcomes unknown/Pending.
 
 The supplied folder reference and private Last Blade 2 feedback remain only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
@@ -178,8 +184,11 @@ resolved; actual frontend acceptance and publication remain separate and
 incomplete. Do not repeat completed gap plans or create a duplicate plan from
 the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
-**Next actor: user.** Enable Accessibility permission for the process that
-launches the runner, then tell the agent when it is enabled. Resume with
+**Next actor: user.** Authenticate to unlock the already-open Accessibility
+settings, add `Python.app` (`org.python.python`) and enable it, then tell the
+agent when it is enabled. This grants event-posting ability to programs using
+that Python interpreter while the switch is on, so turn it off after the one
+qualification run. Resume with
 `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`; this continues Plan
 08-06 Task 2 with a fresh private report. Keep the current checkout and ignored
 build/qualification evidence. All six requirements remain Pending, Phase 08
@@ -296,8 +305,11 @@ rebuilt and is fresh. The latest actual receipt is
 `local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json`; it is
 incomplete because macOS denied `CGPreflightPostEventAccess` before audio or
 visual acquisition. No local build or ignored qualification evidence was
-deleted. The user acts next by enabling Accessibility for the process that
-launches the runner and telling the agent when it is enabled. Then resume with
+deleted. A supported event-posting access request returned false without
+posting input; System Settings requires user authentication before adding the
+runner's Python.app (`org.python.python`). The user acts next by adding/enabling
+that entry, then telling the agent when it is enabled. Disable it after the
+bounded run. Then resume with
 `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`; the command resumes
 Plan 08-06 Task 2 with a fresh private report. Phase 08 and all six requirements
 remain incomplete/Pending. Keep this checkout and its ignored evidence.
