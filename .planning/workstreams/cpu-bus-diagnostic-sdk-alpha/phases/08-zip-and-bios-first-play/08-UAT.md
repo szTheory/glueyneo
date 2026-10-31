@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: partial
 phase: 08-zip-and-bios-first-play
 source:
   - 08-01-SUMMARY.md
@@ -15,13 +15,15 @@ source:
   - 08-11-SUMMARY.md
   - 08-12-SUMMARY.md
   - 08-13-SUMMARY.md
+  - 08-14-SUMMARY.md
+  - 08-15-SUMMARY.md
 started: 2026-10-31T18:01:05Z
-updated: 2026-10-31T18:14:42Z
+updated: 2026-10-31T20:21:25Z
 ---
 
 ## Current Test
 
-[testing complete]
+[testing paused — 2 items outstanding]
 
 ## Tests
 
@@ -220,10 +222,24 @@ result: blocked
 blocked_by: release-build
 reason: This is a separate shipping boundary. No publication or anonymous live-download check was started during verify-work.
 
+### 28. Native-save evidence matches the current source identity
+expected: Native-save evidence matches the current source identity and preserves unsupported/unknown boundaries.
+result: pass
+source: automated
+coverage_id: D1
+evidence: 08-15-SUMMARY.md; python3 tools/verify_sdk.py --suite save and --suite ci-policy passed after the evidence and source fingerprints were refreshed.
+
+### 29. Post-repair frontend suite and rights controls pass
+expected: The post-repair frontend suite and current source-rights controls pass after both repairs.
+result: pass
+source: automated
+coverage_id: D2
+evidence: 08-15-SUMMARY.md; python3 tools/verify_sdk.py --suite frontend passed after both gap repairs and source fingerprint updates; current-rights control passed.
+
 ## Summary
 
-total: 27
-passed: 23
+total: 29
+passed: 25
 issues: 2
 pending: 0
 skipped: 1
@@ -231,22 +247,22 @@ blocked: 1
 
 ## CI/CD Efficiency Review
 
-- No hosted GitHub Actions run was started or observed during this UAT; hosted job timings, queue waits, and runner-minutes are unavailable.
-- The local CI-policy command failed in under one second, so it is a fast feedback gate; its documentation-contract failure is retained as Test 24.
-- The latest recorded sanitizer CTest campaign was serial and took 499.21 seconds locally (08-08-SUMMARY.md). Existing two-job build bounds and serialized shared build outputs remain in force. No safe parallelism or cache savings are measured; revisit if a hosted run exposes a critical-path bottleneck and isolated test output/resource evidence supports a bounded change.
+- A GitHub Actions lookup for current HEAD `1640b3824a4ee4ae47fcfc9252a7ade949599d15` returned no runs; hosted job timings, queue waits, and runner-minutes are unavailable.
+- After the Test 24 evidence repair, the local CI-policy suite passed in 36.142 seconds; the save suite passed in 211.513 seconds. The first post-repair save attempt exposed stale source fingerprints, which were corrected before the successful run.
+- The final frontend suite passed in 415.114 seconds after both repairs, with 15 CTest cases, 179 aggregate cases, and 1,895 assertions. The latest sanitizer CTest campaign remains serial at 499.21 seconds (08-08-SUMMARY.md). Existing two-job build bounds and serialized shared outputs remain; there is no measured safe parallelism or cache change to make.
 
 ## Verification Reconciliation
 
-- Current HEAD is b96c78d319f9c5c1db140ca55fc42c09c514e8bf. The code-bearing Phase 08 plan head is 2a8d9b747b090bfea3001bae46031797eefd9dd6; the later current commit adds the Plan 08-13 summary document only. The focused headless, docs, public-content, and CI-policy checks above were run after that summary commit.
-- Summary commit claims with bounded plan windows reconcile for 08-01, 08-02, and 08-06 through 08-13. Legacy summaries 08-03, 08-04, and 08-05 have no bounded after-head claim; their recorded commit counts are warnings, not mismatches.
-- The current 08-VERIFICATION.md still says gaps_found and predates Plans 08-09 through 08-13. Phase implementation remains incomplete because 08-06-02 is held by GUIHOLD. Do not promote actual gameplay or publication claims from synthetic tests.
-- No unchanged long sanitizer or complete frontend campaign was replayed. The existing frontend-suite failures remain open and are routed to diagnosis.
+- Current HEAD is `1640b3824a4ee4ae47fcfc9252a7ade949599d15`. Plan 08-14 and 08-15 fix the two recorded machine failures; their focused regressions, save and CI-policy suites, rights checks, and final frontend suite pass. Changes after the final measured source revision are planning/review records; the repaired source and evidence inputs are unchanged.
+- Bounded summary commit windows reconcile for 08-01, 08-02, and 08-06 through 08-15. The 08-03 summary has a malformed `plan_head_before` value; manual recount from the first listed task commit's actual parent to the valid `plan_head_after` finds the claimed 14 commits. 08-04 and 08-05 lack top-level `commits` measurements; their unbounded base-to-HEAD counts are 148 and 144 and remain legacy warnings, not mismatches.
+- The phase verification report still says `gaps_found`; it predates Plans 08-14 and 08-15. All six requirements remain Pending. Plan 08-06 is still under GUIHOLD, and actual gameplay and publication claims remain unverified. Do not promote them from synthetic tests.
+- The two failed UAT observations are preserved as historical issues and their gaps are marked resolved by the executed plans below. No unchanged long sanitizer or frontend campaign was repeated.
 
 ## Gaps
 
 - gap_id: G-08-1
   truth: "The full frontend SDK suite passes as one coherent current-source run, including interrupted build-identity assertions."
-  status: failed
+  status: resolved
   reason: "Automated full-suite evidence: two sequential frontend-suite runs failed at InterruptedBuildIdentityTests.test_interrupted_install_refuses_mixed_identity although the isolated module and exact registered controls passed."
   severity: major
   test: 25
@@ -259,10 +275,12 @@ blocked: 1
   missing:
     - "Before asserting an interrupted mixed install, establish that the installed core was replaced with the new identity or make its mtime strictly newer at CMake's comparison granularity."
   debug_session: .planning/debug/phase08-frontend-suite-order.md
+  resolved_by: 08-14-PLAN.md
+  resolved_at: 2026-10-31
 
 - gap_id: G-08-2
   truth: "The current CI-policy gate passes its documentation contracts for the native persistence support matrix."
-  status: failed
+  status: resolved
   reason: "Automated current-source check failed because the native persistence matrix lacks the required measured-host, unsupported, or unknown row; the documentation-contract child reported three errors."
   severity: major
   test: 24
@@ -279,3 +297,5 @@ blocked: 1
   missing:
     - "Regenerate the native-save measurement from matching save evidence and update its documented source identity while preserving the passing unsupported and unknown rows."
   debug_session: .planning/debug/phase08-ci-policy-docs.md
+  resolved_by: 08-15-PLAN.md
+  resolved_at: 2026-10-31

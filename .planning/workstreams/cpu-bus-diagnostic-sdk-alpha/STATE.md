@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 15 of 15 (all non-GUI gap plans complete; 08-06 remains under GUIHOLD)
 status: executing
-stopped_at: Completed 08-15; non-GUI gap plans done, 08-06 remains under GUIHOLD
-last_updated: "2026-10-31T20:13:04Z"
+stopped_at: Completed Phase 08 UAT; machine gaps resolved, 08-06 remains under GUIHOLD
+last_updated: "2026-10-31T20:22:19Z"
 last_activity: 2026-10-31
-last_activity_desc: Plan 08-15 evidence passed and the incremental code review found no new issues; all non-GUI gaps are complete, six requirements remain Pending, and GUIHOLD remains.
-state_head: 2d26e32aa46429e8424627bc98be308fedcc10ca
+last_activity_desc: Phase 08 UAT reconciled G-08-1 and G-08-2 to Plans 08-14/15; GUIHOLD and separate publication keep UAT partial and the phase incomplete.
+state_head: 1640b3824a4ee4ae47fcfc9252a7ade949599d15
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,8 +35,8 @@ Phase: 08 (ZIP and BIOS first play) — EXECUTING
 Current Plan: 15 of 15 (non-GUI gap plans complete; 08-06 remains under GUIHOLD)
 Total Plans in Phase: 15
 Last finished plan: 08-15 complete; 08-06-02 remains under GUIHOLD
-Status: Ready to verify
-Last activity: 2026-10-31 — Current-save, CI-policy and combined frontend evidence passed for 08-15; the incremental code review is clean and GUIHOLD remains.
+Status: UAT partial; phase incomplete
+Last activity: 2026-10-31 — 25 automated UAT checks pass, the two repaired machine gaps are resolved, and GUIHOLD/release boundaries remain.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -201,26 +201,27 @@ combined post-repair frontend result are saved in
 Both non-GUI gap plans are complete. Plan 08-06 actual acceptance remains
 under GUIHOLD.
 
-**Next command:**
+The Phase 08 UAT is saved in [08-UAT.md](phases/08-zip-and-bios-first-play/08-UAT.md): 25 automated checks pass, the two historical machine failures are resolved by Plans 08-14 and 08-15, one actual RetroArch check remains skipped under GUIHOLD, and the published-release check remains blocked at the separate shipping boundary. No machine-only confirmation is needed and unchanged campaigns should not be repeated.
 
-`$gsd-verify-work 08 --ws cpu-bus-diagnostic-sdk-alpha`
+The current [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md) still says `gaps_found` and predates Plans 08-14/15. The installed route proposes `$gsd-plan-phase 08 --gaps`, but do not create a duplicate plan from that stale report; first reconcile the phase-goal verdict against the completed plans and preserved GUIHOLD/publication boundaries.
 
-This reconciles the two repaired machine-observable UAT rows from the current
-save, CI-policy and frontend results. No manual confirmation is needed for
-those rows. GUIHOLD remains active: no frontend launch, input or focus action
-until explicit user resume. All six Phase 08 requirements remain Pending;
-publication and anonymous-download proof require a separate shipping step.
-Phase 08 remains incomplete.
+**Next action:** The user acts only if they want to explicitly resume GUIHOLD. Until then, do not launch RetroArch or send input/focus. After explicit resume, continue the existing Phase 08 execution with `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. Publication remains a later, separately invoked shipping step. All six requirements remain Pending and Phase 08 remains incomplete.
 
 ## Session Continuity
 
-The Phase 08 index and handoff are reconciled. Plans 08-14 and 08-15 repair
-G-08-1 and G-08-2, and their focused checks plus the current save, CI-policy
-and frontend suites pass. The incremental standard review found no new issues
-in the eight changed files; see [08-REVIEW.md](phases/08-zip-and-bios-first-play/08-REVIEW.md).
-The UAT issue rows are ready for machine-only
-reconciliation in the next verify-work step. Actual frontend acceptance
-remains under GUIHOLD; the separate shipping check is not started.
+Plans 08-14 and 08-15 repair G-08-1 and G-08-2. Their focused checks and the
+current save, CI-policy and frontend suites pass; the incremental review found
+no new issues in the changed files. The UAT preserves both original failures,
+records their automated resolutions, and remains partial only for the active
+GUIHOLD and separate unpublished-release boundary. No GitHub Actions run was
+found for current HEAD, so there are no hosted timings to optimize. The
+standing zero-human-first and CI-efficiency preferences are already recorded
+in [METHODOLOGY.md](../../METHODOLOGY.md).
+
+The phase-goal report is stale relative to the completed gap plans. Do not
+repeat the closed machine checks or create another gap plan until a refreshed
+goal assessment establishes remaining repository work. Actual frontend
+acceptance remains under GUIHOLD; the separate shipping check is not started.
 
 Context can be cleared **in this checkout**; both gap summaries, the clean
 incremental code review, current state, roadmap, plans, UAT, diagnosis reports,
@@ -235,14 +236,23 @@ inputs, the incomplete ZIP receipt, interruption classification, host
 preflight records and final gate logs named in execution validation. A fresh
 clone or deleting ignored local/build output loses that evidence.
 
+The updated UAT and STATE files are saved but uncommitted because this managed
+runtime cannot stage `.git`. From the repository root, commit only these two
+files with:
+
+`node "$HOME/.codex/gsd-core/bin/gsd-tools.cjs" query commit "docs(08): record partial UAT and phase handoff" --files .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-UAT.md .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/STATE.md`
+
+Existing unrelated edits, the HANDOFF deletion and other untracked notes were
+left untouched.
+
 Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T20:06:11.273Z
-Stopped at: Completed 08-15; non-GUI gap plans done, 08-06 remains under GUIHOLD
+Last session: 2026-10-31T20:22:19Z
+Stopped at: Completed $gsd-verify-work 08; UAT partial, phase incomplete, GUIHOLD remains
 Resume file: None
-Next actor: user starts `$gsd-verify-work 08 --ws cpu-bus-diagnostic-sdk-alpha`; machine-only rows can close from saved evidence, with no confirmation prompt. GUIHOLD remains; no GUI action is required.
+Next actor: user; no action is needed to preserve GUIHOLD. If actual GUI acceptance should resume, explicitly release GUIHOLD, then run `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. Do not repeat verify-work or plan the already resolved G-08-1/G-08-2 gaps.
 
 ## Decisions
 
@@ -291,7 +301,9 @@ Next actor: user starts `$gsd-verify-work 08 --ws cpu-bus-diagnostic-sdk-alpha`;
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
 is absent, SM1 missing, host preflight unavailable, parent review pending or
 Plan 08 public work unstarted are historical. Plan 08-09 now has its tested
-production CLI recovery implementation and summary. GUIHOLD, private actual
-acceptance unknowns and separate publication remain current. The checked
-gap-execution command above runs the remaining plan 08-15; plan 08-14 is
-complete.
+production CLI recovery implementation and summary. Plans 08-14 and 08-15 are
+also complete, and their UAT reconciliation is recorded above. The old
+gap-execution command in this historical handoff is no longer current. The
+installed phase route still reflects the stale 08-VERIFICATION report;
+reconcile it against current evidence before planning. GUIHOLD, private actual
+acceptance unknowns and separate publication remain.
