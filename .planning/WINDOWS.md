@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 7
 waived_count: 2
-fixed_count: 13
-total_count: 22
-last_updated: 2026-10-26T23:33:58.392Z
+fixed_count: 14
+total_count: 23
+last_updated: 2026-10-31T16:11:14.470Z
 ---
 
 # Broken Windows Ledger
@@ -37,6 +37,7 @@ last_updated: 2026-10-26T23:33:58.392Z
 | 20 | 04 | deviation | tests/fuzz/state_mutation.c |  | State witness assertions printed raw retained RAM pointers; they now log boolean equality only. | fixed |  | 2026-10-26T02:50:56.211Z | 2026-10-26T02:50:58.163Z |
 | 21 | 04 | deviation | CMakeLists.txt |  | Release MVS test targets undefine NDEBUG so assertions remain active and strict Release builds pass. | fixed |  | 2026-10-26T03:31:26.952Z | 2026-10-26T03:31:40.572Z |
 | 22 | 05 | todo | src/instance.c | 956 | RTC serial interrupt-output commands 12–14 remain unsupported; the comment cites an upstream TODO. This pre-existing hardware gap is outside Plan 05-02 save ownership scope and does not prevent this plan’s goal. | open |  | 2026-10-26T23:33:58.392Z |  |
+| 23 | 08 | deviation | tests/workflow/test_phase08_prohibitions.py | 409 | Task 2 added an explicit target-existence assertion so missing adapters fail as named RED evidence instead of read_text setup errors. | fixed |  | 2026-10-31T16:11:02.843Z | 2026-10-31T16:11:14.470Z |
 
 ````json
 [
@@ -324,6 +325,19 @@ last_updated: 2026-10-26T23:33:58.392Z
     "reason": "",
     "recorded_at": "2026-10-26T23:33:58.392Z",
     "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 23,
+    "kind": "deviation",
+    "phase": "08",
+    "file": "tests/workflow/test_phase08_prohibitions.py",
+    "line": 409,
+    "description": "Task 2 added an explicit target-existence assertion so missing adapters fail as named RED evidence instead of read_text setup errors.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-31T16:11:02.843Z",
+    "resolved_at": "2026-10-31T16:11:14.470Z",
     "milestone": null
   }
 ]

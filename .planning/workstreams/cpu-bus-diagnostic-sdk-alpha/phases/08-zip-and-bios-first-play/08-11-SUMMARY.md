@@ -19,10 +19,10 @@ affects: [08-12, 08-13, phase-08-verification]
 actuals:
   tokens: 8340
   tasks: 2
-  commits: 4
-commits: 4
+  commits: 5
+commits: 5
 plan_head_before: 4f80a04739c7a333c3dcb615d6cbfb3be26d695e
-plan_head_after: baf0f3dd5e9182b739e947e5258bef86b2705b1d
+plan_head_after: 87aea3b680ba3cc94e68538bcbdca942612ea7ca
 
 # Tech tracking
 tech-stack:
@@ -100,6 +100,8 @@ status: complete
 3. **Task 2 RED:** `9523c5d6` — `test(08-11): assert prohibition target isolation`
 4. **Task 2 GREEN:** `baf0f3dd` — `feat(08-11): add isolated prohibition adapters`
 
+**Plan metadata:** `87aea3b6` — `docs(08-11): complete prohibition enforcement plan`
+
 ## Test Results
 
 - Tracer target: Node `1/1` passed; the six explicit Python owner cases passed with no skips.
@@ -128,12 +130,24 @@ status: complete
 
 ## Deviations from Plan
 
-None — plan executed within its declared eight test and fixture paths; original projections were left unchanged.
+### Auto-fixed Issues
+
+**1. [Rule 2 - Missing critical test behavior] Make a missing adapter fail as a named isolation assertion**
+- **Found during:** Task 2 RED evidence
+- **Issue:** The prewritten isolation test called `read_text()` on each target directly, so the not-yet-created adapters raised `FileNotFoundError` instead of a named assertion that could establish valid semantic RED evidence.
+- **Fix:** Added an explicit target-file assertion before reading the file, keeping setup failures distinct from the selected isolation test failure.
+- **Files modified:** `tests/workflow/test_phase08_prohibitions.py`
+- **Verification:** GSD classified the missing-target assertion as `RED_EVIDENCE_OK`; the exact Task 2 green command then passed the five Node targets and both Python controls.
+- **Committed in:** `9523c5d6` (Task 2 RED commit)
+
+**Total deviations:** 1 auto-fixed (Rule 2)
+**Impact on plan:** The correction stayed within the eight declared paths and made missing-target evidence fail closed. Original projections and runtime code were unchanged.
 
 ## Issues Encountered
 
 - The first Task 1 RED attempt failed during evaluator setup because its Python import path did not include the repository tools. The import path was corrected, the invalid attempt was retained as local ignored evidence, and the named semantic RED was rerun and accepted by the GSD classifier.
 - The first Task 1 GREEN run exposed three mutation-control mismatches with existing helpers: the incompatible SM1 control needed the helper's unsupported-size input, the stale-identity mutation needed a distinct retry-child identity, and the temporary receipt root needed symlink resolution. Those controls were aligned with their production validators, after which the exact tracer verification passed.
+- The post-commit tracer feedback command was rerun after Task 2 had started rather than at the Task 1 boundary. Its exact Node/Python verification passed before plan closure; all five installed descriptor controls also passed.
 - The literal `placeholder` segment in the violation fixture is a synthetic personal-path sentinel for the privacy detector, not an implementation stub.
 
 ## User Setup Required
