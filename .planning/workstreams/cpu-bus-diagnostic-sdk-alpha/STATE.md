@@ -7,9 +7,9 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
 stopped_at: Task 08-06-02 blocked pending user Accessibility grant after keyboard posting was denied
-last_updated: "2026-10-31T22:39:56Z"
+last_updated: "2026-10-31T22:44:06Z"
 last_activity: 2026-10-31
-last_activity_desc: macOS event-access request was attempted without posting input; System Settings requires user authentication before adding the Python interpreter to Accessibility.
+last_activity_desc: Python.app permission did not clear the shell preflight and was turned back off; a guarded Terminal launcher is ready for the user.
 state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
 progress:
   total_phases: 3
@@ -158,16 +158,17 @@ The user explicitly resumed GUIHOLD. The fresh attempt then stopped before
 audio/video acquisition because macOS denied `CGPreflightPostEventAccess` for
 keyboard posting. The ignored report
 `local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json` records
-`frontend_input_authority_unavailable`. The user said they will grant
-Accessibility permission; do not retry until they confirm it is enabled. A
-supported `CGRequestPostEventAccess` request from the qualifier's Python
-interpreter returned false, and no keyboard events were posted. System Settings
-is open at Privacy & Security → Accessibility; macOS requires the user to
-authenticate before adding an app. The candidate is `Python.app`
-(`org.python.python`), which is the app bundle for the interpreter used by the
-runner. Add and enable only that entry for the qualification, then disable it
-after the run. Keep all actual scene, sound, notification, retry/sentinel,
-memory, and six Phase 08 requirement outcomes unknown/Pending.
+`frontend_input_authority_unavailable`. A fresh preflight still returned
+denied after `Python.app` (`org.python.python`) was enabled in System Settings.
+The supported request API also returned false without posting input. Python's
+entry has been turned off again. `Terminal.app` was already enabled, so the
+guarded local launcher
+`local/qualification/phase08-zip-terminal-run.zsh` is ready to run in a fresh
+Terminal window. It checks the access state first and launches no frontend if
+the preflight is denied; if granted, it runs the existing bounded campaign
+with unique ignored report/log paths. It does not change macOS permissions.
+Keep all actual scene, sound, notification, retry/sentinel, memory, and six
+Phase 08 requirement outcomes unknown/Pending until an accepted report exists.
 
 The supplied folder reference and private Last Blade 2 feedback remain only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
@@ -184,15 +185,15 @@ resolved; actual frontend acceptance and publication remain separate and
 incomplete. Do not repeat completed gap plans or create a duplicate plan from
 the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
-**Next actor: user.** Authenticate to unlock the already-open Accessibility
-settings, add `Python.app` (`org.python.python`) and enable it, then tell the
-agent when it is enabled. This grants event-posting ability to programs using
-that Python interpreter while the switch is on, so turn it off after the one
-qualification run. Resume with
-`$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`; this continues Plan
-08-06 Task 2 with a fresh private report. Keep the current checkout and ignored
-build/qualification evidence. All six requirements remain Pending, Phase 08
-remains incomplete, and publication stays a later shipping step.
+**Next actor: user.** From the repository root in a fresh Terminal window, run
+`zsh local/qualification/phase08-zip-terminal-run.zsh`.
+The script uses Terminal's existing permission, checks access before launch,
+and stops without starting RetroArch if the preflight is denied. If it starts,
+leave the Mac idle until it exits, then tell the agent; the printed report and
+log paths are under ignored `local/qualification/` and `build/phase08-06/`.
+Keep this checkout and its ignored evidence. All six requirements remain
+Pending, Phase 08 remains incomplete, and publication stays a later shipping
+step.
 
 ## Session Continuity
 
@@ -283,7 +284,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 
 ### Blockers
 
-- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. The user explicitly resumed GUIHOLD; the current run's input, frontend, core, sound-contract, and importer preflights passed, but macOS denied keyboard-event posting before audio/video capture. The user said they will grant Accessibility permission; do not retry until they confirm it is enabled. Keep all actual claims unknown.
+- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. The assistant shell's event-posting preflight remains denied even with `Python.app` enabled, so no frontend run started; that entry is now off. `Terminal.app` already has Accessibility access. The user must run the guarded local launcher from Terminal; it will stop before frontend launch unless that process-context preflight passes. Keep all actual claims unknown.
 
 
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
@@ -305,11 +306,11 @@ rebuilt and is fresh. The latest actual receipt is
 `local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json`; it is
 incomplete because macOS denied `CGPreflightPostEventAccess` before audio or
 visual acquisition. No local build or ignored qualification evidence was
-deleted. A supported event-posting access request returned false without
-posting input; System Settings requires user authentication before adding the
-runner's Python.app (`org.python.python`). The user acts next by adding/enabling
-that entry, then telling the agent when it is enabled. Disable it after the
-bounded run. Then resume with
-`$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`; the command resumes
-Plan 08-06 Task 2 with a fresh private report. Phase 08 and all six requirements
-remain incomplete/Pending. Keep this checkout and its ignored evidence.
+deleted. The Python.app switch failed to authorize the assistant shell process
+and was turned off again. The guarded local Terminal launcher is syntax-checked
+at `local/qualification/phase08-zip-terminal-run.zsh`; it does not post input
+during preflight and only starts the campaign if access is granted. The user
+acts next by running `zsh local/qualification/phase08-zip-terminal-run.zsh`
+from the repository root in a fresh Terminal window, then sharing its printed
+result. Phase 08 and all six requirements remain incomplete/Pending. Keep this
+checkout and its ignored evidence.
