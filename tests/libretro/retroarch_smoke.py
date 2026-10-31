@@ -3655,14 +3655,24 @@ class MVSObservationCollector:
             raise SmokeBlocked("observations", "frontend exited before capture evidence")
         return [dict(record) for record in self.records]
 
-    def wait_for_video(self, target: int, expected_mask: int, timeout: float) -> list[dict[str, object]]:
+    def wait_for_video(self, target: int, expected_mask: int, timeout: float, *,
+                       accept_historical_match: bool = False) -> list[dict[str, object]]:
         if type(target) is not int or target < 1 or type(expected_mask) is not int or not 0 <= expected_mask <= 1023 or not 0 <= timeout <= 120:
             raise SmokeBlocked("observations", "invalid observation wait bound")
+        if type(accept_historical_match) is not bool:
+            raise SmokeBlocked("observations", "invalid historical observation policy")
         deadline = time.monotonic() + timeout
         while True:
             records = self.drain()
             videos = [record for record in records if record["event_kind"] == "V"]
-            if videos and videos[-1]["successful_video_sequence"] >= target and videos[-1]["sampled_mask"] == expected_mask and records[-1]["sampled_mask"] == expected_mask:
+            if accept_historical_match:
+                matched = any(record["successful_video_sequence"] >= target and
+                              record["sampled_mask"] == expected_mask for record in videos)
+            else:
+                matched = (bool(videos) and videos[-1]["successful_video_sequence"] >= target and
+                           videos[-1]["sampled_mask"] == expected_mask and
+                           records[-1]["sampled_mask"] == expected_mask)
+            if matched:
                 return records
             remaining = deadline - time.monotonic()
             if remaining <= 0:
