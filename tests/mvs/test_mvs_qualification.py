@@ -48,6 +48,15 @@ Y_ZOOM_SIZE = 0x20000
 
 
 class Phase08ZipRouteTests(unittest.TestCase):
+    def test_first_frontend_fault_keeps_its_bounded_local_stage(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        error = q._load_retroarch_smoke().SmokeBlocked("audio-route", "synthetic failure")
+        record = {}
+        q._record_active_scene_failure(record, error)
+        self.assertEqual(record["status"], "incomplete")
+        self.assertEqual(record["failure_stage"], "audio-route")
+        self.assertEqual(record["failure_reason"], "synthetic failure")
+
     def test_zip_runner_uses_current_importer_identity_not_frozen_scene_hash(self) -> None:
         from tools.mvs import qualify_local_boot as q
         frozen = {"scope": "production", "path": "/historical/importer",
