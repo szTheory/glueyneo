@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Task 08-06-02 retry after report-path guard rejected the prior run; corrected Terminal launcher awaits rerun
-last_updated: "2026-10-31T22:54:16Z"
+stopped_at: Task 08-06-02 retry after current Git ref made the observation-core graph stale; helper now refreshes it before retry
+last_updated: "2026-10-31T23:02:06Z"
 last_activity: 2026-10-31
-last_activity_desc: Terminal event preflight passed; the qualifier rejected the generated report filename before frontend launch. The helper now emits a path accepted by the Phase 08 guard.
+last_activity_desc: After the docs commit advanced a tracked Git-ref configure input, Terminal preflight passed but the qualifier found the observation-core graph stale. Reconfigure/build restored freshness; the helper now refreshes that core before qualification.
 state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
 progress:
   total_phases: 3
@@ -32,11 +32,11 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting Terminal-context rerun after report-path correction)
+Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting Terminal-context rerun after automatic core refresh was added)
 Total Plans in Phase: 15
 Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and is awaiting a corrected Terminal run
-Status: Executing Phase 08; Task 08-06-02 incomplete, awaiting Terminal rerun after correcting the report path
-Last activity: 2026-10-31 — Terminal event preflight passed, but the CLI rejected the uppercase hyphenated UUID report path before frontend launch; helper now uses the accepted lowercase 32-hex format
+Status: Executing Phase 08; Task 08-06-02 incomplete, awaiting Terminal rerun with automatic observation-core refresh
+Last activity: 2026-10-31 — Terminal event preflight passed, but the qualifier found the observation-core graph stale because the current Git ref was newer than `build.ninja`; configure/build restored freshness, and the helper now refreshes before qualification
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -175,7 +175,15 @@ in `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.l
 The ignored helper now generates `phase08-zip-<32 lowercase hex>.json`, which
 matches the path guard; its shell syntax and a sample path check pass. No actual
 scene, sound, notification, retry/sentinel, memory, or Phase 08 requirement
-outcome is accepted yet.
+outcome is accepted yet. The next Terminal run passed event preflight and the
+report-path guard, then returned `active_scene_frontend_build_failed` again.
+The fast freshness probe isolated the cause: the docs commit advanced
+`.git/refs/heads/docs/playable-continuation-milestone`, a tracked CMake
+configure input, after `build.ninja`; actual target inputs and compiler
+depfiles were current. Reconfiguring and rebuilding restored freshness. The
+ignored launcher now configures and builds the observation-enabled core before
+its event preflight, and appends output to the attempt log. This attempt's JSON
+receipt was not created. No actual scene or sound result is accepted.
 
 The supplied folder reference and private Last Blade 2 feedback remain only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
@@ -193,14 +201,14 @@ incomplete. Do not repeat completed gap plans or create a duplicate plan from
 the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
 **Next actor: user.** From the repository root in a fresh Terminal window, run
-`zsh local/qualification/phase08-zip-terminal-run.zsh` again. The
-observation-enabled core is rebuilt and fresh, and the helper now generates a
-report filename accepted by the Phase 08 guard. Terminal's event-access
-preflight passed on the last attempt; the script checks it again and stops
-without starting RetroArch if access is denied. If it starts, leave the Mac
-idle until it exits, then share the printed result. Keep this checkout and
-ignored evidence. All six requirements remain Pending, Phase 08 remains
-incomplete, and publication stays a later shipping step.
+`zsh local/qualification/phase08-zip-terminal-run.zsh` again. The helper now
+refreshes the observation-enabled core before checking event access, and uses
+the accepted report filename. Its configure/build output will be saved with
+the attempt log. It still stops before RetroArch if Terminal's access check is
+denied. If the campaign starts, leave the Mac idle until it exits, then share
+the printed result. Keep this checkout and ignored evidence. All six
+requirements remain Pending, Phase 08 remains incomplete, and publication
+stays a later shipping step.
 
 ## Session Continuity
 
@@ -292,7 +300,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 
 ### Blockers
 
-- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. The stale observation-enabled core was rebuilt and freshness-checked. The next Terminal run passed event-posting preflight but the CLI rejected the helper's report path before frontend launch; the helper now uses the accepted lowercase 32-hex filename. The assistant shell still lacks event-posting access and must not be used for a GUI retry. The user must rerun the guarded launcher from Terminal. Keep all actual claims unknown.
+- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. After the last docs commit, its Git branch ref was newer than `build.ninja`, making the observation-enabled core stale; targeted configure/build restored freshness. The assistant shell's event-posting check is denied and must not be used for a GUI retry. The guarded Terminal launcher now refreshes the core, then the user must rerun it. Keep all actual claims unknown.
 
 
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
@@ -304,7 +312,8 @@ gap-execution command in this historical handoff is no longer current. The
 installed phase route still reflects the stale 08-VERIFICATION report;
 reconcile it against current evidence before planning. The prior GUIHOLD was
 released, Terminal event access passed, and actual acceptance is waiting on a
-fresh run after the observation-core rebuild and report-path correction.
+fresh run after making the launcher refresh the observation core and using the
+correct report-path format.
 Publication remains separate.
 
 **Current pause (2026-10-31):** Commits `19726a9a` and `96f29628` record the
@@ -321,9 +330,17 @@ hyphenated UUID report filename before frontend launch. Its log remains at
 `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`;
 no JSON receipt was created. The ignored helper now emits the accepted
 `phase08-zip-<32 lowercase hex>.json` format, and direct path-guard plus shell
-syntax checks pass. No local qualification evidence was deleted. Python.app
-access is off; Terminal's pre-existing permission was not changed. The user
-acts next by rerunning `zsh local/qualification/phase08-zip-terminal-run.zsh`
-from the repository root in Terminal and sharing its printed result. Phase 08
-and all six requirements remain incomplete/Pending. Keep this checkout and its
-ignored evidence.
+syntax checks pass. A later Terminal attempt then failed the freshness guard
+because the latest docs commit updated
+`.git/refs/heads/docs/playable-continuation-milestone`, a CMake configure input
+newer than `build.ninja`; target objects and depfiles were current. Reconfigure/
+build fixed it, and the launcher now performs that refresh itself. Its log is
+retained at
+`build/phase08-06/phase08-zip-terminal-56f8a369d8d74191b68f6beef0d8fb1a.log`;
+no JSON receipt was created. No local qualification evidence was deleted.
+Python.app access is off; Terminal's pre-existing permission was not changed.
+The user acts next by rerunning
+`zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository
+root in Terminal and sharing its printed result. Phase 08 and all six
+requirements remain incomplete/Pending. Keep this checkout and its ignored
+evidence.
