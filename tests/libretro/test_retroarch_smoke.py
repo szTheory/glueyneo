@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+import uuid
 import zlib
 import zipfile
 from unittest import mock
@@ -113,6 +114,176 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 Path(temporary), ocr="unknown", log_text="SM1 sound BIOS notification callback succeeded")
             self.assertEqual(result["outcome"], "unknown")
             self.assertIsNone(result.get("witness"))
+
+    @staticmethod
+    def _run_sequence(root, *, retry_fails=False, mutate_on_retry=None):
+        game = root / "selected.zip"
+        bios = root / "neogeo.zip"
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("game.p1", b"original selected archive")
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("sm1.sm1", b"accepted SM1 role")
+            archive.writestr("mainbios.bin", b"accepted main BIOS role")
+        progress, scratch, captures = root / "progress", root / "scratch", root / "captures"
+        progress.mkdir()
+        scratch.mkdir()
+        captures.mkdir()
+        observation_root = {"path": captures}
+        process = type("OwnedProcess", (), {"pid": 731, "poll": lambda self: None})()
+        valid_process = type("OwnedProcess", (), {"pid": 732, "poll": lambda self: None})()
+        invocation = {"run_nonce": "a" * 32, "invocation_id": "b" * 32,
+                      "pid": 731, "process_start": "start-1",
+                      "started_at_ns": 100, "ended_at_ns": 500}
+        valid_invocation = {"run_nonce": "a" * 32, "invocation_id": "c" * 32,
+                            "pid": 732, "process_start": "start-2",
+                            "started_at_ns": 210, "ended_at_ns": 500}
+        events = []
+
+        def launch_invalid(game_zip, bad_bios, progress_dir, scratch_dir, run_nonce, context):
+            events.append("launch-invalid")
+            return {"process": process, "invocation": dict(invocation)}
+
+        def observe(process_arg, invocation_arg):
+            events.append("observe-notification")
+            def capture_window(pid, destination):
+                destination.write_bytes(active_png_fixture(
+                    b"owned frontend notification window", width=800, height=600))
+                return {"owner_pid": pid, "window_id": 42}
+            return smoke.observe_missing_sm1_notification(
+                process=process_arg, invocation=invocation_arg,
+                capture_root=observation_root["path"],
+                capture_window=capture_window,
+                read_foreground_pid=iter((731, 731)).__next__,
+                read_process_start=lambda pid: "start-1",
+                recognize=lambda path: "missing_sm1_visible", clock_ns=lambda: 150)
+
+        def retry(*args):
+            events.append("launch-valid")
+            if retry_fails:
+                raise RuntimeError("synthetic retry failure")
+            original_zip, valid_bios, progress_dir, scratch_dir, run_nonce, context = args[-6:]
+            content_sha256 = smoke.sha256(original_zip)
+            if mutate_on_retry == "progress":
+                (progress_dir / "unexpected.srm").write_bytes(b"unexpected progress")
+            elif mutate_on_retry == "scratch":
+                (scratch_dir / "unexpected-output.bin").write_bytes(b"unexpected scratch")
+            elif mutate_on_retry == "game":
+                original_zip.write_bytes(b"mutated original ZIP")
+            return {"process": valid_process, "invocation": dict(valid_invocation),
+                    "receipt": {"run_nonce": run_nonce, "invocation_id": "c" * 32,
+                                "pid": 732, "process_start": "start-2",
+                                "started_at_ns": 220, "ended_at_ns": 300,
+                                "route": "retroarch_load_content", "content_route": "zip",
+                                "content_sha256": content_sha256,
+                                "video_witness": {"status": "complete", "policy": "adapter_video",
+                                                  "video_sequences": [12, 13]}}}
+
+        services = {"launch_invalid": launch_invalid,
+                    "observe_notification": observe,
+                    "retry_valid": retry,
+                    "release_neutral_input": lambda child: events.append(
+                        "release-invalid" if child is process else "release-valid"),
+                    "cleanup_child": lambda child: events.append(
+                        "cleanup-invalid" if child is process else "cleanup-valid")}
+        identity_context = {"input_identity": {"game_zip_sha256": smoke.sha256(game),
+                                                "bios_zip_sha256": smoke.sha256(bios)},
+                            "code_identity": {"core_sha256": "d" * 64},
+                            "frontend_identity": {"executable_sha256": "e" * 64},
+                            "configuration_identity": {"effective_sha256": "f" * 64}}
+        result = smoke.run_phase08_zip_recovery_sequence(
+            run_nonce="a" * 32, game_zip=game, accepted_bios_zip=bios,
+            progress_directory=progress, scratch_directory=scratch,
+            capture_root=captures, identity_context=identity_context,
+            services=services)
+        return result, events, game, bios, services, identity_context, observation_root
+
+    def test_failed_then_valid_zip_same_lifecycle(self):
+        run = getattr(smoke, "run_phase08_zip_recovery_sequence", None)
+        self.assertTrue(callable(run), "ZIP recovery needs a same-run retry and sentinel producer")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            result, events, game, bios, _services, _identity_context, _observation_root = (
+                self._run_sequence(root))
+            observation = result["recovery_observation"]
+            self.assertEqual(observation["notification"]["recognition"], "missing_sm1_visible")
+            self.assertEqual(observation["retry"]["route"], "retroarch_load_content")
+            self.assertEqual(observation["retry"]["content_route"], "zip")
+            self.assertEqual(observation["retry"]["content_sha256"], smoke.sha256(game))
+            self.assertEqual(observation["retry"]["video_witness"]["status"], "complete")
+            self.assertNotEqual(observation["notification"]["pid"], observation["retry"]["pid"])
+            self.assertNotEqual(observation["notification"]["process_start"],
+                                observation["retry"]["process_start"])
+            self.assertEqual(len(result["child_invocations"]), 2)
+            failed_child, valid_child = result["child_invocations"]
+            self.assertEqual((failed_child["role"], valid_child["role"]),
+                             ("missing_sm1", "valid_retry"))
+            self.assertNotEqual(failed_child["invocation_id"], valid_child["invocation_id"])
+            self.assertEqual(failed_child["run_nonce"], valid_child["run_nonce"])
+            self.assertNotEqual(failed_child["configuration_identity"],
+                                valid_child["configuration_identity"])
+            self.assertLess(events.index("cleanup-invalid"), events.index("launch-valid"))
+            self.assertEqual(observation["retry_outcome"], "pass")
+            self.assertEqual(observation["sentinel_outcome"], "pass")
+            self.assertEqual(observation["outcome"], "pass")
+            with zipfile.ZipFile(bios) as source, zipfile.ZipFile(
+                    observation["bad_bios_derivation"]["derived_path"]) as derivative:
+                self.assertIn("sm1.sm1", source.namelist())
+                self.assertNotIn("sm1.sm1", derivative.namelist())
+            for mutation in ("progress", "scratch", "game"):
+                with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as changed_tmp:
+                    changed_result, _events, _game, _bios, _services, _context, _capture_root = (
+                        self._run_sequence(Path(changed_tmp), mutate_on_retry=mutation))
+                    changed = changed_result["recovery_observation"]
+                    self.assertEqual(changed["retry_outcome"], "pass")
+                    self.assertNotEqual(changed["sentinel_outcome"], "pass")
+
+    def test_retry_cleanup_releases_owned_resources(self):
+        run = getattr(smoke, "run_phase08_zip_recovery_sequence", None)
+        self.assertTrue(callable(run), "ZIP recovery needs bounded cleanup after retry failure")
+        with tempfile.TemporaryDirectory() as temporary:
+            result, events, _game, _bios, _services, _identity_context, _observation_root = self._run_sequence(
+                Path(temporary), retry_fails=True)
+            self.assertNotEqual(result["recovery_observation"]["retry_outcome"], "pass")
+            self.assertIn("release-neutral", events)
+            self.assertIn("cleanup-child", events)
+
+    def test_recovery_sequence_is_wired_through_qualification_report(self):
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _result, _events, game, bios, services, context, observation_root = self._run_sequence(root)
+            run_directory = root / "runner"
+            run_directory.mkdir()
+            second_capture_root = root / "report-captures"
+            second_capture_root.mkdir()
+            observation_root["path"] = second_capture_root
+            qualification = q._run_phase08_zip_recovery_observation(
+                smoke, run_directory, run_nonce="a" * 32, child_invocations=[],
+                input_identity=context["input_identity"],
+                code_identity=context["code_identity"],
+                frontend_identity=context["frontend_identity"],
+                configuration_identity=context["configuration_identity"],
+                media_pair=(game, bios), services=services)
+            with mock.patch.object(q, "ignored", return_value=True):
+                recovery = q._phase08_zip_recovery_observation(qualification)
+            self.assertEqual(recovery["outcome"], "pass")
+            self.assertEqual(len(qualification["child_invocations"]), 2)
+            report_path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+            try:
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertTrue(q.write_phase08_zip_report({
+                        **qualification, "content_route": "zip", "status": "incomplete",
+                        "predicate_results": {"overall": "unknown"},
+                        "sound_outcomes": {"overall": "unknown"},
+                    }, path=report_path))
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                self.assertEqual(report["notification_outcome"], "pass")
+                self.assertEqual(report["retry_outcome"], "pass")
+                self.assertEqual(report["sentinel_outcome"], "pass")
+                self.assertEqual(report["recovery_outcome"], "pass")
+                self.assertEqual(report["status"], "incomplete")
+            finally:
+                report_path.unlink(missing_ok=True)
 
 
 class Phase08ZipFrontendRouteTests(unittest.TestCase):

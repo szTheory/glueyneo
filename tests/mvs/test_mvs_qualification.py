@@ -34,6 +34,7 @@ from tools.mvs.qualify_local_boot import (
     _central_directory_matches, import_error_class, pair_fits_import_limits,
     public_result, run_negative_controls, safe_result,
 )
+import retroarch_smoke as smoke
 from retroarch_smoke import is_normalized_mvs_bundle
 
 NAMES = (
@@ -90,8 +91,11 @@ class Phase08ZipRouteTests(unittest.TestCase):
             **shared, notification_outcome="unknown", memory_high_water="unknown"))
         self.assertFalse(q._phase08_zip_acceptance_complete(
             **shared, notification_outcome="pass", memory_high_water="unknown"))
-        self.assertTrue(q._phase08_zip_acceptance_complete(
+        self.assertFalse(q._phase08_zip_acceptance_complete(
             **shared, notification_outcome="pass", memory_high_water=4096))
+        self.assertTrue(q._phase08_zip_acceptance_complete(
+            **shared, notification_outcome="pass", memory_high_water=4096,
+            recovery_outcome="pass"))
 
     def test_zip_memory_evidence_requires_method_units_attribution_and_sampling_limits(self) -> None:
         from tools.mvs import qualify_local_boot as q
@@ -159,11 +163,36 @@ class Phase08ZipRouteTests(unittest.TestCase):
 
 
 class Phase08RecoveryObservationTests(unittest.TestCase):
+    def test_zip_frontend_configuration_identity_binds_isolated_system_directory(self):
+        from tools.mvs import qualify_local_boot as q
+        smoke = q._load_retroarch_smoke()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures, system = root / "work", root / "captures", root / "system"
+            work.mkdir()
+            captures.mkdir()
+            system.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, direct_log=True, system_directory=system)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text(encoding="utf-8")
+            self.assertIsNone(q._frontend_configuration_identity(
+                text, work_directory=work, capture_directory=captures))
+            identity = q._frontend_configuration_identity(
+                text, work_directory=work, capture_directory=captures,
+                system_directory=system)
+            self.assertRegex(identity or "", r"^[0-9a-f]{64}$")
+
     @staticmethod
-    def _report(root):
+    def _report(root, *, full_recovery=False, notification_witness=None):
         from tools.mvs import qualify_local_boot as q
         capture = root / "owned-window.png"
         capture.write_bytes(b"bounded synthetic owned-window pixels")
+        derived_bios = root / "missing-sm1-neogeo.zip"
+        with zipfile.ZipFile(derived_bios, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("mainbios.bin", b"synthetic accepted main BIOS role")
+        derived_bios_sha256 = q._sha256_path(derived_bios)
         nonce, invocation_id = "a" * 32, "b" * 32
         input_identity = [
             {"role": "game_zip", "sha256": "1" * 64},
@@ -174,16 +203,32 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
         frontend_identity = {"retroarch_version": "1.22.2",
                              "executable_sha256": "5" * 64}
         configuration_identity = {"effective_sha256": "6" * 64}
+        valid_configuration_identity = {"effective_sha256": "6" * 64,
+                                        "system_directory": "/tmp/phase08-valid-system"}
+        bad_configuration_identity = {"base_identity": valid_configuration_identity,
+                                      "system_directory": "/tmp/phase08-bad-system",
+                                      "system_bios_sha256": derived_bios_sha256}
         child = {"invocation_id": invocation_id, "pid": 731,
+                 "run_nonce": nonce,
                  "process_start": "owned-start-identity",
                  "started_at_ns": 100, "ended_at_ns": 200,
                  "input_identity": input_identity, "code_identity": code_identity,
                  "frontend_identity": frontend_identity,
-                 "configuration_identity": configuration_identity}
+                 "configuration_identity": (bad_configuration_identity if full_recovery
+                                             else configuration_identity),
+                 "role": "missing_sm1" if full_recovery else "ordinary"}
         evidence = {
             "run_nonce": nonce,
             "child_invocations": [child],
-            "notification": {
+            "bad_bios_derivation": ({
+                "source_sha256": "2" * 64, "derived_sha256": derived_bios_sha256,
+                "derived_path": str(derived_bios),
+                "omitted_member": "sm1.sm1",
+                "derived_system_directory": "/tmp/phase08-bad-system",
+                "valid_system_directory": "/tmp/phase08-valid-system",
+                "isolated": True,
+            } if full_recovery else None),
+            "notification": notification_witness or {
                 "outcome": "pass", "run_nonce": nonce,
                 "invocation_id": invocation_id, "pid": 731,
                 "process_start": "owned-start-identity", "window_id": 42,
@@ -192,12 +237,48 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 "recognition": "missing_sm1_visible",
             },
         }
+        if full_recovery:
+            progress = [
+                {"name": "phase08-sram-sentinel.bin", "kind": "file",
+                 "size": len(b"phase08 recovery SRAM sentinel v1\n"),
+                 "sha256": hashlib.sha256(b"phase08 recovery SRAM sentinel v1\n").hexdigest()},
+                {"name": "phase08-state-sentinel.bin", "kind": "file",
+                 "size": len(b"phase08 recovery state sentinel v1\n"),
+                 "sha256": hashlib.sha256(b"phase08 recovery state sentinel v1\n").hexdigest()},
+            ]
+            scratch = [{"name": "missing-sm1-neogeo.zip", "kind": "file",
+                        "size": derived_bios.stat().st_size,
+                        "sha256": derived_bios_sha256}]
+            evidence["retry"] = {
+                "run_nonce": nonce, "invocation_id": invocation_id,
+                "pid": 731, "process_start": "owned-start-identity",
+                "started_at_ns": 151, "ended_at_ns": 190,
+                "route": "retroarch_load_content", "content_route": "zip",
+                "content_sha256": "1" * 64,
+                "configuration_identity": {"base_identity": valid_configuration_identity,
+                                            "system_directory": "/tmp/phase08-valid-system",
+                                            "system_bios_sha256": "2" * 64},
+                "video_witness": {"status": "complete", "policy": "adapter_video",
+                                  "video_sequences": [12, 13]},
+            }
+            evidence["sentinels"] = {
+                "progress_before": progress, "progress_after_rejection": progress,
+                "progress_after_recovery": progress,
+                "scratch_before": [], "scratch_after_rejection": scratch,
+                "scratch_after_recovery": scratch,
+                "game_zip_sha256_before": "1" * 64,
+                "game_zip_sha256_after": "1" * 64,
+                "bios_zip_sha256_before": "2" * 64,
+                "bios_zip_sha256_after": "2" * 64,
+                "cleanup_status": "complete",
+            }
         return {
             "status": "incomplete", "content_route": "zip",
             "run_nonce": nonce, "child_invocations": [child],
             "input_identity": input_identity, "code_identity": code_identity,
             "frontend_identity": frontend_identity,
-            "configuration_identity": configuration_identity,
+            "configuration_identity": (valid_configuration_identity if full_recovery
+                                        else configuration_identity),
             "recovery_observation": evidence,
             "notification_outcome": "pass",
             "memory_measurement": {"status": "unknown"},
@@ -209,7 +290,30 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
         self.assertTrue(callable(validator), "report writing needs a shared recovery evidence validator")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            result, _evidence, _capture = self._report(root)
+            process = type("OwnedProcess", (), {"pid": 731, "poll": lambda self: None})()
+            invocation = {"run_nonce": "a" * 32, "invocation_id": "b" * 32,
+                          "pid": 731, "process_start": "owned-start-identity",
+                          "started_at_ns": 100, "ended_at_ns": 200}
+
+            def capture_window(pid, destination):
+                rows = b"".join(b"\0" + bytes(800 * 3) for _ in range(600))
+                def chunk(kind, body):
+                    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
+                destination.write_bytes(
+                    b"\x89PNG\r\n\x1a\n" +
+                    chunk(b"IHDR", struct.pack(">IIBBBBB", 800, 600, 8, 2, 0, 0, 0)) +
+                    chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+                return {"owner_pid": pid, "window_id": 42}
+
+            observed = smoke.observe_missing_sm1_notification(
+                process=process, invocation=invocation, capture_root=root,
+                capture_window=capture_window,
+                read_foreground_pid=iter((731, 731)).__next__,
+                read_process_start=lambda pid: "owned-start-identity",
+                recognize=lambda path: "missing_sm1_visible", clock_ns=lambda: 150)
+            self.assertEqual(observed["outcome"], "pass")
+            result, _evidence, _capture = self._report(
+                root, notification_witness=observed["witness"])
             report_path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
             try:
                 with mock.patch.object(q, "ignored", return_value=True):
@@ -272,6 +376,99 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                                     "pass")
             finally:
                 path.unlink(missing_ok=True)
+
+    def test_retry_and_sentinel_negative_controls(self):
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            base, _evidence, _capture = self._report(root, full_recovery=True)
+            with mock.patch.object(q, "ignored", return_value=True):
+                valid = q._phase08_zip_recovery_observation(base)
+            self.assertEqual(valid["notification_outcome"], "pass")
+            self.assertEqual(valid["retry_outcome"], "pass")
+            self.assertEqual(valid["sentinel_outcome"], "pass")
+            self.assertEqual(valid["outcome"], "pass")
+            def assert_report_downgraded(changed, field):
+                path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+                measurement = {
+                    "status": "measured",
+                    "method": "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID",
+                    "unit": "bytes", "attribution": "owned_direct_child",
+                    "sampling_interval_target_ms": 250, "process_count": 1,
+                    "sample_count": 1, "max_observed_rss_bytes": 4096,
+                    "peak_claim": "observed_sampled_maximum_not_true_peak",
+                    "limitation": ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+                                   "process-level resident-set snapshot, not allocator-stage accounting."),
+                }
+                try:
+                    with mock.patch.object(q, "ignored", return_value=True):
+                        self.assertTrue(q.write_phase08_zip_report({
+                            **changed, "status": "complete",
+                            "predicate_results": {"overall": "pass"},
+                            "sound_outcomes": {"overall": "pass"},
+                            "memory_high_water": 4096, "memory_measurement": measurement,
+                        }, path=path))
+                    report = json.loads(path.read_text(encoding="utf-8"))
+                    self.assertNotEqual(report[field], "pass")
+                    self.assertNotEqual(report["recovery_outcome"], "pass")
+                    self.assertEqual(report["status"], "incomplete")
+                finally:
+                    path.unlink(missing_ok=True)
+            mutations = [
+                ("stale retry receipt", "retry_outcome", lambda e: e["retry"].update(run_nonce="f" * 32)),
+                ("normalized GNMV retry", "retry_outcome", lambda e: e["retry"].update(content_route="gnmv")),
+                ("changed sentinel", "sentinel_outcome", lambda e: e["sentinels"]["progress_after_recovery"][0].update(sha256="f" * 64)),
+                ("deleted sentinel", "sentinel_outcome", lambda e: e["sentinels"]["progress_after_recovery"].pop()),
+                ("added sentinel", "sentinel_outcome", lambda e: e["sentinels"]["progress_after_recovery"].append({"name": "new.srm", "size": 1, "sha256": "f" * 64})),
+                ("changed original archive", "sentinel_outcome", lambda e: e["sentinels"].update(game_zip_sha256_after="f" * 64)),
+                ("foreign retry child", "retry_outcome", lambda e: e["retry"].update(invocation_id="f" * 32)),
+                ("interrupted cleanup", "sentinel_outcome", lambda e: e["sentinels"].update(cleanup_status="interrupted")),
+                ("partial video evidence", "retry_outcome", lambda e: e["retry"].pop("video_witness")),
+            ]
+            for label, field, mutate in mutations:
+                with self.subTest(label=label):
+                    changed = copy.deepcopy(base)
+                    mutate(changed["recovery_observation"])
+                    with mock.patch.object(q, "ignored", return_value=True):
+                        outcome = q._phase08_zip_recovery_observation(changed)
+                    self.assertEqual(outcome["notification_outcome"], "pass")
+                    self.assertNotEqual(outcome[field], "pass")
+                    assert_report_downgraded(changed, field)
+
+    def test_recovery_does_not_accept_unknown_scene_sound_or_memory(self):
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            base, _evidence, _capture = self._report(root, full_recovery=True)
+            memory = {
+                "status": "measured",
+                "method": "macOS /bin/ps RSS samples keyed to the owned RetroArch direct-child PID",
+                "unit": "bytes", "attribution": "owned_direct_child",
+                "sampling_interval_target_ms": 250, "process_count": 1,
+                "sample_count": 1, "max_observed_rss_bytes": 4096,
+                "peak_claim": "observed_sampled_maximum_not_true_peak",
+                "limitation": ("Fixed-interval RSS samples can miss shorter peaks; RSS is a "
+                               "process-level resident-set snapshot, not allocator-stage accounting."),
+            }
+            cases = [
+                ({"overall": "unknown"}, {"overall": "pass"}, memory),
+                ({"overall": "pass"}, {"overall": "unknown"}, memory),
+                ({"overall": "pass"}, {"overall": "pass"}, {"status": "unknown"}),
+            ]
+            for predicates, sound, rss in cases:
+                with self.subTest(predicates=predicates, sound=sound, rss=rss["status"]):
+                    result = copy.deepcopy(base)
+                    result.update(status="complete", predicate_results=predicates,
+                                  sound_outcomes=sound, memory_high_water=4096,
+                                  memory_measurement=rss)
+                    path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+                    try:
+                        with mock.patch.object(q, "ignored", return_value=True):
+                            self.assertTrue(q.write_phase08_zip_report(result, path=path))
+                        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["status"],
+                                         "incomplete")
+                    finally:
+                        path.unlink(missing_ok=True)
 
     def test_first_frontend_fault_keeps_its_bounded_local_stage(self) -> None:
         from tools.mvs import qualify_local_boot as q
