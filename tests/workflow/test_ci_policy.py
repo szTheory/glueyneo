@@ -32,6 +32,21 @@ _REAL_SUBPROCESS_RUN = subprocess.run
 
 
 class ExampleRoutingTests(TestCase):
+    def test_phase08_archive_sources_route_and_enter_current_sdk_identity(self):
+        phase_sources = set(verify_sdk.FRONTEND_PHASE_SOURCE_FILES)
+        for path in sorted(phase_sources):
+            expected_jobs = ({policy.DOCS_JOB} if path in {"README.md", "LICENSE"}
+                             or path.startswith("docs/")
+                             else set(policy.REQUIRED_JOBS))
+            with self.subTest(path=path):
+                self.assertEqual(policy.classify_paths([path]), expected_jobs)
+
+        host_archive_sources = {"src/host/mvs_archive.c", "src/host/mvs_archive.h"}
+        self.assertTrue(host_archive_sources <= set(evidence.MVS_IMPORTER_SOURCE_FILES))
+        self.assertTrue(host_archive_sources <= set(evidence.RELEVANT_FILES))
+        self.assertEqual(policy.classify_paths([
+            "src/host/mvs_archive.c", "docs/first-play.md"]), set(policy.REQUIRED_JOBS))
+
     def test_example_helper_change_routes_runtime(self):
         runtime_paths = (
             "CMakeLists.txt",
