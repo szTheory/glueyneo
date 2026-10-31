@@ -5082,10 +5082,22 @@ class ImporterTests(unittest.TestCase):
         masks=[0]*220
         masks[1]=1; masks[3]=2; masks[14:16]=[64]*2; masks[149:179]=[64]*30
         action=actual(masks)
+        action["observed_events"] = [
+            dict(target_frame=138,mask=64,sample_sequence=150,successful_video_sequence=150),
+            dict(target_frame=168,mask=0,sample_sequence=180,successful_video_sequence=180),
+        ]
         plan=q._frontend_audio_replay_plan(action,schedule,"control",smoke)
         expected=masks[:]; expected[149:179]=[0]*30
-        self.assertEqual(plan,{"origin":10,"masks":expected})
-        self.assertEqual(q._frontend_audio_replay_plan(action,schedule,"action",smoke)["masks"],masks)
+        expected_events=[
+            dict(target_frame=138,mask=0,sample_sequence=150,successful_video_sequence=150),
+            dict(target_frame=168,mask=0,sample_sequence=180,successful_video_sequence=180),
+        ]
+        self.assertEqual(plan,{"origin":10,"masks":expected,"events":expected_events})
+        self.assertEqual(q._frontend_audio_replay_plan(action,schedule,"action",smoke),{
+            "origin":10,"masks":masks,"events":[
+                dict(target_frame=138,mask=64,sample_sequence=150,successful_video_sequence=150),
+                dict(target_frame=168,mask=0,sample_sequence=180,successful_video_sequence=180),
+            ]})
         self.assertTrue(q._frontend_audio_pair_inputs_valid(action,actual(expected),schedule,smoke))
         for index in (0,1,2,3,4,13,14,15,16,148,149,178,179,180,219):
             changed=expected[:]; changed[index] ^= 64

@@ -5513,6 +5513,33 @@ class InputOnlyReplayTests(unittest.TestCase):
                 smoke.mvs_input_replay_bytes(masks, dense_from=lo, dense_until=hi)
         self.assertEqual(len(smoke.mvs_input_replay_bytes([0]*8192,dense_from=1,dense_until=8192)),40+132*8191)
 
+    def test_bsv1_supports_separate_bounded_dense_observation_windows(self):
+        masks = [0] * 20
+        encoded = smoke.mvs_input_replay_bytes(masks, dense_ranges=[(3, 4), (10, 12)])
+        for frame in range(2, len(masks) + 1):
+            block = encoded[40 + (frame-2)*132:40 + (frame-1)*132]
+            observation = struct.unpack_from('<BBBBHh', block, 3 + 14*8)
+            self.assertEqual(observation[-1], int(frame in (3, 4, 10, 11, 12)), frame)
+        for ranges in ([], [(3, 4), (4, 5)], [(5, 4)], [(0, 1)], [(1, 21)]):
+            with self.subTest(ranges=ranges), self.assertRaises(smoke.SmokeBlocked):
+                smoke.mvs_input_replay_bytes(masks, dense_ranges=ranges)
+
+    def test_replay_event_video_requires_exact_source_sample_and_role_mask(self):
+        matcher = getattr(smoke, "_matching_replay_event_video", None)
+        self.assertTrue(callable(matcher), "replay event matching must bind an exact sample")
+        event = dict(target_frame=3488, mask=0, sample_sequence=4418,
+                     successful_video_sequence=4418)
+        records = [
+            dict(event_kind="V", sample_sequence=4388, sampled_mask=0,
+                 successful_video_sequence=4388),
+            dict(event_kind="V", sample_sequence=4418, sampled_mask=0,
+                 successful_video_sequence=4418),
+        ]
+        self.assertEqual(matcher(records, event, lower=4388, upper=4452), records[1])
+        for bad_event in (dict(event, mask=64), dict(event, sample_sequence=4419),
+                          dict(event, successful_video_sequence=4453)):
+            self.assertIsNone(matcher(records, bad_event, lower=4388, upper=4452))
+
 
 class FrontendAudioCaptureTests(unittest.TestCase):
     def make_wave(self, path: Path, samples: bytes) -> None:
