@@ -5508,6 +5508,13 @@ def _manual_active_window(collector, keys, captures, origin, total, targets, rem
         collector.drain = original_drain
 
 
+def _active_scene_observation_burst_start(capture_frames: list[int]) -> int | None:
+    """Return the bounded pre-capture observation burst start, if captures exist."""
+    if not capture_frames:
+        return None
+    return max(0, capture_frames[0] - 40)
+
+
 def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, object], *,
                                invocation_id: str, manual_handoff=None,
                                audio_control: str | None = None,
@@ -5716,12 +5723,13 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         timeline = [(frame, 0, value) for frame, value in events]
                         timeline += [(frame, 1, None) for frame in targets]
                         # Ordinary observation checkpoints may lag by 31 callbacks;
-                        # arm the diagnostic burst before the first capture target.
-                        if targets:
-                            timeline.append((max(0, targets[0] - 40), -1, None))
-                        elif zip_audio_only and replay_masks is None:
-                            timeline.append((max(0, events[0][0] - 40), -1, None))
-                            timeline.append((min(total, events[-1][0] + 32), -2, None))
+                        # dense observations are needed around visual captures only.
+                        # Audio-only traces retain per-frame audio rows and the input
+                        # transition records; a long video burst would exhaust the
+                        # bounded event log before the later sound windows.
+                        burst_start = _active_scene_observation_burst_start(targets)
+                        if burst_start is not None:
+                            timeline.append((burst_start, -1, None))
                         last_replay_event_video = origin
                         for frame, kind, value in sorted(timeline):
                             wait_mask = (replay_masks[min(len(replay_masks), origin + frame)-1]
@@ -5732,9 +5740,6 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                             if kind == -1:
                                 if replay_masks is None:
                                     keys.set_observation_burst(True)
-                            elif kind == -2:
-                                if replay_masks is None:
-                                    keys.set_observation_burst(False)
                             elif kind == 0:
                                 before_video = latest_video(records)["successful_video_sequence"]
                                 if replay_masks is None:
