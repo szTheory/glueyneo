@@ -53,6 +53,243 @@ class ActivePNGSnapshotTests(unittest.TestCase):
             self.assertTrue(producer.exists())
 
 
+class Phase08RecoveryLifecycleTests(unittest.TestCase):
+    @staticmethod
+    def _fixture(root: Path, *, fault: str | None = None):
+        from contextlib import nullcontext
+        from tools.mvs import qualify_local_boot as q
+
+        game, bios, core = root / "selected.zip", root / "neogeo.zip", root / "core.dylib"
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("roms/p1.bin", b"public synthetic selected game")
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("sm1.sm1", b"public synthetic SM1")
+            archive.writestr("mainbios.bin", b"public synthetic main BIOS")
+            archive.writestr("000-lo.lo", b"public synthetic zoom")
+        core.write_bytes(b"public synthetic pinned core")
+        progress, scratch, captures, report = (
+            root / name for name in ("progress", "scratch", "captures", "report"))
+        for directory in (progress, scratch, captures, report):
+            directory.mkdir()
+        core_identity = {"path": str(core.resolve()), "sha256": smoke.sha256(core)}
+        app_identity = {
+            "retroarch_version": smoke.EXPECTED_VERSION,
+            "retroarch_executable_sha256": "5" * 64,
+            "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+            "core_sha256": core_identity["sha256"],
+        }
+        base_configuration = {"effective_sha256": "6" * 64}
+        processes = []
+        events = []
+        current_pid = [None]
+        clock = [1_000_000]
+        monotonic = [0.0]
+        child_starts = {}
+
+        class FakeProcess:
+            def __init__(self, pid):
+                self.pid = pid
+                self.returncode = None
+                self.terminated = False
+                self.wait_calls = 0
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                self.wait_calls += 1
+                self.returncode = 0
+                return self.returncode
+
+            def terminate(self):
+                self.terminated = True
+                self.returncode = 0
+
+            def kill(self):
+                self.returncode = -9
+
+        def write_video_records(descriptor):
+            payload = (b"glueyneo: mvs B 0 0 0 0\n"
+                       b"glueyneo: mvs S 1 0 0 0\n"
+                       b"glueyneo: mvs V 2 0 1 100\n"
+                       b"glueyneo: mvs V 3 0 2 200\n")
+            os.write(descriptor, payload)
+
+        def popen(command, *, stdout=None, stderr=None, start_new_session=False, **_kwargs):
+            ordinal = len(processes)
+            pid = 730 + ordinal
+            if fault == "retry_spawn" and ordinal == 1:
+                raise OSError("synthetic retry spawn failure")
+            process = FakeProcess(pid)
+            current_pid[0] = pid
+            child_starts[pid] = f"owned-start-{pid}"
+            processes.append(process)
+            events.append(("spawn", pid, tuple(map(str, command))))
+            if ordinal == 1 and fault != "retry_no_video":
+                write_video_records(stderr)
+            elif ordinal == 0 and fault == "no_failed_child_records":
+                write_video_records(stderr)
+            return process
+
+        def read_start(pid):
+            if fault == "start_identity" and pid == 730:
+                return None
+            return child_starts.get(pid)
+
+        def capture(pid, destination):
+            destination.write_bytes(active_png_fixture(
+                b"owned synthetic frontend window", width=800, height=600))
+            owner = pid + 99 if fault == "foreign_window" else pid
+            events.append(("capture", pid, owner))
+            return {"owner_pid": owner, "window_id": 42}
+
+        def recognize(_path):
+            if fault == "ocr_error":
+                raise OSError("synthetic OCR failure")
+            return "notification_not_observed" if fault == "wrong_notification" else "missing_sm1_visible"
+
+        def reap(process, _timeout):
+            if fault == "cleanup_first" and process.wait_calls == 0:
+                raise OSError("synthetic cleanup failure")
+            result = process.wait()
+            events.append(("reap", process.pid, result))
+            return result
+
+        def release(process):
+            events.append(("release", process.pid))
+            if fault == "release" and process.pid == 730:
+                raise OSError("synthetic neutral release failure")
+
+        def kill_group(process):
+            events.append(("kill-owned", process.pid))
+            process.kill()
+
+        host = {
+            "popen": popen,
+            "launch_window": nullcontext,
+            "validate_inputs": lambda args: (
+                Path("/Applications/RetroArch.app/Contents/MacOS/RetroArch"),
+                core, Path(args.content),
+                {**app_identity, "content_route": "zip", "content_kind": "selected-mvs"}),
+            "clock_ns": lambda: clock.__setitem__(0, clock[0] + 10) or clock[0],
+            "monotonic": lambda: monotonic.__setitem__(0, monotonic[0] +
+                (121.0 if fault == "timeout" and monotonic[0] > 0 else 0.001)) or monotonic[0],
+            "sleep": lambda seconds: monotonic.__setitem__(0, monotonic[0] + seconds),
+            "read_process_start": read_start,
+            "frontmost_pid": lambda: current_pid[0],
+            "capture_window": capture,
+            "recognize": recognize,
+            "focus_owned_frontend": lambda process: current_pid.__setitem__(0, process.pid),
+            "preflight_keyboard_posting": lambda **_kwargs: None,
+            "post_key_transition": lambda *_args, **_kwargs: None,
+            "release_neutral_input": release,
+            "reap_frontend": reap,
+            "kill_launched_group": kill_group,
+        }
+        factory = getattr(smoke, "create_phase08_recovery_services", None)
+        if not callable(factory):
+            return None, (game, bios, core, progress, scratch, captures, report), processes, events
+        services = factory(core=core_identity, frontend_identity=app_identity,
+                           configuration_identity=base_configuration,
+                           report_directory=report, host_services=host)
+        identity_context = {
+            "input_identity": {"game_zip_sha256": smoke.sha256(game),
+                               "bios_zip_sha256": smoke.sha256(bios)},
+            "code_identity": {"frontend_sources": {"core_sha256": core_identity["sha256"]},
+                              "importer": {"scope": "production", "sha256": "7" * 64}},
+            "frontend_identity": app_identity,
+            "configuration_identity": base_configuration,
+        }
+        result = smoke.run_phase08_zip_recovery_sequence(
+            run_nonce="a" * 32, game_zip=game, accepted_bios_zip=bios,
+            progress_directory=progress, scratch_directory=scratch,
+            capture_root=captures, identity_context=identity_context, services=services)
+        with mock.patch.object(q, "ignored", return_value=True):
+            outcome = q._phase08_zip_recovery_observation(result)
+        return (result, outcome), (game, bios, core, progress, scratch, captures, report), processes, events
+
+    def test_production_two_child_order_and_evidence(self):
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), (_game, _bios, _core, _progress, scratch, _captures,
+                                _report), processes, events = self._fixture(Path(temporary))
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(outcome["notification_outcome"], "pass")
+            self.assertEqual(outcome["retry_outcome"], "pass")
+            self.assertEqual(outcome["sentinel_outcome"], "pass")
+            children = result["child_invocations"]
+            self.assertEqual([child["role"] for child in children], ["missing_sm1", "valid_retry"])
+            self.assertNotEqual(children[0]["invocation_id"], children[1]["invocation_id"])
+            self.assertLess(children[0]["ended_at_ns"], children[1]["started_at_ns"])
+            cleanup = result["recovery_observation"]["failed_child_cleanup"]
+            self.assertLess(cleanup["completed_at_ns"], children[1]["started_at_ns"])
+            self.assertEqual(result["recovery_observation"]["retry"]["video_witness"], {
+                "status": "complete", "policy": "adapter_video", "video_sequences": [1, 2]})
+            self.assertEqual(len(processes), 2)
+            self.assertTrue(all(process.returncode == 0 for process in processes))
+            self.assertEqual([event[0] for event in events if event[0] in {"spawn", "reap"}],
+                             ["spawn", "reap", "spawn", "reap"])
+            scratch_snapshot = result["recovery_observation"]["sentinels"]["scratch_after_recovery"]
+            self.assertFalse(any("retroarch" in row["name"].lower() for row in scratch_snapshot))
+
+    def test_timeout_and_fault_reap_only_owned_children(self):
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        for fault in ("start_identity", "ocr_error", "retry_spawn", "retry_no_video",
+                      "timeout",
+                      "release", "cleanup_first"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                (result, _outcome), (_game, _bios, _core, _progress, _scratch,
+                                     _captures, _report), processes, events = self._fixture(
+                                         Path(temporary), fault=fault)
+                self.assertEqual(result["status"], "incomplete")
+                self.assertTrue(all(process.returncode is not None for process in processes),
+                                f"owned process survived {fault}")
+                self.assertFalse(any(event[0] == "kill-owned" and event[1] > 731
+                                     for event in events),
+                                 "a foreign or unregistered process must never be cleaned")
+
+    def test_stale_or_foreign_child_and_missing_records_refused(self):
+        from tools.mvs import qualify_local_boot as q
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        for fault in ("foreign_window", "wrong_notification", "no_failed_child_records"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                (result, outcome), (_game, _bios, _core, _progress, _scratch,
+                                    _captures, _report), processes, _events = self._fixture(
+                                        Path(temporary), fault=fault)
+                self.assertNotEqual(outcome["notification_outcome"], "pass")
+                self.assertNotEqual(outcome["outcome"], "pass")
+                self.assertTrue(all(process.returncode is not None for process in processes))
+                forged = dict(result, child_invocations=[*result["child_invocations"],
+                    dict(result["child_invocations"][0])])
+                forged["recovery_observation"] = dict(
+                    result["recovery_observation"], child_invocations=forged["child_invocations"])
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertNotEqual(q._phase08_zip_recovery_observation(forged)["outcome"], "pass")
+
+    def test_failed_retry_and_changed_sentinels_remain_incomplete(self):
+        from tools.mvs import qualify_local_boot as q
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        for fault in ("retry_spawn", "retry_no_video"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                (result, outcome), (_game, _bios, _core, _progress, _scratch,
+                                    _captures, _report), _processes, _events = self._fixture(
+                                        Path(temporary), fault=fault)
+                self.assertEqual(result["status"], "incomplete")
+                self.assertNotEqual(outcome["retry_outcome"], "pass")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (result, outcome), (game, _bios, _core, _progress, _scratch,
+                                _captures, _report), _processes, _events = self._fixture(root)
+            self.assertEqual(result["status"], "complete")
+            game.write_bytes(b"changed after the owned recovery run")
+            with mock.patch("tools.mvs.qualify_local_boot.ignored", return_value=True):
+                self.assertNotEqual(q._phase08_zip_recovery_observation(result)["outcome"], "pass")
+
+
 class Phase08RecoveryObservationTests(unittest.TestCase):
     @staticmethod
     def _observe(root, *, ocr="missing_sm1_visible", at=150,

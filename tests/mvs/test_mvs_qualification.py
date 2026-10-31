@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import binascii
 import copy
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 import hashlib
 import io
 import json
@@ -14,6 +15,7 @@ import os
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 import tempfile
 import threading
@@ -431,6 +433,8 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                     self.assertEqual(report["status"], "incomplete")
                 finally:
                     path.unlink(missing_ok=True)
+
+
             mutations = [
                 ("stale retry receipt", "retry_outcome", lambda e: e["retry"].update(run_nonce="f" * 32)),
                 ("normalized GNMV retry", "retry_outcome", lambda e: e["retry"].update(content_route="gnmv")),
@@ -1203,6 +1207,306 @@ def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
             if duplicate_audio_bios:
                 archive.writestr(AUDIO_BIOS_NAME, bytes([0xA8]) * AUDIO_BIOS_SIZE)
     return target.getvalue()
+
+
+class Phase08RecoveryCliTests(unittest.TestCase):
+    def _run_ordinary_main(self, root: Path, *, unknown_notification: bool = False):
+        from tools.mvs import qualify_local_boot as q
+
+        old_cwd = Path.cwd()
+        local = root / "local"
+        qualification_dir = local / "qualification"
+        roms_dir = local / "roms"
+        qualification_dir.mkdir(parents=True)
+        roms_dir.mkdir()
+        game, bios, core = (qualification_dir / name for name in
+                            ("synthetic-game.zip", "synthetic-bios.zip", "synthetic-core.dylib"))
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("roms/p1.bin", b"public synthetic selected game")
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("sm1.sm1", b"public synthetic SM1")
+            archive.writestr("mainbios.bin", b"public synthetic main BIOS")
+            archive.writestr("000-lo.lo", b"public synthetic zoom")
+        core.write_bytes(b"public synthetic pinned core")
+        game_identity, bios_identity = q._file_identity(game), q._file_identity(bios)
+        input_identity = [dict(role="game_zip", **game_identity),
+                          dict(role="bios_zip", **bios_identity)]
+        importer = {"scope": "production", "path": str(root / "fake-importer"),
+                    "sha256": "7" * 64}
+        app_identity = {
+            "retroarch_version": smoke.EXPECTED_VERSION,
+            "retroarch_executable_sha256": "5" * 64,
+            "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+            "core_sha256": smoke.sha256(core),
+        }
+        schedule = {"active_frames": 3600, "pairs": {
+            name: {"action": "1:0x20,2:0x0", "control": "1:0x0",
+                   "capture_frames": [2523, 2559, 2600, 2640, 2670, 2700]}
+            for name in ("right", "left", "fire", "combined", "scroll")}}
+        sample_work, sample_captures = root / "sample-work", root / "sample-captures"
+        sample_system = sample_work / "system"
+        sample_work.mkdir()
+        sample_captures.mkdir()
+        sample_system.mkdir()
+        sample_config = smoke.write_frontend_config(
+            sample_work, sample_captures, direct_log=True, system_directory=sample_system)
+        with sample_config.open("a", encoding="utf-8") as stream:
+            stream.write('config_save_on_exit = "false"\n')
+        configuration_identity = q._frontend_configuration_identity(
+            sample_config.read_text(encoding="utf-8"), work_directory=sample_work.resolve(),
+            capture_directory=sample_captures.resolve(), system_directory=sample_system.resolve())
+        assert configuration_identity is not None
+        contract = {
+            "contract_identity": "d" * 64,
+            "media_identity": input_identity,
+            "code_identity": {"importer": importer},
+            "schedule": schedule,
+            "frontend": {"frozen": True, "sources": {},
+                         "schedule": schedule,
+                         "native_schedule_identity": q.active_scene_configuration_identity(schedule),
+                         "app_identity": app_identity,
+                         "configuration_identity": configuration_identity},
+        }
+        scene_path = qualification_dir / "phase06-contract.json"
+        sound_path = qualification_dir / "phase07-sound-contract.json"
+        manifest_path = qualification_dir / "phase08-inputs.json"
+        scene_path.write_text("{}\n", encoding="utf-8")
+        sound_path.write_text("{}\n", encoding="utf-8")
+        manifest_path.write_text(json.dumps({"schema_version": 1,
+            "game_zip": str(game), "bios_zip": str(bios)}), encoding="utf-8")
+        report_path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+        core_identity = {"path": str(core.resolve()), "sha256": smoke.sha256(core)}
+        child_processes = []
+        current_pid = [None]
+        starts = {}
+        events = []
+        tick = [1000]
+
+        class FakeProcess:
+            def __init__(self, pid):
+                self.pid, self.returncode = pid, None
+                self.wait_calls = 0
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                self.wait_calls += 1
+                self.returncode = 0
+                return 0
+
+            def terminate(self):
+                self.returncode = 0
+
+            def kill(self):
+                self.returncode = -9
+
+        def popen(command, *, stdout=None, stderr=None, start_new_session=False, **_kwargs):
+            pid = 880 + len(child_processes)
+            child = FakeProcess(pid)
+            child_processes.append(child)
+            current_pid[0] = pid
+            starts[pid] = f"owned-start-{pid}"
+            events.append(("spawn", pid, tuple(map(str, command))))
+            if len(child_processes) == 2:
+                os.write(stderr, b"glueyneo: mvs B 0 0 0 0\n"
+                          b"glueyneo: mvs S 1 0 0 0\n"
+                          b"glueyneo: mvs V 2 0 1 100\n"
+                          b"glueyneo: mvs V 3 0 2 200\n")
+            return child
+
+        def capture(pid, destination):
+            rows = (b"\0" + bytes(800 * 3)) * 600
+            def chunk(kind, payload):
+                return (struct.pack(">I", len(payload)) + kind + payload +
+                        struct.pack(">I", zlib.crc32(kind + payload) & 0xffffffff))
+            destination.write_bytes(
+                b"\x89PNG\r\n\x1a\n" +
+                chunk(b"IHDR", struct.pack(">IIBBBBB", 800, 600, 8, 2, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+            return {"owner_pid": pid, "window_id": 42}
+
+        host = {
+            "popen": popen,
+            "launch_window": contextlib.nullcontext,
+            "validate_inputs": lambda args: (
+                Path("/Applications/RetroArch.app/Contents/MacOS/RetroArch"),
+                core, Path(args.content), {**app_identity, "content_route": "zip",
+                                          "content_kind": "selected-mvs"}),
+            "clock_ns": lambda: tick.__setitem__(0, tick[0] + 10) or tick[0],
+            "monotonic": time.monotonic,
+            "sleep": lambda _seconds: None,
+            "read_process_start": lambda pid: starts.get(pid),
+            "frontmost_pid": lambda: current_pid[0],
+            "capture_window": capture,
+            "recognize": lambda _path: "unknown" if unknown_notification else "missing_sm1_visible",
+            "focus_owned_frontend": lambda process: current_pid.__setitem__(0, process.pid),
+            "preflight_keyboard_posting": lambda **_kwargs: None,
+            "post_key_transition": lambda *_args, **_kwargs: None,
+            "release_neutral_input": lambda process: events.append(("release", process.pid)),
+            "reap_frontend": lambda process, _timeout: process.wait(),
+            "kill_launched_group": lambda process: process.kill(),
+        }
+        counter = [0]
+        active_directories = []
+        def create_run_directory():
+            counter[0] += 1
+            directory = qualification_dir / ("run-" + f"{counter[0]:032x}")
+            directory.mkdir()
+            if counter[0] > 1:
+                (directory / "captures").mkdir()
+            active_directories.append(directory)
+            return directory
+
+        normalized_bundle = [None]
+        def fake_importer(command, **_kwargs):
+            normalized_bundle[0] = Path(command[-1])
+            normalized_bundle[0].write_bytes(b"public synthetic normalized bundle")
+            return type("Result", (), {"returncode": 0})()
+
+        scene_calls = [0]
+        def fake_scene_runner(args, _run_schedule, *, invocation_id):
+            scene_calls[0] += 1
+            work = root / f"scene-work-{scene_calls[0]}"
+            capture_dir = Path(args.capture_dir)
+            work.mkdir()
+            system = work / "system"
+            system.mkdir()
+            shutil.copyfile(bios, system / "neogeo.zip")
+            config = smoke.write_frontend_config(work, capture_dir, direct_log=True,
+                                                 system_directory=system)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text(encoding="utf-8")
+            video = [{"event_kind": "V", "sample_sequence": 2, "sampled_mask": 0,
+                      "successful_video_sequence": 1, "executed_cycles": 100,
+                      "invocation_id": invocation_id}]
+            observations = [{"event_kind": "B", "sample_sequence": 0, "sampled_mask": 0,
+                             "successful_video_sequence": 0, "executed_cycles": 0,
+                             "invocation_id": invocation_id},
+                            {"event_kind": "S", "sample_sequence": 1, "sampled_mask": 0,
+                             "successful_video_sequence": 0, "executed_cycles": 0,
+                             "invocation_id": invocation_id}, *video,
+                            {"event_kind": "P", "sample_sequence": 2, "sampled_mask": 0,
+                             "successful_video_sequence": 1, "executed_cycles": 100,
+                             "invocation_id": invocation_id}]
+            return {
+                "status": "incomplete", "invocation_id": invocation_id,
+                "identity": app_identity, "configuration_text": text,
+                "configuration_work_directory": str(work),
+                "configuration_sha256": smoke.sha256(config),
+                "selected_bundle_sha256": smoke.sha256(normalized_bundle[0]),
+                "content_route": "zip", "frontend_content_sha256": smoke.sha256(game),
+                "system_bios_sha256": smoke.sha256(bios),
+                "system_directory_scope": "isolated", "observations": observations,
+                "adapter_frame_witness": {"policy": "libretro_video_callback_v1",
+                                           "video_sequences": [1]},
+                "captures": [],
+            }
+
+        old_cwd = Path.cwd()
+        try:
+            os.chdir(root)
+            with ExitStack() as stack:
+                stack.enter_context(mock.patch.object(q, "ignored", return_value=True))
+                stack.enter_context(mock.patch.object(q, "PHASE06_CONTRACT_PATH", scene_path))
+                stack.enter_context(mock.patch.object(q, "PHASE07_SOUND_CONTRACT_PATH", sound_path))
+                stack.enter_context(mock.patch.object(q, "PHASE08_INPUTS_PATH", manifest_path))
+                stack.enter_context(mock.patch.object(q, "validate_scene_contract",
+                                                      return_value=("valid", contract)))
+                stack.enter_context(mock.patch.object(q, "_resolve_active_scene_media",
+                    return_value=("valid", (game, bios), input_identity)))
+                stack.enter_context(mock.patch.object(q, "_active_scene_importer_identity",
+                                                      return_value=importer))
+                stack.enter_context(mock.patch.object(q, "_active_scene_importer_identity_stable",
+                                                      return_value=True))
+                stack.enter_context(mock.patch.object(q, "_current_frontend_core",
+                                                      return_value=core_identity))
+                stack.enter_context(mock.patch.object(q, "_active_frontend_sources",
+                    return_value={"core_sha256": core_identity["sha256"],
+                                  "evaluator": {"sha256": "1" * 64},
+                                  "collector_sha256": "2" * 64, "replay_sha256": "3" * 64}))
+                stack.enter_context(mock.patch.object(q, "_read_phase07_sound_contract",
+                    return_value={"frozen": True, "contract_identity": "4" * 64}))
+                stack.enter_context(mock.patch.object(q, "_phase07_sound_contract_scene_binding_valid",
+                                                      return_value=True))
+                stack.enter_context(mock.patch.object(q, "_active_frontend_frozen_evidence_valid",
+                                                      return_value=True))
+                stack.enter_context(mock.patch.object(q, "_active_frontend_schedule_compatible",
+                                                      return_value=True))
+                stack.enter_context(mock.patch.object(q, "_create_active_scene_run_directory",
+                                                      side_effect=create_run_directory))
+                stack.enter_context(mock.patch.object(q, "checked_importer_command",
+                                                      return_value="public-synthetic-importer"))
+                stack.enter_context(mock.patch.object(q.subprocess, "run", side_effect=fake_importer))
+                stack.enter_context(mock.patch.object(q, "_selected_v3_bundle_has_zoom_role",
+                                                      return_value=True))
+                stack.enter_context(mock.patch.object(q, "_phase07_contract_files_unchanged",
+                                                      return_value=True))
+                stack.enter_context(mock.patch.object(q, "_run_active_scene_audio_trace",
+                    return_value={"status": "pass", "capture_status": "pass",
+                                  "route_status": "pass", "audibility": "unknown",
+                                  "recognizable_sound": "unknown"}))
+                stack.enter_context(mock.patch.object(q, "_run_frontend_audio_controls",
+                    return_value={"status": "pass", "recordings": {}, "traces": {},
+                                  "sound_outcomes": {"overall": "unknown"}}))
+                stack.enter_context(mock.patch.object(q, "_evaluate_active_frontend_pairs",
+                    return_value={"overall": "unknown", "scene": "unknown",
+                                  "composition": "unknown"}))
+                stack.enter_context(mock.patch.object(q, "_load_retroarch_smoke",
+                                                      return_value=smoke))
+                stack.enter_context(mock.patch.object(smoke, "run_mvs_active_scene",
+                                                      side_effect=fake_scene_runner))
+                real_factory = getattr(q, "_create_phase08_recovery_services", None)
+                self.assertTrue(callable(real_factory),
+                                "ordinary ZIP CLI has no production recovery factory")
+                q_factory = stack.enter_context(mock.patch.object(
+                    q, "_create_phase08_recovery_services", wraps=real_factory))
+                real_smoke_factory = getattr(smoke, "create_phase08_recovery_services", None)
+                self.assertTrue(callable(real_smoke_factory),
+                                "qualifier factory has no production owned-child adapter")
+                def wrapped_smoke_factory(**kwargs):
+                    kwargs["host_services"] = host
+                    return real_smoke_factory(**kwargs)
+                smoke_factory = stack.enter_context(mock.patch.object(
+                    smoke, "create_phase08_recovery_services", side_effect=wrapped_smoke_factory))
+                argv = ["qualify_local_boot.py", "--active-scene", "frontend",
+                        "--scene-contract", scene_path.as_posix(),
+                        "--sound-contract", sound_path.as_posix(),
+                        "--content-route", "zip", "--zip-input-manifest", manifest_path.as_posix(),
+                        "--phase08-report", report_path.as_posix()]
+                with mock.patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+                    exit_code = q.main()
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            return exit_code, report, q_factory.call_count, smoke_factory.call_count, events
+        finally:
+            os.chdir(old_cwd)
+
+    def test_main_zip_uses_production_recovery_factory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            exit_code, report, q_calls, smoke_calls, events = self._run_ordinary_main(
+                Path(temporary))
+            self.assertEqual(exit_code, 1)
+            self.assertEqual(q_calls, 1)
+            self.assertEqual(smoke_calls, 1)
+            self.assertEqual(report["notification_outcome"], "pass")
+            self.assertEqual(report["retry_outcome"], "pass")
+            self.assertEqual(report["sentinel_outcome"], "pass")
+            self.assertEqual(report["status"], "incomplete",
+                             "unknown scene/sound/RSS must not become accepted by recovery")
+            self.assertEqual([event[0] for event in events if event[0] in {"spawn", "reap"}],
+                             ["spawn", "reap", "spawn", "reap"])
+
+    def test_main_zip_missing_recovery_evidence_stays_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            exit_code, report, q_calls, smoke_calls, _events = self._run_ordinary_main(
+                Path(temporary), unknown_notification=True)
+            self.assertEqual(exit_code, 1)
+            self.assertEqual(q_calls, 1)
+            self.assertEqual(smoke_calls, 1)
+            self.assertEqual(report["notification_outcome"], "unknown")
+            self.assertNotEqual(report["recovery_outcome"], "pass")
+            self.assertEqual(report["status"], "incomplete")
 
 
 class ImporterTests(unittest.TestCase):
