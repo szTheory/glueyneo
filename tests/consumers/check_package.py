@@ -433,6 +433,208 @@ def check_core_self_contained(prefix: Path) -> None:
                              code="core-dependency")
 
 
+PLAYER_PLATFORMS = {
+    "linux-x86_64": ("linux", "x86_64", ".so"),
+    "macos-arm64": ("macos", "arm64", ".dylib"),
+    "windows-x86_64": ("windows", "x86_64", ".dll"),
+}
+PLAYER_NOTICES = {
+    "licenses/libretro/libretro.h",
+    "licenses/libretro/NOTICE.md",
+    "licenses/chips/NOTICE.md",
+    "licenses/ymfm/LICENSE",
+    "licenses/ymfm/NOTICE.md",
+    "licenses/zlib/LICENSE",
+}
+PLAYER_DIRECTORIES = {
+    "core", "info", "docs", "licenses", "licenses/libretro",
+    "licenses/chips", "licenses/ymfm", "licenses/zlib",
+}
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CheckError("player artifact manifest contains a duplicate field")
+        result[key] = value
+    return result
+
+
+def _load_player_core_system_info(core: Path) -> dict[str, object]:
+    source = r"""
+import ctypes
+import json
+import sys
+
+class RetroSystemInfo(ctypes.Structure):
+    _fields_ = [
+        ("library_name", ctypes.c_char_p),
+        ("library_version", ctypes.c_char_p),
+        ("valid_extensions", ctypes.c_char_p),
+        ("need_fullpath", ctypes.c_bool),
+        ("block_extract", ctypes.c_bool),
+    ]
+
+library = ctypes.CDLL(sys.argv[1])
+get_info = library.retro_get_system_info
+get_info.argtypes = [ctypes.POINTER(RetroSystemInfo)]
+get_info.restype = None
+info = RetroSystemInfo()
+get_info(ctypes.byref(info))
+print(json.dumps({
+    "library_name": info.library_name.decode("utf-8") if info.library_name else None,
+    "library_version": info.library_version.decode("utf-8") if info.library_version else None,
+    "valid_extensions": info.valid_extensions.decode("utf-8") if info.valid_extensions else None,
+    "need_fullpath": bool(info.need_fullpath),
+    "block_extract": bool(info.block_extract),
+}, sort_keys=True))
+"""
+    env = dict(os.environ)
+    for name in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"):
+        env.pop(name, None)
+    try:
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", source, str(core.resolve(strict=True))],
+            cwd=Path(tempfile.gettempdir()), env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise CheckError("player core could not be loaded by an isolated consumer") from error
+    if result.returncode:
+        raise CheckError(f"player core load/system-info consumer failed: {result.stdout[-4000:]}")
+    try:
+        info = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise CheckError("player core system-info consumer returned malformed output") from error
+    if not isinstance(info, dict):
+        raise CheckError("player core system-info consumer returned a non-object")
+    return info
+
+
+def _player_info_values(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as error:
+        raise CheckError("player info file could not be read") from error
+    for line in lines:
+        match = re.fullmatch(r'([a-z][a-z0-9_]*) = "([^"\r\n]*)"', line)
+        if match is None:
+            raise CheckError("player info file contains an unsupported line")
+        key, value = match.groups()
+        if key in values:
+            raise CheckError("player info file contains a duplicate field")
+        values[key] = value
+    return values
+
+
+def verify_player_bundle(bundle_root: Path, *, platform_name: str,
+                         source_commit: str, version: str,
+                         source_archive_sha256: str) -> dict[str, object]:
+    """Verify the exact relocated player layout and load its real Libretro core."""
+    platform_identity = PLAYER_PLATFORMS.get(platform_name)
+    if platform_identity is None:
+        raise CheckError("player archive names an unsupported platform", code="wrong-platform")
+    os_name, architecture, suffix = platform_identity
+    if not bundle_root.is_dir() or bundle_root.is_symlink():
+        raise CheckError("player bundle root is missing or unsafe", code="missing-player-root")
+    manifest_path = bundle_root / "artifact-manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"),
+                              object_pairs_hook=_reject_duplicate_json_keys)
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise CheckError("player artifact manifest could not be read") from error
+    expected_fields = {"schema_version", "kind", "source_commit", "version", "platform",
+                       "architecture", "configuration", "source_archive", "assets"}
+    if not isinstance(manifest, dict) or set(manifest) != expected_fields:
+        raise CheckError("player artifact manifest fields are missing or unexpected")
+    if (type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1
+            or manifest.get("kind") != "player"
+            or manifest.get("source_commit") != source_commit
+            or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source_commit)
+            or manifest.get("version") != version
+            or manifest.get("platform") != os_name
+            or manifest.get("architecture") != architecture
+            or manifest.get("configuration") != "Release"):
+        raise CheckError("player source/version/platform identity is stale or mismatched")
+    source = manifest.get("source_archive")
+    if (not isinstance(source, dict) or set(source) != {"name", "sha256"}
+            or source.get("name") != f"glueyneo-source-{version}.tar.gz"
+            or source.get("sha256") != source_archive_sha256
+            or not re.fullmatch(r"[0-9a-f]{64}", source_archive_sha256)):
+        raise CheckError("player source archive identity is missing or mismatched")
+
+    core_relative = f"core/glueyneo_libretro{suffix}"
+    expected_files = {
+        core_relative,
+        "info/glueyneo_libretro.info",
+        "docs/first-play.md",
+        "LICENSE",
+        *PLAYER_NOTICES,
+        "artifact-manifest.json",
+    }
+    observed_files: set[str] = set()
+    observed_directories: set[str] = set()
+    try:
+        for path in bundle_root.rglob("*"):
+            if path.is_symlink():
+                raise CheckError("player bundle contains a link")
+            if path.is_file():
+                observed_files.add(path.relative_to(bundle_root).as_posix())
+            elif path.is_dir():
+                observed_directories.add(path.relative_to(bundle_root).as_posix())
+            else:
+                raise CheckError("player bundle contains a non-file member")
+    except OSError as error:
+        raise CheckError("player bundle directory could not be read") from error
+    if observed_files != expected_files:
+        raise CheckError("player bundle has missing, extra, or wrong-platform members")
+    if observed_directories != PLAYER_DIRECTORIES:
+        raise CheckError("player bundle has missing, extra, or unexpected directories")
+
+    assets = manifest.get("assets")
+    if not isinstance(assets, list):
+        raise CheckError("player asset manifest is missing")
+    asset_rows: dict[str, dict[str, object]] = {}
+    for row in assets:
+        if not isinstance(row, dict) or set(row) != {"path", "size", "sha256"}:
+            raise CheckError("player asset manifest row is malformed")
+        path, size, digest = row["path"], row["size"], row["sha256"]
+        if (not isinstance(path, str) or path in asset_rows or path not in expected_files - {"artifact-manifest.json"}
+                or type(size) is not int or size <= 0
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+            raise CheckError("player asset manifest contains a duplicate or invalid member")
+        asset_rows[path] = row
+    if set(asset_rows) != expected_files - {"artifact-manifest.json"}:
+        raise CheckError("player asset manifest does not cover every package member")
+    for relative, row in asset_rows.items():
+        path = bundle_root / relative
+        if (path.is_symlink() or not path.is_file() or path.stat().st_size != row["size"]
+                or sha256(path) != row["sha256"]):
+            raise CheckError(f"player archive member size or digest differs: {relative}")
+
+    info = _player_info_values(bundle_root / "info/glueyneo_libretro.info")
+    display_version = f"{version} (source {source_commit})"
+    if (info.get("display_version") != display_version
+            or info.get("supported_extensions") != "bin|gnmv|zip"):
+        raise CheckError("player info file version or extensions differ from its artifact identity")
+    core = bundle_root / core_relative
+    check_core_self_contained(bundle_root)
+    runtime_info = _load_player_core_system_info(core)
+    if (runtime_info.get("library_name") != "Glueyneo"
+            or runtime_info.get("library_version") != display_version
+            or runtime_info.get("valid_extensions") != info.get("supported_extensions")
+            or runtime_info.get("need_fullpath") is not True
+            or runtime_info.get("block_extract") is not True):
+        raise CheckError("loaded player core system-info differs from its matching info file")
+    return {"outcome": "pass", "case_id": "player.core-system-info",
+            "assertions": 8, "platform": platform_name,
+            "source_commit": source_commit, "version": version,
+            "core_sha256": sha256(core), "library_version": runtime_info["library_version"],
+            "valid_extensions": runtime_info["valid_extensions"]}
+
+
 def shared_exports(library: Path) -> list[str]:
     name, executable = export_inspector()
     if name == "dumpbin":

@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import release_manifest
 import release_state
 import public_content
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_package
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1062,10 +1064,126 @@ class PlayerArchiveTests(unittest.TestCase):
         if result.returncode:
             raise AssertionError("release archive build failed:\n" + result.stdout + result.stderr)
         cls.record = json.loads(result.stdout)
+        cls.version = cls.record["version"]
+        cls.player_archive = cls.output / cls.record.get(
+            "player", f"glueyneo-player-{cls.version}-missing.tar.gz")
+        cls.platform_name = cls.record.get("player", "").removeprefix(
+            f"glueyneo-player-{cls.version}-").removesuffix(".tar.gz")
+
+    def extract_player(self, label: str) -> Path:
+        destination = Path(self.temp.name) / label
+        release_manifest.safe_extract(self.player_archive, destination)
+        return destination / f"glueyneo-player-{self.version}"
+
+    def verify_player(self, root: Path, **overrides: str) -> dict[str, object]:
+        return check_package.verify_player_bundle(
+            root,
+            platform_name=overrides.get("platform_name", self.platform_name),
+            source_commit=overrides.get("source_commit", self.commit),
+            version=overrides.get("version", self.version),
+            source_archive_sha256=overrides.get("source_archive_sha256", self.record["source_sha256"]),
+        )
 
     def test_release_build_produces_player_archive(self) -> None:
         self.assertIn("player", self.record,
                       "release build must expose the player archive from its static Release install")
+        expected_archive = f"glueyneo-player-{self.version}-{self.platform_name}.tar.gz"
+        self.assertEqual(self.record["player"], expected_archive)
+        self.assertTrue(self.player_archive.is_file())
+        digest = hashlib.sha256(self.player_archive.read_bytes()).hexdigest()
+        self.assertEqual(self.record["player_sha256"], digest)
+        sidecar = self.player_archive.with_suffix(self.player_archive.suffix + ".sha256")
+        self.assertEqual(sidecar.read_text(encoding="ascii"), f"{digest}  {self.player_archive.name}\n")
+
+        root = self.extract_player("relocated-player")
+        result = self.verify_player(root)
+        self.assertEqual(result["outcome"], "pass")
+        self.assertEqual(result["source_commit"], self.commit)
+        self.assertEqual(result["version"], self.version)
+
+        sdk_extract = Path(self.temp.name) / "sdk-extracted"
+        sdk_archive = self.output / self.record["sdk"]
+        release_manifest.safe_extract(sdk_archive, sdk_extract)
+        sdk_root = sdk_extract / f"glueyneo-sdk-{self.version}"
+        sdk_manifest = json.loads((sdk_root / "artifact-manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(sdk_manifest["source_commit"], self.commit)
+        self.assertEqual(sdk_manifest["source_archive"]["sha256"], self.record["source_sha256"])
+        for variant in ("static", "shared"):
+            variant_root = sdk_root / variant
+            variant_core = list((variant_root / "lib/libretro").glob("glueyneo_libretro.*"))
+            self.assertEqual(len(variant_core), 1)
+            runtime_info = check_package._load_player_core_system_info(variant_core[0])
+            self.assertEqual(runtime_info["library_version"], f"{self.version} (source {self.commit})")
+            self.assertEqual(runtime_info["valid_extensions"], "bin|gnmv|zip")
+        static = sdk_root / "static"
+        source_map = {
+            "core/": "lib/libretro/",
+            "info/glueyneo_libretro.info": "share/libretro/info/glueyneo_libretro.info",
+            "docs/first-play.md": "share/doc/Glueyneo/first-play.md",
+            "LICENSE": "share/licenses/Glueyneo/LICENSE",
+            "licenses/libretro/libretro.h": "share/licenses/Glueyneo/libretro/libretro.h",
+            "licenses/libretro/NOTICE.md": "share/licenses/Glueyneo/libretro/NOTICE.md",
+            "licenses/chips/NOTICE.md": "share/licenses/Glueyneo/chips/NOTICE.md",
+            "licenses/ymfm/LICENSE": "share/licenses/Glueyneo/ymfm/LICENSE",
+            "licenses/ymfm/NOTICE.md": "share/licenses/Glueyneo/ymfm/NOTICE.md",
+            "licenses/zlib/LICENSE": "share/licenses/Glueyneo/zlib/LICENSE",
+        }
+        for packaged, installed in source_map.items():
+            if packaged.endswith("/"):
+                candidates = list(static.glob(installed + "glueyneo_libretro.*"))
+                packaged_core = list((root / "core").glob("glueyneo_libretro.*"))
+                self.assertEqual(len(candidates), 1)
+                self.assertEqual(len(packaged_core), 1)
+                self.assertEqual(packaged_core[0].read_bytes(), candidates[0].read_bytes())
+            else:
+                self.assertEqual((root / packaged).read_bytes(), (static / installed).read_bytes())
+
+    def test_player_archive_rejects_missing_and_extra_members(self) -> None:
+        for label, mutate in (
+            ("missing", lambda root: (root / "licenses/zlib/LICENSE").unlink()),
+            ("extra", lambda root: (root / "README.md").write_text("extra", encoding="utf-8")),
+        ):
+            root = self.extract_player(label)
+            mutate(root)
+            with self.subTest(case=label), self.assertRaisesRegex(
+                    check_package.CheckError, "missing, extra, or wrong-platform members"):
+                self.verify_player(root)
+
+    def test_player_archive_rejects_wrong_platform_stale_version_and_source(self) -> None:
+        root = self.extract_player("identity-controls")
+        wrong_platform = next(name for name in check_package.PLAYER_PLATFORMS
+                              if name != self.platform_name)
+        for overrides in (
+            {"platform_name": wrong_platform},
+            {"version": "9.8.7"},
+            {"source_commit": "f" * 40},
+            {"source_archive_sha256": "f" * 64},
+        ):
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(
+                    check_package.CheckError, "identity is stale or mismatched|identity is missing or mismatched"):
+                self.verify_player(root, **overrides)
+
+    def test_player_archive_rejects_duplicate_and_traversal_members(self) -> None:
+        valid_members = release_manifest.validate_members(self.player_archive)
+        duplicate = Path(self.temp.name) / "duplicate-player.tar.gz"
+        traversal = Path(self.temp.name) / "traversal-player.tar.gz"
+        for destination, add_duplicate, add_traversal in (
+            (duplicate, True, False), (traversal, False, True),
+        ):
+            with tarfile.open(self.player_archive, "r:gz") as source, \
+                    tarfile.open(destination, "w:gz") as target:
+                for member in valid_members:
+                    body = source.extractfile(member) if member.isfile() else None
+                    target.addfile(member, body)
+                    if add_duplicate and member.isfile():
+                        target.addfile(member, source.extractfile(member))
+                        break
+                if add_traversal:
+                    unsafe = tarfile.TarInfo("../outside")
+                    unsafe.size = 6
+                    target.addfile(unsafe, io.BytesIO(b"unsafe"))
+            with self.subTest(archive=destination.name), self.assertRaises(release_manifest.ReleaseError):
+                release_manifest.safe_extract(destination, Path(self.temp.name) / destination.stem)
 
 
 def _consumer_cache_values(cache: Path) -> dict[str, str]:
