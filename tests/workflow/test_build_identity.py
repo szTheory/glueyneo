@@ -5,10 +5,14 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
+import select
+import signal
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -29,7 +33,7 @@ print(json.dumps({"version": info.version.decode("ascii"),
 '''
 
 
-class BuildIdentityTests(unittest.TestCase):
+class BuildIdentityFixture:
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="glueyneo-build-identity-")
         self.addCleanup(self.temp.cleanup)
@@ -54,9 +58,10 @@ class BuildIdentityTests(unittest.TestCase):
                         GIT_COMMITTER_NAME="Build identity fixture",
                         GIT_COMMITTER_EMAIL="fixture@example.invalid")
 
-    def run_command(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def run_command(self, *args: str, cwd: Path | None = None,
+                    timeout: float = 90) -> subprocess.CompletedProcess[str]:
         return subprocess.run(args, cwd=cwd or self.source, env=self.env,
-                              capture_output=True, text=True, timeout=90, check=False)
+                              capture_output=True, text=True, timeout=timeout, check=False)
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         result = self.run_command("git", *args, cwd=cwd)
@@ -100,6 +105,11 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    def build_installable(self) -> str:
+        result = self.run_command("cmake", "--build", str(self.build), "--parallel", "2")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
     def assert_core_identity(self, commit: str) -> None:
         display = self.assert_generated_identity(commit)
         candidates = [path for path in self.build.rglob("glueyneo_libretro.*")
@@ -109,6 +119,9 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout),
                          {"version": display, "extensions": "bin|gnmv|zip"})
+
+
+class BuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
 
     def test_git_checkout_rejects_explicit_identity_that_differs_from_head(self) -> None:
         self.init_repository()
@@ -199,6 +212,214 @@ class BuildIdentityTests(unittest.TestCase):
                                   "--target", "glueyneo_libretro", "--parallel", "2")
         self.assertNotEqual(result.returncode, 0,
                             "Incremental build retained an explicit identity after HEAD changed")
+
+
+class InterruptedBuildIdentityTests(BuildIdentityFixture, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.barrier_script = self.base / "owned-barrier.py"
+        self.barrier_script.write_text(
+            "import os\n"
+            "ready = os.open(os.environ['GLUEYNEO_READY_FIFO'], os.O_WRONLY)\n"
+            "os.write(ready, b'ready')\n"
+            "os.close(ready)\n"
+            "blocked = os.open(os.environ['GLUEYNEO_BLOCK_FIFO'], os.O_RDONLY)\n"
+            "os.read(blocked, 1)\n"
+            "os.close(blocked)\n",
+            encoding="utf-8")
+
+    @staticmethod
+    def _cmake_literal(value: str) -> str:
+        return f"[==[{value}]==]"
+
+    def _barrier_code(self) -> str:
+        return ("execute_process(COMMAND " + self._cmake_literal(sys.executable) + " " +
+                self._cmake_literal(str(self.barrier_script)) + ")")
+
+    def _inject_configure_barrier(self) -> None:
+        cmake = self.source / "CMakeLists.txt"
+        contents = cmake.read_text(encoding="utf-8")
+        boundary = 'configure_file(src/libretro/glueyneo_libretro.info'
+        self.assertEqual(contents.count(boundary), 1)
+        cmake.write_text(contents.replace(boundary, self._barrier_code() + "\n" + boundary),
+                          encoding="utf-8")
+
+    def _inject_install_barrier(self) -> None:
+        cmake = self.source / "CMakeLists.txt"
+        contents = cmake.read_text(encoding="utf-8")
+        boundary = 'install(FILES "${GLUEYNEO_BUILD_INFO}"'
+        install_code = ("install(CODE [==[\n" + self._barrier_code() +
+                        "\n]==])\n")
+        self.assertEqual(contents.count(boundary), 1)
+        cmake.write_text(contents.replace(boundary, install_code + boundary), encoding="utf-8")
+
+    def _interrupt_at_barrier(self, *command: str,
+                              cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        ready_fifo = self.base / f"ready-{time.monotonic_ns()}"
+        block_fifo = self.base / f"block-{time.monotonic_ns()}"
+        os.mkfifo(ready_fifo)
+        os.mkfifo(block_fifo)
+        ready_fd = os.open(ready_fifo, os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, ready_fd)
+        env = self.env.copy()
+        env["GLUEYNEO_READY_FIFO"] = str(ready_fifo)
+        env["GLUEYNEO_BLOCK_FIFO"] = str(block_fifo)
+        process = subprocess.Popen(command, cwd=cwd or self.source, env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, start_new_session=True)
+        ready, _, _ = select.select([ready_fd], [], [], 60)
+        if not ready:
+            os.killpg(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate(timeout=10)
+            self.fail("owned child did not reach the explicit interruption barrier: " +
+                      stdout + stderr)
+        self.assertEqual(os.read(ready_fd, 16), b"ready")
+        os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate(timeout=10)
+        self.assertNotEqual(process.returncode, 0,
+                            "interrupted producer unexpectedly completed")
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+    def _bump_manifest_and_commit(self) -> str:
+        manifest_path = self.source / ".release-please-manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        major, minor, patch = (int(part) for part in manifest["."].split("."))
+        manifest["."] = f"{major}.{minor}.{patch + 1}"
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        return self.commit("advance fixture release version")
+
+    @staticmethod
+    def _display_version(header: str) -> str:
+        match = re.search(r'^#define GLUEYNEO_BUILD_DISPLAY_VERSION "([^"]+)"$',
+                          header, re.MULTILINE)
+        if match is None:
+            raise AssertionError("generated header has no complete display version")
+        return match.group(1)
+
+    def _assert_pair_consistent(self, build: Path) -> None:
+        header = (build / "generated/glueyneo_build_identity.h").read_text(encoding="utf-8")
+        info = (build / "generated/glueyneo_libretro.info").read_text(encoding="utf-8")
+        display = self._display_version(header)
+        self.assertIn(f'display_version = "{display}"', info,
+                      "generated header and frontend info belong to different generations")
+
+    def _assert_installed_consumer_matches(self, prefix: Path) -> None:
+        libraries = [path for path in prefix.rglob("glueyneo_libretro.*")
+                     if path.suffix in (".so", ".dylib", ".dll")]
+        infos = list(prefix.rglob("glueyneo_libretro.info"))
+        self.assertEqual(len(libraries), 1, libraries)
+        self.assertEqual(len(infos), 1, infos)
+        result = self.run_command(sys.executable, "-c", QUERY_CORE, str(libraries[0]))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        runtime = json.loads(result.stdout)["version"]
+        info = infos[0].read_text(encoding="utf-8")
+        self.assertIn(f'display_version = "{runtime}"', info,
+                      "installed info does not match the relocated runtime core")
+
+    def _install(self, prefix: Path) -> subprocess.CompletedProcess[str]:
+        return self.run_command("cmake", "--install", str(self.build), "--prefix", str(prefix),
+                               timeout=60)
+
+    def test_interrupt_existing_and_empty_generation_refuses_partial(self) -> None:
+        previous = self.init_repository()
+        self.assert_configures()
+        self.build_installable()
+        prefix = self.base / "prior-install"
+        result = self._install(prefix)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        original_header = (self.build / "generated/glueyneo_build_identity.h").read_bytes()
+        original_info = (self.build / "generated/glueyneo_libretro.info").read_bytes()
+        original_installed_info = next(prefix.rglob("glueyneo_libretro.info")).read_bytes()
+
+        latest = self._bump_manifest_and_commit()
+        self._inject_configure_barrier()
+        self._interrupt_at_barrier("cmake", "-S", str(self.source), "-B", str(self.build),
+                                   "-G", "Ninja", "-DBUILD_TESTING=OFF",
+                                   "-DGLUEYNEO_BUILD_TESTS=OFF")
+
+        self.assertEqual((self.build / "generated/glueyneo_build_identity.h").read_bytes(),
+                         original_header,
+                         "an interrupted configure published a new header without its info")
+        self.assertEqual((self.build / "generated/glueyneo_libretro.info").read_bytes(),
+                         original_info)
+        self._assert_pair_consistent(self.build)
+        self._assert_installed_consumer_matches(prefix)
+        self.assertEqual(next(prefix.rglob("glueyneo_libretro.info")).read_bytes(),
+                         original_installed_info)
+        self.assertNotEqual(previous, latest)
+
+        empty_build = self.base / "empty-build"
+        self._interrupt_at_barrier("cmake", "-S", str(self.source), "-B", str(empty_build),
+                                   "-G", "Ninja", "-DBUILD_TESTING=OFF",
+                                   "-DGLUEYNEO_BUILD_TESTS=OFF")
+        self.assertFalse((empty_build / "generated/glueyneo_build_identity.h").exists(),
+                         "an interrupted first configure exposed a generated header")
+        self.assertFalse((empty_build / "generated/glueyneo_libretro.info").exists(),
+                         "an interrupted first configure exposed a generated info file")
+
+    def test_interrupted_install_refuses_mixed_identity(self) -> None:
+        self.init_repository()
+        self.assert_configures()
+        self.build_installable()
+        prefix = self.base / "install-prefix"
+        result = self._install(prefix)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        previous_info = next(prefix.rglob("glueyneo_libretro.info")).read_bytes()
+
+        current = self._bump_manifest_and_commit()
+        self._inject_install_barrier()
+        self.assert_configures()
+        self.build_installable()
+        self._interrupt_at_barrier("cmake", "--install", str(self.build), "--prefix", str(prefix),
+                                   timeout=60)
+
+        with self.assertRaisesRegex(AssertionError, "installed info does not match"):
+            self._assert_installed_consumer_matches(prefix)
+        installed_info = next(prefix.rglob("glueyneo_libretro.info"))
+        self.assertEqual(installed_info.read_bytes(), previous_info,
+                         "interruption before info copy must not expose a new info generation")
+
+        cmake = self.source / "CMakeLists.txt"
+        contents = cmake.read_text(encoding="utf-8")
+        install_code = "install(CODE [==[\n" + self._barrier_code() + "\n]==])\n"
+        self.assertIn(install_code, contents)
+        cmake.write_text(contents.replace(install_code, ""), encoding="utf-8")
+        self.assert_configures()
+        self.build_installable()
+        result = self._install(prefix)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self._assert_installed_consumer_matches(prefix)
+        self.assertIn(current, (self.build / "generated/glueyneo_build_identity.h").read_text())
+
+    def test_clean_retry_matches_runtime_and_info(self) -> None:
+        initial = self.init_repository()
+        self.assert_configures()
+        self.build_core()
+        previous_info = (self.build / "generated/glueyneo_libretro.info").read_text()
+        current = self._bump_manifest_and_commit()
+        self.assert_configures()
+        self.build_core()
+        self.assert_core_identity(current)
+        self._assert_pair_consistent(self.build)
+
+        header = self.build / "generated/glueyneo_build_identity.h"
+        info = self.build / "generated/glueyneo_libretro.info"
+        original_info = info.read_text(encoding="utf-8")
+        try:
+            info.write_text('display_version = "', encoding="utf-8")
+            with self.assertRaises(AssertionError):
+                self._assert_pair_consistent(self.build)
+            info.write_text(previous_info, encoding="utf-8")
+            with self.assertRaises(AssertionError):
+                self._assert_pair_consistent(self.build)
+        finally:
+            info.write_text(original_info, encoding="utf-8")
+        unchanged_mtime = header.stat().st_mtime_ns
+        output = self.build_core()
+        self.assertEqual(header.stat().st_mtime_ns, unchanged_mtime)
+        self.assertIn("no work to do", output)
+        self.assertNotIn("Re-running CMake", output)
+        self.assertNotEqual(initial, current)
 
 
 if __name__ == "__main__":
