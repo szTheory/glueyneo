@@ -294,6 +294,23 @@ class ReplayTests(unittest.TestCase):
                     lambda i: i["audio_replay_context"].update(sound_contract_sha256="0"*64)):
                 bad=copy.deepcopy(inv); mutate(bad)
                 self.assertFalse(replay.validate_receipt(result,"a"*64,"b"*64,bad,"configuration"))
+            audio_only = copy.deepcopy(inv)
+            audio_only["captures"] = []
+            audio_only.update(content_route="zip", frontend_content_sha256="6"*64,
+                              system_bios_sha256="7"*64, system_directory_scope="isolated",
+                              adapter_frame_witness={"policy":"libretro_video_callback_v1",
+                                                     "video_sequences":[1,3]},
+                              audio_recording_directory=str(root))
+            try:
+                audio_only_receipt = {
+                    "policy":replay.AUDIO_POLICY,
+                    "binding":replay.replay_binding("a"*64,"b"*64,audio_only,"configuration"),
+                    "core_sha256":"a"*64,"bundle_sha256":"b"*64,"status":"pass",
+                    "captures":[],"audio":copy.deepcopy(result["audio"])}
+            except replay.ReplayError:
+                self.fail("ZIP audio replay must validate complete callback audio without screenshots")
+            self.assertTrue(replay.validate_receipt(
+                audio_only_receipt,"a"*64,"b"*64,audio_only,"configuration"))
             with mock.patch.object(replay,"_child") as child:
                 with self.assertRaises(replay.ReplayError):
                     replay.run_replay(dict(path="core",sha256="a"*64),Path("bundle"),
