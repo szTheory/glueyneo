@@ -10,7 +10,6 @@ import os
 import platform
 from pathlib import Path
 import shutil
-import select
 import signal
 import subprocess
 import sys
@@ -1444,6 +1443,22 @@ class InterruptedPlayerStagingTests(unittest.TestCase):
                          "player archive sidecar does not match the final archive bytes")
         members = release_manifest.validate_members(archive)
         self.assertTrue(members)
+        prefix = f"glueyneo-player-{self.version}/"
+        member_by_name = {member.name: member for member in members}
+        with tarfile.open(archive, "r:gz") as stream:
+            manifest_member = member_by_name[prefix + "artifact-manifest.json"]
+            manifest_body = stream.extractfile(manifest_member)
+            self.assertIsNotNone(manifest_body)
+            manifest = json.loads(manifest_body.read())
+            for asset in manifest["assets"]:
+                self.assertIs(type(asset["size"]), int)
+                member = member_by_name[prefix + asset["path"]]
+                body_stream = stream.extractfile(member)
+                self.assertIsNotNone(body_stream)
+                body = body_stream.read()
+                self.assertEqual(member.size, len(body))
+                self.assertEqual(asset["size"], len(body))
+                self.assertEqual(asset["sha256"], hashlib.sha256(body).hexdigest())
         return self._verify_player(self._extract_bundle(archive, archive.stem))
 
     def test_interrupted_copy_manifest_and_archive_refused(self) -> None:
@@ -1499,6 +1514,28 @@ class InterruptedPlayerStagingTests(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaises(check_package.CheckError):
             self._verify_player(bundle)
+
+        info_bundle = self._extract_bundle(archive, "info-negative-control")
+        info_path = info_bundle / "info/glueyneo_libretro.info"
+        correct_version = f"{self.version} (source {self.commit})"
+        wrong_version = "999.999.999" if self.version != "999.999.999" else "999.999.998"
+        wrong_commit = "0" * 40 if self.commit != "0" * 40 else "f" * 40
+        original_info = info_path.read_text(encoding="utf-8")
+        wrong_info = original_info.replace(
+            f'display_version = "{correct_version}"',
+            f'display_version = "{wrong_version} (source {wrong_commit})"')
+        self.assertNotEqual(wrong_info, original_info)
+        info_path.write_text(wrong_info, encoding="utf-8")
+        manifest_path = info_bundle / "artifact-manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        info_asset = next(asset for asset in manifest["assets"]
+                          if asset["path"] == "info/glueyneo_libretro.info")
+        info_bytes = info_path.read_bytes()
+        info_asset["size"] = len(info_bytes)
+        info_asset["sha256"] = hashlib.sha256(info_bytes).hexdigest()
+        manifest_path.write_bytes(release_manifest.canonical_json(manifest))
+        with self.assertRaises(check_package.CheckError):
+            self._verify_player(info_bundle)
 
     def test_retry_matches_real_runtime_and_info(self) -> None:
         output = self.output_root / "retry"

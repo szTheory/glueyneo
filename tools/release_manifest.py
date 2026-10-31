@@ -407,9 +407,25 @@ def build_player_archive(repo: Path, static_prefix: Path, output_dir: Path, stag
     (staging_dir / "artifact-manifest.json").write_bytes(canonical_json(manifest))
     archive_name = f"glueyneo-player-{version}-{platform_name}.tar.gz"
     archive = output_dir / archive_name
-    write_archive(staging_dir, archive, f"glueyneo-player-{version}")
-    write_digest(archive)
-    return archive_name, sha256_file(archive)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".glueyneo-player-", dir=output_dir) as private_name:
+        private_archive = Path(private_name) / archive_name
+        write_archive(staging_dir, private_archive, f"glueyneo-player-{version}")
+        validate_members(private_archive)
+        digest = sha256_file(private_archive)
+        write_digest(private_archive)
+        private_sidecar = private_archive.with_suffix(private_archive.suffix + ".sha256")
+        if private_sidecar.read_text(encoding="ascii") != f"{digest}  {archive_name}\n":
+            raise ReleaseError("player archive digest sidecar failed private finalization")
+
+        # Each replace is atomic on this filesystem. A killed writer during
+        # archive construction leaves only private scratch, never a final name.
+        os.replace(private_archive, archive)
+        os.replace(
+            private_sidecar,
+            archive.with_suffix(archive.suffix + ".sha256"),
+        )
+    return archive_name, digest
 
 
 def build_archives(repo: Path, commit: str, output_dir: Path,
