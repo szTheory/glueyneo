@@ -94,10 +94,11 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertLess(len(display), 128)
         return display
 
-    def build_core(self) -> None:
+    def build_core(self) -> str:
         result = self.run_command("cmake", "--build", str(self.build),
                                   "--target", "glueyneo_libretro", "--parallel", "2")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout + result.stderr
 
     def assert_core_identity(self, commit: str) -> None:
         display = self.assert_generated_identity(commit)
@@ -130,9 +131,39 @@ class BuildIdentityTests(unittest.TestCase):
         self.assert_core_identity(initial)
         header = self.build / "generated/glueyneo_build_identity.h"
         unchanged_mtime = header.stat().st_mtime_ns
-        self.build_core()
+        output = self.build_core()
         self.assertEqual(header.stat().st_mtime_ns, unchanged_mtime,
                          "An unchanged build must not rewrite identity artifacts")
+        self.assertIn("no work to do", output)
+        self.assertNotIn("Re-running CMake", output)
+
+    def test_linked_worktree_uses_its_own_head_and_shared_packed_refs(self) -> None:
+        initial = self.init_repository()
+        worktree = self.base / "linked-source"
+        self.git("worktree", "add", "-q", "-b", "identity-worktree", str(worktree))
+        self.source = worktree
+        self.assert_configures()
+        self.build_core()
+        self.assert_core_identity(initial)
+        later = self.commit("linked worktree revision")
+        self.git("pack-refs", "--all", "--prune")
+        self.build_core()
+        self.assert_core_identity(later)
+        self.git("checkout", "--detach", initial)
+        self.build_core()
+        self.assert_core_identity(initial)
+        self.assertIn("no work to do", self.build_core())
+
+    def test_clearing_explicit_pin_restores_automatic_checkout_identity(self) -> None:
+        initial = self.init_repository()
+        self.assert_configures("-DGLUEYNEO_SOURCE_COMMIT=" + initial)
+        later = self.commit("later automatic revision")
+        self.assert_configures("-DGLUEYNEO_SOURCE_COMMIT=")
+        self.build_core()
+        self.assert_core_identity(later)
+        newest = self.commit("automatic revision remains unpinned")
+        self.build_core()
+        self.assert_core_identity(newest)
 
     def test_gitless_archive_does_not_inherit_unrelated_parent_repository(self) -> None:
         self.init_repository(self.base)
