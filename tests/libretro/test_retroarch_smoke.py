@@ -23,6 +23,10 @@ import zlib
 import zipfile
 from unittest import mock
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 import retroarch_smoke as smoke
 
 
@@ -113,7 +117,8 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
                        b"glueyneo: mvs S 1 0 0 0\n"
                        b"glueyneo: mvs V 2 0 1 100\n"
                        b"glueyneo: mvs V 3 0 2 200\n")
-            os.write(descriptor, payload)
+            file_descriptor = descriptor if type(descriptor) is int else descriptor.fileno()
+            os.write(file_descriptor, payload)
 
         def popen(command, *, stdout=None, stderr=None, start_new_session=False, **_kwargs):
             ordinal = len(processes)

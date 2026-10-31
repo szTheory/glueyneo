@@ -3477,7 +3477,7 @@ unittest.TextTestRunner.run = counted_run
                 "cases": 1, "assertions": assertions, "named_tests": [test_name],
                 "output_sha256": output_hash,
                 "critical_path_seconds": round(time.monotonic() - started, 6),
-                "command": command,
+                "command": ["node", *command[1:]],
             }
     return reports
 

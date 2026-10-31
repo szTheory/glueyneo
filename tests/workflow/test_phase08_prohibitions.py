@@ -552,6 +552,7 @@ class Phase08GapRegistrationTests(unittest.TestCase):
             row = report[f"phase08-node:{target}"]
             self.assertEqual(row["named_tests"], [test_name])
             self.assertEqual(row["cases"], 1)
+            self.assertEqual(row["command"][0], "node")
 
         env = {
             **os.environ,
