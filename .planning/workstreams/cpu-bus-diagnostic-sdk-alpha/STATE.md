@@ -4,13 +4,13 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-current_plan: 15 of 15 (all non-GUI gap plans complete; 08-06 remains under GUIHOLD)
+current_plan: 6
 status: executing
-stopped_at: Completed Phase 08 UAT; machine gaps resolved, 08-06 remains under GUIHOLD
-last_updated: "2026-10-31T20:27:13Z"
+stopped_at: Task 08-06-02 blocked pending user Accessibility grant after keyboard posting was denied
+last_updated: "2026-10-31T22:29:56Z"
 last_activity: 2026-10-31
-last_activity_desc: Phase 08 UAT reconciled G-08-1 and G-08-2 to Plans 08-14/15; GUIHOLD and separate publication keep UAT partial and the phase incomplete.
-state_head: 1640b3824a4ee4ae47fcfc9252a7ade949599d15
+last_activity_desc: Configuration/recovery fixes passed; resumed GUI run stopped before capture at macOS keyboard-event permission gate; user will grant Accessibility.
+state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
 progress:
   total_phases: 3
   completed_phases: 0
@@ -32,17 +32,17 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 15 of 15 (non-GUI gap plans complete; 08-06 remains under GUIHOLD)
+Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting user Accessibility grant)
 Total Plans in Phase: 15
-Last finished plan: 08-15 complete; 08-06-02 remains under GUIHOLD
-Status: UAT partial; phase incomplete
-Last activity: 2026-10-31 — 25 automated UAT checks pass, the two repaired machine gaps are resolved, and GUIHOLD/release boundaries remain.
+Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and blocked before keyboard input
+Status: Executing Phase 08; Task 08-06-02 incomplete, waiting for user permission change
+Last activity: 2026-10-31 — configuration/recovery fixes and automated checks passed; the actual run stopped before audio/video capture because macOS denied keyboard posting
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial under GUIHOLD; no non-GUI gap plans remain.
+Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 awaits keyboard authority; no non-GUI gap plans remain.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -54,7 +54,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P03 | 36min+ | 2 tasks | 8 files |
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
-| Phase 08 P06 | 67min | 1/2 tasks complete; Task 2 unfinished/GUIHOLD | 6 files |
+| Phase 08 P06 | 67min + resumed continuation | 1/2 tasks complete; Task 2 blocked at keyboard authority | 6 files |
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
@@ -142,86 +142,65 @@ retains the user's plain feedback, early delivery and rolling-roadmap preference
 
 ## Current Prerequisites and Unknowns
 
-The supplied folder reference and private Last Blade 2 feedback are only in
-ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 failed to
-load in the user's RetroArch; read-only directory metadata is available, but
-payload integrity, exact launched core and precise frontend rejection are
-unverified. Phase 08 implements direct ordinary ZIP loading for the selected MSX profile;
-MSX remains the only admitted commercial machine. No Last Blade 2 gameplay occurred.
+The accepted Phase 06 baseline pair contains the pinned main BIOS, SM1, and
+zoom roles; it remains the only source for this ZIP attempt. No additional
+firmware or media is needed. Input manifest, frozen frontend evidence, Phase 07
+sound binding, current importer, and the rebuilt observation-enabled core all
+passed preflight.
 
-**Phase 08 Plan 06 execution correction (2026-10-31):** The exact already-
-accepted Phase 06 baseline pair contains the pinned main BIOS, SM1, and zoom
-roles; it remains the only source for this ZIP attempt. Do not ask for or
-acquire more firmware. The host preflights now pass in the managed host
-context; the earlier sandbox-false result remains preserved and is superseded
-for current routing.
+The pre-resume actual ZIP attempt reached RetroArch, then timed out waiting for
+sampled video after foreground ownership was lost. It remains potentially
+interfered, not a proven native/core fault. Its scene, sound, notification,
+retry/sentinel, and actual memory outcomes remain unknown; its receipt and
+interruption log are preserved.
 
-The post-fix actual ZIP attempt reached RetroArch, then timed out waiting for
-sampled video after foreground ownership was lost. The runner issued no pause
-action; retained observations show only the scheduled coin/start/release
-inputs and a neutral final guest mask. The child was still alive at the fault
-snapshot, was cleaned up through its owned-process cleanup path, and a fresh
-exact process check found no RetroArch process afterward. The user's observed
-pause may have involved external interaction, so this attempt is potentially
-interfered and is not evidence of a native/core fault. Its scene, sound,
-notification, retry/sentinel, and actual memory outcomes remain unknown.
-Keep Plan 06 blocked at 1/2 tasks, the plan counter at 7/8, and all six Phase
-08 requirements Pending.
+The user explicitly resumed GUIHOLD. The fresh attempt then stopped before
+audio/video acquisition because macOS denied `CGPreflightPostEventAccess` for
+keyboard posting. The ignored report
+`local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json` records
+`frontend_input_authority_unavailable`. The user said they will grant
+Accessibility permission; do not retry until they confirm it is enabled. Keep
+all actual scene, sound, notification, retry/sentinel, memory, and six Phase 08
+requirement outcomes unknown/Pending.
 
-**Active GUIHOLD:** The user explicitly chose to hold GUI tests. No frontend
-launch, keyboard/mouse posting, or focus changes are authorized until the user
-explicitly resumes them. Independent review and final non-GUI checks are finished. The ignored
-interruption classification is in `build/phase08-06/08-06-02-interrupted-attempt-*.json`;
-the new runner receipt is under `local/qualification/phase08-zip-<attempt>.json`.
-
-The selected Last Blade 2 payload integrity, exact launched core and precise
-frontend rejection remain unverified. No Last Blade 2 gameplay occurred. Exact
-new-profile behavior, first unsupported guest event, memory peak and actual
-match output remain unknown. These are not reasons to weaken existing gates.
-
-A fresh earlier download placed public v0.2.3's macOS arm64 core in ignored
-`build/player-release-v0.2.3/glueyneo_libretro.dylib`, with its public digest and
-local metadata check in `download-check.json`; no actual frontend/game ran in
-that check. The [release check](../../preparation/2026-10-30-release-player-path-check.md)
-retains public download/member identities if build output is later deleted.
-No new release was created. Current source and immutable public v0.2.3 differ.
-
-Actual Playstead implementation stays a separately scoped consumer project.
-Current inspection found relevant dirty host/adapter files; recheck them before
-implementation or pinning. This repository supplies the working core-side
-handoff and must not call it actual Playstead acceptance. The performance seed
-was considered but is not promoted to a speculative optimization project;
-revisit on a concrete gaming/pacing failure.
+The supplied folder reference and private Last Blade 2 feedback remain only in
+ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
+integrity, exact launched core, frontend rejection and gameplay remain
+unverified. No new release was created; publication is separate. Actual
+Playstead implementation remains a separately scoped consumer project.
 
 ## Next Action and Resume
 
-**Completed plan:** 08-15 — current native-save source evidence and the
-combined post-repair frontend result are saved in
-[08-15-SUMMARY.md](phases/08-zip-and-bios-first-play/08-15-SUMMARY.md).
-Both non-GUI gap plans are complete. Plan 08-06 actual acceptance remains
-under GUIHOLD.
+Plans 08-01 through 08-05 and 08-07 through 08-15 have complete summaries; only
+Task 08-06-02 remains. The Phase 08 UAT is saved in
+[08-UAT.md](phases/08-zip-and-bios-first-play/08-UAT.md). Its machine gaps are
+resolved; actual frontend acceptance and publication remain separate and
+incomplete. Do not repeat completed gap plans or create a duplicate plan from
+the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
-The Phase 08 UAT is saved in [08-UAT.md](phases/08-zip-and-bios-first-play/08-UAT.md): 25 automated checks pass, the two historical machine failures are resolved by Plans 08-14 and 08-15, one actual RetroArch check remains skipped under GUIHOLD, and the published-release check remains blocked at the separate shipping boundary. No machine-only confirmation is needed and unchanged campaigns should not be repeated.
-
-The current [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md) still says `gaps_found` and predates Plans 08-14/15. The installed route proposes `$gsd-plan-phase 08 --gaps`, but do not create a duplicate plan from that stale report; first reconcile the phase-goal verdict against the completed plans and preserved GUIHOLD/publication boundaries.
-
-**Next action:** The user acts only if they want to explicitly resume GUIHOLD. Until then, do not launch RetroArch or send input/focus. After explicit resume, continue the existing Phase 08 execution with `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. Publication remains a later, separately invoked shipping step. All six requirements remain Pending and Phase 08 remains incomplete.
+**Next actor: user.** Enable Accessibility permission for the process that
+launches the runner, then tell the agent when it is enabled. Resume with
+`$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`; this continues Plan
+08-06 Task 2 with a fresh private report. Keep the current checkout and ignored
+build/qualification evidence. All six requirements remain Pending, Phase 08
+remains incomplete, and publication stays a later shipping step.
 
 ## Session Continuity
 
 Plans 08-14 and 08-15 repair G-08-1 and G-08-2. Their focused checks and the
-current save, CI-policy and frontend suites pass; the incremental review found
-no new issues in the changed files. The UAT preserves both original failures,
-records their automated resolutions, and remains partial only for the active
-GUIHOLD and separate unpublished-release boundary. No GitHub Actions run was
-found for current HEAD, so there are no hosted timings to optimize. The
-standing zero-human-first and CI-efficiency preferences are already recorded
-in [METHODOLOGY.md](../../METHODOLOGY.md).
+current save, CI-policy and frontend suites passed. This continuation also
+passed the RetroArch smoke, MVS qualification, frontend replay, and callback
+contract checks. The current UAT preserves the earlier failures and automated
+resolutions; actual acceptance remains blocked on the user-side Accessibility
+change and the separate unpublished-release boundary. No GitHub Actions run
+was found for current HEAD. The standing zero-human-first and CI-efficiency
+preferences are recorded in [METHODOLOGY.md](../../METHODOLOGY.md).
 
 The phase-goal report is stale relative to the completed gap plans. Do not
 repeat the closed machine checks or create another gap plan until a refreshed
-goal assessment establishes remaining repository work. Actual frontend
-acceptance remains under GUIHOLD; the separate shipping check is not started.
+goal assessment establishes remaining repository work. The prior GUIHOLD has
+been lifted; actual frontend acceptance is currently waiting on the user's
+Accessibility change. The separate shipping check is not started.
 
 Context can be cleared **in this checkout**; both gap summaries, the clean
 incremental code review, current state, roadmap, plans, UAT, diagnosis reports,
@@ -248,10 +227,11 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T20:27:13Z
-Stopped at: Completed $gsd-verify-work 08; UAT partial, phase incomplete, GUIHOLD remains
+Prior session handoff (superseded by the current execution handoff below):
+2026-10-31T20:27:13Z
+Stopped at: Completed $gsd-verify-work 08; UAT partial, phase incomplete, GUIHOLD remained
 Resume file: None
-Next actor: user; no action is needed to preserve GUIHOLD. If actual GUI acceptance should resume, explicitly release GUIHOLD, then run `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. Do not repeat verify-work or plan the already resolved G-08-1/G-08-2 gaps.
+Historical next action: user release of GUIHOLD, followed by execute-phase. This was superseded when the user explicitly resumed GUIHOLD and Phase 08 execution continued in the current session. Do not repeat verify-work or plan the already resolved G-08-1/G-08-2 gaps.
 
 ## Decisions
 
@@ -260,7 +240,7 @@ Next actor: user; no action is needed to preserve GUIHOLD. If actual GUI accepta
 - [Phase 08 planning]: Eight plans independently checked; explicit evidence-based completion guard prevents private or unpublished claims from summary-only completion. Exact next command is execute-phase above; preserve separate named boundaries.
 - [Phase 08 historical discussion]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
 - **Execution supersession (2026-10-30):** The historical planning note that SM1 was missing is superseded for the existing MSX baseline: its exact accepted input pair contains the pinned roles. Plan 08-06's actual attempt instead stopped before launch because macOS event posting and process enumeration were unavailable. See [Current Prerequisites and Unknowns](#current-prerequisites-and-unknowns); do not request firmware or retry before the host preflight succeeds.
-- **GUIHOLD (2026-10-31):** Managed host preflights passed, but the post-fix actual ZIP run timed out after foreground ownership was lost; possible user interaction makes the evidence inconclusive. The owned child was cleaned up and no RetroArch process remains. The user explicitly selected GUIHOLD; no GUI/input/focus actions until explicit user resume. See the current prerequisites and ignored interruption receipt.
+- **GUIHOLD (2026-10-31, released later that day):** Managed host preflights passed, but the post-fix actual ZIP run timed out after foreground ownership was lost; possible user interaction makes the evidence inconclusive. The owned child was cleaned up and no RetroArch process remained after that attempt. The user explicitly selected GUIHOLD; the hold ended when the user later resumed. See the current prerequisites and ignored interruption receipt for the current Accessibility blocker.
 - [Phase 08]: Keep archive parsing and pinned zlib in a private host target; native runtime targets remain independent.
 - [Phase 08]: Refuse ZIP data descriptors and validate full structure before selected-member policy; half-open touching extents remain valid.
 - [Phase 08]: Plan coverage does not complete Phase 08 requirements; shipping evidence remains a separate operation.
@@ -294,7 +274,7 @@ Next actor: user; no action is needed to preserve GUIHOLD. If actual GUI accepta
 
 ### Blockers
 
-- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. Host preflights pass, but the latest run is potentially interfered after foreground loss; keep all actual claims unknown. The user-selected GUIHOLD remains active until explicit resume. No firmware or permission request is needed.
+- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. The user explicitly resumed GUIHOLD; the current run's input, frontend, core, sound-contract, and importer preflights passed, but macOS denied keyboard-event posting before audio/video capture. The user said they will grant Accessibility permission; do not retry until they confirm it is enabled. Keep all actual claims unknown.
 
 
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
@@ -304,5 +284,20 @@ production CLI recovery implementation and summary. Plans 08-14 and 08-15 are
 also complete, and their UAT reconciliation is recorded above. The old
 gap-execution command in this historical handoff is no longer current. The
 installed phase route still reflects the stale 08-VERIFICATION report;
-reconcile it against current evidence before planning. GUIHOLD, private actual
-acceptance unknowns and separate publication remain.
+reconcile it against current evidence before planning. The prior GUIHOLD was
+released, but actual acceptance is waiting on the user's Accessibility change.
+Publication remains separate.
+
+**Current pause (2026-10-31):** Commits `19726a9a` and `96f29628` record the
+config-policy and pre-launch recovery fixes. RetroArch smoke (255 tests, one
+existing skip), MVS qualification (173, 21 existing skips), frontend replay
+(16), and `mvs_callback_contract` passed. The observation-enabled core was
+rebuilt and is fresh. The latest actual receipt is
+`local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json`; it is
+incomplete because macOS denied `CGPreflightPostEventAccess` before audio or
+visual acquisition. No local build or ignored qualification evidence was
+deleted. The user acts next by enabling Accessibility for the process that
+launches the runner and telling the agent when it is enabled. Then resume with
+`$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`; the command resumes
+Plan 08-06 Task 2 with a fresh private report. Phase 08 and all six requirements
+remain incomplete/Pending. Keep this checkout and its ignored evidence.

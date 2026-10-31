@@ -21,19 +21,19 @@ key-files:
 decisions:
   - Keep frozen Phase 06/07 contracts as schedule and semantic references; bind current ZIP execution to current importer, source, core, frontend and configuration evidence.
   - Keep all six Phase 08 requirement rows Pending and all task acceptance claims incomplete while actual frontend evidence remains inconclusive.
-  - Keep GUIHOLD active until explicit user resume; host preflights passed and no further firmware is needed for this accepted baseline.
+  - The user explicitly resumed GUIHOLD; the first resumed actual run is blocked at macOS keyboard-event authority, and the user will grant Accessibility permission before the next attempt.
 metrics:
   duration: 67m
   completed: 2026-10-31
-  tasks: 1 of 2 complete; task 2 incomplete under GUIHOLD
+  tasks: 1 of 2 complete; task 2 resumed and incomplete pending macOS Accessibility permission
   files: 6
-commits: 51
+commits: 53
 plan_head_before: b07bbd3afffb3c29786101daa100b4ccef226b20
-plan_head_after: 6a098c3bdfd339a13fbfa4c392e212e91a197e87
+plan_head_after: 96f296283214f6f3350ba9b00c211afc2c909a58
 actuals:
   tokens: 22400
   tasks: 1
-  commits: 51
+  commits: 53
 requirements-covered: [PLAY-01, LOAD-01, LOAD-03, LOAD-04]
 requirements-completed: []
 status: blocked
@@ -41,7 +41,15 @@ status: blocked
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**The ZIP replay harness now provides valid content metadata and truthful RSS measurements; actual scene acceptance remains incomplete after foreground loss and an explicit GUI hold.**
+**The ZIP harness fixes and regressions are current; actual acceptance remains blocked because macOS denied keyboard-event posting during the resumed GUI run.**
+
+## Current Resumption Update (2026-10-31)
+
+The user explicitly resumed the prior GUIHOLD. Two defects found during this continuation are fixed: the current runner's explicit private-save settings are checked against the frozen Phase 06 configuration without accepting unrelated drift, and a pre-launch scene row with null process fields no longer invalidates otherwise complete recovery evidence. The recovery lifecycle producer itself is already complete in Plan 08-09; its synthetic tests do not establish actual frontend behavior.
+
+The fresh actual attempt used the accepted ZIP/BIOS baseline, current observation-enabled core, current importer, and pinned frontend. Input, frozen frontend evidence, Phase 07 sound binding, and importer identity preflights passed. The runner then stopped before collecting audio or visual evidence because `CGPreflightPostEventAccess` denied keyboard posting. Its ignored report is `local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json`; status is incomplete with `frontend_input_authority_unavailable`. No scene, sound, notification, retry, sentinel, or memory acceptance is claimed from this attempt. The user has said they will grant Accessibility permission; wait for their confirmation that it is enabled before retrying.
+
+The earlier visual attempt's six captures and replay still failed the old frozen-config identity comparison; the narrow compatibility regression now validates that retained receipt. It remains historical evidence and does not replace a new complete actual run. All six Phase 08 requirements remain Pending.
 
 ## Outcome
 
@@ -49,7 +57,7 @@ Task 1 is complete. The existing finite scene runner accepts an explicit `zip` o
 
 The exact already-accepted Phase 06 baseline pair contains the pinned main BIOS, SM1 and zoom roles. Managed host preflights passed, and the bounded actual ZIP attempt launched RetroArch. It timed out waiting for sampled video after the owned frontend was no longer foreground. No pause action appears in the runner flow; retained observations show the scheduled coin/start/release sequence and a neutral final guest mask. The owned child was alive at the failure snapshot, the existing owned cleanup path completed, and a fresh exact process check found no RetroArch process afterward. Because the user observed a paused emulator and may have interacted with it, classify this attempt as potentially interfered, not as a proven native/core fault. Its scene and sound outcomes remain unknown.
 
-The fresh ignored ZIP receipt remains `incomplete` at the observation stage. The existing canonical prelaunch report is preserved unchanged, and the interruption classification is in the ignored `build/phase08-06/` receipt. The accepted bad-BIOS presentation, valid actual ZIP retry, save/input sentinel comparison, and actual memory high-water remain unverified. No GUI retry is allowed while GUIHOLD is active. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
+The fresh ignored ZIP receipt remains `incomplete` at the observation stage. The existing canonical prelaunch report is preserved unchanged, and the interruption classification is in the ignored `build/phase08-06/` receipt. The accepted bad-BIOS presentation, valid actual ZIP retry, save/input sentinel comparison, and actual memory high-water remain unverified. The explicit GUIHOLD has been lifted, but no retry should start until the user confirms Accessibility permission is enabled. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
 
 ## Verification
 
@@ -62,6 +70,8 @@ The 67-minute duration is the original Task 1 measurement; Task 2 continuation t
 - `ctest --preset owned-debug -R '^mvs_callback_contract$' --output-on-failure --no-tests=error` — passed, 1/1.
 - `ctest --preset owned-debug -R '^libretro_zip_adapter_contract$' --output-on-failure --no-tests=error` — passed, 1/1; synthetic ZIP content reached the real adapter callback route.
 - `python3 -m py_compile` on the six owned runner/test files and `git diff --check` — passed.
+- Resumed continuation: RetroArch smoke passed (255 tests, one existing skip); MVS qualification passed (173 tests, 21 existing skips); frontend replay passed (16 tests); `mvs_callback_contract` passed. The observation-enabled Libretro core was rebuilt and freshness rechecked.
+- The fresh actual ZIP attempt stopped before audio/video capture because macOS denied `CGPreflightPostEventAccess`; the ignored report records `frontend_input_authority_unavailable`. This attempt contributes no actual behavior pass.
 - The committed-source Task 1 tracer gate passed after commit `d6c74608`.
 
 Task 2 first exposed a replay-harness defect: the child claimed extended game-info support without providing content metadata, and the core rejected a null-path load. The harness now supplies a real temporary `.gnmv` path plus the `GET_GAME_INFO_EXT` fields, with a compiled-child regression. Fresh report paths preserve earlier no-replace receipts. A second actual attempt reached the frontend but became inconclusive when sampled video stopped and foreground ownership was lost. The host preflights passed in the managed context; the earlier sandbox-false report remains untouched and is superseded for current routing.
@@ -75,7 +85,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 | Task | Result | Notes |
 |---|---|---|
 | 08-06-01: Route existing scene runner through ZIP and bounded frontend oracle | Complete | Explicit manifest, actual ZIP content route, current identity binding, adapter callback evidence and negative controls are covered by public synthetic tests. |
-| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; GUIHOLD | Attempt timed out after foreground loss and may have been affected by user interaction. Scene/sound, notification presentation, valid retry/sentinels, and accepted actual memory evidence remain unknown. |
+| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; awaiting user Accessibility grant | The user resumed GUIHOLD. The latest attempt stopped before keyboard input and audio/video capture when macOS denied keyboard posting. Actual scene/sound, notification, retry/sentinels, and measured memory remain unknown. |
 
 ## Deviations from Plan
 
@@ -91,15 +101,17 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Known Stubs
 
-- `notification_outcome`, actual bad-BIOS presentation/retry/sentinel evidence, and accepted `memory_high_water` remain `unknown`. The new memory sampler has not been exercised in an accepted actual run; its report gate keeps acceptance incomplete without complete measurement metadata.
+- Actual scene/sound, visible notification, retry/sentinel evidence, and accepted `memory_high_water` remain `unknown`. Plan 08-09 completed the notification/retry/sentinel producer, but only synthetic evidence has exercised it. The memory sampler has not been exercised in an accepted actual run.
 
 ## Next Action
 
-GUIHOLD is active until the user explicitly resumes GUI testing; no frontend, keyboard, mouse, or focus actions are allowed during the hold. Independent review and final non-GUI checks are finished; see 08-EXECUTION-VALIDATION.md. Before actual qualification, finish the same-run visible-notification/retry/sentinel observation producer identified by WR-02. If the user resumes GUI testing later, coordinate first, rerun managed host preflights, refresh current source/core/importer/frontend/configuration identities, and use only the already-accepted baseline pair. No BIOS/media action is needed. Plan 06 remains blocked/incomplete at 1/2 tasks, the plan counter stays 7/8, and Phase 08 remains incomplete with DEL-07 Pending.
+The user has resumed GUI testing and agreed to grant Accessibility permission for keyboard posting. The next action belongs to the user: enable that permission for the process launching the runner, then tell the agent when it is enabled. After that, rerun the actual frontend campaign with a fresh private report path and the same accepted inputs; do not change the OS permission on the user's behalf. Plan 06 remains incomplete at 1/2 tasks; all actual outcomes and all six Phase 08 requirements remain unaccepted.
 
 ## TDD Gate Compliance
 
 Task 2 RED coverage for replay content negotiation and fresh no-replace receipt paths was committed in `d7a017a6`; the implementation and focused regressions passed in `aaf214a5`. Owned-child RSS sampling and memory-report validation have committed RED tests in `a4d52ceb` and `78f98212`; the focused host-child sampler, summary and report-gate tests passed with `6a098c3b`. No actual ZIP acceptance claim is made from these synthetic tests.
+
+The resumed config-policy and pre-launch-recovery regressions passed after RED evidence in `08-06-02-RED-EVIDENCE-config-policy.json` and `08-06-02-RED-EVIDENCE-prelaunch-recovery.json`; test commit `19726a9a` and implementation commit `96f29628` contain those changes.
 
 ## Task Commits
 
@@ -117,12 +129,14 @@ Task 2 RED coverage for replay content negotiation and fresh no-replace receipt 
 12. `78f98212` — `test(08-06): require honest RSS evidence metadata`
 13. `a52835b4` — `test(08-06): verify RSS summary and report gate`
 14. `6a098c3b` — `fix(08-06): sample owned frontend RSS honestly`
+15. `19726a9a` — `test(08-06): cover frozen config and pre-launch recovery identity`
+16. `96f29628` — `fix(08-06): bind current save policy and prelaunch recovery`
 
-The measured `commits: 51` range begins at the persisted 08-06 plan ledger and includes later serialized 08-07/08-08 work; the table lists the fourteen 08-06 task commits.
+The measured commit range includes later serialized 08-07/08-08 work; the table lists the sixteen 08-06 task commits across the original execution and resumed continuation.
 
 ## Self-Check: PASSED
 
-The summary, scoped state/roadmap/requirements, and ignored local report/log files exist. The fourteen listed 08-06 task commits are ancestors of the current branch. The Phase 08 completion guard passes with the four covered requirements still incomplete and Plan 06 still blocked at 1/2 tasks.
+The summary, scoped state/roadmap/requirements, and ignored local report/log files exist. The sixteen listed 08-06 task commits are ancestors of the current code head. Phase 08 completion reconciliation keeps the six requirements Pending and Plan 06 incomplete at 1/2 tasks.
 
 
 ## Final Non-GUI Review Follow-up
@@ -134,10 +148,10 @@ observation producer supplied. The sampler ownership repair `a5310b9e` preserves
 the leader until cleanup and discards readback across exit; focused independent
 code/security rechecks pass. Earlier failures remain preserved.
 
-WR-02 is still unfinished implementation in 08-06-02: there is no supported
-producer for a real visible-notification observation bound to the same
-frontend/input/configuration evidence. The qualifier's unknown is honest, but
-unpausing or rerunning alone cannot finish it. Actual scene/sound, notification,
-retry/sentinel and memory acceptance remain unknown; GUIHOLD persists. Task 1
+The earlier WR-02 unfinished-producer note is superseded by completed Plan
+08-09, which added the owned same-run notification/retry/sentinel producer and
+synthetic coverage. Actual scene/sound, notification, retry/sentinel and memory
+acceptance remain unknown. The prior GUIHOLD was explicitly lifted; the current
+block is macOS keyboard-event permission, pending the user's change. Task 1
 remains complete, Task 2 incomplete, plan status blocked and all covered
 requirements unaccepted. See 08-REVIEW.md and 08-EXECUTION-VALIDATION.md.
