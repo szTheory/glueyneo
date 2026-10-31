@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -185,6 +186,55 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 text, work_directory=work, capture_directory=captures,
                 system_directory=system)
             self.assertRegex(identity or "", r"^[0-9a-f]{64}$")
+
+    def test_frontend_configuration_allows_only_the_known_private_save_policy_delta(self):
+        from tools.mvs import qualify_local_boot as q
+        smoke = q._load_retroarch_smoke()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures = root / "work", root / "captures"
+            system = work / "system"
+            work.mkdir()
+            captures.mkdir()
+            system.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, direct_log=True, system_directory=system)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text(encoding="utf-8")
+            current_identity = q._frontend_configuration_identity(
+                text, work_directory=work, capture_directory=captures,
+                system_directory=system)
+            historical_text = "\n".join(
+                line for line in text.splitlines()
+                if line.partition("=")[0].strip() not in {
+                    "autosave_interval", "save_file_compression"})
+            historical_identity = q._frontend_configuration_identity(
+                historical_text, work_directory=work, capture_directory=captures,
+                system_directory=system)
+            self.assertIsNotNone(current_identity)
+            self.assertIsNotNone(historical_identity)
+
+            self.assertTrue(q._active_frontend_configuration_matches_historical(
+                historical_identity, current_identity, text,
+                work_directory=work, capture_directory=captures,
+                system_directory=system))
+            self.assertFalse(q._active_frontend_configuration_matches_historical(
+                historical_identity, current_identity,
+                text.replace('video_scale = "2"', 'video_scale = "3"'),
+                work_directory=work, capture_directory=captures,
+                system_directory=system))
+            self.assertFalse(q._active_frontend_configuration_matches_historical(
+                historical_identity, current_identity,
+                text.replace('autosave_interval = "0"', 'autosave_interval = "10"'),
+                work_directory=work, capture_directory=captures,
+                system_directory=system))
+            self.assertFalse(q._active_frontend_configuration_matches_historical(
+                historical_identity, current_identity,
+                text.replace('save_file_compression = "false"',
+                             'save_file_compression = "true"'),
+                work_directory=work, capture_directory=captures,
+                system_directory=system))
 
     @staticmethod
     def _report(root, *, full_recovery=False, notification_witness=None):
@@ -1258,7 +1308,7 @@ class Phase08RecoveryCliTests(unittest.TestCase):
         assert configuration_identity is not None
         contract = {
             "contract_identity": "d" * 64,
-            "media_identity": input_identity,
+            "media_identity": [game_identity, bios_identity],
             "code_identity": {"importer": importer},
             "schedule": schedule,
             "frontend": {"frozen": True, "sources": {},
@@ -1448,6 +1498,10 @@ class Phase08RecoveryCliTests(unittest.TestCase):
                                                       return_value=True))
                 stack.enter_context(mock.patch.object(q, "_phase07_contract_files_unchanged",
                                                       return_value=True))
+                replay = mock.Mock()
+                replay.run_replay.return_value = {"status": "pass"}
+                stack.enter_context(mock.patch.object(q, "_load_frontend_replay",
+                                                      return_value=replay))
                 stack.enter_context(mock.patch.object(q, "_run_active_scene_audio_trace",
                     return_value={"status": "pass", "capture_status": "pass",
                                   "route_status": "pass", "audibility": "unknown",

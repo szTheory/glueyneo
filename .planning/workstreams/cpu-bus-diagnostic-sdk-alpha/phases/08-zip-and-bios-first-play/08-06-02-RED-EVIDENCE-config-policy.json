@@ -1,0 +1,10 @@
+{
+  "command": "PYTHONPATH=tests/libretro:tests/mvs python3 -m unittest test_mvs_qualification.Phase08RecoveryObservationTests.test_frontend_configuration_allows_only_the_known_private_save_policy_delta",
+  "exitCode": 1,
+  "output": "E\n======================================================================\nERROR: test_frontend_configuration_allows_only_the_known_private_save_policy_delta (test_mvs_qualification.Phase08RecoveryObservationTests)\n----------------------------------------------------------------------\nTraceback: the focused test reached the intended config compatibility assertion, but the helper is not implemented.\nAttributeError: qualify_local_boot has no _active_frontend_configuration_matches_historical helper\n----------------------------------------------------------------------\nRan 1 test in 0.006s\n\nFAILED (errors=1)",
+  "targetTest": "test_frontend_configuration_allows_only_the_known_private_save_policy_delta",
+  "targetFile": "tests/mvs/test_mvs_qualification.py",
+  "expected": "The current private scene config matches the frozen config after removing only autosave_interval=0 and save_file_compression=false, and rejects a changed video setting or changed save policy.",
+  "actual": "The focused regression errors because the historical configuration compatibility check does not exist.",
+  "semanticAssessment": "The intended narrow compatibility behavior is not implemented; unrelated config drift and save-policy changes remain untested by this helper."
+}
