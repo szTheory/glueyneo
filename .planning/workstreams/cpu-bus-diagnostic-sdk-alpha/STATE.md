@@ -5,15 +5,15 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: blocked
-stopped_at: Phase 08 non-GUI execute/review finished; 08-06-02 unfinished under GUIHOLD
+stopped_at: Phase 08 plan 08-09 task 2 awaits retry-lifecycle decision; 08-06-02 remains under GUIHOLD
 last_updated: "2026-10-31T03:49:06Z"
 last_activity: 2026-10-31
-last_activity_desc: Current source non-GUI gates and independent repair reviews pass; private notification producer and GUI qualification remain incomplete
+last_activity_desc: 08-09 task 1 is committed with focused non-GUI evidence; task 2 awaits a retry-lifecycle decision, and GUI qualification remains held
 state_head: 05e8211cdb159f8f15a452b77b0470516a4de0ed
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 8
+  total_plans: 13
   completed_plans: 7
   percent: 0
 ---
@@ -31,15 +31,15 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — INCOMPLETE
-Last finished plan: 08-08; 08-06-02 remains unfinished
-Status: Seven plans complete; non-GUI checks/review finished, GUIHOLD active, actual-notification producer unfinished, all six requirements Pending
-Last activity: 2026-10-31 — Current-source gates and independent repair reviews pass; execution handoff saved
+Last finished plan: 08-08; 08-09 task 1 is complete and task 2 is at a decision checkpoint; 08-06-02 remains unfinished
+Status: Seven plans complete; 08-09 task 2 awaits a retry-lifecycle decision, Plan 06 remains under GUIHOLD, and all six requirements are Pending
+Last activity: 2026-10-31 — 08-09 task 1 committed; checkpoint details saved in [08-09-CHECKPOINT.md](phases/08-zip-and-bios-first-play/08-09-CHECKPOINT.md)
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 8 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial under GUIHOLD; eighteen tasks in seven waves.
+Current milestone: 13 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial under GUIHOLD, Plan 09 task 1 complete with task 2 at a decision checkpoint, and Plans 10–13 pending.
 Plan 08-08 duration recorded; broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
