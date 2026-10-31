@@ -43,6 +43,23 @@ EXPECTED_COMMANDS = {
         "test_frontend_registration.py", "--build-dir", "build/owned-debug",
         "--mode", "registration",
     ),
+    "libretro_zip_adapter_contract": ("libretro_zip_adapter_test", "--zip-adapter-contract"),
+    "mvs_media_contract": ("mvs_test", "--media-contract"),
+    "mvs_import_contract": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--failure-driver", "mvs_failure_driver", "--mode", "positive",
+    ),
+    "mvs_import_mutation": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer", "--mode", "mutation",
+    ),
+    "mvs_failure_diagnostics": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--failure-driver", "mvs_failure_driver", "--mode", "failure",
+    ),
+    "mvs_import_fuzz_corpus": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--fuzzer", "mvs_import_fuzz", "--mode", "fuzz",
+    ),
 }
 REQUIRED_CASES = frozenset(EXPECTED_COMMANDS)
 FRONTEND_DOC_PATHS = {
@@ -135,6 +152,12 @@ class FrontendRegistrationTests(unittest.TestCase):
                             ("libretro_mvs_save_ram_contract", "--mvs-save-ram"),
                             ("libretro_mvs_state_rejection", "--state-rejection"),
                             ("libretro_mvs_retention", "--retention"),
+                            ("libretro_zip_adapter_contract", "--zip-adapter-contract"),
+                            ("mvs_media_contract", "--media-contract"),
+                            ("mvs_import_contract", "--failure-driver"),
+                            ("mvs_import_mutation", "--mode"),
+                            ("mvs_failure_diagnostics", "--failure-driver"),
+                            ("mvs_import_fuzz_corpus", "--fuzzer"),
                             ("libretro_frontend_observer", "--witness"),
                             ("qualification_frontend_smoke", "test_retroarch_smoke.py"),
                             ("libretro_frontend_registration", "--mode")):
@@ -145,14 +168,14 @@ class FrontendRegistrationTests(unittest.TestCase):
                 VERIFY.validate_frontend_ctest_registration(candidate)
 
     def test_zero_or_partial_ctest_output_cannot_pass(self) -> None:
-        positive = "".join(f"Start {i + 12}: {name}\n{i}/9 Test #{i + 12}: {name} Passed 0.01 sec\n"
+        positive = "".join(f"Start {i + 12}: {name}\n{i}/15 Test #{i + 12}: {name} Passed 0.01 sec\n"
                            for i, name in enumerate(sorted(REQUIRED_CASES), 1))
-        positive += "100% tests passed out of 9\n"
-        self.assertEqual(VERIFY.validate_frontend_ctest_output(positive)["cases"], 9)
+        positive += "100% tests passed out of 15\n"
+        self.assertEqual(VERIFY.validate_frontend_ctest_output(positive)["cases"], 15)
         mutations = (
             "100% tests passed out of 0\n",
-            positive.replace("100% tests passed out of 9", "0% tests passed out of 9"),
-            positive.replace("100% tests passed out of 9", "100% tests passed out of 8"),
+            positive.replace("100% tests passed out of 15", "0% tests passed out of 15"),
+            positive.replace("100% tests passed out of 15", "100% tests passed out of 14"),
             positive.replace("Start 21:", "Start 20:", 1),
             positive.replace(" Passed 0.01 sec", " ***Failed 0.01 sec", 1),
         )
