@@ -1,15 +1,15 @@
 ---
 phase: "08"
 slug: "zip-and-bios-first-play"
-status: blocked
-threats_open: 4
+status: verified
+threats_open: 0
 asvs_level: 1
 created: "2026-10-31"
 ---
 
 # Phase 08 — Security
 
-Independent authored-threat audit at `ad5c445f450d11fd223b5925ba144cd6a7c3f95d`: 20 closed, four high-severity threat rows open, arising from three distinct findings. No risk has been accepted. Repairs remain inside the authorized execute step; phase advancement is blocked.
+Initial independent audit at `ad5c445f450d11fd223b5925ba144cd6a7c3f95d` found four blocking threat rows arising from three distinct findings. The independent recheck at `2b23fe4b0d6fa9d70672249072ccb453c3c52687` confirms all 24 authored threats closed. No risk was accepted. This security result does not complete private ZIP acceptance or publication.
 
 ## Threat Register
 
@@ -17,7 +17,7 @@ Independent authored-threat audit at `ad5c445f450d11fd223b5925ba144cd6a7c3f95d`:
 |---|---|---|---|---|---|---|
 | T-08-01 | Tampering | container parser | high | mitigate | 08-01-PLAN.md | closed |
 | T-08-02 | Information disclosure | shared errors | medium | mitigate | 08-01-PLAN.md | closed |
-| T-08-23 | Repudiation | execution requirement bookkeeping | high | mitigate | F1, F2 | open |
+| T-08-23 | Repudiation | execution requirement bookkeeping | high | mitigate | F1, F2 | closed |
 | T-08-SC | Tampering | dependency linkage | high | mitigate | 08-01-PLAN.md; 08-02-PLAN.md; 08-03-PLAN.md; 08-04-PLAN.md; 08-05-PLAN.md; 08-06-PLAN.md; 08-07-PLAN.md; 08-08-PLAN.md | closed |
 | T-08-03 | Spoofing | role resolver | high | mitigate | 08-02-PLAN.md | closed |
 | T-08-04 | Denial of service | allocation/expansion | high | mitigate | 08-02-PLAN.md | closed |
@@ -28,19 +28,19 @@ Independent authored-threat audit at `ad5c445f450d11fd223b5925ba144cd6a7c3f95d`:
 | T-08-09 | Information disclosure | notification | high | mitigate | 08-04-PLAN.md | closed |
 | T-08-10 | Tampering | replacement/progress | high | mitigate | 08-04-PLAN.md | closed |
 | T-08-11 | Denial of service | fault/retry lifecycle | medium | mitigate | 08-04-PLAN.md | closed |
-| T-08-12 | Spoofing | core/version/info | high | mitigate | F3 | open |
+| T-08-12 | Spoofing | core/version/info | high | mitigate | F3 | closed |
 | T-08-13 | Information disclosure | player docs | medium | mitigate | 08-05-PLAN.md | closed |
 | T-08-14 | Repudiation | scene evidence | high | mitigate | 08-06-PLAN.md | closed |
 | T-08-15 | Information disclosure | private runner | high | mitigate | 08-06-PLAN.md | closed |
 | T-08-16 | Denial of service | frontend invocation | medium | mitigate | 08-06-PLAN.md | closed |
 | T-08-17 | Tampering | player archive | high | mitigate | 08-07-PLAN.md | closed |
 | T-08-18 | Elevation of privilege | release jobs | high | mitigate | 08-07-PLAN.md | closed |
-| T-08-19 | Repudiation | release identity | high | mitigate | F1 | open |
+| T-08-19 | Repudiation | release identity | high | mitigate | F1 | closed |
 | T-08-20 | Information disclosure | public source/package | high | mitigate | 08-08-PLAN.md | closed |
 | T-08-21 | Elevation of privilege | CI classification | high | mitigate | 08-08-PLAN.md | closed |
-| T-08-22 | Repudiation | completion/publication claims | high | mitigate | F1, F2 | open |
+| T-08-22 | Repudiation | completion/publication claims | high | mitigate | F1, F2 | closed |
 
-## Findings and Required Repairs
+## Initial Findings — Repaired
 
 ### F1 — Historical SDK receipt can qualify current player publication
 
@@ -78,6 +78,20 @@ No accepted risks.
 |---|---|---|---|---|
 | 2026-10-31 | 24 | 20 | 4 | Blocking findings; repair and focused recheck required |
 
-## Continuation
+## Repairs and Independent Recheck
 
-Repair F1/F2 while preserving historical generic verification, read-only check semantics, unrelated requirement rows, atomic writes and lock safety. Repair F3 while retaining valid explicit identity for Gitless source archives. Add meaningful regressions, rerun affected controls, then obtain independent security recheck. The structured initial disposition is retained in ignored `build/phase08-security-audit-initial.json`.
+- F1: the actual delivery verifier now attests the manifest schema it validated; the Phase 08 guard requires an integer schema-2 result. Historical generic verification still passes with schema 1. A receipt swap-and-restore regression confirms that historical proof is rejected, rather than relying on before/after file comparisons.
+- F2: failed proof demotes only DEL-07 to Pending under the metadata lock after rereading current paths and documents. Valid shipping changes only DEL-07; unrelated acceptance rows, summaries and read-only check semantics are preserved.
+- F3: `cmake/GlueyneoBuildIdentity.cmake` validates the source root's own Git checkout, rejects explicit mismatches, tracks current HEAD/loose/packed/worktree references, and preserves explicit or unknown identity for Gitless archives.
+
+The failing regressions were committed before the fixes. Repair commits are `e80929a7` and `2b23fe4b`; the independent security recheck ran completion (14), generic delivery (34) and real build identity (8) controls successfully. The build tests cover incremental commits, packed refs, detached HEAD, linked worktrees, nested Gitless archives, cache transitions and stable no-op builds. Initial failed evidence remains in Git and ignored `build/phase08-security-repair/`.
+
+The other 20 authored closures remain applicable. Current-source rights refresh and recurring registration of the new regressions remain pending parent integration. GUIHOLD remains active, private scene/recovery/memory acceptance is unknown, and actual publication remains a separate shipping step. No GUI or live network verification occurred in either security audit.
+
+## Security Audit 2026-10-31
+
+| Metric | Count |
+|---|---|
+| Threats found | 24 |
+| Closed | 24 |
+| Open | 0 |
