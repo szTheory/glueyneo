@@ -5540,6 +5540,12 @@ class InputOnlyReplayTests(unittest.TestCase):
                           dict(event, successful_video_sequence=4453)):
             self.assertIsNone(matcher(records, bad_event, lower=4388, upper=4452))
 
+    def test_replay_dense_windows_stay_near_each_event_and_visual_capture(self):
+        ranges = smoke._bounded_replay_dense_ranges(
+            [dict(successful_video_sequence=value) for value in (105, 500, 505)],
+            origin=100, replay_length=1000, capture_frames=[100])
+        self.assertEqual(ranges, [(103, 107), (160, 232), (498, 507)])
+
 
 class FrontendAudioCaptureTests(unittest.TestCase):
     def make_wave(self, path: Path, samples: bytes) -> None:

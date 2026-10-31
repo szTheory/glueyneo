@@ -5752,13 +5752,43 @@ def _frontend_audio_replay_plan(reference, schedule, role, smoke):
     if type(origin) is not int or not 1 <= origin < 8192:
         raise ValueError("audio-replay-origin")
     masks = smoke.sampled_mvs_masks(reference, origin + schedule["active_frames"])
+    action_masks = list(masks)
     bounds = _frontend_sound_window_bounds(reference, schedule)
     first, release = origin + bounds["fire"][0], origin + bounds["release"][0]
     if not 1 <= first < release <= len(masks) or any(mask != 0x40 for mask in masks[first-1:release-1]):
         raise ValueError("audio-replay-fire-branch")
     if role == "control":
         masks[first-1:release-1] = [0] * (release-first)
-    return dict(origin=origin, masks=masks)
+    scheduled = _active_scene_input_events(schedule, "fire", "action")
+    observed = reference.get("observed_events")
+    observations = reference.get("observations")
+    if (scheduled is None or not isinstance(observed, list) or len(observed) != len(scheduled) or
+            not isinstance(observations, list)):
+        raise ValueError("audio-replay-event-history")
+    replay_events = []
+    previous_video = origin
+    for (target, action_mask), event in zip(scheduled, observed):
+        if (not isinstance(event, dict) or event.get("target_frame") != target or
+                event.get("mask") != action_mask or
+                type(event.get("sample_sequence")) is not int or
+                type(event.get("successful_video_sequence")) is not int):
+            raise ValueError("audio-replay-event-binding")
+        sample_sequence = event["sample_sequence"]
+        video_sequence = event["successful_video_sequence"]
+        if (not 1 <= sample_sequence <= len(masks) or
+                not max(previous_video + 1, origin + target) <= video_sequence <= origin + target + 64 or
+                action_masks[sample_sequence - 1] != action_mask or
+                not any(row.get("event_kind") == "V" and
+                        row.get("sample_sequence") == sample_sequence and
+                        row.get("successful_video_sequence") == video_sequence and
+                        row.get("sampled_mask") == action_mask for row in observations)):
+            raise ValueError("audio-replay-event-history")
+        replay_events.append(dict(target_frame=target,
+                                  mask=masks[sample_sequence - 1],
+                                  sample_sequence=sample_sequence,
+                                  successful_video_sequence=video_sequence))
+        previous_video = video_sequence
+    return dict(origin=origin, masks=masks, events=replay_events)
 
 
 def _frontend_audio_pair_inputs_valid(action, control, schedule, smoke):
@@ -5942,7 +5972,18 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         replay_valid = (frontend_route_valid and replay.validate_receipt(
             actual.get("replay"), core["sha256"], actual.get("selected_bundle_sha256"),
             actual, config_identity))
-        observed_events_ok = _active_frontend_events_valid(actual, events, invocation_id)
+        validation_events = events
+        if input_reference is not None:
+            replay_receipt = actual.get("input_replay")
+            replay_event_rows = (replay_receipt.get("events")
+                                 if isinstance(replay_receipt, dict) else None)
+            if (not isinstance(replay_event_rows, list) or
+                    any(not isinstance(row, dict) for row in replay_event_rows)):
+                raise ValueError("audio-control-replay-event-bindings")
+            validation_events = [(row.get("target_frame"), row.get("mask"))
+                                 for row in replay_event_rows]
+        observed_events_ok = _active_frontend_events_valid(
+            actual, validation_events, invocation_id)
         captures = actual.get("captures")
         observations = actual.get("observations")
         origin = actual.get("active_origin_video_sequence")

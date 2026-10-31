@@ -5203,6 +5203,9 @@ class ImporterTests(unittest.TestCase):
                         audio_recording_directory=str(directory/"captures"),
                         adapter_frame_witness={"policy":"libretro_video_callback_v1",
                                                "video_sequences":[1]},
+                        input_replay={"events":[
+                            dict(target_frame=10,mask=0,sample_sequence=1,successful_video_sequence=11),
+                            dict(target_frame=30,mask=0,sample_sequence=1,successful_video_sequence=31)]},
                         audio_evidence=dict(capture={"status":"pass","sample_frames":2},
                                             route={"status":"pass"},delivery={"status":"pass"}))
             smoke=mock.Mock(); smoke.run_mvs_active_scene.return_value=actual
@@ -5229,19 +5232,27 @@ class ImporterTests(unittest.TestCase):
                 route_checks.append((content_route,comparison_bundle))
                 return True
             importer_identity={"scope":"production","path":"importer","sha256":"a"*64}
+            event_valid=mock.Mock(return_value=True)
             values={"_create_active_scene_run_directory":directory,
                     "_active_scene_input_events":[(10,0),(30,0)],"_phase07_sound_windows":"control:10-29",
                     "_active_frontend_sources":source,"_phase07_contract_files_unchanged":True,
                     "_sha256_path":"f"*64,"active_scene_configuration_identity":"f"*64,
                     "find_pairs":[(Path("game"),Path("bios"))],"checked_importer_command":"importer",
                     "_selected_v3_bundle_has_zoom_role":True,"_frontend_configuration_identity":"config-id",
-                    "_active_frontend_events_valid":True,"active_scene_frontend_capture_is_valid":True,
-                    "_frontend_audio_frame_history_valid":True,"_frontend_audio_replay_plan":{"masks":[0],"origin":1},
+                    "_active_frontend_events_valid":event_valid,"active_scene_frontend_capture_is_valid":True,
+                    "_frontend_audio_frame_history_valid":True,
+                    "_frontend_audio_replay_plan":{"masks":[0],"origin":1,"events":[
+                        dict(target_frame=10,mask=0,sample_sequence=1,successful_video_sequence=11),
+                        dict(target_frame=30,mask=0,sample_sequence=1,successful_video_sequence=31)]},
                     "_phase07_sound_contract_scene_binding_valid":True,"_load_frontend_replay":replay,
                     "_active_scene_importer_identity_stable":True,
                     "_production_importer_identity":importer_identity,
                     "write_report":True}
-            for name,value in values.items(): patches.enter_context(mock.patch.object(q,name,return_value=value))
+            for name,value in values.items():
+                if name == "_active_frontend_events_valid":
+                    patches.enter_context(mock.patch.object(q,name,new=value))
+                else:
+                    patches.enter_context(mock.patch.object(q,name,return_value=value))
             patches.enter_context(mock.patch.object(q,"_active_frontend_route_valid",side_effect=validate_route))
             patches.enter_context(mock.patch.object(q,"_file_identity",side_effect=lambda p:
                 {"sha256":"a"*64} if str(p)=="core" else {"sha256":"c"*64}))
@@ -5255,7 +5266,11 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(smoke.run_mvs_active_scene.call_args.args[1]["capture_frames"], [],
                              "ZIP audio traces must not wait for visual screenshots")
             self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["audio_control"],"disabled")
-            self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["input_replay"],{"masks":[0],"origin":1})
+            self.assertEqual(smoke.run_mvs_active_scene.call_args.kwargs["input_replay"],{
+                "masks":[0],"origin":1,"events":[
+                    dict(target_frame=10,mask=0,sample_sequence=1,successful_video_sequence=11),
+                    dict(target_frame=30,mask=0,sample_sequence=1,successful_video_sequence=31)]})
+            self.assertEqual(event_valid.call_args.args[1],[(10,0),(30,0)])
             self.assertEqual(smoke.frontend_audio_evidence_is_valid.call_args.kwargs["expected_control"],"disabled")
             replay.run_replay.assert_called_once()
             self.assertEqual(len(route_checks),1,

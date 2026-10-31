@@ -5338,7 +5338,10 @@ def sampled_mvs_masks(actual: dict, frame_count: int) -> list[int]:
     return result
 
 
-def mvs_input_replay_bytes(masks: list[int], *, dense_from: int, dense_until: int) -> bytes:
+def mvs_input_replay_bytes(masks: list[int], *,
+                           dense_from: int | None = None,
+                           dense_until: int | None = None,
+                           dense_ranges: list[tuple[int, int]] | None = None) -> bytes:
     """Independently authored input-only BSV1 producer for pinned RA1.22.2.
 
     Format facts: upstream input/bsv/bsvmovie.h, input/input_driver.h and
@@ -5353,10 +5356,26 @@ def mvs_input_replay_bytes(masks: list[int], *, dense_from: int, dense_until: in
     """
     if (not isinstance(masks, list) or not 2 <= len(masks) <= 8192 or
             any(type(mask) is not int or not 0 <= mask <= 1023 for mask in masks) or
-            masks[0] != 0 or
-            type(dense_from) is not int or type(dense_until) is not int or
-            not 1 <= dense_from <= dense_until <= len(masks)):
+            masks[0] != 0):
         raise SmokeBlocked("input-replay", "invalid bounded replay masks")
+    if dense_ranges is None:
+        if (type(dense_from) is not int or type(dense_until) is not int or
+                not 1 <= dense_from <= dense_until <= len(masks)):
+            raise SmokeBlocked("input-replay", "invalid bounded replay observation range")
+        ranges = [(dense_from, dense_until)]
+    else:
+        if (dense_from is not None or dense_until is not None or
+                not isinstance(dense_ranges, list) or not dense_ranges):
+            raise SmokeBlocked("input-replay", "invalid bounded replay observation ranges")
+        ranges = []
+        previous_end = 0
+        for value in dense_ranges:
+            if (not isinstance(value, (tuple, list)) or len(value) != 2 or
+                    type(value[0]) is not int or type(value[1]) is not int or
+                    not previous_end < value[0] <= value[1] <= len(masks)):
+                raise SmokeBlocked("input-replay", "invalid bounded replay observation ranges")
+            ranges.append((value[0], value[1]))
+            previous_end = value[1]
     # Neo Geo bits map to libretro SELECT, START, UP, DOWN, LEFT, RIGHT,
     # B, A, Y, X. Other IDs remain explicitly neutral; L3 only enables logs.
     bits = {2: 1, 3: 2, 4: 4, 5: 8, 6: 16, 7: 32, 0: 64, 8: 128, 1: 256, 9: 512}
@@ -5364,10 +5383,60 @@ def mvs_input_replay_bytes(masks: list[int], *, dense_from: int, dense_until: in
     for sequence, mask in enumerate(masks[1:], 2):
         output.extend(struct.pack("<BH", 0, 16))  # no keyboard; 16 keyed joypad events
         for identifier in range(16):
-            value = int(dense_from <= sequence <= dense_until) if identifier == 14 else int(bool(mask & bits.get(identifier, 0)))
+            value = int(any(first <= sequence <= last for first, last in ranges)) \
+                if identifier == 14 else int(bool(mask & bits.get(identifier, 0)))
             output.extend(struct.pack("<BBBBHh", 0, 1, 0, 0, identifier, value))
         output.append(ord("f"))
     return bytes(output)
+
+
+def _matching_replay_event_video(records, expected_event, *, lower: int, upper: int):
+    """Find the exact source-bound video sample for one replayed input event."""
+    fields = {"target_frame", "mask", "sample_sequence", "successful_video_sequence"}
+    if (not isinstance(records, list) or not isinstance(expected_event, dict) or
+            set(expected_event) != fields or type(lower) is not int or type(upper) is not int or
+            not 1 <= lower <= upper or
+            type(expected_event["target_frame"]) is not int or expected_event["target_frame"] < 0 or
+            type(expected_event["mask"]) is not int or not 0 <= expected_event["mask"] <= 1023 or
+            type(expected_event["sample_sequence"]) is not int or expected_event["sample_sequence"] < 1 or
+            type(expected_event["successful_video_sequence"]) is not int or
+            not lower <= expected_event["successful_video_sequence"] <= upper):
+        return None
+    matches = [record for record in records
+               if isinstance(record, dict) and record.get("event_kind") == "V" and
+               record.get("sample_sequence") == expected_event["sample_sequence"] and
+               record.get("successful_video_sequence") == expected_event["successful_video_sequence"] and
+               record.get("sampled_mask") == expected_event["mask"]]
+    return dict(matches[0]) if len(matches) == 1 else None
+
+
+def _bounded_replay_dense_ranges(events, *, origin: int, replay_length: int,
+                                 capture_frames: list[int]) -> list[tuple[int, int]]:
+    """Keep dense L3 observations near replay events and visual captures only."""
+    if (not isinstance(events, list) or type(origin) is not int or origin < 1 or
+            type(replay_length) is not int or not origin < replay_length <= 8192 or
+            not isinstance(capture_frames, list) or
+            any(type(frame) is not int or frame < 0 or origin + frame > replay_length
+                for frame in capture_frames)):
+        raise SmokeBlocked("input-replay", "invalid bounded replay observation schedule")
+    ranges = []
+    for event in events:
+        if (not isinstance(event, dict) or
+                type(event.get("successful_video_sequence")) is not int or
+                not origin < event["successful_video_sequence"] <= replay_length):
+            raise SmokeBlocked("input-replay", "invalid replay event observation window")
+        center = event["successful_video_sequence"]
+        ranges.append((max(2, center - 2), min(replay_length, center + 2)))
+    for frame in capture_frames:
+        center = origin + frame
+        ranges.append((max(2, center - 40), min(replay_length, center + 32)))
+    merged = []
+    for first, last in sorted(ranges):
+        if merged and first <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(last, merged[-1][1]))
+        else:
+            merged.append((first, last))
+    return merged
 
 
 def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], *,
@@ -5618,6 +5687,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 raise SmokeBlocked("audio-capture", "frontend audio capture destination is not fresh")
             command.extend(("--record", str(audio_path)))
         replay_masks = None
+        replay_events: list[dict[str, int]] = []
+        replay_events_by_target: dict[int, dict[str, int]] = {}
         if input_replay is not None:
             if manual_handoff is not None or audio_control is None:
                 raise SmokeBlocked("input-replay", "replay requires bounded automated audio control")
@@ -5626,12 +5697,32 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             if (type(replay_origin) is not int or not 1 <= replay_origin < 8192 or
                     not isinstance(replay_masks, list) or len(replay_masks) != replay_origin + total):
                 raise SmokeBlocked("input-replay", "invalid replay origin or horizon")
-            observation_start = targets[0] if targets else events[0][0]
-            observation_end = targets[-1] if targets else events[-1][0]
+            candidate_events = input_replay.get("events")
+            event_fields = {"target_frame", "mask", "sample_sequence", "successful_video_sequence"}
+            previous_video = replay_origin
+            if not isinstance(candidate_events, list) or len(candidate_events) != len(events):
+                raise SmokeBlocked("input-replay", "invalid replay event bindings")
+            for (frame, _mask), candidate in zip(events, candidate_events):
+                if (not isinstance(candidate, dict) or set(candidate) != event_fields or
+                        type(candidate["target_frame"]) is not int or candidate["target_frame"] != frame or
+                        type(candidate["mask"]) is not int or not 0 <= candidate["mask"] <= 1023 or
+                        type(candidate["sample_sequence"]) is not int or
+                        not 1 <= candidate["sample_sequence"] <= len(replay_masks) or
+                        type(candidate["successful_video_sequence"]) is not int or
+                        not max(previous_video + 1, replay_origin + frame) <=
+                        candidate["successful_video_sequence"] <= replay_origin + frame + 64 or
+                        replay_masks[candidate["sample_sequence"] - 1] != candidate["mask"]):
+                    raise SmokeBlocked("input-replay", "invalid replay event binding")
+                row = dict(candidate)
+                replay_events.append(row)
+                replay_events_by_target[frame] = row
+                previous_video = candidate["successful_video_sequence"]
             replay_path = work / "input-only.bsv"
+            dense_ranges = _bounded_replay_dense_ranges(
+                replay_events, origin=replay_origin, replay_length=len(replay_masks),
+                capture_frames=targets)
             replay_bytes = mvs_input_replay_bytes(replay_masks + [0] * min(128, 8192-len(replay_masks)),
-                                                 dense_from=max(1, replay_origin + observation_start - 40),
-                                                 dense_until=min(len(replay_masks), replay_origin + observation_end + 32))
+                                                 dense_ranges=dense_ranges)
             replay_path.write_bytes(replay_bytes)
             command.extend(("--play-replay", str(replay_path)))
         process = None
@@ -5732,10 +5823,15 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                             timeline.append((burst_start, -1, None))
                         last_replay_event_video = origin
                         for frame, kind, value in sorted(timeline):
-                            wait_mask = (replay_masks[min(len(replay_masks), origin + frame)-1]
+                            replay_event = (replay_events_by_target.get(frame)
+                                            if replay_masks is not None and kind == 0 else None)
+                            wait_target = (replay_event["successful_video_sequence"]
+                                           if replay_event is not None else max(1, origin + frame))
+                            wait_mask = (replay_event["mask"] if replay_event is not None else
+                                         replay_masks[min(len(replay_masks), origin + frame)-1]
                                          if replay_masks is not None else mask)
                             records = collector.wait_for_video(
-                                max(1, origin + frame), wait_mask, remaining(),
+                                wait_target, wait_mask, remaining(),
                                 accept_historical_match=replay_masks is not None)
                             if kind == -1:
                                 if replay_masks is None:
@@ -5748,19 +5844,17 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                 else:
                                     lower = max(last_replay_event_video + 1, origin + frame)
                                     upper = origin + frame + 64
-                                    candidates = [record for record in records
-                                                  if record["event_kind"] == "V" and
-                                                  lower <= record["successful_video_sequence"] <= upper and
-                                                  record["sampled_mask"] == value]
-                                    if not candidates:
+                                    observed = _matching_replay_event_video(
+                                        records, replay_event, lower=lower, upper=upper)
+                                    if observed is None:
                                         raise SmokeBlocked(
                                             "input-replay", "replayed event lacks a bounded matching video")
-                                    observed = min(candidates,
-                                                   key=lambda record: record["successful_video_sequence"])
                                     last_replay_event_video = observed["successful_video_sequence"]
                                 result["observed_events"].append(dict(target_frame=frame, mask=value,
                                     sample_sequence=observed["sample_sequence"],
                                     successful_video_sequence=observed["successful_video_sequence"]))
+                                if replay_masks is not None:
+                                    result["observed_events"][-1]["mask"] = observed["sampled_mask"]
                                 mask = value
                             else:
                                 path, binding = request_active_scene_screenshot(collector, captures, mask,
@@ -5778,6 +5872,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         result["input_replay"] = dict(policy="pinned_bsv1_input_only", state_bytes=0,
                             neutral_bootstrap_frames=1,
                             sha256=hashlib.sha256(replay_bytes).hexdigest(), frames=len(replay_masks),
+                            events=replay_events,
                             sampled_masks_sha256=hashlib.sha256(struct.pack("<" + "H" * len(replay_masks), *replay_masks)).hexdigest())
                     if audio_control is not None:
                         keys.set_mask(0)
