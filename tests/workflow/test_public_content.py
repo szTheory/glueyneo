@@ -42,6 +42,7 @@ PHASE08_PUBLIC_SOURCE_INPUTS = {
     "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/sdk/test_matrix_evidence.py",
     "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
@@ -49,6 +50,7 @@ PHASE08_PUBLIC_SOURCE_INPUTS = {
     "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
     "tools/release_manifest.py", "tools/release_state.py",
     "tools/verify_playable.py", "tools/verify_sdk.py",
+    "tools/sdk_evidence.py",
     "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 }
 

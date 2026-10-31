@@ -39,6 +39,8 @@ MVS_IMPORTER_SOURCE_FILES = tuple(sorted(set((
     "CMakeLists.txt",
     "CMakePresets.json",
     "docs/mvs-media.md",
+    "src/host/mvs_archive.c",
+    "src/host/mvs_archive.h",
     "src/instance.c",
     "src/mvs/mvs_bus.c",
     "src/sdk_private.h",

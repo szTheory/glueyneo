@@ -222,13 +222,15 @@ FRONTEND_PHASE_SOURCE_FILES = (
     "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/sdk/test_matrix_evidence.py",
     "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
     "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
     "tools/release_manifest.py", "tools/release_state.py", "tools/verify_playable.py",
-    "tools/verify_sdk.py", "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
+    "tools/sdk_evidence.py", "tools/verify_sdk.py",
+    "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 )
 FRONTEND_DOC_PATHS = {
     "frontend": "docs/frontend-continuation.md",
@@ -257,13 +259,15 @@ FRONTEND_SOURCE_PATHS = (
     "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/sdk/test_matrix_evidence.py",
     "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
     "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
     "tools/release_manifest.py", "tools/release_state.py", "tools/verify_playable.py",
-    "tools/verify_sdk.py", "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
+    "tools/sdk_evidence.py", "tools/verify_sdk.py",
+    "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 )
 FRONTEND_CMAKE_PACKAGES = frozenset({"Python3", "Threads"})
 FRONTEND_CMAKE_LINK_SURFACE = frozenset({

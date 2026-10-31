@@ -1210,6 +1210,7 @@ class MvsLaneTests(unittest.TestCase):
     def test_mvs_importer_source_closure_is_in_sdk_identity(self) -> None:
         expected = {
             "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
+            "src/host/mvs_archive.c", "src/host/mvs_archive.h",
             "tools/mvs/mvs_import.c", "third_party/zlib/LICENSE",
             "tools/verify_sdk.py",
             "third_party/zlib/adler32.c", "third_party/zlib/crc32.c",
@@ -1380,6 +1381,7 @@ def main() -> int:
     mvs_lane_controls()
     expected_mvs_sources = {
         "tools/mvs/mvs_import.c", "tools/mvs/qualify_local_boot.py",
+        "src/host/mvs_archive.c", "src/host/mvs_archive.h",
         "tools/mvs/mvs_qualify.c", "src/mvs/mvs_bus.c", "src/mvs/mvs_protocol.c",
         "src/instance.c", "src/sdk_private.h",
         "src/libretro/libretro_core.c", "experiments/owned_cpu/cpu.c",
