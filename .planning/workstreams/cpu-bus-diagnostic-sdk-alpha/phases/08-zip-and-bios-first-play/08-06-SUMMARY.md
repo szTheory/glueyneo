@@ -35,7 +35,7 @@ actuals:
   commits: 8
 requirements-covered: [PLAY-01, LOAD-01, LOAD-03, LOAD-04]
 requirements-completed: []
-status: incomplete
+status: blocked
 ---
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
