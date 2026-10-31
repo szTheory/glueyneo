@@ -6,16 +6,16 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 13 of 13
 status: executing
-stopped_at: Completed 08-12-PLAN.md
-last_updated: "2026-10-31T16:26:44.641Z"
+stopped_at: Completed 08-13-PLAN.md
+last_updated: "2026-10-31T17:36:27.075Z"
 last_activity: 2026-10-31
-last_activity_desc: Plan 08-12 complete; Plan 08-13 is next.
-state_head: 10d3f79ee5d1cab9518397e00a6eea8bac8cb6b1
+last_activity_desc: Plan 08-13 non-GUI registration and source inventory complete; GUIHOLD remains.
+state_head: 2a8d9b747b090bfea3001bae46031797eefd9dd6
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 13
-  completed_plans: 11
+  completed_plans: 12
   percent: 0
 ---
 
@@ -36,7 +36,7 @@ Current Plan: 13 of 13
 Total Plans in Phase: 13
 Last finished plan: 08-12 complete; 08-06-02 remains under GUIHOLD
 Status: Ready to execute
-Last activity: 2026-10-31 — Plan 08-12 prohibition projections and evidence complete
+Last activity: 2026-10-31 — Plan 08-13 non-GUI registration and source inventory complete; GUIHOLD remains.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -61,6 +61,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P09 | 30min | 3 tasks | 4 files |
 | Phase 08 P11 | 14m | 2 tasks | 8 files |
 | Phase 08 P12 | 12m | 2 tasks | 5 files |
+| Phase 08 P13 | 1h+ | 2 tasks | 7 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -234,8 +235,8 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T16:26:44.606Z
-Stopped at: Completed 08-12-PLAN.md
+Last session: 2026-10-31T17:34:49.206Z
+Stopped at: Completed 08-13-PLAN.md
 Resume file: None
 Next actor: user starts the exact gaps-only execute command; no separate acknowledgment or GUI action is required
 
@@ -271,6 +272,9 @@ Next actor: user starts the exact gaps-only execute command; no separate acknowl
 - [Phase 08]: Keep every original prohibition statement unchanged and map it to one distinct flat target, key and fixture pair.
 - [Phase 08]: Resolve a prohibition only from its installed producer's selected named clean pass and matching fail-first evidence.
 - [Phase 08]: Keep actual ZIP acceptance, all six Phase 08 requirements and publication pending after enforcement evidence.
+- [Phase 08]: Plan 08-13: Require exact gap test identities with positive, no-skip recurring evidence.
+- [Phase 08]: Plan 08-13: Refresh only current Phase 08 byte/rights identities; preserve historical qualification evidence.
+- [Phase 08]: Plan 08-13: Keep GUIHOLD, all six Phase 08 requirements Pending, and publication separate from non-GUI repair.
 
 ### Blockers
 

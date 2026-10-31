@@ -88,7 +88,7 @@ Plans:
 - [x] 08-12-PLAN.md — Attach each prohibition to its verified control.
 
 **Wave 11** *(blocked on Wave 10)*
-- [ ] 08-13-PLAN.md — Register recurring checks and reconcile source and rights inventory.
+- [x] 08-13-PLAN.md — Register recurring checks and reconcile source and rights inventory.
 
 ### Phase 09: Last Blade 2 and safe progress
 
@@ -192,7 +192,7 @@ and phase boundaries preserved. The original Phase 08 plan set has seven of eigh
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 11/13 | Incomplete; Plan 06 actual acceptance remains under GUIHOLD and Plan 13 remains | - |
+| 08. ZIP and BIOS first play | v0.3 | 12/13 | Incomplete; Plan 06 actual acceptance remains under GUIHOLD and Plan 13 remains | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
