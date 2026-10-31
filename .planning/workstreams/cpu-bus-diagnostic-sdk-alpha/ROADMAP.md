@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05 and 07–12 have complete summaries. Plan 06 remains under GUIHOLD; Plan 09's production recovery path is implemented and covered by synthetic CLI/lifecycle tests; Plan 13 remains, and Phase 08 is incomplete.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05 and 07–13 have complete summaries. Plan 06 remains under GUIHOLD; Plans 08-14 and 08-15 are pending in order, and Phase 08 is incomplete.
 
 ## Current position
 
@@ -51,7 +51,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 7 of the original 8 complete; Plan 06 remains partial under GUIHOLD. Gap plans 08-09 through 08-12 are complete. Plan 08-09 adds tested production CLI recovery wiring; Plan 08-13 remains for recurring registration and current-source rights, and phase acceptance remains pending.
+**Plans**: 7 of the original 8 complete; Plan 06 remains partial under GUIHOLD. Gap plans 08-09 through 08-13 are complete. Plans 08-14 and 08-15 remain pending in dependency order for G-08-1 and G-08-2; phase acceptance remains pending.
 **UI hint**: no
 
 Plans:
@@ -89,6 +89,12 @@ Plans:
 
 **Wave 11** *(blocked on Wave 10)*
 - [x] 08-13-PLAN.md — Register recurring checks and reconcile source and rights inventory.
+
+**Wave 12** *(after completed Wave 11)*
+- [ ] 08-14-PLAN.md — Stabilize the interrupted-install regression and refresh its rights fingerprint (G-08-1).
+
+**Wave 13** *(blocked on Wave 12)*
+- [ ] 08-15-PLAN.md — Regenerate current native-save evidence and verify both repairs together (G-08-2).
 
 ### Phase 09: Last Blade 2 and safe progress
 
@@ -188,11 +194,11 @@ Design evidence: [ZIP/profile discovery](../../preparation/2026-10-30-zip-profil
 ## Progress
 
 **Approved execution order:** 08 → 09 → 10, with named workflow
-and phase boundaries preserved. The original Phase 08 plan set has seven of eight complete and one partial; gap plans 08-09 through 08-12 are complete. Plan 08-13 is the remaining gap plan. Plan 06 actual acceptance remains under GUIHOLD; Phase 08 is incomplete.
+and phase boundaries preserved. The original Phase 08 plan set has seven of eight complete and one partial; gap plans 08-09 through 08-13 are complete. Plans 08-14 and 08-15 remain pending in order. Plan 06 actual acceptance remains under GUIHOLD; Phase 08 is incomplete.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 12/13 | Incomplete; Plan 06 actual acceptance remains under GUIHOLD and Plan 13 remains | - |
+| 08. ZIP and BIOS first play | v0.3 | 12/15 | Incomplete; Plan 06 remains under GUIHOLD and Plans 14–15 are pending | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
@@ -203,32 +209,33 @@ remains pending.
 ## Approval and next action
 
 The user approved the roadmap on 2026-10-30. Discussion/planning, original
-non-GUI execution/review, and gap plans 08-09 through 08-12 are saved. Plans
-01–05 and 07–12 have complete summaries; Plan 06 remains partial under GUIHOLD. Plan 09's
-production two-child recovery service and CLI/report regressions are complete.
+non-GUI execution/review, and gap plans 08-09 through 08-13 are saved. Plans
+01–05 and 07–13 have complete summaries; Plan 06 remains partial under GUIHOLD.
+Plans 08-14 and 08-15 are pending in that order. Plan 09's production
+two-child recovery service and CLI/report regressions are complete.
 Earlier source/rights, frontend, save, sanitizer, package-consumer and
 documentation gates remain tied to the revision recorded in [execution
 validation](phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md).
-Plan 08-13 will register the new Plan 08-09 Python sources/tests and refresh
-current-source rights evidence.
+Plan 08-13 registered the new Plan 08-09 Python sources/tests and refreshed
+current-source rights evidence; its summary is saved.
 The [goal assessment](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
 and [scoped state](STATE.md) own remaining gaps and routing.
 
 The production CLI recovery replan and independent checking are complete:
 [planning rationale](phases/08-zip-and-bios-first-play/08-CLI-GAP-PLANNING.md),
 [passed review](phases/08-zip-and-bios-first-play/08-CLI-GAP-CHECK.md). No new
-plan was added; 08-09 is implemented and summarized, and 08-13 registers its
+plan was added; 08-09 is implemented and summarized, and 08-13 registered its
 new tests and current source/rights identity.
 
 The next named command is
 `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`.
-It executes the remaining non-GUI gap plan 08-13, skipping completed 09/10 and
-held non-gap 06. There is no non-GUI execution blocker. GUIHOLD remains until explicit user resume;
-planning does not resume frontend launch/input/focus. All six Phase 08
+It executes pending gap plan 08-14, then 08-15 after its dependency completes;
+held non-gap 08-06 is excluded. The GSD plan index reports 08-14 ready and
+08-15 dependency-blocked until then. GUIHOLD remains until explicit user
+resume; planning does not resume frontend launch/input/focus. All six Phase 08
 requirements stay Pending; DEL-07 still requires separate qualifying
 publication and anonymous downloads. Phase 08 remains incomplete; no
-phase-level verification, shipping or Phase 09 starts here. Context can be
-cleared in this checkout after retaining the ignored evidence in STATE.md.
+phase-level verification, shipping or Phase 09 starts here.
 
 ## Next milestone outline
 

@@ -226,12 +226,14 @@ future steps, not a question to repeat. Persist machine coverage and reopening
 triggers once, then resume from that disposition; hand off only a residual
 claim automation cannot decide. See [Phase 06 reconciliation](workstreams/cpu-bus-diagnostic-sdk-alpha/phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md).
 
-Reaffirmed 2026-10-30 during Phase 04 affected UAT reconciliation: automate
-unit, seam, integration, end-to-end and smoke evidence wherever it can decide
-the claim; target zero human UAT. Reuse adequate unchanged source-bound
-evidence, record affected reruns and reopening triggers, and add CI work only
-for recurring fault value. This is continuation of PROJECT-D-45, not a new
-acceptance gate or permission to auto-chain named GSD steps.
+Reaffirmed 2026-10-31 during Phase 08 verification: automate unit, seam,
+integration, end-to-end and smoke evidence wherever it can decide the claim;
+target zero human UAT. Reuse adequate unchanged source-bound evidence, record
+affected reruns and reopening triggers, and add CI work only for recurring
+fault value. This is a settled standing preference: do not re-interview the
+user or request approval of machine-only results in later UAT sessions. This
+continues PROJECT-D-45; it is not a new acceptance gate or permission to
+auto-chain named GSD steps.
 
 **Standing user direction, reaffirmed 2026-10-27 (PROJECT-D-45):** Target zero
 required human verification/UAT. When every acceptance criterion has adequate
@@ -436,7 +438,7 @@ flag.
 
 ## CI/CD efficiency review
 
-Reaffirmed 2026-10-30: apply this review by default whenever observing an
+Reaffirmed 2026-10-31: apply this review by default whenever observing an
 active or completed CI/release run; do not wait for another user reminder.
 
 Standing user direction, 2026-10-29; applies during execution, verification,

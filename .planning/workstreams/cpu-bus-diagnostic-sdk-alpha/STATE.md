@@ -4,17 +4,17 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-current_plan: 13 of 13
+current_plan: 14 of 15
 status: executing
-stopped_at: Completed 08-13-PLAN.md
-last_updated: "2026-10-31T17:36:27.075Z"
+stopped_at: 08-13 complete; 08-14 is next in non-GUI gap execution
+last_updated: "2026-10-31T18:41:52Z"
 last_activity: 2026-10-31
-last_activity_desc: Plan 08-13 non-GUI registration and source inventory complete; GUIHOLD remains.
+last_activity_desc: Final gap-plan check passed; UAT has 23 pass and two machine issues routed to 08-14/15; GUIHOLD remains.
 state_head: 2a8d9b747b090bfea3001bae46031797eefd9dd6
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 13
+  total_plans: 15
   completed_plans: 12
   percent: 0
 ---
@@ -32,17 +32,17 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 13 of 13
-Total Plans in Phase: 13
-Last finished plan: 08-12 complete; 08-06-02 remains under GUIHOLD
+Current Plan: 14 of 15 (next non-GUI gap plan; 08-06 remains under GUIHOLD)
+Total Plans in Phase: 15
+Last finished plan: 08-13 complete; 08-06-02 remains under GUIHOLD
 Status: Ready to execute
-Last activity: 2026-10-31 — Plan 08-13 non-GUI registration and source inventory complete; GUIHOLD remains.
+Last activity: 2026-10-31 — Reconciled Phase 08 plan inventory; 08-14 then 08-15 are pending; GUIHOLD remains.
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 13 plans allocated; Plans 01–05 and 07–12 have complete summaries; Plan 06 remains partial under GUIHOLD; Plan 09's production recovery lifecycle is implemented and tested; Plan 13 is next.
+Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–13 have complete summaries; Plan 06 remains partial under GUIHOLD; Plan 08-14 is next in non-GUI gap execution, followed by 08-15.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -193,38 +193,49 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Completed plan:** 08-12 — each original prohibition now has its own installed
-test projection and named clean/violation evidence. See
-[08-12-SUMMARY.md](phases/08-zip-and-bios-first-play/08-12-SUMMARY.md) and the
-[08-VALIDATION.md supplement](phases/08-zip-and-bios-first-play/08-VALIDATION.md#projection-enforcement-supplement--2026-10-31).
+**Completed plan:** 08-13 — recurring registration and current-source rights
+evidence are saved in [08-13-SUMMARY.md](phases/08-zip-and-bios-first-play/08-13-SUMMARY.md).
+The GSD plan index recognizes 08-14 and 08-15 as pending in dependency order.
 GUIHOLD and the actual 08-06-02 acceptance boundary remain unchanged.
 
 **Next command:**
 
 `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
 
-This resumes with the only remaining gap plan, 08-13, for recurring
-registration and current-source rights closure. Gap plans 08-09, 08-10, 08-11
-and 08-12 are complete. Held 08-06 is non-gap and excluded; the phase remains
-incomplete.
+This executes gap plan 08-14, then 08-15 after its dependency completes. Both
+plans remain pending. Gap plans 08-09 through 08-13 are complete. Held 08-06
+is non-gap and excluded; the phase remains incomplete.
 
-There is no blocker to this non-GUI execution. GUIHOLD remains active
-automatically: no frontend launch, input or focus action until
-explicit user resume. Actual scene/sound/notification/retry/sentinel/RSS
-acceptance remains unknown in 08-06-02. All six requirements remain Pending;
-publication and anonymous download proof require separate shipping. No
-phase-level verification, shipping or Phase 09 starts in this planning step.
+The final independent plan check passed; 08-14 and 08-15 are ready in
+dependency order. The UAT completion writer could not stage artifacts because
+this runtime has read-only `.git` metadata. The checked files remain in the
+worktree; no alternate staging path was attempted. The user is the next actor:
+from the repository root, commit only these checked artifacts with:
+
+`gsd_run query commit "docs(08): record automated UAT disposition" --files AGENTS.md .planning/METHODOLOGY.md .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/STATE.md .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/ROADMAP.md .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-UAT.md .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-14-PLAN.md .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-15-PLAN.md .planning/debug/phase08-ci-policy-docs.md .planning/debug/phase08-frontend-suite-order.md`
+
+After that commit, the next named GSD command is the gaps-only execute
+command above. GUIHOLD remains active: no frontend launch, input or focus
+action until explicit user resume. Actual scene/sound/notification/retry/
+sentinel/RSS acceptance remains unknown in 08-06-02. All six requirements
+remain Pending; publication and anonymous download proof require separate
+shipping. No phase-level verification, shipping or Phase 09 starts here.
 
 ## Session Continuity
 
-Planning and independent checking are finished; no subagent work remains.
-Plan 08-12's projection summary and per-entry producer evidence are saved.
-Plans 08-11 and 08-12 record the isolated test gates; actual frontend
-acceptance remains under GUIHOLD. Only Plan 08-13 remains in non-GUI gap work.
+The Phase 08 index and handoff are reconciled. Phase 08 UAT has 23 passing
+machine checks, two diagnosed machine issues routed to gap plans 08-14 and
+08-15, one GUIHOLD skip and one separate-shipping blocker. No human checkpoint
+is needed for the machine-observable rows. The UAT, diagnosis reports and both
+pending plans remain saved in dependency order; actual frontend acceptance
+remains under GUIHOLD.
 
-Context can be cleared **in this checkout**. Required plans, checkpoints,
-reports and essential ignored evidence were read back, and both private input
-ZIP paths in the ignored manifest exist. The checked receipt is
+Context can be cleared **in this checkout**; the final plan check passed and
+the plan index, current state, roadmap, pending plans, UAT and diagnosis
+reports were checked from disk. The only action needed before execution is the
+named-file commit above because `.git` is read-only to this runtime. The ignored
+private evidence listed below remains preserved for any later 08-06 resume.
+The checked receipt is
 `build/phase08-cli-gap-planning/handoff.json`. Retain
 `local/qualification/phase08-inputs.json`, Phase 06/07 contracts, their accepted
 inputs, the incomplete ZIP receipt, interruption classification, host
@@ -235,10 +246,10 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T17:34:49.206Z
-Stopped at: Completed 08-13-PLAN.md
+Last session: 2026-10-31T18:41:52Z
+Stopped at: Phase 08 UAT diagnosed and gap plans independently checked
 Resume file: None
-Next actor: user starts the exact gaps-only execute command; no separate acknowledgment or GUI action is required
+Next actor: user commits the named checked artifacts with the command above; then starts the exact gaps-only execute command; no separate acknowledgment or GUI action is required
 
 ## Decisions
 
@@ -286,4 +297,4 @@ is absent, SM1 missing, host preflight unavailable, parent review pending or
 Plan 08 public work unstarted are historical. Plan 08-09 now has its tested
 production CLI recovery implementation and summary. GUIHOLD, private actual
 acceptance unknowns and separate publication remain current. The checked
-gap-execution command above resumes Plan 08-13.
+gap-execution command above runs 08-14 then 08-15; neither plan is complete yet.
