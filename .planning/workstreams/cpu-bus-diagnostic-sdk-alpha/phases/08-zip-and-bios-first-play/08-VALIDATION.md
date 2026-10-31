@@ -234,3 +234,77 @@ testing. The original three-gap audit metrics above remain historical and are
 not an exhaustive count of the goal report's later uncertainties. The five
 descriptor-less prohibitions also need explicit verification-tier/enforcement
 disposition; current corroborating checks are not relabeled as descriptors.
+
+## Projection Enforcement Supplement — 2026-10-31
+
+This dated supplement records the 08-12 enforcement projection result. It
+preserves the initial `gaps_found` report, its three-gap audit metrics, the
+earlier descriptor-less/flagged-unverified finding and every recorded failed
+or unclassified outcome above. The installed producer now verifies the five
+original prohibition entries individually; this does not revise the initial
+goal verdict, admit any Phase 08 requirement, or convert corroborating
+synthetic checks into actual frontend or publication acceptance.
+
+| Original entry | Selected key | Dedicated target | Named semantic test | Installed result |
+|---|---|---|---|---|
+| 08-01: ordinary ZIP recognition is not universal Neo Geo compatibility | `scope` | `tests/workflow/phase08-prohibition-scope.test.cjs` | `bounded compatibility claims stay within the selected ZIP contract` | Located; clean pass and matching violation failure; `violation-fixture` fail-first proof |
+| 08-05: private media, identities, captures, saves and personal paths stay out of public guidance/artifacts | `privacy` | `tests/workflow/phase08-prohibition-privacy.test.cjs` | `public outputs contain no private media or identity material` | Located; clean pass and matching violation failure; `violation-fixture` fail-first proof |
+| 08-06: no firmware acquisition, synthesis or substitution to conceal missing/incompatible firmware | `firmware` | `tests/workflow/phase08-prohibition-firmware.test.cjs` | `ZIP firmware uses only explicit inputs and never acquires substitutes` | Located; clean pass and matching violation failure; `violation-fixture` fail-first proof |
+| 08-06: helpers, old GNMV receipts or unknown audio cannot satisfy actual ZIP behavior | `actual_zip` | `tests/workflow/phase08-prohibition-actual-zip.test.cjs` | `actual ZIP acceptance requires same-run ZIP route and sound evidence` | Located; clean pass and matching violation failure; `violation-fixture` fail-first proof |
+| 08-07: staging is not published-release or Phase 10 delivered-byte proof | `publication` | `tests/workflow/phase08-prohibition-publication.test.cjs` | `staged artifacts are not published-release proof` | Located; clean pass and matching violation failure; `violation-fixture` fail-first proof |
+
+For every entry, the producer returned `status=green`, `flagged=false`,
+`tier=test`, `located=true`, `kind=node-test`, and exactly one evidence item
+for the selected target with `failFirst=true`, `passed=true`, and
+`failFirstProof=violation-fixture`. The producer's own bounded run passed on
+the mapped clean fixture and observed a non-vacuous named failure on the same
+target and mapped violation fixture. Direct TAP readbacks independently show
+one named test passing (`# pass 1`, `# fail 0`) for each clean subject and the
+same named assertion failing (`# fail 1`) for each violation subject; setup
+errors and file-load failures did not supply these proofs. The exact request,
+producer result, per-subject TAP output and selected target/key record are
+retained in ignored local evidence under `build/phase08-12/`.
+
+The installed projection-isolation regression also passed for all five
+entries. It checks each target/key pairing, one semantic test per adapter,
+and foreign-key mutation controls; the scope/privacy projection pair passed
+separately before its task commit. Commands run from the repository root:
+
+```sh
+node "$HOME/.codex/gsd-core/bin/gsd-tools.cjs" check prohibition-enforcement build/phase08-12/<key>-enforcement-request.json
+GSD_PROHIB_SUBJECT=tests/workflow/fixtures/phase08-prohibitions-clean.json node --test --test-reporter=tap -- tests/workflow/<selected-target>
+GSD_PROHIB_SUBJECT=tests/workflow/fixtures/phase08-prohibitions-violation.json node --test --test-reporter=tap -- tests/workflow/<selected-target>
+python3 -B -c 'import sys,unittest; sys.path.insert(0,"tests/workflow"); ids=["test_phase08_prohibitions.Phase08ProhibitionTests.test_prohibition_descriptors_are_isolated","test_phase08_prohibitions.Phase08ProhibitionTests.test_explicit_firmware_only","test_phase08_prohibitions.Phase08ProhibitionTests.test_actual_zip_evidence_required","test_phase08_prohibitions.Phase08ProhibitionTests.test_staging_is_not_publication"]; suite=unittest.defaultTestLoader.loadTestsFromNames(ids); assert suite.countTestCases()==len(ids); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if result.wasSuccessful() and result.testsRun==len(ids) and not result.skipped else 1)'
+```
+
+The independent firmware review checked the ignored local input manifest
+against the frozen, previously accepted Phase 06 contract and the retained
+Phase 08 attempt: both explicitly selected files exist and their identities
+match those records. The accepted contract and final native verification
+remain intact; the retained Phase 08 attempt is still `incomplete` on the
+ZIP route. No private paths or identities are copied into this document.
+Source review of `load_phase08_input_manifest` found that the explicit route
+accepts exactly `schema_version`, `game_zip` and `bios_zip`, validates only
+those local inputs, and rejects extra acquisition/substitution fields. The
+firmware owner test proves the route does not call collection search and
+checks that missing or incompatible SM1 fails closed. This verifies the
+implemented route and its recorded baseline provenance; it cannot certify
+arbitrary future operator conduct or rights. Plan 08-13 owns recurring source
+registration and current rights inventory, while shipping owns publication
+rights and public-byte verification.
+
+The original prohibition statements and their meanings are unchanged. For
+privacy, firmware, actual-ZIP and publication entries, the prewritten
+08-11 projection assertion's canonical semantic phrase differed from the
+original 08-05/08-06/08-07 statement text. The corresponding `evidence`
+prose records that owner assertion explicitly so the existing check can
+validate each mapping without editing helper code or adding duplicate
+prohibitions. Scope needed no alias. This metadata alignment is the only plan
+deviation.
+
+The remaining limits are unchanged: 08-06-02 actual scene, sound,
+notification-presentation, retry, sentinel and memory acceptance is unknown
+and incomplete under GUIHOLD; the visible-notification producer is unfinished;
+qualifying publication and anonymous download remain pending at separate
+shipping. The original three-gap audit count remains historical, `nyquist_compliant`
+stays false, and all six Phase 08 requirements remain Pending.
