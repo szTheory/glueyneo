@@ -5636,6 +5636,19 @@ def _frontend_audio_pair_inputs_valid(action, control, schedule, smoke):
         return False
 
 
+def _record_active_scene_failure(record: dict[str, object], error: Exception) -> None:
+    """Keep the first bounded failure detail in ignored per-run evidence."""
+    stage = getattr(error, "stage", "binding")
+    if not isinstance(stage, str) or re.fullmatch(r"[A-Za-z0-9._-]{1,64}", stage) is None:
+        stage = "binding"
+    reason = str(error)[:256]
+    record.update(status="incomplete", failure_type=type(error).__name__,
+                  failure_stage=stage, failure_reason=reason)
+    diagnostic = getattr(error, "diagnostic", None)
+    if isinstance(diagnostic, dict):
+        record["private_diagnostic"] = diagnostic
+
+
 def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str, object],
                                   schedule: dict[str, object], core: dict[str, object],
                                   sources: dict[str, object], smoke, *,
@@ -5668,7 +5681,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
     record: dict[str, object] = {
         "invocation_id": invocation_id, "scenario": "fire-" + role, "role": role,
         "control": audio_control,
-        "importer_identity_before": (importer_identity or
+        "importer_identity_before": (importer_identity if importer_identity is not None else
                                       _active_scene_importer_identity(content_route, contract)),
         "source_identity_before": sources,
         "sound_contract_identity": sound_contract.get("contract_identity"),
@@ -5845,7 +5858,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                       recognizable_sound="unknown")
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:
-        record.update(status="incomplete", failure_type=type(error).__name__)
+        _record_active_scene_failure(record, error)
         result.update(status="unavailable", reason="actual-audio-trace-incomplete")
     finally:
         record["result"] = dict(result)
@@ -6428,10 +6441,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     raise ValueError("identity")
             except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError,
                     subprocess.SubprocessError) as error:
-                record.update(status="incomplete", failure_type=type(error).__name__,
-                              failure_stage=getattr(error, "stage", "binding"))
-                if isinstance(getattr(error, "diagnostic", None), dict):
-                    record["private_diagnostic"] = error.diagnostic
+                _record_active_scene_failure(record, error)
                 identities_ok = False
             finally:
                 write_report(directory / "frontend-case.json", record)
