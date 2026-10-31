@@ -5825,6 +5825,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         "phase06_contract_identity": contract.get("contract_identity"),
         "scene_contract_sha256": scene_digest,
     }
+    frontend_route_valid = False
     try:
         bound_importer_identity = record["importer_identity_before"]
         if not isinstance(bound_importer_identity, dict):
@@ -5909,6 +5910,10 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             if not _active_frontend_route_valid(
                     actual, selected[0], normalized, content_route):
                 raise ValueError("audio-frontend-route")
+            # The normalized comparison bundle is temporary. Preserve the
+            # route result while its bytes still exist; later checks only need
+            # to validate the receipt binding, not reopen the deleted bundle.
+            frontend_route_valid = True
             if not _frontend_audio_frame_history_valid(actual, chip_rows, actual["replay"]):
                 raise ValueError("audio-chip-frame-alignment")
             record["chip_frame_alignment_status"] = "pass"
@@ -5932,8 +5937,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         audio_evidence_valid = smoke.frontend_audio_evidence_is_valid(
             capture, route, expected_control=audio_control,
             delivery=audio.get("delivery") if isinstance(audio, dict) else None)
-        replay_valid = (_active_frontend_route_valid(
-            actual, selected[0], normalized, content_route) and replay.validate_receipt(
+        replay_valid = (frontend_route_valid and replay.validate_receipt(
             actual.get("replay"), core["sha256"], actual.get("selected_bundle_sha256"),
             actual, config_identity))
         observed_events_ok = _active_frontend_events_valid(actual, events, invocation_id)

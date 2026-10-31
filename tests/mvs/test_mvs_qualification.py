@@ -5208,10 +5208,10 @@ class ImporterTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command,0)
             route_checks=[]
             def validate_route(actual_run,media_pair,comparison_bundle,content_route):
-                self.assertEqual(content_route,"zip")
+                self.assertIn(content_route,("gnmv","zip"))
                 self.assertTrue(Path(comparison_bundle).is_file(),
-                                "ZIP route validation must run while the comparison bundle exists")
-                route_checks.append(comparison_bundle)
+                                "route validation must run while the comparison bundle exists")
+                route_checks.append((content_route,comparison_bundle))
                 return True
             importer_identity={"scope":"production","path":"importer","sha256":"a"*64}
             values={"_create_active_scene_run_directory":directory,
@@ -5243,6 +5243,7 @@ class ImporterTests(unittest.TestCase):
             replay.run_replay.assert_called_once()
             self.assertEqual(len(route_checks),1,
                              "a route bound while normalized media exists must not be rechecked after cleanup")
+            self.assertEqual(route_checks[0][0],"zip")
             q.write_report.return_value=False
             missing=q._run_active_scene_audio_trace(Path("local/roms"),None,contract,schedule,core,source,smoke,
                 sound_contract={},contract_path=Path("scene"),sound_contract_path=Path("sound"),
