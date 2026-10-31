@@ -122,8 +122,11 @@ class Phase08ZipRouteTests(unittest.TestCase):
         try:
             with mock.patch.object(q, "ignored", return_value=True):
                 self.assertTrue(q.write_phase08_zip_report(
-                    {"status": "complete", "memory_high_water": 4096}, path=path))
-            self.assertEqual(json.loads(path.read_text())["status"], "incomplete")
+                    {"status": "complete", "notification_outcome": "pass",
+                     "memory_high_water": 4096}, path=path))
+            report = json.loads(path.read_text())
+            self.assertEqual(report["status"], "incomplete")
+            self.assertEqual(report["notification_outcome"], "unknown")
         finally:
             path.unlink(missing_ok=True)
 
@@ -153,6 +156,122 @@ class Phase08ZipRouteTests(unittest.TestCase):
         unknown, value = q._phase08_zip_memory_measurement(first, incomplete)
         self.assertEqual(value, "unknown")
         self.assertEqual(unknown["status"], "unknown")
+
+
+class Phase08RecoveryObservationTests(unittest.TestCase):
+    @staticmethod
+    def _report(root):
+        from tools.mvs import qualify_local_boot as q
+        capture = root / "owned-window.png"
+        capture.write_bytes(b"bounded synthetic owned-window pixels")
+        nonce, invocation_id = "a" * 32, "b" * 32
+        input_identity = [
+            {"role": "game_zip", "sha256": "1" * 64},
+            {"role": "bios_zip", "sha256": "2" * 64},
+        ]
+        code_identity = {"core_sha256": "3" * 64,
+                         "importer": {"scope": "production", "sha256": "4" * 64}}
+        frontend_identity = {"retroarch_version": "1.22.2",
+                             "executable_sha256": "5" * 64}
+        configuration_identity = {"effective_sha256": "6" * 64}
+        child = {"invocation_id": invocation_id, "pid": 731,
+                 "process_start": "owned-start-identity",
+                 "started_at_ns": 100, "ended_at_ns": 200,
+                 "input_identity": input_identity, "code_identity": code_identity,
+                 "frontend_identity": frontend_identity,
+                 "configuration_identity": configuration_identity}
+        evidence = {
+            "run_nonce": nonce,
+            "child_invocations": [child],
+            "notification": {
+                "outcome": "pass", "run_nonce": nonce,
+                "invocation_id": invocation_id, "pid": 731,
+                "process_start": "owned-start-identity", "window_id": 42,
+                "captured_at_ns": 150, "capture_path": str(capture),
+                "capture_sha256": q._sha256_path(capture),
+                "recognition": "missing_sm1_visible",
+            },
+        }
+        return {
+            "status": "incomplete", "content_route": "zip",
+            "run_nonce": nonce, "child_invocations": [child],
+            "input_identity": input_identity, "code_identity": code_identity,
+            "frontend_identity": frontend_identity,
+            "configuration_identity": configuration_identity,
+            "recovery_observation": evidence,
+            "notification_outcome": "pass",
+            "memory_measurement": {"status": "unknown"},
+        }, evidence, capture
+
+    def test_visible_notification_reaches_report(self):
+        from tools.mvs import qualify_local_boot as q
+        validator = getattr(q, "_phase08_zip_recovery_observation", None)
+        self.assertTrue(callable(validator), "report writing needs a shared recovery evidence validator")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            result, _evidence, _capture = self._report(root)
+            report_path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+            try:
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertTrue(q.write_phase08_zip_report(result, path=report_path))
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                self.assertEqual(report["notification_outcome"], "pass")
+                self.assertEqual(report["recovery_observation"]["notification"]["recognition"],
+                                 "missing_sm1_visible")
+            finally:
+                report_path.unlink(missing_ok=True)
+
+    def test_notification_identity_and_image_substitutions_refused(self):
+        from tools.mvs import qualify_local_boot as q
+        validator = getattr(q, "_phase08_zip_recovery_observation", None)
+        self.assertTrue(callable(validator), "aggregation needs a shared recovery evidence validator")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            base, _evidence, capture = self._report(root)
+            with mock.patch.object(q, "ignored", return_value=True):
+                valid = validator(base)
+            self.assertEqual(valid["notification_outcome"], "pass")
+            mutations = []
+            changed = copy.deepcopy(base)
+            changed["run_nonce"] = "f" * 32
+            mutations.append(changed)
+            for field, value in (("invocation_id", "c" * 32),
+                                 ("pid", 732),
+                                 ("process_start", "different-start")):
+                changed = copy.deepcopy(base)
+                changed["child_invocations"][0][field] = value
+                mutations.append(changed)
+            for field, value in (("input_identity", [{"role": "game_zip", "sha256": "f" * 64}]),
+                                 ("code_identity", {"core_sha256": "f" * 64}),
+                                 ("frontend_identity", {"executable_sha256": "f" * 64}),
+                                 ("configuration_identity", {"effective_sha256": "f" * 64})):
+                changed = copy.deepcopy(base)
+                changed[field] = value
+                mutations.append(changed)
+            for changed in mutations:
+                with self.subTest(changed=changed["recovery_observation"]["notification"]):
+                    with mock.patch.object(q, "ignored", return_value=True):
+                        self.assertNotEqual(validator(changed)["notification_outcome"], "pass")
+                    path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+                    try:
+                        with mock.patch.object(q, "ignored", return_value=True):
+                            self.assertTrue(q.write_phase08_zip_report(changed, path=path))
+                        self.assertNotEqual(json.loads(path.read_text(encoding="utf-8"))["notification_outcome"],
+                                            "pass")
+                    finally:
+                        path.unlink(missing_ok=True)
+            capture.write_bytes(b"substituted image bytes")
+            changed_bytes = copy.deepcopy(base)
+            with mock.patch.object(q, "ignored", return_value=True):
+                self.assertNotEqual(validator(changed_bytes)["notification_outcome"], "pass")
+            path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+            try:
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertTrue(q.write_phase08_zip_report(changed_bytes, path=path))
+                self.assertNotEqual(json.loads(path.read_text(encoding="utf-8"))["notification_outcome"],
+                                    "pass")
+            finally:
+                path.unlink(missing_ok=True)
 
     def test_first_frontend_fault_keeps_its_bounded_local_stage(self) -> None:
         from tools.mvs import qualify_local_boot as q

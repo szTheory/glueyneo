@@ -52,6 +52,69 @@ class ActivePNGSnapshotTests(unittest.TestCase):
             self.assertTrue(producer.exists())
 
 
+class Phase08RecoveryObservationTests(unittest.TestCase):
+    @staticmethod
+    def _observe(root, *, ocr="missing_sm1_visible", at=150,
+                 process_start="owned-start-identity", captured_owner=731,
+                 foreground=(731, 731), log_text=""):
+        process = type("OwnedProcess", (), {"pid": 731, "poll": lambda self: None})()
+        run_nonce = "a" * 32
+        invocation_id = "b" * 32
+        start = "owned-start-identity"
+        end = "owned-start-identity"
+        calls = []
+
+        def capture(pid, destination):
+            calls.append(("capture", pid, destination))
+            destination.write_bytes(active_png_fixture(b"owned frontend window", width=800, height=600))
+            return {"owner_pid": captured_owner, "window_id": 42}
+
+        focus_values = iter(foreground)
+        def focused_pid():
+            return next(focus_values)
+
+        actual_ocr = ocr
+        result = smoke.observe_missing_sm1_notification(
+            process=process,
+            invocation={"run_nonce": run_nonce, "invocation_id": invocation_id,
+                        "pid": 731, "process_start": start,
+                        "started_at_ns": 100, "ended_at_ns": 200},
+            capture_root=root,
+            capture_window=capture,
+            read_foreground_pid=focused_pid,
+            read_process_start=lambda pid: process_start,
+            recognize=(lambda path: actual_ocr),
+            clock_ns=lambda: at,
+        )
+        return result, calls, log_text
+
+    def test_owned_window_visibility_and_freshness(self):
+        observe = getattr(smoke, "observe_missing_sm1_notification", None)
+        self.assertTrue(callable(observe), "visible-notification evidence needs an owned-window producer")
+        with tempfile.TemporaryDirectory() as temporary:
+            result, calls, _log = self._observe(Path(temporary))
+            self.assertEqual(result["outcome"], "pass")
+            witness = result["witness"]
+            self.assertEqual(witness["run_nonce"], "a" * 32)
+            self.assertEqual(witness["invocation_id"], "b" * 32)
+            self.assertEqual(witness["pid"], 731)
+            self.assertEqual(witness["process_start"], "owned-start-identity")
+            self.assertEqual(witness["window_id"], 42)
+            self.assertGreaterEqual(witness["captured_at_ns"], 100)
+            self.assertLessEqual(witness["captured_at_ns"], 200)
+            self.assertEqual(witness["capture_sha256"], smoke.sha256(Path(witness["capture_path"])))
+            self.assertEqual(calls[0][0:2], ("capture", 731))
+
+    def test_callback_and_log_are_not_visible_evidence(self):
+        observe = getattr(smoke, "observe_missing_sm1_notification", None)
+        self.assertTrue(callable(observe), "visible-notification evidence needs an owned-window producer")
+        with tempfile.TemporaryDirectory() as temporary:
+            result, _calls, _log = self._observe(
+                Path(temporary), ocr="unknown", log_text="SM1 sound BIOS notification callback succeeded")
+            self.assertEqual(result["outcome"], "unknown")
+            self.assertIsNone(result.get("witness"))
+
+
 class Phase08ZipFrontendRouteTests(unittest.TestCase):
     @staticmethod
     def _zip(path, member, payload):
