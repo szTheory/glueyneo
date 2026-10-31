@@ -2805,6 +2805,33 @@ class ActiveSceneObservationTests(unittest.TestCase):
         launch.assert_not_called()
 
 
+class OwnedProcessRssSamplerTests(unittest.TestCase):
+    def test_samples_only_the_live_owned_child_and_reports_observed_rss(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(3)"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
+        sampler = None
+        try:
+            sampler = smoke.OwnedProcessRssSampler(process, interval_seconds=0.02)
+            sampler.start()
+            time.sleep(0.08)
+            receipt = sampler.stop()
+            self.assertEqual(receipt["status"], "measured")
+            self.assertEqual(receipt["owned_pid"], process.pid)
+            self.assertEqual(receipt["attribution"], "owned_direct_child")
+            self.assertEqual(receipt["unit"], "bytes")
+            self.assertGreater(receipt["sample_count"], 0)
+            self.assertGreater(receipt["max_observed_rss_bytes"], 0)
+            self.assertEqual(receipt["peak_claim"], "observed_sampled_maximum_not_true_peak")
+        finally:
+            if sampler is not None:
+                sampler.stop()
+            if process.poll() is None:
+                smoke.kill_launched_group(process)
+            process.wait(timeout=2)
+
+
 class FrontendLogBoundTests(unittest.TestCase):
     def test_bounded_stderr_sink_preserves_exact_limit_and_rejects_one_more_byte(self):
         for size in (4096, 4097):
