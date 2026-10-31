@@ -95,7 +95,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Next Action
 
-GUIHOLD is active until the user explicitly resumes GUI testing; no frontend, keyboard, mouse, or focus actions are allowed during the hold. The parent continues independent review. If the user resumes later, coordinate first, rerun managed host preflights, refresh current source/core/importer/frontend/configuration identities, and use only the already-accepted baseline pair. No BIOS/media action is needed. Plan 06 remains blocked/incomplete at 1/2 tasks, the plan counter stays 7/8, and Phase 08 remains incomplete with DEL-07 Pending.
+GUIHOLD is active until the user explicitly resumes GUI testing; no frontend, keyboard, mouse, or focus actions are allowed during the hold. Independent review and final non-GUI checks are finished; see 08-EXECUTION-VALIDATION.md. Before actual qualification, finish the same-run visible-notification/retry/sentinel observation producer identified by WR-02. If the user resumes GUI testing later, coordinate first, rerun managed host preflights, refresh current source/core/importer/frontend/configuration identities, and use only the already-accepted baseline pair. No BIOS/media action is needed. Plan 06 remains blocked/incomplete at 1/2 tasks, the plan counter stays 7/8, and Phase 08 remains incomplete with DEL-07 Pending.
 
 ## TDD Gate Compliance
 
@@ -123,3 +123,21 @@ The measured `commits: 51` range begins at the persisted 08-06 plan ledger and i
 ## Self-Check: PASSED
 
 The summary, scoped state/roadmap/requirements, and ignored local report/log files exist. The fourteen listed 08-06 task commits are ancestors of the current branch. The Phase 08 completion guard passes with the four covered requirements still incomplete and Plan 06 still blocked at 1/2 tasks.
+
+
+## Final Non-GUI Review Follow-up
+
+The final current-source rights audit and recurring frontend campaign passed at
+`05e8211c`; the earlier six-file refresh request above is resolved for that
+source. The current full smoke module passes 240 tests with its existing public
+observation producer supplied. The sampler ownership repair `a5310b9e` preserves
+the leader until cleanup and discards readback across exit; focused independent
+code/security rechecks pass. Earlier failures remain preserved.
+
+WR-02 is still unfinished implementation in 08-06-02: there is no supported
+producer for a real visible-notification observation bound to the same
+frontend/input/configuration evidence. The qualifier's unknown is honest, but
+unpausing or rerunning alone cannot finish it. Actual scene/sound, notification,
+retry/sentinel and memory acceptance remain unknown; GUIHOLD persists. Task 1
+remains complete, Task 2 incomplete, plan status blocked and all covered
+requirements unaccepted. See 08-REVIEW.md and 08-EXECUTION-VALIDATION.md.

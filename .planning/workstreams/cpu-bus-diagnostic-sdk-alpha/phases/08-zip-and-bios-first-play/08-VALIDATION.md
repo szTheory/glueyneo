@@ -21,9 +21,10 @@ changed during this audit.
 
 `nyquist_compliant` is false because the actual selected ZIP route has no
 accepted scene, notification-presentation, retry/sentinel or memory result,
-and no qualifying public release has been published and downloaded. The
-behavioral runners and release verification gates exist; their deferred
-execution does not turn an unknown result into a pass.
+and no qualifying public release has been published and downloaded. The scene runner and release verification gates exist. The later independent
+review also identified unfinished notification-observation production (WR-02);
+resuming GUI execution alone cannot complete that implementation. Neither
+missing implementation nor deferred execution is a pass.
 
 ## Test Infrastructure
 
@@ -35,19 +36,21 @@ execution does not turn an unknown result into a pass.
 | **Full suite command** | No single phase-wide command. Use the exact per-task commands below; actual ZIP playback and qualifying publication are separately gated operations. |
 | **Estimated runtime** | No single runtime; saved execution records range from focused checks to the 499.21-second serial sanitizer CTest run. Hosted CI cost is unmeasured. |
 
-The current-scope source is `build/phase08-review-scope.json` (45 files,
-base `64e490ba2886c4ff1370bc868cef9f9394befb9e`, head above). The installed
-evaluation scope covers 16 files and omits 29 files, so it is not used as the
-phase denominator. Exact reviewed paths are also listed in
-`build/phase08-review-files.txt`.
+The initial audit covered 45 files at the revision above. The current complete
+execution scope is 47 files, anchored at pre-execution base
+`64e490ba2886c4ff1370bc868cef9f9394befb9e`; current exact paths and source
+revision are in `build/phase08-review-scope.json` and
+`build/phase08-review-files.txt`. The installed evaluation query returned only
+16 files and is not the denominator.
 
 ## Sampling Rate
 
 The original plans ran focused checks after each task and affected checks by
 wave. This audit reuses those saved results and does not repeat unchanged
 campaigns. Before any later GUI execution, the explicit hold must be resumed;
-then refresh affected identities and run only the bounded actual ZIP route and
-its dependent checks. The shipping verifier runs only at the separately
+then finish the same-run visible-notification/retry/sentinel evidence producer,
+refresh affected identities and run only the bounded actual ZIP route and its
+dependent checks. The shipping verifier runs only at the separately
 invoked shipping boundary. No watch-mode tests are used.
 
 ## Requirement Verification Map
@@ -94,11 +97,12 @@ saved logs; this audit did not rerun them.
 
 | Claim | Existing automated route | Current disposition | Reopen condition |
 |-------|--------------------------|---------------------|------------------|
-| Actual private ZIP scene, video/audio predicates, visible BIOS error, valid retry and private-route sentinels | The bounded 08-06-02 `qualify_local_boot.py --content-route zip` command, with `test_frontend_replay.py` and existing callback CTests as setup/regressions. | **Deferred by explicit GUIHOLD.** Latest observed attempt is incomplete after foreground loss; scene, sound, notification presentation, retry/sentinel outcomes remain unknown. The new RSS sampler has focused passing unit evidence, but no accepted actual memory measurement. No GUI launch, input or focus operation was done in this audit. | User explicitly resumes GUI testing; then coordinate with parent, rerun host preflights, refresh current identities and use only the accepted baseline pair. Do not alter predicates or substitute GNMV. |
+| Actual private ZIP scene, video/audio predicates, visible BIOS error, valid retry and private-route sentinels | The bounded 08-06-02 `qualify_local_boot.py --content-route zip` command, with `test_frontend_replay.py` and existing callback CTests as setup/regressions. WR-02 identifies missing actual-notification observation production within that existing task. | **Unfinished implementation and deferred execution under explicit GUIHOLD.** No supported actual-notification pass producer exists yet. Latest observed attempt is incomplete after foreground loss; scene, sound, notification presentation, retry/sentinel outcomes remain unknown. The new RSS sampler has focused passing unit evidence, but no accepted actual memory measurement. No GUI launch, input or focus operation was done in this audit. | User explicitly resumes GUI testing; then finish and regress the same-run actual-notification/retry/sentinel producer, coordinate GUI access, rerun host preflights, refresh current identities and use only the accepted baseline pair. Do not alter predicates or substitute GNMV. |
 | Qualifying release availability and anonymous published download | Existing exact source/player receipt verifier and protected shipping workflow; release unit/consumer controls passed. | **Deferred to separate shipping.** No publish, tag, push or anonymous download is claimed. Staged bytes and unit mocks are not publication evidence. | Separately invoked shipping with exact intended source, protected checks, complete stage/download consumers and an anonymous published-download receipt. |
 
 Neither row is a manual-only test or a request for ceremonial approval. The
-first is machine-observable but stopped by the standing GUI hold; the second is
+first is machine-observable, still needs its notification producer, and is
+stopped by the standing GUI hold; the second is
 an automated external publication/download operation owned by the later
 shipping step.
 
@@ -138,16 +142,17 @@ player reachability; the actual route remains deferred.
 - [x] Plans, summaries and the existing validation contract were read.
 - [x] The full 45-file phase execution scope was used; the narrower 16-file installed evaluation subset was not treated as the denominator.
 - [x] CTest registration, callback assertions, synthetic route negative controls, saved task logs and package tests were cross-referenced.
-- [x] No additional behavioral test was needed: the deferred actual route already has an executable command and fail-closed runner tests; running it is disallowed under GUIHOLD. Publication already has executable protected gates and is outside this step.
+- [x] Initial audit reused saved coverage rather than repeating unchanged campaigns. Later independent review corrected its execution-only assumption: WR-02 still requires a real notification-observation producer and regressions before actual qualification. GUIHOLD prohibits frontend execution. Publication already has protected gates and is outside this step.
 - [x] No test or implementation file was modified; no test was rerun in this audit.
 - [ ] All acceptance behaviors have an accepted current machine outcome.
 
 **Validation sign-off:** audited / partial. `nyquist_compliant: false`; phase
 requirements remain Pending. Do not mark the phase complete from this document.
 
-### Current-source provenance refresh
+### Historical Current-source Refresh Follow-up
 
-The final Plan 08-08 rights/frontend audit passed before the later 08-06 runner
+The following follow-up was recorded by the initial coverage audit and is
+superseded by the final execution reconciliation below. The Plan 08-08 rights/frontend audit passed before the later 08-06 runner
 and test fixes. Refresh current fingerprints for these six files after review,
 then run only the affected provenance/registration checks; do not rerun the
 unchanged whole frontend, sanitizer or package campaigns solely to refresh
@@ -183,3 +188,49 @@ shipping step. No human approval substitutes for either automated outcome.
 | Gaps found | 3 |
 | Resolved | 0 |
 | Escalated | 3 |
+
+
+## Final Execution Reconciliation — 2026-10-31
+
+The current source is `05e8211cdb159f8f15a452b77b0470516a4de0ed`. The complete
+47-file source scope and cumulative 15-file independent repair review supersede
+the initial audit's scope snapshot. Current rights/source closure is complete:
+58 frontend rows, 21 save rows, 116 exact global candidates, ancestor blobs and
+outer manifest pin pass. Historical evidence and 36 third-party records remain
+preserved.
+
+The final serial non-GUI campaign passes inventory, CI policy, public content,
+all 15 recurring frontend CTests and registration controls, both newly recurring
+workflow modules, save/documentation observations, seven affected sanitizer
+CTests including the automatic ZIP fixture, 34 release consumers and the final
+first-play documentation gate. The build-identity and completion modules each
+execute exactly once with measured positive assertion evidence and no skipped
+proof. The current full smoke module passes 240 tests with the existing public
+observation producer supplied. Exact source-bound commands, costs and preserved
+failures are in `08-EXECUTION-VALIDATION.md` and ignored
+`build/phase08-final-closure/summary.json`.
+
+Independent security rechecks close all 24 authored threats without accepted
+risk. The cumulative focused code re-review finds no new defect in repaired
+code. Four initial review findings are fixed; WR-02 remains unfinished. The
+initial coverage audit's execution-only assumption about the notification gate
+was too broad: actual visible-notification/retry/sentinel observation production
+still needs implementation and regression evidence within 08-06-02. Its unknown
+outcome must not be turned into a pass by a callback, log line or unbound witness.
+
+Task coverage remains 17 complete and one partial. DOC-04 has sufficient public
+automated coverage; all six requirement acceptance rows remain Pending under
+the execute contract. Actual selected ZIP scene/sound/memory and notification
+presentation/retry/sentinels are not accepted, GUIHOLD remains active, and
+publication/download is a separate unstarted shipping operation. The three
+acceptance gaps remain unresolved; `nyquist_compliant` stays false.
+
+The subsequent goal assessment also identifies a separate coverage limitation
+in Plan 08-05: no named behavioral test interrupts identity/info generation or
+staging to prove the partial-output invariant. Complete-build evidence and
+DOC-04 content checks remain green; the interruption truth is unverified. Add
+that automated regression in gap follow-up rather than asking for manual
+testing. The original three-gap audit metrics above remain historical and are
+not an exhaustive count of the goal report's later uncertainties. The five
+descriptor-less prohibitions also need explicit verification-tier/enforcement
+disposition; current corroborating checks are not relabeled as descriptors.

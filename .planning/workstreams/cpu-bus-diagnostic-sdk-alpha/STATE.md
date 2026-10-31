@@ -4,12 +4,12 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-status: executing
-stopped_at: GUIHOLD during 08-06-02; parent review pending
-last_updated: "2026-10-31T02:17:14Z"
+status: blocked
+stopped_at: Phase 08 non-GUI execute/review finished; 08-06-02 unfinished under GUIHOLD
+last_updated: "2026-10-31T03:49:06Z"
 last_activity: 2026-10-31
-last_activity_desc: 08-06 ZIP run inconclusive after foreground loss; owned-child RSS instrumentation committed; GUIHOLD active and parent review pending
-state_head: 151ce6d044a9c242bb2a4fd93b82ccf284a3dc4c
+last_activity_desc: Current source non-GUI gates and independent repair reviews pass; private notification producer and GUI qualification remain incomplete
+state_head: 05e8211cdb159f8f15a452b77b0470516a4de0ed
 progress:
   total_phases: 3
   completed_phases: 0
@@ -30,16 +30,16 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Plan: 8 of 8
-Status: Plans 01–05, 07, and 08 complete; Phase 08 incomplete; Plan 08-06 actual run inconclusive and GUIHOLD active; parent review pending
-Last activity: 2026-10-31 — Plan 08-06 actual ZIP attempt classified as potentially interfered; GUIHOLD saved
+Phase: 08 (ZIP and BIOS first play) — INCOMPLETE
+Last finished plan: 08-08; 08-06-02 remains unfinished
+Status: Seven plans complete; non-GUI checks/review finished, GUIHOLD active, actual-notification producer unfinished, all six requirements Pending
+Last activity: 2026-10-31 — Current-source gates and independent repair reviews pass; execution handoff saved
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 8 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial/host-blocked; eighteen tasks in seven waves.
+Current milestone: 8 plans allocated; Plans 01–05, 07, and 08 complete, Plan 06 partial under GUIHOLD; eighteen tasks in seven waves.
 Plan 08-08 duration recorded; broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -51,7 +51,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P03 | 36min+ | 2 tasks | 8 files |
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
-| Phase 08 P06 | 67min | 1/2 tasks complete; Task 2 host-blocked | 6 files |
+| Phase 08 P06 | 67min | 1/2 tasks complete; Task 2 unfinished/GUIHOLD | 6 files |
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
 
@@ -136,8 +136,8 @@ The supplied folder reference and private Last Blade 2 feedback are only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 failed to
 load in the user's RetroArch; read-only directory metadata is available, but
 payload integrity, exact launched core and precise frontend rejection are
-unverified. Source confirms direct ordinary ZIP loading is absent and MSX is
-the only admitted commercial machine. No Last Blade 2 gameplay occurred.
+unverified. Phase 08 implements direct ordinary ZIP loading for the selected MSX profile;
+MSX remains the only admitted commercial machine. No Last Blade 2 gameplay occurred.
 
 **Phase 08 Plan 06 execution correction (2026-10-31):** The exact already-
 accepted Phase 06 baseline pair contains the pinned main BIOS, SM1, and zoom
@@ -160,7 +160,7 @@ Keep Plan 06 blocked at 1/2 tasks, the plan counter at 7/8, and all six Phase
 
 **Active GUIHOLD:** The user explicitly chose to hold GUI tests. No frontend
 launch, keyboard/mouse posting, or focus changes are authorized until the user
-explicitly resumes them. The parent continues independent review. The ignored
+explicitly resumes them. Independent review and final non-GUI checks are finished. The ignored
 interruption classification is in `build/phase08-06/08-06-02-interrupted-attempt-*.json`;
 the new runner receipt is under `local/qualification/phase08-zip-<attempt>.json`.
 
@@ -185,69 +185,72 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-Plan 08-06 public implementation and regression evidence are complete. Its
-private actual ZIP task remains incomplete after a potentially interfered
-attempt. The user-selected GUIHOLD is active until the user explicitly resumes
-GUI testing; do not run frontend, keyboard, mouse, or focus actions during the
-hold. Parent review and independent non-GUI validation can proceed. Phase 08
-remains incomplete, and Plan 08-06 must not be counted complete.
+The authorized non-GUI execution, fixes, recurring checks and independent
+repair reviews are finished at source `05e8211c`. Read
+[execution validation](phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md)
+for exact source-bound outcomes, failed attempts, resource costs and essential
+ignored evidence. [Goal verification](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
+records the phase verdict. Plans 01–05, 07 and 08 are complete, Plan 06 is
+partial at 1/2 tasks, the counter is 7/8, the phase is unchecked and all six
+requirements remain Pending.
 
-Read [08-PLANNING-VALIDATION.md](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md)
-for the checked handoff, [08-PLAN-CHECK.md](phases/08-zip-and-bios-first-play/08-PLAN-CHECK.md)
-for initial failures and the independent final pass, and
-[08-VALIDATION.md](phases/08-zip-and-bios-first-play/08-VALIDATION.md) for task,
-source, edge and threat coverage. The context/research/patterns and all eight
-plans are saved in that directory. Planning covers all six requirements and
-all twenty decisions; none is accepted as implemented.
+The current source/rights, CI policy, public content, recurring frontend, save,
+affected ASan/UBSan, real extracted source/SDK/player consumer and documentation
+checks pass. Independent security rechecks close all 24 threats without accepted
+risk. The cumulative code repair review has four findings fixed and WR-02
+explicitly deferred as unfinished work.
 
-Plans 01–05 are ordered. Wave 6 has 06 (private actual ZIP scene) and 07
-(player package), with distinct build directories. Plan 08 closes public
-source/rights/CI checks. Plan 06 has matching established media, but host
-keyboard posting and process enumeration block actual acceptance; public
-source work remains independent. Keep the exact finite scene and failure
-controls, no input substitution/search or GNMV-only ZIP acceptance. All six
-requirements stay Pending through execute under the
-explicit per-plan completion contract; task 08-01-03 produces its executable
-reconcile/check guard before summary bookkeeping. Phase verification may
-accept evidence-backed IDs later; DEL-07 remains Pending until separate
-shipping proves publication and anonymous downloads. No false whole-phase
-pass or publication prerequisite circularity.
+WR-02 still needs a real visible-notification/retry/sentinel evidence producer
+bound to the same frontend/input/configuration identities within 08-06-02. The
+qualifier currently emits unknown, so merely retrying cannot complete it.
+Actual ZIP scene/sound/memory and error/retry/sentinel acceptance remain
+unknown after the potentially interfered run. Matching established inputs
+exist and managed host preflights passed; do not request firmware or revive the
+obsolete sandbox-denial blocker.
 
-Planning ran artifact/schema/structure/coverage/content/consistency checks and
-read-only ZIP central-directory preflight, not builds, tests, gameplay,
-frontend, hosted CI or release campaigns. Plan 06 later verified the exact
-accepted baseline roles and public synthetic tests. Managed host preflights
-passed; the actual route stopped inconclusively after foreground loss. Actual
-scene, VFS/notification behavior, retry/sentinel behavior and memory high-water
-remain unknown. Current-source RSS instrumentation is committed but has not
-been measured in an accepted actual run.
-Five bespoke prohibitions and one unclassified edge remain flagged for later
-evidence.
+The goal assessment also flags the Plan 08-05 identity/info interruption
+invariant as missing a named automated behavioral test, and five descriptor-less
+prohibitions still need explicit verification-tier/enforcement disposition.
+These are gap-planning work, not manual-test requests or accepted passes.
 
-Context can be cleared in this checkout after the saved handoff checks.
-Retain ignored private feedback, earlier downloaded core/receipt and prior
-accepted local evidence plus the preserved host preflight records, the
-interrupted-attempt receipt under `build/phase08-06/`, and the fresh incomplete
-ZIP report under `local/qualification/phase08-zip-<attempt>.json`. A fresh clone/deleted build
-output loses those local inputs; temporary orchestration probes are
-reproducible and not resume inputs. Plans 07 and 08 are already complete. No
-firmware request is needed. Do not perform any GUI action while GUIHOLD is
-active. If the user explicitly resumes GUI testing, coordinate with the parent,
-recheck host preflights, refresh current code/core/importer/frontend/configuration
-identities, and use the same accepted baseline pair. Do not relabel the
-incomplete receipt as a pass.
+**GUIHOLD remains active.** No actual frontend launch, keyboard/mouse posting
+or focus change may resume until the user explicitly resumes GUI testing.
+Future actual work must coordinate foreground use, rerun bounded host
+preflights, refresh current identities and use only the accepted baseline pair.
+Callback/log-only output or an unbound witness cannot prove visible
+notification. Shipping/publication and anonymous published-download proof are
+a separate unstarted workflow; DEL-07 remains Pending.
 
-The validation-strategy commit is `3e815f39`; the plan commit is `93187e54`, titled
-`docs(08): create phase plan` and the handoff commit
-`docs(state): save phase 08 planning handoff`. Existing config/preparation
-edits, HANDOFF deletion and older untracked notes/checkpoints remain outside
-these commits. No branch switch, public push or sibling-project edit.
+The concrete next command is:
+
+`$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`
+
+It refines unfinished automation and private qualification using the saved goal
+report; reuse existing 08-06-02 where appropriate. Planning does not resume GUI
+tests. Do not create a duplicate plan solely for the hold or separate shipping.
+The user acts next when ready to start that named step. No action is required
+to keep GUI tests held. No next workflow or Phase 09 starts automatically.
+
+Final handoff checks confirmed the current reports, all eight plans/summaries,
+read-only installed routing and essential ignored files from disk. The owner
+accepts `gaps_found` and routes to Phase 08 gap planning; its scoped read-only
+initialization resolves this same phase/workstream. Saved check receipt:
+`build/phase08-final-closure/handoff-checks.json`. Context can be cleared in this checkout. Retain the private manifest
+and accepted inputs, Phase 06/07 contracts, incomplete ZIP receipt,
+interruption classification, host preflight records and final gate logs listed
+in execution validation. A fresh clone or deleted local/build output loses
+ignored private evidence; do not replace it with tracked synthetic summaries.
+
+Unrelated config/preparation edits, HANDOFF deletion and older untracked notes
+remain untouched and outside execution commits. No branch switch, public push,
+release or sibling-project edit occurred.
 
 ## Session Continuity
 
-Last session: 2026-10-31T02:17:14Z
-Stopped at: GUIHOLD during 08-06-02; parent review pending
-Resume file: None. The user must explicitly resume GUI tests before any launch, input, or focus action.
+Last session: 2026-10-31T03:49:06Z
+Stopped at: Phase 08 non-GUI execution/review handoff; private task unfinished and GUIHOLD active
+Resume file: phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md
+Next actor: user starts the named planning step when ready; no GUI action until explicit resume
 
 ## Decisions
 
@@ -275,4 +278,12 @@ Resume file: None. The user must explicitly resume GUI tests before any launch, 
 
 ### Blockers
 
+- WR-02 actual-notification/retry/sentinel producer is unfinished within 08-06-02; the qualifier cannot produce a bound passing notification observation yet.
 - Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. Host preflights pass, but the latest run is potentially interfered after foreground loss; keep all actual claims unknown. The user-selected GUIHOLD remains active until explicit resume. No firmware or permission request is needed.
+
+
+**Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
+is absent, SM1 missing, host preflight unavailable, parent review pending or
+Plan 08 public work unstarted are historical. The current position, execution
+validation and goal report above control routing. GUIHOLD, unfinished WR-02,
+private acceptance unknowns and separate publication remain current.

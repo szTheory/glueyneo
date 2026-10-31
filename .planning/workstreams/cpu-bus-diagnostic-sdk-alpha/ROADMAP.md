@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05, 07, and 08 have public execution summaries, Plan 06 is incomplete/host-blocked, and Phase 08 verification remains pending.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05, 07, and 08 have public execution summaries, Plan 06 is incomplete under GUIHOLD with unfinished notification automation; Phase 08 remains incomplete.
 
 ## Current position
 
@@ -16,7 +16,7 @@ with Last Blade 2 as the new target, then Playstead. The installed state switch
 started planning v0.3. The user approved all [12 requirements](REQUIREMENTS.md)
 on 2026-10-30; they are mapped exactly once below. The user also approved this
 roadmap on 2026-10-30. Milestone initialization is complete; numbering continues
-after 07. Phase 08 discussion and planning are complete; execution is in progress and no phase is accepted as complete.
+after 07. Phase 08 discussion and planning are complete; non-GUI execution and review are finished, but no phase is accepted as complete.
 
 [Archive index](milestones/README.md) · [Current state](STATE.md) · [v0.2 requirements](milestones/v0.2-REQUIREMENTS.md).
 
@@ -50,7 +50,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 7/8 complete; Plan 06 remains incomplete, Plan 08 public execution is complete, and Phase 08 verification is pending
+**Plans**: 7/8 complete; Plan 06 remains incomplete, Plan 08 public execution is complete, and Phase 08 goal assessment is recorded separately and acceptance remains pending
 **UI hint**: no
 
 Plans:
@@ -138,10 +138,14 @@ Blade 2 gameplay has occurred. Plan 08-06 checked the exact already-accepted
 Phase 06 baseline pair and confirmed its pinned main BIOS, SM1, and zoom roles;
 the explicit supplied folder/candidate may still be incomplete. This
 supersedes the planning-time missing-SM1 blocker for the MSX attempt. That
-attempt stopped before launching RetroArch because macOS event posting and
-process enumeration were unavailable. Keep actual scene/sound claims Pending;
-do not request or acquire additional firmware. Preserve the host-capability
-stop and rerun only after input authority and process visibility are restored.
+attempt later passed managed host preflights and reached RetroArch, but timed
+out after foreground ownership was lost. The run is inconclusive/potentially
+interfered; the runner did not intentionally pause it. The user explicitly
+selected GUIHOLD. No GUI launch, input or focus action may resume until explicit
+user resume. Matching baseline inputs exist; no firmware request is needed.
+Actual scene/sound/notification/retry/sentinel/memory acceptance stays unknown,
+and actual-notification observation production remains unfinished in 08-06-02.
+
 
 Keep bounded ZIP32 stored/DEFLATE handling, whole-archive frontend handoff,
 validated payload identities and explicit refusals. Host-side archive and
@@ -170,11 +174,11 @@ Design evidence: [ZIP/profile discovery](../../preparation/2026-10-30-zip-profil
 ## Progress
 
 **Approved execution order:** 08 → 09 → 10, with named workflow
-and phase boundaries preserved. Phase 08 has eight checked plans; no plan or phase is complete.
+and phase boundaries preserved. Phase 08 has eight checked plans, seven complete and one partial; the phase is incomplete.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 7/8 | In Progress; Plan 06 host-blocked, public Plans 07/08 independent | - |
+| 08. ZIP and BIOS first play | v0.3 | 7/8 | Incomplete; Plan 06 GUIHOLD and unfinished notification producer | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
@@ -184,17 +188,21 @@ remains pending.
 
 ## Approval and next action
 
-The user approved the roadmap on 2026-10-30. Phase 08 discussion and planning
-are complete; the independent final plan check and requirement/decision
-coverage pass. Execute has completed Plans 01–05 and 07. Plan 06's public work
-is complete, but its private actual run is blocked before launch by host
-capabilities. Plan 08 is the next independent work within the authorized
-execute step. Read the
-[planning handoff](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md)
-and the current [scoped state](STATE.md) before resuming. Do not retry Plan 06
-until keyboard event authority and process visibility pass preflight. All six
-Phase 08 requirements stay Pending through execute; DEL-07 requires separate
-qualifying publication, even after implementation/source/package checks pass.
+The user approved the roadmap on 2026-10-30. Discussion/planning and the
+non-GUI execute/review work are saved. Plans 01–05, 07 and 08 are complete;
+Plan 06 remains partial. Current source/rights, frontend, save, affected
+sanitizer, package-consumer and documentation gates pass for the source in
+[execution validation](phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md).
+The [goal assessment](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
+and [scoped state](STATE.md) own remaining gaps and routing.
+
+The next named command is `$gsd-plan-phase 08 --gaps --ws cpu-bus-diagnostic-sdk-alpha`
+to refine unfinished same-run actual-notification/retry/sentinel automation and
+bounded private qualification in the existing task. Planning does not resume
+GUI tests. Preserve explicit GUIHOLD until user resume; do not create duplicate
+ceremony for that hold or separate shipping. All six Phase 08 requirements stay
+Pending through execute; DEL-07 still requires separately invoked qualifying
+publication and anonymous downloads. No next step or Phase 09 is started here.
 
 ## Next milestone outline
 
