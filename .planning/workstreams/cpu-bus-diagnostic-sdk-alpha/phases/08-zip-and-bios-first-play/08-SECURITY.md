@@ -1,8 +1,8 @@
 ---
 phase: "08"
 slug: "zip-and-bios-first-play"
-status: verified
-threats_open: 0
+status: blocked
+threats_open: 2
 asvs_level: 1
 created: "2026-10-31"
 ---
@@ -17,7 +17,7 @@ Initial independent audit at `ad5c445f450d11fd223b5925ba144cd6a7c3f95d` found fo
 |---|---|---|---|---|---|---|
 | T-08-01 | Tampering | container parser | high | mitigate | 08-01-PLAN.md | closed |
 | T-08-02 | Information disclosure | shared errors | medium | mitigate | 08-01-PLAN.md | closed |
-| T-08-23 | Repudiation | execution requirement bookkeeping | high | mitigate | F1, F2 | closed |
+| T-08-23 | Repudiation | execution requirement bookkeeping | high | mitigate | F1, F2 | open |
 | T-08-SC | Tampering | dependency linkage | high | mitigate | 08-01-PLAN.md; 08-02-PLAN.md; 08-03-PLAN.md; 08-04-PLAN.md; 08-05-PLAN.md; 08-06-PLAN.md; 08-07-PLAN.md; 08-08-PLAN.md | closed |
 | T-08-03 | Spoofing | role resolver | high | mitigate | 08-02-PLAN.md | closed |
 | T-08-04 | Denial of service | allocation/expansion | high | mitigate | 08-02-PLAN.md | closed |
@@ -38,7 +38,7 @@ Initial independent audit at `ad5c445f450d11fd223b5925ba144cd6a7c3f95d` found fo
 | T-08-19 | Repudiation | release identity | high | mitigate | F1 | closed |
 | T-08-20 | Information disclosure | public source/package | high | mitigate | 08-08-PLAN.md | closed |
 | T-08-21 | Elevation of privilege | CI classification | high | mitigate | 08-08-PLAN.md | closed |
-| T-08-22 | Repudiation | completion/publication claims | high | mitigate | F1, F2 | closed |
+| T-08-22 | Repudiation | completion/publication claims | high | mitigate | F1, F2 | open |
 
 ## Initial Findings — Repaired
 
@@ -95,3 +95,7 @@ The other 20 authored closures remain applicable. Current-source rights refresh 
 | Threats found | 24 |
 | Closed | 24 |
 | Open | 0 |
+
+## Additional Code Review Finding
+
+The later 47-file code review reopens T-08-22 and T-08-23 for CR-01: missing or malformed execution-summary validation can preempt failed-proof DEL-07 demotion. The recorded prior recheck remains a point-in-time assessment; this additional edge case is not accepted. Repair and focused independent recheck are required before closing the security gate. No GUI or publication claim changes.
