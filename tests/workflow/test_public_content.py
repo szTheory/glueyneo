@@ -19,7 +19,38 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import public_content as content  # noqa: E402
 import release_manifest as release  # noqa: E402
+import verify_sdk  # noqa: E402
 import verify_playable as playable  # noqa: E402
+
+
+PHASE08_PUBLIC_SOURCE_INPUTS = {
+    ".github/workflows/ci.yml", ".github/workflows/release.yml",
+    "CMakeLists.txt", "README.md", "cmake/glueyneo_build_identity.h.in",
+    "docs/first-play.md", "docs/first-playable-build.md",
+    "docs/frontend-continuation.md", "docs/mvs-media.md",
+    "docs/native-save.md", "docs/native-state.md", "docs/ownership-and-errors.md",
+    "docs/releasing.md", "docs/testing.md",
+    "src/host/mvs_archive.c", "src/host/mvs_archive.h",
+    "src/instance.c", "src/libretro/glueyneo_libretro.info",
+    "src/libretro/libretro_core.c", "src/sdk_private.h",
+    "tests/consumers/check_package.py", "tests/consumers/test_check_package.py",
+    "tests/consumers/test_delivery_contract.py", "tests/consumers/test_release_consumer.py",
+    "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
+    "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
+    "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
+    "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
+    "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
+    "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+    "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
+    "tests/workflow/test_release_recovery.py",
+    "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
+    "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
+    "tools/release_manifest.py", "tools/release_state.py",
+    "tools/verify_playable.py", "tools/verify_sdk.py",
+    "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
+}
 
 
 class PublicContentTests(unittest.TestCase):
@@ -74,6 +105,52 @@ class PublicContentTests(unittest.TestCase):
         declared = {item["path"] for item in inventory["items"]}
         self.assertEqual(declared, actual)
         self.assertEqual(content.validate_repository_inventory(ROOT)["items"], len(actual))
+
+    def test_frontend_source_identity_covers_current_phase08_public_inputs(self) -> None:
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        frontend = manifest["frontend_continuation"]
+        current = set(verify_sdk.FRONTEND_PHASE_SOURCE_FILES)
+        missing = PHASE08_PUBLIC_SOURCE_INPUTS - current
+        self.assertEqual(missing, set(), f"frontend provenance omitted current Phase 08 inputs: {sorted(missing)}")
+        self.assertTrue(PHASE08_PUBLIC_SOURCE_INPUTS <= set(verify_sdk.FRONTEND_SOURCE_PATHS))
+        self.assertEqual(current, {row["path"] for row in frontend["source_files"]})
+        self.assertIn("tests/workflow/test_phase08_completion.py", content.TEST_SOURCE_PATHS)
+        result = verify_sdk.frontend_provenance_checks(ROOT)
+        self.assertGreater(result["source_files"], 0)
+        self.assertGreater(result["mutation_controls"], 0)
+        self.assertGreater(result["assertions"], result["source_files"])
+
+    def test_private_identity_bytes_in_an_archive_are_found_without_echoing_values(self) -> None:
+        private_path = "/".join(("", "Us" + "ers", "synthetic-person", "MVS", "rom.zip"))
+        private_identity = "player@" + "fictional-company.local"
+        archive_path = "glueyneo-source/README.md"
+        with tempfile.TemporaryDirectory(prefix="public-content-private-canary-") as temp:
+            archive_path_on_disk = Path(temp) / "private-canaries.tar"
+            with tarfile.open(archive_path_on_disk, "w") as archive:
+                for name, body in ((archive_path, (private_path + "\n").encode()),
+                                   ("glueyneo-source/docs/first-play.md", private_identity.encode())):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(body)
+                    archive.addfile(info, io.BytesIO(body))
+            report = content.scan_archive(archive_path_on_disk)
+        rules = {rule for row in report["findings"] for rule in row["rules"]}
+        self.assertIn("personal-path", rules)
+        self.assertIn("private-identity", rules)
+        self.assertNotIn(private_path, json.dumps(report))
+        self.assertNotIn(private_identity, json.dumps(report))
+
+    def test_uninventoried_private_media_member_is_rejected_from_source_archive(self) -> None:
+        member_name = "glueyneo-source/tests/fixture/private-title.bin"
+        body = b"synthetic private payload; no redistributed bytes"
+        with tempfile.TemporaryDirectory(prefix="public-content-private-member-") as temp:
+            archive_path = Path(temp) / "private-member.tar"
+            with tarfile.open(archive_path, "w") as archive:
+                info = tarfile.TarInfo(member_name)
+                info.size = len(body)
+                archive.addfile(info, io.BytesIO(body))
+            with self.assertRaises(content.ContentError) as caught:
+                content.scan_archive(archive_path)
+        self.assertEqual(caught.exception.reason, "rights-path-set")
 
     def test_public_content_cli_accepts_all_history_as_option_value(self) -> None:
         with tempfile.TemporaryDirectory(prefix="public-content-cli-") as temp:
