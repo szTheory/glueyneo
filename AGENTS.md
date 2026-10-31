@@ -43,4 +43,9 @@ Glueyneo is a portable C Neo Geo MVS/AES emulation core. Phase 01 accepted the o
 - Do not publish personal absolute paths, private emails, machine identifiers or private repository/account URLs. Check staged files, commit identity, generated docs, debug paths, archives and logs before public publication. Use an established public/noreply identity.
 - Other projects used as research evidence are read-only unless the user separately requests changes there.
 
+## Communication
+
+- Keep chat updates focused on outcomes, decisions, blockers, and the next action. Put workflow details, hashes, audit history, and exhaustive test counts in linked artifacts unless they affect a decision or action.
+- Surface only details the user needs to decide or act; keep routine GSD bookkeeping out of chat.
+
 These rules capture project preferences, not an assertion that the proposed tooling, tests or automation already exists. Respect applicable runtime permissions and higher-priority instructions.

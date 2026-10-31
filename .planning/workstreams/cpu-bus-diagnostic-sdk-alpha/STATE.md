@@ -4,18 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
-current_plan: 15 of 15 (next non-GUI gap plan; 08-06 remains under GUIHOLD)
+current_plan: 15 of 15 (all non-GUI gap plans complete; 08-06 remains under GUIHOLD)
 status: executing
-stopped_at: Completed 08-14-PLAN.md
-last_updated: "2026-10-31T19:51:06.139Z"
+stopped_at: Completed 08-15; non-GUI gap plans done, 08-06 remains under GUIHOLD
+last_updated: "2026-10-31T20:06:37Z"
 last_activity: 2026-10-31
-last_activity_desc: Plan 08-14 completed G-08-1 and coverage-only bookkeeping; 08-15 remains next, all six requirements remain Pending, and GUIHOLD remains.
-state_head: ad54a213241cdfc7869dc806099816f450db6ecd
+last_activity_desc: Plan 08-15 current-save and combined frontend evidence passed; all non-GUI gaps are complete, six requirements remain Pending, and GUIHOLD remains.
+state_head: 2d26e32aa46429e8424627bc98be308fedcc10ca
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 15
-  completed_plans: 13
+  completed_plans: 14
   percent: 0
 ---
 
@@ -32,17 +32,17 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 15 of 15 (next pending gap plan 08-15; 08-06 remains under GUIHOLD)
+Current Plan: 15 of 15 (non-GUI gap plans complete; 08-06 remains under GUIHOLD)
 Total Plans in Phase: 15
-Last finished plan: 08-14 complete; 08-06-02 remains under GUIHOLD
-Status: Ready to execute
-Last activity: 2026-10-31 — Completed 08-14's interrupted-install regression, coverage-only guard and rights refresh; 08-15 is next; GUIHOLD remains.
+Last finished plan: 08-15 complete; 08-06-02 remains under GUIHOLD
+Status: Ready to verify
+Last activity: 2026-10-31 — Current-save, CI-policy and combined frontend evidence passed for 08-15; GUIHOLD remains.
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–14 have complete summaries; Plan 06 remains partial under GUIHOLD; Plan 08-15 is the remaining gap plan.
+Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial under GUIHOLD; no non-GUI gap plans remain.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -63,6 +63,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P12 | 12m | 2 tasks | 5 files |
 | Phase 08 P13 | 1h+ | 2 tasks | 7 files |
 | Phase 08 P14 | 6m30s | 3 tasks | 7 files |
+| Phase 08 P15 | 14m | 2 tasks | 3 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -194,31 +195,33 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
-**Completed plan:** 08-14 — the interrupted-install regression, coverage-only
-completion guard and current source rights are saved in
-[08-14-SUMMARY.md](phases/08-zip-and-bios-first-play/08-14-SUMMARY.md).
-The GSD plan index recognizes only 08-15 as pending and ready. Plan 08-06
-actual acceptance remains under GUIHOLD.
+**Completed plan:** 08-15 — current native-save source evidence and the
+combined post-repair frontend result are saved in
+[08-15-SUMMARY.md](phases/08-zip-and-bios-first-play/08-15-SUMMARY.md).
+Both non-GUI gap plans are complete. Plan 08-06 actual acceptance remains
+under GUIHOLD.
 
 **Next command:**
 
-`$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`
+`$gsd-verify-work 08 --ws cpu-bus-diagnostic-sdk-alpha`
 
-It executes the remaining gap plan 08-15; completed 08-14 is skipped and held
-non-gap 08-06 is excluded. Gap plans 08-09 through 08-14 are complete. GUIHOLD
-remains active: no frontend launch, input or focus action until explicit user
-resume. All six Phase 08 requirements remain Pending; publication and anonymous
-download proof require a separate shipping step. Phase 08 remains incomplete.
+This reconciles the two repaired machine-observable UAT rows from the current
+save, CI-policy and frontend results. No manual confirmation is needed for
+those rows. GUIHOLD remains active: no frontend launch, input or focus action
+until explicit user resume. All six Phase 08 requirements remain Pending;
+publication and anonymous-download proof require a separate shipping step.
+Phase 08 remains incomplete.
 
 ## Session Continuity
 
-The Phase 08 index and handoff are reconciled. Existing UAT records 23 passing
-machine checks, one GUIHOLD skip and one separate-shipping blocker. Plan 08-14
-repairs G-08-1; Plan 08-15 remains for G-08-2. Actual frontend acceptance
-remains under GUIHOLD.
+The Phase 08 index and handoff are reconciled. Plans 08-14 and 08-15 repair
+G-08-1 and G-08-2, and their focused checks plus the current save, CI-policy
+and frontend suites pass. The UAT issue rows are ready for machine-only
+reconciliation in the next verify-work step. Actual frontend acceptance
+remains under GUIHOLD; the separate shipping check is not started.
 
-Context can be cleared **in this checkout**; the 08-14 summary, current state,
-roadmap, pending 08-15 plan, UAT, diagnosis reports, focused regression results
+Context can be cleared **in this checkout**; both gap summaries, current
+state, roadmap, plans, UAT, diagnosis reports, save/CI-policy/frontend results,
 and execute-stage rights/reconciliation checks were checked from disk. The
 ignored private evidence listed below remains preserved for any later 08-06
 resume.
@@ -233,10 +236,10 @@ Unrelated existing config/preparation edits, root HANDOFF deletion and older
 untracked notes remain outside this planning commit. Branch identity is
 unchanged; no public push, release or sibling-project edit occurred.
 
-Last session: 2026-10-31T19:51:06.105Z
-Stopped at: Completed 08-14-PLAN.md
+Last session: 2026-10-31T20:06:11.273Z
+Stopped at: Completed 08-15; non-GUI gap plans done, 08-06 remains under GUIHOLD
 Resume file: None
-Next actor: user reviews this completed execution step; after continuing, run `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha` to execute only pending gap plan 08-15. GUIHOLD remains; no GUI action is required.
+Next actor: user starts `$gsd-verify-work 08 --ws cpu-bus-diagnostic-sdk-alpha`; machine-only rows can close from saved evidence, with no confirmation prompt. GUIHOLD remains; no GUI action is required.
 
 ## Decisions
 
