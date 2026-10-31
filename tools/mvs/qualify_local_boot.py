@@ -5874,7 +5874,7 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             actual = smoke.run_mvs_active_scene(
                 _active_scene_frontend_args(core, directory / "captures",
                                             selected[0], normalized, content_route),
-                {"events": events, "capture_frames": [target],
+                {"events": events, "capture_frames": ([] if content_route == "zip" else [target]),
                  "active_frames": schedule["active_frames"]},
                 invocation_id=invocation_id, audio_control=audio_control, **replay_kwargs)
             record["actual_run"] = actual
@@ -5904,6 +5904,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                 scene_contract_sha256=scene_digest, sound_contract_sha256=sound_digest,
                 schedule_identity=active_scene_configuration_identity(schedule),
                 converter_identity=converter_identity, control=audio_control)
+            actual["audio_recording_directory"] = (actual.get("audio_recording_directory") or
+                                                    (directory / "captures").as_posix())
             replay = _load_frontend_replay()
             actual["replay"] = replay.run_replay(core, normalized, actual, replay_configuration,
                                                  require_audio=True)
@@ -5944,15 +5946,22 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
         captures = actual.get("captures")
         observations = actual.get("observations")
         origin = actual.get("active_origin_video_sequence")
-        expected_mask = 0
-        for event_frame, mask in events:
-            if event_frame <= target:
-                expected_mask = mask
-        capture_ok = (isinstance(captures, list) and len(captures) == 1 and
-                      isinstance(observations, list) and type(origin) is int and
-                      active_scene_frontend_capture_is_valid(
-                          captures[0], observations, invocation_id=invocation_id,
-                          expected_mask=expected_mask, origin=origin, target_frame=target))
+        if content_route == "zip":
+            # ZIP audio traces bind callback PCM and sampled events. Visual
+            # screenshots belong to the separate paired scene campaign.
+            capture_ok = (captures == [] and isinstance(observations, list) and
+                          type(origin) is int and
+                          isinstance(actual.get("audio_recording_directory"), str))
+        else:
+            expected_mask = 0
+            for event_frame, mask in events:
+                if event_frame <= target:
+                    expected_mask = mask
+            capture_ok = (isinstance(captures, list) and len(captures) == 1 and
+                          isinstance(observations, list) and type(origin) is int and
+                          active_scene_frontend_capture_is_valid(
+                              captures[0], observations, invocation_id=invocation_id,
+                              expected_mask=expected_mask, origin=origin, target_frame=target))
         identity_ok = (
             actual.get("status") == "complete" and
             isinstance(stable_identity, dict) and

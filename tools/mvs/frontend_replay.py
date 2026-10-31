@@ -82,6 +82,12 @@ def _audio_binding(invocation):
              all(part not in (".", "..") for part in path.parts) and
              1 <= len(path.parts) <= 2 and
              (len(path.parts) == 1 or path.parts[0] == "recordings"), "invalid recording path")
+    captures = invocation.get("captures")
+    if captures == []:
+        directory = invocation.get("audio_recording_directory")
+        _require(isinstance(directory, str) and 0 < len(directory) <= 4096 and
+                 Path(directory).is_absolute() and ".." not in Path(directory).parts,
+                 "missing audio recording directory")
     return dict(context=context, evidence=evidence)
 
 
@@ -112,8 +118,10 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity, *,
         _require(sample == video + (kind == "S"), "sample video divergence")
     changes = [record for record in records if record["event_kind"] == "S"]
     _require(changes and changes[0]["sample_sequence"] == 1, "incomplete input history")
+    audio = _audio_binding(invocation)
     captures = invocation.get("captures")
-    _require(isinstance(captures, list) and 1 <= len(captures) <= 6)
+    _require(isinstance(captures, list) and len(captures) <= 6 and
+             (len(captures) > 0 or audio is not None))
     selected = []
     for capture in captures:
         _require(isinstance(capture, dict))
@@ -165,7 +173,6 @@ def _evidence(core_sha256, bundle_sha256, invocation, configuration_identity, *,
         result["adapter_frame_witness"] = expected_witness
     if manual:
         result["hybrid_machine_identity"] = invocation["hybrid_machine_identity"]
-    audio = _audio_binding(invocation)
     if audio is not None:
         _require(not manual, "manual audio replay is unsupported")
         result.update(policy=AUDIO_POLICY, audio=audio)
@@ -227,7 +234,9 @@ def _validate_receipt(receipt, core_sha256, bundle_sha256, invocation, configura
                     not isinstance(counts, list) or len(counts) != completed or
                     any(type(n) is not int or not 0 < n <= 812 for n in counts) or
                     sum(counts) != capture["sample_frames"] or
-                    max(cap["successful_video_interval"][1] for cap in invocation["captures"]) > completed):
+                    (invocation["captures"] and max(
+                        cap["successful_video_interval"][1]
+                        for cap in invocation["captures"]) > completed)):
                 return False
         return True
     except (ReplayError, OSError, TypeError, ValueError, KeyError):
@@ -317,7 +326,9 @@ def _capture_pcm(invocation):
     bound = _audio_binding(invocation)
     _require(bound is not None, "missing audio stages")
     capture = bound["evidence"]["capture"]
-    root = Path(invocation["captures"][0]["path"]).parent
+    captures = invocation.get("captures")
+    root = (Path(captures[0]["path"]).parent if captures else
+            Path(invocation["audio_recording_directory"]))
     path = root / capture["recording_relative_path"]
     _require(not root.is_symlink() and not path.parent.is_symlink())
     try:
@@ -463,7 +474,8 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
                 if audio_pcm is not None:
                     _require(len(audio_counts) == sequence, "missing audio callback")
                     if audio_offset == len(audio_pcm):
-                        _require(sequence >= max(candidates), "video outside recorded audio horizon")
+                        _require(sequence >= max(candidates, default=0),
+                                 "video outside recorded audio horizon")
                         break
             _require(set(frames) == candidates, "missing replay candidate")
             if audio_pcm is not None:

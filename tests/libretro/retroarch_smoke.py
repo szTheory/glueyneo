@@ -5532,11 +5532,15 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
     if not isinstance(schedule, dict) or set(schedule) != {"events", "capture_frames", "active_frames"}:
         raise SmokeBlocked("input", "invalid active scene schedule")
     total, events, targets = schedule["active_frames"], schedule["events"], schedule["capture_frames"]
+    audio_only_replay = audio_control is not None and input_replay is not None
     if (type(total) is not int or not 1 <= total <= 3600 or not isinstance(events, list)
-            or not isinstance(targets, list) or not 1 <= len(targets) <= 6 or len(events) > 64
+            or not isinstance(targets, list) or
+            not (1 <= len(targets) <= 6 or audio_only_replay and not targets) or len(events) > 64
             or any(type(frame) is not int or not 0 <= frame <= total for frame in targets)
             or targets != sorted(set(targets))):
         raise SmokeBlocked("input", "invalid active scene bounds")
+    if audio_only_replay and not events:
+        raise SmokeBlocked("input", "audio-only replay requires a bounded input event anchor")
     previous = -1
     for event in events:
         if (not isinstance(event, (list, tuple)) or len(event) != 2
@@ -5615,10 +5619,12 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             if (type(replay_origin) is not int or not 1 <= replay_origin < 8192 or
                     not isinstance(replay_masks, list) or len(replay_masks) != replay_origin + total):
                 raise SmokeBlocked("input-replay", "invalid replay origin or horizon")
+            observation_start = targets[0] if targets else events[0][0]
+            observation_end = targets[-1] if targets else events[-1][0]
             replay_path = work / "input-only.bsv"
             replay_bytes = mvs_input_replay_bytes(replay_masks + [0] * min(128, 8192-len(replay_masks)),
-                                                 dense_from=max(1, replay_origin + targets[0] - 40),
-                                                 dense_until=min(len(replay_masks), replay_origin + targets[-1] + 32))
+                                                 dense_from=max(1, replay_origin + observation_start - 40),
+                                                 dense_until=min(len(replay_masks), replay_origin + observation_end + 32))
             replay_path.write_bytes(replay_bytes)
             command.extend(("--play-replay", str(replay_path)))
         process = None
@@ -5703,18 +5709,23 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                             origin = replay_origin
                             if start["sampled_mask"] != 2 or start["successful_video_sequence"] >= origin:
                                 raise SmokeBlocked("input-replay", "replay start differs from reference")
-                            collector.wait_for_video(origin, 0, remaining())
+                            collector.wait_for_video(origin, 0, remaining(),
+                                                     accept_historical_match=True)
                         result["active_origin_video_sequence"] = origin
                         mask = 0
                         timeline = [(frame, 0, value) for frame, value in events]
                         timeline += [(frame, 1, None) for frame in targets]
                         # Ordinary observation checkpoints may lag by 31 callbacks;
                         # arm the diagnostic burst before the first capture target.
-                        timeline.append((max(0, targets[0] - 40), -1, None))
+                        if targets:
+                            timeline.append((max(0, targets[0] - 40), -1, None))
+                        last_replay_event_video = origin
                         for frame, kind, value in sorted(timeline):
                             wait_mask = (replay_masks[min(len(replay_masks), origin + frame)-1]
                                          if replay_masks is not None else mask)
-                            records = collector.wait_for_video(max(1, origin + frame), wait_mask, remaining())
+                            records = collector.wait_for_video(
+                                max(1, origin + frame), wait_mask, remaining(),
+                                accept_historical_match=replay_masks is not None)
                             if kind == -1:
                                 if replay_masks is None:
                                     keys.set_observation_burst(True)
@@ -5724,9 +5735,18 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                     transition(value)
                                     observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
                                 else:
-                                    # Retain a real observed video inside the same frozen
-                                    # transition allowance, including redundant neutral events.
-                                    observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
+                                    lower = max(last_replay_event_video + 1, origin + frame)
+                                    upper = origin + frame + 64
+                                    candidates = [record for record in records
+                                                  if record["event_kind"] == "V" and
+                                                  lower <= record["successful_video_sequence"] <= upper and
+                                                  record["sampled_mask"] == value]
+                                    if not candidates:
+                                        raise SmokeBlocked(
+                                            "input-replay", "replayed event lacks a bounded matching video")
+                                    observed = min(candidates,
+                                                   key=lambda record: record["successful_video_sequence"])
+                                    last_replay_event_video = observed["successful_video_sequence"]
                                 result["observed_events"].append(dict(target_frame=frame, mask=value,
                                     sample_sequence=observed["sample_sequence"],
                                     successful_video_sequence=observed["successful_video_sequence"]))
@@ -5792,6 +5812,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         "delivery": delivery_receipt,
                         "stage_source": "RetroArch v1.22.2 audio/audio_driver.c recorder-before-flush",
                     }
+                    result["audio_recording_directory"] = captures.as_posix()
                 # Full decompression/pixel validation happens after the owned
                 # frontend exits, preserving the already bound capture intervals.
                 for capture in result["captures"]:

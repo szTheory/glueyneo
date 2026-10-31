@@ -5202,6 +5202,8 @@ class ImporterTests(unittest.TestCase):
                 self.assertTrue(Path(bundle).exists(),"normalized media must live through child replay")
                 self.assertTrue(require_audio)
                 self.assertEqual(inv["audio_replay_context"]["control"],"disabled")
+                self.assertEqual(inv["captures"],[],"ZIP audio replay must not require screenshot paths")
+                self.assertEqual(inv["audio_recording_directory"],str(directory/"captures"))
                 return receipt
             replay.run_replay.side_effect=replay_now
             def imported(command,**kwargs):

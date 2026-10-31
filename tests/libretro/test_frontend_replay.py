@@ -301,6 +301,8 @@ class ReplayTests(unittest.TestCase):
                               adapter_frame_witness={"policy":"libretro_video_callback_v1",
                                                      "video_sequences":[1,3]},
                               audio_recording_directory=str(root))
+            self.assertEqual(replay._capture_pcm(audio_only), block*3,
+                             "audio-only replay must locate PCM without a screenshot path")
             try:
                 audio_only_receipt = {
                     "policy":replay.AUDIO_POLICY,
@@ -358,6 +360,11 @@ class ReplayTests(unittest.TestCase):
             self.assertEqual(audio["pcm_sha256"],hashlib.sha256(block*3).hexdigest())
             self.assertEqual(audio["frame_sample_counts"],[2,2,2])
             self.assertEqual(set(frames),{1})
+            frames, audio_only = replay._replay_frames(
+                "core", b"original", {1:0}, set(), audio_pcm=block * 3)
+            self.assertEqual(frames,{})
+            self.assertEqual(audio_only["completed_sequences"],3,
+                             "audio-only replay must still observe every native video callback")
             for invalid in (block*3+b"xx", block*3+b"\0\0\0\0", b"\0"*24):
                 with self.assertRaises(replay.ReplayError):
                     replay._replay_frames("core",b"original",{1:0},{1},audio_pcm=invalid)
