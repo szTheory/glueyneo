@@ -80,8 +80,11 @@ the real core to check Libretro system-info. Its producer record binds the
 player archive and core digests to the source archive, commit, version, and
 platform. Missing or extra assets, altered sidecars, wrong-platform bundles,
 stale identity, or missing player consumer evidence fail closed. A prepared
-manifest or staged draft does not establish publication; player delivery and
-anonymous-download qualification remain pending the rights gate in phase 08-08.
+manifest or staged draft does not establish publication. The public source,
+build, and consumer checks do not qualify the private game/BIOS combination;
+actual playable acceptance remains unverified. Player delivery and
+anonymous-download qualification remain pending the separate shipping workflow
+after phase verification.
 The published v0.2.1 package remains
 diagnostic-only. See the aggregate hosted CI
 measurements in [the testing guide](testing.md#current-platform-and-cost-evidence).
