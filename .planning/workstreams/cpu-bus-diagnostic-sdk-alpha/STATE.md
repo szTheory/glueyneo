@@ -7,9 +7,9 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
 stopped_at: Task 08-06-02 blocked pending user Accessibility grant after keyboard posting was denied
-last_updated: "2026-10-31T22:29:56Z"
+last_updated: "2026-10-31T22:34:04Z"
 last_activity: 2026-10-31
-last_activity_desc: Configuration/recovery fixes passed; resumed GUI run stopped before capture at macOS keyboard-event permission gate; user will grant Accessibility.
+last_activity_desc: Configuration/recovery fixes passed and the handoff was saved; resumed GUI run awaits the user's Accessibility change before retry.
 state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
 progress:
   total_phases: 3
