@@ -259,9 +259,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "083a2fc055aebaee38de0a24d86870019896ecd7d9a6b13886f5ab71ca831d64",
-        "bytes": 90595,
-        "source_revision": "e80929a707a6f358223f5e03908a2e913a82f107",
+        "sha256": "997261695fbc13c379430adf69fd275a45e3c0885bb311f0a5d02fbfb15befa2",
+        "bytes": 91340,
+        "source_revision": "037f3693dfb3388062c4f9784a1c44a64ee4f308",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -403,9 +403,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "968a68a5b14ce2f3f80c5f7702324228d2aa8852321ed498d024fb9624a9caab",
-        "bytes": 203144,
-        "source_revision": "789e21c623fb8cd06d453532c948a1bedfdbaa13",
+        "sha256": "19de5a2bda4dff3fb85d3490699eb0f2210c9eec77c600ffce30271e81b144eb",
+        "bytes": 214170,
+        "source_revision": "a0a30f004dc2f4e7466e95c9a12a5d0d12213d74",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
