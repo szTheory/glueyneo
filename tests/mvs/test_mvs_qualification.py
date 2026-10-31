@@ -353,6 +353,46 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             "memory_measurement": {"status": "unknown"},
         }, evidence, capture
 
+    def test_phase08_receipt_links_child_rows_once_within_the_report_limit(self):
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            base, evidence, _capture = self._report(Path(temporary))
+            children = []
+            for index in range(10):
+                child = copy.deepcopy(base["child_invocations"][0])
+                if index:
+                    child.update(
+                        invocation_id=uuid.uuid4().hex,
+                        pid=731 + index,
+                        process_start=f"synthetic-start-{index}",
+                        started_at_ns=100 + index * 10,
+                        ended_at_ns=200 + index * 10,
+                    )
+                child["bounded_private_observation"] = "x" * 60_000
+                children.append(child)
+            base["child_invocations"] = children
+            evidence["child_invocations"] = copy.deepcopy(children)
+            base["recovery_observation"] = evidence
+            path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+            try:
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertTrue(q.write_phase08_zip_report(base, path=path))
+                report = json.loads(path.read_text(encoding="utf-8"))
+                recovery = report["recovery_observation"]
+                self.assertNotIn("child_invocations", recovery)
+                self.assertEqual(
+                    recovery["child_invocation_ids"],
+                    [child["invocation_id"] for child in report["child_invocations"]],
+                )
+                self.assertEqual(report["child_invocations"], children)
+                self.assertLess(path.stat().st_size, q.QUALIFICATION_REPORT_MAX_BYTES)
+                self.assertEqual(
+                    q._phase08_zip_recovery_observation(report)["notification_outcome"],
+                    "pass",
+                )
+            finally:
+                path.unlink(missing_ok=True)
+
     def test_visible_notification_reaches_report(self):
         from tools.mvs import qualify_local_boot as q
         validator = getattr(q, "_phase08_zip_recovery_observation", None)
