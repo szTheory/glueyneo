@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Task 08-06-02 retry needed after stale observation-core build; Terminal input preflight passed
-last_updated: "2026-10-31T22:49:32Z"
+stopped_at: Task 08-06-02 retry after report-path guard rejected the prior run; corrected Terminal launcher awaits rerun
+last_updated: "2026-10-31T22:54:16Z"
 last_activity: 2026-10-31
-last_activity_desc: Terminal permission preflight passed; runner stopped before frontend due stale observation-core build, now rebuilt and fresh.
+last_activity_desc: Terminal event preflight passed; the qualifier rejected the generated report filename before frontend launch. The helper now emits a path accepted by the Phase 08 guard.
 state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
 progress:
   total_phases: 3
@@ -32,17 +32,17 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting fresh Terminal-context run)
+Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting Terminal-context rerun after report-path correction)
 Total Plans in Phase: 15
-Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and blocked before keyboard input
-Status: Executing Phase 08; Task 08-06-02 incomplete, awaiting retry after core rebuild
-Last activity: 2026-10-31 — Terminal input preflight passed; runner stopped before frontend because the observation-enabled core build graph was stale, then core was rebuilt and freshness passed
+Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and is awaiting a corrected Terminal run
+Status: Executing Phase 08; Task 08-06-02 incomplete, awaiting Terminal rerun after correcting the report path
+Last activity: 2026-10-31 — Terminal event preflight passed, but the CLI rejected the uppercase hyphenated UUID report path before frontend launch; helper now uses the accepted lowercase 32-hex format
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 awaits keyboard authority; no non-GUI gap plans remain.
+Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 awaits the bounded Terminal run; no non-GUI gap plans remain.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -54,7 +54,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P03 | 36min+ | 2 tasks | 8 files |
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
-| Phase 08 P06 | 67min + resumed continuation | 1/2 tasks complete; Task 2 blocked at keyboard authority | 6 files |
+| Phase 08 P06 | 67min + resumed continuation | 1/2 tasks complete; Task 2 awaits actual Terminal ZIP evidence | 6 files |
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
@@ -168,8 +168,14 @@ not created before this failure. Reconfigured and rebuilt
 freshness check now passes. The local launcher now passes its unique report
 path to `--phase08-report` as well as the outer report option. The user should
 rerun it from Terminal; its guarded preflight will prevent launch if access is
-no longer available. No actual scene, sound, notification, retry/sentinel,
-memory, or Phase 08 requirement outcome is accepted yet.
+no longer available. The subsequent Terminal attempt passed that preflight, but
+the qualifier rejected the uppercase, hyphenated UUID report filename before
+launching RetroArch. No JSON receipt was created; the usage error is preserved
+in `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`.
+The ignored helper now generates `phase08-zip-<32 lowercase hex>.json`, which
+matches the path guard; its shell syntax and a sample path check pass. No actual
+scene, sound, notification, retry/sentinel, memory, or Phase 08 requirement
+outcome is accepted yet.
 
 The supplied folder reference and private Last Blade 2 feedback remain only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
@@ -187,14 +193,14 @@ incomplete. Do not repeat completed gap plans or create a duplicate plan from
 the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
 **Next actor: user.** From the repository root in a fresh Terminal window, run
-`zsh local/qualification/phase08-zip-terminal-run.zsh` again. The observation
-core has been reconfigured, rebuilt, and checked fresh. The script uses
-Terminal's existing permission, checks access before launch, and stops without
-starting RetroArch if the preflight is denied. If it starts, leave the Mac idle
-until it exits, then tell the agent; it prints fresh ignored report and log
-paths. Keep this checkout and ignored evidence. All six requirements remain
-Pending, Phase 08 remains incomplete, and publication stays a later shipping
-step.
+`zsh local/qualification/phase08-zip-terminal-run.zsh` again. The
+observation-enabled core is rebuilt and fresh, and the helper now generates a
+report filename accepted by the Phase 08 guard. Terminal's event-access
+preflight passed on the last attempt; the script checks it again and stops
+without starting RetroArch if access is denied. If it starts, leave the Mac
+idle until it exits, then share the printed result. Keep this checkout and
+ignored evidence. All six requirements remain Pending, Phase 08 remains
+incomplete, and publication stays a later shipping step.
 
 ## Session Continuity
 
@@ -211,7 +217,8 @@ The phase-goal report is stale relative to the completed gap plans. Do not
 repeat the closed machine checks or create another gap plan until a refreshed
 goal assessment establishes remaining repository work. The prior GUIHOLD has
 been lifted; actual frontend acceptance is waiting on a fresh Terminal-context
-run after the observation-core rebuild. The separate shipping check is not started.
+run after the observation-core rebuild and report-path correction. The separate
+shipping check is not started.
 
 Context can be cleared **in this checkout**; both gap summaries, the clean
 incremental code review, current state, roadmap, plans, UAT, diagnosis reports,
@@ -251,7 +258,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 08 planning]: Eight plans independently checked; explicit evidence-based completion guard prevents private or unpublished claims from summary-only completion. Exact next command is execute-phase above; preserve separate named boundaries.
 - [Phase 08 historical discussion]: Discussion complete: all relevant decisions delegated, researched and independently reviewed; use phases/08-zip-and-bios-first-play/08-CONTEXT.md as the decision contract and 08-DISCUSSION-VALIDATION.md as the checked handoff. Reuse the existing bounded parser/zlib at the host seam, deterministic system-first BIOS, whole-ZIP frontend loading, stable normalized identity, actionable errors, small matched player archive and proportional automated/private actual-frontend evidence. Phase 08 remains incomplete; no plan completed, last executed plan is archived 07-09. ZIP loading is not implemented and missing SM1 still blocks its affected private sound-ready claim. Context can be cleared after saved checks pass; retain ignored private feedback and earlier downloaded core/receipt. Next is $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha; stop before execution/shipping or Phase 09. Context commit title: docs(08): capture phase context; state commit title: docs(state): record phase 08 context session. Earlier initialization routing is historical, not current. Existing unrelated user edits/older checkpoints are outside this work.
 - **Execution supersession (2026-10-30):** The historical planning note that SM1 was missing is superseded for the existing MSX baseline: its exact accepted input pair contains the pinned roles. Plan 08-06's actual attempt instead stopped before launch because macOS event posting and process enumeration were unavailable. See [Current Prerequisites and Unknowns](#current-prerequisites-and-unknowns); do not request firmware or retry before the host preflight succeeds.
-- **GUIHOLD (2026-10-31, released later that day):** Managed host preflights passed, but the post-fix actual ZIP run timed out after foreground ownership was lost; possible user interaction makes the evidence inconclusive. The owned child was cleaned up and no RetroArch process remained after that attempt. The user explicitly selected GUIHOLD; the hold ended when the user later resumed. See the current prerequisites and ignored interruption receipt for the current Accessibility blocker.
+- **GUIHOLD (2026-10-31, released later that day):** Managed host preflights passed, but the post-fix actual ZIP run timed out after foreground ownership was lost; possible user interaction makes the evidence inconclusive. The owned child was cleaned up and no RetroArch process remained after that attempt. The user explicitly selected GUIHOLD; the hold ended when the user later resumed. See the current prerequisites for the latest Terminal report-path guard failure and corrected helper.
 - [Phase 08]: Keep archive parsing and pinned zlib in a private host target; native runtime targets remain independent.
 - [Phase 08]: Refuse ZIP data descriptors and validate full structure before selected-member policy; half-open touching extents remain valid.
 - [Phase 08]: Plan coverage does not complete Phase 08 requirements; shipping evidence remains a separate operation.
@@ -285,7 +292,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 
 ### Blockers
 
-- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. Terminal's event-posting preflight passed, but the runner found a stale observation-enabled core and stopped before frontend launch. That core is now rebuilt and fresh; the user must rerun the guarded launcher from Terminal. The assistant shell still lacks event-posting access and must not be used for a GUI retry. Keep all actual claims unknown.
+- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. The stale observation-enabled core was rebuilt and freshness-checked. The next Terminal run passed event-posting preflight but the CLI rejected the helper's report path before frontend launch; the helper now uses the accepted lowercase 32-hex filename. The assistant shell still lacks event-posting access and must not be used for a GUI retry. The user must rerun the guarded launcher from Terminal. Keep all actual claims unknown.
 
 
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading
@@ -297,7 +304,8 @@ gap-execution command in this historical handoff is no longer current. The
 installed phase route still reflects the stale 08-VERIFICATION report;
 reconcile it against current evidence before planning. The prior GUIHOLD was
 released, Terminal event access passed, and actual acceptance is waiting on a
-fresh run after the observation-core rebuild. Publication remains separate.
+fresh run after the observation-core rebuild and report-path correction.
+Publication remains separate.
 
 **Current pause (2026-10-31):** Commits `19726a9a` and `96f29628` record the
 config-policy and pre-launch recovery fixes. RetroArch smoke (255 tests, one
@@ -306,13 +314,15 @@ existing skip), MVS qualification (173, 21 existing skips), frontend replay
 reconfigured, rebuilt and fresh. The earlier actual receipt is
 `local/qualification/phase08-zip-9cf5cea494ab4dc4b153e360a6357f6c.json`; it is
 incomplete because macOS denied `CGPreflightPostEventAccess` before audio or
-visual acquisition. The user's new Terminal attempt passed the input preflight
-but stopped at the stale core build before any frontend launch. Its log remains
-under `build/phase08-06/`; the named JSON report was not created. No local
-qualification evidence was deleted. Python.app access is off; Terminal's
-pre-existing permission was not changed. The syntax-checked local launcher at
-`local/qualification/phase08-zip-terminal-run.zsh` now supplies a fresh Phase
-08 report path and will only launch after its own preflight passes. The user
+visual acquisition. The first Terminal attempt passed input preflight but
+stopped at the stale core build; the core was reconfigured, rebuilt and checked
+fresh. The next attempt passed preflight but the CLI rejected its uppercase,
+hyphenated UUID report filename before frontend launch. Its log remains at
+`build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`;
+no JSON receipt was created. The ignored helper now emits the accepted
+`phase08-zip-<32 lowercase hex>.json` format, and direct path-guard plus shell
+syntax checks pass. No local qualification evidence was deleted. Python.app
+access is off; Terminal's pre-existing permission was not changed. The user
 acts next by rerunning `zsh local/qualification/phase08-zip-terminal-run.zsh`
 from the repository root in Terminal and sharing its printed result. Phase 08
 and all six requirements remain incomplete/Pending. Keep this checkout and its

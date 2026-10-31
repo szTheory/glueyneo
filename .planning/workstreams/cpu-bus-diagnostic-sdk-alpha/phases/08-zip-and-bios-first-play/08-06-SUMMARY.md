@@ -21,7 +21,7 @@ key-files:
 decisions:
   - Keep frozen Phase 06/07 contracts as schedule and semantic references; bind current ZIP execution to current importer, source, core, frontend and configuration evidence.
   - Keep all six Phase 08 requirement rows Pending and all task acceptance claims incomplete while actual frontend evidence remains inconclusive.
-  - The user explicitly resumed GUIHOLD; Terminal's input-authority preflight now passes, and the latest run stopped before frontend launch because the observation-enabled core build graph was stale.
+  - The user explicitly resumed GUIHOLD; Terminal's event preflight passes, but the latest run stopped before frontend launch because its generated report path failed the Phase 08 guard. The ignored helper now emits the accepted lowercase 32-hex path.
 metrics:
   duration: 67m
   completed: 2026-10-31
@@ -51,9 +51,9 @@ The fresh actual attempt used the accepted ZIP/BIOS baseline, current observatio
 
 The earlier visual attempt's six captures and replay still failed the old frozen-config identity comparison; the narrow compatibility regression now validates that retained receipt. It remains historical evidence and does not replace a new complete actual run. All six Phase 08 requirements remain Pending.
 
-## Latest Terminal-Context Attempt (2026-10-31)
+## Latest Terminal-Context Attempts (2026-10-31)
 
-The user ran `local/qualification/phase08-zip-terminal-run.zsh`. Its read-only event-access preflight passed, but the qualifier returned `active_scene_frontend_build_failed` before launching RetroArch. The observation-enabled core's generated CMake/Ninja graph was stale; no scene predicates ran. The attempt log is retained under `build/phase08-06/phase08-zip-terminal-<nonce>.log`, but the CLI did not create the requested JSON receipt before this early failure. I reconfigured and rebuilt the observation-enabled core; `_current_frontend_core(observations=True)` now returns a fresh identity. The local launcher is corrected to bind its unique path with `--phase08-report` as well as `--report`. No actual behavior result is claimed. The user should rerun the guarded launcher from Terminal; it will fail closed before RetroArch if event access is unavailable.
+The first post-resume Terminal run passed event preflight but stopped before RetroArch because the observation-enabled core build graph was stale. The core was reconfigured, rebuilt, and freshness-checked. On the next run, event preflight passed again, but the CLI rejected the generated uppercase, hyphenated UUID report path before frontend launch. No JSON receipt was created; the usage error remains in `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`. The ignored helper now strips UUID hyphens and lowercases the nonce, producing the accepted `phase08-zip-<32 lowercase hex>.json` report name. Its syntax and a sample report path against the actual guard both pass. No RetroArch run or scene predicate occurred in the latest attempt, and no actual behavior result is claimed. The user should rerun the guarded launcher from Terminal.
 
 ## Outcome
 
@@ -61,7 +61,7 @@ Task 1 is complete. The existing finite scene runner accepts an explicit `zip` o
 
 The exact already-accepted Phase 06 baseline pair contains the pinned main BIOS, SM1 and zoom roles. Managed host preflights passed, and the bounded actual ZIP attempt launched RetroArch. It timed out waiting for sampled video after the owned frontend was no longer foreground. No pause action appears in the runner flow; retained observations show the scheduled coin/start/release sequence and a neutral final guest mask. The owned child was alive at the failure snapshot, the existing owned cleanup path completed, and a fresh exact process check found no RetroArch process afterward. Because the user observed a paused emulator and may have interacted with it, classify this attempt as potentially interfered, not as a proven native/core fault. Its scene and sound outcomes remain unknown.
 
-The fresh ignored ZIP receipt remains `incomplete` at the observation stage. The existing canonical prelaunch report is preserved unchanged, and the interruption classification is in the ignored `build/phase08-06/` receipt. The accepted bad-BIOS presentation, valid actual ZIP retry, save/input sentinel comparison, and actual memory high-water remain unverified. The explicit GUIHOLD has been lifted. Terminal event access passed on the latest attempt, which stopped before frontend launch because the observation core was stale; that core is now rebuilt and fresh. Rerun the guarded launcher. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
+The fresh ignored ZIP receipt remains `incomplete` at the observation stage. The existing canonical prelaunch report is preserved unchanged, and the interruption classification is in the ignored `build/phase08-06/` receipt. The accepted bad-BIOS presentation, valid actual ZIP retry, save/input sentinel comparison, and actual memory high-water remain unverified. The explicit GUIHOLD has been lifted. Terminal event access passed on the latest attempt, but report-path validation stopped the CLI before frontend launch; the helper now emits the accepted format. Rerun the guarded launcher. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
 
 ## Verification
 
@@ -76,7 +76,8 @@ The 67-minute duration is the original Task 1 measurement; Task 2 continuation t
 - `python3 -m py_compile` on the six owned runner/test files and `git diff --check` — passed.
 - Resumed continuation: RetroArch smoke passed (255 tests, one existing skip); MVS qualification passed (173 tests, 21 existing skips); frontend replay passed (16 tests); `mvs_callback_contract` passed. The observation-enabled Libretro core was rebuilt and freshness rechecked.
 - The fresh actual ZIP attempt stopped before audio/video capture because macOS denied `CGPreflightPostEventAccess`; the ignored report records `frontend_input_authority_unavailable`. This attempt contributes no actual behavior pass.
-- Latest Terminal-context attempt: event-access preflight passed; stale observation-core build stopped the runner before frontend launch. CMake reconfiguration and the core rebuild succeeded, and current-core freshness now passes. The attempt log is retained; the runner did not create its JSON receipt. The helper now passes the unique path using `--phase08-report`.
+- First Terminal-context retry: event-access preflight passed; stale observation-core build stopped the runner before frontend launch. CMake reconfiguration and the core rebuild succeeded, and current-core freshness now passes.
+- Latest Terminal-context retry: event-access preflight passed, then CLI argument validation rejected its uppercase, hyphenated UUID report path before frontend launch. No JSON receipt was created; the log is retained at `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`. The helper now generates the accepted lowercase 32-hex filename; `zsh -n` and a sample path-guard check pass.
 - The committed-source Task 1 tracer gate passed after commit `d6c74608`.
 
 Task 2 first exposed a replay-harness defect: the child claimed extended game-info support without providing content metadata, and the core rejected a null-path load. The harness now supplies a real temporary `.gnmv` path plus the `GET_GAME_INFO_EXT` fields, with a compiled-child regression. Fresh report paths preserve earlier no-replace receipts. A second actual attempt reached the frontend but became inconclusive when sampled video stopped and foreground ownership was lost. The host preflights passed in the managed context; the earlier sandbox-false report remains untouched and is superseded for current routing.
@@ -90,7 +91,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 | Task | Result | Notes |
 |---|---|---|
 | 08-06-01: Route existing scene runner through ZIP and bounded frontend oracle | Complete | Explicit manifest, actual ZIP content route, current identity binding, adapter callback evidence and negative controls are covered by public synthetic tests. |
-| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; awaiting user Accessibility grant | The user resumed GUIHOLD. The latest attempt stopped before keyboard input and audio/video capture when macOS denied keyboard posting. Actual scene/sound, notification, retry/sentinels, and measured memory remain unknown. |
+| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; awaiting corrected Terminal rerun | Terminal event preflight passed, but report-path validation stopped the CLI before RetroArch launch. Actual scene/sound, notification, retry/sentinels, and measured memory remain unknown. |
 
 ## Deviations from Plan
 
@@ -110,7 +111,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Next Action
 
-The prior invocation passed the Terminal-context input check but stopped before frontend launch on a stale core. The observation core is now rebuilt and freshness-checked; rerun the guarded launcher below.
+The latest invocation passed the Terminal-context input check but stopped before frontend launch because the generated report filename did not match the strict Phase 08 path guard. The core is rebuilt and freshness-checked, and the ignored launcher now generates an accepted lowercase 32-hex report name; rerun the guarded launcher below.
 
 The next action belongs to the user: from the repository root in a fresh Terminal window, run `zsh local/qualification/phase08-zip-terminal-run.zsh`. It uses Terminal's existing permission, performs a no-input access preflight, and launches no frontend if access is still denied. If the campaign starts, leave the Mac idle until it exits, then tell the agent; the script prints fresh ignored report and log paths. It never changes macOS permissions. Plan 06 remains incomplete at 1/2 tasks; all actual outcomes and all six Phase 08 requirements remain unaccepted until a valid report passes.
 
@@ -158,7 +159,9 @@ code/security rechecks pass. Earlier failures remain preserved.
 The earlier WR-02 unfinished-producer note is superseded by completed Plan
 08-09, which added the owned same-run notification/retry/sentinel producer and
 synthetic coverage. Actual scene/sound, notification, retry/sentinel and memory
-acceptance remain unknown. The prior GUIHOLD was explicitly lifted; the current
-block is macOS keyboard-event permission, pending the user's change. Task 1
-remains complete, Task 2 incomplete, plan status blocked and all covered
-requirements unaccepted. See 08-REVIEW.md and 08-EXECUTION-VALIDATION.md.
+acceptance remain unknown. The prior GUIHOLD was explicitly lifted; Terminal's
+event preflight passed, and the current blocker is the report-path validation
+failure before frontend launch. The ignored helper now generates the accepted
+path and awaits a Terminal rerun. Task 1 remains complete, Task 2 incomplete,
+plan status blocked and all covered requirements unaccepted. See 08-REVIEW.md
+and 08-EXECUTION-VALIDATION.md.
