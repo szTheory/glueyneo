@@ -100,7 +100,7 @@ SOURCE_FINDING_DISPOSITIONS = {
         "rules": {"private-identity"},
         "reason": "upstream public copyright contacts in unchanged zlib.h at da607da739fa6047df13e66a2af6b8bec7c2a498",
     },
-    ("tests/libretro/retroarch_smoke.py", "a2ee8649681ab38113d6d1f23241119503083be395ae7f2bba687523cf374f1d"): {
+    ("tests/libretro/retroarch_smoke.py", "ab1cbca39d62c0e42a5082d0fd9f8030af75bc5e4d6cfab7a658866dbb4ed159"): {
         "rules": {"machine-identifier"},
         "reason": "serial is a zero-initialized Carbon ProcessSerialNumber local variable, not a host identifier value",
     },
