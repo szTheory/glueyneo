@@ -52,9 +52,11 @@ checked-head bytes must match. Either state reports ancestry as
 public-content check is required before merge. Descendant revisions, unpinned
 or changed outer rows, and mismatching blobs still fail.
 
-The current frontend source rows also bind the Phase 08 whole-ZIP adapter
-contract. Phase 04/05 historical results, pinned frontend identity, public
-fixture ancestry, and third-party source records retain their original entries.
+The current frontend source rows bind the Phase 08 ZIP/BIOS loading path,
+first-party host/archive sources, public release inputs, and the owning
+verification tools and consumers. Phase 04/05 historical results, pinned
+frontend identity, public fixture ancestry, and third-party source records
+retain their original entries.
 
 The two `sample_owned_helper.origin_sources` records are immutable derivation
 identities for `tests/sdk/save_host.c` and `.h`, as documented in the fixture

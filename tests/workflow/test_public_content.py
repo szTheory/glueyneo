@@ -115,6 +115,10 @@ class PublicContentTests(unittest.TestCase):
         self.assertTrue(PHASE08_PUBLIC_SOURCE_INPUTS <= set(verify_sdk.FRONTEND_SOURCE_PATHS))
         self.assertEqual(current, {row["path"] for row in frontend["source_files"]})
         self.assertIn("tests/workflow/test_phase08_completion.py", content.TEST_SOURCE_PATHS)
+
+        self.assertGreater(verify_sdk.validate_frontend_phase_provenance_contract(manifest, ROOT), len(current))
+
+    def test_frontend_provenance_mutations_have_positive_coverage(self) -> None:
         result = verify_sdk.frontend_provenance_checks(ROOT)
         self.assertGreater(result["source_files"], 0)
         self.assertGreater(result["mutation_controls"], 0)

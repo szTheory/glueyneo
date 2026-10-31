@@ -157,6 +157,8 @@ FRONTEND_REQUIRED_CASES = frozenset({
     "libretro_mvs_save_ram_contract", "libretro_mvs_state_rejection",
     "libretro_mvs_retention", "libretro_frontend_observer",
     "qualification_frontend_smoke", "libretro_frontend_registration",
+    "libretro_zip_adapter_contract", "mvs_media_contract", "mvs_import_contract",
+    "mvs_import_mutation", "mvs_failure_diagnostics", "mvs_import_fuzz_corpus",
 })
 FRONTEND_REQUIRED_COMMANDS = {
     "libretro_callback": ("libretro_callback_test", "public-playable.bin"),
@@ -177,23 +179,56 @@ FRONTEND_REQUIRED_COMMANDS = {
         "test_frontend_registration.py", "--build-dir", "build/owned-debug",
         "--mode", "registration",
     ),
+    "libretro_zip_adapter_contract": ("libretro_zip_adapter_test", "--zip-adapter-contract"),
+    "mvs_media_contract": ("mvs_test", "--media-contract"),
+    "mvs_import_contract": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--failure-driver", "mvs_failure_driver", "--mode", "positive",
+    ),
+    "mvs_import_mutation": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer", "--mode", "mutation",
+    ),
+    "mvs_failure_diagnostics": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--failure-driver", "mvs_failure_driver", "--mode", "failure",
+    ),
+    "mvs_import_fuzz_corpus": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--fuzzer", "mvs_import_fuzz", "--mode", "fuzz",
+    ),
 }
 FRONTEND_CTEST_REGEX = (
     r"^libretro_(callback|audio_contract|mvs_state_contract|mvs_save_ram_contract|"
-    r"mvs_state_rejection|mvs_retention|frontend_observer|frontend_registration)$|"
-    r"^qualification_frontend_smoke$"
+    r"mvs_state_rejection|mvs_retention|frontend_observer|frontend_registration|"
+    r"zip_adapter_contract)$|^qualification_frontend_smoke$|"
+    r"^mvs_(media_contract|import_contract|import_mutation|failure_diagnostics|import_fuzz_corpus)$"
 )
 FRONTEND_PHASE_SOURCE_FILES = (
-    ".github/workflows/ci.yml", "CMakeLists.txt",
-    "docs/first-playable-build.md", "docs/frontend-continuation.md",
-    "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
-    "src/instance.c", "src/libretro/libretro_core.c", "src/sdk_private.h",
+    ".github/workflows/ci.yml", ".github/workflows/release.yml", "CMakeLists.txt",
+    "README.md", "cmake/glueyneo_build_identity.h.in",
+    "docs/first-play.md", "docs/first-playable-build.md",
+    "docs/frontend-continuation.md", "docs/mvs-media.md", "docs/native-save.md",
+    "docs/native-state.md", "docs/ownership-and-errors.md", "docs/releasing.md",
+    "docs/testing.md",
+    "src/host/mvs_archive.c", "src/host/mvs_archive.h", "src/instance.c",
+    "src/libretro/glueyneo_libretro.info", "src/libretro/libretro_core.c", "src/sdk_private.h",
+    "tests/consumers/check_package.py", "tests/consumers/test_check_package.py",
+    "tests/consumers/test_delivery_contract.py", "tests/consumers/test_exports.py",
+    "tests/consumers/test_release_consumer.py",
+    "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
     "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
-    "tests/libretro/retroarch_smoke.py", "tests/libretro/test_frontend_registration.py",
-    "tests/libretro/state_safety.c", "tests/libretro/test_frontend_replay.py",
-    "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
-    "tests/support/portable_stdio.h",
-    "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
+    "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
+    "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
+    "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
+    "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+    "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
+    "tests/workflow/test_release_recovery.py",
+    "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
+    "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
+    "tools/release_manifest.py", "tools/release_state.py", "tools/verify_playable.py",
+    "tools/verify_sdk.py", "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 )
 FRONTEND_DOC_PATHS = {
     "frontend": "docs/frontend-continuation.md",
@@ -206,17 +241,29 @@ RETROARCH_PINNED_SOURCE_REVISION = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 RETROARCH_PINNED_EXECUTABLE_SHA256 = "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65"
 FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
-    "docs/first-playable-build.md", "docs/frontend-continuation.md",
-    "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
-    "src/instance.c", "src/libretro/libretro_core.c", "src/sdk_private.h",
+    ".github/workflows/release.yml", "README.md", "cmake/glueyneo_build_identity.h.in",
+    "docs/first-play.md", "docs/first-playable-build.md", "docs/frontend-continuation.md",
+    "docs/mvs-media.md", "docs/native-save.md", "docs/native-state.md",
+    "docs/ownership-and-errors.md", "docs/releasing.md", "docs/testing.md",
+    "src/host/mvs_archive.c", "src/host/mvs_archive.h", "src/instance.c",
+    "src/libretro/glueyneo_libretro.info", "src/libretro/libretro_core.c", "src/sdk_private.h",
     "tests/consumers/check_package.py", "tests/consumers/test_exports.py",
+    "tests/consumers/test_check_package.py", "tests/consumers/test_delivery_contract.py",
+    "tests/consumers/test_release_consumer.py",
     "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
     "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
     "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
     "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
-    "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
-    "tests/support/portable_stdio.h",
-    "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
+    "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
+    "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+    "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
+    "tests/workflow/test_release_recovery.py",
+    "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
+    "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
+    "tools/release_manifest.py", "tools/release_state.py", "tools/verify_playable.py",
+    "tools/verify_sdk.py", "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 )
 FRONTEND_CMAKE_PACKAGES = frozenset({"Python3", "Threads"})
 FRONTEND_CMAKE_LINK_SURFACE = frozenset({
@@ -1278,7 +1325,7 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
             for key, fields in metadata_fields.items())):
         raise VerificationError("frontend continuation metadata schema changed")
     required = {
-        "scope": "Phase 06 frontend continuation tooling and source contracts",
+        "scope": "Phase 06 frontend continuation tooling plus Phase 08 ZIP/BIOS public source contracts",
         "license": "MIT", "notice": "LICENSE",
     }
     if any(section.get(key) != value for key, value in required.items()):
@@ -1319,6 +1366,7 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
         fields = {"path", "bytes", "sha256", "license", "notice", "provenance"}
         public_provenance = {
             "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
+            "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
             "Original Glueyneo host-side test portability helper used by frontend contract harnesses.",
             "Original Glueyneo first-party source; semantically equivalent fixed-width status masks preserve the current contract while removing strict MSVC narrowing warnings.",
             "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
@@ -1453,6 +1501,14 @@ def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
         private_metadata["frontend_continuation"]["selected_private_scene"][key] = value
         controls.append((private_metadata,
                          "private scene bytes, paths, or content identities escaped local storage"))
+    private_path = json.loads(json.dumps(manifest))
+    private_path["frontend_continuation"]["selected_private_scene"]["media_path"] = (
+        "/Users/synthetic-account/private-title.zip")
+    controls.append((private_path,
+                     "private scene bytes, paths, or content identities escaped local storage"))
+    malformed_source = json.loads(json.dumps(manifest))
+    malformed_source["frontend_continuation"]["source_files"][0]["bytes"] = True
+    controls.append((malformed_source, "frontend source provenance row is invalid:"))
     closed_global_debt = json.loads(json.dumps(manifest))
     closed_global_debt["frontend_continuation"]["phase07_global_rights_inventory_closed"] = True
     controls.append((closed_global_debt, "Phase 06 provenance may not close Phase 07 global rights inventory debt"))
@@ -3163,6 +3219,7 @@ def suite_save() -> dict[str, Any]:
 def suite_frontend() -> dict[str, Any]:
     """Build the owned-debug adapter and run only the recurring public frontend boundary."""
     started = time.monotonic()
+    provenance = frontend_provenance_checks(ROOT)
     source_identity = frontend_source_identity(ROOT)
     configure_started = time.monotonic()
     configure = run(["cmake", "--preset", "owned-debug"], timeout=300)
@@ -3224,9 +3281,12 @@ def suite_frontend() -> dict[str, Any]:
         "registration_inventory": registration,
         "registration_tests": registration_counts["tests"],
         "registration_assertions": registration_counts["assertions"],
+        "provenance_source_files": provenance["source_files"],
+        "provenance_mutation_controls": provenance["mutation_controls"],
+        "provenance_assertions": provenance["assertions"],
         "public_export_tests": export_tests,
-        "cases": observed["cases"] + export_tests,
-        "assertions": registration_counts["assertions"] + export_tests,
+        "cases": observed["cases"] + export_tests + provenance["mutation_controls"],
+        "assertions": registration_counts["assertions"] + export_tests + provenance["assertions"],
         "critical_path_seconds": round(time.monotonic() - started, 6),
         "stage_seconds": {"configure": configure_seconds, "build": build_seconds,
                           "registration": registration_seconds, "ctest": ctest_seconds,
