@@ -125,6 +125,25 @@ def read_requirement_rows(path: Path) -> tuple[dict[str, str], dict[str, str]]:
 
 
 class Phase08CompletionTests(unittest.TestCase):
+    def test_gap_plan_ids_are_supported_and_unknown_ids_remain_refused(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="phase08-gap-plan-ids-") as directory:
+            root = Path(directory)
+            make_project(root)
+            phase = (root / ".planning" / "workstreams" / WORKSTREAM / "phases"
+                     / PHASE_DIR)
+            for number in range(9, 14):
+                plan_id = f"08-{number:02d}"
+                (phase / f"{plan_id}-PLAN.md").write_text(
+                    f"---\nphase: {PHASE_DIR}\nplan: \"{number:02d}\"\n"
+                    "requirements: [DEL-07, DOC-04]\n---\n",
+                    encoding="utf-8",
+                )
+                _path, requirements = completion._plan_requirements(root, plan_id)
+                self.assertEqual(requirements, ["DEL-07", "DOC-04"])
+
+            with self.assertRaises(completion.CompletionError):
+                completion._plan_requirements(root, "08-99")
+
     def test_execute_reconcile_demotes_stale_generic_completion(self) -> None:
         with tempfile.TemporaryDirectory(prefix="phase08-completion-") as directory:
             root = Path(directory)
