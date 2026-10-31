@@ -353,6 +353,38 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             "memory_measurement": {"status": "unknown"},
         }, evidence, capture
 
+    def test_recovery_observation_validates_linked_ordinary_scene_children(self):
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            report, evidence, _capture = self._report(Path(temporary), full_recovery=True)
+            scene_child = {
+                "invocation_id": "d" * 32,
+                "pid": 733,
+                "run_nonce": report["run_nonce"],
+                "process_start": "scene-start-identity",
+                "started_at_ns": 500,
+                "ended_at_ns": 600,
+                "input_identity": report["input_identity"],
+                "code_identity": report["code_identity"],
+                "frontend_identity": report["frontend_identity"],
+                "configuration_identity": report["configuration_identity"],
+                "role": "action",
+                "pair": "right",
+                "content_route": "zip",
+                "status": "complete",
+                "frontend_exit_code": 0,
+            }
+            children = [scene_child, *report["child_invocations"]]
+            report["child_invocations"] = children
+            evidence["child_invocations"] = copy.deepcopy(children)
+            report["recovery_observation"] = evidence
+            with mock.patch.object(q, "ignored", return_value=True):
+                outcome = q._phase08_zip_recovery_observation(report)
+            self.assertEqual(outcome["notification_outcome"], "pass")
+            self.assertEqual(outcome["retry_outcome"], "pass")
+            self.assertEqual(outcome["sentinel_outcome"], "pass")
+            self.assertEqual(outcome["outcome"], "pass")
+
     def test_phase08_receipt_links_child_rows_once_within_the_report_limit(self):
         from tools.mvs import qualify_local_boot as q
         with tempfile.TemporaryDirectory() as temporary:
@@ -386,10 +418,11 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 )
                 self.assertEqual(report["child_invocations"], children)
                 self.assertLess(path.stat().st_size, q.QUALIFICATION_REPORT_MAX_BYTES)
-                self.assertEqual(
-                    q._phase08_zip_recovery_observation(report)["notification_outcome"],
-                    "pass",
-                )
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertEqual(
+                        q._phase08_zip_recovery_observation(report)["notification_outcome"],
+                        "pass",
+                    )
             finally:
                 path.unlink(missing_ok=True)
 

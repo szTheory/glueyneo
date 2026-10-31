@@ -6881,8 +6881,11 @@ def _run_phase08_zip_recovery_observation(
         "frontend_identity": frontend_identity if frontend_identity is not None else "unknown",
         "configuration_identity": (configuration_identity if configuration_identity is not None
                                    else "unknown"),
-        "recovery_observation": {"run_nonce": run_nonce,
-                                 "child_invocations": child_invocations},
+        "recovery_observation": {
+            "run_nonce": run_nonce,
+            "child_invocation_ids": [row.get("invocation_id")
+                                     for row in child_invocations
+                                     if isinstance(row, dict)]},
     }
     if (not isinstance(services, dict) or media_pair is None or
             len(media_pair) != 2 or frontend_identity is None or
@@ -6916,7 +6919,11 @@ def _run_phase08_zip_recovery_observation(
             produced.get("frontend_identity") != frontend_identity):
         return base
     all_children = list(child_invocations) + recovery_children
-    observation = dict(observation, child_invocations=all_children)
+    observation = {key: value for key, value in observation.items()
+                   if key not in {"child_invocations", "child_invocation_ids"}}
+    observation["child_invocation_ids"] = [row.get("invocation_id")
+                                           for row in all_children
+                                           if isinstance(row, dict)]
     return {**base, "child_invocations": all_children,
             "recovery_observation": observation}
 
@@ -7324,6 +7331,23 @@ def _phase08_zip_acceptance_complete(*, report_written: bool, identities_ok: boo
         memory_high_water > 0)
 
 
+def _phase08_recovery_observation_for_report(result: object) -> object:
+    """Keep detailed invocation rows once and link observations by invocation ID."""
+    if not isinstance(result, dict):
+        return None
+    evidence = result.get("recovery_observation")
+    if not isinstance(evidence, dict):
+        return evidence
+    children = result.get("child_invocations")
+    normalized = {key: value for key, value in evidence.items()
+                  if key not in {"child_invocations", "child_invocation_ids"}}
+    identifiers = ([child.get("invocation_id") if isinstance(child, dict) else None
+                    for child in children] if isinstance(children, list) else [])
+    normalized["child_invocation_ids"] = (
+        identifiers if all(isinstance(value, str) for value in identifiers) else [])
+    return normalized
+
+
 def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
     """Derive visible notification status from same-run, byte-bound evidence."""
     unknown = {"notification_outcome": "unknown", "retry_outcome": "unknown",
@@ -7333,9 +7357,17 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
     nonce = result.get("run_nonce")
     children = result.get("child_invocations")
     evidence = result.get("recovery_observation")
+    child_ids = ([child.get("invocation_id") if isinstance(child, dict) else None
+                  for child in children] if isinstance(children, list) else None)
+    legacy_children = evidence.get("child_invocations") if isinstance(evidence, dict) else None
+    linked_child_ids = evidence.get("child_invocation_ids") if isinstance(evidence, dict) else None
     if (not isinstance(nonce, str) or re.fullmatch(r"[0-9a-f]{32}", nonce) is None or
             not isinstance(children, list) or not children or not isinstance(evidence, dict) or
-            evidence.get("run_nonce") != nonce or evidence.get("child_invocations") != children):
+            evidence.get("run_nonce") != nonce or
+            ((legacy_children is not None or "child_invocations" in evidence) and
+             (linked_child_ids is not None or legacy_children != children)) or
+            ((legacy_children is None and "child_invocations" not in evidence) and
+             (not isinstance(linked_child_ids, list) or linked_child_ids != child_ids))):
         return unknown
     full_recovery = any(evidence.get(key) is not None for key in
                         ("bad_bios_derivation", "retry", "sentinels", "failed_child_cleanup"))
@@ -7767,7 +7799,7 @@ def write_phase08_zip_report(result: dict[str, object],
         "configuration_identity": result.get("configuration_identity", "not-run"),
         "predicate_results": result.get("predicate_results", unknown_predicates),
         "sound_outcomes": result.get("sound_outcomes", unknown_sound),
-        "recovery_observation": result.get("recovery_observation"),
+        "recovery_observation": _phase08_recovery_observation_for_report(result),
         "notification_outcome": recovery["notification_outcome"],
         "retry_outcome": recovery["retry_outcome"],
         "sentinel_outcome": recovery["sentinel_outcome"],
