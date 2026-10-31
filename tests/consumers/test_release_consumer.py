@@ -10,10 +10,14 @@ import os
 import platform
 from pathlib import Path
 import shutil
+import select
+import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
+import time
 import unittest
 from unittest import mock
 
@@ -1236,6 +1240,284 @@ class PlayerArchiveTests(unittest.TestCase):
                     target.addfile(unsafe, io.BytesIO(b"unsafe"))
             with self.subTest(archive=destination.name), self.assertRaises(release_manifest.ReleaseError):
                 release_manifest.safe_extract(destination, Path(self.temp.name) / destination.stem)
+
+
+class InterruptedPlayerStagingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.temp = tempfile.TemporaryDirectory(prefix="glueyneo-player-interruption-")
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.root = Path(cls.temp.name).resolve()
+        cls.repo = cls.root / "repo"
+        copy_release_fixture(ROOT, cls.repo, include_git_attributes=True)
+        subprocess.run(["git", "init", "--quiet", str(cls.repo)], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(["git", "add", "--all"], cwd=cls.repo, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(
+            ["git", "-c", "user.name=Glueyneo Tests", "-c", "user.email=tests@example.org",
+             "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test: snapshot interruption source"],
+            cwd=cls.repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+        cls.commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=cls.repo, check=True, text=True,
+            stdout=subprocess.PIPE, timeout=10,
+        ).stdout.strip()
+        cls.version = release_manifest.read_commit(cls.repo, cls.commit)[1]
+        system = {"darwin": "macos", "windows": "windows"}.get(
+            platform.system().lower(), platform.system().lower())
+        machine = {"amd64": "x86_64", "aarch64": "arm64", "x86-64": "x86_64"}.get(
+            platform.machine().lower(), platform.machine().lower())
+        cls.platform_name = f"{system}-{machine}"
+        if cls.platform_name not in release_manifest.PLAYER_PLATFORMS:
+            raise RuntimeError(f"player interruption fixture does not support {cls.platform_name}")
+
+        cls.output_root = cls.root / "outputs"
+        cls.output_root.mkdir()
+        cls.source_archive = cls.root / f"glueyneo-source-{cls.version}.tar.gz"
+        raw_tar = cls.root / "source-fixture.tar"
+        raw_source = subprocess.run(
+            ["git", "archive", "--format=tar", "--prefix=glueyneo-source/",
+             cls.commit, *release_manifest.SOURCE_PATHS],
+            cwd=cls.repo, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=60,
+        )
+        if raw_source.returncode:
+            raise AssertionError(raw_source.stderr.decode(errors="replace"))
+        raw_tar.write_bytes(raw_source.stdout)
+        source_tree = cls.root / "source-tree"
+        source_tree.mkdir()
+        release_manifest.safe_extract_raw_tar(raw_tar, source_tree)
+        release_manifest.write_archive(source_tree, cls.source_archive, "")
+        cls.source_archive_sha256 = release_manifest.sha256_file(cls.source_archive)
+
+        cmake = shutil.which("cmake")
+        if cmake is None:
+            raise RuntimeError("CMake is required for the player interruption fixture")
+        cls.build = cls.root / "build"
+        cls.static_prefix = cls.root / "static-install"
+        configure = [cmake, "-S", str(cls.repo), "-B", str(cls.build),
+                     "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF",
+                     "-DGLUEYNEO_BUILD_TESTS=OFF", "-DBUILD_SHARED_LIBS=OFF",
+                     f"-DGLUEYNEO_SOURCE_COMMIT={cls.commit}",
+                     f"-DCMAKE_INSTALL_PREFIX={cls.static_prefix}"]
+        if platform.system() == "Windows":
+            configure[1:1] = ["-G", "Ninja"]
+        started = time.monotonic()
+        release_manifest.run(configure, cwd=cls.repo, timeout=120)
+        build_command = [cmake, "--build", str(cls.build), "--parallel", "2"]
+        install_command = [cmake, "--install", str(cls.build)]
+        if platform.system() == "Windows":
+            build_command.extend(["--config", "Release"])
+            install_command.extend(["--config", "Release"])
+        release_manifest.run(build_command, cwd=cls.repo, timeout=300)
+        release_manifest.run(install_command, cwd=cls.repo, timeout=60)
+        cls.static_setup_seconds = time.monotonic() - started
+
+        cls.child_script = cls.root / "interrupt-player-staging.py"
+        cls.child_script.write_text(textwrap.dedent(r'''
+            import json
+            import os
+            from pathlib import Path
+            import sys
+            import tarfile
+
+            sys.path.insert(0, str(Path(sys.argv[1]) / "tools"))
+            import release_manifest
+
+            repo, static_prefix, output_dir, staging_dir = map(Path, sys.argv[2:6])
+            commit, version, source_archive = sys.argv[6:9]
+            platform_name, point = sys.argv[9:11]
+
+            def barrier():
+                Path(os.environ["GLUEYNEO_READY_FILE"]).write_text("ready")
+                blocked = Path(os.environ["GLUEYNEO_BLOCK_FILE"])
+                while not blocked.exists():
+                    import time
+                    time.sleep(0.01)
+
+            if point in {"core", "info"}:
+                original_copy2 = release_manifest.shutil.copy2
+                def copy2(source, destination, *args, **kwargs):
+                    result = original_copy2(source, destination, *args, **kwargs)
+                    relative = Path(destination).relative_to(staging_dir)
+                    if ((point == "core" and relative.parts[:1] == ("core",))
+                            or (point == "info" and relative.as_posix() == "info/glueyneo_libretro.info")):
+                        barrier()
+                    return result
+                release_manifest.shutil.copy2 = copy2
+
+            if point == "manifest":
+                original_write_bytes = Path.write_bytes
+                def write_bytes(path, data):
+                    if path.name == "artifact-manifest.json":
+                        partial = data[:max(1, len(data) // 2)]
+                        result = original_write_bytes(path, partial)
+                        barrier()
+                        return original_write_bytes(path, data)
+                    return original_write_bytes(path, data)
+                Path.write_bytes = write_bytes
+
+            if point == "archive":
+                original_addfile = tarfile.TarFile.addfile
+                state = [False]
+                def addfile(stream, member, fileobj=None):
+                    result = original_addfile(stream, member, fileobj)
+                    if member.isfile() and not state[0]:
+                        state[0] = True
+                        barrier()
+                    return result
+                tarfile.TarFile.addfile = addfile
+
+            result = release_manifest.build_player_archive(
+                repo, static_prefix, output_dir, staging_dir, commit=commit,
+                version=version, source_archive=Path(source_archive),
+                platform_name=platform_name)
+            print(json.dumps({"name": result[0], "sha256": result[1]}, sort_keys=True))
+        ''').lstrip(), encoding="utf-8")
+
+    def _archive_paths(self, output: Path) -> tuple[Path, Path]:
+        archive = output / f"glueyneo-player-{self.version}-{self.platform_name}.tar.gz"
+        return archive, archive.with_suffix(archive.suffix + ".sha256")
+
+    def _child_args(self, output: Path, staging: Path, point: str) -> list[str]:
+        return [
+            sys.executable, str(self.child_script), str(ROOT), str(self.repo),
+            str(self.static_prefix), str(output), str(staging), self.commit,
+            self.version, str(self.source_archive), self.platform_name, point,
+        ]
+
+    def _interrupt(self, point: str, output: Path, staging: Path) -> subprocess.CompletedProcess[str]:
+        ready = self.root / f"ready-{point}-{time.monotonic_ns()}"
+        blocked = self.root / f"blocked-{point}-{time.monotonic_ns()}"
+        env = check_package.clean_environment()
+        env["GLUEYNEO_READY_FILE"] = str(ready)
+        env["GLUEYNEO_BLOCK_FILE"] = str(blocked)
+        process = subprocess.Popen(
+            self._child_args(output, staging, point), cwd=ROOT, env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=(os.name != "nt"),
+            creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0),
+        )
+        deadline = time.monotonic() + 60
+        while not ready.is_file() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if not ready.is_file():
+            if process.poll() is None:
+                if os.name == "nt":
+                    process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate(timeout=10)
+            self.fail(f"{point} producer did not reach its file barrier: {stdout}{stderr}")
+        if os.name == "nt":
+            process.kill()
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate(timeout=10)
+        self.assertNotEqual(process.returncode, 0, f"{point} process completed without interruption")
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+
+    def _run_build(self, output: Path, staging: Path) -> dict[str, str]:
+        result = subprocess.run(
+            self._child_args(output, staging, "none"), cwd=ROOT,
+            env=check_package.clean_environment(), text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def _verify_player(self, bundle: Path) -> dict[str, object]:
+        return check_package.verify_player_bundle(
+            bundle, platform_name=self.platform_name, source_commit=self.commit,
+            version=self.version, source_archive_sha256=self.source_archive_sha256)
+
+    def _extract_bundle(self, archive: Path, label: str) -> Path:
+        destination = self.root / f"extract-{label}-{time.monotonic_ns()}"
+        release_manifest.safe_extract(archive, destination)
+        return destination / f"glueyneo-player-{self.version}"
+
+    def _verify_archive(self, archive: Path) -> dict[str, object]:
+        sidecar = archive.with_suffix(archive.suffix + ".sha256")
+        digest = release_manifest.sha256_file(archive)
+        self.assertEqual(sidecar.read_text(encoding="ascii"),
+                         f"{digest}  {archive.name}\n",
+                         "player archive sidecar does not match the final archive bytes")
+        members = release_manifest.validate_members(archive)
+        self.assertTrue(members)
+        return self._verify_player(self._extract_bundle(archive, archive.stem))
+
+    def test_interrupted_copy_manifest_and_archive_refused(self) -> None:
+        output = self.output_root / "new-output"
+        output.mkdir()
+        archive, sidecar = self._archive_paths(output)
+        for point in ("core", "info", "manifest", "archive"):
+            staging = self.root / f"staging-{point}"
+            self._interrupt(point, output, staging)
+            self.assertFalse(archive.exists(),
+                             f"interrupted {point} staging exposed the completed archive name")
+            self.assertFalse(sidecar.exists(),
+                             f"interrupted {point} staging exposed an archive digest sidecar")
+            if point == "archive":
+                result = self._verify_player(staging)
+                self.assertEqual(result["outcome"], "pass")
+            else:
+                with self.assertRaises(check_package.CheckError):
+                    self._verify_player(staging)
+
+    def test_interruption_preserves_prior_qualified_output(self) -> None:
+        output = self.output_root / "replacement"
+        output.mkdir()
+        staging = self.root / "qualified-staging"
+        archive_name, digest = release_manifest.build_player_archive(
+            self.repo, self.static_prefix, output, staging, commit=self.commit,
+            version=self.version, source_archive=self.source_archive,
+            platform_name=self.platform_name)
+        archive, sidecar = self._archive_paths(output)
+        self.assertEqual(archive_name, archive.name)
+        self.assertEqual(digest, release_manifest.sha256_file(archive))
+        self._verify_archive(archive)
+        prior_archive = archive.read_bytes()
+        prior_sidecar = sidecar.read_bytes()
+
+        for point in ("core", "info", "manifest", "archive"):
+            failed_staging = self.root / f"replacement-staging-{point}"
+            self._interrupt(point, output, failed_staging)
+            self.assertEqual(archive.read_bytes(), prior_archive,
+                             f"interrupted {point} replacement changed the qualified archive")
+            self.assertEqual(sidecar.read_bytes(), prior_sidecar,
+                             f"interrupted {point} replacement changed the qualified sidecar")
+        self._verify_archive(archive)
+
+        sidecar.write_text("0" * 64 + f"  {archive.name}\n", encoding="ascii")
+        with self.assertRaises(AssertionError):
+            self._verify_archive(archive)
+        sidecar.write_bytes(prior_sidecar)
+        bundle = self._extract_bundle(archive, "manifest-negative-control")
+        manifest_path = bundle / "artifact-manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["assets"][0]["sha256"] = "0" * 64
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaises(check_package.CheckError):
+            self._verify_player(bundle)
+
+    def test_retry_matches_real_runtime_and_info(self) -> None:
+        output = self.output_root / "retry"
+        output.mkdir()
+        archive, sidecar = self._archive_paths(output)
+        self._interrupt("archive", output, self.root / "failed-retry-staging")
+        self.assertFalse(archive.exists())
+        self.assertFalse(sidecar.exists())
+
+        result = self._run_build(output, self.root / "clean-retry-staging")
+        self.assertEqual(result["name"], archive.name)
+        self.assertEqual(result["sha256"], release_manifest.sha256_file(archive))
+        proof = self._verify_archive(archive)
+        self.assertEqual(proof["outcome"], "pass")
+        self.assertEqual(proof["source_commit"], self.commit)
+        self.assertEqual(proof["version"], self.version)
+        self.assertEqual(proof["library_version"], f"{self.version} (source {self.commit})")
+        self.assertEqual(sidecar.read_text(encoding="ascii"),
+                         f"{result['sha256']}  {archive.name}\n")
 
 
 def _consumer_cache_values(cache: Path) -> dict[str, str]:
