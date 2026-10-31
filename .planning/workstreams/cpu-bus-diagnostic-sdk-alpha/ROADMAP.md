@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 has eight checked plans, no implementation started.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05 and 07 are complete, Plan 06 is incomplete/host-blocked, and Plan 08 remains.
 
 ## Current position
 
@@ -16,7 +16,7 @@ with Last Blade 2 as the new target, then Playstead. The installed state switch
 started planning v0.3. The user approved all [12 requirements](REQUIREMENTS.md)
 on 2026-10-30; they are mapped exactly once below. The user also approved this
 roadmap on 2026-10-30. Milestone initialization is complete; numbering continues
-after 07. Phase 08 discussion and planning are complete; no plan has executed and no phase is accepted as complete.
+after 07. Phase 08 discussion and planning are complete; execution is in progress and no phase is accepted as complete.
 
 [Archive index](milestones/README.md) · [Current state](STATE.md) · [v0.2 requirements](milestones/v0.2-REQUIREMENTS.md).
 
@@ -50,7 +50,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 5/8 plans executed
+**Plans**: 6/8 complete; Plan 06 remains incomplete and Plan 08 is pending
 **UI hint**: no
 
 Plans:
@@ -71,7 +71,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 08-06-PLAN.md — Prove the existing finite MSX scene through actual ZIP loading, retaining private-input blockers.
-- [ ] 08-07-PLAN.md — Prepare source-bound player artifacts through the existing protected delivery pipeline.
+- [x] 08-07-PLAN.md — Prepare source-bound player artifacts through the existing protected delivery pipeline.
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 08-08-PLAN.md — Close public source/rights, CI/sanitizer and package checks; preserve separate shipping.
@@ -174,7 +174,7 @@ and phase boundaries preserved. Phase 08 has eight checked plans; no plan or pha
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 5/8 | In Progress; Plan 06 host-blocked, public Plans 07/08 independent | - |
+| 08. ZIP and BIOS first play | v0.3 | 7/8 | In Progress; Plan 06 host-blocked, public Plans 07/08 independent | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
@@ -186,9 +186,9 @@ remains pending.
 
 The user approved the roadmap on 2026-10-30. Phase 08 discussion and planning
 are complete; the independent final plan check and requirement/decision
-coverage pass. Execute has completed Plans 01–05 and the public work in 06;
-Plan 06's private actual run is blocked before launch by host capabilities.
-Plans 07 and 08 remain independent and are the next work within the authorized
+coverage pass. Execute has completed Plans 01–05 and 07. Plan 06's public work
+is complete, but its private actual run is blocked before launch by host
+capabilities. Plan 08 is the next independent work within the authorized
 execute step. Read the
 [planning handoff](phases/08-zip-and-bios-first-play/08-PLANNING-VALIDATION.md)
 and the current [scoped state](STATE.md) before resuming. Do not retry Plan 06

@@ -5,16 +5,16 @@ milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 08
 current_phase_name: ZIP and BIOS first play
 status: executing
-stopped_at: 08-06 public work complete; private Task 2 blocked before frontend launch
-last_updated: "2026-10-31T00:18:11.977Z"
+stopped_at: Completed 08-07-PLAN.md
+last_updated: "2026-10-31T00:35:08.066Z"
 last_activity: 2026-10-30
-last_activity_desc: 08-06 public implementation complete; actual ZIP acceptance host-blocked
-state_head: 6062222e96d4736d976daaa55d484948a0048bb8
+last_activity_desc: 08-07 complete; 08-06 actual ZIP acceptance remains host-blocked before launch
+state_head: bcb3a05e073b8e79bf6f27d137d33edc3a4dd493
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -31,16 +31,16 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Plan: 6 of 8
-Status: Public work complete; private Task 2 blocked before frontend launch
-Last activity: 2026-10-30 — Plan 08-06 tests passed; host preflight blocked actual run
+Plan: 7 of 8
+Status: Plan 08-07 complete; Phase 08 incomplete; Plan 08-06 actual run remains host-blocked
+Last activity: 2026-10-30 — Plan 08-07 player packaging and delivery contract complete
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 8 plans allocated, 1 completed; eighteen tasks in seven waves.
-No execution duration or velocity measured. Phase 09–10 plan counts remain TBD.
+Current milestone: 8 plans allocated; Plans 01–05 and 07 complete, Plan 06 partial/host-blocked, Plan 08 pending; eighteen tasks in seven waves.
+Plan 08-07 duration recorded; broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
 
@@ -52,6 +52,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
 | Phase 08 P06 | 67min | 1/2 tasks complete; Task 2 host-blocked | 6 files |
+| Phase 08 P07 | 16min | 2 tasks | 10 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -228,9 +229,9 @@ these commits. No branch switch, public push or sibling-project edit.
 
 ## Session Continuity
 
-Last session: 2026-10-31T00:18:06.768Z
-Stopped at: 08-06 public work complete; private Task 2 blocked before frontend launch
-Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-SUMMARY.md
+Last session: 2026-10-31T00:35:08.045Z
+Stopped at: Completed 08-07-PLAN.md
+Resume file: None
 
 ## Decisions
 
@@ -251,6 +252,8 @@ Resume file: .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-an
 - [Phase 08]: 08-05: Join the manifest version to an exact Git or explicit source ID; mark Gitless development unknown.
 - [Phase 08]: 08-05: neogeo.zip is optional for diagnostic and self-contained GNMV formats, but raw MVS ZIP requires all three selected firmware/board roles.
 - [Phase 08]: 08-05: Distinguish source-level ZIP recognition from private-media acceptance, release availability, and gameplay claims.
+- [Phase 08]: Current release manifests use schema v2; schema v1 historical inventories remain verifiable.
+- [Phase 08]: Player staging binds bytes and runtime consumer proof to exact source identity; publication remains separate.
 
 ### Blockers
 
