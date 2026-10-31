@@ -186,7 +186,8 @@ def _firmware_mutation_controls() -> None:
         wrong_sm1 = bytes([0xA8]) * mvs_tests.AUDIO_BIOS_SIZE
         _assert_import_refusal(
             importer, game,
-            mvs_tests.make_split_archives(bios_extras=(("sm1.sm1", wrong_sm1),))[1],
+            mvs_tests.make_split_archives(
+                bios_extras=(("sm1.sm1", bytes(mvs_tests.AUDIO_BIOS_SIZE - 1)),))[1],
             mvs_tests.IMPORT_EXIT["bios_incompatible"],
             mvs_tests.IMPORT_MESSAGE["bios_incompatible"],
         )
@@ -206,7 +207,10 @@ def _actual_zip_outcome(subject: dict[str, object]) -> str:
         if "gnmv_retry_route" in mutations:
             base["recovery_observation"]["retry"]["content_route"] = "gnmv"
         if "stale_core_identity" in mutations:
-            base["code_identity"]["core_sha256"] = "f" * 64
+            retry_child = base["recovery_observation"]["child_invocations"][1]
+            retry_child["code_identity"] = {
+                **base["code_identity"], "core_sha256": "f" * 64,
+            }
         with mock.patch.object(qualification, "ignored", return_value=True):
             recovery = qualification._phase08_zip_recovery_observation(base)
         sound = {"overall": "unknown" if "unknown_sound" in mutations else "pass"}
@@ -246,7 +250,7 @@ def _publication_mutation_outcome(mutation: str | None) -> bool:
         raise ValueError("unknown publication mutation")
 
     with tempfile.TemporaryDirectory(prefix="phase08-publication-subject-") as temporary:
-        root = Path(temporary)
+        root = Path(temporary).resolve()
         path = root / "receipt.json"
         path.write_text(json.dumps(receipt), encoding="utf-8")
         with mock.patch.object(completion, "_run_delivery_verifier", return_value=evidence):
