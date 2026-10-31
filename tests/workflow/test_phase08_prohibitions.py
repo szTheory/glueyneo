@@ -406,6 +406,7 @@ class Phase08ProhibitionTests(unittest.TestCase):
     def test_prohibition_targets_are_isolated(self) -> None:
         for key, (filename, test_name) in TARGETS.items():
             target = ROOT / "tests/workflow" / filename
+            self.assertTrue(target.is_file(), f"missing isolated prohibition target: {filename}")
             source = target.read_text(encoding="utf-8")
             self.assertEqual(len(re.findall(r"\btest\s*\(", source)), 1, filename)
             self.assertEqual(source.count(f"const SUBJECT_KEY = '{key}';"), 1, filename)
