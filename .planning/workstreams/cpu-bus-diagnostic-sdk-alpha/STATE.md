@@ -185,6 +185,24 @@ revisit on a concrete gaming/pacing failure.
 
 ## Next Action and Resume
 
+**Current planning handoff (2026-10-31):** Phase 08 gap planning is complete;
+plans 08-09 through 08-13 are independently checked and ready for the next
+named execution step. They cover the same-run notification/retry/sentinel
+producer, interrupted identity/info generation, isolated prohibition controls
+and their recurring/rights integration. The checker initially found missing-test
+and cross-control false-pass risks; the revised plans address both and passed
+independent recheck. Decision coverage is 20/20. These are plans, not executed
+repairs; Phase 08 remains incomplete, with Plan 06 partial and all six
+requirements Pending. GUIHOLD and the separate shipping boundary remain active.
+
+Next, the user starts `$gsd-execute-phase 08 --gaps-only --ws cpu-bus-diagnostic-sdk-alpha`.
+It executes the five non-GUI gap plans; it does not authorize frontend launch,
+input/focus changes, publication, or advancing to Phase 09. Resume actual
+08-06-02 only after explicit GUI resumption. The earlier routing below is
+historical and superseded by this handoff. The existing ignored evidence named
+in the execution validation must remain local. Unrelated pre-existing edits
+remain untouched.
+
 The authorized non-GUI execution, fixes, recurring checks and independent
 repair reviews are finished at source `05e8211c`. Read
 [execution validation](phases/08-zip-and-bios-first-play/08-EXECUTION-VALIDATION.md)
@@ -246,6 +264,11 @@ remain untouched and outside execution commits. No branch switch, public push,
 release or sibling-project edit occurred.
 
 ## Session Continuity
+
+Current handoff: Phase 08 gap planning and independent plan review complete;
+next actor is the user invoking the gaps-only execution command above. Context
+may be cleared in this checkout after preserving the ignored evidence noted
+below. No GUI or shipping action is authorized by this planning step.
 
 Last session: 2026-10-31T03:49:06Z
 Stopped at: Phase 08 non-GUI execution/review handoff; private task unfinished and GUIHOLD active

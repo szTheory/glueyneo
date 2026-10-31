@@ -50,7 +50,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 7/8 complete; Plan 06 remains incomplete, Plan 08 public execution is complete, and Phase 08 goal assessment is recorded separately and acceptance remains pending
+**Plans**: 7 of the original 8 complete; Plan 06 remains partial. Five gap plans (09–13) are independently checked and awaiting execution; phase acceptance remains pending.
 **UI hint**: no
 
 Plans:
@@ -75,6 +75,19 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [x] 08-08-PLAN.md — Close public source/rights, CI/sanitizer and package checks; preserve separate shipping.
+
+**Wave 8** *(after Wave 7; independent work)*
+- [ ] 08-09-PLAN.md — Bind actual notification, retry and sentinel observations to the same run.
+- [ ] 08-10-PLAN.md — Test interrupted identity and info generation and staging.
+
+**Wave 9** *(blocked on Wave 8)*
+- [ ] 08-11-PLAN.md — Implement isolated prohibition enforcement controls.
+
+**Wave 10** *(blocked on Wave 9)*
+- [ ] 08-12-PLAN.md — Attach each prohibition to its verified control.
+
+**Wave 11** *(blocked on Wave 10)*
+- [ ] 08-13-PLAN.md — Register recurring checks and reconcile source and rights inventory.
 
 ### Phase 09: Last Blade 2 and safe progress
 
