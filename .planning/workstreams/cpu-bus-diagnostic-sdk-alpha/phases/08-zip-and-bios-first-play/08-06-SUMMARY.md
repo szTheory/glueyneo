@@ -28,15 +28,15 @@ decisions:
 metrics:
   duration: 67m + resumed continuation; exact continuation duration untracked
   completed: 2026-10-31
-  tasks: 1 of 2 complete; task 2 resumed and incomplete because the preserved report is bound to a different core
+  tasks: 1 of 2 complete; task 2 resumed and incomplete because the latest receipt lacks recovery evidence and its saved frontend workspace was not retained
   files: 13
-commits: 170
+commits: 180
 plan_head_before: b07bbd3afffb3c29786101daa100b4ccef226b20
-plan_head_after: e00cd9da51f46e81166987b9996d5b1969860f69
+plan_head_after: f4093c297b6b0be7d9ae2b7fe8105d232949888b
 actuals:
   tokens: 37130
   tasks: 1
-  commits: 170
+  commits: 180
 requirements-covered: [PLAY-01, LOAD-01, LOAD-03, LOAD-04]
 requirements-completed: []
 status: blocked
@@ -44,7 +44,7 @@ status: blocked
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**The latest Terminal campaign passed all visual and sound checks, but its Phase08 receipt was not written; a safe recovery-only continuation is implemented, and the saved report is now stale against the current core.**
+**The latest Terminal campaign passed scene and sound checks and wrote an incomplete receipt; the recovery route exposed a temporary-workspace lifetime defect, now repaired for a fresh campaign.**
 
 ## Active Continuation Plan (2026-11-01)
 
@@ -63,6 +63,43 @@ Terminal checkpoint; a complete report is an acceptance postcondition, not a
 prerequisite that prevents investigation. Any attributable repair receives a
 regression and focused checks before another bounded Terminal action. All six
 Phase 08 requirements remain Pending.
+
+## Latest Terminal Result and Workspace Repair (2026-11-01)
+
+The owner's latest Terminal attempt produced an ignored receipt and matching
+run log. Read-only checks confirmed their nonce, allowed paths and size bounds,
+the explicit game/BIOS manifest and current input identities, ten complete
+action/control rows, passing scene and sound outcomes, and a positive owned-
+process memory measurement. The receipt remains `incomplete`: visible
+notification, valid retry, sentinel comparison and recovery outcomes are
+unknown. The Phase 08 requirements remain Pending.
+
+The matching saved frontend report retains all ten invocation rows and their
+captures; retained scene evaluation and sound evidence pass. Every recorded
+`configuration_work_directory` is gone. `run_mvs_active_scene` created that
+directory with `TemporaryDirectory`, recorded its path, then removed it on
+return. The production recovery guard requires each directory to exist under
+its private invocation root, so this report cannot be reused. The missing
+workspace is not reconstructed or treated as evidence.
+
+The runner now accepts a fresh, canonical `work` directory beside the
+invocation's capture directory. The production caller supplies that location
+inside the existing ignored per-run directory; the runner rejects existing,
+non-sibling or noncanonical destinations before creating output. Calls without
+an owned workspace retain their prior temporary behavior. The workspace
+retains the configuration and isolated system directory required by recovery,
+alongside the already bounded per-run logs and replay data. No GUI or core was
+launched by the executor during this repair.
+
+Focused checks passed: four active-scene smoke regressions, one production
+argument-binding regression, Python compilation and `git diff --check`. The
+prior saved report still fails its required workspace-existence guard, so a
+fresh full cold campaign remains necessary; all ten actual frontend cases and
+the full frozen horizon remain unchanged.
+
+The ignored local Terminal launcher now appends its final `qualification_exit`,
+`report` and `log` lines to the run log, including build and event-access
+prelaunch failures. Its shell syntax check passed.
 
 ## Latest Terminal Campaign and Continuation Repair (2026-10-31)
 
@@ -148,7 +185,18 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Next Action
 
-The prepared `--phase08-recovery-report` command targets the preserved frontend report, but its core identity is stale. It will fail closed before any GUI launch. The user authorized the current-core campaign to repair the concrete report-size failure and asked for optimization before it starts. That optimization and its focused checks are complete. After the planning boundary, the next GSD command is `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. It selects the existing blocked Plan 08-06 and immediately presents the Terminal action checkpoint; it must not repeat Task 08-06-01 or launch the GUI from the executor shell. The owner then runs `zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository root in Terminal and returns its final status and relative report/log paths. The executor validates or diagnoses that attempt, including an incomplete result. Plan 06 remains incomplete at 1/2 original tasks; all six Phase 08 requirements remain Pending.
+The saved frontend report cannot satisfy the recovery guard because its ten
+configuration work directories were removed after their invocations. The
+runner fix is committed and its focused tests pass, but notification, retry,
+sentinel comparison and recovery remain unknown. A fresh full cold campaign is
+required to exercise the retained-workspace fix and complete the actual
+acceptance. Under the existing task approval, the owner runs
+`zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository
+root in Terminal and keeps the Mac idle until it exits. Return the final result
+and printed relative report/log paths, including a failure or prelaunch result.
+The executor will validate those outputs without repeating Task 08-06-01.
+Plan 06 remains incomplete at 1/2 tasks, all six Phase 08 requirements remain
+Pending, and no phase verification or shipping is started.
 
 ## TDD Gate Compliance
 
@@ -157,6 +205,12 @@ Task 2 RED coverage for replay content negotiation and fresh no-replace receipt 
 The resumed config-policy and pre-launch-recovery regressions passed after RED evidence in `08-06-02-RED-EVIDENCE-config-policy.json` and `08-06-02-RED-EVIDENCE-prelaunch-recovery.json`; test commit `19726a9a` and implementation commit `96f29628` contain those changes.
 
 The report-size regression failed before `63106e4d` changed the Phase08 receipt to store child rows once. Recovery-only CLI dispatch failed before `e00cd9da` added the saved-report continuation; identity/path tests and manifest role-binding tests also have RED evidence and pass after that implementation. These tests do not substitute for a current-core Phase08 receipt or actual recovery evidence.
+
+The workspace-lifecycle RED regressions were recorded in ignored local evidence
+and accepted by `gsd_run check tdd-red-evidence`. Test commit `125c36f8` adds
+the failing runner-retention and production-argument tests; implementation
+commit `f4093c29` makes them pass and adds an unsafe-workspace rejection test.
+These synthetic checks do not replace the required fresh actual campaign.
 
 ## Task Commits
 
@@ -183,6 +237,8 @@ The report-size regression failed before `63106e4d` changed the Phase08 receipt 
 21. `ed7d8a70` — `test(08-06): bind ZIP recovery input roles`
 22. `e00cd9da` — `feat(08-06): continue ZIP recovery from saved frontend evidence`
 23. `7b1350c1` — `perf(08-06): reuse verified visual replay prefixes`
+24. `125c36f8` — `test(08-06): add failing test for retained ZIP workspaces`
+25. `f4093c29` — `feat(08-06): retain ZIP frontend workspaces for recovery`
 
 The measured commit range includes later serialized plan commits; the table lists the 08-06 task commits across the original execution and resumed continuation.
 
