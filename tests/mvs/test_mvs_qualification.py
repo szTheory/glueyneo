@@ -1642,6 +1642,167 @@ class Phase08RecoveryCliTests(unittest.TestCase):
 
 
 class Phase08RecoveryContinuationCliTests(unittest.TestCase):
+    def test_saved_frontend_recovery_rejects_changed_identity_inputs(self):
+        from tools.mvs import qualify_local_boot as q
+        core_sha = "c" * 64
+        app_identity = {
+            "retroarch_version": "test-version",
+            "retroarch_executable_sha256": "a" * 64,
+            "bundle_id": "test.frontend",
+            "core_sha256": core_sha,
+        }
+        sources = {"core_sha256": core_sha, "collector_sha256": "b" * 64,
+                   "replay_sha256": "d" * 64,
+                   "evaluator": {"sha256": "e" * 64}}
+        importer = {"scope": "production", "path": "test-importer",
+                    "sha256": "f" * 64}
+        bios_sha, game_sha = "1" * 64, "2" * 64
+        input_identity = [
+            {"role": "game_zip", "path": "private-game.zip", "sha256": game_sha},
+            {"role": "bios_zip", "path": "private-bios.zip", "sha256": bios_sha},
+        ]
+        contract = {"contract_identity": "scene", "media_identity": "media",
+                    "frontend": {"app_identity": app_identity,
+                                 "configuration_identity": "3" * 64}}
+        sound_contract = {"contract_identity": "sound"}
+        schedule = {"schedule": "frozen"}
+        run_nonce = uuid.uuid4().hex
+        bundle_sha = "4" * 64
+        report_sources = dict(sources)
+        report = {
+            "status": "complete", "content_route": "zip",
+            "composition_policy": q.FRONTEND_COMPOSITION_POLICY,
+            "predicates": {name: "pass" for name in
+                           ("scene", "composition", "right", "left", "projectile",
+                            "release", "combined", "scroll", "overall")},
+            "sound_outcomes": {name: "pass" for name in
+                               ("music", "fire", "release", "overall")},
+            "temporal_alignment": "pass", "contract_identity": "scene",
+            "media_identity": "media", "native_contract_identity": "native",
+            "frontend_schedule_identity": "schedule", "sound_contract_identity": "sound",
+            "sound_contract_sha256": "5" * 64, "sources": report_sources,
+            "app_identity": app_identity, "configuration_identity": "6" * 64,
+            "invocations": [],
+        }
+        owned_directories = []
+        try:
+            for pair, role in ((pair, role) for pair in q._ACTIVE_SCENE_PAIR_NAMES
+                               for role in ("action", "control")):
+                invocation_id = uuid.uuid4().hex
+                owned = q.PROJECT_ROOT / q.PHASE06_RUN_ROOT / f"run-{invocation_id}"
+                work = owned / "work"
+                (owned / "captures").mkdir(parents=True)
+                (work / "system").mkdir(parents=True)
+                owned_directories.append(owned)
+                report["invocations"].append({
+                    "pair": pair, "role": role, "invocation_id": invocation_id,
+                    "run_nonce": run_nonce, "status": "complete",
+                    "frontend_exit_code": 0, "content_route": "zip",
+                    "input_identity": input_identity,
+                    "code_identity": {"frontend_sources": report_sources,
+                                      "importer": importer},
+                    "importer_identity_before": importer,
+                    "importer_identity_after": importer,
+                    "frontend_identity": app_identity,
+                    "configuration_identity": "6" * 64,
+                    "system_bios_sha256": bios_sha,
+                    "identity": app_identity,
+                    "configuration_work_directory": str(work),
+                    "captures": [{"path": "private-capture.png"}],
+                    "configuration_text": "private frontend configuration",
+                    "selected_bundle_sha256": bundle_sha,
+                })
+
+            expected = dict(
+                run_nonce=run_nonce, input_identity=input_identity,
+                importer_identity=importer, core={"sha256": core_sha},
+                sources=sources, contract=contract, sound_contract=sound_contract,
+                schedule=schedule, scene_digest="7" * 64, sound_digest="5" * 64)
+            patches = (
+                mock.patch.object(q, "_active_frontend_native_identity",
+                                  return_value="native"),
+                mock.patch.object(q, "_active_frontend_schedule_compatible",
+                                  return_value=True),
+                mock.patch.object(q, "active_scene_configuration_identity",
+                                  return_value="schedule"),
+                mock.patch.object(q, "_phase07_sound_contract_scene_binding_valid",
+                                  return_value=True),
+                mock.patch.object(q, "_active_scene_importer_identity_stable",
+                                  return_value=True),
+                mock.patch.object(q, "_active_frontend_configuration_matches_historical",
+                                  return_value=True),
+            )
+            with ExitStack() as stack:
+                for patcher in patches:
+                    stack.enter_context(patcher)
+                check = q._phase08_saved_frontend_report_identity_is_current
+                self.assertTrue(check(report, **expected))
+                stale_sources = dict(sources, core_sha256="8" * 64)
+                self.assertFalse(check(report, **{**expected, "sources": stale_sources}),
+                                 "changed current core must reject saved evidence")
+                changed_contract = copy.deepcopy(contract)
+                changed_contract["contract_identity"] = "changed"
+                self.assertFalse(check(report, **{**expected, "contract": changed_contract}),
+                                 "changed scene contract must reject saved evidence")
+                changed_frontend = copy.deepcopy(contract)
+                changed_frontend["frontend"]["app_identity"][
+                    "retroarch_executable_sha256"] = "9" * 64
+                self.assertFalse(check(report, **{**expected, "contract": changed_frontend}),
+                                 "changed frontend identity must reject saved evidence")
+                changed_importer = {**importer, "sha256": "8" * 64}
+                self.assertFalse(check(report, **{
+                    **expected, "importer_identity": changed_importer}),
+                    "changed importer must reject saved evidence")
+                changed_inputs = copy.deepcopy(input_identity)
+                changed_inputs[0]["sha256"] = "8" * 64
+                self.assertFalse(check(report, **{**expected, "input_identity": changed_inputs}),
+                                 "changed game bytes must reject saved evidence")
+                changed_configuration = copy.deepcopy(report)
+                changed_configuration["configuration_identity"] = "8" * 64
+                self.assertFalse(check(changed_configuration, **expected),
+                                 "changed frontend configuration must reject saved evidence")
+        finally:
+            for directory in owned_directories:
+                shutil.rmtree(directory, ignore_errors=True)
+
+    def test_recovery_report_path_rejects_symlink_out_of_tree_and_duplicate_json(self):
+        from tools.mvs import qualify_local_boot as q
+        run_id = uuid.uuid4().hex
+        run_directory = q.PHASE06_RUN_ROOT / f"run-{run_id}"
+        report_path = run_directory / "frontend-report.json"
+        run_directory.mkdir(parents=True)
+        try:
+            report_path.write_text('{"status":"complete"}', encoding="utf-8")
+            self.assertTrue(q.phase08_frontend_report_path_is_allowed(report_path))
+
+            target = run_directory / "retained.json"
+            target.write_text('{"status":"complete"}', encoding="utf-8")
+            report_path.unlink()
+            report_path.symlink_to(target)
+            self.assertFalse(q.phase08_frontend_report_path_is_allowed(report_path))
+            report_path.unlink()
+
+            report_path.write_text(
+                '{"status":"complete","status":"complete"}', encoding="utf-8")
+            rejected = q._phase08_saved_frontend_observation(
+                report_path, input_identity=None, importer_identity=None, core={},
+                sources={}, contract={}, sound_contract={}, schedule={},
+                scene_digest="", sound_digest="", smoke=None)
+            self.assertIsNone(rejected, "duplicate JSON keys must fail closed")
+
+            with tempfile.TemporaryDirectory() as outside:
+                linked_run = q.PHASE06_RUN_ROOT / f"run-{uuid.uuid4().hex}"
+                Path(outside, "frontend-report.json").write_text(
+                    '{"status":"complete"}', encoding="utf-8")
+                linked_run.symlink_to(Path(outside), target_is_directory=True)
+                try:
+                    linked_report = linked_run / "frontend-report.json"
+                    self.assertFalse(q.phase08_frontend_report_path_is_allowed(linked_report))
+                finally:
+                    linked_run.unlink()
+        finally:
+            shutil.rmtree(run_directory, ignore_errors=True)
+
     def test_recovery_only_cli_dispatches_without_repeating_frontend_campaign(self):
         from tools.mvs import qualify_local_boot as q
         report = "local/qualification/phase06/run-" + "a" * 32 + "/frontend-report.json"
