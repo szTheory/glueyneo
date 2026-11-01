@@ -7,10 +7,10 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
 stopped_at: Phase 08 strategy discussion complete
-last_updated: "2026-11-01T01:29:38.834Z"
+last_updated: "2026-11-01T01:30:07.087Z"
 last_activity: 2026-10-31
 last_activity_desc: Reviewed AccuracyCoin and Nesturbator; identified repeated actual RetroArch prefixes as the main remaining optimization target and saved a checkpoint-branch proposal.
-state_head: 55f9f49c1aa6c632b4c0108b7180fdf64c962331
+state_head: e0bb752b9d557a4d6f33e097254f2e50d847ed2d
 progress:
   total_phases: 3
   completed_phases: 0
@@ -322,6 +322,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 08]: Revalidated existing task commits and resumed at the remaining provenance task; did not duplicate the already-committed implementation.
 - [Phase 08]: Updated only the parent rights-inventory row required by the existing repository-inventory control after refreshing the nested manifest.
 - [Phase 08]: Kept plan coverage empty and all six Phase 08 requirements Pending.
+- [Phase 08]: Strategy review supersedes the prior pause: keep every frozen actual RetroArch ZIP/BIOS case cold; use ReplayCheckpointSession only for post-hoc direct-core visual replay; do not use a new actual-frontend branch route without cold-parity proof. Next: $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha. — The actual runner launches each RetroArch case before the direct-core GNMV verifier. The current cache shortens only verifier replay, not the actual frontend schedule. See D8-21 in 08-CONTEXT.md.
 
 ### Blockers
 
