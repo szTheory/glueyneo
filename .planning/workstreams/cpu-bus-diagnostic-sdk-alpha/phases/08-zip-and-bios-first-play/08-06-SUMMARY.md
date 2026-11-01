@@ -46,6 +46,24 @@ status: blocked
 
 **The latest Terminal campaign passed all visual and sound checks, but its Phase08 receipt was not written; a safe recovery-only continuation is implemented, and the saved report is now stale against the current core.**
 
+## Active Continuation Plan (2026-11-01)
+
+Task 08-06-01 remains complete. The active `08-06-PLAN.md` now contains only the
+remaining Task 08-06-02 work, split into the unavoidable Terminal action and
+subsequent machine validation/diagnosis. This prevents a fresh execute-phase
+dispatch from repeating the completed tracer. The metrics, two-row task table
+and commit history below preserve the original execution history; this planning
+revision adds no acceptance and does not change this summary's blocked status.
+
+All ten actual RetroArch ZIP/BIOS action/control runs remain separate cold runs
+at the frozen horizon per D8-21. The existing checkpoint cache accelerates only
+the separate direct-core visual replay verifier, and audio remains cold. An
+incomplete report or a prelaunch failure log proceeds to diagnosis after the
+Terminal checkpoint; a complete report is an acceptance postcondition, not a
+prerequisite that prevents investigation. Any attributable repair receives a
+regression and focused checks before another bounded Terminal action. All six
+Phase 08 requirements remain Pending.
+
 ## Latest Terminal Campaign and Continuation Repair (2026-10-31)
 
 One bounded Terminal campaign completed all ten actual ZIP frontend runs and replay transfers. The ignored frontend report records passing scene, composition, right, left, projectile, release, combined, scroll, sound and temporal-alignment outcomes. The Phase08 receipt was not written because detailed frontend child rows appeared both at the report top level and inside the recovery observation, exceeding the one-megabyte output limit. Notification presentation, valid retry, sentinel comparison, and recovery remain unknown; there is no Phase08 receipt for that run.
@@ -130,7 +148,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Next Action
 
-The prepared `--phase08-recovery-report` command targets the preserved frontend report, but its core identity is stale. It will fail closed before any GUI launch. The user authorized one current-core campaign to repair the concrete report-size failure and asked for optimization before it starts. That optimization and its focused checks are complete. The next actor is the user: run `zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository root in Terminal, then share its final status line. Plan 06 remains incomplete at 1/2 tasks; all six Phase 08 requirements remain Pending.
+The prepared `--phase08-recovery-report` command targets the preserved frontend report, but its core identity is stale. It will fail closed before any GUI launch. The user authorized the current-core campaign to repair the concrete report-size failure and asked for optimization before it starts. That optimization and its focused checks are complete. After the planning boundary, the next GSD command is `$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`. It selects the existing blocked Plan 08-06 and immediately presents the Terminal action checkpoint; it must not repeat Task 08-06-01 or launch the GUI from the executor shell. The owner then runs `zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository root in Terminal and returns its final status and relative report/log paths. The executor validates or diagnoses that attempt, including an incomplete result. Plan 06 remains incomplete at 1/2 original tasks; all six Phase 08 requirements remain Pending.
 
 ## TDD Gate Compliance
 

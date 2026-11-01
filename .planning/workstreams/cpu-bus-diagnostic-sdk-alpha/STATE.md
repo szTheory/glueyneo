@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Phase 08 strategy discussion complete
-last_updated: "2026-11-01T01:30:07.087Z"
+stopped_at: Phase 08 planning complete; awaiting bounded Terminal campaign checkpoint
+last_updated: "2026-11-01T02:02:45Z"
 last_activity: 2026-10-31
-last_activity_desc: Reviewed AccuracyCoin and Nesturbator; identified repeated actual RetroArch prefixes as the main remaining optimization target and saved a checkpoint-branch proposal.
+last_activity_desc: Kept actual RetroArch ZIP/BIOS cases cold, revised Plan 08-06 to resume only remaining acceptance, and added retained-evidence validation.
 state_head: e0bb752b9d557a4d6f33e097254f2e50d847ed2d
 progress:
   total_phases: 3
@@ -409,50 +409,52 @@ root in Terminal and sharing its printed result. Phase 08 and all six
 requirements remain incomplete/Pending. Keep this checkout and its ignored
 evidence.
 
-## Strategy Review Pause (2026-11-01)
+## Phase 08 Planning Handoff (2026-11-01)
 
-The user requested a step-back before another long GUI run. Do not treat the
-immediate Terminal instruction above as current routing until the next planning
-step determines whether a faster actual-frontend branch path preserves the
-required claims. GUIHOLD was explicitly lifted earlier; this is a planning
-pause, not a reinstated machine-use restriction. No GUI run was started during
-the review.
+The strategy review is complete. Per D8-21 in
+[`08-CONTEXT.md`](phases/08-zip-and-bios-first-play/08-CONTEXT.md), keep all ten
+actual RetroArch ZIP/BIOS action/control cases separate and cold at the frozen
+3,600-frame horizon. `ReplayCheckpointSession` accelerates only the separate
+post-hoc direct-core visual verifier; audio stays cold. The proposed actual
+frontend seed/branch route remains deferred until a bounded prototype proves
+identity-bound cold/branch parity. No NCI endpoint is added. The measured
+78.661-second cold versus 4.466-second restore result is only for the direct-core
+verifier; the full campaign time remains an estimate.
 
-Research is saved in
-[`2026-10-31-fast-feedback-research.md`](../../preparation/2026-10-31-fast-feedback-research.md).
-The remembered NES suite is AccuracyCoin. Nesturbator's useful patterns are
-small generated guests, fixed frame-input movies, and separate checkpoint
-continuation checks. Glueyneo already has firmware-free native diagnostic
-guests; new diagnostics should be added to isolate a concrete repeated defect,
-not as a standalone ROM project without a specific need.
+No new Plan 08-16 was added. The existing 08-06 task already owns the unfinished
+actual acceptance; a new plan would duplicate it and require expanding the
+Phase08 completion helper's fixed plan-ID allowlist. Instead, 08-06-PLAN now
+contains only the two remaining 08-06-02 stages. Completed Task 08-06-01 remains
+in the summary history and cannot be re-dispatched. First, the executor presents
+a blocking-human checkpoint for the owner to run the existing guarded Terminal
+launcher. Then it validates or diagnoses the returned attempt. Its final gate
+revalidates the current frontend/core/source/configuration and frozen contracts,
+all ten bound cold invocations, retained captures and audio, recovery/sentinels,
+notification and sampled memory through existing production validators. The
+retained evaluation writes only ignored private derived evidence and launches no
+frontend or core.
 
-The previous current-core campaign estimate of 9–14 minutes is projected, not
-measured. It still repeats ten 3,600-frame actual frontend visual runs after
-the separate native replay optimization; four audio/control traces and a
-two-child recovery continuation also remain. The highest-value option to
-investigate is one real ZIP/BIOS cold seed followed by identity-bound branches
-from a private pre-action checkpoint, with shared control traces reused where
-their inputs are identical. A rough frame-count estimate suggests about 4,250
-visual frames rather than 36,000 (about 88% fewer guest frames), but the restore
-route, runtime savings, and acceptance compatibility are unproven. Do not change
-frozen Phase 08 criteria or start a new campaign on that estimate alone. Earlier
-Start timing and fast parachute drop can help a diagnostic route; they address
-less duplicated work and require fresh calibration if applied to acceptance.
+The previous actual report is incomplete and stale against the refreshed core;
+it cannot close acceptance. The current Phase 08 index identifies 08-06 as the
+only incomplete runnable plan, although `init.execute-phase` reports zero
+incomplete plans because the blocked summary is counted differently there. The
+executor's `phase-plan-index` route is the authoritative dispatch view. No GUI,
+emulator, build or runtime test ran during this planning step. All six Phase 08
+requirements and the phase itself remain incomplete/Pending.
 
-The installed `init.execute-phase` index currently reports no incomplete plans
-because all 15 plan summaries exist, although scoped Phase 08 state and the
-08-06 completion contract still show Task 08-06-02 incomplete. The next named
-step should resolve whether the checkpointed branch method can preserve the
-actual ZIP/frontend claims before deciding to run the current full campaign.
-Recommended command:
-`$gsd-discuss-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`.
-After that planning boundary, run only the bounded path selected by its saved
-plan; the user does not need to rerun the last failed Terminal commands.
-Research, current status, and this handoff are saved in the current checkout;
-context can be cleared safely after the scoped documentation commit.
+Next command:
+`$gsd-execute-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`
+
+That step will enter the saved Terminal checkpoint. The owner then runs
+`zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository
+root in Terminal and returns its exit status and relative report/log paths. The
+continuation validates the attempt, preserves failures, and repairs only an
+attributable in-scope defect before another bounded Terminal action. No context
+from this chat is required to proceed; the current plan, summary, context,
+discussion log and private ignored evidence are saved in this checkout.
 
 ## Session
 
-**Last session:** 2026-11-01T01:29:38.801Z
-**Stopped at:** Phase 08 strategy discussion complete
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-CONTEXT.md
+**Last session:** 2026-11-01T02:02:45Z
+**Stopped at:** Phase 08 plan continuation checked; awaiting execute-phase
+**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-PLAN.md
