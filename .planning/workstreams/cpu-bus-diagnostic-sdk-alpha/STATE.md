@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Task 08-06-02 awaits one refreshed Terminal campaign after measured visual replay-prefix optimization; preserved frontend evidence has a stale core identity
-last_updated: "2026-11-01T00:47:49Z"
+stopped_at: User requested a fast-feedback strategy review before any further GUI campaign; Plan 08-06-02 still needs current-identity ZIP and recovery evidence
+last_updated: "2026-11-01T01:02:08Z"
 last_activity: 2026-10-31
-last_activity_desc: Measured repeated native replay work, implemented guarded checkpoint reuse, fixed a JSON summary boundary, and passed focused regressions; one current-core Terminal campaign remains.
+last_activity_desc: Reviewed AccuracyCoin and Nesturbator; identified repeated actual RetroArch prefixes as the main remaining optimization target and saved a checkpoint-branch proposal.
 state_head: e00cd9da51f46e81166987b9996d5b1969860f69
 progress:
   total_phases: 3
@@ -407,3 +407,45 @@ The user acts next by rerunning
 root in Terminal and sharing its printed result. Phase 08 and all six
 requirements remain incomplete/Pending. Keep this checkout and its ignored
 evidence.
+
+## Strategy Review Pause (2026-11-01)
+
+The user requested a step-back before another long GUI run. Do not treat the
+immediate Terminal instruction above as current routing until the next planning
+step determines whether a faster actual-frontend branch path preserves the
+required claims. GUIHOLD was explicitly lifted earlier; this is a planning
+pause, not a reinstated machine-use restriction. No GUI run was started during
+the review.
+
+Research is saved in
+[`2026-10-31-fast-feedback-research.md`](../../preparation/2026-10-31-fast-feedback-research.md).
+The remembered NES suite is AccuracyCoin. Nesturbator's useful patterns are
+small generated guests, fixed frame-input movies, and separate checkpoint
+continuation checks. Glueyneo already has firmware-free native diagnostic
+guests; new diagnostics should be added to isolate a concrete repeated defect,
+not as a standalone ROM project without a specific need.
+
+The previous current-core campaign estimate of 9–14 minutes is projected, not
+measured. It still repeats ten 3,600-frame actual frontend visual runs after
+the separate native replay optimization; four audio/control traces and a
+two-child recovery continuation also remain. The highest-value option to
+investigate is one real ZIP/BIOS cold seed followed by identity-bound branches
+from a private pre-action checkpoint, with shared control traces reused where
+their inputs are identical. A rough frame-count estimate suggests about 4,250
+visual frames rather than 36,000 (about 88% fewer guest frames), but the restore
+route, runtime savings, and acceptance compatibility are unproven. Do not change
+frozen Phase 08 criteria or start a new campaign on that estimate alone. Earlier
+Start timing and fast parachute drop can help a diagnostic route; they address
+less duplicated work and require fresh calibration if applied to acceptance.
+
+The installed `init.execute-phase` index currently reports no incomplete plans
+because all 15 plan summaries exist, although scoped Phase 08 state and the
+08-06 completion contract still show Task 08-06-02 incomplete. The next named
+step should resolve whether the checkpointed branch method can preserve the
+actual ZIP/frontend claims before deciding to run the current full campaign.
+Recommended command:
+`$gsd-discuss-phase 08 --ws cpu-bus-diagnostic-sdk-alpha`.
+After that planning boundary, run only the bounded path selected by its saved
+plan; the user does not need to rerun the last failed Terminal commands.
+Research, current status, and this handoff are saved in the current checkout;
+context can be cleared safely after the scoped documentation commit.
