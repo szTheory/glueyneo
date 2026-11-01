@@ -5439,6 +5439,33 @@ def _bounded_replay_dense_ranges(events, *, origin: int, replay_length: int,
     return merged
 
 
+def _active_scene_workspace_scope(args: argparse.Namespace, captures: Path):
+    """Use a private retained workspace when its invocation owns one."""
+    attributes = getattr(args, "__dict__", None)
+    configured = attributes.get("configuration_work_directory") if isinstance(attributes, dict) else None
+    if configured is None:
+        return tempfile.TemporaryDirectory(prefix="glueyneo-active-scene-")
+    if not isinstance(configured, (str, Path)):
+        raise SmokeBlocked("workspace", "active scene configuration workspace is invalid")
+    work = Path(configured)
+    try:
+        capture_root = captures.resolve(strict=True)
+        if (not work.is_absolute() or work.resolve(strict=False) != work or
+                work.name != "work" or capture_root.name != "captures" or
+                work.parent != capture_root.parent or work.exists() or work.is_symlink()):
+            raise SmokeBlocked("workspace", "active scene configuration workspace is invalid")
+        work.mkdir(mode=0o700)
+        if (work.is_symlink() or not work.is_dir() or
+                work.resolve(strict=True) != work):
+            raise SmokeBlocked("workspace", "active scene configuration workspace is invalid")
+    except SmokeBlocked:
+        raise
+    except (OSError, RuntimeError, ValueError) as error:
+        raise SmokeBlocked(
+            "workspace", "active scene configuration workspace is unavailable") from error
+    return contextlib.nullcontext(work.as_posix())
+
+
 def run_mvs_active_scene(args: argparse.Namespace, schedule: dict[str, object], *,
                          invocation_id: str,
                          audio_control: str | None = None,
@@ -5638,7 +5665,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         if value <= 0:
             raise SmokeBlocked("observations", "active scene invocation timed out")
         return value
-    with tempfile.TemporaryDirectory(prefix="glueyneo-active-scene-") as temporary:
+    with _active_scene_workspace_scope(args, captures) as temporary:
         work = Path(temporary)
         system_directory = work
         system_bios_sha256 = None

@@ -3134,7 +3134,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
             run_directory = root / ("run-" + "a" * 32)
             run_directory.mkdir()
             captures = run_directory / "captures"
-            work_directory = run_directory / "work"
+            work_directory = (run_directory / "work").resolve()
             content = root / "content.gnmv"
             content.write_bytes(b"synthetic selected content")
             args = mock.Mock(timeout=1, capture_dir=captures, child_pid_file=None,
@@ -3162,6 +3162,22 @@ class ActiveSceneObservationTests(unittest.TestCase):
             config = Path(command[command.index("--config") + 1])
             self.assertEqual(config.parent, work_directory.resolve())
             self.assertTrue(config.is_file())
+
+    def test_active_scene_rejects_workspace_outside_capture_run(self):
+        with tempfile.TemporaryDirectory(prefix="active-scene-workspace-boundary-") as temporary:
+            root = Path(temporary)
+            run_directory = root / ("run-" + "b" * 32)
+            run_directory.mkdir()
+            captures = run_directory / "captures"
+            captures.mkdir()
+            outside = root / "outside" / "work"
+            args = mock.Mock(configuration_work_directory=outside)
+
+            with self.assertRaises(smoke.SmokeBlocked) as caught:
+                smoke._active_scene_workspace_scope(args, captures)
+
+            self.assertEqual(caught.exception.stage, "workspace")
+            self.assertFalse(outside.exists(), "invalid paths must be rejected before creating output")
 
     def test_active_preflight_failure_retains_private_diagnostic(self):
         failure=smoke.SmokeBlocked("input","synthetic invalid selected content")

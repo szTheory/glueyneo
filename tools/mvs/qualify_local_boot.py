@@ -5292,6 +5292,7 @@ def _active_scene_frontend_args(core: dict[str, object], capture_directory: Path
         retroarch=Path("/Applications/RetroArch.app"), core=Path(core["path"]),
         content=media_pair[0] if is_zip else normalized,
         timeout=120, capture_dir=capture_directory, child_pid_file=None,
+        configuration_work_directory=(capture_directory.parent / "work").resolve(),
         content_route=content_route,
         system_bios=media_pair[1] if is_zip else None,
         comparison_bundle=normalized)
