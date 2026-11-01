@@ -2090,6 +2090,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
         # has separate real-child and deterministic-readback coverage below.
         sampler = mock.Mock()
         sampler.stop.return_value = {"status": "unavailable", "failure": "synthetic_not_measured"}
+        self.sampler = sampler
         patcher = mock.patch.object(smoke, "OwnedProcessRssSampler", return_value=sampler)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -3019,6 +3020,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
         collector.drain.return_value=records
         collector.wait_for_video.return_value=records
         def quit_frontend(*args):
+            self.assertTrue(self.sampler.stop.called,
+                            "RSS sampling must stop before expected frontend shutdown")
             order.append("quit")
             process.returncode=0
             return True

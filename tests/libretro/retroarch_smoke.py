@@ -5768,6 +5768,15 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             collector.log_guard = log_sink
             refuse_stacked_launch()
             primary_error = None
+
+            def stop_memory_sampling() -> None:
+                if memory_sampler is None or "process_memory" in result:
+                    return
+                result["process_memory"] = memory_sampler.stop()
+                diagnostic = getattr(primary_error, "diagnostic", None)
+                if isinstance(diagnostic, dict):
+                    diagnostic["process_memory"] = result["process_memory"]
+
             try:
                 with launch_window():
                     try:
@@ -5907,6 +5916,10 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     if audio_control is not None:
                         keys.set_mask(0)
                         stop_owned_frontend_recording(process, keys, min(8.0, remaining()))
+                # Stop RSS sampling while the owned child is still alive. A
+                # final `ps` during shutdown can report zero RSS and invalidate
+                # otherwise complete samples from the run.
+                stop_memory_sampling()
                 quit_ok = request_frontend_quit(identity["bundle_id"], process, min(8.0, remaining()))
                 code = frontend_returncode(process)
                 result["frontend_exit_code"] = code
@@ -5991,19 +6004,15 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 raise
             finally:
                 try:
-                    if process is not None:
-                        try:
-                            if getattr(process, "returncode", None) is None:
-                                request_frontend_quit(identity["bundle_id"], process, 2.0)
-                        finally:
+                    try:
+                        stop_memory_sampling()
+                    finally:
+                        if process is not None:
                             try:
-                                kill_launched_group(process)
+                                if getattr(process, "returncode", None) is None:
+                                    request_frontend_quit(identity["bundle_id"], process, 2.0)
                             finally:
-                                if memory_sampler is not None:
-                                    result["process_memory"] = memory_sampler.stop()
-                                    diagnostic = getattr(primary_error, "diagnostic", None)
-                                    if isinstance(diagnostic, dict):
-                                        diagnostic["process_memory"] = result["process_memory"]
+                                kill_launched_group(process)
                 finally:
                     log_sink.finish()
                     log_status, _, _ = retain_frontend_logs(log, process_log, stream, captures)
