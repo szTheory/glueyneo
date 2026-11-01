@@ -1642,6 +1642,42 @@ class Phase08RecoveryCliTests(unittest.TestCase):
 
 
 class Phase08RecoveryContinuationCliTests(unittest.TestCase):
+    def test_ordered_zip_manifest_identity_is_role_bound_for_recovery(self):
+        from tools.mvs import qualify_local_boot as q
+        identity = [
+            {"path": "/private/selected-game.zip", "size": 10,
+             "sha256": "1" * 64},
+            {"path": "/private/selected-bios.zip", "size": 20,
+             "sha256": "2" * 64},
+        ]
+        bound = q._phase08_recovery_input_identity(identity)
+        self.assertEqual([row["role"] for row in bound], ["game_zip", "bios_zip"])
+        self.assertEqual(q._phase08_zip_input_digest(identity, "game_zip"), "1" * 64)
+        self.assertEqual(q._phase08_zip_input_digest(identity, "bios_zip"), "2" * 64)
+
+        smoke_adapter = mock.Mock()
+        nonce = uuid.uuid4().hex
+        code_identity = {"frontend_sources": {"core_sha256": "3" * 64},
+                         "importer": {"sha256": "4" * 64}}
+        smoke_adapter.run_phase08_zip_recovery_sequence.return_value = {
+            "run_nonce": nonce, "input_identity": bound,
+            "code_identity": code_identity, "frontend_identity": {"bundle_id": "test"},
+            "child_invocations": [],
+            "recovery_observation": {"run_nonce": nonce},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            report = q._run_phase08_zip_recovery_observation(
+                smoke_adapter, Path(temporary), run_nonce=nonce,
+                child_invocations=[], input_identity=identity,
+                code_identity=code_identity, frontend_identity={"bundle_id": "test"},
+                configuration_identity="5" * 64,
+                media_pair=(Path("/private/selected-game.zip"),
+                            Path("/private/selected-bios.zip")), services={})
+        self.assertEqual(report["input_identity"], bound)
+        producer_context = smoke_adapter.run_phase08_zip_recovery_sequence.call_args.kwargs[
+            "identity_context"]
+        self.assertEqual(producer_context["input_identity"], bound)
+
     def test_saved_frontend_recovery_rejects_changed_identity_inputs(self):
         from tools.mvs import qualify_local_boot as q
         core_sha = "c" * 64
@@ -1740,6 +1776,9 @@ class Phase08RecoveryContinuationCliTests(unittest.TestCase):
                 stale_sources = dict(sources, core_sha256="8" * 64)
                 self.assertFalse(check(report, **{**expected, "sources": stale_sources}),
                                  "changed current core must reject saved evidence")
+                self.assertFalse(check(report, **{
+                    **expected, "core": {"sha256": "8" * 64}}),
+                    "core object/source disagreement must reject saved evidence")
                 changed_contract = copy.deepcopy(contract)
                 changed_contract["contract_identity"] = "changed"
                 self.assertFalse(check(report, **{**expected, "contract": changed_contract}),
