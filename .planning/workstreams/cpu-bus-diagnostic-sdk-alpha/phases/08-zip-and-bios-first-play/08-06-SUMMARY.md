@@ -96,6 +96,9 @@ argument-binding regression, Python compilation and `git diff --check`. The
 prior saved report still fails its required workspace-existence guard, so a
 fresh full cold campaign remains necessary; all ten actual frontend cases and
 the full frozen horizon remain unchanged.
+An initial focused unittest invocation omitted `PYTHONPATH=tests/libretro` and
+failed during module import; rerunning with the test import path passed all
+three targeted workspace regressions.
 
 The ignored local Terminal launcher now appends its final `qualification_exit`,
 `report` and `log` lines to the run log, including build and event-access
