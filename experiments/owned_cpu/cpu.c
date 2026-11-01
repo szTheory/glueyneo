@@ -973,7 +973,9 @@ static uint64_t move_byte_word_memory_to_data_alterable_memory_cycles(
 
 static uint64_t move_long_memory_to_memory_cycles(uint16_t opcode) {
     /* MC68000 UM Rev. 9.1 Chapter 8 Table 8-3, printed p. 8-3, lists the
-     * complete MOVE.L data-alterable memory-to-memory timing matrix. */
+     * complete MOVE.L data-alterable memory-to-memory timing matrix. The
+     * PC-indexed source row is admitted for data-alterable memory destinations
+     * using the same table. */
     static const uint8_t cycles[7][7] = {
         {20u, 20u, 20u, 24u, 26u, 24u, 28u},
         {20u, 20u, 20u, 24u, 26u, 24u, 28u},
@@ -983,17 +985,25 @@ static uint64_t move_long_memory_to_memory_cycles(uint16_t opcode) {
         {24u, 24u, 24u, 28u, 30u, 28u, 32u},
         {28u, 28u, 28u, 32u, 34u, 32u, 36u},
     };
+    static const uint8_t pc_index_source_cycles[7] = {
+        26u, 26u, 26u, 30u, 32u, 30u, 34u
+    };
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x2000)) return 0u;
     const uint16_t source_ea = (uint16_t)(opcode & UINT16_C(0x003f));
     const uint16_t destination_ea = (uint16_t)(
         (((opcode >> 6) & 7u) << 3) | ((opcode >> 9) & 7u));
-    if (is_data_alterable_memory_ea(source_ea) == 0 ||
-        is_data_alterable_memory_ea(destination_ea) == 0)
+    if (is_data_alterable_memory_ea(destination_ea) == 0)
         return 0u;
-    const unsigned source_slot = data_alterable_memory_ea_slot(source_ea);
     const unsigned destination_slot =
         data_alterable_memory_ea_slot(destination_ea);
-    if (source_slot >= 7u || destination_slot >= 7u) return 0u;
+    if (destination_slot >= 7u) return 0u;
+    const unsigned source_mode = (unsigned)((source_ea >> 3) & 7u);
+    const unsigned source_register = (unsigned)(source_ea & 7u);
+    if (source_mode == 7u && source_register == 3u)
+        return pc_index_source_cycles[destination_slot];
+    if (is_data_alterable_memory_ea(source_ea) == 0) return 0u;
+    const unsigned source_slot = data_alterable_memory_ea_slot(source_ea);
+    if (source_slot >= 7u) return 0u;
     return cycles[source_slot][destination_slot];
 }
 
@@ -1695,7 +1705,6 @@ static owned_cpu_status execute_move_long_memory_to_memory(
     step_kind *kind) {
     const uint64_t instruction_cycles =
         move_long_memory_to_memory_cycles(opcode);
-    const uint16_t source_ea = (uint16_t)(opcode & UINT16_C(0x003f));
     const uint16_t destination_ea = (uint16_t)(
         (((opcode >> 6) & 7u) << 3) | ((opcode >> 9) & 7u));
     data_alterable_memory_ea source;
@@ -1704,8 +1713,8 @@ static owned_cpu_status execute_move_long_memory_to_memory(
         cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
     if (status != OWNED_CPU_OK) return status;
 
-    status = resolve_data_alterable_memory_ea(cpu, source_ea, cursor, 4u,
-                                               &source);
+    status = resolve_memory_to_register_source_ea(cpu, opcode, cursor, 4u,
+                                                   &source);
     if (status != OWNED_CPU_OK) {
         cpu->fault_pc = instruction_pc;
         cpu->instruction_register = opcode;
