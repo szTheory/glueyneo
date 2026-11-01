@@ -3128,6 +3128,41 @@ class ActiveSceneObservationTests(unittest.TestCase):
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
         self.assertIn('config_save_on_exit = "false"',launch_identity["text"])
 
+    def test_active_scene_retains_requested_configuration_workspace(self):
+        with tempfile.TemporaryDirectory(prefix="active-scene-workspace-") as temporary:
+            root = Path(temporary)
+            run_directory = root / ("run-" + "a" * 32)
+            run_directory.mkdir()
+            captures = run_directory / "captures"
+            work_directory = run_directory / "work"
+            content = root / "content.gnmv"
+            content.write_bytes(b"synthetic selected content")
+            args = mock.Mock(timeout=1, capture_dir=captures, child_pid_file=None,
+                             configuration_work_directory=work_directory)
+            with mock.patch.object(smoke, "validate_inputs", return_value=(
+                    Path("app"), Path("core"), content,
+                    {"content_kind": "selected-mvs",
+                     "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "launch_window",
+                                   return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke.subprocess, "Popen",
+                                   side_effect=OSError("synthetic unavailable launch")) as launch:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "pinned active scene frontend could not be started"):
+                    smoke.run_mvs_active_scene(
+                        args, {"events": [], "capture_frames": [1], "active_frames": 2},
+                        invocation_id="a" * 32)
+
+            self.assertTrue(
+                work_directory.is_dir(),
+                "the retained report points into a per-run workspace that must outlive the invocation")
+            command = launch.call_args.args[0]
+            config = Path(command[command.index("--config") + 1])
+            self.assertEqual(config.parent, work_directory.resolve())
+            self.assertTrue(config.is_file())
+
     def test_active_preflight_failure_retains_private_diagnostic(self):
         failure=smoke.SmokeBlocked("input","synthetic invalid selected content")
         with tempfile.TemporaryDirectory() as temporary:

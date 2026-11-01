@@ -52,6 +52,22 @@ Y_ZOOM_SIZE = 0x20000
 
 
 class Phase08ZipRouteTests(unittest.TestCase):
+    def test_active_scene_frontend_args_use_per_run_configuration_workspace(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+
+        with tempfile.TemporaryDirectory(prefix="phase08-workspace-args-") as temporary:
+            run_directory = Path(temporary) / ("run-" + "a" * 32)
+            run_directory.mkdir()
+            captures = run_directory / "captures"
+            args = q._active_scene_frontend_args(
+                {"path": "core"}, captures, (Path("game.zip"), Path("bios.zip")),
+                Path("normalized.gnmv"), "zip")
+
+            self.assertEqual(
+                getattr(args, "configuration_work_directory", None),
+                (run_directory / "work").resolve(),
+                "each saved invocation needs a private configuration directory beside its captures")
+
     def test_zip_report_allows_a_fresh_ignored_attempt_path_without_replacing_it(self) -> None:
         from tools.mvs import qualify_local_boot as q
         path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
