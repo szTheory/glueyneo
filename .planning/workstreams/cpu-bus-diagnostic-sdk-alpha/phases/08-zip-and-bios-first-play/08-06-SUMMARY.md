@@ -130,7 +130,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Next Action
 
-The prepared `--phase08-recovery-report` command targets the preserved frontend report, but its current core identity is known to be stale. It will fail closed and will not launch a frontend; running it cannot produce the missing recovery acceptance. A fresh ten-run visual campaign would be required to bind new scene evidence to the current core. Because that repeats the completed visual boots, the next actor is the user to decide whether to authorize that full Terminal campaign. Until then, keep GUI execution stopped. Plan 06 remains incomplete at 1/2 tasks; all six Phase 08 requirements remain Pending.
+The prepared `--phase08-recovery-report` command targets the preserved frontend report, but its core identity is stale. It will fail closed before any GUI launch. The user authorized one current-core campaign to repair the concrete report-size failure and asked for optimization before it starts. That optimization and its focused checks are complete. The next actor is the user: run `zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository root in Terminal, then share its final status line. Plan 06 remains incomplete at 1/2 tasks; all six Phase 08 requirements remain Pending.
 
 ## TDD Gate Compliance
 
@@ -190,3 +190,42 @@ because the saved report's core digest differs from the current core. Task 1
 remains complete, Task 2 incomplete, plan status blocked, and all six
 requirements remain Pending. See 08-REVIEW.md and 08-EXECUTION-VALIDATION.md
 for earlier non-GUI evidence.
+
+## Measured Replay Efficiency Follow-up (2026-10-31)
+
+The previous full campaign spent repeated time replaying the same native visual
+prefix. Across its ten scene reports, effective input masks matched through
+frame 4,369 after removing only repeated no-op mask events. Against the current
+observation core and retained normalized bundle, a cold replay of 4,494 frames
+and 36 capture candidates took 78.661 seconds. Restoring the exact native state
+and replaying the changed tail took 4.466 seconds with the same expected
+captures. This measured branch saves 4,369 frames; projected savings across
+the ten visual cases are about 11 minutes. The earlier full campaign took
+about 20–25 minutes, so the new run is estimated at about 9–14 minutes; this
+end-to-end number is an estimate.
+
+`ReplayCheckpointSession` now reuses a private temporary checkpoint only when
+the core digest, normalized bundle digest, replay/evaluator implementation
+digests, checkpoint frame, and effective input prefix match. Each replay still
+runs in a fresh child and validates the same receipt; a missing or rejected
+checkpoint falls back to cold replay. Audio replays remain cold. The frozen
+Phase 06 inputs, scripted-start setup, ten frontend launches, capture windows,
+predicates, and 3,600 active-frame horizon remain unchanged. The optimization
+does not convert a cached result into acceptance evidence.
+
+Verification: frontend replay tests passed 18/18. A 179-test MVS run completed
+in 193.5 seconds and exposed two errors because the synthetic CLI fixture
+mocked the old replay-module interface; the fixture now mocks the checkpoint
+session, and the affected Phase08 recovery CLI class plus frontend replay suite
+passed 21/21. Python compilation and `git diff --check` passed. The full 179-
+test suite was not repeated after that fixture correction.
+
+One fresh Terminal campaign is still required: the saved frontend report is
+bound to an older core and the Phase08 receipt writer fix must be exercised on
+the current source. Terminal cannot be driven through the assistant's CUA
+surface. The user's next action is to run
+`zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository
+root in Terminal and keep the Mac idle until it exits. The runner refreshes the
+observation core, checks event access, then starts the bounded campaign. The
+user should share its final status line; a clean chat may resume in this same
+checkout with ignored `local/qualification/` and `build/` evidence preserved.

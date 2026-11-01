@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Task 08-06-02 saved frontend report passed visual/sound checks but receipt was not written; recovery continuation rejected the changed core identity
-last_updated: "2026-11-01T00:15:05Z"
+stopped_at: Task 08-06-02 awaits one refreshed Terminal campaign after measured visual replay-prefix optimization; preserved frontend evidence has a stale core identity
+last_updated: "2026-11-01T00:47:07Z"
 last_activity: 2026-10-31
-last_activity_desc: The bounded Terminal campaign completed ten visual runs and sound/temporal checks, but the Phase08 receipt exceeded the size cap. The writer fix landed; the saved report is bound to a different core and recovery must fail closed.
+last_activity_desc: Measured repeated native replay work, implemented guarded checkpoint reuse, fixed a JSON summary boundary, and passed focused regressions; one current-core Terminal campaign remains.
 state_head: e00cd9da51f46e81166987b9996d5b1969860f69
 progress:
   total_phases: 3
@@ -32,11 +32,11 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 06 of 15 (Task 08-06-02 resumed; preserved frontend evidence cannot be reused after the current core identity changed)
+Current Plan: 06 of 15 (Task 08-06-02 resumed; guarded replay-prefix reuse is implemented and focused checks pass)
 Total Plans in Phase: 15
-Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and is awaiting a decision on repeating the visual campaign with the current core
-Status: Executing Phase 08; Task 08-06-02 incomplete, waiting for a decision on whether to repeat the full visual campaign with the current core
-Last activity: 2026-10-31 — ten visual ZIP runs and all sound/temporal predicates passed, but the Phase08 receipt was not written; the recovery-only continuation rejects the preserved report because its core identity differs from the current build
+Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and now awaits one fresh Terminal campaign with the current core
+Status: Executing Phase 08; Task 08-06-02 implementation and focused checks are ready, with actual ZIP/recovery acceptance still pending
+Last activity: 2026-10-31 — bounded native replay checkpointing cuts repeated visual replay time; all frozen frontend cases still require fresh current-core evidence
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -207,13 +207,12 @@ available. Recovery exits before any frontend launch. Its prepared command
 would only write an incomplete refusal, so it cannot complete Task 08-06-02
 from this report.
 
-The MVS qualification suite passes after the repair. The Phase08 workflow suite
-has one separate existing failure: its current-rights fingerprint check finds
-`tests/libretro/retroarch_smoke.py` stale. That file and its owning plan are
-outside this task's scope and were left untouched. All six Phase08 requirements
-remain Pending; Plan 06 stays at one of two tasks complete; Phase 08 remains
-incomplete. A new full visual campaign needs the user's decision because it
-would repeat the ten completed boots.
+At that point, a new full visual campaign was awaiting a decision because it
+would repeat ten completed boots. The user then authorized one campaign to
+repair the concrete receipt-size failure and asked for runtime optimization
+first; the current pause below records the completed optimization and exact
+next action. All six Phase 08 requirements remain Pending, and Plan 06 remains
+at one of two tasks complete.
 
 The supplied folder reference and private Last Blade 2 feedback remain only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
@@ -230,16 +229,13 @@ resolved; actual frontend acceptance and publication remain separate and
 incomplete. Do not repeat completed gap plans or create a duplicate plan from
 the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
-**Next actor: user.** No safe recovery-only continuation can reuse the preserved
-report because its recorded core differs from the current build. Do not run the
-prepared recovery command expecting acceptance; it will fail closed before
-starting a frontend. A new full ten-run Terminal campaign is required to bind
-visual evidence to the current core. The user must decide whether to authorize
-that repeated campaign. Until then keep GUI execution stopped and preserve the
-ignored frontend report. All six requirements remain Pending, Phase 08 remains
-incomplete, and publication stays a later shipping step.
+The preserved report still cannot support recovery because its core identity is
+stale. The current runner now has measured native replay-prefix reuse, and the
+one repair campaign is ready. See the current pause at the end of this file for
+the exact Terminal command and handoff. All six requirements remain Pending,
+Phase 08 remains incomplete, and publication stays a later shipping step.
 
-## Session Continuity
+## Historical Session Continuity (Superseded Below)
 
 Plans 08-14 and 08-15 repair G-08-1 and G-08-2. Their focused checks and the
 current save, CI-policy and frontend suites passed. This continuation also
@@ -254,9 +250,8 @@ The phase-goal report is stale relative to the completed gap plans. Do not
 repeat the closed machine checks or create another gap plan until a refreshed
 goal assessment establishes remaining repository work. The prior GUIHOLD has
 been lifted, but the saved frontend report cannot be continued with the current
-core identity. A fresh Terminal-context visual run requires the user's decision
-because it repeats the ten completed visual boots. The separate shipping check
-is not started.
+core identity. At the time of this note, a fresh Terminal-context visual run
+awaited the user's decision. The separate shipping check is not started.
 
 Context can be cleared **in this checkout**; both gap summaries, the clean
 incremental code review, current state, roadmap, plans, UAT, diagnosis reports,
@@ -330,7 +325,45 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 
 ### Blockers
 
-- Plan 08-06 actual ZIP acceptance remains blocked/incomplete at 1/2 tasks. After the last docs commit, its Git branch ref was newer than `build.ninja`, making the observation-enabled core stale; targeted configure/build restored freshness. The assistant shell's event-posting check is denied and must not be used for a GUI retry. The guarded Terminal launcher now refreshes the core, then the user must rerun it. Keep all actual claims unknown.
+- Plan 08-06 actual ZIP acceptance remains incomplete at 1/2 tasks. The preserved report has a stale core identity, and no Phase08 receipt exists. The current Terminal launcher refreshes the observation core and checks keyboard event access. The assistant's CUA surface cannot drive Terminal; the user must run the bounded campaign. Until then, new scene, sound, notification, retry/sentinel, recovery and memory outcomes remain unaccepted.
+
+## Current Pause After Replay Optimization (2026-11-01)
+
+The previous Terminal campaign passed the ten visual ZIP cases and sound/
+temporal checks, but its Phase08 receipt exceeded the report limit. The receipt
+writer fix is committed. Its saved frontend report cannot be used for recovery
+because it records a different core identity, so the repaired runner needs one
+fresh campaign.
+
+The visual cases replayed the same effective input prefix through frame 4,369.
+A real-core benchmark measured 78.661 seconds for a cold replay and 4.466
+seconds for a restored branch with the same later inputs and captures. The
+runner now keeps an ephemeral, private native checkpoint bound to the core,
+normalized bundle, implementation hashes, frame and effective input prefix.
+Every branch still runs in a fresh child and validates the ordinary capture
+receipt; rejected or mismatched state falls back to cold replay. Audio remains
+cold. The observed branch saves 4,369 frames; projected savings across ten
+visual cases are about 11 minutes. A new full campaign is estimated at about
+9–14 minutes, based on the earlier 20–25-minute run and the measured replay
+reduction. These total-run numbers are estimates.
+
+The full MVS suite ran 179 tests in 193.5 seconds and found two errors because
+its fake replay module did not implement the new checkpoint-session interface.
+The fixture now mocks that interface; the affected Phase08 recovery CLI class
+and frontend replay suite pass together (21 tests), and Python compilation and
+`git diff --check` pass. The full MVS suite was not repeated after this
+test-fixture correction.
+
+The phase acceptance schedule remains unchanged: ten actual frontend cases,
+the scripted start, and the full 3,600 active frames remain required. The
+assistant cannot drive Terminal through CUA. **Next actor: user.** From the
+repository root in Terminal, run
+`zsh local/qualification/phase08-zip-terminal-run.zsh` once and keep the Mac
+idle until it exits. The guarded script checks event access and refreshes the
+observation-enabled core before launching. Share its final status line so the
+assistant can continue with saved evidence. Keep this checkout and preserve
+ignored `local/qualification/` and `build/` evidence. Context can be cleared
+after the scoped commit and Phase08 reconcile/check below.
 
 
 **Execution handoff supersession (2026-10-31):** Earlier notes saying ZIP loading

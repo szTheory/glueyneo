@@ -11,6 +11,7 @@ Glueyneo is a portable C Neo Geo MVS/AES emulation core. Phase 01 accepted the o
 - Prefer simple concrete modules, defined integer behavior, explicit byte order and checked resource limits. Hardware comments should explain evidence and timing. Avoid speculative frameworks and optimizations without representative profiles.
 - Distinguish emulated hardware time from host pacing. Preserve original hardware behavior, including slowdown, unless an option explicitly describes a deviation.
 - Keep durable saves, emulator snapshots, replay compatibility and public ABI versions separate. Test actual continuation and instance isolation before making those claims.
+- Before any command or test that may run for a meaningful time or occupy the shared computer, sanity-check its expected critical path, inspect existing timings/evidence, and look for safe repeated-work reductions first. Use a narrow timed slice when the dominant cost is unclear; label estimates separately from measurements. Keep fast development feedback distinct from full acceptance, and preserve the frozen inputs, thresholds, identities, and evidence requirements when optimizing.
 
 ## Evidence and documentation
 

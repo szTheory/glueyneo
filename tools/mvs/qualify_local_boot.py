@@ -6424,6 +6424,21 @@ def evaluate_retained_frontend_captures(report_path: Path, contract_path: Path
     return result
 
 
+def _replay_performance_summary(session: object) -> dict[str, object] | None:
+    """Include optional replay timing only when it is safe for JSON reports."""
+    summary_method = getattr(session, "summary", None)
+    if not callable(summary_method):
+        return None
+    try:
+        summary = summary_method()
+        if not isinstance(summary, dict):
+            return None
+        json.dumps(summary, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return summary
+
+
 def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               *, calibrate: bool = False,
                               sound_contract_path: Path | None = None,
@@ -6605,6 +6620,9 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     qualification_run_nonce = hashlib.sha256(os.urandom(32)).hexdigest()[:32]
     invocations = []
     runs = {}
+    replay_module = _load_frontend_replay()
+    replay_cache = (getattr(replay_module, "ReplayCheckpointSession", lambda: None)()
+                    if content_route == "zip" else None)
     normalized_media_identities: set[str] = set()
     identities_ok = True
     app_identity = None
@@ -6666,7 +6684,9 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                                           isinstance(work, str) else None))
                     if replay_configuration is None:
                         raise ValueError("configuration")
-                    actual["replay"] = _load_frontend_replay().run_replay(
+                    replay_runner = (replay_module.run_replay if replay_cache is None else
+                                     replay_cache.run_replay)
+                    actual["replay"] = replay_runner(
                         core, normalized, actual, replay_configuration)
                     if not _active_frontend_route_valid(
                             actual, media_pair, normalized, content_route):
@@ -6775,6 +6795,9 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                 break
         if not identities_ok:
             break
+    replay_performance = _replay_performance_summary(replay_cache)
+    if replay_cache is not None:
+        replay_cache.close()
     if (not calibrate and
             not _phase07_contract_files_unchanged(
                 contract_path, scene_digest, sound_contract_path, sound_digest)):
@@ -6806,6 +6829,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                                            if isinstance(sound_contract, dict) else None),
               "sound_contract_sha256": sound_digest,
               "predicates": outcomes, "invocations": invocations,
+              "replay_performance": replay_performance,
               "audio_trace": audio_trace, "audio_controls": audio_controls,
               "sound_outcomes": sound_outcomes}
     written = write_report(report_directory / "frontend-report.json", report)
@@ -6881,6 +6905,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             if content_route == "zip" else None,
             "phase08_report_written": phase08_written,
             "predicate_results": outcomes, "sound_outcomes": sound_outcomes,
+            "replay_performance": replay_performance,
             "audio_evidence": {key: audio_trace.get(key) for key in
                                ("status", "capture_status", "route_status", "audibility",
                                 "recognizable_sound")}}

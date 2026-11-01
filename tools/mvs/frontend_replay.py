@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import stat
 import subprocess
 import sys
 import tempfile
@@ -29,11 +30,16 @@ AUDIO_POLICY = "sampled_input_rgb_pcm_replay_v1"
 MAX_FRAMES = 8192
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024
+MAX_CHECKPOINT_STATE_BYTES = 64 * 1024 * 1024
 TIMEOUT_SECONDS = 180
 
 
 class ReplayError(ValueError):
     """Finite failure token; never include private paths or native diagnostics."""
+
+
+class ReplayCheckpointRejected(ReplayError):
+    """An optional state checkpoint was invalid; the caller may replay cold."""
 
 
 def _require(condition, token="invalid replay evidence"):
@@ -350,8 +356,29 @@ def _capture_pcm(invocation):
     return pcm
 
 
-def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
-    """Only called in the disposable child. Callback failures are latched."""
+def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None,
+                   checkpoint_frame=None, checkpoint_state=None, checkpoint_mask=0,
+                   stable_content_path=None):
+    """Only called in the disposable child. Callback failures are latched.
+
+    A visual-only checkpoint is an ephemeral acceleration aid. The caller must
+    bind it to this core, normalized bundle, and identical effective input
+    prefix. Audio replay always starts cold and cannot use this path.
+    """
+    checkpoint_requested = checkpoint_frame is not None or checkpoint_state is not None
+    if checkpoint_requested:
+        _require(audio_pcm is None and type(checkpoint_frame) is int and
+                 type(checkpoint_mask) is int and 0 <= checkpoint_mask <= 1023 and
+                 isinstance(candidates, set) and candidates and
+                 0 < checkpoint_frame < min(candidates),
+                 "invalid visual replay checkpoint")
+        _require(checkpoint_state is None or
+                 isinstance(checkpoint_state, bytes) and
+                 0 < len(checkpoint_state) <= MAX_CHECKPOINT_STATE_BYTES,
+                 "invalid visual replay checkpoint state")
+    if stable_content_path is not None:
+        _require(isinstance(stable_content_path, (str, Path)),
+                 "invalid stable replay content path")
     env_t = c.CFUNCTYPE(c.c_bool, c.c_uint, c.c_void_p)
     video_t = c.CFUNCTYPE(None, c.c_void_p, c.c_uint, c.c_uint, c.c_size_t)
     poll_t = c.CFUNCTYPE(None)
@@ -451,9 +478,19 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
     for name in ("retro_init", "retro_run", "retro_unload_game", "retro_deinit"):
         getattr(core, name).argtypes, getattr(core, name).restype = [], None
     core.retro_load_game.argtypes, core.retro_load_game.restype = [c.POINTER(Game)], c.c_bool
-    with tempfile.TemporaryDirectory(prefix="glueyneo-replay-content-") as temporary:
-        content_path = Path(temporary) / "selected.gnmv"
-        content_path.write_bytes(bundle)
+    content_context = (tempfile.TemporaryDirectory(prefix="glueyneo-replay-content-")
+                       if stable_content_path is None else None)
+    try:
+        if content_context is None:
+            content_path = Path(stable_content_path)
+            _require(content_path.is_absolute() and not content_path.is_symlink() and
+                     content_path.is_file() and
+                     _read(content_path, smoke.GNMV_MAX_BYTES) == bundle,
+                     "stable replay content changed")
+            content_path = content_path.resolve(strict=True)
+        else:
+            content_path = Path(content_context.name) / "selected.gnmv"
+            content_path.write_bytes(bundle)
         full_path = os.fsencode(str(content_path.resolve()))
         content_directory = os.fsencode(str(content_path.parent.resolve()))
         storage = c.create_string_buffer(bundle)
@@ -466,11 +503,44 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
         try:
             loaded = bool(core.retro_load_game(c.byref(game)))
             _require(loaded and not errors, "native load failure")
+            start_sequence = 0
+            if checkpoint_state is not None:
+                size_fn = getattr(core, "retro_serialize_size", None)
+                restore_fn = getattr(core, "retro_unserialize", None)
+                if size_fn is None or restore_fn is None:
+                    raise ReplayCheckpointRejected("checkpoint restore unsupported")
+                size_fn.argtypes, size_fn.restype = [], c.c_size_t
+                restore_fn.argtypes, restore_fn.restype = [c.c_void_p, c.c_size_t], c.c_bool
+                expected_size = int(size_fn())
+                if (not 0 < expected_size <= MAX_CHECKPOINT_STATE_BYTES or
+                        len(checkpoint_state) != expected_size):
+                    raise ReplayCheckpointRejected("checkpoint size rejected")
+                state_buffer = c.create_string_buffer(checkpoint_state, expected_size)
+                if not bool(restore_fn(state_buffer, expected_size)):
+                    raise ReplayCheckpointRejected("checkpoint restore rejected")
+                state.update(sequence=checkpoint_frame, mask=checkpoint_mask,
+                             polls=0, videos=0)
+                start_sequence = checkpoint_frame
             maximum = max(candidates) if audio_pcm is None else MAX_FRAMES
-            for sequence in range(1, maximum + 1):
+            checkpoint_bytes = None
+            for sequence in range(start_sequence + 1, maximum + 1):
                 state.update(sequence=sequence, mask=changes.get(sequence, state["mask"]), polls=0, videos=0)
                 core.retro_run()
                 _require(not errors and state["polls"] == state["videos"] == 1, "native replay failure")
+                if checkpoint_frame == sequence and checkpoint_state is None:
+                    size_fn = getattr(core, "retro_serialize_size", None)
+                    save_fn = getattr(core, "retro_serialize", None)
+                    if size_fn is not None and save_fn is not None:
+                        try:
+                            size_fn.argtypes, size_fn.restype = [], c.c_size_t
+                            save_fn.argtypes, save_fn.restype = [c.c_void_p, c.c_size_t], c.c_bool
+                            state_size = int(size_fn())
+                            if 0 < state_size <= MAX_CHECKPOINT_STATE_BYTES:
+                                state_buffer = c.create_string_buffer(state_size)
+                                if save_fn(state_buffer, state_size):
+                                    checkpoint_bytes = c.string_at(state_buffer, state_size)
+                        except (AttributeError, OverflowError, TypeError, ValueError):
+                            checkpoint_bytes = None
                 if audio_pcm is not None:
                     _require(len(audio_counts) == sequence, "missing audio callback")
                     if audio_offset == len(audio_pcm):
@@ -484,6 +554,13 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
             if loaded:
                 core.retro_unload_game()
             core.retro_deinit()
+        if checkpoint_requested:
+            _require(set(frames) == candidates, "missing replay candidate")
+        else:
+            _require(set(frames) == candidates, "missing replay candidate")
+    finally:
+        if content_context is not None:
+            content_context.cleanup()
     _require(not errors, "native cleanup failure")
     if audio_pcm is not None:
         return frames, dict(status="pass", stage="frontend_libretro_audio_callback_pre_flush",
@@ -491,7 +568,86 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None):
                             sample_frames=audio_offset // 4,
                             pcm_sha256=hashlib.sha256(audio_pcm).hexdigest(),
                             completed_sequences=len(audio_counts), frame_sample_counts=audio_counts)
+    if checkpoint_requested:
+        return frames, checkpoint_bytes
     return frames
+
+
+def _effective_input_prefix(changes, through_sequence):
+    """Canonicalize repeated identical masks so only real input changes bind state."""
+    mask = 0
+    transitions = []
+    for sequence, value in sorted(changes.items()):
+        if sequence > through_sequence:
+            break
+        if value != mask:
+            transitions.append([sequence, value])
+            mask = value
+    return transitions, mask
+
+
+def _checkpoint_state_path(spec):
+    mode = spec.get("mode") if isinstance(spec, dict) else None
+    fields = {"mode", "frame", "mask", "root"}
+    if mode == "restore":
+        fields |= {"sha256", "size"}
+    _require(mode in ("save", "restore") and set(spec) == fields,
+             "invalid replay checkpoint request")
+    _require(type(spec["frame"]) is int and spec["frame"] > 0 and
+             type(spec["mask"]) is int and 0 <= spec["mask"] <= 1023 and
+             isinstance(spec["root"], str) and os.path.isabs(spec["root"]),
+             "invalid replay checkpoint identity")
+    root = Path(spec["root"])
+    temp_root = Path(tempfile.gettempdir()).resolve(strict=True)
+    _require(not root.is_symlink() and root.is_dir(), "replay checkpoint directory unavailable")
+    root = root.resolve(strict=True)
+    _require(root != temp_root and root.parent == temp_root and
+             stat.S_IMODE(root.stat().st_mode) & 0o077 == 0,
+             "replay checkpoint directory is not private")
+    path = root / "native-prefix.state"
+    _require(path.parent == root and not path.is_symlink(), "unsafe replay checkpoint path")
+    if mode == "save":
+        _require(not path.exists(), "replay checkpoint path already exists")
+    else:
+        _require(path.is_file() and type(spec["size"]) is int and
+                 0 < spec["size"] <= MAX_CHECKPOINT_STATE_BYTES and
+                 _hash(spec["sha256"]), "replay checkpoint metadata is invalid")
+        info = path.stat()
+        _require(stat.S_ISREG(info.st_mode) and info.st_size == spec["size"],
+                 "replay checkpoint file identity changed")
+    return root, path
+
+
+def _read_checkpoint_state(spec, path):
+    with path.open("rb") as stream:
+        data = stream.read(MAX_CHECKPOINT_STATE_BYTES + 1)
+    _require(len(data) == spec["size"] and
+             hashlib.sha256(data).hexdigest() == spec["sha256"],
+             "replay checkpoint bytes changed")
+    return data
+
+
+def _write_checkpoint_state(path, state):
+    _require(isinstance(state, bytes) and
+             0 < len(state) <= MAX_CHECKPOINT_STATE_BYTES,
+             "replay checkpoint state exceeds its bound")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        view = memoryview(state)
+        offset = 0
+        while offset < len(view):
+            written = os.write(fd, view[offset:])
+            _require(written > 0, "replay checkpoint write failed")
+            offset += written
+        os.fsync(fd)
+    except Exception:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        raise
+    finally:
+        os.close(fd)
 
 
 def _worker(request):
@@ -506,8 +662,59 @@ def _worker(request):
     candidates = {n for cap in invocation["captures"] for n in range(cap["successful_video_interval"][0], cap["successful_video_interval"][1] + 1)}
     changes = {r["sample_sequence"]: r["sampled_mask"] for r in invocation["observations"] if r["event_kind"] == "S"}
     pcm = _capture_pcm(invocation) if "audio" in evidence else None
-    replayed = (_replay_frames(core["path"], bundle, changes, candidates) if pcm is None else
-                _replay_frames(core["path"], bundle, changes, candidates, audio_pcm=pcm))
+    checkpoint = request.get("checkpoint")
+    checkpoint_metadata = None
+    shared_content_path = request.get("shared_content_path")
+    if checkpoint is None:
+        replayed = (_replay_frames(core["path"], bundle, changes, candidates) if pcm is None else
+                    _replay_frames(core["path"], bundle, changes, candidates, audio_pcm=pcm))
+    else:
+        _require(pcm is None and isinstance(shared_content_path, str) and
+                 Path(shared_content_path).is_absolute(),
+                 "checkpoint replay requires stable visual content")
+        checkpoint_frame = checkpoint["frame"]
+        prefix, prefix_mask = _effective_input_prefix(changes, checkpoint_frame)
+        _require(prefix_mask == checkpoint["mask"] and checkpoint_frame < min(candidates),
+                 "replay checkpoint does not bind this input prefix")
+        if checkpoint["mode"] == "save":
+            root, checkpoint_path = _checkpoint_state_path(checkpoint)
+            replayed, state_bytes = _replay_frames(
+                core["path"], bundle, changes, candidates,
+                checkpoint_frame=checkpoint_frame, checkpoint_mask=prefix_mask,
+                stable_content_path=shared_content_path)
+            if state_bytes is None:
+                checkpoint_metadata = {"status": "unavailable", "frame": checkpoint_frame}
+            else:
+                try:
+                    _write_checkpoint_state(checkpoint_path, state_bytes)
+                    checkpoint_metadata = {
+                        "status": "saved", "frame": checkpoint_frame,
+                        "size": len(state_bytes),
+                        "sha256": hashlib.sha256(state_bytes).hexdigest(),
+                    }
+                except (OSError, ReplayError):
+                    try:
+                        checkpoint_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    checkpoint_metadata = {"status": "unavailable", "frame": checkpoint_frame}
+        else:
+            try:
+                root, checkpoint_path = _checkpoint_state_path(checkpoint)
+                state_bytes = _read_checkpoint_state(checkpoint, checkpoint_path)
+            except ReplayError:
+                return {"_checkpoint_cache": {"status": "rejected"}}
+            try:
+                replayed, _ = _replay_frames(
+                    core["path"], bundle, changes, candidates,
+                    checkpoint_frame=checkpoint_frame, checkpoint_state=state_bytes,
+                    checkpoint_mask=prefix_mask, stable_content_path=shared_content_path)
+            except ReplayCheckpointRejected:
+                return {"_checkpoint_cache": {"status": "rejected"}}
+            checkpoint_metadata = {
+                "status": "restored", "frame": checkpoint_frame,
+                "size": len(state_bytes), "sha256": hashlib.sha256(state_bytes).hexdigest(),
+            }
     frames, audio = (replayed, None) if pcm is None else replayed
     results = []
     for capture, rgb in zip(invocation["captures"], wanted):
@@ -523,6 +730,8 @@ def _worker(request):
     if audio is not None:
         _require(_capture_pcm(invocation) == pcm, "audio identity changed")
         result["audio"] = audio
+    if checkpoint_metadata is not None:
+        result["_checkpoint_cache"] = checkpoint_metadata
     return result
 
 
@@ -567,18 +776,201 @@ def _child(request):
             process.stderr.close()
 
 
+def _run_replay_request(core, bundle, invocation, configuration_identity, *,
+                        require_audio=False, checkpoint=None,
+                        shared_content_path=None):
+    _require(isinstance(core, dict) and isinstance(core.get("path"), str) and
+             _hash(core.get("sha256")), "invalid replay core")
+    _require(type(require_audio) is bool and
+             (not require_audio or _audio_binding(invocation) is not None),
+             "missing audio stages")
+    bundle_hash = invocation.get("selected_bundle_sha256")
+    replay_binding(core["sha256"], bundle_hash, invocation, configuration_identity)
+    request = dict(core=core, bundle=str(bundle), invocation=invocation,
+                   configuration_identity=configuration_identity)
+    if checkpoint is not None:
+        request["checkpoint"] = checkpoint
+        request["shared_content_path"] = str(shared_content_path)
+    response = _child(request)
+    checkpoint_metadata = (response.pop("_checkpoint_cache", None)
+                           if isinstance(response, dict) else None)
+    if (isinstance(checkpoint_metadata, dict) and
+            checkpoint_metadata.get("status") == "rejected"):
+        return None, checkpoint_metadata
+    _require(validate_receipt(response, core["sha256"], bundle_hash,
+                              invocation, configuration_identity),
+             "invalid replay receipt")
+    return response, checkpoint_metadata
+
+
+class ReplayCheckpointSession:
+    """Reuse a byte-bound native visual prefix across isolated replay children.
+
+    Each child still initializes its own core and reloads the same stable
+    normalized bundle path. A serialized prefix is reused only for the same
+    core, bundle, implementation, checkpoint frame, and effective input masks.
+    Unsupported or rejected checkpoints fall back to an ordinary cold replay.
+    """
+
+    def __init__(self):
+        self._temporary = None
+        self._root = None
+        self._bundle_path = None
+        self._bundle_sha256 = None
+        self._entry = None
+        self._disabled = False
+        self._closed = False
+        self._stats = {"calls": 0, "cached_calls": 0, "cold_calls": 0,
+                       "fallback_calls": 0, "saved_frames": 0,
+                       "checkpoint_bytes": 0, "elapsed_seconds": 0.0,
+                       "cache_status": "not-used"}
+        try:
+            self._temporary = tempfile.TemporaryDirectory(prefix="glueyneo-replay-cache-")
+            self._root = Path(self._temporary.name).resolve(strict=True)
+            self._bundle_path = self._root / "selected.gnmv"
+        except (OSError, RuntimeError):
+            self._disabled = True
+            self._stats["cache_status"] = "temporary-storage-unavailable"
+
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        if self._temporary is not None:
+            self._temporary.cleanup()
+            self._temporary = None
+
+    def __del__(self):
+        self.close()
+
+    def summary(self):
+        return {**self._stats,
+                "elapsed_seconds": round(float(self._stats["elapsed_seconds"]), 3)}
+
+    def run_replay(self, core, bundle, invocation, configuration_identity, *,
+                   require_audio=False):
+        started = time.perf_counter()
+        self._stats["calls"] += 1
+        try:
+            if (require_audio or self._disabled or self._closed or
+                    self._root is None):
+                self._stats["cold_calls"] += 1
+                return run_replay(core, bundle, invocation, configuration_identity,
+                                  require_audio=require_audio)
+            return self._run_visual(core, bundle, invocation, configuration_identity)
+        finally:
+            self._stats["elapsed_seconds"] += time.perf_counter() - started
+
+    def _stable_bundle(self, bundle, expected_hash):
+        data = _read(bundle, smoke.GNMV_MAX_BYTES)
+        _require(smoke.is_normalized_mvs_bundle(data) and
+                 hashlib.sha256(data).hexdigest() == expected_hash,
+                 "normalized replay bundle identity changed")
+        if self._bundle_sha256 is None:
+            fd = os.open(self._bundle_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                offset = 0
+                view = memoryview(data)
+                while offset < len(view):
+                    written = os.write(fd, view[offset:])
+                    _require(written > 0, "stable replay bundle write failed")
+                    offset += written
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            self._bundle_sha256 = expected_hash
+        else:
+            _require(self._bundle_sha256 == expected_hash and
+                     _read(self._bundle_path, smoke.GNMV_MAX_BYTES) == data,
+                     "stable replay bundle changed")
+        return self._bundle_path
+
+    def _run_visual(self, core, bundle, invocation, configuration_identity):
+        _require(isinstance(core, dict) and isinstance(core.get("path"), str) and
+                 _hash(core.get("sha256")), "invalid replay core")
+        expected_bundle_hash = invocation.get("selected_bundle_sha256")
+        replay_binding(core["sha256"], expected_bundle_hash, invocation,
+                       configuration_identity)
+        stable_bundle = self._stable_bundle(bundle, expected_bundle_hash)
+        candidates = {n for cap in invocation["captures"]
+                      for n in range(cap["successful_video_interval"][0],
+                                     cap["successful_video_interval"][1] + 1)}
+        changes = {r["sample_sequence"]: r["sampled_mask"]
+                   for r in invocation["observations"] if r["event_kind"] == "S"}
+        checkpoint_frame = min(candidates) - 1 if candidates else 0
+        if checkpoint_frame <= 0:
+            self._disabled = True
+            self._stats["cache_status"] = "no-safe-prefix"
+            self._stats["cold_calls"] += 1
+            return run_replay(core, stable_bundle, invocation, configuration_identity)
+        prefix, mask = _effective_input_prefix(changes, checkpoint_frame)
+        implementation = _implementation_identity()
+        cache_key = hashlib.sha256(_canonical({
+            "core": core["sha256"], "bundle": expected_bundle_hash,
+            "implementation": implementation, "frame": checkpoint_frame,
+            "prefix": prefix,
+        })).hexdigest()
+        if self._entry is not None and self._entry["key"] != cache_key:
+            self._stats["cache_status"] = "prefix-mismatch"
+            self._stats["cold_calls"] += 1
+            return run_replay(core, stable_bundle, invocation, configuration_identity)
+        if self._entry is None:
+            checkpoint = {"mode": "save", "frame": checkpoint_frame,
+                          "mask": mask, "root": str(self._root)}
+        else:
+            checkpoint = {"mode": "restore", "frame": checkpoint_frame,
+                          "mask": mask, "root": str(self._root),
+                          "size": self._entry["size"],
+                          "sha256": self._entry["sha256"]}
+        receipt, metadata = _run_replay_request(
+            core, stable_bundle, invocation, configuration_identity,
+            checkpoint=checkpoint, shared_content_path=stable_bundle)
+        if checkpoint["mode"] == "restore":
+            if not isinstance(metadata, dict) or metadata.get("status") != "restored":
+                self._entry = None
+                self._disabled = True
+                self._stats["fallback_calls"] += 1
+                self._stats["cache_status"] = "restore-rejected"
+                try:
+                    (self._root / "native-prefix.state").unlink(missing_ok=True)
+                except OSError:
+                    pass
+                self._stats["cold_calls"] += 1
+                return run_replay(core, stable_bundle, invocation,
+                                  configuration_identity)
+            self._stats["cached_calls"] += 1
+            self._stats["saved_frames"] += checkpoint_frame
+            self._stats["cache_status"] = "reused"
+            _require(receipt is not None, "cached replay receipt is missing")
+            return receipt
+        if isinstance(metadata, dict) and metadata.get("status") == "saved":
+            state_spec = {"mode": "restore", "frame": checkpoint_frame,
+                          "mask": mask, "root": str(self._root),
+                          "size": metadata.get("size"),
+                          "sha256": metadata.get("sha256")}
+            _checkpoint_state_path(state_spec)
+            _read_checkpoint_state(state_spec, self._root / "native-prefix.state")
+            self._entry = {"key": cache_key, "size": state_spec["size"],
+                           "sha256": state_spec["sha256"]}
+            self._stats["checkpoint_bytes"] = state_spec["size"]
+            self._stats["cache_status"] = "ready"
+        else:
+            self._disabled = True
+            self._stats["cache_status"] = "unsupported"
+        _require(receipt is not None, "cold replay receipt is missing")
+        self._stats["cold_calls"] += 1
+        return receipt
+
+
 def run_replay(core, bundle, invocation, configuration_identity, *, require_audio=False):
     """Execute one isolated bounded replay, returning private reviewable evidence."""
     try:
         _require(isinstance(core, dict) and isinstance(core.get("path"), str) and _hash(core.get("sha256")))
         _require(type(require_audio) is bool and
                  (not require_audio or _audio_binding(invocation) is not None), "missing audio stages")
-        bundle_hash = invocation.get("selected_bundle_sha256")
-        replay_binding(core["sha256"], bundle_hash, invocation, configuration_identity)
-        receipt = _child(dict(core=core, bundle=str(bundle), invocation=invocation,
-                              configuration_identity=configuration_identity))
-        _require(validate_receipt(receipt, core["sha256"], bundle_hash, invocation, configuration_identity),
-                 "invalid replay receipt")
+        receipt, _ = _run_replay_request(
+            core, bundle, invocation, configuration_identity,
+            require_audio=require_audio)
         return receipt
     except ReplayError:
         raise

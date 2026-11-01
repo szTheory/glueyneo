@@ -466,6 +466,25 @@ support against the installed GSD runtime when workflow prose and the CLI
 disagree; record the supported validation path instead of repeating a rejected
 flag.
 
+## Command and qualification efficiency review
+
+Standing user direction, 2026-10-31: sanity-check runtime and optimization
+opportunities before every meaningful command, especially commands that keep
+the shared computer busy or require the owner to wait. Read existing reports
+and timestamps first; when the bottleneck is unclear, time one narrow,
+representative slice before starting the full campaign. Look for repeated
+builds, repeated setup, duplicated cases, and deterministic prefixes that can
+be safely reused. Distinguish measured timings from estimates in updates and
+handoffs.
+
+Keep the fast development loop separate from full acceptance. An optimization
+may reuse work only when exact inputs, code identity, and relevant state are
+bound and revalidated; it must not shorten frozen emulated schedules, weaken
+predicates, or turn cached output into new acceptance evidence. Preserve cold
+and full-path checks where they establish a distinct claim. Record the measured
+baseline, the in-scope reduction, and any remaining user-visible time before a
+shared-machine run.
+
 ## CI/CD efficiency review
 
 Reaffirmed 2026-10-31: apply this review by default whenever observing an

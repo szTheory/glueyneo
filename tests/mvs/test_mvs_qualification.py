@@ -1333,6 +1333,16 @@ def make_archive(*, method: int = zipfile.ZIP_DEFLATED,
 
 
 class Phase08RecoveryCliTests(unittest.TestCase):
+    def test_optional_replay_profile_must_be_json_serializable(self):
+        from tools.mvs import qualify_local_boot as q
+
+        session = mock.Mock()
+        session.summary.return_value = mock.Mock()
+        self.assertIsNone(q._replay_performance_summary(session))
+        session.summary.return_value = {"calls": 2, "elapsed_seconds": 3.5}
+        self.assertEqual(q._replay_performance_summary(session),
+                         {"calls": 2, "elapsed_seconds": 3.5})
+
     def _run_ordinary_main(self, root: Path, *, unknown_notification: bool = False):
         from tools.mvs import qualify_local_boot as q
 
@@ -1572,7 +1582,14 @@ class Phase08RecoveryCliTests(unittest.TestCase):
                 stack.enter_context(mock.patch.object(q, "_phase07_contract_files_unchanged",
                                                       return_value=True))
                 replay = mock.Mock()
-                replay.run_replay.return_value = {"status": "pass"}
+                replay_session = replay.ReplayCheckpointSession.return_value
+                replay_session.run_replay.return_value = {"status": "pass"}
+                replay_session.summary.return_value = {
+                    "calls": 10, "cached_calls": 0, "cold_calls": 10,
+                    "fallback_calls": 0, "saved_frames": 0,
+                    "checkpoint_bytes": 0, "elapsed_seconds": 1.0,
+                    "cache_status": "ready",
+                }
                 stack.enter_context(mock.patch.object(q, "_load_frontend_replay",
                                                       return_value=replay))
                 stack.enter_context(mock.patch.object(q, "_run_active_scene_audio_trace",

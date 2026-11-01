@@ -219,6 +219,7 @@ class ReplayTests(unittest.TestCase):
         def core_for(mode):
             callbacks = {}
             raw = c.create_string_buffer(bytes([3, 2, 1, 0]) * (320 * 224))
+            frame_count = [0]
             core = type("Core", (), {})()
             for name in ("environment", "video_refresh", "input_poll", "input_state", "audio_sample_batch"):
                 setattr(core, "retro_set_" + name, Function(lambda cb, name=name: callbacks.update({name: cb})))
@@ -229,17 +230,38 @@ class ReplayTests(unittest.TestCase):
                 return True
             core.retro_load_game = Function(load)
             def run():
+                frame_count[0] += 1
                 callbacks["input_poll"]()
                 if mode == "double_poll":
                     callbacks["input_poll"]()
-                callbacks["input_state"](0, 1, 0, 2)
+                pressed = callbacks["input_state"](0, 1, 0, 2)
                 if mode == "invalid_input":
                     callbacks["input_state"](9, 1, 0, 2)
                 if mode == "no_video":
                     return
+                if mode == "checkpoint":
+                    value = frame_count[0] & 0xff
+                    color = (value << 16) | ((value if pressed else 0) << 8) | value
+                    pixels = (c.c_uint32 * (320 * 224)).from_buffer(raw)
+                    for index in range(len(pixels)):
+                        pixels[index] = color
                 callbacks["video_refresh"](None if mode == "null" else c.cast(raw, c.c_void_p),
                                              321 if mode == "geometry" else 320, 224, 1280)
             core.retro_run = Function(run)
+            core.retro_serialize_size = Function(lambda: 4)
+            def serialize(destination, size):
+                if size != 4:
+                    return False
+                value = c.c_uint32(frame_count[0])
+                c.memmove(destination, c.byref(value), size)
+                return True
+            def unserialize(source, size):
+                if size != 4:
+                    return False
+                frame_count[0] = c.cast(source, c.POINTER(c.c_uint32)).contents.value
+                return True
+            core.retro_serialize = Function(serialize)
+            core.retro_unserialize = Function(unserialize)
             core.retro_unload_game = Function(lambda: None)
             core.retro_deinit = Function(lambda: None)
             return core
@@ -250,6 +272,20 @@ class ReplayTests(unittest.TestCase):
             with self.subTest(mode=mode), mock.patch.object(replay.c, "CDLL", return_value=core_for(mode)):
                 with self.assertRaises(replay.ReplayError):
                     replay._replay_frames("core", b"bundle", {1: 0}, {1})
+
+        candidates = {3, 4, 5}
+        changed_at_three = {1: 0, 3: 1}
+        changed_at_four = {1: 0, 4: 1}
+        with mock.patch.object(replay.c, "CDLL", side_effect=lambda _path: core_for("checkpoint")):
+            expected = replay._replay_frames("core", b"bundle", changed_at_four, candidates)
+            _prefix, snapshot = replay._replay_frames(
+                "core", b"bundle", changed_at_three, candidates,
+                checkpoint_frame=2, checkpoint_mask=0)
+            restored, _unused = replay._replay_frames(
+                "core", b"bundle", changed_at_four, candidates,
+                checkpoint_frame=2, checkpoint_state=snapshot, checkpoint_mask=0)
+        self.assertEqual(restored, expected,
+                         "unserialize must reproduce the cold core's post-checkpoint frames")
 
     def test_audio_binding_requires_stages_contract_converter_and_complete_receipt(self):
         import wave
@@ -460,6 +496,85 @@ void retro_deinit(void) { }
             result = subprocess.run([sys.executable, "-B", "-c", code, str(replay.ROOT / "tools/mvs"), str(library)],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
             self.assertEqual(result.returncode, 0, "input-only producer must drive multiple actual C callbacks")
+
+
+class ReplayCheckpointSessionTests(unittest.TestCase):
+    @staticmethod
+    def _visual_invocation(mask=0):
+        inv = invocation()
+        bundle = b"bundle"
+        inv["selected_bundle_sha256"] = hashlib.sha256(bundle).hexdigest()
+        inv["observations"] = [dict(event_kind="B", sample_sequence=0,
+                                    sampled_mask=0, successful_video_sequence=0,
+                                    executed_cycles=0, invocation_id="test"),
+                               dict(event_kind="S", sample_sequence=1,
+                                    sampled_mask=mask, successful_video_sequence=0,
+                                    executed_cycles=0, invocation_id="test")]
+        inv["observations"].extend(
+            dict(event_kind="V", sample_sequence=sequence, sampled_mask=mask,
+                 successful_video_sequence=sequence, executed_cycles=sequence * 100,
+                 invocation_id="test") for sequence in range(1, 14))
+        inv["captures"] = [dict(path="capture.png", sha256="c" * 64,
+                                successful_video_interval=[10, 13], target_frame=10)]
+        return inv, bundle
+
+    def test_effective_prefix_ignores_only_repeated_noop_masks(self):
+        first, first_mask = replay._effective_input_prefix(
+            {1: 0, 322: 0, 4371: 32}, 4369)
+        second, second_mask = replay._effective_input_prefix(
+            {1: 0, 323: 0, 4371: 32}, 4369)
+        self.assertEqual((first, first_mask), (second, second_mask))
+        changed, changed_mask = replay._effective_input_prefix(
+            {1: 0, 322: 32}, 4369)
+        self.assertNotEqual((first, first_mask), (changed, changed_mask))
+
+    def test_session_reuses_checkpoint_only_for_same_core_bundle_and_prefix(self):
+        inv, bundle = self._visual_invocation()
+        other_prefix, _ = self._visual_invocation(mask=1)
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle_path = Path(temporary) / "selected.gnmv"
+            bundle_path.write_bytes(bundle)
+            requests = []
+
+            def child(request):
+                requests.append(request)
+                checkpoint = request.get("checkpoint")
+                if checkpoint is None:
+                    return {"status": "pass"}
+                _root, state_path = replay._checkpoint_state_path(checkpoint)
+                if checkpoint["mode"] == "save":
+                    state = b"native test state"
+                    replay._write_checkpoint_state(state_path, state)
+                    metadata = {"status": "saved", "frame": checkpoint["frame"],
+                                "size": len(state), "sha256": hashlib.sha256(state).hexdigest()}
+                else:
+                    replay._read_checkpoint_state(checkpoint, state_path)
+                    metadata = {"status": "restored", "frame": checkpoint["frame"],
+                                "size": checkpoint["size"], "sha256": checkpoint["sha256"]}
+                return {"status": "pass", "_checkpoint_cache": metadata}
+
+            session = replay.ReplayCheckpointSession()
+            try:
+                with mock.patch.object(replay.smoke, "is_normalized_mvs_bundle", return_value=True), \
+                        mock.patch.object(replay, "_child", side_effect=child), \
+                        mock.patch.object(replay, "validate_receipt", return_value=True):
+                    self.assertEqual(session.run_replay(
+                        {"path": "core", "sha256": "a" * 64}, bundle_path,
+                        inv, "configuration")["status"], "pass")
+                    self.assertEqual(session.run_replay(
+                        {"path": "core", "sha256": "a" * 64}, bundle_path,
+                        inv, "configuration")["status"], "pass")
+                    self.assertEqual(session.run_replay(
+                        {"path": "core", "sha256": "a" * 64}, bundle_path,
+                        other_prefix, "configuration")["status"], "pass")
+                self.assertEqual([row.get("checkpoint", {}).get("mode") for row in requests],
+                                 ["save", "restore", None])
+                stats = session.summary()
+                self.assertEqual(stats["cached_calls"], 1)
+                self.assertEqual(stats["saved_frames"], 9)
+                self.assertEqual(stats["cache_status"], "prefix-mismatch")
+            finally:
+                session.close()
 
 
 class ContinuationReplayAlignmentTests(unittest.TestCase):
