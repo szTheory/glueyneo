@@ -1837,6 +1837,106 @@ class Phase08RecoveryContinuationCliTests(unittest.TestCase):
             for directory in owned_directories:
                 shutil.rmtree(directory, ignore_errors=True)
 
+    def test_saved_frontend_sound_windows_use_distinct_private_run_directories(self):
+        from tools.mvs import qualify_local_boot as q
+
+        run_nonce = uuid.uuid4().hex
+        bundle_sha = "3" * 64
+        input_identity = [
+            {"role": "game_zip", "path": "private-game.zip", "sha256": "1" * 64},
+            {"role": "bios_zip", "path": "private-bios.zip", "sha256": "2" * 64},
+        ]
+        predicates = {name: "pass" for name in
+                      ("scene", "composition", "right", "left", "projectile",
+                       "release", "combined", "scroll", "overall")}
+        sound_outcomes = {name: "pass" for name in ("music", "fire", "release", "overall")}
+        trace_names = ("normal-action", "normal-control", "muted-action", "disabled-action")
+        traces = {name: {"status": "pass", "trace_name": name} for name in trace_names}
+        report = {
+            "status": "complete", "content_route": "zip", "predicates": predicates,
+            "sound_outcomes": sound_outcomes, "sources": {"core_sha256": "4" * 64},
+            "audio_trace": traces["normal-action"],
+            "audio_controls": {"status": "pass", "traces": traces,
+                               "sound_outcomes": {"music": "pass"}},
+            "invocations": [{"run_nonce": run_nonce, "invocation_id": uuid.uuid4().hex,
+                             "selected_bundle_sha256": bundle_sha} for _ in range(10)],
+            "app_identity": {}, "configuration_identity": "5" * 64,
+            "contract_identity": "6" * 64, "native_contract_identity": "7" * 64,
+            "frontend_schedule_identity": "8" * 64, "sound_contract_identity": "9" * 64,
+            "sound_contract_sha256": "a" * 64,
+        }
+        actuals = {
+            name: {"content_route": "zip", "selected_bundle_sha256": bundle_sha,
+                   "system_bios_sha256": "2" * 64, "identity": {},
+                   "invocation_id": uuid.uuid4().hex}
+            for name in trace_names
+        }
+        action_evidence = {"actual": actuals["normal-action"], "rows": [], "pcm": b"action"}
+        control_evidence = {"actual": actuals["normal-control"], "rows": [], "pcm": b"control"}
+        seen_directories = []
+        stages = []
+
+        def read_trace(trace, *args, **kwargs):
+            stages.append("read:" + trace["trace_name"])
+            return {"actual": actuals[trace["trace_name"]], "rows": [],
+                    "pcm": b"retained-pcm"}
+
+        def create_directory(*args):
+            stages.append("directory")
+            return recording_directories[len(seen_directories)]
+
+        def record_once(actual, rows, pcm, role, bounds, directory, active_frames):
+            stages.append("record:" + role)
+            if directory in seen_directories:
+                raise FileExistsError("action and control sound windows share a private output path")
+            seen_directories.append(directory)
+            return {"role": role, "windows": {}}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report_path = root / "frontend-report.json"
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            recording_directories = [root / ("run-" + "b" * 32),
+                                     root / ("run-" + "c" * 32)]
+            patches = (
+                mock.patch.object(q, "phase08_frontend_report_path_is_allowed",
+                                  return_value=True),
+                mock.patch.object(q, "_phase08_saved_frontend_report_identity_is_current",
+                                  return_value=True),
+                mock.patch.object(q, "evaluate_retained_frontend_captures",
+                                  return_value={"status": "retained_frontend_evaluated",
+                                                 "predicate_results": predicates}),
+                mock.patch.object(q, "_read_frontend_audio_trace", side_effect=read_trace),
+                mock.patch.object(q, "_active_frontend_identity_matches", return_value=True),
+                mock.patch.object(q, "_frontend_audio_pair_inputs_valid",
+                                  side_effect=lambda *args: stages.append("pair") or True),
+                mock.patch.object(q, "active_scene_configuration_identity", return_value="schedule"),
+                mock.patch.object(q, "_frontend_sound_window_bounds",
+                                  side_effect=lambda *args: stages.append("bounds") or {
+                                      "music": (0, 1), "fire": (2, 3), "release": (4, 5)}),
+                mock.patch.object(q, "_create_active_scene_run_directory",
+                                  side_effect=create_directory),
+                mock.patch.object(q, "_frontend_sound_window_recording", side_effect=record_once),
+                mock.patch.object(q, "_phase07_calibration_outcomes",
+                                  return_value=sound_outcomes),
+            )
+            with ExitStack() as stack:
+                for patcher in patches:
+                    stack.enter_context(patcher)
+                result = q._phase08_saved_frontend_observation(
+                    report_path, input_identity=input_identity, importer_identity={}, core={},
+                    sources={}, contract={"frontend": {"app_identity": {}}},
+                    sound_contract={}, schedule={"active_frames": 10},
+                    scene_digest="scene", sound_digest="sound",
+                    smoke=mock.Mock())
+
+        self.assertEqual(
+            seen_directories, recording_directories,
+            f"action/control evidence must use separate private output directories; stages={stages}")
+        self.assertIsNotNone(
+            result,
+            "retained action/control windows need separate directories to avoid exclusive-file collisions")
+
     def test_recovery_report_path_rejects_symlink_out_of_tree_and_duplicate_json(self):
         from tools.mvs import qualify_local_boot as q
         run_id = uuid.uuid4().hex
