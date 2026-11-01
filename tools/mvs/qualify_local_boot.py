@@ -2665,6 +2665,26 @@ def phase08_zip_report_path_is_allowed(path: Path) -> bool:
     except OSError:
         return False
     return ignored(candidate)
+
+
+def phase08_frontend_report_path_is_allowed(path: Path) -> bool:
+    """Allow only an existing, ignored report inside one private Phase06 run."""
+    candidate = Path(path)
+    if (candidate.is_absolute() or
+            re.fullmatch(
+                r"local/qualification/phase06/run-[0-9a-f]{32}/frontend-report\.json",
+                candidate.as_posix()) is None or
+            candidate.is_symlink() or not private_active_capture_directory_is_safe(
+                candidate.parent)):
+        return False
+    try:
+        root = (PROJECT_ROOT / PHASE06_RUN_ROOT).resolve(strict=True)
+        resolved = candidate.resolve(strict=True)
+        return (candidate.is_file() and ignored(candidate) and
+                resolved.is_relative_to(root) and
+                0 < candidate.stat().st_size <= QUALIFICATION_REPORT_MAX_BYTES)
+    except (OSError, RuntimeError, ValueError):
+        return False
 PHASE07_RUN_ROOT = Path("local/qualification/phase07")
 PHASE06_CALIBRATION_FRAMES = (2523, 2550, 2560, 2580, 2620, 2700)
 # The existing frame API repays the previous frame's instruction excess. A
@@ -6412,7 +6432,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               content_route: str = "gnmv",
                               zip_input_manifest: Path = PHASE08_INPUTS_PATH,
                               phase08_report_path: Path = PHASE08_ZIP_REPORT_PATH,
-                              phase08_recovery_services: dict[str, object] | None = None) -> dict[str, object]:
+                              phase08_recovery_services: dict[str, object] | None = None,
+                              recovery_report_path: Path | None = None) -> dict[str, object]:
     """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
     unknown = {name: "unknown" for name in
                ("scene", "composition", "right", "left", "projectile", "release",
@@ -6422,6 +6443,22 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     if (type(audio_only) is not bool or type(audio_controls_only) is not bool or
             (audio_only or audio_controls_only) and calibrate or audio_only and audio_controls_only):
         return failure
+    if recovery_report_path is not None:
+        if content_route != "zip" or calibrate or audio_only or audio_controls_only:
+            return {**failure, "status": "phase08_recovery_mode_rejected"}
+        if not phase08_frontend_report_path_is_allowed(recovery_report_path):
+            memory, _ = _phase08_zip_memory_measurement()
+            report_written = write_phase08_zip_report({
+                "status": "incomplete", "content_route": "zip",
+                "blocked_reason": "saved_frontend_report_rejected",
+                "blocked_stage": "frontend-report",
+                "predicate_results": failure["predicate_results"],
+                "sound_outcomes": {name: "unknown" for name in
+                                   ("music", "fire", "release", "overall")},
+                "memory_high_water": "unknown", "memory_measurement": memory,
+            }, path=phase08_report_path)
+            return {**failure, "status": "phase08_recovery_report_rejected",
+                    "phase08_report_written": report_written}
     if content_route not in ("gnmv", "zip"):
         return {**failure, "status": "active_scene_route_rejected"}
     if ((content_route == "zip" and
@@ -6492,10 +6529,19 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     # contract. Host capture windows may retime these same controls; calibration
     # and exact-capture review freeze that explicit translation before acceptance.
     evaluation_contract = dict(contract, schedule=schedule)
+    smoke = _load_retroarch_smoke()
+    if recovery_report_path is not None:
+        return _continue_phase08_zip_recovery(
+            recovery_report_path, phase08_report_path=phase08_report_path,
+            input_identity=input_identity, media_pair=media_pair,
+            contract_path=contract_path, contract=contract,
+            sound_contract_path=sound_contract_path, sound_contract=sound_contract,
+            scene_digest=scene_digest, sound_digest=sound_digest,
+            importer_identity=importer_identity, core=core, sources=sources,
+            frontend=frontend, schedule=schedule, smoke=smoke)
     report_directory = _create_active_scene_run_directory()
     if report_directory is None:
         return {**failure, "status": "private_capture_path_unavailable"}
-    smoke = _load_retroarch_smoke()
     # Prove the first actual audio seam before spending the bounded visual
     # campaign. A missing recorder/route must be diagnosed at the tracer, not
     # hidden behind ten prerequisite boots that consume the desktop window.
@@ -6873,10 +6919,13 @@ def _run_phase08_zip_recovery_observation(
         configuration_identity: object, media_pair: tuple[Path, Path] | None,
         services: dict[str, object] | None) -> dict[str, object]:
     """Run the injected owned-child recovery producer and retain one same-run witness."""
+    recovery_input_identity = _phase08_recovery_input_identity(input_identity)
+    bound_input_identity = (recovery_input_identity if recovery_input_identity is not None
+                            else input_identity)
     base = {
         "run_nonce": run_nonce,
         "child_invocations": child_invocations,
-        "input_identity": input_identity,
+        "input_identity": bound_input_identity,
         "code_identity": code_identity,
         "frontend_identity": frontend_identity if frontend_identity is not None else "unknown",
         "configuration_identity": (configuration_identity if configuration_identity is not None
@@ -6889,7 +6938,7 @@ def _run_phase08_zip_recovery_observation(
     }
     if (not isinstance(services, dict) or media_pair is None or
             len(media_pair) != 2 or frontend_identity is None or
-            configuration_identity is None):
+            configuration_identity is None or recovery_input_identity is None):
         return base
     recovery_root = Path(run_directory) / "phase08-recovery"
     progress, scratch, captures = (recovery_root / name
@@ -6904,7 +6953,7 @@ def _run_phase08_zip_recovery_observation(
         run_nonce=run_nonce, game_zip=Path(media_pair[0]),
         accepted_bios_zip=Path(media_pair[1]), progress_directory=progress,
         scratch_directory=scratch, capture_root=captures,
-        identity_context={"input_identity": input_identity,
+        identity_context={"input_identity": recovery_input_identity,
                           "code_identity": code_identity,
                           "frontend_identity": frontend_identity,
                           "configuration_identity": configuration_identity},
@@ -6914,7 +6963,7 @@ def _run_phase08_zip_recovery_observation(
     if (not isinstance(recovery_children, list) or
             not isinstance(observation, dict) or
             produced.get("run_nonce") != run_nonce or
-            produced.get("input_identity") != input_identity or
+            produced.get("input_identity") != recovery_input_identity or
             produced.get("code_identity") != code_identity or
             produced.get("frontend_identity") != frontend_identity):
         return base
@@ -6926,6 +6975,458 @@ def _run_phase08_zip_recovery_observation(
                                            if isinstance(row, dict)]
     return {**base, "child_invocations": all_children,
             "recovery_observation": observation}
+
+
+def _phase08_saved_frontend_report_identity_is_current(
+        report: object, *, run_nonce: str, input_identity: object,
+        importer_identity: object, core: object, sources: object,
+        contract: object, sound_contract: object, schedule: object,
+        scene_digest: str, sound_digest: str) -> bool:
+    """Bind retained scene evidence to the current ZIP inputs and frozen contracts."""
+    if not all(isinstance(value, dict) for value in
+               (report, core, sources, contract, sound_contract)):
+        return False
+    if core.get("sha256") != sources.get("core_sha256"):
+        return False
+    expected_predicates = ("scene", "composition", "right", "left", "projectile",
+                           "release", "combined", "scroll", "overall")
+    predicates = report.get("predicates")
+    sound_outcomes = report.get("sound_outcomes")
+    report_sources = report.get("sources")
+    frontend = contract.get("frontend")
+    app_identity = report.get("app_identity")
+    configuration_identity = report.get("configuration_identity")
+    evaluator = report_sources.get("evaluator") if isinstance(report_sources, dict) else None
+    if (report.get("status") != "complete" or report.get("content_route") != "zip" or
+            report.get("composition_policy") != FRONTEND_COMPOSITION_POLICY or
+            not isinstance(predicates, dict) or
+            any(predicates.get(name) != "pass" for name in expected_predicates) or
+            report.get("temporal_alignment") != "pass" or
+            not isinstance(sound_outcomes, dict) or
+            any(sound_outcomes.get(name) != "pass" for name in
+                ("music", "fire", "release", "overall")) or
+            report.get("contract_identity") != contract.get("contract_identity") or
+            report.get("media_identity") != contract.get("media_identity") or
+            report.get("native_contract_identity") != _active_frontend_native_identity(contract) or
+            not isinstance(schedule, dict) or
+            not _active_frontend_schedule_compatible(contract, schedule) or
+            report.get("frontend_schedule_identity") != active_scene_configuration_identity(schedule) or
+            report.get("sound_contract_identity") != sound_contract.get("contract_identity") or
+            report.get("sound_contract_sha256") != sound_digest or
+            not _phase07_sound_contract_scene_binding_valid(
+                sound_contract, contract, PHASE06_CONTRACT_PATH,
+                scene_digest=scene_digest) or
+            report_sources.get("core_sha256") != sources.get("core_sha256") or
+            report_sources.get("collector_sha256") != sources.get("collector_sha256") or
+            report_sources.get("replay_sha256") != sources.get("replay_sha256") or
+            not isinstance(evaluator, dict) or
+            not isinstance(evaluator.get("sha256"), str) or
+            re.fullmatch(r"[0-9a-f]{64}", evaluator["sha256"]) is None or
+            not isinstance(importer_identity, dict) or
+            not _active_scene_importer_identity_stable("zip", importer_identity) or
+            not isinstance(frontend, dict) or
+            not _active_frontend_identity_matches(
+                frontend.get("app_identity"), app_identity, report_sources) or
+            not isinstance(configuration_identity, str) or
+            re.fullmatch(r"[0-9a-f]{64}", configuration_identity) is None or
+            not isinstance(input_identity, list)):
+        return False
+
+    bios_digest = _phase08_zip_input_digest(input_identity, "bios_zip")
+    if bios_digest is None:
+        return False
+    invocations = report.get("invocations")
+    if not isinstance(invocations, list) or len(invocations) != 10:
+        return False
+    expected_pairs = {(pair, role) for pair in _ACTIVE_SCENE_PAIR_NAMES
+                      for role in ("action", "control")}
+    seen: set[tuple[str, str]] = set()
+    identifiers: set[str] = set()
+    normalized_media: set[str] = set()
+    for invocation in invocations:
+        if not isinstance(invocation, dict):
+            return False
+        pair_role = (invocation.get("pair"), invocation.get("role"))
+        identifier = invocation.get("invocation_id")
+        identity = invocation.get("identity")
+        work_value = invocation.get("configuration_work_directory")
+        captures = invocation.get("captures")
+        if (pair_role not in expected_pairs or pair_role in seen or
+                not isinstance(identifier, str) or
+                re.fullmatch(r"[0-9a-f]{32}", identifier) is None or
+                identifier in identifiers or invocation.get("run_nonce") != run_nonce or
+                invocation.get("status") != "complete" or
+                type(invocation.get("frontend_exit_code")) is not int or
+                invocation.get("frontend_exit_code") != 0 or
+                invocation.get("content_route") != "zip" or
+                invocation.get("input_identity") != input_identity or
+                invocation.get("code_identity") != {
+                    "frontend_sources": report_sources, "importer": importer_identity} or
+                invocation.get("importer_identity_before") != importer_identity or
+                invocation.get("importer_identity_after") != importer_identity or
+                invocation.get("frontend_identity") != app_identity or
+                invocation.get("configuration_identity") != configuration_identity or
+                invocation.get("system_bios_sha256") != bios_digest or
+                not isinstance(identity, dict) or
+                not _active_frontend_identity_matches(
+                    frontend.get("app_identity"), identity, report_sources) or
+                not isinstance(work_value, str) or not work_value or
+                not isinstance(captures, list) or not captures or
+                not isinstance(invocation.get("configuration_text"), str)):
+            return False
+        bundle_digest = invocation.get("selected_bundle_sha256")
+        if (not isinstance(bundle_digest, str) or
+                re.fullmatch(r"[0-9a-f]{64}", bundle_digest) is None):
+            return False
+        work_directory = Path(work_value)
+        owned_relative = PHASE06_RUN_ROOT / ("run-" + identifier)
+        owned_directory = PROJECT_ROOT / owned_relative
+        capture_directory = owned_directory / "captures"
+        system_directory = work_directory / "system"
+        try:
+            if not private_active_capture_directory_is_safe(owned_relative):
+                return False
+            owned_root = owned_directory.resolve(strict=True)
+            work_root = work_directory.resolve(strict=True)
+            captures_root = capture_directory.resolve(strict=True)
+            system_root = system_directory.resolve(strict=True)
+            if (work_directory.is_symlink() or capture_directory.is_symlink() or
+                    system_directory.is_symlink() or not work_directory.is_dir() or
+                    not capture_directory.is_dir() or not system_directory.is_dir() or
+                    not work_root.is_relative_to(owned_root) or
+                    not captures_root.is_relative_to(owned_root) or
+                    not system_root.is_relative_to(work_root)):
+                return False
+        except (OSError, RuntimeError, ValueError):
+            return False
+        if not _active_frontend_configuration_matches_historical(
+                frontend.get("configuration_identity"), configuration_identity,
+                invocation["configuration_text"], work_directory=work_directory,
+                capture_directory=captures_root, system_directory=system_root):
+            return False
+        seen.add(pair_role)
+        identifiers.add(identifier)
+        normalized_media.add(bundle_digest)
+    return seen == expected_pairs and len(normalized_media) == 1
+
+
+def _phase08_saved_frontend_observation(
+        report_path: Path, *, input_identity: object,
+        importer_identity: object, core: dict[str, object],
+        sources: dict[str, object], contract: dict[str, object],
+        sound_contract: dict[str, object], schedule: dict[str, object],
+        scene_digest: str, sound_digest: str, smoke) -> dict[str, object] | None:
+    """Revalidate retained pixels/audio before reusing them for recovery-only work."""
+    if not phase08_frontend_report_path_is_allowed(report_path):
+        return None
+    try:
+        with report_path.open("rb") as stream:
+            original = stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1)
+        if not 0 < len(original) <= QUALIFICATION_REPORT_MAX_BYTES:
+            return None
+
+        def unique_object(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("duplicate-json-key")
+                result[key] = value
+            return result
+
+        def reject_constant(_value):
+            raise ValueError("non-finite-json-value")
+
+        report = json.loads(original.decode("utf-8"), object_pairs_hook=unique_object,
+                            parse_constant=reject_constant)
+        invocations = report.get("invocations") if isinstance(report, dict) else None
+        run_nonces = ({row.get("run_nonce") for row in invocations
+                       if isinstance(row, dict)} if isinstance(invocations, list) else set())
+        if (len(run_nonces) != 1 or not isinstance(next(iter(run_nonces)), str) or
+                re.fullmatch(r"[0-9a-f]{32}", next(iter(run_nonces))) is None):
+            return None
+        run_nonce = next(iter(run_nonces))
+        if not _phase08_saved_frontend_report_identity_is_current(
+                report, run_nonce=run_nonce, input_identity=input_identity,
+                importer_identity=importer_identity, core=core, sources=sources,
+                contract=contract, sound_contract=sound_contract, schedule=schedule,
+                scene_digest=scene_digest, sound_digest=sound_digest):
+            return None
+
+        retained = evaluate_retained_frontend_captures(report_path, PHASE06_CONTRACT_PATH)
+        predicates = retained.get("predicate_results") if isinstance(retained, dict) else None
+        expected_predicates = ("scene", "composition", "right", "left", "projectile",
+                               "release", "combined", "scroll", "overall")
+        if (retained.get("status") != "retained_frontend_evaluated" or
+                not isinstance(predicates, dict) or
+                any(predicates.get(name) != "pass" or
+                    report["predicates"].get(name) != predicates.get(name)
+                    for name in expected_predicates)):
+            return None
+
+        control_report = report.get("audio_controls")
+        audio_trace = report.get("audio_trace")
+        trace_map = control_report.get("traces") if isinstance(control_report, dict) else None
+        trace_routes = {
+            "normal-action": ("action", "normal"),
+            "normal-control": ("control", "normal"),
+            "muted-action": ("action", "muted"),
+            "disabled-action": ("action", "disabled"),
+        }
+        if (report.get("sound_outcomes", {}).get("overall") != "pass" or
+                not isinstance(audio_trace, dict) or audio_trace.get("status") != "pass" or
+                not isinstance(control_report, dict) or control_report.get("status") != "pass" or
+                not isinstance(trace_map, dict) or set(trace_map) != set(trace_routes) or
+                trace_map.get("normal-action") != audio_trace or
+                not isinstance(control_report.get("sound_outcomes"), dict) or
+                control_report["sound_outcomes"].get("music") != "pass"):
+            return None
+        schedule_digest = active_scene_configuration_identity(schedule)
+        loaded = {}
+        invocation_ids = set()
+        for name, (role, control) in trace_routes.items():
+            trace = trace_map.get(name)
+            if not isinstance(trace, dict) or trace.get("status") != "pass":
+                return None
+            evidence = _read_frontend_audio_trace(
+                trace, role, control, report["sources"], scene_digest, sound_digest,
+                schedule_digest, smoke, retained=True)
+            actual = evidence.get("actual") if isinstance(evidence, dict) else None
+            if (not isinstance(actual, dict) or actual.get("content_route") != "zip" or
+                    actual.get("selected_bundle_sha256") not in {
+                        row.get("selected_bundle_sha256") for row in report["invocations"]} or
+            actual.get("system_bios_sha256") != _phase08_zip_input_digest(
+                input_identity, "bios_zip") or
+                    not _active_frontend_identity_matches(
+                        contract["frontend"].get("app_identity"),
+                        actual.get("identity"), report["sources"])):
+                return None
+            invocation_id = actual.get("invocation_id")
+            if (not isinstance(invocation_id, str) or
+                    re.fullmatch(r"[0-9a-f]{32}", invocation_id) is None or
+                    invocation_id in invocation_ids):
+                return None
+            invocation_ids.add(invocation_id)
+            loaded[name] = evidence
+        action, control = loaded["normal-action"], loaded["normal-control"]
+        if not _frontend_audio_pair_inputs_valid(
+                action["actual"], control["actual"], schedule, smoke):
+            return None
+        bounds = _frontend_sound_window_bounds(action["actual"], schedule)
+        recording_directory = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
+        if recording_directory is None:
+            return None
+        recordings = {
+            "action": _frontend_sound_window_recording(
+                action["actual"], action["rows"], action["pcm"], "action",
+                bounds, recording_directory, schedule["active_frames"]),
+            "control": _frontend_sound_window_recording(
+                control["actual"], control["rows"], control["pcm"], "control",
+                bounds, recording_directory, schedule["active_frames"]),
+        }
+        sound_outcomes = _phase07_calibration_outcomes(
+            recordings, predicates,
+            sound_contract.get("thresholds", PHASE07_SOUND_THRESHOLDS))
+        if sound_outcomes != report["sound_outcomes"]:
+            return None
+        with report_path.open("rb") as stream:
+            if stream.read(QUALIFICATION_REPORT_MAX_BYTES + 1) != original:
+                return None
+        media_identity = sorted({row["selected_bundle_sha256"]
+                                 for row in report["invocations"]})
+        return {
+            "report_path": report_path.as_posix(),
+            "report_sha256": hashlib.sha256(original).hexdigest(),
+            "run_nonce": run_nonce,
+            "invocation_ids": [row["invocation_id"] for row in report["invocations"]],
+            "sources": report["sources"],
+            "input_identity": input_identity,
+            "frontend_identity": report["app_identity"],
+            "configuration_identity": report["configuration_identity"],
+            "contract_identity": report["contract_identity"],
+            "native_contract_identity": report["native_contract_identity"],
+            "frontend_schedule_identity": report["frontend_schedule_identity"],
+            "sound_contract_identity": report["sound_contract_identity"],
+            "sound_contract_sha256": report["sound_contract_sha256"],
+            "predicate_results": predicates,
+            "sound_outcomes": sound_outcomes,
+            "temporal_alignment": "pass",
+            "normalized_media_identity": media_identity,
+            "report": report,
+        }
+    except (OSError, ValueError, UnicodeError, TypeError, KeyError,
+            AttributeError, RuntimeError, StopIteration, json.JSONDecodeError):
+        return None
+
+
+def _phase08_recovery_inputs_still_current(
+        report_path: Path, report_sha256: str, media_pair: tuple[Path, Path],
+        input_identity: object, importer_identity: object, core: dict[str, object],
+        sources: dict[str, object], contract_path: Path, scene_digest: str,
+        sound_contract_path: Path, sound_digest: str) -> bool:
+    try:
+        current_core = Path(str(core.get("path", "")))
+        return (
+            _sha256_path(report_path) == report_sha256 and
+            _phase07_contract_files_unchanged(
+                contract_path, scene_digest, sound_contract_path, sound_digest) and
+            _active_scene_importer_identity_stable("zip", importer_identity) and
+            _production_importer_identity() == importer_identity and
+            [_file_identity(path) for path in media_pair] == input_identity and
+            not current_core.is_symlink() and current_core.is_file() and
+            _sha256_path(current_core) == core.get("sha256") and
+            _active_frontend_sources(core) == sources)
+    except (OSError, RuntimeError, TypeError, ValueError, KeyError, AttributeError):
+        return False
+
+
+def _continue_phase08_zip_recovery(
+        report_path: Path, *, phase08_report_path: Path,
+        input_identity: object, media_pair: tuple[Path, Path] | None,
+        contract_path: Path, contract: dict[str, object],
+        sound_contract_path: Path | None, sound_contract: dict[str, object] | None,
+        scene_digest: str | None, sound_digest: str | None,
+        importer_identity: object, core: dict[str, object],
+        sources: dict[str, object], frontend: object, schedule: dict[str, object], smoke
+        ) -> dict[str, object]:
+    unknown_predicates = {name: "unknown" for name in
+                          ("scene", "composition", "right", "left", "projectile",
+                           "release", "combined", "scroll", "overall")}
+    unknown_sound = {name: "unknown" for name in ("music", "fire", "release", "overall")}
+    unknown_memory, _ = _phase08_zip_memory_measurement()
+    if (media_pair is None or not isinstance(input_identity, list) or
+            not isinstance(frontend, dict) or not isinstance(sound_contract, dict) or
+            sound_contract_path is None or scene_digest is None or sound_digest is None or
+            not isinstance(importer_identity, dict)):
+        report_written = write_phase08_zip_report({
+            "status": "incomplete", "content_route": "zip",
+            "blocked_reason": "phase08_recovery_preflight_incomplete",
+            "predicate_results": unknown_predicates, "sound_outcomes": unknown_sound,
+            "memory_high_water": "unknown", "memory_measurement": unknown_memory,
+        }, path=phase08_report_path)
+        return {"status": "active_scene_frontend_incomplete",
+                "private_identity_recorded": False,
+                "phase08_report_written": report_written,
+                "predicate_results": unknown_predicates, "sound_outcomes": unknown_sound}
+
+    saved = _phase08_saved_frontend_observation(
+        report_path, input_identity=input_identity, importer_identity=importer_identity,
+        core=core, sources=sources, contract=contract, sound_contract=sound_contract,
+        schedule=schedule, scene_digest=scene_digest, sound_digest=sound_digest, smoke=smoke)
+    if saved is None:
+        report_written = write_phase08_zip_report({
+            "status": "incomplete", "content_route": "zip",
+            "input_identity": input_identity,
+            "code_identity": {"frontend_sources": sources, "importer": importer_identity},
+            "blocked_reason": "saved_frontend_report_rejected",
+            "blocked_stage": "frontend-report",
+            "predicate_results": unknown_predicates, "sound_outcomes": unknown_sound,
+            "memory_high_water": "unknown", "memory_measurement": unknown_memory,
+        }, path=phase08_report_path)
+        return {"status": "active_scene_frontend_recovery_blocked",
+                "private_identity_recorded": False,
+                "phase08_report_written": report_written,
+                "predicate_results": unknown_predicates, "sound_outcomes": unknown_sound,
+                "notification_outcome": "unknown", "retry_outcome": "unknown",
+                "sentinel_outcome": "unknown", "recovery_outcome": "unknown"}
+
+    report_directory = _create_active_scene_run_directory()
+    if report_directory is None:
+        report_written = write_phase08_zip_report({
+            "status": "incomplete", "content_route": "zip",
+            "input_identity": input_identity,
+            "code_identity": {"frontend_sources": sources, "importer": importer_identity},
+            "frontend_identity": saved["frontend_identity"],
+            "configuration_identity": saved["configuration_identity"],
+            "blocked_reason": "private_recovery_path_unavailable",
+            "predicate_results": saved["predicate_results"],
+            "sound_outcomes": saved["sound_outcomes"],
+        }, path=phase08_report_path)
+        return {"status": "active_scene_frontend_incomplete",
+                "private_identity_recorded": False,
+                "phase08_report_written": report_written,
+                "predicate_results": saved["predicate_results"],
+                "sound_outcomes": saved["sound_outcomes"]}
+
+    app_identity = saved["frontend_identity"]
+    configuration_identity = saved["configuration_identity"]
+    services = _create_phase08_recovery_services(
+        smoke, core=core, app_identity=app_identity,
+        configuration_identity=configuration_identity, report_directory=report_directory)
+    zip_context = _run_phase08_zip_recovery_observation(
+        smoke, report_directory, run_nonce=saved["run_nonce"],
+        child_invocations=[], input_identity=input_identity,
+        code_identity={"frontend_sources": sources, "importer": importer_identity},
+        frontend_identity=app_identity, configuration_identity=configuration_identity,
+        media_pair=media_pair, services=services)
+    recovery = _phase08_zip_recovery_observation(zip_context)
+    memory_measurement, memory_high_water = _phase08_zip_memory_measurement(
+        saved["report"].get("audio_trace"), saved["report"].get("audio_controls"),
+        saved["report"].get("invocations"), zip_context)
+    identity_binding_ok = _phase08_recovery_inputs_still_current(
+        report_path, saved["report_sha256"], media_pair, input_identity,
+        importer_identity, core, sources, contract_path, scene_digest,
+        sound_contract_path, sound_digest)
+    if not identity_binding_ok:
+        recovery = {"notification_outcome": "unknown", "retry_outcome": "unknown",
+                    "sentinel_outcome": "unknown", "outcome": "unknown"}
+    frontend_observation = {key: saved[key] for key in (
+        "report_path", "report_sha256", "run_nonce", "invocation_ids", "sources",
+        "input_identity", "frontend_identity", "configuration_identity",
+        "contract_identity", "native_contract_identity", "frontend_schedule_identity",
+        "sound_contract_identity", "sound_contract_sha256", "predicate_results",
+        "sound_outcomes", "temporal_alignment", "normalized_media_identity")}
+    frontend_observation["status"] = (
+        "validated" if identity_binding_ok else "identity_changed_during_recovery")
+    result = {
+        "status": ("complete" if _phase08_zip_acceptance_complete(
+            report_written=True, identities_ok=identity_binding_ok, temporal_ok=True,
+            predicates=saved["predicate_results"], sound_outcomes=saved["sound_outcomes"],
+            notification_outcome=recovery["notification_outcome"],
+            memory_high_water=memory_high_water,
+            recovery_outcome=recovery["outcome"]) else "incomplete"),
+        "content_route": "zip",
+        "normalized_media_identity": saved["normalized_media_identity"],
+        **zip_context,
+        "frontend_observation": frontend_observation,
+        "identity_binding_status": "pass" if identity_binding_ok else "fail",
+        "predicate_results": saved["predicate_results"],
+        "sound_outcomes": saved["sound_outcomes"],
+        "notification_outcome": recovery["notification_outcome"],
+        "retry_outcome": recovery["retry_outcome"],
+        "sentinel_outcome": recovery["sentinel_outcome"],
+        "recovery_outcome": recovery["outcome"],
+        "memory_high_water": memory_high_water,
+        "memory_measurement": memory_measurement,
+    }
+    if not identity_binding_ok:
+        result["blocked_reason"] = "phase08_recovery_identity_changed"
+    report_written = write_phase08_zip_report(result, path=phase08_report_path)
+    return {
+        "status": ("active_scene_frontend_recovery_recorded"
+                   if report_written and identity_binding_ok else
+                   "active_scene_frontend_incomplete"),
+        "private_identity_recorded": report_written and identity_binding_ok,
+        "phase08_report_written": report_written,
+        "predicate_results": saved["predicate_results"],
+        "sound_outcomes": saved["sound_outcomes"],
+        "notification_outcome": recovery["notification_outcome"],
+        "retry_outcome": recovery["retry_outcome"],
+        "sentinel_outcome": recovery["sentinel_outcome"],
+        "recovery_outcome": recovery["outcome"],
+    }
+
+
+def run_phase08_zip_recovery_continuation(
+        input_root: Path, importer: str | Path | list[str] | None,
+        contract_path: Path, *, recovery_report_path: Path,
+        sound_contract_path: Path, zip_input_manifest: Path,
+        phase08_report_path: Path) -> dict[str, object]:
+    """Resume only the recovery stage from a validated saved ZIP frontend run."""
+    return run_active_scene_frontend(
+        input_root, importer, contract_path, content_route="zip",
+        zip_input_manifest=zip_input_manifest, phase08_report_path=phase08_report_path,
+        sound_contract_path=sound_contract_path,
+        recovery_report_path=recovery_report_path)
 
 
 def run_selected_acceptance(input_root: Path,
@@ -7348,6 +7849,45 @@ def _phase08_recovery_observation_for_report(result: object) -> object:
     return normalized
 
 
+def _phase08_recovery_input_identity(identity: object) -> list[dict[str, object]] | None:
+    """Bind manifest-ordered game/BIOS file identities to their recovery roles."""
+    if not isinstance(identity, list) or len(identity) != 2:
+        return None
+    if _media_identity_is_valid(identity):
+        return [dict(identity[0], role="game_zip"),
+                dict(identity[1], role="bios_zip")]
+    roles = [row.get("role") for row in identity if isinstance(row, dict)]
+    digests = [row.get("sha256") for row in identity if isinstance(row, dict)]
+    if (len(roles) == 2 and roles == ["game_zip", "bios_zip"] and
+            len(digests) == 2 and all(isinstance(value, str) and
+                                      re.fullmatch(r"[0-9a-f]{64}", value)
+                                      for value in digests)):
+        return [dict(row) for row in identity]
+    return None
+
+
+def _phase08_zip_input_digest(identity: object, role: str) -> str | None:
+    key = "game_zip_sha256" if role == "game_zip" else "bios_zip_sha256"
+    if isinstance(identity, dict):
+        value = identity.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
+            return value
+    if isinstance(identity, list):
+        matches = [row.get("sha256") for row in identity
+                   if isinstance(row, dict) and row.get("role") == role]
+        if len(matches) == 1 and isinstance(matches[0], str) and re.fullmatch(
+                r"[0-9a-f]{64}", matches[0]):
+            return matches[0]
+        ordered = _phase08_recovery_input_identity(identity)
+        if ordered is not None:
+            index = 0 if role == "game_zip" else 1 if role == "bios_zip" else -1
+            if index >= 0:
+                value = ordered[index].get("sha256")
+                if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
+                    return value
+    return None
+
+
 def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
     """Derive visible notification status from same-run, byte-bound evidence."""
     unknown = {"notification_outcome": "unknown", "retry_outcome": "unknown",
@@ -7373,18 +7913,7 @@ def _phase08_zip_recovery_observation(result: object) -> dict[str, object]:
                         ("bad_bios_derivation", "retry", "sentinels", "failed_child_cleanup"))
 
     def input_digest(identity: object, role: str) -> str | None:
-        key = "game_zip_sha256" if role == "game_zip" else "bios_zip_sha256"
-        if isinstance(identity, dict):
-            value = identity.get(key)
-            if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
-                return value
-        if isinstance(identity, list):
-            matches = [row.get("sha256") for row in identity
-                       if isinstance(row, dict) and row.get("role") == role]
-            if len(matches) == 1 and isinstance(matches[0], str) and re.fullmatch(
-                    r"[0-9a-f]{64}", matches[0]):
-                return matches[0]
-        return None
+        return _phase08_zip_input_digest(identity, role)
 
     game_sha256 = input_digest(result.get("input_identity"), "game_zip")
     bios_sha256 = input_digest(result.get("input_identity"), "bios_zip")
@@ -7787,6 +8316,9 @@ def write_phase08_zip_report(result: dict[str, object],
                            "release", "combined", "scroll", "overall")}
     unknown_sound = {name: "unknown" for name in ("music", "fire", "release", "overall")}
     recovery = _phase08_zip_recovery_observation(result)
+    if result.get("identity_binding_status") == "fail":
+        recovery = {"notification_outcome": "unknown", "retry_outcome": "unknown",
+                    "sentinel_outcome": "unknown", "outcome": "unknown"}
     report = {
         "schema_version": 1,
         "content_route": result.get("content_route", "zip"),
@@ -7800,6 +8332,7 @@ def write_phase08_zip_report(result: dict[str, object],
         "predicate_results": result.get("predicate_results", unknown_predicates),
         "sound_outcomes": result.get("sound_outcomes", unknown_sound),
         "recovery_observation": _phase08_recovery_observation_for_report(result),
+        "frontend_observation": result.get("frontend_observation"),
         "notification_outcome": recovery["notification_outcome"],
         "retry_outcome": recovery["retry_outcome"],
         "sentinel_outcome": recovery["sentinel_outcome"],
@@ -7823,7 +8356,8 @@ def write_phase08_zip_report(result: dict[str, object],
                        result.get("memory_measurement"), result.get("memory_high_water"))
                    else "incomplete"),
     }
-    for key in ("blocked_reason", "blocked_stage", "missing_roles", "unverified_roles"):
+    for key in ("blocked_reason", "blocked_stage", "missing_roles", "unverified_roles",
+                "identity_binding_status"):
         if key in result:
             report[key] = result[key]
     return write_report(Path(path), report)
@@ -7999,6 +8533,8 @@ def main() -> int:
                         help="ignored local manifest with explicit game_zip and bios_zip paths")
     parser.add_argument("--phase08-report", default=PHASE08_ZIP_REPORT_PATH.as_posix(),
                         help="fresh ignored Phase 08 ZIP receipt path within local/qualification")
+    parser.add_argument("--phase08-recovery-report",
+                        help="resume only ZIP notification/retry recovery from one bound saved Phase 06 frontend report")
     parser.add_argument("--freeze-sound-contract", action="store_true",
                         help="freeze the current sound schedule and causal rules without "
                              "accepting unknown sound outcomes")
@@ -8030,6 +8566,11 @@ def main() -> int:
     if (args.content_route == "zip" and
             not phase08_zip_report_path_is_allowed(Path(args.phase08_report))):
         parser.error("--phase08-report must be an ignored phase08-zip report path under local/qualification")
+    if (args.phase08_recovery_report is not None and
+            (args.content_route != "zip" or args.active_scene != "frontend" or
+             args.active_frontend_calibrate or args.active_frontend_freeze or
+             args.frontend_audio_only or args.frontend_audio_controls_only)):
+        parser.error("--phase08-recovery-report requires ZIP frontend acceptance without calibration or audio-only mode")
     if (args.content_route != "zip" and
             args.phase08_report != PHASE08_ZIP_REPORT_PATH.as_posix()):
         parser.error("--phase08-report requires --content-route zip")
@@ -8138,6 +8679,26 @@ def main() -> int:
             result = freeze_active_scene_frontend(Path(args.scene_contract), Path(args.active_frontend_freeze))
             print(json.dumps(result, sort_keys=True))
             return 0 if result.get("status") == "active_scene_frontend_contract_frozen" else 1
+        if args.phase08_recovery_report is not None:
+            result = run_phase08_zip_recovery_continuation(
+                Path(args.input_root), args.importer, Path(args.scene_contract),
+                recovery_report_path=Path(args.phase08_recovery_report),
+                sound_contract_path=Path(args.sound_contract),
+                zip_input_manifest=Path(args.zip_input_manifest),
+                phase08_report_path=Path(args.phase08_report))
+            print(json.dumps(result, sort_keys=True))
+            predicates = result.get("predicate_results")
+            sound_outcomes = result.get("sound_outcomes")
+            success = (
+                result.get("status") == "active_scene_frontend_recovery_recorded" and
+                result.get("private_identity_recorded") is True and
+                result.get("phase08_report_written") is True and
+                isinstance(predicates, dict) and predicates.get("overall") == "pass" and
+                isinstance(sound_outcomes, dict) and sound_outcomes.get("overall") == "pass" and
+                all(result.get(key) == "pass" for key in
+                    ("notification_outcome", "retry_outcome", "sentinel_outcome",
+                     "recovery_outcome")))
+            return 0 if success else 1
         result = run_active_scene_frontend(
             Path(args.input_root), args.importer, Path(args.scene_contract),
             content_route=args.content_route,
