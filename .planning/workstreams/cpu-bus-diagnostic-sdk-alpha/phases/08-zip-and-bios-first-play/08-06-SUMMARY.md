@@ -128,14 +128,13 @@ system-BIOS route because its importer accepts one complete profile archive;
 it rejected the supplied inputs before emulator execution. No code, report, or
 acceptance criteria were changed in response to this failure.
 
-**Plan 08-06 remains incomplete.** An unchanged campaign is not the
-recommended immediate action: diagnosing the core fault needs a focused
-observed-build fault record (PC/opcode and latched failure stage), then one
-fresh full current-source campaign if Phase 08 acceptance is still wanted.
-That campaign is estimated at 9–14 minutes. The owner should decide whether
-to spend that time on Phase 08 or defer it for the upcoming approach. All six
-Phase 08 requirement rows remain Pending; phase verification and shipping have
-not started.
+**Plan 08-06 remains incomplete and is deferred by the owner.** No core
+diagnostic change or further Terminal campaign will be done now. If the upcoming
+approach still needs Phase 08 acceptance, resume with focused observed-build
+fault logging (PC/opcode and latched failure stage), followed by one fresh full
+current-source campaign, estimated at 9–14 minutes. All six Phase 08
+requirement rows remain Pending; phase verification and shipping have not
+started.
 
 ## Previous Terminal Result and First RSS Repair (2026-11-01)
 
@@ -273,15 +272,12 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Next Action
 
-The current-source attempt has an unresolved guest-run fault before the ten
-campaign cases. The wrapper already preserves all output; repeating it without
-more diagnostic evidence risks spending another 9–14 minutes without closing
-the fault or acceptance. If the owner elects to continue Phase 08, first add a
-focused private diagnostic for the latched core failure and validate that
-logging path, then return to the guarded full Terminal campaign. Otherwise
-leave Plan 08-06 incomplete while the owner selects the upcoming approach.
-Plan 06 remains incomplete at 1/2 tasks, all six Phase 08 requirements remain
-Pending, and no phase verification or shipping is started.
+The owner has deferred Phase 08 rather than spend more time on the current
+qualification path. Leave the preserved fault intact and do not repeat the
+Terminal campaign. If Phase 08 is still relevant after the upcoming approach,
+resume Plan 08-06 with focused private core-fault diagnostics before any new
+full campaign. Plan 06 remains incomplete at 1/2 tasks, all six Phase 08
+requirements remain Pending, and no phase verification or shipping is started.
 
 ## TDD Gate Compliance
 
