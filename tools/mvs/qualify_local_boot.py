@@ -7136,6 +7136,22 @@ def _phase08_saved_frontend_report_identity_is_current(
     return seen == expected_pairs and len(normalized_media) == 1
 
 
+def _phase08_saved_frontend_sound_recordings(
+        action: dict[str, object], control: dict[str, object],
+        bounds: dict[str, tuple[int, int]], active_frames: int
+        ) -> dict[str, dict[str, object]]:
+    """Keep retained action/control PCM windows in separate private runs."""
+    recordings = {}
+    for role, evidence in (("action", action), ("control", control)):
+        directory = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
+        if directory is None:
+            raise ValueError("frontend-window-private-path")
+        recordings[role] = _frontend_sound_window_recording(
+            evidence["actual"], evidence["rows"], evidence["pcm"], role,
+            bounds, directory, active_frames)
+    return recordings
+
+
 def _phase08_saved_frontend_observation(
         report_path: Path, *, input_identity: object,
         importer_identity: object, core: dict[str, object],
@@ -7238,17 +7254,8 @@ def _phase08_saved_frontend_observation(
                 action["actual"], control["actual"], schedule, smoke):
             return None
         bounds = _frontend_sound_window_bounds(action["actual"], schedule)
-        recording_directory = _create_active_scene_run_directory(PHASE07_RUN_ROOT)
-        if recording_directory is None:
-            return None
-        recordings = {
-            "action": _frontend_sound_window_recording(
-                action["actual"], action["rows"], action["pcm"], "action",
-                bounds, recording_directory, schedule["active_frames"]),
-            "control": _frontend_sound_window_recording(
-                control["actual"], control["rows"], control["pcm"], "control",
-                bounds, recording_directory, schedule["active_frames"]),
-        }
+        recordings = _phase08_saved_frontend_sound_recordings(
+            action, control, bounds, schedule["active_frames"])
         sound_outcomes = _phase07_calibration_outcomes(
             recordings, predicates,
             sound_contract.get("thresholds", PHASE07_SOUND_THRESHOLDS))
