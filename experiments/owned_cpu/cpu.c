@@ -973,9 +973,8 @@ static uint64_t move_byte_word_memory_to_data_alterable_memory_cycles(
 
 static uint64_t move_long_memory_to_memory_cycles(uint16_t opcode) {
     /* MC68000 UM Rev. 9.1 Chapter 8 Table 8-3, printed p. 8-3, lists the
-     * complete MOVE.L data-alterable memory-to-memory timing matrix. The
-     * PC-indexed source row is admitted for data-alterable memory destinations
-     * using the same table. */
+     * complete MOVE.L data-alterable memory-to-memory timing matrix and the
+     * 26-clock PC-indexed-source to (An) form admitted below. */
     static const uint8_t cycles[7][7] = {
         {20u, 20u, 20u, 24u, 26u, 24u, 28u},
         {20u, 20u, 20u, 24u, 26u, 24u, 28u},
@@ -984,9 +983,6 @@ static uint64_t move_long_memory_to_memory_cycles(uint16_t opcode) {
         {26u, 26u, 26u, 30u, 32u, 30u, 34u},
         {24u, 24u, 24u, 28u, 30u, 28u, 32u},
         {28u, 28u, 28u, 32u, 34u, 32u, 36u},
-    };
-    static const uint8_t pc_index_source_cycles[7] = {
-        26u, 26u, 26u, 30u, 32u, 30u, 34u
     };
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0x2000)) return 0u;
     const uint16_t source_ea = (uint16_t)(opcode & UINT16_C(0x003f));
@@ -999,8 +995,13 @@ static uint64_t move_long_memory_to_memory_cycles(uint16_t opcode) {
     if (destination_slot >= 7u) return 0u;
     const unsigned source_mode = (unsigned)((source_ea >> 3) & 7u);
     const unsigned source_register = (unsigned)(source_ea & 7u);
-    if (source_mode == 7u && source_register == 3u)
-        return pc_index_source_cycles[destination_slot];
+    if (source_mode == 7u && source_register == 3u) {
+        /* The reached route needs this MC68000 form; keep its admitted memory
+         * destination to (An), leaving other combinations closed. */
+        const unsigned destination_mode =
+            (unsigned)((destination_ea >> 3) & 7u);
+        return destination_mode == 2u ? UINT64_C(26) : 0u;
+    }
     if (is_data_alterable_memory_ea(source_ea) == 0) return 0u;
     const unsigned source_slot = data_alterable_memory_ea_slot(source_ea);
     if (source_slot >= 7u) return 0u;

@@ -32196,16 +32196,16 @@ static void move_long_pc_indexed_source_to_address_indirect_uses_26_cycles(void)
     setUp();
     create_cpu();
     const uint8_t program[] = {
-        0x20u, 0xbbu, 0x08u, 0x08u, /* MOVE.L (8,PC,D0.L),(A0) */
+        0x20u, 0xbbu, 0x08u, 0x06u, /* MOVE.L (6,PC,D0.L),(A0) */
         0x4eu, 0x71u, 0x4eu, 0x71u, 0x4eu, 0x71u,
-        0x12u, 0x34u, 0x56u, 0x78u /* source at extension PC + 8 */
+        0x12u, 0x34u, 0x56u, 0x78u /* source at extension PC + 2 + 6 */
     };
     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                       reset_with_program(program, sizeof(program)));
     owned_cpu_state before;
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
     before.address_registers[0] = UINT32_C(0x180);
-    before.data_registers[0] = 0u;
+    before.data_registers[0] = 2u;
     before.sr = UINT16_C(0x271f);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
 
