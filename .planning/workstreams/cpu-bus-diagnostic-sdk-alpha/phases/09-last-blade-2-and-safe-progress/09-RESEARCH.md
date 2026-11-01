@@ -107,6 +107,10 @@ These are source-contract comparisons, not claims that LB2 support has already b
 - Preserve hardware slowdown and distinct guest/host pacing. Keep durable save, emulator state, replay and public ABI identities separate. Verify actual state continuation and instance isolation before claiming them. [VERIFIED: `AGENTS.md`, Engineering]
 - Keep private/commercial ROM, BIOS, saves, captures and private test outputs outside Git and public CI. A hash is byte identity, not redistribution permission. [VERIFIED: `AGENTS.md`, Public repository hygiene]
 - Research uses primary sources with exact revision, supported claim, uncertainty and oracle ancestry; reference-emulator output is not hardware truth. [VERIFIED: `AGENTS.md`, Evidence and documentation]
+- Pair each behavior change with automated evidence and documentation; preserve failed outcomes, avoid altering goldens or weakening acceptance to get a green result, and keep test cost proportional to fault value. [VERIFIED: `AGENTS.md`, Evidence and documentation]
+- Prefer concrete modules, explicit byte order and checked resource limits; preserve imported notices and document ownership/update plans. Do not add speculative optimization or a dependency without measured/evidenced need. [VERIFIED: `AGENTS.md`, Engineering; Public repository hygiene]
+- Keep unsupported/skipped/unknown outcomes explicit; bind any release/performance claim to exact code, dependencies, configuration and inputs. [VERIFIED: `AGENTS.md`, Evidence and documentation]
+- Keep external research repositories read-only; preserve the existing narrow profile compatibility boundary rather than broad platform claims. [VERIFIED: `AGENTS.md`, Public repository hygiene; Glueyneo working rules]
 - For this phase, Phase 08's deferred owner stop remains binding. Do not treat its receipts as this phase's acceptance or launch its campaign; actual RetroArch proof belongs in the phase's authorized implementation step. [VERIFIED: Phase 09 `09-CONTEXT.md` and Phase 08 `08-06-SUMMARY.md`]
 
 ## Sources
