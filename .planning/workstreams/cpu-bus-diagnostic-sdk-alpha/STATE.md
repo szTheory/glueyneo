@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Task 08-06-02 retry after current Git ref made the observation-core graph stale; helper now refreshes it before retry
-last_updated: "2026-10-31T23:02:06Z"
+stopped_at: Task 08-06-02 saved frontend report passed visual/sound checks but receipt was not written; recovery continuation rejected the changed core identity
+last_updated: "2026-11-01T00:15:05Z"
 last_activity: 2026-10-31
-last_activity_desc: After the docs commit advanced a tracked Git-ref configure input, Terminal preflight passed but the qualifier found the observation-core graph stale. Reconfigure/build restored freshness; the helper now refreshes that core before qualification.
-state_head: 96f296283214f6f3350ba9b00c211afc2c909a58
+last_activity_desc: The bounded Terminal campaign completed ten visual runs and sound/temporal checks, but the Phase08 receipt exceeded the size cap. The writer fix landed; the saved report is bound to a different core and recovery must fail closed.
+state_head: e00cd9da51f46e81166987b9996d5b1969860f69
 progress:
   total_phases: 3
   completed_phases: 0
@@ -32,17 +32,17 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 06 of 15 (Task 08-06-02 resumed; awaiting Terminal-context rerun after automatic core refresh was added)
+Current Plan: 06 of 15 (Task 08-06-02 resumed; preserved frontend evidence cannot be reused after the current core identity changed)
 Total Plans in Phase: 15
-Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and is awaiting a corrected Terminal run
-Status: Executing Phase 08; Task 08-06-02 incomplete, awaiting Terminal rerun with automatic observation-core refresh
-Last activity: 2026-10-31 — Terminal event preflight passed, but the qualifier found the observation-core graph stale because the current Git ref was newer than `build.ninja`; configure/build restored freshness, and the helper now refreshes before qualification
+Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and is awaiting a decision on repeating the visual campaign with the current core
+Status: Executing Phase 08; Task 08-06-02 incomplete, waiting for a decision on whether to repeat the full visual campaign with the current core
+Last activity: 2026-10-31 — ten visual ZIP runs and all sound/temporal predicates passed, but the Phase08 receipt was not written; the recovery-only continuation rejects the preserved report because its core identity differs from the current build
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 awaits the bounded Terminal run; no non-GUI gap plans remain.
+Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks a Phase08 receipt and accepted recovery evidence; no non-GUI gap plans remain.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -54,7 +54,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P03 | 36min+ | 2 tasks | 8 files |
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
-| Phase 08 P06 | 67min + resumed continuation | 1/2 tasks complete; Task 2 awaits actual Terminal ZIP evidence | 6 files |
+| Phase 08 P06 | 67min + resumed continuation | 1/2 tasks complete; visual/sound evidence passes but receipt and recovery acceptance are incomplete | 13 files |
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
@@ -185,6 +185,36 @@ ignored launcher now configures and builds the observation-enabled core before
 its event preflight, and appends output to the attempt log. This attempt's JSON
 receipt was not created. No actual scene or sound result is accepted.
 
+## Latest Terminal Campaign and Recovery Handoff (2026-10-31)
+
+The user ran one bounded campaign from Terminal. All ten actual ZIP visual
+frontend runs and replay transfers completed; scene, composition, movement,
+projectile, release, combined input, scroll, sound, and temporal alignment
+passed in the ignored Phase06 frontend report. The Phase08 receipt was not
+written because the ten detailed child rows were duplicated inside the nested
+recovery observation and exceeded the one-megabyte output limit. Notification,
+valid retry, sentinel comparison, recovery, and accepted memory measurement
+remain unknown. No Phase08 receipt exists for that campaign.
+
+The writer now serializes detailed child rows once and validates ordered ID
+links. A recovery-only CLI mode revalidates retained pixels, audio traces,
+inputs, importer, core, frontend, configuration, contracts, and the original
+run nonce before starting only the recovery stage. It fails closed for
+malformed, symlinked, out-of-tree, stale, or identity-changed reports. The
+preserved frontend report is not eligible now: its recorded core differs from
+the current observation-core build, and no retained copy of the old core is
+available. Recovery exits before any frontend launch. Its prepared command
+would only write an incomplete refusal, so it cannot complete Task 08-06-02
+from this report.
+
+The MVS qualification suite passes after the repair. The Phase08 workflow suite
+has one separate existing failure: its current-rights fingerprint check finds
+`tests/libretro/retroarch_smoke.py` stale. That file and its owning plan are
+outside this task's scope and were left untouched. All six Phase08 requirements
+remain Pending; Plan 06 stays at one of two tasks complete; Phase 08 remains
+incomplete. A new full visual campaign needs the user's decision because it
+would repeat the ten completed boots.
+
 The supplied folder reference and private Last Blade 2 feedback remain only in
 ignored `build/player-feedback/2026-10-30-input.json`. Last Blade 2 payload
 integrity, exact launched core, frontend rejection and gameplay remain
@@ -200,15 +230,14 @@ resolved; actual frontend acceptance and publication remain separate and
 incomplete. Do not repeat completed gap plans or create a duplicate plan from
 the stale [08-VERIFICATION.md](phases/08-zip-and-bios-first-play/08-VERIFICATION.md).
 
-**Next actor: user.** From the repository root in a fresh Terminal window, run
-`zsh local/qualification/phase08-zip-terminal-run.zsh` again. The helper now
-refreshes the observation-enabled core before checking event access, and uses
-the accepted report filename. Its configure/build output will be saved with
-the attempt log. It still stops before RetroArch if Terminal's access check is
-denied. If the campaign starts, leave the Mac idle until it exits, then share
-the printed result. Keep this checkout and ignored evidence. All six
-requirements remain Pending, Phase 08 remains incomplete, and publication
-stays a later shipping step.
+**Next actor: user.** No safe recovery-only continuation can reuse the preserved
+report because its recorded core differs from the current build. Do not run the
+prepared recovery command expecting acceptance; it will fail closed before
+starting a frontend. A new full ten-run Terminal campaign is required to bind
+visual evidence to the current core. The user must decide whether to authorize
+that repeated campaign. Until then keep GUI execution stopped and preserve the
+ignored frontend report. All six requirements remain Pending, Phase 08 remains
+incomplete, and publication stays a later shipping step.
 
 ## Session Continuity
 
@@ -216,17 +245,18 @@ Plans 08-14 and 08-15 repair G-08-1 and G-08-2. Their focused checks and the
 current save, CI-policy and frontend suites passed. This continuation also
 passed the RetroArch smoke, MVS qualification, frontend replay, and callback
 contract checks. The current UAT preserves the earlier failures and automated
-resolutions; actual acceptance remains blocked pending a fresh Terminal-context
-run and the separate unpublished-release boundary. No GitHub Actions run
-was found for current HEAD. The standing zero-human-first and CI-efficiency
-preferences are recorded in [METHODOLOGY.md](../../METHODOLOGY.md).
+resolutions; the latest visual and sound evidence passes, but no Phase08
+receipt exists and recovery is blocked by the changed core identity. No
+GitHub Actions run was found for current HEAD. The standing zero-human-first
+and CI-efficiency preferences are recorded in [METHODOLOGY.md](../../METHODOLOGY.md).
 
 The phase-goal report is stale relative to the completed gap plans. Do not
 repeat the closed machine checks or create another gap plan until a refreshed
 goal assessment establishes remaining repository work. The prior GUIHOLD has
-been lifted; actual frontend acceptance is waiting on a fresh Terminal-context
-run after the observation-core rebuild and report-path correction. The separate
-shipping check is not started.
+been lifted, but the saved frontend report cannot be continued with the current
+core identity. A fresh Terminal-context visual run requires the user's decision
+because it repeats the ten completed visual boots. The separate shipping check
+is not started.
 
 Context can be cleared **in this checkout**; both gap summaries, the clean
 incremental code review, current state, roadmap, plans, UAT, diagnosis reports,

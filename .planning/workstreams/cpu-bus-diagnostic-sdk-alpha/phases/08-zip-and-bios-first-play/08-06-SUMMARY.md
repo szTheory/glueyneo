@@ -11,29 +11,32 @@ provides:
   - Synthetic integration coverage for actual ZIP adapter frames and negative route controls
   - Replay harness content metadata negotiation and unique no-replace private receipts
   - Owned-child RSS sampling metadata that reports an observed maximum without claiming a true peak
+  - Phase08 receipt schema with detailed recovery child rows stored once and linked by IDs
+  - Recovery-only continuation from identity-validated saved ZIP frontend evidence
 affects: [08-07, 08-08]
 tech-stack:
   added: []
-  patterns: [current executable identity separate from frozen semantic references, fail-closed blocked report, sampled owned-process RSS]
+  patterns: [current executable identity separate from frozen semantic references, fail-closed blocked report, sampled owned-process RSS, role-bound saved-report recovery]
 key-files:
-  created: [.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-SUMMARY.md]
+  created: [.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-SUMMARY.md, .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-02-RED-EVIDENCE-report-size.json, .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-02-RED-EVIDENCE-recovery-continuation.json, .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-02-RED-EVIDENCE-recovery-identities.json, .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-02-RED-EVIDENCE-recovery-role-binding.json]
   modified: [tools/mvs/qualify_local_boot.py, tests/libretro/retroarch_smoke.py, tools/mvs/frontend_replay.py, tests/mvs/test_mvs_qualification.py, tests/libretro/test_retroarch_smoke.py, tests/libretro/test_frontend_replay.py]
 decisions:
   - Keep frozen Phase 06/07 contracts as schedule and semantic references; bind current ZIP execution to current importer, source, core, frontend and configuration evidence.
   - Keep all six Phase 08 requirement rows Pending and all task acceptance claims incomplete while actual frontend evidence remains inconclusive.
-  - The user explicitly resumed GUIHOLD; Terminal's event preflight passes, and the helper now builds the observation-enabled core before qualification because the Git branch ref is a CMake configure input.
+  - Store detailed child invocation rows once in Phase08 receipts and validate recovery links against their ordered invocation IDs.
+  - Recovery-only continuation reuses a saved frontend report only when its current inputs, importer, core, frontend, configuration, contracts, captures, audio traces and run nonce validate; changed identity stops recovery.
 metrics:
-  duration: 67m
+  duration: 67m + resumed continuation; exact continuation duration untracked
   completed: 2026-10-31
-  tasks: 1 of 2 complete; task 2 resumed and incomplete pending fresh Terminal-context qualification
-  files: 6
-commits: 53
+  tasks: 1 of 2 complete; task 2 resumed and incomplete because the preserved report is bound to a different core
+  files: 13
+commits: 170
 plan_head_before: b07bbd3afffb3c29786101daa100b4ccef226b20
-plan_head_after: 96f296283214f6f3350ba9b00c211afc2c909a58
+plan_head_after: e00cd9da51f46e81166987b9996d5b1969860f69
 actuals:
-  tokens: 22400
+  tokens: 37130
   tasks: 1
-  commits: 53
+  commits: 170
 requirements-covered: [PLAY-01, LOAD-01, LOAD-03, LOAD-04]
 requirements-completed: []
 status: blocked
@@ -41,9 +44,19 @@ status: blocked
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**The ZIP harness fixes and regressions are current; actual acceptance remains blocked pending a fresh Terminal-context frontend run.**
+**The latest Terminal campaign passed all visual and sound checks, but its Phase08 receipt was not written; a safe recovery-only continuation is implemented, and the saved report is now stale against the current core.**
 
-## Current Resumption Update (2026-10-31)
+## Latest Terminal Campaign and Continuation Repair (2026-10-31)
+
+One bounded Terminal campaign completed all ten actual ZIP frontend runs and replay transfers. The ignored frontend report records passing scene, composition, right, left, projectile, release, combined, scroll, sound and temporal-alignment outcomes. The Phase08 receipt was not written because detailed frontend child rows appeared both at the report top level and inside the recovery observation, exceeding the one-megabyte output limit. Notification presentation, valid retry, sentinel comparison, and recovery remain unknown; there is no Phase08 receipt for that run.
+
+The receipt now stores the detailed child rows once and links the recovery observation to those rows by ordered invocation IDs. A bounded `--phase08-recovery-report` mode revalidates an existing report and continues only through notification/retry/sentinel recovery. It rejects malformed or duplicate-key JSON, unsafe paths, symlinks, changed inputs/importer/core/frontend/configuration/contracts, incomplete captures/audio, and mismatched run nonces. Recovery input identities are explicitly role-bound as game ZIP then BIOS ZIP. The original frontend report remains unchanged.
+
+The preserved frontend report cannot be used for this continuation: after the observation-core build was refreshed, its current core identity no longer matches the report's recorded core identity. No retained copy of the original core is available. The continuation therefore fails closed before any recovery child or GUI launch. The receipt writer and recovery-only mode pass synthetic and focused checks, but no Phase08 receipt or recovery acceptance has been produced. Task 08-06-02 and all six Phase 08 requirements remain incomplete/Pending.
+
+The prepared recovery-only Terminal command targets the preserved report and writes a unique no-replace receipt. It is expected to fail closed on the core identity mismatch and is not a substitute for a fresh full visual campaign. A new ten-run campaign remains a user decision because it would repeat the completed visual boots; no GUI execution is authorized by this handoff.
+
+## Earlier Resumption History (2026-10-31)
 
 The user explicitly resumed the prior GUIHOLD. Two defects found during this continuation are fixed: the current runner's explicit private-save settings are checked against the frozen Phase 06 configuration without accepting unrelated drift, and a pre-launch scene row with null process fields no longer invalidates otherwise complete recovery evidence. The recovery lifecycle producer itself is already complete in Plan 08-09; its synthetic tests do not establish actual frontend behavior.
 
@@ -51,7 +64,7 @@ The fresh actual attempt used the accepted ZIP/BIOS baseline, current observatio
 
 The earlier visual attempt's six captures and replay still failed the old frozen-config identity comparison; the narrow compatibility regression now validates that retained receipt. It remains historical evidence and does not replace a new complete actual run. All six Phase 08 requirements remain Pending.
 
-## Latest Terminal-Context Attempts (2026-10-31)
+## Earlier Terminal-Context Retries Before the Completed Campaign (2026-10-31)
 
 The first post-resume Terminal run passed event preflight but stopped before RetroArch because the observation-enabled core build graph was stale. The core was reconfigured, rebuilt, and freshness-checked. On the next run, event preflight passed again, but the CLI rejected the generated uppercase, hyphenated UUID report path before frontend launch. No JSON receipt was created; the usage error remains in `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`. The ignored helper was corrected to generate the accepted `phase08-zip-<32 lowercase hex>.json` report name. A later run passed event and path preflight, then failed core freshness again. A targeted trace showed the latest docs commit had advanced `.git/refs/heads/docs/playable-continuation-milestone`, a CMake configure input newer than `build.ninja`; actual target inputs and compiler depfiles were current. CMake reconfigure/build restored freshness. The helper now configures and builds the observation-enabled core before the event preflight, preserving output in the attempt log. Its shell syntax passes. No RetroArch run or scene predicate occurred in the latest attempt, and no actual behavior result is claimed. The user should rerun the guarded launcher from Terminal.
 
@@ -61,7 +74,7 @@ Task 1 is complete. The existing finite scene runner accepts an explicit `zip` o
 
 The exact already-accepted Phase 06 baseline pair contains the pinned main BIOS, SM1 and zoom roles. Managed host preflights passed, and the bounded actual ZIP attempt launched RetroArch. It timed out waiting for sampled video after the owned frontend was no longer foreground. No pause action appears in the runner flow; retained observations show the scheduled coin/start/release sequence and a neutral final guest mask. The owned child was alive at the failure snapshot, the existing owned cleanup path completed, and a fresh exact process check found no RetroArch process afterward. Because the user observed a paused emulator and may have interacted with it, classify this attempt as potentially interfered, not as a proven native/core fault. Its scene and sound outcomes remain unknown.
 
-The fresh ignored ZIP receipt remains `incomplete` at the observation stage. The existing canonical prelaunch report is preserved unchanged, and the interruption classification is in the ignored `build/phase08-06/` receipt. The accepted bad-BIOS presentation, valid actual ZIP retry, save/input sentinel comparison, and actual memory high-water remain unverified. The explicit GUIHOLD has been lifted. The latest Terminal run stopped at core freshness before frontend launch; reconfigure/build fixed the cause, and the helper now performs that refresh automatically. Rerun the guarded launcher. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
+The earlier interrupted attempt has a fresh ignored ZIP receipt marked incomplete at the observation stage. Its canonical prelaunch report and interruption classification remain preserved. It does not establish notification, retry, sentinel, or memory acceptance. The subsequently completed ten-run campaign and its receipt-size/core-identity blocker are documented in the latest campaign section above. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
 
 ## Verification
 
@@ -76,6 +89,11 @@ The 67-minute duration is the original Task 1 measurement; Task 2 continuation t
 - `python3 -m py_compile` on the six owned runner/test files and `git diff --check` — passed.
 - Resumed continuation: RetroArch smoke passed (255 tests, one existing skip); MVS qualification passed (173 tests, 21 existing skips); frontend replay passed (16 tests); `mvs_callback_contract` passed. The observation-enabled Libretro core was rebuilt and freshness rechecked.
 - The fresh actual ZIP attempt stopped before audio/video capture because macOS denied `CGPreflightPostEventAccess`; the ignored report records `frontend_input_authority_unavailable`. This attempt contributes no actual behavior pass.
+- The latest bounded Terminal campaign completed all ten visual ZIP runs and replay transfers; scene, composition, movement, projectile, release, combined-input, scroll, sound, and temporal outcomes pass. The Phase08 receipt write exceeded its one-megabyte cap because child invocation rows were duplicated inside the recovery observation. This run has no Phase08 receipt, and notification, retry/sentinels, and recovery remain unknown.
+- The report writer now stores those detailed rows once and validates ordered ID links. Recovery-only mode rechecks saved capture/audio evidence and current identities without repeating the visual boots; focused MVS recovery tests pass. Recovery input rows receive explicit game/BIOS role labels before they are sent to the owned recovery producer.
+- The current saved report fails the recovery guard because its recorded core digest differs from the rebuilt observation core; no copy of that prior core remains. Recovery exits before starting a recovery child or GUI, so no receipt or recovery acceptance was created.
+- `python3 -B -m unittest tests.mvs.test_mvs_qualification` — passed, 179 tests with 21 skips. `python3 -B -m py_compile tools/mvs/qualify_local_boot.py` and `git diff --check` — passed.
+- `python3 -B -m unittest tests.workflow.test_phase08_prohibitions` — 12/13 passed. The remaining existing rights-fingerprint test fails on stale `tests/libretro/retroarch_smoke.py`, outside this plan task's ownership; no unrelated source or plan file was changed.
 - First Terminal-context retry: event-access preflight passed; stale observation-core build stopped the runner before frontend launch. CMake reconfiguration and the core rebuild succeeded, and current-core freshness now passes.
 - Latest Terminal-context retry: event-access preflight passed, then CLI argument validation rejected its uppercase, hyphenated UUID report path before frontend launch. No JSON receipt was created; the log is retained at `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`. The helper now generates the accepted lowercase 32-hex filename; `zsh -n` and a sample path-guard check pass.
 - Subsequent Terminal-context retry: event and path preflights passed, but the current Git branch ref was newer than `build.ninja`, so the runner failed core freshness. A short probe showed actual target inputs and depfiles were current; CMake reconfigure/build restored freshness. The ignored helper now performs that configure/build before the campaign and logs it.
@@ -92,7 +110,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 | Task | Result | Notes |
 |---|---|---|
 | 08-06-01: Route existing scene runner through ZIP and bounded frontend oracle | Complete | Explicit manifest, actual ZIP content route, current identity binding, adapter callback evidence and negative controls are covered by public synthetic tests. |
-| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; awaiting Terminal rerun with automatic core refresh | The previous run failed freshness because the Git branch ref advanced after the build. The helper now refreshes the observation core before launch. Actual scene/sound, notification, retry/sentinels, and measured memory remain unknown. |
+| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; visual/sound evidence passes but receipt and recovery acceptance are missing | All ten visual runs and sound/temporal outcomes pass in the preserved frontend report. The Phase08 receipt exceeded its size cap due duplicated child rows; that writer defect is fixed. Recovery-only continuation rejects this report because the current core differs from the recorded core. Notification, retry/sentinels, recovery, and measured memory remain unaccepted. |
 
 ## Deviations from Plan
 
@@ -108,19 +126,19 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Known Stubs
 
-- Actual scene/sound, visible notification, retry/sentinel evidence, and accepted `memory_high_water` remain `unknown`. Plan 08-09 completed the notification/retry/sentinel producer, but only synthetic evidence has exercised it. The memory sampler has not been exercised in an accepted actual run.
+- Visible notification, valid retry/sentinel evidence, recovery outcome, and accepted `memory_high_water` remain `unknown`. Plan 08-09 completed the notification/retry/sentinel producer, but no live recovery evidence was captured. The memory sampler has not been exercised in an accepted Phase08 receipt.
 
 ## Next Action
 
-The latest invocation passed input and report-path checks but stopped before frontend launch because the CMake graph predated the current Git branch ref. The core is now rebuilt and freshness-checked, and the ignored launcher configures/builds it before qualification; rerun the guarded launcher below.
-
-The next action belongs to the user: from the repository root in a fresh Terminal window, run `zsh local/qualification/phase08-zip-terminal-run.zsh`. It uses Terminal's existing permission, performs a no-input access preflight, and launches no frontend if access is still denied. If the campaign starts, leave the Mac idle until it exits, then tell the agent; the script prints fresh ignored report and log paths. It never changes macOS permissions. Plan 06 remains incomplete at 1/2 tasks; all actual outcomes and all six Phase 08 requirements remain unaccepted until a valid report passes.
+The prepared `--phase08-recovery-report` command targets the preserved frontend report, but its current core identity is known to be stale. It will fail closed and will not launch a frontend; running it cannot produce the missing recovery acceptance. A fresh ten-run visual campaign would be required to bind new scene evidence to the current core. Because that repeats the completed visual boots, the next actor is the user to decide whether to authorize that full Terminal campaign. Until then, keep GUI execution stopped. Plan 06 remains incomplete at 1/2 tasks; all six Phase 08 requirements remain Pending.
 
 ## TDD Gate Compliance
 
 Task 2 RED coverage for replay content negotiation and fresh no-replace receipt paths was committed in `d7a017a6`; the implementation and focused regressions passed in `aaf214a5`. Owned-child RSS sampling and memory-report validation have committed RED tests in `a4d52ceb` and `78f98212`; the focused host-child sampler, summary and report-gate tests passed with `6a098c3b`. No actual ZIP acceptance claim is made from these synthetic tests.
 
 The resumed config-policy and pre-launch-recovery regressions passed after RED evidence in `08-06-02-RED-EVIDENCE-config-policy.json` and `08-06-02-RED-EVIDENCE-prelaunch-recovery.json`; test commit `19726a9a` and implementation commit `96f29628` contain those changes.
+
+The report-size regression failed before `63106e4d` changed the Phase08 receipt to store child rows once. Recovery-only CLI dispatch failed before `e00cd9da` added the saved-report continuation; identity/path tests and manifest role-binding tests also have RED evidence and pass after that implementation. These tests do not substitute for a current-core Phase08 receipt or actual recovery evidence.
 
 ## Task Commits
 
@@ -140,12 +158,18 @@ The resumed config-policy and pre-launch-recovery regressions passed after RED e
 14. `6a098c3b` — `fix(08-06): sample owned frontend RSS honestly`
 15. `19726a9a` — `test(08-06): cover frozen config and pre-launch recovery identity`
 16. `96f29628` — `fix(08-06): bind current save policy and prelaunch recovery`
+17. `6b5b0005` — `test(08-06): cover bounded recovery receipt schema`
+18. `63106e4d` — `fix(08-06): store recovery child rows once`
+19. `30d0100b` — `test(08-06): cover recovery-only frontend continuation`
+20. `66467e99` — `test(08-06): cover recovery identity binding`
+21. `ed7d8a70` — `test(08-06): bind ZIP recovery input roles`
+22. `e00cd9da` — `feat(08-06): continue ZIP recovery from saved frontend evidence`
 
-The measured commit range includes later serialized 08-07/08-08 work; the table lists the sixteen 08-06 task commits across the original execution and resumed continuation.
+The measured commit range includes later serialized plan commits; the table lists the 08-06 task commits across the original execution and resumed continuation.
 
 ## Self-Check: PASSED
 
-The summary, scoped state/roadmap/requirements, and ignored local report/log files exist. The sixteen listed 08-06 task commits are ancestors of the current code head. Phase 08 completion reconciliation keeps the six requirements Pending and Plan 06 incomplete at 1/2 tasks.
+The updated summary, workstream STATE, code, tests, and four current RED evidence records exist. All six continuation commits are ancestors of the current code head. Phase 08 completion reconcile and check both pass with requirements-completed empty; Plan 06 remains incomplete at 1/2 tasks.
 
 
 ## Final Non-GUI Review Follow-up
@@ -159,10 +183,10 @@ code/security rechecks pass. Earlier failures remain preserved.
 
 The earlier WR-02 unfinished-producer note is superseded by completed Plan
 08-09, which added the owned same-run notification/retry/sentinel producer and
-synthetic coverage. Actual scene/sound, notification, retry/sentinel and memory
-acceptance remain unknown. The prior GUIHOLD was explicitly lifted; Terminal's
-event preflight passed, and the current blocker was core freshness because the
-Git ref changed after the last build. The core was refreshed, and the ignored
-helper now does that build before qualification. Task 1 remains complete, Task
-2 incomplete, plan status blocked and all covered requirements unaccepted. See
-08-REVIEW.md and 08-EXECUTION-VALIDATION.md.
+synthetic coverage. The latest Terminal campaign passes all ten visual and
+sound/temporal checks, but no Phase08 receipt was written because of the report
+size defect. The writer fix is implemented; recovery-only reuse is blocked
+because the saved report's core digest differs from the current core. Task 1
+remains complete, Task 2 incomplete, plan status blocked, and all six
+requirements remain Pending. See 08-REVIEW.md and 08-EXECUTION-VALIDATION.md
+for earlier non-GUI evidence.
