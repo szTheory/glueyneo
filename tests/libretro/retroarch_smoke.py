@@ -4149,6 +4149,9 @@ class OwnedProcessRssSampler:
             return
         rss_kib, process_start = int(fields[0]), fields[1]
         if rss_kib <= 0 or not process_start:
+            if frontend_exited(self.process):
+                self.stop_event.set()
+                return
             with self.lock:
                 self.failure = "invalid_owned_process_readback"
             self.stop_event.set()

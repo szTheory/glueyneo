@@ -505,6 +505,10 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             second_capture_root = root / "report-captures"
             second_capture_root.mkdir()
             observation_root["path"] = second_capture_root
+            context["input_identity"] = [
+                {"path": str(path.resolve()), "size": path.stat().st_size,
+                 "sha256": smoke.sha256(path)}
+                for path in (game, bios)]
             qualification = q._run_phase08_zip_recovery_observation(
                 smoke, run_directory, run_nonce="a" * 32, child_invocations=[],
                 input_identity=context["input_identity"],
@@ -3502,6 +3506,37 @@ class OwnedProcessRssSamplerTests(unittest.TestCase):
         process.poll.assert_not_called()
         self.assertEqual(sampler.stop()["sample_count"], 0)
         self.assertTrue(sampler.stop_event.is_set())
+
+    def test_zero_rss_during_shutdown_preserves_prior_samples(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "synthetic-start"
+        sampler.sample_count = 301
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, True]) as exited, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "measured")
+        self.assertEqual(exited.call_count, 3)
+        self.assertEqual(receipt["sample_count"], 301)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+        self.assertIsNone(receipt["failure"])
+
+    def test_zero_rss_for_live_owned_process_remains_unavailable(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="f" * 32)
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, False]), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "invalid_owned_process_readback")
+        self.assertEqual(receipt["sample_count"], 0)
 
     def test_invalid_owned_pid_invocation_and_sampling_bounds_are_rejected(self):
         for pid, invocation, interval in ((True, "a" * 32, 0.25), (0, "a" * 32, 0.25),
