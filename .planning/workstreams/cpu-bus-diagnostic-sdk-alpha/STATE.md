@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
-current_phase: 08
-current_phase_name: ZIP and BIOS first play
+current_phase: 09
+current_phase_name: Last Blade 2 and safe progress
 current_plan: 6
 status: executing
 stopped_at: Phase 09 context gathered
-last_updated: "2026-11-01T13:26:33.649Z"
+last_updated: "2026-11-01T14:32:43.388Z"
 last_activity: 2026-11-01
 last_activity_desc: "Phase 09 context gathered; next: $gsd-plan-phase 09 --ws cpu-bus-diagnostic-sdk-alpha"
-state_head: 37a3f12b98fe011847dcc64cffb51a73732a5762
+state_head: 37752a2852ce9263b15f2d6ec45af8c33f763904
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 15
+  total_plans: 19
   completed_plans: 14
   percent: 0
 ---
@@ -31,11 +31,11 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 08 (ZIP and BIOS first play) — EXECUTING
+Phase: 09 (Last Blade 2 and safe progress) — READY TO EXECUTE
 Current Plan: 06 of 15 (Task 08-06-02 remains incomplete; current-source ZIP audio trace faulted before campaign cases)
-Total Plans in Phase: 15
+Total Plans in Phase: 4
 Last finished plan: 08-15 complete; Task 08-06-02 remains incomplete pending fresh current-source frontend and recovery evidence
-Status: Executing Phase 08; two older-source scene/sound runs pass, but the latest current-source attempt faulted before cases and recovery remains incomplete
+Status: Ready to execute
 Last activity: 2026-11-01 — Phase 09 context gathered; next: $gsd-plan-phase 09 --ws cpu-bus-diagnostic-sdk-alpha
 
 Progress: [░░░░░░░░░░] 0%
@@ -495,7 +495,7 @@ running the command.
 **Stopped at:** Phase 09 context gathered
 **Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-CONTEXT.md
 
-## Current Pause (2026-11-01): Current-Source Guest-Run Fault
+## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
 The latest Terminal attempt and its preserved evidence are:
 
@@ -528,14 +528,29 @@ both Phase 08 and Phase 09.
 
 **Phase 10 dependency edit complete.** Phase 10 now depends on both Phases 08
 and 09. Its goal, requirements, success criteria, and position are unchanged.
-Phase 09 planning and implementation have not started; Phase 08 remains
-incomplete. Phase verification and shipping have not started.
+Phase 09 planning is now complete with four plans ready to execute. Phase 08
+remains incomplete and stopped; Phase verification and shipping have not
+started.
 
-**Next actor: user.** This roadmap-edit step is complete; context can be
-cleared. Run `$gsd-discuss-phase 09 --ws cpu-bus-diagnostic-sdk-alpha` to
-clarify the Phase 09 implementation plan. The latest Phase 08 fault evidence
-and deferred acceptance rationale remain saved above and in
-`08-06-SUMMARY.md`.
+## Current Pause (2026-11-01): Phase 09 Plan Ready
+
+Phase 09's research, four execution plans, source audit, pattern map,
+validation strategy, and independent plan-check report are saved in
+`phases/09-last-blade-2-and-safe-progress/`. The independent checker passed;
+the roadmap maps all four plans to four ordered waves. The bounded route target
+is fixed in planning, while media admission, selector reachability, gameplay,
+audio, resource limits, and old-snapshot continuation remain unverified.
+Planning used no builds, tests, RetroArch, ROMs, or BIOS assets.
+
+Phase 08's current-source fault and owner stop remain in force. Its actual
+acceptance and six requirements remain incomplete/Pending; Phase 09 does not
+admit Phase 08 evidence or change its stop.
+
+**Next actor: user.** Context can be cleared; the plans, checker report, and
+this handoff are saved in the workstream. Run
+`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha` to begin the four
+Phase 09 plans. That execution step will handle its own private-media and
+frontend checkpoints and stop at its defined workflow boundary.
 
 ## Accumulated Context
 
