@@ -44,7 +44,7 @@ status: blocked
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**The latest Terminal campaign passed scene and sound checks, but its receipt remains incomplete because one supplemental audio trace reported an invalid RSS shutdown readback; recovery outcomes are unknown.**
+**Two earlier Terminal campaigns passed the ten scene/sound cases, but the latest current-source attempt stopped in its initial audio trace with an MVS guest-run fault; current-source scene, memory, and recovery acceptance remain incomplete.**
 
 ## Active Continuation Plan (2026-11-01)
 
@@ -100,6 +100,42 @@ markers, so no diagnostic logging expansion is needed. The exact next Terminal
 action is `zsh local/qualification/phase08-zip-terminal-run.zsh`, from the
 repository root, with the Mac idle until exit. All six Phase 08 requirements
 remain Pending.
+
+## Latest Current-Source Terminal Attempt (2026-11-01)
+
+The next guarded Terminal attempt used the current source after the RSS
+cleanup-order repair. The launcher built the observation core and passed
+Terminal event-access preflight, but exited `1` before starting any of the ten
+scene/control cases. Its local receipt and complete Terminal log are:
+
+- `local/qualification/phase08-zip-32b6743a99724ce386f76d8e62e66d7d.json`
+- `build/phase08-06/phase08-zip-terminal-32b6743a99724ce386f76d8e62e66d7d.log`
+- matching raw trace: `local/qualification/phase06/run-e38f51b4caeb4eff8015626a206da24b/frontend-audio-trace.json`
+- matching private process log: `local/qualification/phase06/run-e38f51b4caeb4eff8015626a206da24b/captures/frontend-process-private.log`
+
+The failure stage is the initial normal-action audio observation. After 928
+successful video callbacks, libretro logged `MVS guest run fault`; the trace
+and receipt remain incomplete and have no child campaign rows. No current-
+source scene, sound, RSS, notification, retry, sentinel, or recovery result is
+accepted from this attempt. The two earlier complete ten-case runs are bound
+to older code identities and cannot satisfy the current-source recovery guard.
+
+The launcher already records all command output and its final status/path
+markers, so expanding wrapper logging would not reveal the missing fault
+location. The saved core log contains only the generic guest-fault message.
+The existing native qualifier cannot reproduce the split game-ZIP plus
+system-BIOS route because its importer accepts one complete profile archive;
+it rejected the supplied inputs before emulator execution. No code, report, or
+acceptance criteria were changed in response to this failure.
+
+**Plan 08-06 remains incomplete.** An unchanged campaign is not the
+recommended immediate action: diagnosing the core fault needs a focused
+observed-build fault record (PC/opcode and latched failure stage), then one
+fresh full current-source campaign if Phase 08 acceptance is still wanted.
+That campaign is estimated at 9–14 minutes. The owner should decide whether
+to spend that time on Phase 08 or defer it for the upcoming approach. All six
+Phase 08 requirement rows remain Pending; phase verification and shipping have
+not started.
 
 ## Previous Terminal Result and First RSS Repair (2026-11-01)
 
@@ -217,7 +253,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 | Task | Result | Notes |
 |---|---|---|
 | 08-06-01: Route existing scene runner through ZIP and bounded frontend oracle | Complete | Explicit manifest, actual ZIP content route, current identity binding, adapter callback evidence and negative controls are covered by public synthetic tests. |
-| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; the latest visual/sound evidence passes, while memory and recovery acceptance remain missing | All ten main visual runs and sound/temporal outcomes pass. The latest receipt is incomplete: notification, retry/sentinels and recovery remain unknown; one supplemental disabled-audio trace has an invalid terminal RSS readback after 233 samples. The cleanup-order repair changes source identity, so a fresh bounded full campaign is required before recovery-only continuation. |
+| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; latest current-source attempt faults before campaign cases | Two earlier receipts contain ten passing scene/sound cases but are bound to older source identities. The current-source attempt stopped during initial audio observations with an MVS guest-run fault after 928 video callbacks; recovery, notification, retry/sentinels and accepted memory remain unknown. |
 
 ## Deviations from Plan
 
@@ -237,16 +273,13 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Next Action
 
-The saved frontend report cannot satisfy the recovery guard because its ten
-configuration work directories were removed after their invocations. The
-runner fix is committed and its focused tests pass, but notification, retry,
-sentinel comparison and recovery remain unknown. A fresh full cold campaign is
-required to exercise the retained-workspace fix and complete the actual
-acceptance. Under the existing task approval, the owner runs
-`zsh local/qualification/phase08-zip-terminal-run.zsh` from the repository
-root in Terminal and keeps the Mac idle until it exits. Return the final result
-and printed relative report/log paths, including a failure or prelaunch result.
-The executor will validate those outputs without repeating Task 08-06-01.
+The current-source attempt has an unresolved guest-run fault before the ten
+campaign cases. The wrapper already preserves all output; repeating it without
+more diagnostic evidence risks spending another 9–14 minutes without closing
+the fault or acceptance. If the owner elects to continue Phase 08, first add a
+focused private diagnostic for the latched core failure and validate that
+logging path, then return to the guarded full Terminal campaign. Otherwise
+leave Plan 08-06 incomplete while the owner selects the upcoming approach.
 Plan 06 remains incomplete at 1/2 tasks, all six Phase 08 requirements remain
 Pending, and no phase verification or shipping is started.
 
