@@ -6,7 +6,8 @@
 **Phase:** 08 — ZIP and BIOS first play
 **Areas discussed:** archive boundary/dependencies; selected layout and identity;
 whole-ZIP handoff; firmware precedence; error/recovery/progress; player delivery;
-documentation; proportional causal acceptance.
+documentation; proportional causal acceptance; actual frontend evidence and
+replay cost (follow-up 2026-10-31).
 
 ## User direction and method
 
@@ -215,3 +216,25 @@ supply raw inputs or a comparison, but an old GNMV run cannot qualify the new
 ZIP/BIOS/frontend route. Missing SM1 and missing zoom data remain separate
 prerequisites for the accepted sound and composition claims. No runtime result
 was inferred from this review.
+
+## Follow-up: Actual frontend evidence and replay cost (2026-10-31)
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Ten cold actual RetroArch cases plus the existing replay cache | Keep every right/left/fire/combined/scroll action/control case as an actual pinned RetroArch ZIP/BIOS run. Let the identity-bound checkpoint cache accelerate only the later direct-core visual comparison; audio stays cold. | ✓ |
+| One cold actual ZIP/BIOS seed plus fresh RetroArch state branches | Could remove repeated pre-action guest frames if every branch still runs in pinned RetroArch with the same ZIP, BIOS, core, configuration and input history, then proves restore and full predicate equivalence. This is a new, unmeasured harness route. | |
+| Use the current direct-core GNMV branch as actual ZIP acceptance | Rejected: it loads normalized GNMV through fixed callbacks, not the actual RetroArch frontend or ordinary ZIP/BIOS route. It cannot replace actual audio, notifications, recovery or memory evidence. | |
+
+**User's choice:** The user directed broad role analysis, one-shot recommendations and automatic adoption of the coherent recommendation. The selected path is the existing ten cold actual frontend cases, with the current cache restricted to post-hoc visual replay verification.
+
+**Notes:** The primary implementation review found `qualify_local_boot.py::run_active_scene_frontend` launches `smoke.run_mvs_active_scene` for each action/control case before invoking `ReplayCheckpointSession`. The cache runs a separate child that loads normalized GNMV through direct core callbacks, binds reuse to core/bundle/implementation/frame/effective input prefix, and falls back cold when it cannot restore. Audio replay bypasses the cache. Thus the measured 78.661-second cold versus 4.466-second restored comparison is a verifier replay measurement, not a reduction in actual RetroArch runs. The estimated 9–14 minute full campaign remains an estimate, not a measured run.
+
+The alternative actual-frontend branch route could preserve the claim only with new work: each branch would still need real ZIP/BIOS content and the pinned frontend, a positive restore/frame witness, exact identity and pre-action input-prefix binding, the full required horizon, and a cold-versus-branch control. Audio, invalid-BIOS notification/retry, recovery/sentinel and memory evidence remain separate unless proven through that exact route. Libretro documents serialization as optional core-owned state; its replay/netplay guidance does not itself establish this harness's equivalence. A possible RetroArch NCI route is UDP-based and adds a control endpoint, so its pinned-build binding/isolation would need review before use.
+
+The established MSX input pair includes the pinned main BIOS, SM1 and zoom roles, superseding the earlier missing-SM1 note for that exact pair. Its prior Phase 08 report still cannot close current acceptance because the report exceeded its size limit and its core identity is stale; one fresh source-bound report remains required. This discussion started no frontend or test campaign.
+
+**Role synthesis:** Core/state completeness, frontend ownership, deterministic replay, output-oracle ancestry, host reliability, safety and campaign cost all support keeping the actual frontend path cold. The strongest alternative is a new actual RetroArch branch prototype if a measured cost blocker remains. Do not infer that the current direct-core cache is that prototype.
+
+**References:** `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/STATE.md`, `phases/08-zip-and-bios-first-play/08-06-PLAN.md`, `08-VERIFICATION.md`, `tools/mvs/frontend_replay.py`, `tools/mvs/qualify_local_boot.py`, `src/libretro/libretro_core.c`, `third_party/libretro/libretro.h`; [Libretro core development guide](https://docs.libretro.com/development/cores/developing-cores/), [RetroArch Netplay documentation](https://docs.libretro.com/development/retroarch/netplay/) and [RetroArch Network Control Interface](https://docs.libretro.com/development/retroarch/network-control-interface/) (checked 2026-11-01 UTC; live docs are design references, not project acceptance evidence).
+
+**Deferred idea:** Revisit a new actual-frontend state-branch harness only if a concrete host-cost blocker remains and bounded cold/branch parity evidence can be gathered without changing frozen predicates. No new dependency, UDP endpoint or acceptance downgrade was selected.

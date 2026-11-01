@@ -1,7 +1,11 @@
 # Phase 08: ZIP and BIOS first play - Context
 
-**Gathered:** 2026-10-30
-**Status:** Discussion decisions captured; ready for planning. No implementation or new runtime qualification.
+**Gathered:** 2026-10-31
+**Status:** Strategy review decisions captured. Phase 08 remains incomplete.
+Plans 08-01–08-05 and 08-07–08-15 have summaries; Task 08-06-02 remains
+incomplete. This discussion started no runtime campaign. Reconcile the existing
+plans with `$gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha` before another
+execution attempt.
 
 <domain>
 ## Phase Boundary
@@ -126,17 +130,17 @@ for small, flat dependency trees. No automatic workflow advancement was enabled.
   select UniBIOS/AES, replace SM1 with M1, synthesize firmware/tables or download
   inputs. Legacy normalized formats keep their documented contracts; their
   narrower behavior is not sound-ready ZIP acceptance.
-- **D8-10:** The supplied board archive was recorded as lacking SM1; directory
-  inspection did not validate its other payloads. That prerequisite remains
-  unresolved. During later authorized execution, use explicitly supplied
-  matching local inputs or an already established accepted baseline when
-  available, without substituting another BIOS/title or searching a collection.
-  Reused raw inputs still have to pass the new ZIP/BIOS route. An older GNMV
-  run can supply a comparison/sound reference, never close new ZIP normalization,
-  discovery or actual ZIP-path acceptance.
-  If required bytes remain unavailable, continue public parser/frontend/docs
-  work and report the private playable claim blocked. No acceptance downgrade,
-  repeated unchanged failed campaign or mandatory new owner testing session.
+- **D8-10:** The earlier supplied-board-archive note said SM1 was missing and
+  its other payloads were unverified. That uncertainty is superseded for the
+  established MSX baseline: the current scoped state records the exact accepted
+  input pair with the pinned main BIOS, SM1 and zoom roles. Revalidate those
+  exact bytes through the new ZIP/BIOS route; do not infer validity for another
+  archive, substitute another BIOS/title, or search a collection. An older
+  GNMV run can supply a comparison/sound reference, never close new ZIP
+  normalization, discovery or actual ZIP-path acceptance. If the established
+  inputs are unavailable, continue independent public work and leave the
+  affected private claim blocked. Do not downgrade acceptance or repeat an
+  unchanged failed campaign.
 
 ### Errors, lifecycle and player progress
 
@@ -236,6 +240,38 @@ for small, flat dependency trees. No automatic workflow advancement was enabled.
   Scope decisions, material security/architecture changes and actual resource
   blockers use the installed escalation path rather than weakening criteria.
 
+### Actual frontend evidence and replay cost
+
+- **D8-21:** Keep all ten frozen action/control cases as separate, cold runs in
+  the pinned RetroArch ZIP/BIOS route, including the scripted start and full
+  3,600-frame active horizon. Keep the existing `ReplayCheckpointSession` only
+  as an identity-bound accelerator for the separate post-hoc visual replay
+  verifier. It restores native state in a fresh direct-core child that loads
+  normalized GNMV; it does not run RetroArch or prove the actual ZIP/BIOS route.
+  A cache miss, rejected restore or prefix mismatch must retain its cold
+  fallback. Audio replay remains cold. Do not use the current verifier cache to
+  replace any actual frontend case, sound/control, notification/retry,
+  recovery/sentinel or memory evidence, and do not change frozen predicates.
+- A new actual-RetroArch seed/branch route is deferred. Reconsider it only if a
+  concrete host-cost blocker remains or a bounded prototype first establishes
+  cold-versus-branch equivalence at the exact core, ZIP, BIOS, frontend and
+  configuration identities. Every branch would need to load the real ZIP and
+  BIOS in a fresh pinned RetroArch process, restore before the earliest input
+  divergence with a positive restore/frame witness, reproduce the exact input
+  prefix and full required horizon, and retain the existing behavioral
+  predicates. Audio, invalid-BIOS notification plus valid retry,
+  recovery/sentinel and memory high-water remain separate actual evidence
+  unless that route proves them independently. Reject or fall back cold on any
+  mismatch or unsupported restore. Do not add a network-control endpoint
+  without separately establishing its pinned-build binding and isolation.
+- **Evidence and cost:** the current native replay helper measured 78.661 s for
+  cold replay and 4.466 s for a restored branch at the same identity and prefix;
+  the estimated 9–14 minute full campaign and roughly 11 minute visual-replay
+  reduction are projections, not a measured end-to-end run. The previous
+  frontend report cannot close current acceptance because it has a different
+  core identity and its receipt exceeded the report limit. A fresh report is
+  still required. This discussion did not launch a frontend or test campaign.
+
 ### Agent discretion, confidence and reopening
 
 Research/planning choose exact private module/API names, minimal helper
@@ -245,19 +281,24 @@ first-play guide filename and focused check registration. These choices must
 not expand the accepted hardware/profile scope or introduce another dependency
 without concrete value, provenance, notices, ownership and an update plan.
 
-Confidence is high in reuse, host/core separation, deterministic BIOS/error
-policy and preserving the existing scene. Confidence remains medium in actual
-selected payload/layout integrity, frontend VFS/notification behavior, peak
-memory and package closure until exercised. Reopen the narrow affected choice
-if the selected layout requires a refused feature or parent chain, unique
-verified role assignment cannot be established, supported frontend callbacks
-cannot preserve the loading routes, measured memory exceeds host capacity,
-or release members cannot be staged/verified by the existing pipeline. Missing
-SM1 changes evidence availability, not the accepted sound requirement.
+Confidence is high that the current cache accelerates only post-hoc direct-core
+visual replay and cannot replace the ten actual RetroArch ZIP/BIOS cases; the
+code path makes that boundary explicit. Confidence remains medium in the new
+route's actual selected-media/frontend behavior, notification, peak memory and
+package closure until the fresh accepted campaign completes. Reopen the narrow
+affected choice if that campaign finds a concrete resource blocker, the
+selected layout needs a refused feature or parent chain, unique role assignment
+cannot be established, frontend callbacks cannot preserve the loading route,
+or release members cannot be staged/verified. The previously missing SM1 note
+does not describe the established MSX baseline and does not weaken the sound
+requirement.
 
-No unresolved product preference needs another interview. The next named step
-is planning; discussion completion does not complete Phase 08 or start code,
-emulation, verification, publication or Phase 09.
+The user asked for broad role-based analysis and automatic adoption of the
+coherent recommendation; the actual frontend cases therefore remain cold, with
+the existing cache limited to replay verification. The next named step is
+planning to reconcile the 15 existing plans. This discussion does not complete
+Phase 08 or start execution, a new frontend campaign, verification, publication
+or Phase 09.
 </decisions>
 
 <canonical_refs>
@@ -266,9 +307,10 @@ emulation, verification, publication or Phase 09.
 Downstream agents MUST read current scope and applicable owning references.
 Archived receipts qualify their own identities. Shared PROJECT.md retains
 pre-archive v0.2 routing; the active workstream supersedes it for current scope.
-No Phase 08 SPEC, prior context, plans, blocking checkpoint or matching todo
-existed at initialization. The user's `prompt.txt` label refers to inline
-instructions; no repository file of that name was found.
+No Phase 08 SPEC exists. This existing context is being updated; 15 plans now
+exist, with Task 08-06-02 incomplete. There was no blocking checkpoint or
+matching todo at this discussion's initialization. The user's `prompt.txt`
+label refers to inline instructions; no repository file of that name was found.
 
 ### Scope and researched provenance
 
@@ -289,6 +331,13 @@ instructions; no repository file of that name was found.
   seams and independent scope review; proposals superseded by approved scope.
 - `.planning/preparation/2026-10-30-release-player-path-check.md` — prior download
   and dynamic-loading result, not actual gameplay through this proposed path.
+
+### Current execution and strategy evidence
+
+- `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-PLAN.md` — frozen actual-scene and evidence contract; current implementation work remains incomplete at Task 08-06-02.
+- `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-VERIFICATION.md` and `08-UAT.md` — current gaps, retained failures and separation between synthetic coverage, actual frontend evidence and publication.
+- `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-SUMMARY.md` and `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/STATE.md` — latest accepted limits, exact next action, stale-report cause and measured-versus-estimated campaign cost.
+- `.planning/preparation/2026-10-31-fast-feedback-research.md` — prior optimization investigation; estimates and candidate methods are not acceptance evidence.
 
 ### Existing implementation and evidence
 
@@ -339,6 +388,12 @@ instructions; no repository file of that name was found.
 - [Pinned libretro header](https://github.com/libretro/libretro-common/blob/2b96a82bd8479bb3547d271e1eefadc82dd2161e/include/libretro.h)
   — whole-archive/path/override/system-dir interface. Browser fetch failed;
   the pinned local copy above was read directly instead.
+
+### External primary sources checked 2026-11-01 UTC
+
+- [Libretro core development guide](https://docs.libretro.com/development/cores/developing-cores/) — serialization is optional; the core owns the state implementation and the API defines size/success contracts. The live guide is not pinned and cannot establish completeness for Glueyneo.
+- [RetroArch Netplay documentation](https://docs.libretro.com/development/retroarch/netplay/) — describes deterministic replay with matching core, content and frame inputs, while explicitly disclaiming an unconditional guarantee. This is a related design pattern, not evidence that a new Phase 08 frontend branch route works.
+- [RetroArch Network Control Interface](https://docs.libretro.com/development/retroarch/network-control-interface/) — documents UDP commands including save/load state. This is a possible control mechanism only; it adds a local control endpoint whose binding and isolation must be verified against the pinned frontend before use. The documentation is live and was last updated 2026-09-25.
 </canonical_refs>
 
 <code_context>
@@ -350,6 +405,9 @@ instructions; no repository file of that name was found.
   tables and GNMV generation in the importer; pinned inflater already builds.
 - Atomic native candidate admission, original public sound/save guests,
   callback/state safety tests and bounded actual RetroArch observation routes.
+- `ReplayCheckpointSession` in `tools/mvs/frontend_replay.py` for private,
+  bounded post-hoc visual replay reuse keyed by core, normalized bundle,
+  implementation, checkpoint frame and effective input prefix.
 - Source/platform SDK packaging, release manifest/consumer/privacy checks and
   existing optimized libretro install target.
 
@@ -361,18 +419,24 @@ instructions; no repository file of that name was found.
   snapshots, durable ownership and frontend raw SRAM have distinct policies.
 - Synthetic public recurring evidence versus exact private commercial proof;
   failed results retained, affected reruns and exact-source claims.
+- Actual RetroArch captures and direct-core replay receipts have separate
+  roles: the latter compare captured output but cannot establish frontend or
+  ZIP/BIOS route behavior.
 
 ### Integration Points and Inspection Gaps
 
-- `retro_get_system_info` currently advertises `bin|gnmv`, memory input and
-  frontend extraction; `retro_load_game` requires data and parses GNFX/GNMV.
-- The CLI parser couples exact game names to membership and includes host CLI
-  code/test stdio support; extracting a reusable target needs its full shipped
-  include/link closure checked outside BUILD_TESTING.
-- The existing libretro target does not link the archive decoder. Metadata and
-  source-linked version display must be added alongside the changed load path.
-- Archive, normalized media, native copies and decoded sprites can overlap in
-  memory. No new peak-memory or selected-input integrity measurement exists.
+- `qualify_local_boot.py::run_active_scene_frontend` still calls
+  `smoke.run_mvs_active_scene` for each of the five action/control pairs through
+  the actual ZIP route; it then invokes the separate replay verifier.
+- `frontend_replay.py` directly initializes the core in a fresh child, loads a
+  normalized GNMV bundle and uses fixed callbacks. Its checkpoint is not an
+  actual RetroArch save state and does not shorten the ten live frontend runs.
+- `src/libretro/libretro_core.c` exposes native state capture/restore. A
+  successful core API result alone does not prove RetroArch input alignment,
+  output capture, audio queues, frontend notifications or memory peaks.
+- Existing ZIP/BIOS parsing, frontend routing, metadata, release staging and
+  docs are implemented; their remaining Phase 08 actual-frontend, fresh-receipt
+  and publication claims stay bounded by the current reports and state.
 </code_context>
 
 <specifics>
@@ -386,10 +450,13 @@ No extraction/conversion command is a player prerequisite. Example failure:
 archive in RetroArch's System/BIOS directory.” This is proposed copy, subject
 to the frontend's supported notification presentation.
 
-The supplied board archive's missing SM1 remains a real prerequisite, not a
-reason to conceal sound, choose another firmware or burden the owner with a
-test checklist. All detailed alternatives/review notes belong in the human
-discussion log; this file is the downstream decision contract.
+The exact established MSX baseline contains the pinned main BIOS, SM1 and zoom
+roles, per the current scoped state. The prior “missing SM1” note is historical;
+the new ZIP route still needs a fresh source-bound frontend receipt. Do not
+substitute firmware or use an older GNMV run as actual ZIP evidence. The
+existing checkpoint cache is only a post-hoc visual replay accelerator. Detailed
+alternatives and role analysis remain in the human discussion log; this file is
+the downstream decision contract.
 </specifics>
 
 <deferred>
@@ -403,6 +470,9 @@ discussion log; this file is the downstream decision contract.
   P2, memory cards, full-game/hardware claims and broad frontend platforms.
 - New installer/archive framework, firmware acquisition, generalized save
   migration, speculative optimization and dependency replacement projects.
+- Replacing the ten actual RetroArch cases with a new state-branch harness; only
+  reconsider with a concrete host-cost blocker and independent cold/branch
+  equivalence evidence.
 
 No matching todo was found or folded. No recurring owner UAT was added.
 </deferred>
