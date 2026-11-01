@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: Phase 08 planning complete; awaiting bounded Terminal campaign checkpoint
-last_updated: "2026-11-01T02:02:45Z"
-last_activity: 2026-10-31
-last_activity_desc: Kept actual RetroArch ZIP/BIOS cases cold, revised Plan 08-06 to resume only remaining acceptance, and added retained-evidence validation.
-state_head: e0bb752b9d557a4d6f33e097254f2e50d847ed2d
+stopped_at: Phase 09 context gathered
+last_updated: "2026-11-01T13:24:53.666Z"
+last_activity: 2026-11-01
+last_activity_desc: "Phase 10 now depends on Phases 08 and 09; next: discuss Phase 09."
+state_head: f70a18b9962423a661598e0b7f0a53671521b04e
 progress:
   total_phases: 3
   completed_phases: 0
@@ -32,17 +32,17 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 08 (ZIP and BIOS first play) — EXECUTING
-Current Plan: 06 of 15 (Task 08-06-02 resumed; guarded replay-prefix reuse is implemented and focused checks pass)
+Current Plan: 06 of 15 (Task 08-06-02 remains incomplete; current-source ZIP audio trace faulted before campaign cases)
 Total Plans in Phase: 15
-Last finished plan: 08-15 complete; 08-06-02 resumed after explicit GUIHOLD release and now awaits one fresh Terminal campaign with the current core
-Status: Executing Phase 08; Task 08-06-02 implementation and focused checks are ready, with actual ZIP/recovery acceptance still pending
-Last activity: 2026-10-31 — bounded native replay checkpointing cuts repeated visual replay time; all frozen frontend cases still require fresh current-core evidence
+Last finished plan: 08-15 complete; Task 08-06-02 remains incomplete pending fresh current-source frontend and recovery evidence
+Status: Executing Phase 08; two older-source scene/sound runs pass, but the latest current-source attempt faulted before cases and recovery remains incomplete
+Last activity: 2026-11-01 — Phase 10 now depends on Phases 08 and 09; next: discuss Phase 09.
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks a Phase08 receipt and accepted recovery evidence; no non-GUI gap plans remain.
+Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence; no non-GUI gap plans remain.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -453,8 +453,93 @@ attributable in-scope defect before another bounded Terminal action. No context
 from this chat is required to proceed; the current plan, summary, context,
 discussion log and private ignored evidence are saved in this checkout.
 
+## Current Pause (2026-11-01): RSS Cleanup-Order Repair Committed
+
+The user's latest Terminal run is preserved at
+`local/qualification/phase08-zip-d0e0643c93cd48b0ae817802c6937108.json`, its
+full output at
+`build/phase08-06/phase08-zip-terminal-d0e0643c93cd48b0ae817802c6937108.log`,
+and the retained raw frontend report at
+`local/qualification/phase06/run-ceef4ebe63c849fea525eced7eec995b/frontend-report.json`.
+It exited zero. All ten main scene/sound invocations have measured RSS and
+their predicates pass. The receipt remains incomplete because the supplemental
+disabled-audio trace has one unavailable RSS readback after 233 valid samples;
+notification, retry, sentinel and recovery outcomes are also unknown.
+
+The first RSS repair caught zero-RSS shutdowns when a follow-up liveness check
+observed the child exit. This run showed a remaining race because the normal
+runner stopped sampling after requesting quit and killing the process group.
+The latest fix stops sampling before normal quit and before error cleanup. Its
+ordering regression was observed red then green. The production/test fix is
+committed as `c76c10c9`. The full RetroArch smoke suite passed (259 tests, one
+existing skip), the focused Phase08 recovery CLI classes passed (8 tests), and
+Python compilation plus `git diff --check` passed. The wrapper already retains
+full output and final status/report/log markers; no wrapper logging change is
+needed.
+
+The cleanup-order change updates a source bound into the frontend report, so
+this run cannot be used for recovery with the current-source guard. One fresh
+bounded ten-case Terminal campaign is required; its retained report can then
+continue through recovery-only checks. **Next actor: user.** From the repository
+root in Terminal, run
+`zsh local/qualification/phase08-zip-terminal-run.zsh`, keep the Mac idle
+until it exits, and return its final `qualification_exit`, `report`, and `log`
+lines. The current 08-06 task will then revalidate and continue. All six Phase
+08 requirements remain Pending. The plan, evidence pointers, reason and exact
+command are saved here and in `08-06-SUMMARY.md`; context can be cleared before
+running the command.
+
 ## Session
 
-**Last session:** 2026-11-01T02:02:45Z
-**Stopped at:** Phase 08 plan continuation checked; awaiting execute-phase
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-PLAN.md
+**Last session:** 2026-11-01T13:24:53.633Z
+**Stopped at:** Phase 09 context gathered
+**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-CONTEXT.md
+
+## Current Pause (2026-11-01): Current-Source Guest-Run Fault
+
+The latest Terminal attempt and its preserved evidence are:
+
+- Receipt: `local/qualification/phase08-zip-32b6743a99724ce386f76d8e62e66d7d.json` (exit 1)
+- Full Terminal log: `build/phase08-06/phase08-zip-terminal-32b6743a99724ce386f76d8e62e66d7d.log`
+- Identity-bound audio trace: `local/qualification/phase06/run-e38f51b4caeb4eff8015626a206da24b/frontend-audio-trace.json`
+- Private frontend log: `local/qualification/phase06/run-e38f51b4caeb4eff8015626a206da24b/captures/frontend-process-private.log`
+
+Terminal event-access preflight and observation-core build passed. The initial
+normal-action audio trace ended after 928 successful video callbacks with the
+generic `MVS guest run fault`. No current-source scene/control child rows were
+started. The two earlier ten-case campaigns are bound to older source
+identities; they cannot close current-source recovery. Notification, retry,
+sentinels, accepted memory, and recovery remain unknown.
+
+The guarded wrapper already saves all command output and final markers. Its log
+does not include the latched MVS fault PC/opcode or failure stage. The existing
+native importer cannot reproduce the user-supplied split game-ZIP and system-
+BIOS route; the diagnostic attempt stopped at import and ran no emulator. No
+test, core, wrapper, or acceptance change was made in this continuation.
+
+**Owner decision:** Defer further Phase 08 diagnostics and Terminal campaigns.
+Keep the plan incomplete and all six requirement rows Pending.
+
+**Roadmap change applied:** The owner authorized the recommendation. Phase 09
+now starts from the ZIP/BIOS loader already in the repository, without waiting
+for Phase 08 acceptance. Phase 08's actual MSX scene/recovery acceptance remains
+pending and all six Phase 08 requirements remain Pending. Phase 10 must require
+both Phase 08 and Phase 09.
+
+**Phase 10 dependency edit complete.** Phase 10 now depends on both Phases 08
+and 09. Its goal, requirements, success criteria, and position are unchanged.
+Phase 09 planning and implementation have not started; Phase 08 remains
+incomplete. Phase verification and shipping have not started.
+
+**Next actor: user.** This roadmap-edit step is complete; context can be
+cleared. Run `$gsd-discuss-phase 09 --ws cpu-bus-diagnostic-sdk-alpha` to
+clarify the Phase 09 implementation plan. The latest Phase 08 fault evidence
+and deferred acceptance rationale remain saved above and in
+`08-06-SUMMARY.md`.
+
+## Accumulated Context
+
+### Roadmap Evolution
+
+- Phase 09 edited: edited fields: depends_on
+- Phase 10 edited: edited fields: depends_on
