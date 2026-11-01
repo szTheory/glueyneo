@@ -4,12 +4,12 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
-current_plan: 6
+current_plan: 1
 status: executing
-stopped_at: Phase 09 context gathered
+stopped_at: Phase 09 planning complete; ready to execute
 last_updated: "2026-11-01T14:32:43.388Z"
 last_activity: 2026-11-01
-last_activity_desc: "Phase 09 context gathered; next: $gsd-plan-phase 09 --ws cpu-bus-diagnostic-sdk-alpha"
+last_activity_desc: "Phase 09 plans checked and saved; next: $gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha"
 state_head: 37752a2852ce9263b15f2d6ec45af8c33f763904
 progress:
   total_phases: 3
@@ -26,24 +26,24 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 08 — ZIP and BIOS first play
+**Current focus:** Phase 09 — Last Blade 2 and safe progress (ready to execute); Phase 08 remains stopped with plan 08-06 incomplete.
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
 Phase: 09 (Last Blade 2 and safe progress) — READY TO EXECUTE
-Current Plan: 06 of 15 (Task 08-06-02 remains incomplete; current-source ZIP audio trace faulted before campaign cases)
+Current Plan: 01 of 4 (next; no Phase 09 plan has executed)
 Total Plans in Phase: 4
-Last finished plan: 08-15 complete; Task 08-06-02 remains incomplete pending fresh current-source frontend and recovery evidence
-Status: Ready to execute
-Last activity: 2026-11-01 — Phase 09 context gathered; next: $gsd-plan-phase 09 --ws cpu-bus-diagnostic-sdk-alpha
+Last finished plan: Phase 08 Plan 08-15; Phase 08 Task 08-06-02 remains incomplete pending its own stopped acceptance path
+Status: Phase 09 is ready to execute; the Phase 08 owner stop remains in force
+Last activity: 2026-11-01 — Phase 09 plan check passed; next: $gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 15 Phase 08 plans allocated; Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence; no non-GUI gap plans remain.
-Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09–10 plan counts remain TBD.
+Current milestone: 19 plans are allocated across Phases 08 and 09. Phase 08 Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence. Phase 09 has four plans; Phase 10 planning remains TBD.
+Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09 estimates remain low-confidence and Phase 10 has no plan count yet; plan allocations are not measured velocity.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
 
