@@ -7143,6 +7143,41 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_board_video(bundle, size);
 }
 
+static void check_lb2_profile_contract(void) {
+    static const size_t sizes[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
+        GN_MVS_AUDIO_PROGRAM_BYTES, (size_t)16u * 1024u * 1024u,
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES, GN_MVS_Y_ZOOM_BYTES};
+    static const gn_mvs_region_role roles[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_REGION_BIOS, GN_MVS_REGION_PROGRAM, GN_MVS_REGION_FIXED,
+        GN_MVS_REGION_AUDIO_PROGRAM, GN_MVS_REGION_SAMPLES,
+        GN_MVS_REGION_SPRITES, GN_MVS_REGION_AUDIO_BIOS,
+        GN_MVS_REGION_Y_ZOOM};
+    uint8_t *media[GN_MVS_V3_MAX_REGIONS] = {0};
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = UINT32_C(0x4c42324d);
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        media[index] = (uint8_t *)calloc(sizes[index], 1u);
+        assert(media[index] != NULL);
+        manifest.regions[index] = (gn_mvs_region){
+            roles[index], media[index], sizes[index], sizes[index],
+            GN_MVS_LAYOUT_LINEAR};
+    }
+
+    gn_instance *instance = NULL;
+    gn_test_allocator allocator;
+    gn_test_allocator_init(&allocator);
+    assert(gn_test_create(&allocator, &instance) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    gn_destroy(instance);
+    assert(allocator.live_bytes == 0u);
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index)
+        free(media[index]);
+}
+
 int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--media-contract") == 0) {
         check_selected_snapshot_continuation(argv[2], argv[3]);
@@ -7209,6 +7244,8 @@ int main(int argc, char **argv) {
         check_board_cartridge(bundle, bundle_size);
     } else if (strcmp(argv[1], "--board-video") == 0) {
         check_board_video(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--lb2-profile-contract") == 0) {
+        check_lb2_profile_contract();
     } else if (strcmp(argv[1], "--board-behavior") == 0) {
         check_board_behavior(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
@@ -7233,6 +7270,7 @@ int main(int argc, char **argv) {
            strcmp(argv[1], "--board-sound") == 0 ||
            strcmp(argv[1], "--board-cartridge") == 0 ||
            strcmp(argv[1], "--board-video") == 0 ||
+           strcmp(argv[1], "--lb2-profile-contract") == 0 ||
            strcmp(argv[1], "--board-behavior") == 0 ||
            strcmp(argv[1], "--frame-budget") == 0 ||
            strcmp(argv[1], "--frame-prefix") == 0 ||

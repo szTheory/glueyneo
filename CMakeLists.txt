@@ -1022,6 +1022,8 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
     LABELS "mvs;importer;guest;libretro" TIMEOUT 60)
   add_test(NAME mvs_media_contract COMMAND mvs_test --media-contract)
+  add_test(NAME mvs_lb2_profile_contract
+    COMMAND mvs_test --lb2-profile-contract)
   add_test(NAME mvs_import_contract
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer>
@@ -1061,7 +1063,8 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_board_sound COMMAND mvs_test --board-sound)
   add_test(NAME mvs_board_cartridge COMMAND mvs_test --board-cartridge)
   add_test(NAME mvs_board_video COMMAND mvs_test --board-video)
-  set_tests_properties(mvs_media_contract mvs_import_contract mvs_failure_diagnostics
+  set_tests_properties(mvs_media_contract mvs_lb2_profile_contract
+    mvs_import_contract mvs_failure_diagnostics
     mvs_import_mutation
     mvs_callback_contract mvs_boot_checkpoint mvs_attract_predicate
     mvs_board_behavior mvs_board_io mvs_board_calendar mvs_board_sound
