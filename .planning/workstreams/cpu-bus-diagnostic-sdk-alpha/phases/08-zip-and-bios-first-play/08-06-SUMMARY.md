@@ -164,6 +164,7 @@ The report-size regression failed before `63106e4d` changed the Phase08 receipt 
 20. `66467e99` — `test(08-06): cover recovery identity binding`
 21. `ed7d8a70` — `test(08-06): bind ZIP recovery input roles`
 22. `e00cd9da` — `feat(08-06): continue ZIP recovery from saved frontend evidence`
+23. `7b1350c1` — `perf(08-06): reuse verified visual replay prefixes`
 
 The measured commit range includes later serialized plan commits; the table lists the 08-06 task commits across the original execution and resumed continuation.
 

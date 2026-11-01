@@ -7,7 +7,7 @@ current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
 stopped_at: Task 08-06-02 awaits one refreshed Terminal campaign after measured visual replay-prefix optimization; preserved frontend evidence has a stale core identity
-last_updated: "2026-11-01T00:47:07Z"
+last_updated: "2026-11-01T00:47:49Z"
 last_activity: 2026-10-31
 last_activity_desc: Measured repeated native replay work, implemented guarded checkpoint reuse, fixed a JSON summary boundary, and passed focused regressions; one current-core Terminal campaign remains.
 state_head: e00cd9da51f46e81166987b9996d5b1969860f69
