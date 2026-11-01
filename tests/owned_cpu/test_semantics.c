@@ -32189,6 +32189,57 @@ static void move_long_data_register_to_address_indirect_odd_address_enters_vecto
     tearDown();
 }
 
+/* MC68000 UM Rev. 9.1 Table 8-3 (p. 8-3) specifies MOVE.L
+ * (d8,PC,Xn),(An) as 26 clocks including four reads and two writes. The PC
+ * indexed source uses the extension-word address as its base (PRM §2.2.11). */
+static void move_long_pc_indexed_source_to_address_indirect_uses_26_cycles(void) {
+    setUp();
+    create_cpu();
+    const uint8_t program[] = {
+        0x20u, 0xbbu, 0x08u, 0x08u, /* MOVE.L (8,PC,D0.L),(A0) */
+        0x4eu, 0x71u, 0x4eu, 0x71u, 0x4eu, 0x71u,
+        0x12u, 0x34u, 0x56u, 0x78u /* source at extension PC + 8 */
+    };
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.address_registers[0] = UINT32_C(0x180);
+    before.data_registers[0] = 0u;
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    const size_t reads_before = memory.reads;
+    const size_t writes_before = memory.write_attempts;
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(26));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(26u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 4u, memory.reads);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                            memory.read_addresses[reads_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                            memory.read_addresses[reads_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x10a),
+                            memory.read_addresses[reads_before + 2u]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x10c),
+                            memory.read_addresses[reads_before + 3u]);
+    TEST_ASSERT_EQUAL_UINT(writes_before + 2u, memory.write_attempts);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                            memory.write_addresses[writes_before]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x1234),
+                            memory.write_values[writes_before]);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x182),
+                            memory.write_addresses[writes_before + 1u]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x5678),
+                            memory.write_values[writes_before + 1u]);
+    owned_cpu_state after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), after.sr);
+    tearDown();
+}
+
 static void move_long_memory_source_to_pc_destination_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0x25u, 0xd0u}, /* MOVE.L (A0),(d16,PC) */
@@ -39364,6 +39415,9 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "neg_memory_predecrement_host_read_fault_keeps_update") == 0)
             RUN_TEST(neg_memory_predecrement_host_read_fault_keeps_update);
+        else if (strcmp(argv[2],
+                        "move_long_pc_indexed_source_to_address_indirect_uses_26_cycles") == 0)
+            RUN_TEST(move_long_pc_indexed_source_to_address_indirect_uses_26_cycles);
         else
             return 2;
         return UNITY_END();
@@ -40033,6 +40087,7 @@ int main(int argc, char **argv) {
     RUN_TEST(move_long_postincrement_to_address_indirect_alignment_errors_are_ordered);
     RUN_TEST(move_long_data_register_to_address_indirect_writes_two_words_in_12_cycles);
     RUN_TEST(move_long_data_register_to_address_indirect_odd_address_enters_vector_three);
+    RUN_TEST(move_long_pc_indexed_source_to_address_indirect_uses_26_cycles);
     RUN_TEST(move_long_memory_source_to_pc_destination_neighbors_stay_unsupported);
     RUN_TEST(move_long_data_register_to_postincrement_writes_and_increments);
     RUN_TEST(move_long_data_register_to_predecrement_covers_all_register_pairs);
