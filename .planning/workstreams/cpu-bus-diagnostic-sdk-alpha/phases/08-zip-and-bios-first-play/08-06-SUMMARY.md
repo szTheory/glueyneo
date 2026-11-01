@@ -28,7 +28,7 @@ decisions:
 metrics:
   duration: 67m + resumed continuation; exact continuation duration untracked
   completed: 2026-10-31
-  tasks: 1 of 2 complete; task 2 resumed and incomplete because the latest receipt lacks recovery evidence and its saved frontend workspace was not retained
+  tasks: 1 of 2 complete; task 2 remains incomplete pending a fresh current-source campaign and recovery evidence
   files: 13
 commits: 180
 plan_head_before: b07bbd3afffb3c29786101daa100b4ccef226b20
@@ -44,7 +44,7 @@ status: blocked
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**The latest Terminal campaign passed scene and sound checks and wrote an incomplete receipt; the recovery route exposed a temporary-workspace lifetime defect, now repaired for a fresh campaign.**
+**The latest Terminal campaign passed scene and sound checks and retained all ten workspaces, but its receipt is incomplete because two RSS samplers reported a zero-RSS shutdown readback and recovery outcomes remain unknown.**
 
 ## Active Continuation Plan (2026-11-01)
 
@@ -64,45 +64,53 @@ prerequisite that prevents investigation. Any attributable repair receives a
 regression and focused checks before another bounded Terminal action. All six
 Phase 08 requirements remain Pending.
 
-## Latest Terminal Result and Workspace Repair (2026-11-01)
+## Latest Terminal Result and RSS Repair (2026-11-01)
 
-The owner's latest Terminal attempt produced an ignored receipt and matching
-run log. Read-only checks confirmed their nonce, allowed paths and size bounds,
-the explicit game/BIOS manifest and current input identities, ten complete
-action/control rows, passing scene and sound outcomes, and a positive owned-
-process memory measurement. The receipt remains `incomplete`: visible
-notification, valid retry, sentinel comparison and recovery outcomes are
-unknown. The Phase 08 requirements remain Pending.
+The owner's latest Terminal attempt exited zero and produced an ignored receipt,
+matching log, and retained frontend report:
 
-The matching saved frontend report retains all ten invocation rows and their
-captures; retained scene evaluation and sound evidence pass. Every recorded
-`configuration_work_directory` is gone. `run_mvs_active_scene` created that
-directory with `TemporaryDirectory`, recorded its path, then removed it on
-return. The production recovery guard requires each directory to exist under
-its private invocation root, so this report cannot be reused. The missing
-workspace is not reconstructed or treated as evidence.
+- `local/qualification/phase08-zip-903d4bda89ea4cca982417f463547691.json`
+- `build/phase08-06/phase08-zip-terminal-903d4bda89ea4cca982417f463547691.log`
+- `local/qualification/phase06/run-4919c68b94234f3583d29eca46c299d1/frontend-report.json`
 
-The runner now accepts a fresh, canonical `work` directory beside the
-invocation's capture directory. The production caller supplies that location
-inside the existing ignored per-run directory; the runner rejects existing,
-non-sibling or noncanonical destinations before creating output. Calls without
-an owned workspace retain their prior temporary behavior. The workspace
-retains the configuration and isolated system directory required by recovery,
-alongside the already bounded per-run logs and replay data. No GUI or core was
-launched by the executor during this repair.
+The receipt-bound inputs, identities, ten complete action/control rows,
+retained workspaces, scene predicates, sound routes and temporal evidence pass.
+The receipt remains `incomplete`: notification, retry, sentinel and recovery
+outcomes are unknown. The memory aggregate is also unknown. Two of its 14
+unique owned-child records each contain 301 valid RSS samples followed by a
+zero-RSS readback that the sampler classified as unavailable; the remaining
+records are measured. This preserves the sampled values without claiming a
+complete maximum from the rejected records.
 
-Focused checks passed: four active-scene smoke regressions, one production
-argument-binding regression, Python compilation and `git diff --check`. The
-prior saved report still fails its required workspace-existence guard, so a
-fresh full cold campaign remains necessary; all ten actual frontend cases and
-the full frozen horizon remain unchanged.
-An initial focused unittest invocation omitted `PYTHONPATH=tests/libretro` and
-failed during module import; rerunning with the test import path passed all
-three targeted workspace regressions.
+The saved frontend report passed the production retained-evidence checks after
+the workspace and sound-window repairs. Its workspaces exist under all ten
+private invocation roots, and separate action/control sound reconstructions
+use distinct directories. The wrapper already tees complete configure, build,
+preflight and qualification output into its ignored log and appends final
+`qualification_exit`, `report` and `log` markers, so no extra diagnostic
+logging change is needed.
 
-The ignored local Terminal launcher now appends its final `qualification_exit`,
-`report` and `log` lines to the run log, including build and event-access
-prelaunch failures. Its shell syntax check passed.
+The new sampler regression reproduces the zero-RSS shutdown race. The repair
+is committed as `cae54de2`. The sampler
+now rechecks child liveness before treating a zero/invalid RSS value as a live
+process failure; a confirmed exit preserves preceding valid samples, while a
+zero-RSS readback from a still-live child remains unavailable. Updating the
+role-bound synthetic recovery fixture also repaired a stale test exposed by
+the full RetroArch smoke run. The 259-test smoke suite passes with one existing
+skip, including all seven sampler tests. Python compilation and `git diff --check`
+pass. The attempted full MVS suite did not yield a final result in its
+tool session and is not claimed as passed.
+
+Because the sampler source identity changed, the saved report cannot be reused
+for recovery under the current-source guard. One new bounded full cold campaign
+is required to produce current ten-case evidence with valid RSS records; then
+the recovery-only route can measure notification, retry and sentinels without
+repeating those ten visual cases. The current Terminal run remains preserved
+and unmodified. The wrapper will refresh the observation core, preflight event
+access, run the ten cold cases, and record its output and final status. From the
+repository root in Terminal, the next command is
+`zsh local/qualification/phase08-zip-terminal-run.zsh`; keep the Mac idle until
+it exits. All six Phase 08 requirements remain Pending.
 
 ## Latest Terminal Campaign and Continuation Repair (2026-10-31)
 
@@ -138,8 +146,12 @@ The earlier interrupted attempt has a fresh ignored ZIP receipt marked incomplet
 
 The 67-minute duration is the original Task 1 measurement; Task 2 continuation time was not separately tracked.
 
+- Latest Terminal campaign: `qualification_exit=0`; the receipt and full output log are preserved at the paths in the current continuation section. Scene and sound predicates pass, but notification/recovery are unknown and two owned-child RSS records have unavailable zero-RSS shutdown readbacks.
+- RSS shutdown race: the added regression failed before the fix and passed after it. The full RetroArch smoke suite passed 259 tests with one existing skip, including seven sampler tests. Python compilation and `git diff --check` passed.
+- A full MVS qualification suite was started but its tool result did not include a terminal summary; it is not counted as passing. The continuation changes are in the RetroArch smoke sampler and its synthetic tests.
+
 - `python3 -B -m unittest discover -s tests/mvs -p test_mvs_qualification.py -v` — passed after the replay/report runner fix, 161 tests with 21 skips.
-- `python3 -m unittest discover -s tests/libretro -p test_retroarch_smoke.py` — passed, 235 tests with 1 skip.
+- `python3 -m unittest discover -s tests/libretro -p test_retroarch_smoke.py` — earlier run passed, 235 tests with 1 skip.
 - `python3 -B -m unittest discover -s tests/libretro -p test_frontend_replay.py` — passed, 16 tests.
 - Focused owned-child RSS sampler and ZIP report metadata tests passed; the sampler regression ran in the managed host context because sandbox process inspection is intentionally unavailable. Its initial sandbox run failed closed when `/bin/ps` access was denied; that failure was not discarded.
 - `ctest --preset owned-debug -R '^mvs_callback_contract$' --output-on-failure --no-tests=error` — passed, 1/1.
@@ -168,7 +180,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 | Task | Result | Notes |
 |---|---|---|
 | 08-06-01: Route existing scene runner through ZIP and bounded frontend oracle | Complete | Explicit manifest, actual ZIP content route, current identity binding, adapter callback evidence and negative controls are covered by public synthetic tests. |
-| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; visual/sound evidence passes but receipt and recovery acceptance are missing | All ten visual runs and sound/temporal outcomes pass in the preserved frontend report. The Phase08 receipt exceeded its size cap due duplicated child rows; that writer defect is fixed. Recovery-only continuation rejects this report because the current core differs from the recorded core. Notification, retry/sentinels, recovery, and measured memory remain unaccepted. |
+| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; the latest visual/sound evidence passes, while memory and recovery acceptance remain missing | All ten visual runs and sound/temporal outcomes pass in the latest preserved frontend report, and all ten workspaces are retained. The receipt is incomplete: notification, retry/sentinels, and recovery remain unknown; two owned-child RSS records end with invalid zero-RSS readbacks. The sampler shutdown-race repair changes source identity, so the report requires one fresh bounded full campaign before recovery-only continuation. |
 
 ## Deviations from Plan
 
