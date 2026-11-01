@@ -274,10 +274,16 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 The owner has deferred Phase 08 rather than spend more time on the current
 qualification path. Leave the preserved fault intact and do not repeat the
-Terminal campaign. If Phase 08 is still relevant after the upcoming approach,
-resume Plan 08-06 with focused private core-fault diagnostics before any new
-full campaign. Plan 06 remains incomplete at 1/2 tasks, all six Phase 08
-requirements remain Pending, and no phase verification or shipping is started.
+Terminal campaign. The approved roadmap currently blocks Phase 09 on Phase 08,
+so the recommended route to continue development is an owner-approved roadmap
+edit: allow Phase 09 implementation from the existing ZIP/BIOS loader while
+keeping Phase 08 actual acceptance pending, then require both Phases 08 and 09
+before Phase 10. The first command is
+`$gsd-phase --edit 09 --ws cpu-bus-diagnostic-sdk-alpha`; the phase-edit
+workflow shows proposed fields and a diff before writing. After that named
+step, edit the Phase 10 dependency separately, then discuss and plan Phase 09.
+Plan 06 remains incomplete at 1/2 tasks, all six Phase 08 requirements remain
+Pending, and no phase verification or shipping is started.
 
 ## TDD Gate Compliance
 
