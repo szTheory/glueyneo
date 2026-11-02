@@ -9477,7 +9477,6 @@ static void lsl_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0xe1, 0xa8}, "LSL.L D0,D0"},
         {{0xe1, 0x68}, "LSL.W D0,D0"},
-        {{0xe5, 0x40}, "ASL.W #2,D0"},
         {{0xe3, 0xd0}, "LSL.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -9546,9 +9545,9 @@ static void lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     }
 }
 
-/* Immediate-count LSL and ASL.L register forms are covered separately;
- * register-count LSL, ASL.B/ASL.W, and memory forms remain outside this
- * family. ASR register-result forms are covered separately. */
+/* Immediate-count LSL and ASL.W/L register forms are covered separately;
+ * register-count LSL, ASL.B, and memory forms remain outside this family.
+ * ASR register-result forms are covered separately. */
 static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -12082,7 +12081,6 @@ static void lsr_word_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0xe0, 0x68}, "LSR.W D0,D0"},
-        {{0xe3, 0x40}, "ASL.W #1,D0"},
         {{0xe2, 0xc0}, "LSR.W D0 (invalid memory-form EA)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -12400,9 +12398,28 @@ static void asl_long_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0xe3u, 0x00u}, "ASL.B #1,D0"},
-        {{0xe3u, 0x40u}, "ASL.W #1,D0"},
         {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
         {{0xe1u, 0xd0u}, "ASL.W (A0)"},
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(
+            neighbors[index].program, sizeof(neighbors[index].program));
+        tearDown();
+    }
+}
+
+static void asl_word_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe3u, 0x00u}, "ASL.B #1,D0"},
+        {{0xe1u, 0x60u}, "ASL.W D0,D0"},
+        {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
+        {{0xe1u, 0xd0u}, "ASL.W (A0)"},
+        {{0xe0u, 0xfau}, "ASR.W d16(PC)"},
     };
     for (size_t index = 0u;
          index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -41661,6 +41678,9 @@ int main(int argc, char **argv) {
                         "asl_word_immediate_count_shifts_in_6_plus_2n_cycles") == 0)
             RUN_TEST(asl_word_immediate_count_shifts_in_6_plus_2n_cycles);
         else if (strcmp(argv[2],
+                        "asl_word_immediate_neighbors_stay_unsupported") == 0)
+            RUN_TEST(asl_word_immediate_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "rol_word_register_count_covers_all_register_pairs_and_boundaries") == 0)
             RUN_TEST(rol_word_register_count_covers_all_register_pairs_and_boundaries);
         else if (strcmp(argv[2],
@@ -42014,6 +42034,7 @@ int main(int argc, char **argv) {
     RUN_TEST(asl_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(asl_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(asl_word_immediate_count_shifts_in_6_plus_2n_cycles);
+    RUN_TEST(asl_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(asr_immediate_count_register_forms_cover_widths_and_counts);
     RUN_TEST(asr_register_count_register_forms_cover_widths_counts_and_aliases);
     RUN_TEST(asr_register_result_unlisted_forms_stay_unsupported);
