@@ -617,7 +617,7 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["timeout"], 3.0)
 
     def test_title_visual_classifier_accepts_lb2_logo_and_rejects_attract_and_black(self):
-        width, height = 96, 48
+        width, height = 96, route.LB2_TITLE_SAMPLE_HEIGHT
 
         def frame(color):
             return bytearray(color * (width * height))
@@ -628,19 +628,21 @@ class LB2FrontendContractTests(unittest.TestCase):
                     offset = (y * width + x) * 3
                     image[offset:offset + 3] = bytes(color)
 
-        def classify(image, recognized_text=""):
+        def classify(image, recognized_text="", stage=None):
             encoded = base64.b64encode(image).decode("ascii")
             result = mock.Mock(returncode=0,
                                stdout="sample|" + encoded + "|" + recognized_text)
             with mock.patch.object(route.time, "monotonic", return_value=1.0), \
                  mock.patch.object(route.subprocess, "run", return_value=result):
-                return route.classify_capture(self.game, 20.0)[0]
+                return route.classify_capture(self.game, 20.0, stage)[0]
 
         title = frame((80, 80, 80))
         paint(title, 8, 8, 28, 39, (240, 150, 40))
         paint(title, 34, 5, 56, 40, (40, 80, 240))
         paint(title, 62, 9, 86, 38, (240, 200, 40))
         paint(title, 42, 1, 52, 7, (160, 40, 240))
+        paint(title, 8, 49, 40, 55, (25, 70, 230))
+        paint(title, 45, 52, 85, 58, (25, 190, 220))
 
         # The title-like colors are deliberately present in this demo control:
         # recognized attract text must veto a logo-color match.
@@ -650,13 +652,24 @@ class LB2FrontendContractTests(unittest.TestCase):
         paint(attract, 62, 9, 86, 38, (240, 200, 40))
         paint(attract, 42, 1, 52, 7, (160, 40, 240))
         black = frame((0, 0, 0))
+        selection = frame((70, 70, 70))
+        paint(selection, 8, 8, 28, 39, (240, 150, 40))
+        paint(selection, 34, 5, 56, 40, (40, 80, 240))
+        paint(selection, 62, 9, 86, 38, (240, 200, 40))
+        paint(selection, 42, 1, 52, 7, (160, 40, 240))
 
-        self.assertEqual(classify(title), "title")
-        self.assertEqual(classify(attract, "how to play"), "unknown")
+        self.assertEqual(classify(title, stage="startup-title"), "title")
+        self.assertEqual(classify(attract, "how to play", "character-selection"),
+                         "unknown")
         self.assertEqual(classify(black), "unknown")
+        self.assertEqual(classify(selection, "select", "character-selection"),
+                         "character_select")
+        self.assertEqual(classify(selection, stage="character-selection"),
+                         "character_select")
+        self.assertEqual(classify(selection), "unknown")
 
     def test_selection_text_vetoes_title_palette_match(self):
-        width, height = 96, 48
+        width, height = 96, route.LB2_TITLE_SAMPLE_HEIGHT
         image = bytearray((80, 80, 80) * (width * height))
 
         def paint(left, top, right, bottom, color):
@@ -674,7 +687,8 @@ class LB2FrontendContractTests(unittest.TestCase):
                            stdout="sample|" + encoded + "|select")
         with mock.patch.object(route.time, "monotonic", return_value=1.0), \
              mock.patch.object(route.subprocess, "run", return_value=result):
-            token, _recognized = route.classify_capture(self.game, 20.0)
+            token, _recognized = route.classify_capture(
+                self.game, 20.0, "character-selection")
         self.assertEqual(token, "character_select")
 
     def test_frame_poll_stops_at_global_route_deadline(self):

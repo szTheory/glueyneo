@@ -36,7 +36,9 @@ MAX_ROUTE_CAPTURES = 32
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024
 MAX_CAPTURE_CLASSIFIER_LINE_BYTES = 24 * 1024
 LB2_TITLE_SAMPLE_WIDTH = 96
-LB2_TITLE_SAMPLE_HEIGHT = 48
+LB2_TITLE_LOGO_HEIGHT = 48
+LB2_TITLE_FOOTER_HEIGHT = 12
+LB2_TITLE_SAMPLE_HEIGHT = LB2_TITLE_LOGO_HEIGHT + LB2_TITLE_FOOTER_HEIGHT
 RECEIPT_NAME = "lb2-route.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
@@ -402,13 +404,14 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
 
 
 def title_logo_signature_matches(rgb: bytes) -> bool:
-    """Recognize the LB2 title's three-color logo in the bounded top-screen sample."""
+    """Recognize the LB2 title's three-color logo in the upper sample band."""
     if (type(rgb) is not bytes or
             len(rgb) != LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_SAMPLE_HEIGHT * 3):
         return False
 
     orange = blue = yellow = saturated = 0
-    for offset in range(0, len(rgb), 3):
+    logo_bytes = LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_LOGO_HEIGHT * 3
+    for offset in range(0, logo_bytes, 3):
         red, green, blue_channel = rgb[offset:offset + 3]
         high = max(red, green, blue_channel)
         low = min(red, green, blue_channel)
@@ -429,6 +432,25 @@ def title_logo_signature_matches(rgb: bytes) -> bool:
             yellow >= minimum_palette_pixels and saturated >= minimum_saturated_pixels)
 
 
+def title_footer_signature_matches(rgb: bytes) -> bool:
+    """Require the title capture's blue SNK/cyan copyright footer as a second cue."""
+    if (type(rgb) is not bytes or
+            len(rgb) != LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_SAMPLE_HEIGHT * 3):
+        return False
+
+    blue = cyan = 0
+    logo_bytes = LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_LOGO_HEIGHT * 3
+    for offset in range(logo_bytes, len(rgb), 3):
+        red, green, blue_channel = rgb[offset:offset + 3]
+        if (blue_channel > 120 and blue_channel * 100 > red * 120 and
+                blue_channel * 100 > green * 120):
+            blue += 1
+        if (blue_channel > 100 and green > 90 and
+                blue_channel * 100 > red * 125 and green * 100 > red * 115):
+            cyan += 1
+    return blue >= 32 and cyan >= 12
+
+
 def classify_capture_text(text: str) -> str:
     """Map private OCR text to a finite token, with an explicit attract/demo veto."""
     compact = "".join(character for character in text.lower() if character.isalnum())
@@ -439,14 +461,15 @@ def classify_capture_text(text: str) -> str:
     if ("kaede" in compact and "moriya" in compact and
             any(marker in compact for marker in ("time", "fight", "99"))):
         return "active_match"
-    if "select" in compact and ("character" in compact or "player" in compact):
+    if "select" in compact:
         return "character_select"
     if "kaede" in compact or "moriya" in compact:
         return "fighter_text"
     return "unknown"
 
 
-def classify_capture(path: Path, deadline: float) -> tuple[str, str]:
+def classify_capture(path: Path, deadline: float,
+                     stage: str | None = None) -> tuple[str, str]:
     """Return a finite visual token and private recognized text."""
     source = r'''import Foundation
 import Vision
@@ -467,32 +490,51 @@ let imageURL = URL(fileURLWithPath: path)
 if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
    let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
     let width = 96
-    let height = 48
-    var rgba = [UInt8](repeating: 0, count: width * height * 4)
-    let sampleRect = CGRect(x: CGFloat(image.width) * 0.05,
-                            y: CGFloat(image.height) * 0.08,
+    let logoHeight = 48
+    let footerHeight = 12
+    let logoRect = CGRect(x: CGFloat(image.width) * 0.05,
+                          y: CGFloat(image.height) * 0.08,
+                          width: CGFloat(image.width) * 0.90,
+                          height: CGFloat(image.height) * 0.50)
+    let footerRect = CGRect(x: CGFloat(image.width) * 0.05,
+                            y: CGFloat(image.height) * 0.82,
                             width: CGFloat(image.width) * 0.90,
-                            height: CGFloat(image.height) * 0.50)
-    if let sample = image.cropping(to: sampleRect) {
-        rgba.withUnsafeMutableBytes { storage in
-            guard let context = CGContext(data: storage.baseAddress,
-                                          width: width, height: height,
-                                          bitsPerComponent: 8, bytesPerRow: width * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
-                                              CGBitmapInfo.byteOrder32Big.rawValue) else { return }
-            context.interpolationQuality = .none
-            context.draw(sample, in: CGRect(x: 0, y: 0, width: width, height: height))
+                            height: CGFloat(image.height) * 0.16)
+    if let logo = image.cropping(to: logoRect),
+       let footer = image.cropping(to: footerRect) {
+        func rgbSample(_ source: CGImage, _ sampleHeight: Int) -> [UInt8]? {
+            var rgba = [UInt8](repeating: 0, count: width * sampleHeight * 4)
+            var rendered = false
+            rgba.withUnsafeMutableBytes { storage in
+                guard let context = CGContext(data: storage.baseAddress,
+                                              width: width, height: sampleHeight,
+                                              bitsPerComponent: 8,
+                                              bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                                  CGBitmapInfo.byteOrder32Big.rawValue) else { return }
+                context.interpolationQuality = .none
+                context.draw(source, in: CGRect(x: 0, y: 0, width: width,
+                                                height: sampleHeight))
+                rendered = true
+            }
+            if !rendered { return nil }
+            var pixels = [UInt8]()
+            pixels.reserveCapacity(width * sampleHeight * 3)
+            for offset in stride(from: 0, to: rgba.count, by: 4) {
+                pixels.append(rgba[offset])
+                pixels.append(rgba[offset + 1])
+                pixels.append(rgba[offset + 2])
+            }
+            return pixels
         }
-        var pixels = [UInt8]()
-        pixels.reserveCapacity(width * height * 3)
-        for offset in stride(from: 0, to: rgba.count, by: 4) {
-            pixels.append(rgba[offset])
-            pixels.append(rgba[offset + 1])
-            pixels.append(rgba[offset + 2])
+        if let logoRGB = rgbSample(logo, logoHeight),
+           let footerRGB = rgbSample(footer, footerHeight) {
+            let encoded = Data(logoRGB + footerRGB).base64EncodedString()
+            print("sample|" + encoded + "|" + String(text.prefix(1024)))
+        } else {
+            print("unknown|" + String(text.prefix(1024)))
         }
-        let encoded = Data(pixels).base64EncodedString()
-        print("sample|" + encoded + "|" + String(text.prefix(1024)))
     } else {
         print("unknown|" + String(text.prefix(1024)))
     }
@@ -534,9 +576,12 @@ if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
         if text_token != "unknown":
             return text_token, recognized
         compact = "".join(character for character in recognized.lower() if character.isalnum())
-        if ("howtoplay" not in compact and "attract" not in compact and
-                title_logo_signature_matches(sample)):
-            return "title", recognized
+        if "howtoplay" not in compact and "attract" not in compact:
+            logo_matches = title_logo_signature_matches(sample)
+            if logo_matches and title_footer_signature_matches(sample):
+                return "title", recognized
+            if stage == "character-selection" and logo_matches:
+                return "character_select", recognized
         return "unknown", recognized
     if len(fields) != 2:
         return "unknown", ""
@@ -957,7 +1002,7 @@ def take_capture(smoke, collector, keys, captures: Path, mask: int,
                 raise QualificationError(
                     "video", "capture-original-cleanup-failed") from error
         route_time_remaining(deadline)
-        token, recognized = classify_capture(stored, deadline)
+        token, recognized = classify_capture(stored, deadline, stage)
         route_time_remaining(deadline)
         return {"stage": stage, "token": token,
                 "relative_path": stored.relative_to(captures.parent).as_posix(),

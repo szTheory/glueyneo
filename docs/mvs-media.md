@@ -1924,10 +1924,15 @@ Black images, runtime failures, identity failures and wrong titles still fail
 their existing independent checks. Reaching the checkpoint alone cannot pass
 recognizable-title acceptance. Missing checkpoints and early exits fail boundedly.
 The private LB2 route classifies its startup-title capture from a bounded upper-screen
-three-color logo signature when OCR misses the stylized wordmark. Its title-colored
-synthetic attract control is vetoed when OCR identifies “How To Play”; the preserved
-attract screen also fails the logo signature. Neither visual cue alone broadens the
-route's ordered title, character-selection and active-match checkpoints.
+three-color logo plus the blue/cyan footer band when OCR misses the stylized wordmark.
+The footer cue distinguishes the similarly colored Player Select screen from the
+title. During the character-selection checkpoint, the same upper-screen palette can
+identify selection when OCR misses the label; OCR that recognizes the standalone
+“Select” label does so directly. “How To Play” remains an explicit attract/demo veto.
+Synthetic title, selection, attract and black controls cover the classifier; preserved
+private captures are checked locally without adding commercial images or OCR text to
+the repository. These cues do not broaden the route's ordered title,
+character-selection and active-match checkpoints.
 
 ## Disabled command-NMI control
 
