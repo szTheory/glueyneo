@@ -12296,6 +12296,104 @@ static void asl_long_immediate_count_shifts_in_8_plus_2n_cycles(void) {
     }
 }
 
+/* ASL.W #imm,Dn is the newly reached word register form. NXP PRM §4 ASL/ASR
+ * pp. 4-21–4-23 defines count-field zero as eight, outgoing-bit X/C, and V
+ * when the sign bit changes at any step; UM Rev. 9.1 Table 8-7 p. 8-6 gives
+ * 6+2n clocks. */
+static void asl_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
+    static const uint16_t operands[] = {
+        UINT16_C(0x0001), UINT16_C(0x4000), UINT16_C(0x8000),
+        UINT16_C(0x7fff), UINT16_C(0xffff), UINT16_C(0x8123),
+    };
+    for (unsigned count_field = 0u; count_field < 8u; ++count_field) {
+        const unsigned count = count_field == 0u ? 8u : count_field;
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            for (size_t operand_index = 0u;
+                 operand_index < sizeof(operands) / sizeof(operands[0]);
+                 ++operand_index) {
+                for (unsigned old_extend = 0u; old_extend < 2u; ++old_extend) {
+                    setUp();
+                    create_cpu();
+                    const uint16_t opcode = (uint16_t)(UINT16_C(0xe140) |
+                        (uint16_t)(count_field << 9) | (uint16_t)reg);
+                    uint8_t program[2];
+                    size_t length = 0u;
+                    emit_word(program, &length, opcode);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      reset_with_program(program, length));
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned other = 0u; other < 8u; ++other)
+                        before.data_registers[other] =
+                            UINT32_C(0xa5a50000) | (uint32_t)other;
+                    const uint16_t operand = operands[operand_index];
+                    before.data_registers[reg] =
+                        UINT32_C(0xcafe0000) | (uint32_t)operand;
+                    before.sr = old_extend != 0u ? UINT16_C(0x271f)
+                                                 : UINT16_C(0x270f);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_restore_state(cpu, &before));
+
+                    const uint16_t shifted = (uint16_t)(
+                        (uint32_t)operand << count);
+                    const unsigned last_out =
+                        (unsigned)((operand >> (16u - count)) & UINT16_C(1));
+                    const unsigned sign_run_bits = count + 1u;
+                    const uint32_t sign_run_mask =
+                        (UINT32_C(1) << sign_run_bits) - UINT32_C(1);
+                    const uint32_t high_sign_run =
+                        (uint32_t)operand >> (16u - sign_run_bits);
+                    const unsigned overflow = high_sign_run != 0u &&
+                        high_sign_run != sign_run_mask;
+                    uint16_t expected_sr = (uint16_t)(before.sr &
+                        (uint16_t)~UINT16_C(0x001f));
+                    if (last_out != 0u)
+                        expected_sr = (uint16_t)(expected_sr |
+                            UINT16_C(0x0011));
+                    if ((shifted & UINT16_C(0x8000)) != 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                    if (shifted == 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                    if (overflow != 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+
+                    const uint64_t cycles = UINT64_C(6) +
+                                            (uint64_t)(2u * count);
+                    const size_t reads_before = memory.reads;
+                    const size_t writes_before = memory.write_attempts;
+                    const owned_cpu_run_result result =
+                        owned_cpu_run(cpu, cycles);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                    TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                            memory.read_addresses[reads_before]);
+                    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                    owned_cpu_state after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &after));
+                    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                    for (unsigned other = 0u; other < 8u; ++other) {
+                        const uint32_t expected_data = other == reg
+                            ? (before.data_registers[reg] & UINT32_C(0xffff0000)) |
+                                (uint32_t)shifted
+                            : before.data_registers[other];
+                        TEST_ASSERT_EQUAL_HEX32(expected_data,
+                                                after.data_registers[other]);
+                        TEST_ASSERT_EQUAL_HEX32(before.address_registers[other],
+                                                after.address_registers[other]);
+                    }
+                    tearDown();
+                }
+            }
+        }
+    }
+}
+
 static void asl_long_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -41560,6 +41658,9 @@ int main(int argc, char **argv) {
                         "asl_long_immediate_neighbors_stay_unsupported") == 0)
             RUN_TEST(asl_long_immediate_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "asl_word_immediate_count_shifts_in_6_plus_2n_cycles") == 0)
+            RUN_TEST(asl_word_immediate_count_shifts_in_6_plus_2n_cycles);
+        else if (strcmp(argv[2],
                         "rol_word_register_count_covers_all_register_pairs_and_boundaries") == 0)
             RUN_TEST(rol_word_register_count_covers_all_register_pairs_and_boundaries);
         else if (strcmp(argv[2],
@@ -41912,6 +42013,7 @@ int main(int argc, char **argv) {
     RUN_TEST(lsr_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(asl_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(asl_long_immediate_neighbors_stay_unsupported);
+    RUN_TEST(asl_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(asr_immediate_count_register_forms_cover_widths_and_counts);
     RUN_TEST(asr_register_count_register_forms_cover_widths_counts_and_aliases);
     RUN_TEST(asr_register_result_unlisted_forms_stay_unsupported);
