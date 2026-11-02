@@ -191,6 +191,39 @@ allocation failure, SRAM-address preservation, and initial two-instance
 isolation. This evidence is limited to the named Debug suites and generated
 fixture; it is not RetroArch restart or commercial-media qualification.
 
+### Parent-revision compatibility fixture
+
+`tests/fixture/msx-state-parent-ae4a3f9.gnst` is a 224,113-byte GNST v1 MSX
+snapshot produced by revision `ae4a3f98746fee9c6942235cd44a5762939f840e`.
+The generator uses only the locally authored `public_sound_guest.c` synthetic
+media fixture, loads the normalized MSX profile, advances five neutral frames,
+and captures state. Its SHA-256 is
+`85680a041f73c7801c00ad548b719d12689505ac68b5f1a104fffec2063dec73`.
+The frontend regression imports these exact bytes, checks continuation against
+an independent parent-source witness, then advances both and compares future
+output. It proves compatibility with this parent state and generated input; it
+does not prove frontend restart behavior or broad cross-version compatibility.
+
+To regenerate the fixture, check out the pinned parent revision and build the
+small standalone generator from this revision's `tests/fixture/parent_msx_state`
+directory. The project verifies the requested revision identifier, links the
+parent checkout's test runtime, and reads that checkout's synthetic fixture
+and `state_fixture.h`:
+
+```sh
+git worktree add --detach /tmp/glueyneo-parent-msx ae4a3f98746fee9c6942235cd44a5762939f840e
+cmake -S tests/fixture/parent_msx_state -B build/parent-msx-state \
+  -DGLUEYNEO_SOURCE_DIR=/tmp/glueyneo-parent-msx \
+  -DGLUEYNEO_PARENT_REVISION=ae4a3f98746fee9c6942235cd44a5762939f840e
+cmake --build build/parent-msx-state --target parent_msx_state_fixture
+build/parent-msx-state/parent_msx_state_fixture \
+  tests/fixture/msx-state-parent-ae4a3f9.gnst
+shasum -a 256 tests/fixture/msx-state-parent-ae4a3f9.gnst
+```
+
+The generated digest must match the value above. The worktree can then be
+removed with `git worktree remove /tmp/glueyneo-parent-msx`.
+
 ## Diagnostic envelope v1
 
 Every integer is unsigned, fixed-width, and big-endian. The diagnostic

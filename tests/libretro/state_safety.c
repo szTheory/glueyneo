@@ -6,6 +6,14 @@
 #include "libretro.h"
 #include "save_fixture.h"
 #include "sdk_private.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "state_fixture.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #include "chips/ym2610_candidate.h"
 #include "unity.h"
 
@@ -262,6 +270,43 @@ static void write_u32be(uint8_t *bytes, uint32_t value) {
     bytes[3] = (uint8_t)value;
 }
 
+static bool read_parent_msx_snapshot(uint8_t **out_state, size_t *out_size) {
+    static const uint8_t expected_sha256[32] = {
+        0x85u, 0x68u, 0x0au, 0x04u, 0x1fu, 0x73u, 0xc7u, 0x80u,
+        0x1cu, 0x00u, 0xadu, 0x54u, 0x8bu, 0x71u, 0x9du, 0x12u,
+        0x68u, 0x95u, 0x05u, 0xacu, 0x68u, 0xb5u, 0xf1u, 0xa1u,
+        0x04u, 0xffu, 0xfeu, 0xc2u, 0x06u, 0x3du, 0xecu, 0x73u
+    };
+    if (out_state == NULL || out_size == NULL) return false;
+    *out_state = NULL;
+    *out_size = 0u;
+    FILE *file = fopen(GLUEYNEO_PARENT_MSX_STATE_FIXTURE, "rb");
+    if (file == NULL) return false;
+    bool ok = fseek(file, 0L, SEEK_END) == 0;
+    const long length = ok ? ftell(file) : -1L;
+    ok = ok && length == 224113L && fseek(file, 0L, SEEK_SET) == 0;
+    uint8_t *state = ok ? (uint8_t *)malloc((size_t)length) : NULL;
+    if (state == NULL) ok = false;
+    if (ok && fread(state, 1u, (size_t)length, file) != (size_t)length)
+        ok = false;
+    if (fclose(file) != 0) ok = false;
+    uint8_t digest[32];
+    if (ok && (memcmp(state, "GNST", 4u) != 0 ||
+        read_u32be(state + 16u) != 1u || read_u32be(state + 20u) != 1u ||
+        read_u32be(state + 24u) != GN_MVS_PROFILE_MSX ||
+        read_u32be(state + 28u) != 2u ||
+        gn_test_sha256(state, (size_t)length, digest) != GN_STATUS_OK ||
+        memcmp(digest, expected_sha256, sizeof(digest)) != 0))
+        ok = false;
+    if (!ok) {
+        free(state);
+        return false;
+    }
+    *out_state = state;
+    *out_size = (size_t)length;
+    return true;
+}
+
 static int mutate_unused_bios_byte(uint8_t *bundle, size_t bundle_size) {
     if (bundle == NULL || bundle_size < 16u) return 0;
     const uint32_t count = read_u32be(bundle + 12u);
@@ -291,6 +336,50 @@ static bool load_native_from_bundle(const uint8_t *bundle, size_t bundle_size,
     if (!save_fixture_manifest_from_bundle(bundle, bundle_size, &manifest) ||
         gn_create(out_instance) != GN_STATUS_OK)
         return false;
+    if (gn_load_mvs_v3(*out_instance, &manifest) == GN_STATUS_OK) return true;
+    gn_destroy(*out_instance);
+    *out_instance = NULL;
+    return false;
+}
+
+static bool load_native_state_fixture(const uint8_t *bundle,
+                                      size_t bundle_size,
+                                      gn_instance **out_instance) {
+    if (bundle == NULL || out_instance == NULL || bundle_size < 16u ||
+        memcmp(bundle, "GNMV", 4u) != 0 ||
+        read_u32be(bundle + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM ||
+        read_u32be(bundle + 12u) != GN_MVS_V3_MAX_REGIONS)
+        return false;
+    const uint32_t profile = read_u32be(bundle + 8u);
+    if (profile != GN_MVS_PROFILE_MSX && profile != GN_MVS_PROFILE_LB2)
+        return false;
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = profile;
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    size_t cursor = 16u;
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        if (cursor > bundle_size || bundle_size - cursor < 12u)
+            return false;
+        const uint32_t role = read_u32be(bundle + cursor);
+        const uint32_t reserved = read_u32be(bundle + cursor + 4u);
+        const uint32_t length = read_u32be(bundle + cursor + 8u);
+        cursor += 12u;
+        if (role != index + 1u || reserved != 0u || length == 0u ||
+            (size_t)length > bundle_size - cursor)
+            return false;
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, bundle + cursor, (size_t)length,
+            (size_t)length, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)length;
+    }
+    if (cursor != bundle_size || gn_create(out_instance) != GN_STATUS_OK ||
+        *out_instance == NULL) {
+        gn_destroy(*out_instance);
+        *out_instance = NULL;
+        return false;
+    }
     if (gn_load_mvs_v3(*out_instance, &manifest) == GN_STATUS_OK) return true;
     gn_destroy(*out_instance);
     *out_instance = NULL;
@@ -377,6 +466,65 @@ static void destroy_pair(uint8_t *bundle, gn_instance *witness) {
     free(bundle);
 }
 
+static bool initialize_fixture_profile_pair(state_fixture_bundle *bundle,
+                                             gn_instance **out_witness,
+                                             uint32_t profile) {
+    if (bundle == NULL || out_witness == NULL) return false;
+    memset(bundle, 0, sizeof(*bundle));
+    *out_witness = NULL;
+    if (!state_fixture_build(bundle, 0u)) {
+        (void)fprintf(stderr, "STATE_FIXTURE_BUILD_FAIL profile=%08x\n",
+                      profile);
+        state_fixture_destroy(bundle);
+        return false;
+    }
+    if (!state_fixture_bundle_prepare_profile(bundle, profile, 0)) {
+        (void)fprintf(stderr,
+            "STATE_FIXTURE_PROFILE_FAIL profile=%08x bytes=%zu\n",
+            profile, bundle->size);
+        state_fixture_destroy(bundle);
+        return false;
+    }
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+    const struct retro_game_info game = {
+        NULL, bundle->bytes, bundle->size, NULL};
+    const bool frontend_loaded = retro_load_game(&game);
+    if (!frontend_loaded) {
+        (void)fprintf(stderr,
+            "STATE_FIXTURE_FRONTEND_FAIL profile=%08x message=%s bytes=%zu\n",
+            profile, frontend_message, bundle->size);
+        retro_deinit();
+        gn_destroy(*out_witness);
+        *out_witness = NULL;
+        state_fixture_destroy(bundle);
+        return false;
+    }
+    if (!load_native_state_fixture(bundle->bytes, bundle->size, out_witness)) {
+        (void)fprintf(stderr,
+            "STATE_FIXTURE_NATIVE_WITNESS_FAIL profile=%08x bytes=%zu\n",
+            profile, bundle->size);
+        retro_deinit();
+        gn_destroy(*out_witness);
+        *out_witness = NULL;
+        state_fixture_destroy(bundle);
+        return false;
+    }
+    return true;
+}
+
+static void destroy_fixture_profile_pair(state_fixture_bundle *bundle,
+                                         gn_instance *witness) {
+    retro_deinit();
+    gn_destroy(witness);
+    state_fixture_destroy(bundle);
+}
+
 static uint8_t *capture_adapter_state(size_t expected_size) {
     const size_t size = retro_serialize_size();
     if (size == 0u || size != expected_size) return NULL;
@@ -448,6 +596,367 @@ static int run_adapter_and_witness(gn_instance *witness, uint32_t input_mask) {
                             captured_audio_frames * 2u * sizeof(int16_t)) == 0,
                  "adapter PCM matches the native witness byte-for-byte");
     return 1;
+}
+
+static void parent_revision_msx_snapshot_restores_and_continues(void) {
+    state_fixture_bundle bundle;
+    memset(&bundle, 0, sizeof(bundle));
+    gn_instance *witness = NULL;
+    uint8_t *old_state = NULL;
+    uint8_t *witness_state = NULL;
+    uint8_t *save_envelope = NULL;
+    size_t old_state_size = 0u, witness_state_size = 0u;
+    bool loaded = initialize_fixture_profile_pair(
+        &bundle, &witness, GN_MVS_PROFILE_MSX);
+    SAFETY_CHECK(loaded,
+                 "parent-state fixture loads in the actual adapter and witness");
+    if (!loaded) goto cleanup;
+    SAFETY_CHECK(read_parent_msx_snapshot(&old_state, &old_state_size),
+                 "parent-revision generated MSX snapshot hash and IDs match");
+    if (old_state == NULL) goto cleanup;
+    const size_t capacity = retro_serialize_size();
+    SAFETY_CHECK(capacity == old_state_size,
+                 "parent MSX payload retains the exact current capacity");
+    if (capacity != old_state_size) goto cleanup;
+
+    state_fixture_observation observation;
+    for (unsigned frame = 0u; frame < 5u; ++frame)
+        SAFETY_CHECK(state_fixture_advance(witness, 0u, &observation),
+                     "independent MSX witness advances the original five-frame prefix");
+    SAFETY_CHECK(save_fixture_capture(witness, &witness_state,
+                                      &witness_state_size) &&
+                 witness_state_size == old_state_size &&
+                 memcmp(witness_state, old_state, old_state_size) == 0,
+                 "current source reconstructs the byte-preserved parent snapshot");
+
+    gn_instance *adapter_instance = gn_test_libretro_instance();
+    size_t sram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *sram = (uint8_t *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    SAFETY_CHECK(adapter_instance != NULL && sram != NULL &&
+                     sram_size == SAFETY_SAVE_RAM_BYTES,
+                 "MSX adapter exposes its retained SAVE_RAM owner");
+    if (adapter_instance == NULL || sram == NULL) goto cleanup;
+    const uintptr_t sram_address = (uintptr_t)sram;
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    SAFETY_CHECK(gn_state_compatibility_v1(adapter_instance, &compatibility,
+            sizeof(compatibility)) == GN_STATUS_OK &&
+        compatibility.profile_id == GN_MVS_PROFILE_MSX &&
+        compatibility.configuration_id == 2u &&
+        compatibility.format_id == 1u && compatibility.replay_id == 1u &&
+        compatibility.durable_save_id == GN_MVS_SAVE_ID_V1,
+        "historical MSX identity and save compatibility remain unchanged");
+
+    gn_mvs_save_scope_v1 scope;
+    memset(&scope, 0, sizeof(scope));
+    scope.size = (uint32_t)sizeof(scope);
+    scope.scope[0] = 0x61u;
+    scope.scope[15] = 0x16u;
+    gn_mvs_save_detail_v1 save_detail;
+    memset(&save_detail, 0, sizeof(save_detail));
+    SAFETY_CHECK(gn_mvs_save_scope_renew_v1(adapter_instance, &scope,
+            sizeof(scope), &save_detail, sizeof(save_detail)) == GN_STATUS_OK,
+        "MSX adapter creates an independent native save scope");
+    save_envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    gn_mvs_save_receipt_v1 receipt;
+    size_t save_written = 0u;
+    SAFETY_CHECK(save_envelope != NULL,
+                 "historical restore receipt fixture allocates");
+    if (save_envelope == NULL) goto cleanup;
+    SAFETY_CHECK(gn_mvs_save_export_v1(adapter_instance, save_envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &save_written, &receipt,
+            sizeof(receipt), &save_detail, sizeof(save_detail)) == GN_STATUS_OK &&
+        save_written == GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+        "MSX native ownership exports a receipt before GNST restore");
+    gn_test_save_observation save_before, save_after;
+    memset(&save_before, 0, sizeof(save_before));
+    memset(&save_after, 0, sizeof(save_after));
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance, &save_before) ==
+                 GN_STATUS_OK && save_before.receipt_valid == 1u,
+                 "MSX restore starts with a live unconsumed receipt");
+
+    SAFETY_CHECK(retro_unserialize(old_state, old_state_size),
+                 "actual libretro adapter restores the parent-revision GNST bytes");
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == sram &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size &&
+                     (uintptr_t)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) ==
+                         sram_address,
+                 "historical state restore retains its destination SRAM address");
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance, &save_after) ==
+                 GN_STATUS_OK &&
+                 save_after.load_generation == save_before.load_generation &&
+                 save_after.restore_branch == save_before.restore_branch + 1u &&
+                 save_after.export_sequence == save_before.export_sequence &&
+                 save_after.receipt_valid == 0u && save_after.dirty == 1u,
+                 "GNST restore branches host save lineage without rewinding its receipt sequence");
+    memset(old_state, 0xa5, old_state_size);
+    free(old_state);
+    old_state = NULL;
+    SAFETY_CHECK(state_pair_equal(witness, capacity,
+                 "historical restore matches the five-frame native witness"),
+                 "the adapter does not retain caller state bytes");
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A) &&
+                 state_pair_equal(witness, capacity,
+                 "future state and cycles match after historical restore"),
+                 "future main CPU continuation matches the independent witness");
+    SAFETY_CHECK(run_adapter_and_witness(witness, 0u) &&
+                 state_pair_equal(witness, capacity,
+                 "second future state and cycles match after historical restore"),
+                 "future video, exact PCM, and timing match the independent witness");
+    {
+        gn_instance *lb2_source = NULL;
+        uint8_t *lb2_state = NULL;
+        size_t lb2_state_size = 0u;
+        gn_test_save_observation rejected_before, rejected_after;
+        uint8_t *sram_snapshot = (uint8_t *)malloc(sram_size);
+        SAFETY_CHECK(sram_snapshot != NULL,
+                     "cross-profile rejection saves bounded SRAM evidence");
+        if (sram_snapshot != NULL) memcpy(sram_snapshot, sram, sram_size);
+        SAFETY_CHECK(state_fixture_load_lb2(&lb2_source, 0u) &&
+            save_fixture_capture(lb2_source, &lb2_state, &lb2_state_size) &&
+            lb2_state_size == capacity && read_u32be(lb2_state + 24u) ==
+                GN_MVS_PROFILE_LB2,
+            "independent generated LB2 source captures an actual LB2 state");
+        memset(&rejected_before, 0, sizeof(rejected_before));
+        memset(&rejected_after, 0, sizeof(rejected_after));
+        SAFETY_CHECK(gn_test_save_observe(adapter_instance,
+                &rejected_before) == GN_STATUS_OK,
+            "MSX lineage is captured before importing an LB2 snapshot");
+        SAFETY_CHECK(lb2_state != NULL &&
+            !retro_unserialize(lb2_state, lb2_state_size),
+            "MSX callback rejects a genuine LB2 state before mutation");
+        (void)state_pair_equal(witness, capacity,
+            "MSX state remains unchanged after foreign LB2 rejection");
+        SAFETY_CHECK(sram_snapshot != NULL &&
+            retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == sram &&
+            memcmp(sram, sram_snapshot, sram_size) == 0 &&
+            gn_test_save_observe(adapter_instance, &rejected_after) ==
+                GN_STATUS_OK &&
+            memcmp(&rejected_before, &rejected_after,
+                   sizeof(rejected_before)) == 0,
+            "foreign LB2 rejection preserves SRAM and native receipt lineage");
+        gn_destroy(lb2_source);
+        free(lb2_state);
+        free(sram_snapshot);
+    }
+cleanup:
+    destroy_fixture_profile_pair(&bundle, witness);
+    free(witness_state);
+    free(old_state);
+    free(save_envelope);
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+        "parent-revision snapshot restore and lineage assertions pass");
+}
+
+static void lb2_rejection_preserves_adapter_state(
+    gn_instance *adapter_instance, gn_instance *witness, uint8_t *valid_state,
+    size_t capacity, uint8_t *sram, size_t sram_size,
+    const uint8_t *sram_before, const char *label) {
+    gn_test_save_observation before, after;
+    memset(&before, 0, sizeof(before));
+    memset(&after, 0, sizeof(after));
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance, &before) == GN_STATUS_OK,
+                 "LB2 save lineage is observable before rejected restore");
+    SAFETY_CHECK(!retro_unserialize(valid_state, capacity), label);
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == sram &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size &&
+                     memcmp(sram, sram_before, sram_size) == 0,
+                 "rejected LB2 restore preserves SRAM address, extent, and bytes");
+    (void)state_pair_equal(witness, capacity,
+                           "rejected LB2 restore preserves complete guest state");
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance, &after) == GN_STATUS_OK &&
+                     memcmp(&before, &after, sizeof(before)) == 0,
+                 "rejected LB2 restore preserves native save receipt ownership");
+}
+
+static void lb2_adapter_identity_restore_and_atomic_rejection(void) {
+    state_fixture_bundle bundle;
+    memset(&bundle, 0, sizeof(bundle));
+    gn_instance *witness = NULL;
+    uint8_t *valid_state = NULL, *invalid_state = NULL, *sram_before = NULL;
+    uint8_t *old_msx_state = NULL, *save_envelope = NULL;
+    size_t old_msx_state_size = 0u;
+    size_t capacity = 0u, sram_size = 0u;
+    bool loaded = initialize_fixture_profile_pair(
+        &bundle, &witness, GN_MVS_PROFILE_LB2);
+    SAFETY_CHECK(loaded,
+                 "generated LB2 fixture loads in the actual adapter and witness");
+    if (!loaded) goto cleanup;
+    gn_instance *adapter_instance = gn_test_libretro_instance();
+    size_t native_capacity = 0u;
+    SAFETY_CHECK(adapter_instance != NULL &&
+        gn_state_capacity_v1(adapter_instance, &native_capacity) == GN_STATUS_OK &&
+        native_capacity > 0u && retro_serialize_size() == native_capacity,
+        "LB2 adapter reports the exact native state capacity");
+    capacity = native_capacity;
+    if (adapter_instance == NULL || capacity == 0u) goto cleanup;
+
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    SAFETY_CHECK(gn_state_compatibility_v1(adapter_instance, &compatibility,
+            sizeof(compatibility)) == GN_STATUS_OK &&
+        compatibility.profile_id == GN_MVS_PROFILE_LB2 &&
+        compatibility.configuration_id == 3u && compatibility.format_id == 1u &&
+        compatibility.replay_id == 1u && compatibility.public_abi_id == 1u &&
+        compatibility.durable_save_id == GN_MVS_SAVE_ID_V1,
+        "LB2 adapter exposes separate state, replay, save, and ABI identities");
+    gn_mvs_save_info_v1 save_info;
+    gn_mvs_save_detail_v1 save_detail;
+    memset(&save_info, 0, sizeof(save_info));
+    memset(&save_detail, 0, sizeof(save_detail));
+    SAFETY_CHECK(gn_mvs_save_query_v1(adapter_instance, &save_info,
+            sizeof(save_info), &save_detail, sizeof(save_detail)) == GN_STATUS_OK &&
+        save_info.supported == 1u && save_info.profile_id == GN_MVS_PROFILE_LB2 &&
+        save_info.save_id == GN_MVS_SAVE_ID_V1 &&
+        save_info.envelope_bytes == GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+        "LB2 adapter exposes the existing GNSV v1 transfer contract");
+
+    SAFETY_CHECK(run_adapter_and_witness(witness, GN_MVS_INPUT_P1_A),
+                 "LB2 adapter and native witness reach a matched frame boundary");
+    valid_state = capture_adapter_state(capacity);
+    SAFETY_CHECK(valid_state != NULL && read_u32be(valid_state + 24u) ==
+                     GN_MVS_PROFILE_LB2 && read_u32be(valid_state + 28u) == 3u,
+                 "LB2 capture carries the loaded profile and configuration IDs");
+    if (valid_state == NULL) goto cleanup;
+    const uint8_t *sram_const =
+        (const uint8_t *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *sram = (uint8_t *)sram_const;
+    sram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    SAFETY_CHECK(sram != NULL && sram_size == SAFETY_SAVE_RAM_BYTES,
+                 "LB2 adapter retains the existing 64 KiB SRAM allocation");
+    if (sram == NULL || sram_size != SAFETY_SAVE_RAM_BYTES) goto cleanup;
+    const uintptr_t sram_address = (uintptr_t)sram;
+    sram_before = (uint8_t *)malloc(sram_size);
+    invalid_state = (uint8_t *)malloc(capacity + 1u);
+    SAFETY_CHECK(sram_before != NULL && invalid_state != NULL,
+                 "LB2 rejection witness buffers allocate within fixed bounds");
+    if (sram_before == NULL || invalid_state == NULL) goto cleanup;
+    memcpy(sram_before, sram, sram_size);
+
+    gn_mvs_save_scope_v1 scope;
+    memset(&scope, 0, sizeof(scope));
+    scope.size = (uint32_t)sizeof(scope);
+    scope.scope[0] = 0x73u;
+    scope.scope[15] = 0x37u;
+    memset(&save_detail, 0, sizeof(save_detail));
+    SAFETY_CHECK(gn_mvs_save_scope_renew_v1(adapter_instance, &scope,
+            sizeof(scope), &save_detail, sizeof(save_detail)) == GN_STATUS_OK,
+        "LB2 adapter creates an independent native save scope");
+    save_envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    gn_mvs_save_receipt_v1 receipt;
+    size_t save_written = 0u;
+    SAFETY_CHECK(save_envelope != NULL,
+                 "LB2 host receipt evidence buffer allocates");
+    if (save_envelope == NULL) goto cleanup;
+    SAFETY_CHECK(gn_mvs_save_export_v1(adapter_instance, save_envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &save_written, &receipt,
+            sizeof(receipt), &save_detail, sizeof(save_detail)) == GN_STATUS_OK &&
+        save_written == GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+        "LB2 native save export remains separate from GNST state bytes");
+
+    SAFETY_CHECK(read_parent_msx_snapshot(&old_msx_state,
+                                          &old_msx_state_size) &&
+                 old_msx_state_size == capacity,
+                 "byte-preserved parent MSX state is the reverse-profile import fixture");
+    if (old_msx_state != NULL) {
+        lb2_rejection_preserves_adapter_state(adapter_instance, witness,
+            old_msx_state, capacity, sram, sram_size, sram_before,
+            "LB2 callback rejects the actual parent MSX state before mutation");
+    }
+
+    memcpy(invalid_state, valid_state, capacity);
+    write_u32be(invalid_state + 28u, 2u);
+    lb2_rejection_preserves_adapter_state(adapter_instance, witness,
+        invalid_state, capacity, sram, sram_size, sram_before,
+        "LB2 callback rejects a foreign configuration before mutation");
+    memcpy(invalid_state, valid_state, capacity);
+    write_u32be(invalid_state + 24u, GN_MVS_PROFILE_MSX);
+    write_u32be(invalid_state + 28u, 2u);
+    lb2_rejection_preserves_adapter_state(adapter_instance, witness,
+        invalid_state, capacity, sram, sram_size, sram_before,
+        "LB2 callback rejects an actual MSX-profile state before mutation");
+    memcpy(invalid_state, valid_state, capacity);
+    invalid_state[32u] ^= 1u;
+    lb2_rejection_preserves_adapter_state(adapter_instance, witness,
+        invalid_state, capacity, sram, sram_size, sram_before,
+        "LB2 callback rejects foreign normalized media before mutation");
+    memcpy(invalid_state, valid_state, capacity);
+    size_t ym_offset = 0u, ym_length = 0u;
+    SAFETY_CHECK(find_state_section(invalid_state, capacity, SAFETY_YM_SECTION,
+            &ym_offset, &ym_length) && ym_length > 0u,
+        "LB2 test locates the nested YM2610 payload");
+    if (ym_length > 0u) invalid_state[ym_offset] ^= 1u;
+    lb2_rejection_preserves_adapter_state(adapter_instance, witness,
+        invalid_state, capacity, sram, sram_size, sram_before,
+        "LB2 callback rejects malformed nested YM state before mutation");
+    gn_test_state_failpoint_info failpoint;
+    gn_test_save_observation failpoint_save_before, failpoint_save_after;
+    memset(&failpoint, 0, sizeof(failpoint));
+    memset(&failpoint_save_before, 0, sizeof(failpoint_save_before));
+    memset(&failpoint_save_after, 0, sizeof(failpoint_save_after));
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance,
+            &failpoint_save_before) == GN_STATUS_OK,
+        "LB2 allocation-failure lineage baseline captures");
+    SAFETY_CHECK(gn_test_state_failpoint_arm(adapter_instance, 1u) ==
+                 GN_STATUS_OK,
+                 "LB2 adapter state-allocation failpoint arms");
+    SAFETY_CHECK(!retro_unserialize(valid_state, capacity),
+                 "LB2 callback rejects injected staging allocation failure");
+    SAFETY_CHECK(gn_test_state_failpoint_disarm(adapter_instance) ==
+                 GN_STATUS_OK,
+                 "LB2 adapter state-allocation failpoint disarms");
+    SAFETY_CHECK(gn_test_state_failpoint_read(adapter_instance, &failpoint) ==
+                 GN_STATUS_OK && failpoint.attempts == 1u &&
+                 failpoint.failed_site != 0u,
+                 "LB2 allocation failure occurs in a reachable staged candidate");
+    SAFETY_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == sram &&
+                     retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sram_size &&
+                     memcmp(sram, sram_before, sram_size) == 0,
+                 "LB2 allocation failure preserves SRAM address, extent, and bytes");
+    (void)state_pair_equal(witness, capacity,
+                           "LB2 allocation failure preserves guest state");
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance,
+            &failpoint_save_after) == GN_STATUS_OK &&
+        memcmp(&failpoint_save_before, &failpoint_save_after,
+               sizeof(failpoint_save_before)) == 0,
+        "LB2 allocation failure preserves native receipt ownership");
+
+    gn_test_save_observation save_before, save_after;
+    memset(&save_before, 0, sizeof(save_before));
+    memset(&save_after, 0, sizeof(save_after));
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance, &save_before) ==
+                 GN_STATUS_OK,
+                 "LB2 success-path receipt lineage is captured before restore");
+    SAFETY_CHECK(retro_unserialize(valid_state, capacity),
+                 "valid LB2 state applies through the frontend callback");
+    SAFETY_CHECK(gn_test_save_observe(adapter_instance, &save_after) ==
+                 GN_STATUS_OK &&
+                 save_after.load_generation == save_before.load_generation &&
+                 save_after.restore_branch == save_before.restore_branch + 1u &&
+                 save_after.export_sequence == save_before.export_sequence &&
+                 save_after.receipt_valid == 0u && save_after.dirty == 1u,
+                 "successful GNST import branches native save ownership without importing its receipt");
+    SAFETY_CHECK((uintptr_t)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) ==
+                     sram_address,
+                 "successful LB2 restore retains the destination SRAM address");
+    (void)state_pair_equal(witness, capacity,
+                           "successful LB2 restore matches the independent witness");
+    memset(valid_state, 0xa5, capacity);
+    free(valid_state);
+    valid_state = NULL;
+    SAFETY_CHECK(run_adapter_and_witness(witness, 0u) &&
+                 state_pair_equal(witness, capacity,
+                     "LB2 future state and cycles match after callback restore"),
+                 "LB2 future video, exact PCM, and timing match after restore");
+cleanup:
+    destroy_fixture_profile_pair(&bundle, witness);
+    free(sram_before);
+    free(invalid_state);
+    free(valid_state);
+    free(old_msx_state);
+    free(save_envelope);
+    TEST_ASSERT_EQUAL_MESSAGE(0u, assertion_failures,
+        "LB2 adapter identity, rejection, save ownership, and continuation pass");
 }
 
 static int check_pair_loaded(gn_instance *witness, size_t *out_capacity,
@@ -1867,6 +2376,8 @@ int main(int argc, char **argv) {
     assertion_failures = 0u;
     (void)UnityBegin("libretro_mvs_state_safety_test");
     if (strcmp(argv[1], "--state-rejection") == 0) {
+        RUN_TEST(parent_revision_msx_snapshot_restores_and_continues);
+        RUN_TEST(lb2_adapter_identity_restore_and_atomic_rejection);
         RUN_TEST(state_rejection_and_continuation);
         RUN_TEST(rejected_callback_input_preserves_live_state);
         RUN_TEST(callback_restore_rejects_each_reachable_allocation_failure);

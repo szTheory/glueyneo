@@ -216,6 +216,51 @@ static int state_fixture_reload_profile(gn_instance *instance,
                                         int reverse_roles,
                                         int word_swap_program);
 
+static int state_fixture_bundle_prepare_profile(
+    state_fixture_bundle *bundle, uint32_t profile, int word_swap_program) {
+    if (bundle == NULL || bundle->bytes == NULL) return 0;
+    if (profile == GN_MVS_PROFILE_MSX) return word_swap_program == 0;
+    if (profile != GN_MVS_PROFILE_LB2) return 0;
+    const size_t sample_index = GN_MVS_REGION_SAMPLES - 1u;
+    const size_t old_samples_size = bundle->lengths[sample_index];
+    const size_t new_samples_size = GN_MVS_LB2_SAMPLES_BYTES;
+    if (old_samples_size > new_samples_size ||
+        new_samples_size > UINT32_MAX ||
+        bundle->size > SIZE_MAX - (new_samples_size - old_samples_size))
+        return 0;
+    const size_t sample_offset = bundle->offsets[sample_index];
+    const size_t tail_offset = sample_offset + old_samples_size;
+    const size_t tail_bytes = bundle->size - tail_offset;
+    const size_t expansion = new_samples_size - old_samples_size;
+    uint8_t *expanded = (uint8_t *)realloc(bundle->bytes,
+                                           bundle->size + expansion);
+    if (expanded == NULL) return 0;
+    bundle->bytes = expanded;
+    memmove(bundle->bytes + tail_offset + expansion,
+            bundle->bytes + tail_offset, tail_bytes);
+    memset(bundle->bytes + tail_offset, 0, expansion);
+    bundle->size += expansion;
+    bundle->lengths[sample_index] = new_samples_size;
+    for (size_t index = sample_index + 1u;
+         index < STATE_FIXTURE_REGION_COUNT; ++index)
+        bundle->offsets[index] += expansion;
+    state_fixture_write_u32be(bundle->bytes + 8u, profile);
+    state_fixture_write_u32be(bundle->bytes + sample_offset -
+            STATE_FIXTURE_DESCRIPTOR_BYTES + 8u,
+        (uint32_t)new_samples_size);
+    if (word_swap_program != 0) {
+        const size_t program_index = GN_MVS_REGION_PROGRAM - 1u;
+        uint8_t *program = bundle->bytes + bundle->offsets[program_index];
+        for (size_t index = 0u; index < bundle->lengths[program_index];
+             index += 2u) {
+            const uint8_t first = program[index];
+            program[index] = program[index + 1u];
+            program[index + 1u] = first;
+        }
+    }
+    return 1;
+}
+
 static int state_fixture_load(gn_instance **out_instance, unsigned variant) {
     if (out_instance == NULL) return 0;
     *out_instance = NULL;
@@ -269,49 +314,11 @@ static int state_fixture_reload_profile(gn_instance *instance,
     if (instance == NULL) return 0;
     state_fixture_bundle bundle;
     if (!state_fixture_build(&bundle, variant)) return 0;
-    if (profile == GN_MVS_PROFILE_LB2) {
-        const size_t sample_index = GN_MVS_REGION_SAMPLES - 1u;
-        const size_t old_samples_size = bundle.lengths[sample_index];
-        const size_t new_samples_size = GN_MVS_LB2_SAMPLES_BYTES;
-        if (old_samples_size > new_samples_size ||
-            new_samples_size > UINT32_MAX ||
-            bundle.size > SIZE_MAX - (new_samples_size - old_samples_size)) {
-            state_fixture_destroy(&bundle);
-            return 0;
-        }
-        const size_t sample_offset = bundle.offsets[sample_index];
-        const size_t tail_offset = sample_offset + old_samples_size;
-        const size_t tail_bytes = bundle.size - tail_offset;
-        const size_t expansion = new_samples_size - old_samples_size;
-        uint8_t *expanded = (uint8_t *)realloc(bundle.bytes,
-                                               bundle.size + expansion);
-        if (expanded == NULL) {
-            state_fixture_destroy(&bundle);
-            return 0;
-        }
-        bundle.bytes = expanded;
-        memmove(bundle.bytes + tail_offset + expansion,
-                bundle.bytes + tail_offset, tail_bytes);
-        memset(bundle.bytes + tail_offset, 0, expansion);
-        bundle.size += expansion;
-        bundle.lengths[sample_index] = new_samples_size;
-        for (size_t index = sample_index + 1u;
-             index < STATE_FIXTURE_REGION_COUNT; ++index)
-            bundle.offsets[index] += expansion;
-        state_fixture_write_u32be(bundle.bytes + 8u, profile);
-        state_fixture_write_u32be(bundle.bytes + STATE_FIXTURE_HEADER_BYTES +
-                sample_index * STATE_FIXTURE_DESCRIPTOR_BYTES + 8u,
-            (uint32_t)new_samples_size);
-        if (word_swap_program != 0) {
-            const size_t program_index = GN_MVS_REGION_PROGRAM - 1u;
-            uint8_t *program = bundle.bytes + bundle.offsets[program_index];
-            for (size_t index = 0u; index < bundle.lengths[program_index];
-                 index += 2u) {
-                const uint8_t first = program[index];
-                program[index] = program[index + 1u];
-                program[index + 1u] = first;
-            }
-        }
+    if (profile == GN_MVS_PROFILE_LB2 &&
+        !state_fixture_bundle_prepare_profile(&bundle, profile,
+                                              word_swap_program)) {
+        state_fixture_destroy(&bundle);
+        return 0;
     }
     gn_mvs_manifest_v3 manifest;
     memset(&manifest, 0, sizeof(manifest));

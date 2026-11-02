@@ -4561,7 +4561,7 @@ GN_API gn_status gn_state_compatibility_v1(
     info.size = (uint32_t)sizeof(info);
     info.format_id = GN_STATE_FORMAT_V1_ID;
     info.replay_id = GN_STATE_REPLAY_V1_ID;
-    info.durable_save_id = image->profile == GN_MVS_PROFILE_MSX
+    info.durable_save_id = gn_mvs_profile_supported(image->profile)
         ? GN_MVS_SAVE_ID_V1 : 0u;
     info.public_abi_id = GN_STATE_PUBLIC_ABI_V1_ID;
     if (image->profile == GN_PROFILE_DIAGNOSTIC) {
@@ -4627,7 +4627,7 @@ static int gn_mvs_save_nonzero_scope(const uint8_t scope[16]) {
 
 static int gn_mvs_save_supported(const gn_instance *instance) {
     return instance != NULL && instance->image != NULL &&
-        instance->image->profile == GN_MVS_PROFILE_MSX &&
+        gn_mvs_profile_supported(instance->image->profile) &&
         instance->image->mvs_media_identity_valid != 0u &&
         instance->image->mvs_save_ram != NULL &&
         instance->image->mvs_save_ram_size == GN_MVS_SAVE_PAYLOAD_V1_BYTES;

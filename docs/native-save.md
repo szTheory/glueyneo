@@ -10,13 +10,14 @@ committed. The core owns no file, slot, device, network, secret, or clock
 access. The host owns all input/output buffers and chooses the authoritative
 slot and trusted directory.
 
-Only the normalized MVS MSX profile is supported. The diagnostic profile
-reports `supported=0` and `save_id=0`; unsupported profiles are rejected and
-receive no save identity. MVS reports save identity 1.
-This semantic save identity is separate from state format, replay, profile,
-configuration, and public ABI identities. The normalized media digest
-associates bytes with the loaded image; it is not authentication or proof of
-rights.
+The normalized MVS MSX and Last Blade 2 profiles support this transfer. Both
+use durable-save identity 1 and the existing GNSV v1 envelope; the profile and
+normalized media identity in its header keep saves scoped to the loaded game.
+The diagnostic profile reports `supported=0` and `save_id=0`; unsupported
+profiles are rejected and receive no save identity. This semantic save
+identity is separate from state format, replay, profile, configuration, and
+public ABI identities. The normalized media digest associates bytes with the
+loaded image; it is not authentication or proof of rights.
 
 The tested RetroArch state-file, raw `SAVE_RAM` pointer, and SRAM policy
 boundaries are collected in [frontend-continuation.md](frontend-continuation.md).
@@ -51,7 +52,7 @@ field lists checked against `glueyneo.h` by the direct documentation test.
 | legacy | `gn_load_mvs_v3` | `gn_status gn_load_mvs_v3(gn_instance *instance, const gn_mvs_manifest_v3 *manifest);` | Successful image replacement discards the previous save lineage |
 | legacy | `gn_unload` | `gn_status gn_unload(gn_instance *instance);` | Unload ends the current image and save lineage |
 | legacy | `gn_destroy` | `void gn_destroy(gn_instance *instance);` | Destruction ends the instance and save lineage |
-| compatibility | `durable_save_id` | `gn_state_compatibility_info_v1.durable_save_id` | 1 for supported MVS MSX; 0 for diagnostic; unsupported profiles are rejected |
+| compatibility | `durable_save_id` | `gn_state_compatibility_info_v1.durable_save_id` | 1 for supported MVS MSX and LB2; 0 for diagnostic; unsupported profiles are rejected |
 
 All buffers must cover their advertised sizes for the complete call and must
 not overlap each other or known live instance storage. The core retains no
@@ -117,7 +118,7 @@ structure representation.
 | 12 | 4 | Total length | `GN_MVS_SAVE_ENVELOPE_V1_BYTES` (65,632) |
 | 16 | 4 | SRAM payload length | `GN_MVS_SAVE_PAYLOAD_V1_BYTES` (65,536) |
 | 20 | 4 | Durable save identity | `GN_MVS_SAVE_ID_V1` (1) |
-| 24 | 4 | Profile | `GN_MVS_PROFILE_MSX` |
+| 24 | 4 | Profile | `GN_MVS_PROFILE_MSX` or `GN_MVS_PROFILE_LB2` |
 | 28 | 4 | Reserved | Zero |
 | 32 | 32 | Normalized media identity | SHA-256 identity cached for the loaded MVS image |
 | 64 | 32 | Envelope digest | SHA-256 of domain bytes, header bytes `[0,64)`, and payload bytes `[96,65632)` |

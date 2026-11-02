@@ -925,6 +925,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_compile_features(libretro_mvs_state_safety_test PRIVATE c_std_17)
   target_compile_definitions(libretro_mvs_state_safety_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_PARENT_MSX_STATE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture/msx-state-parent-ae4a3f9.gnst"
   )
   set_target_properties(libretro_mvs_state_safety_test PROPERTIES
     C_STANDARD 17
