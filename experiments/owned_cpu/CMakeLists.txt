@@ -142,6 +142,12 @@ add_test(NAME owned_cpu_btst_static_address_indirect_neighbors
 set_tests_properties(owned_cpu_btst_static_address_indirect_neighbors PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_btst_static_indexed
+  COMMAND owned_cpu_semantics --test
+          btst_static_immediate_indexed_tests_byte_for_base_and_index_forms)
+set_tests_properties(owned_cpu_btst_static_indexed PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_neg_long_displacement
   COMMAND owned_cpu_semantics --test neg_long_displacement_a6_uses_24_cycles)
 set_tests_properties(owned_cpu_neg_long_displacement PROPERTIES

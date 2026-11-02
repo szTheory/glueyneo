@@ -39408,11 +39408,139 @@ static void btst_static_address_indirect_neighbors_stay_unsupported(void) {
         size_t length;
     } neighbors[] = {
         {{0x08u, 0x18u, 0x00u, 0x00u}, 4u}, /* BTST #0,(A0)+ */
-        {{0x08u, 0x30u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* indexed BTST */
+        {{0x08u, 0x28u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BTST #0,d16(A0) */
+        {{0x08u, 0x30u, 0x00u, 0x00u, 0x01u, 0x00u}, 6u}, /* full indexed extension */
+        {{0x08u, 0x3bu, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* PC-indexed BTST */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
         assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
                                                        neighbors[index].length);
+}
+
+/* RED for the reached static BTST #imm,d8(An,Xn) form. UM Rev. 9.1
+ * Table 8-8 p. 8-7 gives static BTST memory 8(2/0)+ and Table 8-1 p. 8-2
+ * gives brief indexed byte EA 10(2/0), totaling 18 clocks, four reads,
+ * and no writes. The index is a Dn/An word or long value, with word indexes
+ * sign-extended, plus signed d8; only Z changes. */
+static void btst_static_immediate_indexed_tests_byte_for_base_and_index_forms(void) {
+    static const uint32_t index_values[4] = {
+        UINT32_C(0x00000005), UINT32_C(0x0000fff9),
+        UINT32_C(0xffff8004), UINT32_C(0x00018004)};
+    static const int8_t displacements[4] = {-128, -1, 0, 127};
+    static const uint16_t bit_numbers[4] = {2u, 8u, 15u, 255u};
+
+    for (unsigned base_register = 0u; base_register < 8u; ++base_register) {
+        for (unsigned index_variant = 0u; index_variant < 4u;
+             ++index_variant) {
+            const unsigned index_register = (base_register + 1u +
+                index_variant) & 7u;
+            const int index_is_address = (index_variant & 1u) != 0u;
+            const int index_is_long = (index_variant & 2u) != 0u;
+            const int8_t displacement = displacements[index_variant];
+            const uint32_t target = UINT32_C(0x1400) +
+                (uint32_t)(base_register * 8u + index_variant) * 2u;
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x0830) |
+                                               base_register);
+            const uint16_t index_extension = (uint16_t)(
+                (index_is_address != 0 ? UINT16_C(0x8000) : 0u) |
+                (index_register << 12) |
+                (index_is_long != 0 ? UINT16_C(0x0800) : 0u) |
+                (uint8_t)displacement);
+            uint8_t program[6];
+            size_t length = 0u;
+            emit_word(program, &length, opcode);
+            emit_word(program, &length, bit_numbers[index_variant]);
+            emit_word(program, &length, index_extension);
+
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = UINT32_C(0x5a5a0000) | reg;
+                before.address_registers[reg] = UINT32_C(0x4000) +
+                    reg * UINT32_C(0x100);
+            }
+            uint32_t full_index = index_values[index_variant];
+            if (index_is_address != 0)
+                before.address_registers[index_register] = full_index;
+            else
+                before.data_registers[index_register] = full_index;
+            const uint32_t effective_index = index_is_long != 0
+                ? full_index
+                : expected_sign_extend_word((uint16_t)full_index);
+            before.address_registers[base_register] = target -
+                (uint32_t)(int32_t)displacement - effective_index;
+            before.ssp = before.address_registers[7];
+            before.sr = (index_variant & 1u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x271b);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const unsigned bit = (unsigned)(bit_numbers[index_variant] & 7u);
+            const uint8_t mask = (uint8_t)(UINT8_C(1) << bit);
+            const uint8_t operand = (index_variant & 1u) != 0u
+                ? mask : (uint8_t)~mask;
+            memory.rom[target] = operand;
+            const size_t reads_before = memory.reads;
+            const size_t byte_reads_before = memory.byte_reads;
+            const size_t ordered_before = memory.ordered_read_count;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result = owned_cpu_run(cpu,
+                                                               UINT64_C(18));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                memory.byte_read_addresses[byte_reads_before]);
+            TEST_ASSERT_EQUAL_HEX8(operand,
+                memory.byte_read_values[byte_reads_before]);
+            TEST_ASSERT_EQUAL_UINT(4u,
+                memory.ordered_read_count - ordered_before);
+            for (size_t read = 0u; read < 3u; ++read) {
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) +
+                                        (uint32_t)(read * 2u),
+                    memory.ordered_read_addresses[ordered_before + read]);
+                TEST_ASSERT_EQUAL_UINT8(2u,
+                    memory.ordered_read_widths[ordered_before + read]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(target,
+                memory.ordered_read_addresses[ordered_before + 3u]);
+            TEST_ASSERT_EQUAL_UINT8(1u,
+                memory.ordered_read_widths[ordered_before + 3u]);
+            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &after));
+            uint16_t expected_sr = (uint16_t)(before.sr &
+                (uint16_t)~UINT16_C(0x0004));
+            if ((operand & mask) == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            }
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
 }
 
 /* Reached static BTST #imm,(An): memory operands are bytes, the low three
@@ -40167,6 +40295,9 @@ int main(int argc, char **argv) {
                         "btst_static_immediate_address_indirect_tests_byte_for_all_bases") == 0)
             RUN_TEST(btst_static_immediate_address_indirect_tests_byte_for_all_bases);
         else if (strcmp(argv[2],
+                        "btst_static_immediate_indexed_tests_byte_for_base_and_index_forms") == 0)
+            RUN_TEST(btst_static_immediate_indexed_tests_byte_for_base_and_index_forms);
+        else if (strcmp(argv[2],
                         "btst_static_address_indirect_neighbors_stay_unsupported") == 0)
             RUN_TEST(btst_static_address_indirect_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
@@ -40894,6 +41025,7 @@ int main(int argc, char **argv) {
     RUN_TEST(dynamic_bit_modify_postincrement_host_faults_preserve_state_and_context);
     RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
     RUN_TEST(btst_static_immediate_address_indirect_tests_byte_for_all_bases);
+    RUN_TEST(btst_static_immediate_indexed_tests_byte_for_base_and_index_forms);
     RUN_TEST(btst_static_immediate_absolute_long_tests_modulo_eight_and_odd_bytes);
     RUN_TEST(btst_static_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(line_a_unimplemented_opcodes_enter_vector_ten);
