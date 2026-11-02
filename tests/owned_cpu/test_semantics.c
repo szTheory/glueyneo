@@ -36884,7 +36884,8 @@ static void suba_long_data_register_to_address_register_covers_all_pairs_in_8_cy
 
 static void suba_long_displacement_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
-        {{0x91u, 0xc0u}, "SUBA.L D0,A0"},
+        {{0x90u, 0xc0u}, "SUBA.W D0,A0"},
+        {{0x91u, 0xc8u}, "SUBA.L A0,A0"},
         {{0x91u, 0xd0u}, "SUBA.L (A0),A0"},
         {{0x91u, 0xf0u}, "SUBA.L (d8,A0,X0),A0"},
         {{0x91u, 0xf8u}, "SUBA.L (xxx).W,A0"},
@@ -36937,7 +36938,6 @@ static void suba_word_immediate_to_address_register_neighbors_stay_unsupported(v
 
 static void adda_direct_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
-        {{0x91u, 0xc0u}, "SUBA.L D0,A0"},
         {{0xd0u, 0xfau}, "ADDA.W (d16,PC),A0"},
         {{0xd1u, 0xfau}, "ADDA.L (d16,PC),A0"},
         {{0xd1u, 0xfbu}, "ADDA.L (d8,PC,Xn),A0"},
@@ -42285,6 +42285,9 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles") == 0)
             RUN_TEST(suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);
+        else if (strcmp(argv[2],
+                        "suba_long_displacement_neighbors_stay_unsupported") == 0)
+            RUN_TEST(suba_long_displacement_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
                         "btst_static_immediate_address_indirect_tests_byte_for_all_bases") == 0)
             RUN_TEST(btst_static_immediate_address_indirect_tests_byte_for_all_bases);

@@ -10487,6 +10487,23 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_reg,
             cpu->address_registers[destination_reg] + immediate);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x91c0)) {
+        /* SUBA.L Dm,An is the reached long register-direct source form.
+         * Subtract all 32 bits of Dm from An and leave every condition code
+         * unchanged. UM Rev. 9.1 Table 8-4 p. 8-4 gives long op<ea>,An as
+         * 6(1/0)+**; the register-direct ** adjustment adds two clocks, for
+         * eight clocks, one opcode read and no writes. PRM §4 SUBA
+         * pp. 4-177–4-178 specifies full-width long subtraction and
+         * unchanged condition codes. Other SUBA source EAs remain gated by
+         * their separate supported paths. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        write_address_register(cpu, destination_reg,
+            cpu->address_registers[destination_reg] -
+            cpu->data_registers[source_reg]);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x91e8)) {
         /* SUBA.L d16(An),An is the newly reached long displacement source.
          * Resolve only mode 5, read the original-base long operand, subtract
