@@ -3601,11 +3601,17 @@ def bind_active_scene_capture(before: list[dict[str, object]], after: list[dict[
     if not videos or not later:
         raise SmokeBlocked("observations", "capture lacks progressing successful video")
     lower, upper = videos[-1], later[-1]
-    relevant = after[before.index(lower):]
+    # The latest video callback can lag a newer input sample. Keep the two
+    # sequence domains separate: the sample interval starts at the last row
+    # drained immediately before F8, while the video interval remains bounded
+    # by the surrounding successful callbacks.
+    relevant = after[len(before) - 1:]
     if any(record["sampled_mask"] != expected_mask for record in relevant):
         raise SmokeBlocked("observations", "capture interval has wrong or released input")
     return dict(invocation_id=invocation_id, capture_sha256=capture_sha256,
                 sampled_mask=expected_mask,
+                sample_sequence_interval=[before[-1]["sample_sequence"],
+                                          upper["sample_sequence"]],
                 successful_video_interval=[lower["successful_video_sequence"], upper["successful_video_sequence"]],
                 exact_frame="unknown")
 

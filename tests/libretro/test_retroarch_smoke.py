@@ -2162,6 +2162,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
         after = self.parse(self.CHAIN + "glueyneo: mvs V 44 32 44 8921088\n")
         binding = smoke.bind_active_scene_capture(before, after, invocation_id="fresh",
                                                    expected_mask=32, capture_sha256="a" * 64)
+        self.assertEqual(binding["sample_sequence_interval"], [40, 44])
         self.assertEqual(binding["successful_video_interval"], [40, 44])
         self.assertEqual(binding["exact_frame"], "unknown")
         bad = [before, self.parse(self.CHAIN + "glueyneo: mvs S 41 0 40 8110080\n"
@@ -2182,6 +2183,18 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with self.assertRaises(smoke.SmokeBlocked):
             smoke.bind_active_scene_capture(before, corrupted, invocation_id="fresh",
                                              expected_mask=32, capture_sha256="a" * 64)
+
+    def test_capture_sample_lower_bound_uses_latest_input_row_when_video_lags(self):
+        before = self.parse(self.CHAIN + "glueyneo: mvs S 41 0 40 8312832\n"
+                            "glueyneo: mvs S 42 32 40 8515584\n")
+        after = self.parse(self.CHAIN + "glueyneo: mvs S 41 0 40 8312832\n"
+                           "glueyneo: mvs S 42 32 40 8515584\n"
+                           "glueyneo: mvs V 44 32 44 8921088\n")
+        binding = smoke.bind_active_scene_capture(
+            before, after, invocation_id="fresh", expected_mask=32,
+            capture_sha256="a" * 64)
+        self.assertEqual(binding["sample_sequence_interval"], [42, 44])
+        self.assertEqual(binding["successful_video_interval"], [40, 44])
 
     def test_incremental_collector_drains_failure_after_ready_and_rejects_early_exit(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -2811,6 +2824,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
             self.assertNotEqual(path, capture)
             self.assertEqual(path.read_bytes(), active_png_fixture(b"synthetic"))
         self.assertEqual(binding["successful_video_interval"], [40,44])
+        self.assertEqual(binding["sample_sequence_interval"], [40,44])
         focus.assert_not_called()
         decode.assert_not_called()
         self.assertEqual(post.call_args_list, [mock.call(100, True), mock.call(100, False)])

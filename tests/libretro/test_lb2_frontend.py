@@ -134,10 +134,16 @@ class LB2FrontendContractTests(unittest.TestCase):
                            "recognized_text": recognized_text,
                            "relative_path": f"captures/{image.name}",
                            "sha256": self.digest(image),
-                           "binding": {"successful_video_interval": [
-                               (11, 12), (18, 19), (22, 23), (29, 30),
-                               (35, 36), (40, 41), (83, 83)
-                           ][index]}}
+                           "binding": {
+                               "sample_sequence_interval": [
+                                   (11, 12), (18, 19), (22, 23), (29, 30),
+                                   (35, 36), (40, 41), (82, 82)
+                               ][index],
+                               "successful_video_interval": [
+                                   (111, 112), (118, 119), (122, 123), (129, 130),
+                                   (135, 136), (140, 141), (183, 183)
+                               ][index],
+                           }}
             if stage == "active-match-after-exchange":
                 capture_row["binding"]["guest_frame_sequence"] = 82
                 capture_row["binding"]["exact_frame"] = (
@@ -174,7 +180,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                          "core_sha256": "1" * 64, "info_sha256": "2" * 64,
                          "comparison_sha256": "3" * 64, "config_sha256": "4" * 64},
             "startup_ready": {"event_kind": "R", "sample_sequence": 8,
-                               "sampled_mask": 0, "successful_video_sequence": 8,
+                               "sampled_mask": 0, "successful_video_sequence": 108,
                                "executed_cycles": 1_620_000, "invocation_id": invocation},
             "ordered_checkpoints": ["bios_title_demo_ready", "title",
                                     "how_to_play_interstitial", "character_select",
@@ -203,7 +209,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                 "frame_advance_command": "FRAMEADVANCE",
                 "frame_advance_count": len(route.ROUTE_MASKS),
                 "capture_command": "SCREENSHOT",
-                "paused_capture_video_sequence": 83,
+                "paused_capture_video_sequence": 183,
                 "paused_capture_guest_frame_sequence": 82,
                 "network_control_enabled": False,
             },
@@ -830,6 +836,7 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(binding, {
             "capture_sha256": "a" * 64, "invocation_id": "d" * 32,
             "sampled_mask": 0, "guest_frame_sequence": 90,
+            "sample_sequence_interval": [90, 90],
             "successful_video_interval": [51, 51],
             "exact_frame": "paused-after-fixed-active-input",
         })
@@ -934,6 +941,37 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.validate_receipt(manifest, self.output)
 
+    def test_route_receipt_keeps_guest_sample_and_video_sequence_domains_separate(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        receipt_path, receipt = self.make_receipt(manifest)
+        self.assertEqual(route.validate_receipt(manifest, self.output)["status"], "pass")
+        self.assertEqual(route.validate_receipt_record(
+            manifest, self.output,
+            json.loads(receipt_path.read_text(encoding="utf-8")))["status"], "pass")
+
+        # A screenshot requested after a one-frame release can begin on that
+        # same guest sample while its video interval stays in the other domain.
+        receipt["captures"][3]["binding"]["sample_sequence_interval"] = [
+            receipt["selector_inputs"][9]["guest_frame_end"]] * 2
+        receipt["captures"][4]["binding"]["sample_sequence_interval"] = [
+            receipt["selector_inputs"][11]["guest_frame_end"]] * 2
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        self.assertEqual(route.validate_receipt(manifest, self.output)["status"], "pass")
+
+        receipt["captures"][5]["binding"]["sample_sequence_interval"] = [140, 141]
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["captures"][5]["binding"]["sample_sequence_interval"] = [40, 41]
+        receipt["startup_ready"]["sample_sequence"] = 108
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
         receipt["active_input_events"] = route.active_input_event_evidence(43)
         receipt["active_input_events"][3]["frames"] = 29
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
@@ -964,6 +1002,18 @@ class LB2FrontendContractTests(unittest.TestCase):
 
         receipt["active_input_control"]["paused_capture_video_sequence"] = 83
         receipt["active_input_control"]["paused_capture_guest_frame_sequence"] = 81
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        # A video sequence that only sorts after the guest-sample interval
+        # must still fail if it precedes the active-match video interval.
+        receipt["active_input_control"]["paused_capture_video_sequence"] = 82
+        receipt["active_input_control"]["paused_capture_guest_frame_sequence"] = 82
+        receipt["captures"][6]["binding"]["guest_frame_sequence"] = 82
+        receipt["captures"][6]["binding"]["sample_sequence_interval"] = [82, 82]
+        receipt["captures"][6]["binding"]["successful_video_interval"] = [82, 82]
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         receipt_path.chmod(0o600)
         with self.assertRaises(route.QualificationError):

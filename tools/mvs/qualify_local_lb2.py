@@ -1786,6 +1786,8 @@ def request_paused_frame_screenshot(smoke, collector, captures: Path, process,
                 "invocation_id": collector.invocation_id,
                 "sampled_mask": 0,
                 "guest_frame_sequence": expected_guest_frame_sequence,
+                "sample_sequence_interval": [expected_guest_frame_sequence,
+                                             expected_guest_frame_sequence],
                 "successful_video_interval": [expected_video_sequence,
                                                expected_video_sequence],
                 "exact_frame": "paused-after-fixed-active-input",
@@ -2423,6 +2425,12 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
         raise
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise QualificationError("receipt", "private-receipt-unavailable-or-invalid") from error
+    return validate_receipt_record(manifest, output, receipt)
+
+
+def validate_receipt_record(manifest: dict[str, object], output: Path,
+                             receipt: object) -> dict[str, object]:
+    """Validate a bounded receipt record against retained private evidence."""
     if not isinstance(receipt, dict):
         raise QualificationError("receipt", "private-route-receipt-did-not-pass-contract")
     target = receipt.get("fixed_target")
@@ -2524,19 +2532,22 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                 captures_valid = False
                 break
 
-    def capture_interval(stage: str, token: str) -> tuple[int, int] | None:
+    def capture_interval(stage: str, token: str, field: str) -> tuple[int, int] | None:
         item = next((candidate for candidate in captures if isinstance(candidate, dict) and
                      candidate.get("stage") == stage and candidate.get("token") == token), None) \
             if isinstance(captures, list) else None
         binding = item.get("binding") if isinstance(item, dict) else None
-        interval = binding.get("successful_video_interval") if isinstance(binding, dict) else None
+        interval = binding.get(field) if isinstance(binding, dict) else None
         if (not isinstance(interval, list) or len(interval) != 2 or
                 any(type(value) is not int for value in interval) or
                 interval[0] <= 0 or interval[1] < interval[0]):
             return None
         return interval[0], interval[1]
 
-    active_interval = capture_interval("first-match", "active_match")
+    active_interval = capture_interval(
+        "first-match", "active_match", "sample_sequence_interval")
+    active_video_interval = capture_interval(
+        "first-match", "active_match", "successful_video_interval")
     selector_timeline_valid = False
     if (type(frame_count) is int and isinstance(selector, list) and
             len(selector) == len(SELECTOR_PHASES) and selector_pairs == expected_selector and
@@ -2545,19 +2556,24 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                 item.get("guest_frame_start") == item.get("guest_frame_end") and
                 1 <= item["guest_frame_start"] <= frame_count for item in selector)):
         frame_indices = [item["guest_frame_start"] for item in selector]
-        title_interval = capture_interval("startup-title", "title")
-        tutorial_interval = capture_interval("how-to-play", "how_to_play")
-        selection_interval = capture_interval("character-selection", "character_select")
+        title_interval = capture_interval(
+            "startup-title", "title", "sample_sequence_interval")
+        tutorial_interval = capture_interval(
+            "how-to-play", "how_to_play", "sample_sequence_interval")
+        selection_interval = capture_interval(
+            "character-selection", "character_select", "sample_sequence_interval")
         two_player_interval = capture_interval(
-            "two-player-character-selection", "two_player_character_select")
+            "two-player-character-selection", "two_player_character_select",
+            "sample_sequence_interval")
         p2_confirmed_interval = capture_interval(
-            "p2-confirmed-character-selection", "two_player_character_select")
+            "p2-confirmed-character-selection", "two_player_character_select",
+            "sample_sequence_interval")
         selector_timeline_valid = (
             all(previous < current for previous, current in
                 zip(frame_indices, frame_indices[1:])) and
             isinstance(startup_ready, dict) and
-            type(startup_ready.get("successful_video_sequence")) is int and
-            frame_indices[0] > startup_ready["successful_video_sequence"] and
+            type(startup_ready.get("sample_sequence")) is int and
+            frame_indices[0] > startup_ready["sample_sequence"] and
             title_interval is not None and title_interval[0] > frame_indices[1] and
             frame_indices[2] > title_interval[1] and
             tutorial_interval is not None and
@@ -2567,10 +2583,10 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             selection_interval[0] > frame_indices[5] and
             frame_indices[6] > selection_interval[1] and
             two_player_interval is not None and
-            two_player_interval[0] > frame_indices[9] and
+            two_player_interval[0] >= frame_indices[9] and
             frame_indices[10] > two_player_interval[1] and
             p2_confirmed_interval is not None and
-            p2_confirmed_interval[0] > frame_indices[11] and
+            p2_confirmed_interval[0] >= frame_indices[11] and
             frame_indices[12] > p2_confirmed_interval[1] and
             active_interval is not None and active_interval[0] > frame_indices[13])
     active_input_frames = receipt.get("active_input_frames")
@@ -2578,7 +2594,9 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
     active_input_events = receipt.get("active_input_events")
     active_input_control = receipt.get("active_input_control")
     after_active_interval = capture_interval(
-        "active-match-after-exchange", "active_match")
+        "active-match-after-exchange", "active_match", "sample_sequence_interval")
+    after_active_video_interval = capture_interval(
+        "active-match-after-exchange", "active_match", "successful_video_interval")
     after_active_capture = next((item for item in captures if isinstance(item, dict) and
                                  item.get("stage") == "active-match-after-exchange" and
                                  item.get("token") == "active_match"), None) \
@@ -2633,6 +2651,9 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
         active_input_control["paused_capture_guest_frame_sequence"] == active_input_frames[-1] and
         after_active_interval is not None and
         after_active_interval == (
+            active_input_control["paused_capture_guest_frame_sequence"],
+            active_input_control["paused_capture_guest_frame_sequence"]) and
+        after_active_video_interval == (
             active_input_control["paused_capture_video_sequence"],
             active_input_control["paused_capture_video_sequence"]) and
         isinstance(after_active_binding, dict) and
@@ -2640,7 +2661,8 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             "paused-after-fixed-active-input" and
         after_active_binding.get("guest_frame_sequence") ==
             active_input_control["paused_capture_guest_frame_sequence"] and
-        active_input_control["paused_capture_video_sequence"] > active_interval[1] and
+        active_video_interval is not None and
+        active_input_control["paused_capture_video_sequence"] > active_video_interval[1] and
         active_input_control.get("network_control_enabled") is False)
     selection_capture = next((item for item in captures if isinstance(item, dict) and
                               item.get("stage") == "two-player-character-selection" and
