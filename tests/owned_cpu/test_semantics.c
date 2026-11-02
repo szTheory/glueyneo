@@ -35786,6 +35786,138 @@ static void suba_word_immediate_to_address_register_sign_extends_in_12_cycles(vo
     cpu = NULL;
 }
 
+/* SUBA.L d16(An),An is a valid MC68000 source/destination combination. The
+ * displacement is signed, the long source is subtracted modulo 2^32, SR is
+ * unchanged, and the source EA uses the original base even when it aliases
+ * the destination. */
+static void suba_long_displacement_to_address_register_covers_all_pairs_in_18_cycles(void) {
+    static const int16_t displacements[8] = {
+        -6, 4, -2, 8, -4, 10, -8, 12,
+    };
+    static const uint32_t operands[8] = {
+        UINT32_C(0x00000001), UINT32_C(0xffffffff),
+        UINT32_C(0x80000000), UINT32_C(0x7fffffff),
+        UINT32_C(0x00000000), UINT32_C(0x00000002),
+        UINT32_C(0xfffffffe), UINT32_C(0x12345678),
+    };
+    uint8_t program[4] = {0u, 0u, 0u, 0u};
+
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state reset_state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &reset_state));
+
+    for (unsigned source_base = 0u; source_base < 8u; ++source_base) {
+        const uint32_t target = UINT32_C(0x40) + source_base * UINT32_C(8);
+        memory.rom[target] = (uint8_t)(operands[source_base] >> 24);
+        memory.rom[target + 1u] = (uint8_t)(operands[source_base] >> 16);
+        memory.rom[target + 2u] = (uint8_t)(operands[source_base] >> 8);
+        memory.rom[target + 3u] = (uint8_t)operands[source_base];
+    }
+
+    const size_t writes_start = memory.write_attempts;
+    for (unsigned source_base = 0u; source_base < 8u; ++source_base) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x91e8) |
+                (uint16_t)(destination << 9) | (uint16_t)source_base);
+            const uint16_t displacement = (uint16_t)displacements[source_base];
+            memory.rom[0x100u] = (uint8_t)(opcode >> 8);
+            memory.rom[0x101u] = (uint8_t)opcode;
+            memory.rom[0x102u] = (uint8_t)(displacement >> 8);
+            memory.rom[0x103u] = (uint8_t)displacement;
+
+            owned_cpu_state before = reset_state;
+            before.sr = UINT16_C(0x271f);
+            before.usp = UINT32_C(0x1d0);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] =
+                    UINT32_C(0x13570000) + reg * UINT32_C(0x01010101);
+                before.address_registers[reg] =
+                    UINT32_C(0x0180) + reg * UINT32_C(8);
+            }
+            const uint32_t target = UINT32_C(0x40) +
+                source_base * UINT32_C(8);
+            before.address_registers[source_base] =
+                target - (int32_t)displacements[source_base];
+            before.ssp = before.address_registers[7];
+            const uint32_t initial_destination =
+                before.address_registers[destination];
+            const uint32_t expected_destination =
+                initial_destination - operands[source_base];
+
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            const size_t reads_before = memory.reads;
+            const size_t ordered_before = memory.ordered_read_count;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(18));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(18u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 4u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(writes_start, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                                    memory.read_addresses[reads_before + 2u]);
+            TEST_ASSERT_EQUAL_HEX32(target + UINT32_C(2),
+                                    memory.read_addresses[reads_before + 3u]);
+            TEST_ASSERT_EQUAL_UINT(4u,
+                                   memory.ordered_read_count - ordered_before);
+            for (size_t read = 0u; read < 4u; ++read)
+                TEST_ASSERT_EQUAL_UINT8(2u,
+                    memory.ordered_read_widths[ordered_before + read]);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(
+                destination == 7u ? expected_destination : before.ssp,
+                after.ssp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(
+                    reg == destination ? expected_destination
+                                       : before.address_registers[reg],
+                    after.address_registers[reg]);
+            }
+        }
+    }
+}
+
+static void suba_long_displacement_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
+        {{0x91u, 0xc0u}, "SUBA.L D0,A0"},
+        {{0x91u, 0xd0u}, "SUBA.L (A0),A0"},
+        {{0x91u, 0xf0u}, "SUBA.L (d8,A0,X0),A0"},
+        {{0x91u, 0xf8u}, "SUBA.L (xxx).W,A0"},
+        {{0x91u, 0xfcu}, "SUBA.L #imm,A0"},
+        {{0x90u, 0xe8u}, "SUBA.W d16(A0),A0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0u, result.elapsed_cycles,
+                                         neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, result.instructions,
+                                       neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts,
+                                       neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void suba_word_immediate_to_address_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0x90u, 0xc0u}, "SUBA.W D0,A0"},
@@ -41719,6 +41851,8 @@ int main(int argc, char **argv) {
     RUN_TEST(add_data_register_memory_non_alterable_destinations_and_addx_byte_long_predecrement_stay_unsupported);
     RUN_TEST(suba_word_immediate_to_address_register_sign_extends_in_12_cycles);
     RUN_TEST(suba_word_immediate_to_address_register_neighbors_stay_unsupported);
+    RUN_TEST(suba_long_displacement_to_address_register_covers_all_pairs_in_18_cycles);
+    RUN_TEST(suba_long_displacement_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_absolute_long_ands_in_24_cycles);
     RUN_TEST(andi_word_immediate_to_absolute_long_odd_target_takes_vector_three);
     RUN_TEST(andi_word_immediate_to_absolute_long_nonalterable_neighbors_stay_unsupported);
