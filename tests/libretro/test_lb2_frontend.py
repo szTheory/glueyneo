@@ -212,6 +212,22 @@ class LB2FrontendContractTests(unittest.TestCase):
                                           before + [{"sequence": 121,
                                                      "sampled_mask": 0}])
 
+    def test_selector_input_evidence_skips_neutral_frame_before_sampled_press(self):
+        before = [{"sequence": 120, "sampled_mask": 0}]
+        after = before + [{"sequence": 121, "sampled_mask": 0},
+                          {"sequence": 122, "sampled_mask": 1}]
+        self.assertEqual(route.selector_input_evidence("credit", 1, before, after), {
+            "phase": "credit", "mask": 1, "frames": 1,
+            "guest_frame_start": 122, "guest_frame_end": 122,
+        })
+
+    def test_selector_input_evidence_rejects_a_press_held_for_two_guest_frames(self):
+        before = [{"sequence": 120, "sampled_mask": 0}]
+        after = before + [{"sequence": 121, "sampled_mask": 1},
+                          {"sequence": 122, "sampled_mask": 1}]
+        with self.assertRaises(route.QualificationError):
+            route.selector_input_evidence("credit", 1, before, after)
+
     def test_fixed_target_and_masks_are_immutable_plan_values(self):
         self.assertEqual(route.MAX_GUEST_FRAMES, 3600)
         self.assertEqual(route.ROUTE_MASKS, tuple([0x20] * 8 + [0, 0x40] + [0] * 30))
