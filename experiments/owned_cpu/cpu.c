@@ -2306,8 +2306,8 @@ static void arithmetic_shift_left_long_data_register(owned_cpu *cpu,
     cpu->sr = flags;
 }
 
-/* ASL.W immediate-count register form. Preserve Dn's upper word while the
- * selected low word shifts; overflow records any sign transition. */
+/* ASL.W register form shared by immediate and dynamic counts. Preserve Dn's
+ * upper word; overflow records any sign transition during the low-word shift. */
 static void arithmetic_shift_left_word_data_register(owned_cpu *cpu,
                                                      unsigned reg,
                                                      unsigned count) {
@@ -2324,7 +2324,10 @@ static void arithmetic_shift_left_word_data_register(owned_cpu *cpu,
     }
 
     uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-    if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
+    if (count == 0u)
+        flags = (uint16_t)(flags | (cpu->sr & SR_X));
+    else if (last_out != 0u)
+        flags = (uint16_t)(flags | SR_C | SR_X);
     if ((result & UINT16_C(0x8000)) != 0u)
         flags = (uint16_t)(flags | SR_N);
     if (result == 0u) flags = (uint16_t)(flags | SR_Z);
@@ -8042,10 +8045,26 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * zero means eight. Preserve Dn's upper word; X/C take the last bit
          * shifted out, V records any sign transition, and N/Z follow the
          * result. PRM §4 ASL/ASR pp. 4-21–4-23 defines the operation and flags;
-         * UM Rev. 9.1 Table 8-7 p. 8-6 gives 6+2n clocks (1/0). Byte ASL,
-         * dynamic-count ASL and memory ASL forms remain unsupported. */
+         * UM Rev. 9.1 Table 8-7 p. 8-6 gives 6+2n clocks (1/0). ASL.B,
+         * ASL.L dynamic-count, and memory ASL forms remain unsupported. */
         unsigned count = (unsigned)((*opcode >> 9) & 7u);
         if (count == 0u) count = 8u;
+        const uint64_t shift_cycles = UINT64_C(6) +
+                                      (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        arithmetic_shift_left_word_data_register(
+            cpu, (unsigned)(*opcode & 7u), count);
+        *cycles = shift_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe160)) {
+        /* ASL.W Dm,Dn, reached by the bounded Phase 09 route. The count uses
+         * Dm[5:0] modulo 64; a zero count leaves X unchanged and clears C.
+         * PRM §4 ASL/ASR pp. 4-21–4-23 defines count and flags; UM Rev. 9.1
+         * Table 8-7 p. 8-6 gives 6+2n clocks (1/0). Other dynamic ASL sizes
+         * and all memory ASL forms remain unsupported. */
+        const unsigned count_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned count =
+            (unsigned)(cpu->data_registers[count_register] & UINT32_C(0x3f));
         const uint64_t shift_cycles = UINT64_C(6) +
                                       (uint64_t)(2u * count);
         status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);

@@ -2044,6 +2044,8 @@ static void tst_byte_data_register_updates_flags_for_all_registers(void) {
                 TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
                 TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
                 TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                        memory.read_addresses[reads_before]);
                 TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
 
                 owned_cpu_state after;
@@ -12416,7 +12418,6 @@ static void asl_word_immediate_neighbors_stay_unsupported(void) {
         const char *name;
     } neighbors[] = {
         {{0xe3u, 0x00u}, "ASL.B #1,D0"},
-        {{0xe1u, 0x60u}, "ASL.W D0,D0"},
         {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
         {{0xe1u, 0xd0u}, "ASL.W (A0)"},
         {{0xe0u, 0xfau}, "ASR.W d16(PC)"},
@@ -12494,8 +12495,8 @@ static void asl_word_register_count_covers_all_pairs_and_boundaries(void) {
                 uint16_t expected_sr = (uint16_t)(before.sr &
                     (uint16_t)~UINT16_C(0x001f));
                 if (count == 0u)
-                    expected_sr = (uint16_t)(expected_sr &
-                                             (uint16_t)~UINT16_C(0x0001));
+                    expected_sr = (uint16_t)(expected_sr |
+                                             (before.sr & UINT16_C(0x0010)));
                 else if (last_out != 0u)
                     expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0011));
                 if ((shifted & UINT16_C(0x8000)) != 0u)
