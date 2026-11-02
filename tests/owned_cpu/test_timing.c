@@ -377,6 +377,77 @@ static void illegal_eori_long_reserved_ea_enters_vector_four(void) {
     TEST_ASSERT_EQUAL_UINT64(34u, observation.exception_cycles);
 }
 
+static void invalid_eor_long_address_register_destination_enters_vector_four(void) {
+    create_machine();
+    put_vector(4u, UINT32_C(0x180));
+    const uint8_t illegal_program[] = {0xb3u, 0x8du}; /* EOR.L D1,A5 is invalid. */
+    install_program(illegal_program, sizeof(illegal_program));
+    run_reset_event();
+
+    owned_cpu_run_result result = owned_cpu_run(cpu, 1u);
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(34u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(33u, result.overshoot_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), result.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xb38d), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(6u, memory.accesses);
+    TEST_ASSERT_EQUAL_UINT8(0u, memory.events[0].write);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.events[0].address);
+    TEST_ASSERT_EQUAL_UINT8(1u, memory.events[1].write);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2ffc), memory.events[1].address);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0000), memory.events[1].value);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2ffe), memory.events[2].address);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x0100), memory.events[2].value);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2ffa), memory.events[3].address);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), memory.events[3].value);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x10), memory.events[4].address);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12), memory.events[5].address);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), get_word(UINT32_C(0x2ffa)));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x00000100), get_long(UINT32_C(0x2ffc)));
+    owned_cpu_observation observation;
+    observe(&observation);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180), observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x2ffa), observation.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), observation.sr);
+    TEST_ASSERT_EQUAL_UINT8(4u, observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_UINT64(34u, observation.exception_cycles);
+
+    /* A valid but unimplemented EOR.W register form remains fail-fast. */
+    const uint8_t unsupported_valid_eor[] = {0xb1u, 0x40u};
+    install_program(unsupported_valid_eor, sizeof(unsupported_valid_eor));
+    run_reset_event();
+    result = owned_cpu_run(cpu, 1u);
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xb140), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.accesses);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), memory.events[0].address);
+    owned_cpu_observation unsupported_observation;
+    observe(&unsupported_observation);
+    TEST_ASSERT_EQUAL_UINT8(0u, unsupported_observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x3000),
+                            unsupported_observation.address_registers[7]);
+
+    /* P01-C-14 keeps the explicit canonical ILLEGAL encoding fail-fast too. */
+    const uint8_t canonical_illegal[] = {0x4au, 0xfcu};
+    install_program(canonical_illegal, sizeof(canonical_illegal));
+    run_reset_event();
+    result = owned_cpu_run(cpu, 1u);
+    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4afc), result.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(1u, memory.accesses);
+    observe(&unsupported_observation);
+    TEST_ASSERT_EQUAL_UINT8(0u, unsupported_observation.last_exception_vector);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x3000),
+                            unsupported_observation.address_registers[7]);
+}
+
 static void canonical_rejection_retains_prior_reset_irq_and_instruction_charges(void) {
     create_machine();
     const uint8_t program[] = {0x4a, 0xfc};
@@ -936,6 +1007,10 @@ static void independent_counter_boundaries_do_not_block_other_event_kinds(void) 
 
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    if (argc == 2 && strcmp(argv[1], "--test-invalid-eor-vector4") == 0) {
+        RUN_TEST(invalid_eor_long_address_register_destination_enters_vector_four);
+        return UNITY_END();
+    }
     if (argc == 2 && strcmp(argv[1], "--mutate-unsupported") == 0) {
         RUN_TEST(canonical_unsupported_wrong_status_expectation);
         int failures = UNITY_END();
@@ -954,6 +1029,7 @@ int main(int argc, char **argv) {
     RUN_TEST(canonical_unsupported_has_only_opcode_fetch);
     RUN_TEST(illegal_eori_byte_reserved_ea_enters_vector_four);
     RUN_TEST(illegal_eori_long_reserved_ea_enters_vector_four);
+    RUN_TEST(invalid_eor_long_address_register_destination_enters_vector_four);
     RUN_TEST(canonical_rejection_retains_prior_reset_irq_and_instruction_charges);
     RUN_TEST(canonical_failed_opcode_fetch_remains_a_host_fault);
     RUN_TEST(move_word_absolute_long_loads_every_data_register);
