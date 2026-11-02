@@ -30201,33 +30201,135 @@ static void lea_pc_displacement_address_to_register_uses_8_cycles(void) {
     }
 }
 
-// LEA (d8,PC,Xn),An stays unsupported; PEA control EAs are tested separately.
-static void lea_pc_displacement_neighbors_stay_unsupported(void) {
-    /* PEA (d16,PC) was admitted in plan 05-25 rerun 23. */
-    static const uint16_t opcodes[] = {0x41fbu};
-    for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
+// Full-format and scaled PC-index extensions remain unsupported.
+static void lea_pc_indexed_full_extensions_stay_unsupported(void) {
+    static const uint16_t extensions[] = {UINT16_C(0x0104), UINT16_C(0x0204)};
+    for (size_t index = 0u; index < sizeof(extensions) / sizeof(extensions[0]); ++index) {
         setUp();
         create_cpu();
         uint8_t program[4];
         size_t length = 0u;
-        emit_word(program, &length, opcodes[index]);
-        emit_word(program, &length, 0x0002u);
+        emit_word(program, &length, UINT16_C(0x41fb));
+        emit_word(program, &length, extensions[index]);
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
         owned_cpu_state before;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
         owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
-        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason, "neighbor");
-        TEST_ASSERT_EQUAL_HEX16(opcodes[index], result.instruction_register);
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  "PC full/scaled index remains unsupported");
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x41fb), result.instruction_register);
         TEST_ASSERT_EQUAL_UINT(0u, (unsigned)memory.write_attempts);
         owned_cpu_state after;
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
         TEST_ASSERT_EQUAL_HEX32(before.pc, after.pc);
         TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
         for (unsigned reg = 0u; reg < 8u; ++reg) {
-            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg], after.address_registers[reg]);
-            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg], after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    after.data_registers[reg]);
         }
         tearDown();
+    }
+}
+
+/* LEA (d8,PC,Xn) is a legal MC68000 control EA. PRM §4 LEA pp. 4-109–4-110
+ * loads the full 32-bit effective address into An and leaves the CCR alone.
+ * PRM §2.2.12 p. 2-13 uses the extension-word address as the PC base and a
+ * signed brief displacement plus a signed word or long Dn/An index. UM Rev.
+ * 9.1 Table 8-10 p. 8-8 gives 12 clocks; the no-prefetch core reads only the
+ * opcode and brief extension (2 word reads, 0 writes), without reading the
+ * effective address. */
+static void lea_pc_indexed_brief_to_address_register_uses_12_cycles(void) {
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        for (unsigned index_register = 0u; index_register < 8u;
+             ++index_register) {
+            for (unsigned index_kind = 0u; index_kind < 4u; ++index_kind) {
+                setUp();
+                create_cpu();
+                const int index_is_address = (index_kind & 2u) != 0u;
+                const int index_is_long = (index_kind & 1u) != 0u;
+                const int8_t displacement =
+                    (int8_t)(index_register % 4u == 0u ? INT8_MIN :
+                             index_register % 4u == 1u ? -1 :
+                             index_register % 4u == 2u ? 0 : INT8_MAX);
+                const uint16_t opcode = (uint16_t)(UINT16_C(0x41fb) |
+                    (uint16_t)(destination << 9));
+                uint16_t extension = (uint16_t)(index_register << 12);
+                if (index_is_address != 0) extension |= UINT16_C(0x8000);
+                if (index_is_long != 0) extension |= UINT16_C(0x0800);
+                extension |= (uint8_t)displacement;
+
+                uint8_t program[4];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                emit_word(program, &length, extension);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                before.sr = UINT16_C(0x2715);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    before.data_registers[reg] =
+                        UINT32_C(0x76540000) | (uint16_t)(reg * 0x1111u);
+                    before.address_registers[reg] =
+                        UINT32_C(0x12340000) | (uint16_t)(reg * 0x2222u);
+                }
+                before.data_registers[index_register] = index_is_long != 0
+                    ? UINT32_C(0x80000005)
+                    : UINT32_C(0x12348005);
+                before.address_registers[index_register] = index_is_long != 0
+                    ? UINT32_C(0x80000007)
+                    : UINT32_C(0x56748007);
+                before.address_registers[7] = UINT32_C(0x00002400);
+                before.ssp = UINT32_C(0x00002400);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+                const uint32_t index_full = index_is_address != 0
+                    ? before.address_registers[index_register]
+                    : before.data_registers[index_register];
+                const uint32_t index_value = index_is_long != 0
+                    ? index_full
+                    : (uint32_t)(int32_t)(int16_t)index_full;
+                const uint32_t expected = UINT32_C(0x102) +
+                    (uint32_t)(int32_t)displacement + index_value;
+                const size_t reads_before = memory.reads;
+                const unsigned writes_before = memory.write_attempts;
+                const size_t byte_reads_before = memory.byte_reads;
+                owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+                TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(2u,
+                    (unsigned)(memory.reads - reads_before));
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+                TEST_ASSERT_EQUAL_UINT(byte_reads_before,
+                                      (unsigned)memory.byte_reads);
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2715), after.sr);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected_address = reg == destination
+                        ? expected : before.address_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected_address,
+                                            after.address_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                            after.data_registers[reg]);
+                }
+                if (destination == 7u) {
+                    TEST_ASSERT_EQUAL_HEX32(expected, after.ssp);
+                } else {
+                    TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+                }
+                owned_cpu_observation observation;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &observation));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+                tearDown();
+            }
+        }
     }
 }
 
@@ -42149,6 +42251,12 @@ int main(int argc, char **argv) {
                         "add_byte_pc_indexed_source_neighbors_stay_unsupported") == 0)
             RUN_TEST(add_byte_pc_indexed_source_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "lea_pc_indexed_brief_to_address_register_uses_12_cycles") == 0)
+            RUN_TEST(lea_pc_indexed_brief_to_address_register_uses_12_cycles);
+        else if (strcmp(argv[2],
+                        "lea_pc_indexed_full_extensions_stay_unsupported") == 0)
+            RUN_TEST(lea_pc_indexed_full_extensions_stay_unsupported);
+        else if (strcmp(argv[2],
                         "rol_word_register_count_covers_all_register_pairs_and_boundaries") == 0)
             RUN_TEST(rol_word_register_count_covers_all_register_pairs_and_boundaries);
         else if (strcmp(argv[2],
@@ -42613,6 +42721,8 @@ int main(int argc, char **argv) {
     RUN_TEST(lea_absolute_short_address_to_register_uses_8_cycles);
     RUN_TEST(lea_address_register_indexed_to_register_uses_12_cycles);
     RUN_TEST(lea_address_register_indexed_full_extension_stays_unsupported);
+    RUN_TEST(lea_pc_indexed_brief_to_address_register_uses_12_cycles);
+    RUN_TEST(lea_pc_indexed_full_extensions_stay_unsupported);
     RUN_TEST(lea_address_register_indirect_to_register_uses_4_cycles);
     RUN_TEST(lea_address_register_indirect_neighbors_stay_unsupported);
     RUN_TEST(add_byte_postincrement_to_data_register_adds_in_8_cycles);
@@ -42824,7 +42934,6 @@ int main(int argc, char **argv) {
     RUN_TEST(move_long_immediate_to_absolute_long_uses_28_cycles);
     RUN_TEST(lea_displacement_address_to_register_uses_8_cycles);
     RUN_TEST(lea_pc_displacement_address_to_register_uses_8_cycles);
-    RUN_TEST(lea_pc_displacement_neighbors_stay_unsupported);
     RUN_TEST(cmpm_byte_postincrement_compares_memory_in_12_cycles);
     RUN_TEST(cmpa_long_address_registers_compares_all_register_pairs_in_6_cycles);
     RUN_TEST(cmpm_word_postincrement_compares_all_register_pairs_in_12_cycles);
