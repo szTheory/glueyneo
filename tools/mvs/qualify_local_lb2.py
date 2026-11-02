@@ -639,10 +639,56 @@ def write_receipt(path: Path, receipt: dict[str, object]) -> None:
         raise QualificationError("receipt", "private-receipt-write-failed") from error
 
 
-def read_route_rows(smoke, log: Path) -> list[dict[str, object]]:
+class RouteAudioFrameLog:
+    """Read new complete audio-frame rows without rescanning the retained log."""
+    def __init__(self):
+        self.offset = 0
+        self.identity: tuple[int, int] | None = None
+        self.pending = b""
+        self.rows: list[dict[str, object]] = []
+
+    def read(self, smoke, log: Path) -> list[dict[str, object]]:
+        try:
+            info = log.lstat()
+            if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or
+                    info.st_size > MAX_LOG_BYTES or info.st_size < self.offset):
+                raise QualificationError("observations", "frontend-log-bound-exceeded")
+            with log.open("rb") as stream:
+                opened = os.fstat(stream.fileno())
+                identity = (opened.st_dev, opened.st_ino)
+                if ((info.st_dev, info.st_ino) != identity or
+                        (self.identity is not None and self.identity != identity)):
+                    raise QualificationError("observations", "frontend-log-replaced")
+                self.identity = identity
+                stream.seek(self.offset)
+                chunk = stream.read(MAX_LOG_BYTES - self.offset + 1)
+            if self.offset + len(chunk) > MAX_LOG_BYTES:
+                raise QualificationError("observations", "frontend-log-bound-exceeded")
+            self.offset += len(chunk)
+            data = self.pending + chunk
+            complete_end = data.rfind(b"\n") + 1
+            complete, self.pending = data[:complete_end], data[complete_end:]
+            if complete:
+                added = smoke.parse_frontend_audio_frame_records(
+                    complete, start_sequence=len(self.rows) + 1)
+                self.rows.extend(added)
+            return list(self.rows)
+        except QualificationError:
+            raise
+        except smoke.SmokeBlocked as error:
+            raise QualificationError(
+                error.stage, "per-frame-input-observation-invalid") from error
+        except OSError as error:
+            raise QualificationError("observations", "frontend-log-unavailable") from error
+
+
+def read_route_rows(smoke, log: Path,
+                    reader: RouteAudioFrameLog | None = None) -> list[dict[str, object]]:
     try:
         if log.is_symlink() or log.stat().st_size > MAX_LOG_BYTES:
             raise QualificationError("observations", "frontend-log-bound-exceeded")
+        if reader is not None:
+            return reader.read(smoke, log)
         return smoke.parse_frontend_audio_frames(log)
     except smoke.SmokeBlocked as error:
         if str(error) == "audio frame records are missing":
@@ -808,14 +854,15 @@ def selector_input_evidence(phase: str, mask: int,
 
 def set_selector_mask_for_one_frame(smoke, keys, collector, log: Path, process,
                                     mask: int, deadline: float,
-                                    evidence: list[dict[str, object]], phase: str
+                                    evidence: list[dict[str, object]], phase: str,
+                                    audio_frame_log: RouteAudioFrameLog | None = None
                                     ) -> list[dict[str, object]]:
     """Hold one selector mask until its one sampled guest frame is observed."""
     try:
         collector.drain()
     except smoke.SmokeBlocked as error:
         raise QualificationError(error.stage, "frontend-observation-invalid") from error
-    before = read_route_rows(smoke, log)
+    before = read_route_rows(smoke, log, audio_frame_log)
     if not before:
         raise QualificationError("observations", "no-completed-guest-frame-observed")
     prior_mask = before[-1].get("sampled_mask")
@@ -829,7 +876,8 @@ def set_selector_mask_for_one_frame(smoke, keys, collector, log: Path, process,
 
     rows = before
     for _ in range(MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1):
-        rows = wait_rows(smoke, log, process, collector, len(rows) + 1, deadline)
+        rows = wait_rows(smoke, log, process, collector, len(rows) + 1, deadline,
+                         audio_frame_log)
         try:
             item = selector_input_evidence(phase, mask, before, rows)
         except QualificationError as error:
@@ -844,8 +892,9 @@ def set_selector_mask_for_one_frame(smoke, keys, collector, log: Path, process,
 
 
 def wait_for_mvs_startup_ready(smoke, log: Path, process, collector,
-                               deadline: float) -> tuple[dict[str, object],
-                                                        list[dict[str, object]]]:
+                               deadline: float,
+                               audio_frame_log: RouteAudioFrameLog | None = None
+                               ) -> tuple[dict[str, object], list[dict[str, object]]]:
     """Poll the per-video BIOS readiness observer without making screenshots."""
     while True:
         route_time_remaining(deadline)
@@ -859,7 +908,7 @@ def wait_for_mvs_startup_ready(smoke, log: Path, process, collector,
                     "selector", "startup-ready-state-not-reached") from error
             raise QualificationError(error.stage, "frontend-observation-invalid") from error
         ready = mvs_startup_ready(records, collector.invocation_id)
-        rows = read_route_rows(smoke, log)
+        rows = read_route_rows(smoke, log, audio_frame_log)
         if ready is not None:
             return ready, rows
         if len(rows) >= MAX_GUEST_FRAMES:
@@ -869,7 +918,8 @@ def wait_for_mvs_startup_ready(smoke, log: Path, process, collector,
 
 
 def wait_rows(smoke, log: Path, process, collector, target: int,
-              deadline: float) -> list[dict[str, object]]:
+              deadline: float, audio_frame_log: RouteAudioFrameLog | None = None
+              ) -> list[dict[str, object]]:
     while True:
         if smoke.frontend_exited(process):
             raise QualificationError("guest", "frontend-exited-before-route-boundary")
@@ -879,7 +929,7 @@ def wait_rows(smoke, log: Path, process, collector, target: int,
         except smoke.SmokeBlocked as error:
             raise QualificationError(error.stage, "frontend-observation-invalid") from error
         route_time_remaining(deadline)
-        rows = read_route_rows(smoke, log)
+        rows = read_route_rows(smoke, log, audio_frame_log)
         route_time_remaining(deadline)
         if len(rows) >= target:
             if len(rows) > MAX_GUEST_FRAMES:
@@ -891,7 +941,8 @@ def wait_rows(smoke, log: Path, process, collector, target: int,
 def set_mask_for_frames(smoke, keys, collector, log: Path, process,
                         mask: int, frames: int, deadline: float, *,
                         evidence: list[dict[str, object]] | None = None,
-                        phase: str | None = None) -> list[dict[str, object]]:
+                        phase: str | None = None,
+                        audio_frame_log: RouteAudioFrameLog | None = None) -> list[dict[str, object]]:
     if type(mask) is not int or type(frames) is not int or frames <= 0:
         raise QualificationError("schedule", "invalid-fixed-input-segment")
     if ((evidence is None) != (phase is None) or
@@ -899,12 +950,13 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
         raise QualificationError("schedule", "invalid-selector-input-evidence-request")
     if evidence is not None:
         return set_selector_mask_for_one_frame(
-            smoke, keys, collector, log, process, mask, deadline, evidence, phase)
+            smoke, keys, collector, log, process, mask, deadline, evidence, phase,
+            audio_frame_log)
     try:
         collector.drain()
     except smoke.SmokeBlocked as error:
         raise QualificationError(error.stage, "frontend-observation-invalid") from error
-    before = read_route_rows(smoke, log)
+    before = read_route_rows(smoke, log, audio_frame_log)
     if not before:
         raise QualificationError("observations", "no-completed-guest-frame-observed")
     collector.expect_mask(mask)
@@ -912,7 +964,8 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
         keys.set_mask(mask)
     except smoke.SmokeBlocked as error:
         raise QualificationError(error.stage, "frontend-input-posting-failed") from error
-    after = wait_rows(smoke, log, process, collector, len(before) + frames, deadline)
+    after = wait_rows(smoke, log, process, collector, len(before) + frames, deadline,
+                      audio_frame_log)
     expected = [mask] * frames
     actual = [int(row["sampled_mask"]) for row in after[len(before):len(before) + frames]]
     if actual != expected or len(after) != len(before) + frames:
@@ -1065,6 +1118,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
     work, captures = prepared["work"], prepared["captures"]
     log = work / "process-output.log"
     log.touch(mode=0o600)
+    audio_frame_log = RouteAudioFrameLog()
     invocation = prepared["invocation"]
     process = None
     exit_code = None
@@ -1116,17 +1170,17 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
             keys = smoke.HeldMVSKeys(process)
             with keys:
                 ready, rows = wait_for_mvs_startup_ready(
-                    smoke, log, process, collector, deadline)
+                    smoke, log, process, collector, deadline, audio_frame_log)
                 attempt["startup_ready"] = ready
                 attempt["ordered_checkpoints"].append("bios_title_demo_ready")
                 rows = set_mask_for_frames(
                     smoke, keys, collector, log, process, SELECTOR_MASKS[0], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[0])
+                    phase=SELECTOR_PHASES[0], audio_frame_log=audio_frame_log)
                 rows = set_mask_for_frames(
                     smoke, keys, collector, log, process, SELECTOR_MASKS[1], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[1])
+                    phase=SELECTOR_PHASES[1], audio_frame_log=audio_frame_log)
                 title = None
                 previous_count = -MAX_GUEST_FRAMES
                 while len(rows) < MAX_GUEST_FRAMES:
@@ -1147,8 +1201,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                             title = capture
                             attempt["ordered_checkpoints"].append("title")
                             break
-                        previous_count = len(read_route_rows(smoke, log))
-                    rows = read_route_rows(smoke, log)
+                        previous_count = len(read_route_rows(smoke, log, audio_frame_log))
+                    rows = read_route_rows(smoke, log, audio_frame_log)
                     if len(rows) > MAX_GUEST_FRAMES:
                         raise QualificationError("frames", "guest-frame-ceiling-exceeded")
                     time.sleep(0.01)
@@ -1158,11 +1212,11 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 rows = set_mask_for_frames(
                     smoke, keys, collector, log, process, SELECTOR_MASKS[2], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[2])
+                    phase=SELECTOR_PHASES[2], audio_frame_log=audio_frame_log)
                 rows = set_mask_for_frames(
                     smoke, keys, collector, log, process, SELECTOR_MASKS[3], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[3])
+                    phase=SELECTOR_PHASES[3], audio_frame_log=audio_frame_log)
                 selection = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
@@ -1173,7 +1227,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                         selection = capture
                         attempt["ordered_checkpoints"].append("character_select")
                         break
-                    rows = read_route_rows(smoke, log)
+                    rows = read_route_rows(smoke, log, audio_frame_log)
                     if len(rows) + 2 >= MAX_GUEST_FRAMES:
                         break
                     time.sleep(0.1)
@@ -1186,11 +1240,11 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 rows = set_mask_for_frames(
                     smoke, keys, collector, log, process, SELECTOR_MASKS[4], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[4])
+                    phase=SELECTOR_PHASES[4], audio_frame_log=audio_frame_log)
                 rows = set_mask_for_frames(
                     smoke, keys, collector, log, process, SELECTOR_MASKS[5], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[5])
+                    phase=SELECTOR_PHASES[5], audio_frame_log=audio_frame_log)
                 active = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
@@ -1203,7 +1257,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                         active = capture
                         attempt["ordered_checkpoints"].append("active_match")
                         break
-                    rows = read_route_rows(smoke, log)
+                    rows = read_route_rows(smoke, log, audio_frame_log)
                     if len(rows) + 2 >= MAX_GUEST_FRAMES:
                         break
                     time.sleep(0.1)
@@ -1214,13 +1268,15 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                                         "active-match-before-exchange", deadline)
                 attempt["captures"].append(baseline)
                 baseline["_path"] = str(captures.parent / baseline["relative_path"])
-                rows = read_route_rows(smoke, log)
+                rows = read_route_rows(smoke, log, audio_frame_log)
                 active_origin = len(rows)
                 matched_rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                                   ROUTE_MASKS[0], 8, deadline)
+                                                   ROUTE_MASKS[0], 8, deadline,
+                                                   audio_frame_log=audio_frame_log)
                 for index, mask in enumerate(ROUTE_MASKS[8:], 8):
                     matched_rows = set_mask_for_frames(
-                        smoke, keys, collector, log, process, mask, 1, deadline)
+                        smoke, keys, collector, log, process, mask, 1, deadline,
+                        audio_frame_log=audio_frame_log)
                 attempt["active_input_rows"] = [
                     int(row["sampled_mask"])
                     for row in matched_rows[active_origin:active_origin + len(ROUTE_MASKS)]]
@@ -1231,7 +1287,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 attempt["captures"].append(after)
                 after["_path"] = str(captures.parent / after["relative_path"])
                 attempt["visible_effect"] = visual_effect(baseline, after, smoke)
-                attempt["guest_frames"] = len(read_route_rows(smoke, log))
+                attempt["guest_frames"] = len(read_route_rows(smoke, log, audio_frame_log))
                 if not 1 <= attempt["guest_frames"] <= MAX_GUEST_FRAMES:
                     raise QualificationError("frames", "guest-frame-ceiling-exceeded")
                 attempt["ordered_checkpoints"].append("movement_attack_release")
