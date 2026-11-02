@@ -35167,8 +35167,9 @@ static void adda_direct_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0x91u, 0xc0u}, "SUBA.L D0,A0"},
         {{0xd0u, 0xfau}, "ADDA.W (d16,PC),A0"},
-        {{0xd1u, 0xfcu}, "ADDA.L #imm,A0"},
         {{0xd1u, 0xfau}, "ADDA.L (d16,PC),A0"},
+        {{0xd1u, 0xfbu}, "ADDA.L (d8,PC,Xn),A0"},
+        {{0xd0u, 0xbcu}, "ADDA.B #imm,A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -40065,6 +40066,9 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "adda_long_immediate_to_address_register_uses_16_cycles") == 0)
             RUN_TEST(adda_long_immediate_to_address_register_uses_16_cycles);
+        else if (strcmp(argv[2],
+                        "adda_direct_register_neighbors_stay_unsupported") == 0)
+            RUN_TEST(adda_direct_register_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
                         "cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles") == 0)
             RUN_TEST(cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles);
