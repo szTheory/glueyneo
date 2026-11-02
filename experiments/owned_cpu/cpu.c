@@ -7079,6 +7079,46 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0830)) {
+        /* BTST #<data>,d8(An,Xn) is the reached static byte-memory form.
+         * Motorola PRM §4 BTST, pp. 4-61–4-63, specifies modulo-eight memory
+         * bit numbering and Z-only flags. UM Rev. 9.1 Table 8-8 p. 8-7 gives
+         * 8(2/0)+; Table 8-1 p. 8-2 adds 10(2/0) for brief indexed byte EA,
+         * totaling 18 clocks, four reads, and no writes. The shared resolver
+         * accepts the MC68000 brief Dn/An word/long index and rejects full
+         * format extensions. */
+        uint16_t bit_extension = 0u;
+        status = fetch_word(cpu, &cursor, &bit_extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        data_alterable_memory_ea ea;
+        status = resolve_data_alterable_memory_ea(cpu, *opcode, &cursor, 1u,
+                                                   &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint64_t total_cycles = UINT64_C(8) + ea.address_cycles;
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t operand = 0u;
+        status = read_byte(cpu, ea.address, &operand);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint8_t bit_mask = (uint8_t)(UINT8_C(1) <<
+            (unsigned)(bit_extension & UINT16_C(7)));
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
+        if ((operand & bit_mask) == 0u)
+            flags = (uint16_t)(flags | SR_Z);
+        cpu->sr = flags;
+        *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0828)) {
         /* BTST #<data>,(d16,An) is the observed static byte-memory form.
          * Motorola PRM §4 BTST, pp. 4-61–4-63: memory bit numbers wrap

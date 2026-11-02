@@ -39406,18 +39406,20 @@ static void btst_static_address_indirect_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[6];
         size_t length;
+        size_t fetches;
     } neighbors[] = {
-        {{0x08u, 0x18u, 0x00u, 0x00u}, 4u}, /* BTST #0,(A0)+ */
-        {{0x08u, 0x28u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* BTST #0,d16(A0) */
-        {{0x08u, 0x30u, 0x00u, 0x00u, 0x01u, 0x00u}, 6u}, /* full indexed extension */
-        {{0x08u, 0x3bu, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* PC-indexed BTST */
+        {{0x08u, 0x18u, 0x00u, 0x00u}, 4u, 1u}, /* BTST #0,(A0)+ */
+        {{0x08u, 0x20u, 0x00u, 0x00u}, 4u, 1u}, /* BTST #0,-(A0) */
+        {{0x08u, 0x30u, 0x00u, 0x00u, 0x01u, 0x00u}, 6u, 3u}, /* full extension */
+        {{0x08u, 0x3bu, 0x00u, 0x00u, 0x00u, 0x00u}, 6u, 1u}, /* PC-indexed */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
-        assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
-                                                       neighbors[index].length);
+        assert_unobserved_encoding_has_no_side_effect_after_fetches(
+            neighbors[index].program, neighbors[index].length,
+            neighbors[index].fetches);
 }
 
-/* RED for the reached static BTST #imm,d8(An,Xn) form. UM Rev. 9.1
+/* Reached static BTST #imm,d8(An,Xn) regression. UM Rev. 9.1
  * Table 8-8 p. 8-7 gives static BTST memory 8(2/0)+ and Table 8-1 p. 8-2
  * gives brief indexed byte EA 10(2/0), totaling 18 clocks, four reads,
  * and no writes. The index is a Dn/An word or long value, with word indexes
@@ -39437,8 +39439,9 @@ static void btst_static_immediate_indexed_tests_byte_for_base_and_index_forms(vo
             const int index_is_address = (index_variant & 1u) != 0u;
             const int index_is_long = (index_variant & 2u) != 0u;
             const int8_t displacement = displacements[index_variant];
-            const uint32_t target = UINT32_C(0x1400) +
-                (uint32_t)(base_register * 8u + index_variant) * 2u;
+            const uint32_t target = UINT32_C(0x0180) +
+                (uint32_t)(base_register * 8u + index_variant) * 2u +
+                (index_variant == 3u ? UINT32_C(1) : UINT32_C(0));
             const uint16_t opcode = (uint16_t)(UINT16_C(0x0830) |
                                                base_register);
             const uint16_t index_extension = (uint16_t)(
