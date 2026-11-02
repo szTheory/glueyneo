@@ -1,0 +1,1205 @@
+#!/usr/bin/env python3
+"""Bounded, private RetroArch first-exchange qualification for Last Blade 2."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import stat
+import subprocess
+import sys
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v3"
+RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v1"
+MEDIA_ID = "mame-lastbld2-id-0243"
+MAX_GUEST_FRAMES = 3600
+ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
+SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0)
+MAX_LOG_BYTES = 16 * 1024 * 1024
+MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
+MAX_ROUTE_SECONDS = 180.0
+MAX_ROUTE_CAPTURES = 32
+MAX_CAPTURE_BYTES = 8 * 1024 * 1024
+RECEIPT_NAME = "lb2-route.json"
+EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
+EXPECTED_FRONTEND_VERSION = "1.22.2"
+CONFIGURATION_POLICY = "lb2-system-first-fixed-v1"
+ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-v1"
+
+
+class QualificationError(RuntimeError):
+    def __init__(self, stage: str, reason: str):
+        super().__init__(reason)
+        self.stage = stage
+        self.reason = reason
+
+
+def load_smoke():
+    import importlib.util
+
+    path = ROOT / "tests/libretro/retroarch_smoke.py"
+    spec = importlib.util.spec_from_file_location("glueyneo_lb2_retroarch_smoke", path)
+    if spec is None or spec.loader is None:
+        raise QualificationError("preflight", "frontend-observer-unavailable")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def sha256_file(path: Path, maximum: int) -> tuple[str, int]:
+    try:
+        info = path.lstat()
+    except OSError as error:
+        raise QualificationError("input", "private-input-unavailable") from error
+    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or
+            info.st_size <= 0 or info.st_size > maximum):
+        raise QualificationError("input", "private-input-rejected")
+    if hasattr(os, "getuid") and info.st_uid != os.getuid():
+        raise QualificationError("input", "private-input-owner-rejected")
+    digest = hashlib.sha256()
+    total = 0
+    try:
+        with path.open("rb") as stream:
+            while True:
+                chunk = stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > maximum:
+                    raise QualificationError("input", "private-input-limit-exceeded")
+                digest.update(chunk)
+        after = path.lstat()
+    except QualificationError:
+        raise
+    except OSError as error:
+        raise QualificationError("input", "private-input-unavailable") from error
+    if ((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) !=
+            (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) or
+            total != info.st_size):
+        raise QualificationError("identity", "private-input-changed-during-read")
+    return digest.hexdigest(), total
+
+
+def ignored_path(path: Path) -> bool:
+    try:
+        relative = path.resolve(strict=False).relative_to(ROOT).as_posix()
+        result = subprocess.run(
+            ["git", "check-ignore", "-q", "--", relative], cwd=ROOT,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, check=False, timeout=5)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    return result.returncode == 0
+
+
+def reject_symlink_components(path: Path) -> None:
+    absolute = path.absolute()
+    for component in (absolute, *absolute.parents):
+        if component == Path(component.anchor):
+            break
+        try:
+            if component.is_symlink():
+                raise QualificationError("preflight", "private-path-symlink-rejected")
+        except OSError as error:
+            raise QualificationError("preflight", "private-path-unavailable") from error
+
+
+def require_private_directory_chain(path: Path) -> None:
+    absolute = path.resolve(strict=False)
+    boundary = ROOT / "local"
+    try:
+        absolute.relative_to(boundary)
+    except ValueError as error:
+        raise QualificationError("preflight", "private-path-outside-local") from error
+    current = absolute if absolute.exists() else absolute.parent
+    while True:
+        try:
+            info = current.lstat()
+        except OSError as error:
+            raise QualificationError("preflight", "private-path-unavailable") from error
+        if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or
+                info.st_mode & 0o077 or
+                (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+            raise QualificationError("preflight", "private-directory-permissions-rejected")
+        if current == boundary:
+            break
+        if boundary not in current.parents:
+            raise QualificationError("preflight", "private-path-outside-local")
+        current = current.parent
+
+
+def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, object]:
+    reject_symlink_components(path)
+    require_private_directory_chain(path.parent)
+    if not ignored_path(path):
+        raise QualificationError("preflight", "input-manifest-must-be-ignored")
+    try:
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or
+                (hasattr(os, "getuid") and info.st_uid != os.getuid()) or
+                info.st_size > 64 * 1024):
+            raise QualificationError("preflight", "input-manifest-permissions-rejected")
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except QualificationError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise QualificationError("preflight", "input-manifest-invalid") from error
+    if (not isinstance(value, dict) or
+            set(value) != {"schema", "selected_media", "game_zip", "bios_zip",
+                           "core", "observed_core", "witness", "route_tool", "frontend",
+                           "configuration", "route", "output_dir", "bios_source"} or
+            value.get("schema") != MANIFEST_SCHEMA or
+            value.get("selected_media") != MEDIA_ID):
+        raise QualificationError("preflight", "input-manifest-contract-mismatch")
+    bios_source = value.get("bios_source")
+    if bios_source not in {"explicit-private", "phase08-admitted-baseline"}:
+        raise QualificationError("preflight", "bios-admission-source-invalid")
+    for key in ("game_zip", "bios_zip"):
+        record = value.get(key)
+        if (not isinstance(record, dict) or
+                set(record) != {"path", "size_bytes", "sha256"} or
+                not isinstance(record.get("path"), str) or
+                type(record.get("size_bytes")) is not int or
+                not isinstance(record.get("sha256"), str) or
+                len(record["sha256"]) != 64):
+            raise QualificationError("preflight", "input-manifest-media-contract-invalid")
+        candidate = Path(record["path"])
+        if not candidate.is_absolute():
+            candidate = ROOT / candidate
+        reject_symlink_components(candidate)
+        allowed_root = (ROOT / "local" / "retained-inputs" if
+                        key == "game_zip" or bios_source == "explicit-private" else
+                        ROOT / "local" / "roms")
+        try:
+            candidate.resolve(strict=True).relative_to(allowed_root)
+        except (OSError, ValueError) as error:
+            raise QualificationError("preflight", "private-media-path-rejected") from error
+        require_private_directory_chain(candidate.parent)
+        if not ignored_path(candidate):
+            raise QualificationError("preflight", "private-media-must-be-ignored")
+        digest, size = sha256_file(candidate, 96 * 1024 * 1024)
+        if size != record["size_bytes"] or digest != record["sha256"]:
+            raise QualificationError("identity", "private-input-identity-mismatch")
+        record["resolved_path"] = candidate.resolve(strict=True)
+    for key in ("core", "observed_core", "witness", "route_tool"):
+        record = value.get(key)
+        if (not isinstance(record, dict) or
+                set(record) != {"path", "sha256"} or
+                not isinstance(record.get("path"), str) or
+                not isinstance(record.get("sha256"), str) or
+                re_full_sha256(record["sha256"]) is False):
+            raise QualificationError("preflight", "build-identity-contract-invalid")
+        candidate = Path(record["path"])
+        if not candidate.is_absolute():
+            candidate = ROOT / candidate
+        reject_symlink_components(candidate)
+        digest, _size = sha256_file(candidate, 128 * 1024 * 1024)
+        if digest != record["sha256"]:
+            raise QualificationError("identity", "build-identity-mismatch")
+        record["resolved_path"] = candidate.resolve(strict=True)
+        if key in {"core", "observed_core"}:
+            try:
+                candidate.resolve(strict=True).relative_to(ROOT / "build" / "owned-debug")
+            except (OSError, ValueError) as error:
+                raise QualificationError("preflight", "build-artifact-path-rejected") from error
+        else:
+            expected = (ROOT / ("tests/libretro/retroarch_smoke.py" if key == "witness"
+                                else "tools/mvs/qualify_local_lb2.py")).resolve(strict=True)
+            if candidate.resolve(strict=True) != expected:
+                raise QualificationError("preflight", "qualification-code-path-rejected")
+    frontend = value.get("frontend")
+    if (not isinstance(frontend, dict) or
+            set(frontend) != {"bundle_identifier", "version", "executable_sha256"} or
+            frontend.get("bundle_identifier") != EXPECTED_FRONTEND_ID or
+            frontend.get("version") != EXPECTED_FRONTEND_VERSION or
+            re_full_sha256(frontend.get("executable_sha256")) is False):
+        raise QualificationError("identity", "frontend-manifest-contract-mismatch")
+    if value["configuration"] != {"policy": CONFIGURATION_POLICY}:
+        raise QualificationError("preflight", "configuration-policy-mismatch")
+    if value["route"] != {
+            "id": ROUTE_ID, "player1": "Kaede", "opponent": "Moriya",
+            "stage_policy": "ordinary-default", "guest_frame_ceiling": MAX_GUEST_FRAMES,
+            "selector_inputs": list(SELECTOR_MASKS), "active_inputs": list(ROUTE_MASKS)}:
+        raise QualificationError("preflight", "fixed-route-contract-mismatch")
+    output_value = value.get("output_dir")
+    if not isinstance(output_value, str):
+        raise QualificationError("preflight", "output-directory-contract-invalid")
+    output_path = Path(output_value)
+    if not output_path.is_absolute():
+        output_path = ROOT / output_path
+    reject_symlink_components(output_path)
+    try:
+        output_path.resolve(strict=False).relative_to(ROOT / "local" / "qualification" / "phase09")
+    except ValueError as error:
+        raise QualificationError("preflight", "output-directory-contract-invalid") from error
+    value["resolved_output_dir"] = output_path.resolve(strict=False)
+    if output_dir is not None and value["resolved_output_dir"] != Path(output_dir).resolve(strict=False):
+        raise QualificationError("preflight", "output-directory-contract-mismatch")
+    return value
+
+
+def re_full_sha256(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(
+        character in "0123456789abcdef" for character in value)
+
+
+def require_private_output(path: Path) -> Path:
+    reject_symlink_components(path)
+    absolute = path.resolve(strict=False)
+    require_private_directory_chain(absolute)
+    try:
+        absolute.relative_to(ROOT / "local" / "qualification" / "phase09")
+    except ValueError as error:
+        raise QualificationError("preflight", "output-directory-outside-private-workspace") from error
+    if not ignored_path(absolute):
+        raise QualificationError("preflight", "output-directory-must-be-ignored")
+    absolute.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = absolute.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or
+            (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+        raise QualificationError("preflight", "output-directory-permissions-rejected")
+    return absolute
+
+
+def find_retroarch_bundle() -> Path:
+    candidates = [Path("/Applications/RetroArch.app"),
+                  Path.home() / "Applications" / "RetroArch.app"]
+    for bundle in candidates:
+        info_path = bundle / "Contents" / "Info.plist"
+        try:
+            if not bundle.is_dir() or not info_path.is_file():
+                continue
+            with info_path.open("rb") as stream:
+                info = plistlib.load(stream)
+            if (info.get("CFBundleIdentifier") == EXPECTED_FRONTEND_ID and
+                    str(info.get("CFBundleShortVersionString", "")) == EXPECTED_FRONTEND_VERSION):
+                return bundle
+        except (OSError, plistlib.InvalidFileException, ValueError):
+            continue
+    raise QualificationError("identity", "pinned-frontend-unavailable")
+
+
+def prepare_invocation(manifest: dict[str, object], output: Path,
+                       smoke) -> dict[str, object]:
+    invocation = uuid.uuid4().hex
+    work = output / ("work-" + invocation)
+    captures = work / "captures"
+    cores = work / "cores"
+    info_dir = work / "info"
+    for directory in (work, captures, cores, info_dir):
+        directory.mkdir(mode=0o700)
+    game = Path(manifest["game_zip"]["resolved_path"])
+    bios = Path(manifest["bios_zip"]["resolved_path"])
+    ordinary_core = Path(manifest["core"]["resolved_path"])
+    source_core = Path(manifest["observed_core"]["resolved_path"])
+    source_info = ROOT / "build/owned-debug/generated/glueyneo_libretro.info"
+    importer = ROOT / "build/owned-debug/mvs_importer"
+    if not source_core.is_file() or not source_info.is_file() or not importer.is_file():
+        raise QualificationError("preflight", "current-observed-core-or-importer-unavailable")
+    if sha256_file(ordinary_core, 128 * 1024 * 1024)[0] != manifest["core"]["sha256"]:
+        raise QualificationError("identity", "ordinary-core-identity-mismatch")
+    if sha256_file(source_core, 128 * 1024 * 1024)[0] != manifest["observed_core"]["sha256"]:
+        raise QualificationError("identity", "observed-core-identity-mismatch")
+    witness_path = ROOT / "tests/libretro/retroarch_smoke.py"
+    if (Path(manifest["witness"]["resolved_path"]) != witness_path.resolve(strict=True) or
+            sha256_file(witness_path, 4 * 1024 * 1024)[0] != manifest["witness"]["sha256"] or
+            sha256_file(Path(manifest["route_tool"]["resolved_path"]), 4 * 1024 * 1024)[0] !=
+            manifest["route_tool"]["sha256"]):
+        raise QualificationError("identity", "qualification-code-identity-mismatch")
+    core = cores / "glueyneo_libretro.dylib"
+    info_path = info_dir / "glueyneo_libretro.info"
+    try:
+        shutil.copyfile(source_core, core)
+        shutil.copyfile(source_info, info_path)
+        core.chmod(0o600)
+        info_path.chmod(0o600)
+    except OSError as error:
+        raise QualificationError("preflight", "matched-core-info-copy-failed") from error
+    if (sha256_file(core, 128 * 1024 * 1024)[0] !=
+            sha256_file(source_core, 128 * 1024 * 1024)[0] or
+            sha256_file(info_path, 16 * 1024)[0] !=
+            sha256_file(source_info, 16 * 1024)[0]):
+        raise QualificationError("identity", "matched-core-info-copy-mismatch")
+    comparison = work / "comparison.gnmv"
+    try:
+        imported = subprocess.run(
+            [str(importer), "--selected", str(game), str(bios), str(comparison)],
+            cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, check=False, timeout=45)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise QualificationError("input", "private-selected-import-failed") from error
+    if imported.returncode != 0 or not comparison.is_file():
+        raise QualificationError("input", "private-selected-import-failed")
+    args = argparse.Namespace(
+        retroarch=find_retroarch_bundle(), core=core, content=game,
+        content_route="zip", system_bios=bios, comparison_bundle=comparison)
+    try:
+        executable, checked_core, checked_game, frontend_identity = smoke.validate_inputs(args)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-input-identity-check-failed") from error
+    if checked_core != core or checked_game != game.resolve(strict=True):
+        raise QualificationError("identity", "frontend-input-path-binding-failed")
+    if manifest["observed_core"]["sha256"] != sha256_file(core, 128 * 1024 * 1024)[0]:
+        raise QualificationError("identity", "observed-core-identity-mismatch")
+    if frontend_identity.get("retroarch_executable_sha256") != manifest["frontend"]["executable_sha256"]:
+        raise QualificationError("identity", "frontend-executable-identity-mismatch")
+    system_directory, bios_copy, copied_bios_digest = smoke.prepare_zip_frontend_inputs(
+        work, game, bios)
+    if copied_bios_digest != manifest["bios_zip"]["sha256"]:
+        raise QualificationError("identity", "isolated-system-bios-copy-mismatch")
+    config = smoke.write_frontend_config(
+        work, captures, direct_log=True, system_directory=system_directory,
+        null_audio=True)
+    with config.open("a", encoding="utf-8") as stream:
+        stream.write("\n".join((
+            'config_save_on_exit = "false"',
+            f'libretro_directory = "{cores}"',
+            f'libretro_info_path = "{info_dir}"',
+            f'savefile_directory = "{work}"',
+            f'savestate_directory = "{work}"',
+            'input_exit_emulator = "escape"',
+            'input_enable_hotkey = "nul"',
+            'quit_press_twice = "false"',
+        )) + "\n")
+    config_digest = sha256_file(config, 64 * 1024)[0]
+    return {
+        "invocation": invocation, "work": work, "captures": captures,
+        "game": game, "bios": bios, "bios_copy": bios_copy,
+        "comparison": comparison, "core": core, "info": info_path,
+        "executable": executable, "frontend_identity": frontend_identity,
+        "config": config, "config_sha256": config_digest,
+        "game_sha256": manifest["game_zip"]["sha256"],
+        "bios_sha256": manifest["bios_zip"]["sha256"],
+        "core_sha256": sha256_file(core, 128 * 1024 * 1024)[0],
+        "info_sha256": sha256_file(info_path, 16 * 1024)[0],
+        "comparison_sha256": sha256_file(comparison, 80 * 1024 * 1024)[0],
+        "witness_sha256": manifest["witness"]["sha256"],
+        "route_tool_sha256": manifest["route_tool"]["sha256"],
+        "ordinary_core_sha256": manifest["core"]["sha256"],
+    }
+
+
+def classify_capture(path: Path, deadline: float) -> tuple[str, str]:
+    """Return a finite visual token and private recognized text."""
+    source = r'''import Foundation
+import Vision
+let path = ProcessInfo.processInfo.environment["GLUEYNEO_LB2_CAPTURE"]!
+let request = VNRecognizeTextRequest()
+request.recognitionLevel = .accurate
+request.usesLanguageCorrection = false
+do {
+    try VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:]).perform([request])
+    let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+        .joined(separator: " ").replacingOccurrences(of: "[^a-z0-9]+", with: " ",
+                                                       options: .regularExpression)
+    let words = " " + text + " "
+    if text.contains("last blade 2") || text.contains("last blade ii") {
+        print("title|" + text)
+    } else if text.contains("kaede") && text.contains("moriya") &&
+              (text.contains("time") || text.contains("fight") || text.contains("99")) {
+        print("active_match|" + text)
+    } else if text.contains("select") && (text.contains("character") || text.contains("player")) {
+        print("character_select|" + text)
+    } else if text.contains("kaede") || text.contains("moriya") {
+        print("fighter_text|" + text)
+    } else {
+        print("unknown|" + text)
+    }
+} catch {
+    print("unknown|")
+}
+'''
+    environment = dict(smoke_environment())
+    environment["GLUEYNEO_LB2_CAPTURE"] = str(path)
+    timeout = min(10.0, route_time_remaining(deadline))
+    try:
+        result = subprocess.run(
+            ["/usr/bin/swift", "-e", source], stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            check=False, timeout=timeout, env=environment)
+    except subprocess.TimeoutExpired as error:
+        if time.monotonic() >= deadline:
+            raise QualificationError("timeout", "fixed-route-deadline-exceeded") from error
+        return "unknown", ""
+    except (OSError, subprocess.SubprocessError):
+        return "unknown", ""
+    route_time_remaining(deadline)
+    line = result.stdout.strip()
+    if result.returncode != 0 or len(line) > 4096 or "|" not in line:
+        return "unknown", ""
+    token, recognized = line.split("|", 1)
+    if token not in {"title", "character_select", "fighter_text", "active_match", "unknown"}:
+        return "unknown", ""
+    return token, recognized
+
+
+def smoke_environment() -> dict[str, str]:
+    return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/tmp",
+            "TMPDIR": "/tmp"}
+
+
+def isolated_frontend_environment(work: Path) -> dict[str, str]:
+    environment = {
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(work), "TMPDIR": str(work), "TMP": str(work),
+        "XDG_CONFIG_HOME": str(work), "XDG_DATA_HOME": str(work),
+        "LANG": os.environ.get("LANG", "en_US.UTF-8"),
+    }
+    if "__CF_USER_TEXT_ENCODING" in os.environ:
+        environment["__CF_USER_TEXT_ENCODING"] = os.environ["__CF_USER_TEXT_ENCODING"]
+    return environment
+
+
+def write_receipt(path: Path, receipt: dict[str, object]) -> None:
+    if path.exists() or path.is_symlink():
+        raise QualificationError("receipt", "no-replace-receipt-already-exists")
+    temporary = path.with_name(path.name + ".tmp-" + uuid.uuid4().hex)
+    encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    if len(encoded) > 2 * 1024 * 1024:
+        raise QualificationError("receipt", "private-receipt-size-limit-exceeded")
+    descriptor = -1
+    try:
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, path)
+        temporary.unlink()
+    except OSError as error:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+        raise QualificationError("receipt", "private-receipt-write-failed") from error
+
+
+def read_route_rows(smoke, log: Path) -> list[dict[str, object]]:
+    try:
+        if log.is_symlink() or log.stat().st_size > MAX_LOG_BYTES:
+            raise QualificationError("observations", "frontend-log-bound-exceeded")
+        return smoke.parse_frontend_audio_frames(log)
+    except smoke.SmokeBlocked as error:
+        if str(error) == "audio frame records are missing":
+            return []
+        raise QualificationError(error.stage, "per-frame-input-observation-invalid") from error
+    except OSError as error:
+        raise QualificationError("observations", "frontend-log-unavailable") from error
+
+
+def private_main_cpu_fault_diagnostic(log: Path) -> dict[str, object]:
+    """Extract at most the first bounded main-CPU fault tuple from a private log."""
+    unavailable = {"schema": "glueyneo.phase09.private-main-cpu-fault.v1",
+                   "status": "unavailable"}
+    try:
+        metadata = log.lstat()
+        if (stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode) or
+                metadata.st_size > MAX_LOG_BYTES):
+            return {**unavailable, "reason": "log-bound-or-file-type-rejected"}
+        with log.open("rb") as stream:
+            contents = stream.read(MAX_LOG_BYTES + 1)
+        if len(contents) > MAX_LOG_BYTES:
+            return {**unavailable, "reason": "log-bound-exceeded"}
+    except OSError:
+        return {**unavailable, "reason": "log-unavailable"}
+
+    prefix = b"glueyneo: MVS private first fault: "
+    line = next((item for item in contents.splitlines()
+                 if prefix in item), None)
+    if line is None:
+        return {"schema": unavailable["schema"], "status": "not-observed"}
+    marker_offset = line.find(prefix)
+    if (len(line) > MAX_MAIN_CPU_FAULT_LINE_BYTES or
+            line.count(prefix) != 1):
+        return {"schema": unavailable["schema"], "status": "invalid-record"}
+
+    fields: dict[str, int] = {}
+    hexadecimal_fields = {"pc", "opcode", "bus_address"}
+    try:
+        for token in line[marker_offset + len(prefix):].decode("ascii").split():
+            name, encoded = token.split("=", 1)
+            if name in fields or name not in {
+                    "valid", "component", "stage", "reason", "site", "cause",
+                    "status", "pc_valid", "pc", "opcode_valid", "opcode",
+                    "bus_valid", "bus_operation", "bus_width", "bus_address"}:
+                return {"schema": unavailable["schema"], "status": "invalid-record"}
+            fields[name] = int(encoded, 16 if name in hexadecimal_fields else 10)
+    except (UnicodeDecodeError, ValueError):
+        return {"schema": unavailable["schema"], "status": "invalid-record"}
+
+    required = {"valid", "component", "stage", "reason", "site", "cause",
+                "status", "pc_valid", "pc", "opcode_valid", "opcode",
+                "bus_valid", "bus_operation", "bus_width", "bus_address"}
+    if set(fields) != required or fields["valid"] != 1:
+        return {"schema": unavailable["schema"], "status": "invalid-record"}
+    if fields["component"] != 1:
+        return {"schema": unavailable["schema"], "status": "non-main-cpu-fault"}
+
+    cpu_status = {
+        12: "invalid_argument", 13: "allocation_failure", 14: "address_error",
+        15: "host_fault", 16: "unsupported_opcode", 17: "budget",
+        18: "counter_overflow", 19: "privilege_violation",
+    }
+    result: dict[str, object] = {
+        "schema": unavailable["schema"], "status": "captured",
+        "component": "main_cpu", "stage": fields["stage"],
+        "fault_class": cpu_status.get(fields["status"], "other"),
+        "pc_valid": fields["pc_valid"] == 1,
+        "opcode_valid": fields["opcode_valid"] == 1,
+    }
+    if result["pc_valid"]:
+        if not 0 <= fields["pc"] <= 0xffffffff:
+            return {"schema": unavailable["schema"], "status": "invalid-record"}
+        result["logical_pc"] = fields["pc"]
+    if result["opcode_valid"]:
+        if not 0 <= fields["opcode"] <= 0xffff:
+            return {"schema": unavailable["schema"], "status": "invalid-record"}
+        result["opcode"] = fields["opcode"]
+    return result
+
+
+def record_private_main_cpu_fault(receipt: dict[str, object], log: Path) -> None:
+    """Attach exactly one bounded diagnostic record to the private receipt."""
+    receipt["private_fault_diagnostic"] = private_main_cpu_fault_diagnostic(log)
+
+
+def route_time_remaining(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise QualificationError("timeout", "fixed-route-deadline-exceeded")
+    return remaining
+
+
+def wait_rows(smoke, log: Path, process, collector, target: int,
+              deadline: float) -> list[dict[str, object]]:
+    while True:
+        if smoke.frontend_exited(process):
+            raise QualificationError("guest", "frontend-exited-before-route-boundary")
+        route_time_remaining(deadline)
+        try:
+            collector.drain()
+        except smoke.SmokeBlocked as error:
+            raise QualificationError(error.stage, "frontend-observation-invalid") from error
+        route_time_remaining(deadline)
+        rows = read_route_rows(smoke, log)
+        route_time_remaining(deadline)
+        if len(rows) >= target:
+            if len(rows) > MAX_GUEST_FRAMES:
+                raise QualificationError("frames", "guest-frame-ceiling-exceeded")
+            return rows
+        time.sleep(0.002)
+
+
+def set_mask_for_frames(smoke, keys, collector, log: Path, process,
+                        mask: int, frames: int, deadline: float) -> list[dict[str, object]]:
+    if type(mask) is not int or type(frames) is not int or frames <= 0:
+        raise QualificationError("schedule", "invalid-fixed-input-segment")
+    try:
+        collector.drain()
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-observation-invalid") from error
+    before = read_route_rows(smoke, log)
+    if not before:
+        raise QualificationError("observations", "no-completed-guest-frame-observed")
+    collector.expect_mask(mask)
+    try:
+        keys.set_mask(mask)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-input-posting-failed") from error
+    after = wait_rows(smoke, log, process, collector, len(before) + frames, deadline)
+    expected = [mask] * frames
+    actual = [int(row["sampled_mask"]) for row in after[len(before):len(before) + frames]]
+    if actual != expected:
+        raise QualificationError("schedule", "guest-frame-input-sequence-diverged")
+    return after
+
+
+def capture_file_identity(path: Path) -> tuple[int, int, int, int, int]:
+    try:
+        info = path.lstat()
+    except OSError as error:
+        raise QualificationError("video", "capture-copy-verification-failed") from error
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise QualificationError("video", "capture-copy-verification-failed")
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
+            info.st_ctime_ns)
+
+
+def take_capture(smoke, collector, keys, captures: Path, mask: int,
+                 stage: str, deadline: float) -> dict[str, object]:
+    try:
+        timeout = min(8.0, route_time_remaining(deadline))
+        existing = [path for path in captures.iterdir() if path.is_file() and not path.is_symlink()]
+        if len(existing) >= MAX_ROUTE_CAPTURES or sum(path.stat().st_size for path in existing) >= 64 * 1024 * 1024:
+            raise QualificationError("video", "frontend-capture-budget-exhausted")
+        capture_root = captures.resolve(strict=True)
+        before_capture = {}
+        for path in captures.iterdir():
+            try:
+                info = path.lstat()
+            except OSError as error:
+                raise QualificationError(
+                    "video", "capture-copy-verification-failed") from error
+            if stat.S_ISREG(info.st_mode):
+                before_capture[path] = (
+                    info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
+                    info.st_ctime_ns)
+        stored, binding = smoke.request_active_scene_screenshot(
+            collector, captures, mask, timeout=timeout,
+            post_transition=lambda key, down: keys.post_key(key, down))
+        route_time_remaining(deadline)
+        stored = Path(stored)
+        if stored.resolve(strict=True).parent != capture_root:
+            raise QualificationError("video", "capture-copy-verification-failed")
+        stored_identity = capture_file_identity(stored)
+        if stored_identity[2] > MAX_CAPTURE_BYTES:
+            raise QualificationError("video", "frontend-capture-size-bound-exceeded")
+        stored_bytes = stored.read_bytes()
+        if (len(stored_bytes) != stored_identity[2] or
+                capture_file_identity(stored) != stored_identity or
+                not isinstance(binding, dict) or
+                binding.get("capture_sha256") != hashlib.sha256(stored_bytes).hexdigest()):
+            raise QualificationError("video", "capture-copy-verification-failed")
+
+        originals = []
+        for candidate in captures.iterdir():
+            if candidate == stored or candidate.suffix.lower() != ".png":
+                continue
+            try:
+                identity = capture_file_identity(candidate)
+            except QualificationError:
+                if candidate not in before_capture:
+                    raise
+                continue
+            if before_capture.get(candidate) != identity:
+                originals.append((candidate, identity))
+
+        # RetroArch keeps the original screenshot beside the helper's immutable
+        # byte copy. Compare every fresh original completely before deleting any;
+        # a mismatch leaves all evidence in place and fails closed.
+        for original, identity in originals:
+            source_bytes = original.read_bytes()
+            if (capture_file_identity(original) != identity or
+                    source_bytes != stored_bytes):
+                raise QualificationError("video", "capture-copy-verification-failed")
+        if capture_file_identity(stored) != stored_identity or stored.read_bytes() != stored_bytes:
+            raise QualificationError("video", "capture-copy-verification-failed")
+        route_time_remaining(deadline)
+        for original, identity in originals:
+            if capture_file_identity(original) != identity:
+                raise QualificationError("video", "capture-copy-verification-failed")
+            try:
+                original.unlink()
+            except OSError as error:
+                raise QualificationError(
+                    "video", "capture-original-cleanup-failed") from error
+        route_time_remaining(deadline)
+        token, recognized = classify_capture(stored, deadline)
+        route_time_remaining(deadline)
+        return {"stage": stage, "token": token,
+                "relative_path": stored.relative_to(captures.parent).as_posix(),
+                "sha256": hashlib.sha256(stored.read_bytes()).hexdigest(),
+                "recognized_text": recognized, "binding": binding}
+    except smoke.SmokeBlocked as error:
+        if time.monotonic() >= deadline:
+            raise QualificationError("timeout", "fixed-route-deadline-exceeded") from error
+        # Preserve the bounded frontend helper's concrete cause in the private
+        # receipt so a capture failure can be repaired from evidence. The
+        # process stdout remains the fixed three-value public outcome.
+        raise QualificationError(error.stage,
+                                 "frontend-capture-failed: " + str(error)) from error
+
+
+def visual_effect(before: dict[str, object], after: dict[str, object], smoke) -> dict[str, object]:
+    first = Path(before["_path"])
+    second = Path(after["_path"])
+    try:
+        a = smoke.decode_png(first)
+        b = smoke.decode_png(second)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError("video", "captured-frame-decode-failed") from error
+    if a[:3] != b[:3] or a[0] < 320 or a[1] < 200:
+        raise QualificationError("video", "captured-frame-geometry-mismatch")
+    width, height, channels, pixels_a = a
+    _width, _height, _channels, pixels_b = b
+    # Count pixel changes in the lower-left half, where P1's fighter occupies
+    # the ordinary 1P Neo Geo stage. The interval spans the fixed movement,
+    # attack, and release sequence; this is visual output evidence, not a
+    # claim about a particular animation frame or physical display.
+    left, right = width // 8, width * 5 // 8
+    top, bottom = height * 2 // 5, height * 19 // 20
+    changed = sampled = 0
+    for y in range(top, bottom, 2):
+        for x in range(left, right, 2):
+            offset = (y * width + x) * channels
+            if pixels_a[offset:offset + channels] != pixels_b[offset:offset + channels]:
+                changed += 1
+            sampled += 1
+    fraction = changed / sampled if sampled else 0.0
+    if fraction < 0.01:
+        raise QualificationError("video", "fixed-exchange-had-no-visible-p1-region-change")
+    return {"sampled_pixels": sampled, "changed_pixels": changed,
+            "changed_fraction": fraction}
+
+
+def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, object]:
+    receipt_path = output / RECEIPT_NAME
+    if receipt_path.exists() or receipt_path.is_symlink():
+        raise QualificationError("receipt", "no-replace-receipt-already-exists")
+    try:
+        if sys.platform != "darwin":
+            raise QualificationError("preflight", "actual-route-requires-macos")
+        smoke.preflight_keyboard_posting()
+        smoke.refuse_stacked_launch()
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-preflight-blocked") from error
+    prepared = prepare_invocation(manifest, output, smoke)
+    work, captures = prepared["work"], prepared["captures"]
+    log = work / "process-output.log"
+    log.touch(mode=0o600)
+    invocation = prepared["invocation"]
+    process = None
+    exit_code = None
+    attempt: dict[str, object] = {
+        "schema": RECEIPT_SCHEMA, "status": "running", "mode": "route",
+        "invocation_id": invocation, "fixed_target": {
+            "player1": "Kaede", "opponent": "Moriya",
+            "stage_policy": "ordinary-default", "guest_frame_ceiling": MAX_GUEST_FRAMES,
+            "selector_inputs": list(SELECTOR_MASKS), "active_inputs": list(ROUTE_MASKS)},
+        "identity": {key: prepared[key] for key in (
+            "game_sha256", "bios_sha256", "ordinary_core_sha256", "core_sha256",
+            "witness_sha256", "route_tool_sha256", "info_sha256",
+            "comparison_sha256", "config_sha256")},
+        "captures": [], "selector_inputs": [], "active_input_rows": [],
+    }
+    deadline = 0.0
+    command = [str(prepared["executable"]), "--verbose",
+               f"--max-frames={MAX_GUEST_FRAMES}", "--no-patch",
+               "--sram-mode=noload-nosave", "--config", str(prepared["config"]),
+               "-L", str(prepared["core"]), str(prepared["game"])]
+    frontend_environment = isolated_frontend_environment(work)
+    with log.open("wb") as stream, smoke.BoundedFrontendLog(stream) as sink:
+        collector = smoke.MVSObservationCollector(None, log, invocation)
+        collector.log_guard = sink
+        collector.expect_mask(0)
+        keys = None
+        try:
+            smoke.refuse_stacked_launch()
+            process = subprocess.Popen(
+                command, cwd=ROOT, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=sink.writer,
+                start_new_session=True, env=frontend_environment)
+            sink.close_writer()
+            collector.process = process
+            deadline = time.monotonic() + MAX_ROUTE_SECONDS
+            if smoke.running_retroarch_pids() != {process.pid}:
+                raise QualificationError("pre-launch", "owned-frontend-process-set-changed")
+            prepared["process_start"] = smoke._read_owned_process_start(process.pid)
+            if not prepared["process_start"]:
+                raise QualificationError("identity", "owned-frontend-process-start-unavailable")
+            try:
+                smoke.preflight_keyboard_posting(process=process)
+                smoke.focus_owned_frontend(process)
+            except smoke.SmokeBlocked as error:
+                raise QualificationError(error.stage, "frontend-activation-blocked") from error
+            keys = smoke.HeldMVSKeys(process)
+            with keys:
+                rows = wait_rows(smoke, log, process, collector, 1, deadline)
+                title = None
+                previous_count = -MAX_GUEST_FRAMES
+                while len(rows) < MAX_GUEST_FRAMES:
+                    route_time_remaining(deadline)
+                    if smoke.frontend_exited(process):
+                        raise QualificationError(
+                            "guest", "frontend-exited-before-route-boundary")
+                    if len(rows) - previous_count >= 60:
+                        try:
+                            collector.drain()
+                        except smoke.SmokeBlocked as error:
+                            raise QualificationError(error.stage,
+                                                     "frontend-observation-invalid") from error
+                        capture = take_capture(smoke, collector, keys, captures, 0,
+                                               "startup-title", deadline)
+                        attempt["captures"].append(capture)
+                        if capture["token"] == "title":
+                            title = capture
+                            break
+                        previous_count = len(read_route_rows(smoke, log))
+                    rows = read_route_rows(smoke, log)
+                    if len(rows) > MAX_GUEST_FRAMES:
+                        raise QualificationError("frames", "guest-frame-ceiling-exceeded")
+                    time.sleep(0.01)
+                if title is None:
+                    raise QualificationError("selector", "title-checkpoint-not-reached")
+
+                rows = set_mask_for_frames(smoke, keys, collector, log, process,
+                                           0x01, 1, deadline)
+                attempt["selector_inputs"].append({"phase": "credit", "mask": 1,
+                                                    "frames": 1,
+                                                    "sequence": len(rows)})
+                rows = set_mask_for_frames(smoke, keys, collector, log, process,
+                                           0, 1, deadline)
+                rows = set_mask_for_frames(smoke, keys, collector, log, process,
+                                           0x02, 1, deadline)
+                attempt["selector_inputs"].append({"phase": "p1-start", "mask": 2,
+                                                    "frames": 1,
+                                                    "sequence": len(rows)})
+                rows = set_mask_for_frames(smoke, keys, collector, log, process,
+                                           0, 1, deadline)
+                selection = None
+                while len(rows) < MAX_GUEST_FRAMES:
+                    route_time_remaining(deadline)
+                    capture = take_capture(smoke, collector, keys, captures, 0,
+                                           "character-selection", deadline)
+                    attempt["captures"].append(capture)
+                    if capture["token"] == "character_select":
+                        selection = capture
+                        break
+                    rows = read_route_rows(smoke, log)
+                    if len(rows) + 2 >= MAX_GUEST_FRAMES:
+                        break
+                    time.sleep(0.1)
+                if selection is None:
+                    raise QualificationError("selector", "character-selection-checkpoint-not-reached")
+
+                # The selected ordinary story route uses the title's default
+                # stage and one P1 confirmation; the game chooses its first
+                # story opponent. The actual names are checked after entry.
+                rows = set_mask_for_frames(smoke, keys, collector, log, process,
+                                           0x40, 1, deadline)
+                attempt["selector_inputs"].append({"phase": "confirm-p1-character",
+                                                    "mask": 0x40, "frames": 1,
+                                                    "sequence": len(rows)})
+                rows = set_mask_for_frames(smoke, keys, collector, log, process,
+                                           0, 1, deadline)
+                active = None
+                while len(rows) < MAX_GUEST_FRAMES:
+                    route_time_remaining(deadline)
+                    capture = take_capture(smoke, collector, keys, captures, 0,
+                                           "active-match", deadline)
+                    attempt["captures"].append(capture)
+                    text = str(capture.get("recognized_text", ""))
+                    if (capture["token"] == "active_match" and
+                            "kaede" in text and "moriya" in text):
+                        active = capture
+                        break
+                    rows = read_route_rows(smoke, log)
+                    if len(rows) + 2 >= MAX_GUEST_FRAMES:
+                        break
+                    time.sleep(0.1)
+                if active is None:
+                    raise QualificationError("selector", "fixed-kaede-moriya-match-not-reached")
+
+                baseline = take_capture(smoke, collector, keys, captures, 0,
+                                        "active-match-before-exchange", deadline)
+                attempt["captures"].append(baseline)
+                baseline["_path"] = str(captures.parent / baseline["relative_path"])
+                rows = read_route_rows(smoke, log)
+                active_origin = len(rows)
+                matched_rows = set_mask_for_frames(smoke, keys, collector, log, process,
+                                                   ROUTE_MASKS[0], 8, deadline)
+                for index, mask in enumerate(ROUTE_MASKS[8:], 8):
+                    matched_rows = set_mask_for_frames(
+                        smoke, keys, collector, log, process, mask, 1, deadline)
+                attempt["active_input_rows"] = [
+                    int(row["sampled_mask"])
+                    for row in matched_rows[active_origin:active_origin + len(ROUTE_MASKS)]]
+                if attempt["active_input_rows"] != list(ROUTE_MASKS):
+                    raise QualificationError("schedule", "fixed-active-sequence-did-not-match")
+                after = take_capture(smoke, collector, keys, captures, 0,
+                                     "active-match-after-exchange", deadline)
+                attempt["captures"].append(after)
+                after["_path"] = str(captures.parent / after["relative_path"])
+                attempt["visible_effect"] = visual_effect(baseline, after, smoke)
+                attempt["guest_frames"] = len(read_route_rows(smoke, log))
+                if not 1 <= attempt["guest_frames"] <= MAX_GUEST_FRAMES:
+                    raise QualificationError("frames", "guest-frame-ceiling-exceeded")
+                attempt["ordered_checkpoints"] = ["title", "character_select",
+                                                   "active_match", "movement_attack_release"]
+                attempt["stage_evidence"] = {
+                    "selection_policy": "ordinary-default",
+                    "active_match_frame_sha256": active.get("sha256"),
+                    "recognized_hud_text": active.get("recognized_text", ""),
+                }
+                attempt["frontend_identity"] = {
+                    "bundle_identifier": prepared["frontend_identity"].get("bundle_id"),
+                    "version": prepared["frontend_identity"].get("retroarch_version"),
+                    "executable_sha256": prepared["frontend_identity"].get(
+                        "retroarch_executable_sha256"),
+                }
+                attempt["identity"]["observed_core_sha256"] = prepared["core_sha256"]
+                attempt["collector_identity"] = invocation
+                try:
+                    collector.drain()
+                    keys.set_mask(0)
+                    keys.post_key(53, True)
+                    try:
+                        time.sleep(0.05)
+                    finally:
+                        keys.post_key(53, False)
+                    exit_code = smoke.reap_frontend(process, 8.0)
+                except smoke.SmokeBlocked as error:
+                    raise QualificationError(error.stage, "owned-frontend-unload-failed") from error
+                if exit_code != 0:
+                    raise QualificationError("unload", "owned-frontend-exit-failed")
+                sink.check()
+                if (sha256_file(prepared["game"], 96 * 1024 * 1024)[0] != prepared["game_sha256"] or
+                        sha256_file(prepared["bios"], 96 * 1024 * 1024)[0] != prepared["bios_sha256"] or
+                        sha256_file(prepared["core"], 128 * 1024 * 1024)[0] != prepared["core_sha256"] or
+                        sha256_file(prepared["info"], 16 * 1024)[0] != prepared["info_sha256"] or
+                        sha256_file(prepared["config"], 64 * 1024)[0] != prepared["config_sha256"]):
+                    raise QualificationError("identity", "route-input-identity-changed")
+                attempt.update(status="pass", frontend_exit_code=exit_code,
+                               process_start=prepared["process_start"],
+                               elapsed_seconds=time.monotonic() - (deadline - MAX_ROUTE_SECONDS))
+        except QualificationError as error:
+            if process is not None and not smoke.frontend_exited(process):
+                if keys is not None:
+                    try:
+                        keys.release_all()
+                    except Exception:
+                        pass
+                try:
+                    smoke.kill_launched_group(process)
+                    exit_code = smoke.reap_frontend(process, 3.0)
+                except Exception:
+                    exit_code = None
+            attempt.update(status=("blocked_or_unknown" if error.stage in
+                                  {"preflight", "pre-launch", "launch", "input", "interrupted"}
+                                  else "fail"),
+                           failure={"stage": error.stage, "reason": error.reason,
+                                    "frontend_exit_code": exit_code})
+        except smoke.SmokeBlocked as error:
+            if process is not None and not smoke.frontend_exited(process):
+                if keys is not None:
+                    try:
+                        keys.release_all()
+                    except Exception:
+                        pass
+                try:
+                    smoke.kill_launched_group(process)
+                    exit_code = smoke.reap_frontend(process, 3.0)
+                except Exception:
+                    exit_code = None
+            attempt.update(status=("blocked_or_unknown" if error.stage in
+                                  {"preflight", "pre-launch", "launch", "input", "interrupted"}
+                                  else "fail"),
+                           failure={"stage": error.stage,
+                                    "reason": "frontend-route-observation-blocked",
+                                    "frontend_exit_code": exit_code})
+        except Exception as error:
+            if process is not None and not smoke.frontend_exited(process):
+                try:
+                    smoke.kill_launched_group(process)
+                    exit_code = smoke.reap_frontend(process, 3.0)
+                except Exception:
+                    exit_code = None
+            attempt.update(status="fail", failure={
+                "stage": "internal", "reason": "route-execution-error-" + type(error).__name__,
+                "frontend_exit_code": exit_code})
+        if attempt.get("status") == "running":
+            attempt.update(status="fail", failure={"stage": "internal",
+                           "reason": "route-finished-without-outcome"})
+        collector.log_guard = None
+    record_private_main_cpu_fault(attempt, log)
+    attempt["completed_at_ns"] = time.time_ns()
+    write_receipt(receipt_path, attempt)
+    return attempt
+
+
+def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, object]:
+    path = output / RECEIPT_NAME
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or info.st_mode & 0o077:
+            raise QualificationError("receipt", "private-receipt-permissions-rejected")
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+    except QualificationError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise QualificationError("receipt", "private-receipt-unavailable-or-invalid") from error
+    if not isinstance(receipt, dict):
+        raise QualificationError("receipt", "private-route-receipt-did-not-pass-contract")
+    target = receipt.get("fixed_target")
+    identity = receipt.get("identity")
+    captures = receipt.get("captures")
+    expected_capture_tokens = [
+        ("startup-title", "title"),
+        ("character-selection", "character_select"),
+        ("active-match", "active_match"),
+        ("active-match-before-exchange", "active_match"),
+        ("active-match-after-exchange", "active_match"),
+    ]
+    capture_pairs = ([(item.get("stage"), item.get("token")) for item in captures]
+                     if isinstance(captures, list) and
+                     all(isinstance(item, dict) for item in captures) else [])
+    selector = receipt.get("selector_inputs")
+    expected_selector = [("credit", 1), ("p1-start", 2), ("confirm-p1-character", 0x40)]
+    selector_pairs = ([(item.get("phase"), item.get("mask")) for item in selector]
+                      if isinstance(selector, list) and
+                      all(isinstance(item, dict) for item in selector) else [])
+    effect = receipt.get("visible_effect")
+    frontend = receipt.get("frontend_identity")
+    frame_count = receipt.get("guest_frames")
+    stage_evidence = receipt.get("stage_evidence")
+    ordered_capture_match = 0
+    for pair in capture_pairs:
+        if (ordered_capture_match < len(expected_capture_tokens) and
+                pair == expected_capture_tokens[ordered_capture_match]):
+            ordered_capture_match += 1
+    active_capture = next((item for item in captures if isinstance(item, dict) and
+                           item.get("stage") == "active-match" and
+                           item.get("token") == "active_match"), None) if isinstance(captures, list) else None
+    captures_valid = (isinstance(captures, list) and
+                      5 <= len(captures) <= MAX_ROUTE_CAPTURES and
+                      all(isinstance(item, dict) and
+                          isinstance(item.get("relative_path"), str) and
+                          not Path(item["relative_path"]).is_absolute() and
+                          ".." not in Path(item["relative_path"]).parts and
+                          re_full_sha256(item.get("sha256")) for item in captures))
+    invocation = receipt.get("invocation_id")
+    if not isinstance(invocation, str) or len(invocation) != 32 or any(
+            character not in "0123456789abcdef" for character in invocation):
+        captures_valid = False
+    if captures_valid:
+        work = output / ("work-" + invocation)
+        for item in captures:
+            candidate = work / item["relative_path"]
+            try:
+                reject_symlink_components(candidate)
+                digest, size = sha256_file(candidate, MAX_CAPTURE_BYTES)
+            except QualificationError:
+                captures_valid = False
+                break
+            if digest != item["sha256"] or size <= 0:
+                captures_valid = False
+                break
+    if (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("mode") != "route" or
+            receipt.get("status") != "pass" or not isinstance(target, dict) or
+            target.get("player1") != "Kaede" or target.get("opponent") != "Moriya" or
+            target.get("stage_policy") != "ordinary-default" or
+            target.get("guest_frame_ceiling") != MAX_GUEST_FRAMES or
+            target.get("selector_inputs") != list(SELECTOR_MASKS) or
+            target.get("active_inputs") != list(ROUTE_MASKS) or not isinstance(identity, dict) or
+            identity.get("game_sha256") != manifest["game_zip"]["sha256"] or
+            identity.get("bios_sha256") != manifest["bios_zip"]["sha256"] or
+            identity.get("ordinary_core_sha256") != manifest["core"]["sha256"] or
+            identity.get("observed_core_sha256") != manifest["observed_core"]["sha256"] or
+            identity.get("witness_sha256") != manifest["witness"]["sha256"] or
+            identity.get("route_tool_sha256") != manifest["route_tool"]["sha256"] or
+            receipt.get("ordered_checkpoints") != ["title", "character_select",
+                                                     "active_match", "movement_attack_release"] or
+            receipt.get("active_input_rows") != list(ROUTE_MASKS) or
+            not captures_valid or ordered_capture_match != len(expected_capture_tokens) or
+            selector_pairs != expected_selector or
+            any(item.get("frames") != 1 for item in selector) or
+            not isinstance(effect, dict) or
+            type(effect.get("changed_fraction")) not in (float, int) or
+            not math.isfinite(effect.get("changed_fraction")) or
+            effect.get("changed_fraction", 0) < 0.01 or
+            not isinstance(effect.get("changed_pixels"), int) or
+            not isinstance(effect.get("sampled_pixels"), int) or
+            effect.get("changed_pixels", 0) <= 0 or effect.get("sampled_pixels", 0) <= 0 or
+            effect.get("changed_pixels", 0) > effect.get("sampled_pixels", 0) or
+            type(frame_count) is not int or not len(ROUTE_MASKS) <= frame_count <= MAX_GUEST_FRAMES or
+            not isinstance(stage_evidence, dict) or
+            stage_evidence.get("selection_policy") != "ordinary-default" or
+            not isinstance(active_capture, dict) or
+            stage_evidence.get("active_match_frame_sha256") != active_capture.get("sha256") or
+            "kaede" not in str(stage_evidence.get("recognized_hud_text", "")) or
+            "moriya" not in str(stage_evidence.get("recognized_hud_text", "")) or
+            not isinstance(frontend, dict) or
+            frontend.get("bundle_identifier") != EXPECTED_FRONTEND_ID or
+            frontend.get("version") != EXPECTED_FRONTEND_VERSION or
+            frontend.get("executable_sha256") != manifest["frontend"]["executable_sha256"] or
+            not isinstance(receipt.get("process_start"), str) or not receipt["process_start"] or
+            receipt.get("collector_identity") != receipt.get("invocation_id")):
+        raise QualificationError("receipt", "private-route-receipt-did-not-pass-contract")
+    for key in ("ordinary_core_sha256", "observed_core_sha256", "witness_sha256",
+                "route_tool_sha256", "core_sha256", "info_sha256",
+                "comparison_sha256", "config_sha256"):
+        if not re_full_sha256(identity.get(key)):
+            raise QualificationError("receipt", "private-route-receipt-identity-incomplete")
+    return receipt
+
+
+def public_outcome(status: str) -> str:
+    if status == "pass":
+        return 'LB2_LOCAL_ROUTE {"outcome":"pass"}'
+    if status == "blocked_or_unknown":
+        return 'LB2_LOCAL_ROUTE {"outcome":"blocked_or_unknown"}'
+    return 'LB2_LOCAL_ROUTE {"outcome":"fail"}'
+
+
+def nonempty_path_argument(value: str) -> Path:
+    if not value:
+        raise argparse.ArgumentTypeError("path must not be empty")
+    return Path(value)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=("route",), default="route")
+    parser.add_argument("--input-manifest", type=nonempty_path_argument, required=True)
+    parser.add_argument("--output-dir", type=nonempty_path_argument, required=True)
+    parser.add_argument("--validate-receipt", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        output = require_private_output(args.output_dir)
+        manifest = load_manifest(args.input_manifest, output)
+        if args.validate_receipt:
+            receipt = validate_receipt(manifest, output)
+        else:
+            receipt = run_route(manifest, output, load_smoke())
+        status = str(receipt.get("status", "fail"))
+    except QualificationError as error:
+        status = "blocked_or_unknown" if error.stage in {
+            "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail"
+        # Keep failure detail in the private receipt when possible; stdout is
+        # deliberately only the fixed three-valued public outcome.
+        try:
+            output = require_private_output(args.output_dir)
+            path = output / RECEIPT_NAME
+            if not path.exists() and not path.is_symlink():
+                write_receipt(path, {
+                    "schema": RECEIPT_SCHEMA, "mode": "route", "status": status,
+                    "failure": {"stage": error.stage, "reason": error.reason},
+                    "fixed_target": {"player1": "Kaede", "opponent": "Moriya",
+                                     "stage_policy": "ordinary-default",
+                                     "guest_frame_ceiling": MAX_GUEST_FRAMES,
+                                     "selector_inputs": list(SELECTOR_MASKS),
+                                     "active_inputs": list(ROUTE_MASKS)},
+                    "identity": {"game_sha256": manifest.get("game_zip", {}).get("sha256"),
+                                 "bios_sha256": manifest.get("bios_zip", {}).get("sha256")},
+                    "completed_at_ns": time.time_ns()})
+        except (QualificationError, OSError):
+            pass
+    except Exception as error:
+        status = "fail"
+        try:
+            output = require_private_output(args.output_dir)
+            path = output / RECEIPT_NAME
+            if not path.exists() and not path.is_symlink():
+                write_receipt(path, {"schema": RECEIPT_SCHEMA, "mode": "route",
+                                     "status": status,
+                                     "failure": {"stage": "internal",
+                                                 "reason": "route-entry-error-" + type(error).__name__},
+                                     "completed_at_ns": time.time_ns()})
+        except (QualificationError, OSError):
+            pass
+    print(public_outcome(status))
+    return 0 if status == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -329,7 +329,9 @@ class LB2FrontendContractTests(unittest.TestCase):
             def request_active_scene_screenshot(
                     collector, directory, mask, timeout, post_transition):
                 observed["timeout"] = timeout
-                return stored, {"sequence": 1}
+                return stored, {"sequence": 1,
+                                "capture_sha256": hashlib.sha256(
+                                    b"synthetic frame").hexdigest()}
 
         class Keys:
             @staticmethod
