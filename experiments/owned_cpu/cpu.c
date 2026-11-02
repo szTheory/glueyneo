@@ -993,8 +993,9 @@ static uint64_t move_byte_word_memory_to_data_alterable_memory_cycles(
 
 static uint64_t move_long_memory_to_memory_cycles(uint16_t opcode) {
     /* MC68000 UM Rev. 9.1 Chapter 8 Table 8-3, printed p. 8-3, lists the
-     * complete MOVE.L data-alterable memory-to-memory timing matrix and the
-     * 26-clock PC-indexed-source to (An) form admitted below. */
+     * complete MOVE.L data-alterable memory-to-memory timing matrix, plus
+     * the admitted 26-clock PC-indexed-source to (An) and 30-clock source
+     * to d16(An) forms below. */
     static const uint8_t cycles[7][7] = {
         {20u, 20u, 20u, 24u, 26u, 24u, 28u},
         {20u, 20u, 20u, 24u, 26u, 24u, 28u},
@@ -1016,11 +1017,14 @@ static uint64_t move_long_memory_to_memory_cycles(uint16_t opcode) {
     const unsigned source_mode = (unsigned)((source_ea >> 3) & 7u);
     const unsigned source_register = (unsigned)(source_ea & 7u);
     if (source_mode == 7u && source_register == 3u) {
-        /* The reached route needs this MC68000 form; keep its admitted memory
-         * destination to (An), leaving other combinations closed. */
+        /* The reached route needs these exact MC68000 source/destination
+         * pairs. Keep neighboring PC-relative/indexed/absolute combinations
+         * closed. */
         const unsigned destination_mode =
             (unsigned)((destination_ea >> 3) & 7u);
-        return destination_mode == 2u ? UINT64_C(26) : 0u;
+        if (destination_mode == 2u) return UINT64_C(26);
+        if (destination_mode == 5u) return UINT64_C(30);
+        return 0u;
     }
     if (is_data_alterable_memory_ea(source_ea) == 0) return 0u;
     const unsigned source_slot = data_alterable_memory_ea_slot(source_ea);

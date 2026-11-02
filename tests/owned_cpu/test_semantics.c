@@ -33068,7 +33068,7 @@ static void move_long_pc_indexed_source_to_displacement_uses_30_cycles(void) {
         int use_address_index;
         uint32_t expected_source;
     } index_cases[] = {
-        {UINT16_C(0x0004), UINT32_C(4), 0u, 0, UINT32_C(0x10c)},
+        {UINT16_C(0x0006), UINT32_C(4), 0u, 0, UINT32_C(0x10c)},
         {UINT16_C(0x28fc), UINT32_C(0x20), 0u, 0, UINT32_C(0x11e)},
         {UINT16_C(0xb070), 0u, UINT32_C(0xffffffc0), 1, UINT32_C(0x132)},
         {UINT16_C(0xc8e0), 0u, UINT32_C(0x80), 1, UINT32_C(0x162)},
@@ -33076,10 +33076,9 @@ static void move_long_pc_indexed_source_to_displacement_uses_30_cycles(void) {
     for (size_t index_case = 0u;
          index_case < sizeof(index_cases) / sizeof(index_cases[0]);
          ++index_case) {
-        const unsigned first_destination = index_case == 0u ? 0u : 0u;
         const unsigned last_destination = index_case == 0u ? 8u : 1u;
-        for (unsigned destination = first_destination;
-             destination < last_destination; ++destination) {
+        for (unsigned destination = 0u; destination < last_destination;
+             ++destination) {
             setUp();
             create_cpu();
             const uint16_t opcode = (uint16_t)(UINT16_C(0x2000) |
@@ -33112,7 +33111,7 @@ static void move_long_pc_indexed_source_to_displacement_uses_30_cycles(void) {
             const uint32_t destination_base =
                 UINT32_C(0x220) + destination * UINT32_C(0x10);
             before.address_registers[destination] = destination_base;
-            if (destination == 7u) before.ssp = destination_base;
+            before.ssp = before.address_registers[7];
             before.sr = UINT16_C(0x271f);
             TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                               owned_cpu_restore_state(cpu, &before));
