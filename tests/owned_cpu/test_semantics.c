@@ -4388,6 +4388,94 @@ static void tst_word_absolute_long_reads_and_sets_flags_in_16_cycles(void) {
     }
 }
 
+/* Reached boot continuation: TST.L (xxx).L.  Only this absolute-long long
+ * form is added; existing byte/word absolute-long forms retain their tests. */
+static void tst_long_absolute_long_reads_and_sets_flags_in_20_cycles(void) {
+    static const uint32_t values[] = {
+        UINT32_C(0x00000000), UINT32_C(0x80000000),
+        UINT32_C(0x7fffffff), UINT32_C(0x00000001)};
+    uint8_t program[24];
+    memset(&memory, 0, sizeof(memory));
+    create_cpu();
+    for (unsigned index = 0u; index < 4u; ++index) {
+        const uint32_t address = UINT32_C(0x180) + index * 4u;
+        const size_t offset = (size_t)index * 6u;
+        program[offset] = UINT8_C(0x4a);
+        program[offset + 1u] = UINT8_C(0xb9);
+        program[offset + 2u] = (uint8_t)(address >> 24);
+        program[offset + 3u] = (uint8_t)(address >> 16);
+        program[offset + 4u] = (uint8_t)(address >> 8);
+        program[offset + 5u] = (uint8_t)address;
+    }
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    for (unsigned index = 0u; index < 4u; ++index) {
+        const uint32_t address = UINT32_C(0x180) + index * 4u;
+        memory.rom[address] = (uint8_t)(values[index] >> 24);
+        memory.rom[address + 1u] = (uint8_t)(values[index] >> 16);
+        memory.rom[address + 2u] = (uint8_t)(values[index] >> 8);
+        memory.rom[address + 3u] = (uint8_t)values[index];
+    }
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.sr = UINT16_C(0x271f); /* X, N, Z, V, and C set before each TST. */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    for (unsigned index = 0u; index < 4u; ++index) {
+        const uint32_t address = UINT32_C(0x180) + index * 4u;
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(20));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(5u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + index * 6u,
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + index * 6u,
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104) + index * 6u,
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_HEX32(address,
+                                memory.read_addresses[reads_before + 3u]);
+        TEST_ASSERT_EQUAL_HEX32(address + 2u,
+                                memory.read_addresses[reads_before + 4u]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106) + index * 6u, after.pc);
+        uint16_t expected_sr = UINT16_C(0x2710); /* X only; V/C cleared. */
+        if (values[index] == 0u) expected_sr |= UINT16_C(0x0004);
+        if ((values[index] & UINT32_C(0x80000000)) != 0u)
+            expected_sr |= UINT16_C(0x0008);
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        owned_cpu_state current;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &current));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                    current.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    current.address_registers[reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX32(before.ssp, current.ssp);
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void tst_long_absolute_long_neighbors_stay_unsupported(void) {
+    static const uint8_t absolute_short[] = {
+        UINT8_C(0x4a), UINT8_C(0xb8), UINT8_C(0x01), UINT8_C(0x80)};
+    static const uint8_t address_indirect[] = {
+        UINT8_C(0x4a), UINT8_C(0x90)};
+    assert_unobserved_encoding_has_no_side_effect(absolute_short,
+                                                 sizeof(absolute_short));
+    assert_unobserved_encoding_has_no_side_effect(address_indirect,
+                                                 sizeof(address_indirect));
+}
+
 static void tst_word_absolute_long_odd_address_takes_vector_three_before_read(void) {
     static const uint8_t program[] = {
         0x4au, 0x79u, 0x00u, 0x00u, 0x01u, 0x81u};
@@ -39740,6 +39828,12 @@ int main(int argc, char **argv) {
                         "ror_word_memory_neighbors_stay_unsupported") == 0)
             RUN_TEST(ror_word_memory_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "tst_long_absolute_long_reads_and_sets_flags_in_20_cycles") == 0)
+            RUN_TEST(tst_long_absolute_long_reads_and_sets_flags_in_20_cycles);
+        else if (strcmp(argv[2],
+                        "tst_long_absolute_long_neighbors_stay_unsupported") == 0)
+            RUN_TEST(tst_long_absolute_long_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles") == 0)
             RUN_TEST(cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles);
         else
@@ -39947,6 +40041,8 @@ int main(int argc, char **argv) {
     RUN_TEST(tst_byte_absolute_long_reads_and_sets_flags_in_16_cycles);
     RUN_TEST(tst_word_absolute_long_reads_and_sets_flags_in_16_cycles);
     RUN_TEST(tst_word_absolute_long_odd_address_takes_vector_three_before_read);
+    RUN_TEST(tst_long_absolute_long_reads_and_sets_flags_in_20_cycles);
+    RUN_TEST(tst_long_absolute_long_neighbors_stay_unsupported);
     RUN_TEST(tst_byte_absolute_short_reads_and_sets_flags_in_12_cycles);
     RUN_TEST(not_byte_data_register_complements_all_registers);
     RUN_TEST(not_non_data_alterable_neighbors_stay_unsupported);
