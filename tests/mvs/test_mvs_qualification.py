@@ -1285,6 +1285,7 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
         runtime = "/MDd" if cache_values.get("CMAKE_BUILD_TYPE") == "Debug" else "/MD"
         command = [compiler, "/nologo", "/std:c17", runtime,
                    "/DMVS_IMPORT_TEST_IDENTITIES", "/DGLUEYNEO_SDK_TEST_HOOKS",
+                   f"/I{root / 'include'}",
                    f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"), str(library),
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
@@ -1301,6 +1302,7 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
         }[sanitizer_mode]
         command = [compiler, "-std=c17", *sanitizer_flags,
                    "-DMVS_IMPORT_TEST_IDENTITIES", "-DGLUEYNEO_SDK_TEST_HOOKS",
+                   "-I", str(root / "include"),
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"),
                    str(root / "src/host/mvs_archive.c"), str(library),
                    *sanitizer_flags, "-o", str(binary)]
@@ -4927,6 +4929,31 @@ class ImporterTests(unittest.TestCase):
             qualification.evaluate_acceptance_predicates(
                 native_result={"status": "attract_start", "guest_executed": True},
                 **common)["native_guest"], "unknown")
+
+    def test_lb2_size_bundle_reaches_profile_parser(self) -> None:
+        runner = str(Path(self.production_importer).resolve().parent / "mvs_qualify")
+        with tempfile.TemporaryDirectory(prefix="mvs-lb2-bound-test-") as directory:
+            bundle = Path(directory) / "lb2-sized-invalid.gnmv"
+            with bundle.open("wb") as stream:
+                stream.truncate(64 * 1024 * 1024 + 1)
+            result = subprocess.run([runner, str(bundle)], capture_output=True,
+                                    text=True, check=False)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(json.loads(result.stdout),
+                         {"status": "normalized_bundle_malformed"})
+
+        lb2 = bytearray(b"GNMV" + struct.pack(">III", 3, 0x4C42324D, 8))
+        for role in range(8):
+            lb2.extend(struct.pack(">IQ", role, 1))
+            lb2.append(0)
+        with tempfile.TemporaryDirectory(prefix="mvs-lb2-profile-test-") as directory:
+            profile_bundle = Path(directory) / "lb2-profile-invalid.gnmv"
+            profile_bundle.write_bytes(lb2)
+            result = subprocess.run([runner, str(profile_bundle)], capture_output=True,
+                                    text=True, check=False)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(json.loads(result.stdout),
+                         {"status": "normalized_profile_rejected"})
 
     def test_synthetic_handoff_reaches_attract_start_through_real_qualifier(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -9128,6 +9155,7 @@ def main() -> int:
             ImporterTests("test_media_identity_accepts_native_absolute_paths_and_rejects_relative_paths"),
             ImporterTests("test_public_importer_links_shared_archive_and_reaches_native_loader"),
             ImporterTests("test_selected_import_output_reaches_frontend_bundle_validator"),
+            ImporterTests("test_lb2_size_bundle_reaches_profile_parser"),
             ImporterTests("test_selected_renamed_members_normalize_to_same_media_identity"),
             ImporterTests("test_selected_import_reports_bounded_allocation_and_candidate_stats"),
             ImporterTests("test_selected_candidate_requires_digest_after_size_and_crc_match"),
