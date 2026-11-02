@@ -165,6 +165,42 @@ class LB2FrontendContractTests(unittest.TestCase):
         receipt_path.chmod(0o600)
         return receipt_path, receipt
 
+    def test_bios_title_demo_readiness_uses_the_bounded_in_memory_event(self):
+        invocation = "a" * 32
+        video = {"event_kind": "V", "sample_sequence": 533,
+                 "sampled_mask": 0, "successful_video_sequence": 533,
+                 "executed_cycles": 108_000_000, "invocation_id": invocation}
+        ready = {"event_kind": "R", "sample_sequence": 533,
+                 "sampled_mask": 0, "successful_video_sequence": 533,
+                 "executed_cycles": 108_000_000, "invocation_id": invocation}
+        player_start = {**ready, "event_kind": "P"}
+
+        recognize = getattr(route, "mvs_startup_ready", lambda *_args: None)
+        self.assertEqual(recognize([video, player_start, ready], invocation), {
+            "event_kind": "R", "sample_sequence": 533, "sampled_mask": 0,
+            "successful_video_sequence": 533, "executed_cycles": 108_000_000,
+            "invocation_id": invocation,
+        })
+        self.assertIsNone(recognize([video, player_start], invocation))
+        with self.assertRaises(route.QualificationError):
+            recognize([{**ready, "sampled_mask": 1}], invocation)
+        with self.assertRaises(route.QualificationError):
+            recognize([{**ready, "invocation_id": "b" * 32}], invocation)
+
+    def test_selector_input_evidence_binds_the_exact_observed_guest_frame(self):
+        before = [{"sequence": 120, "sampled_mask": 0}]
+        after = before + [{"sequence": 121, "sampled_mask": 1}]
+        record = getattr(route, "selector_input_evidence", lambda *_args: None)(
+            "credit", 1, before, after)
+        self.assertEqual(record, {
+            "phase": "credit", "mask": 1, "frames": 1,
+            "guest_frame_start": 121, "guest_frame_end": 121,
+        })
+        with self.assertRaises(route.QualificationError):
+            route.selector_input_evidence("credit", 1, before,
+                                          before + [{"sequence": 121,
+                                                     "sampled_mask": 0}])
+
     def test_fixed_target_and_masks_are_immutable_plan_values(self):
         self.assertEqual(route.MAX_GUEST_FRAMES, 3600)
         self.assertEqual(route.ROUTE_MASKS, tuple([0x20] * 8 + [0, 0x40] + [0] * 30))
