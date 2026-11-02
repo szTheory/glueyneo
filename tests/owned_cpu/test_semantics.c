@@ -29050,7 +29050,7 @@ static void move_word_address_register_to_data_register_preserves_upper_word(voi
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd8001), observation.data_registers[4]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2718), observation.sr);
 
-    const uint8_t unsupported_memory_destination[] = {0x30u, 0x88u};
+    const uint8_t unsupported_memory_destination[] = {0x30u, 0xc8u};
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(
         unsupported_memory_destination, sizeof(unsupported_memory_destination)));
     result = owned_cpu_run(cpu, UINT64_C(4));
