@@ -142,6 +142,18 @@ add_test(NAME owned_cpu_lsr_word_register_count_neighbors
 set_tests_properties(owned_cpu_lsr_word_register_count_neighbors PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_add_byte_pc_indexed_source
+  COMMAND owned_cpu_semantics --test
+          add_byte_pc_indexed_source_to_data_register_loads_in_14_cycles)
+set_tests_properties(owned_cpu_add_byte_pc_indexed_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_add_byte_pc_indexed_source_neighbors
+  COMMAND owned_cpu_semantics --test
+          add_byte_pc_indexed_source_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_add_byte_pc_indexed_source_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_btst_static_address_indirect
   COMMAND owned_cpu_semantics --test
           btst_static_immediate_address_indirect_tests_byte_for_all_bases)
