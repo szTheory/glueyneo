@@ -4,18 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
-current_plan: 1
+current_plan: 2
 status: executing
-stopped_at: Phase 09 planning complete; ready to execute
-last_updated: "2026-11-01T14:32:43.388Z"
-last_activity: 2026-11-01
-last_activity_desc: "Phase 09 plans checked and saved; next: $gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha"
-state_head: 37752a2852ce9263b15f2d6ec45af8c33f763904
+stopped_at: Completed 09-01-PLAN.md
+last_updated: "2026-11-02T22:27:37.707Z"
+last_activity: 2026-11-02
+last_activity_desc: Phase 09 Plan 09-01 complete; Phase 09 remains in progress
+state_head: 6fd31be1e71821be28b2eeadee1f28c93b58ec56
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 19
-  completed_plans: 14
+  completed_plans: 15
   percent: 0
 ---
 
@@ -26,17 +26,17 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 09 — Last Blade 2 and safe progress (ready to execute); Phase 08 remains stopped with plan 08-06 incomplete.
+**Current focus:** Phase 09 — Last Blade 2 and safe progress
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 09 (Last Blade 2 and safe progress) — READY TO EXECUTE
-Current Plan: 01 of 4 (next; no Phase 09 plan has executed)
+Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
+Current Plan: 2 (next; 09-02)
 Total Plans in Phase: 4
-Last finished plan: Phase 08 Plan 08-15; Phase 08 Task 08-06-02 remains incomplete pending its own stopped acceptance path
-Status: Phase 09 is ready to execute; the Phase 08 owner stop remains in force
-Last activity: 2026-11-01 — Phase 09 plan check passed; next: $gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha
+Last finished plan: Phase 09 Plan 09-01; Phase 08 Task 08-06-02 remains incomplete pending its separate stopped acceptance path
+Status: Plan 09-01 complete. Phase 09 remains incomplete; Plans 09-02–09-04 have not started.
+Last activity: 2026-11-02 — Plan 09-01 route, archive and matched callback-audio evidence accepted
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -64,6 +64,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P13 | 1h+ | 2 tasks | 7 files |
 | Phase 08 P14 | 6m30s | 3 tasks | 7 files |
 | Phase 08 P15 | 14m | 2 tasks | 3 files |
+| Phase 09 P01 | multi-session, about 23h15m elapsed from first task commit; active time unmeasured | 3 tasks | 30 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -323,6 +324,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 08]: Updated only the parent rights-inventory row required by the existing repository-inventory control after refreshing the nested manifest.
 - [Phase 08]: Kept plan coverage empty and all six Phase 08 requirements Pending.
 - [Phase 08]: Strategy review supersedes the prior pause: keep every frozen actual RetroArch ZIP/BIOS case cold; use ReplayCheckpointSession only for post-hoc direct-core visual replay; do not use a new actual-frontend branch route without cold-parity proof. Next: $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha. — The actual runner launches each RetroArch case before the direct-core GNMV verifier. The current cache shortens only verifier replay, not the actual frontend schedule. See D8-21 in 08-CONTEXT.md.
+- [Phase 09]: Use cumulative callback sample-count boundaries while retaining exact shared-prefix PCM, nonempty music blocks and a differing action suffix; per-row counts remain diagnostic.
 
 ### Blockers
 
@@ -491,9 +493,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-01T13:24:53.633Z
-**Stopped at:** Phase 09 context gathered
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-CONTEXT.md
+**Last session:** 2026-11-02T22:27:37.681Z
+**Stopped at:** Completed 09-01-PLAN.md
+**Resume file:** phases/09-last-blade-2-and-safe-progress/09-01-CHECKPOINT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
@@ -551,6 +553,58 @@ this handoff are saved in the workstream. Run
 `$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha` to begin the four
 Phase 09 plans. That execution step will handle its own private-media and
 frontend checkpoints and stop at its defined workflow boundary.
+
+## Historical Pause (2026-11-01): Phase 09 Plan 09-01 Input Gate — Superseded
+
+Execution began and stopped before Task 09-01-01 edits because its blocking
+precondition is not met in the executor environment. The environment did not
+provide `PHASE09_INPUT_MANIFEST` or `PHASE09_OUTPUT_DIR`, and no private input
+manifest was available through its configured input. The task requires the
+selected private LB2/BIOS inputs, pinned RetroArch, and display/input access.
+No tests, frontend launch, plan edits, commits, SUMMARY, or qualification
+receipt exist for this attempt. Plans 09-02 through 09-04 remain blocked by the
+plan dependency chain. Phase 08's owner stop remains unchanged.
+
+**Next actor: user.** Make those private inputs and frontend access available
+to the execution environment, set the two Phase 09 variables locally without
+sharing their values, then rerun
+`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. It will retry
+09-01 from the beginning. Details are in
+[`09-01-CHECKPOINT.md`](phases/09-last-blade-2-and-safe-progress/09-01-CHECKPOINT.md).
+Context can be cleared; STATE, the checkpoint, and the plan preserve the stop
+and resume action.
+
+## Completed Plan Handoff (2026-11-02): Phase 09 Plan 09-01
+
+The earlier Phase 09 input-gate and strict per-row audio entries are
+superseded. Task 09-01-01's current-identity route passed with the fixed target
+and input schedule, the 3,600 guest-row cap, 3,660 frontend allowance and
+180-second wall limit. Its receipt binds selector provenance, a fresh active
+HUD, readiness, the 40-row exchange and post-exchange visual evidence.
+
+Task 09-01-02's selected archive-layout and bounded candidate-resolver work
+has generated boundary, ambiguity, allocation-failure and concurrency
+coverage. Task 09-01-03's two saved audio children passed their individual
+checks on aligned 120-row windows. The original strict per-row comparison
+failure remains preserved. A separate identity-bound offline comparison now
+passes equal cumulative totals at the shared pre-action prefix, each 30-row
+block, action suffix and full window; exact prefix PCM, nonempty blocks, and a
+nonempty differing action suffix also pass. Per-row counts remain diagnostic.
+No emulator rerun was needed.
+
+Plan verification passed the up-to-date owned-debug build, selected MVS
+import and route/replay CTests, selected owned-CPU tests, all 143 frontend
+contract tests, Python syntax validation and `git diff --check`. The known
+CMake provenance lane remains a preserved unrelated failure; it was not
+rewritten to manufacture a green result. No emulator process remains running.
+Private media, captures, PCM, digests and output paths remain in the ignored
+local evidence tree.
+
+**Next actor: user.** This plan boundary is complete. After resuming the GSD
+workflow, run `$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha` to
+continue with the remaining Phase 09 plans. Plan 09-02 has not started and
+Phase 09 remains incomplete. Context can be cleared; the plan, summary,
+checkpoint and state preserve this handoff.
 
 ## Accumulated Context
 
