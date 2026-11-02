@@ -33378,6 +33378,108 @@ static void move_word_data_register_to_displacement_memory_uses_12_cycles(void) 
     TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
 }
 
+/* The pinned MC68000 manual admits An-direct as a MOVE.W source and d16(An)
+ * as a data-alterable memory destination. Table 8-2 gives 12(2/1): opcode,
+ * displacement extension, and one word write. */
+static void move_word_address_register_to_displacement_memory_uses_12_cycles(void) {
+    static const uint32_t address_values[8] = {
+        UINT32_C(0x00000180), UINT32_C(0x00000000),
+        UINT32_C(0x12340002), UINT32_C(0x00008000),
+        UINT32_C(0x7fff0004), UINT32_C(0x0000ffff),
+        UINT32_C(0x12345678), UINT32_C(0x000001c0)};
+
+    for (unsigned source_reg = 0u; source_reg < 8u; ++source_reg) {
+        for (unsigned destination_reg = 0u; destination_reg < 8u;
+             ++destination_reg) {
+            tearDown();
+            setUp();
+            create_cpu();
+            const int16_t displacement =
+                (destination_reg & 1u) != 0u ? INT16_C(-4) : INT16_C(4);
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x3148) |
+                (uint16_t)(destination_reg << 9) | (uint16_t)source_reg);
+            uint8_t program[4];
+            size_t length = 0u;
+            emit_word(program, &length, opcode);
+            emit_word(program, &length, (uint16_t)displacement);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg)
+                before.address_registers[reg] = address_values[reg];
+            before.ssp = before.address_registers[7];
+            before.sr = UINT16_C(0x271f); /* X/N/Z/V/C set before MOVE. */
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const uint16_t source_word =
+                (uint16_t)before.address_registers[source_reg];
+            const uint32_t expected_destination =
+                before.address_registers[destination_reg] +
+                (uint32_t)(int32_t)displacement;
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(12));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+            TEST_ASSERT_EQUAL_UINT(writes_before + 1u,
+                                   memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(expected_destination,
+                                    memory.write_addresses[writes_before]);
+            TEST_ASSERT_EQUAL_HEX16(source_word,
+                                    memory.write_values[writes_before]);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &after));
+            uint16_t expected_sr = UINT16_C(0x2710); /* X retained; V/C clear. */
+            if (source_word == 0u) expected_sr |= UINT16_C(0x0004);
+            if ((source_word & UINT16_C(0x8000)) != 0u)
+                expected_sr |= UINT16_C(0x0008);
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            }
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
+}
+
+static void move_word_address_register_to_displacement_memory_neighbors_stay_unsupported(void) {
+    static const uint8_t unsupported[][4] = {
+        {UINT8_C(0x30), UINT8_C(0x88), 0u, 0u}, /* MOVE.W An,(Am) */
+        {UINT8_C(0x30), UINT8_C(0xc8), 0u, 0u}, /* MOVE.W An,(Am)+ */
+        {UINT8_C(0x31), UINT8_C(0x08), 0u, 0u}, /* MOVE.W An,-(Am) */
+        {UINT8_C(0x31), UINT8_C(0x88), 0u, 0u}, /* MOVE.W An,d8(Am,Xn) */
+        {UINT8_C(0x11), UINT8_C(0x48), 0u, 0u}, /* invalid MOVE.B An,d16(Am) */
+    };
+    static const size_t lengths[] = {2u, 2u, 2u, 4u, 4u};
+
+    for (size_t index = 0u; index < sizeof(lengths) / sizeof(lengths[0]);
+         ++index) {
+        assert_unobserved_encoding_has_no_side_effect(unsupported[index],
+                                                       lengths[index]);
+    }
+}
+
 /* Guest-observed (05-02 task 2): MOVE.W Dn,(d8,An,Xn). The selected destination
  * uses only the MC68000 brief extension; all index classes/sizes and signed
  * displacements are covered. UM Rev. 9.1 Table 8-2, p. 8-2: 14(2/1). */
@@ -40371,6 +40473,12 @@ int main(int argc, char **argv) {
                         "move_long_pc_indexed_source_to_address_indirect_uses_26_cycles") == 0)
             RUN_TEST(move_long_pc_indexed_source_to_address_indirect_uses_26_cycles);
         else if (strcmp(argv[2],
+                        "move_word_address_register_to_displacement_memory_uses_12_cycles") == 0)
+            RUN_TEST(move_word_address_register_to_displacement_memory_uses_12_cycles);
+        else if (strcmp(argv[2],
+                        "move_word_address_register_to_displacement_memory_neighbors_stay_unsupported") == 0)
+            RUN_TEST(move_word_address_register_to_displacement_memory_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "ror_word_displacement_memory_rotates_right_in_16_cycles") == 0)
             RUN_TEST(ror_word_displacement_memory_rotates_right_in_16_cycles);
         else if (strcmp(argv[2],
@@ -41108,6 +41216,8 @@ int main(int argc, char **argv) {
     RUN_TEST(move_word_data_register_to_indexed_odd_destination_enters_address_error);
     RUN_TEST(move_word_data_register_to_indexed_neighbors_stay_unsupported);
     RUN_TEST(move_word_data_register_to_displacement_memory_uses_12_cycles);
+    RUN_TEST(move_word_address_register_to_displacement_memory_uses_12_cycles);
+    RUN_TEST(move_word_address_register_to_displacement_memory_neighbors_stay_unsupported);
     RUN_TEST(move_word_data_register_to_address_indirect_uses_8_cycles);
     RUN_TEST(move_byte_immediate_to_absolute_long_writes_byte_in_20_cycles);
     RUN_TEST(current_instruction_pc_is_visible_to_write_callbacks_without_state_change);
