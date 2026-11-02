@@ -547,7 +547,7 @@
     "tests/owned_cpu/test_timing.c",
     "third_party/unity/src/unity.c"
   ],
-  "core_identity_sha256": "6c945d500fd32cb34e01c73fb29b098898823b642390a225b90a21aa61460619",
+  "core_identity_sha256": "5f5c67402984fa3cc6987bde49feb8e125631904bbb4c036017b8f0a9e3544df",
   "fields": [
     {
       "capture_disposition": "excluded from guest state; destination bus userdata/read16/write16 bindings remain attached",
@@ -1241,7 +1241,7 @@
       }
     ],
     "core_identity": "full SHA-256 of experiments/owned_cpu/cpu.c; format version is checked separately",
-    "core_identity_sha256": "6c945d500fd32cb34e01c73fb29b098898823b642390a225b90a21aa61460619",
+    "core_identity_sha256": "5f5c67402984fa3cc6987bde49feb8e125631904bbb4c036017b8f0a9e3544df",
     "excluded_or_reconstructed": [
       "bus and allocator are destination-rebound",
       "ready is reconstructed to one only on successful restore",
@@ -1401,9 +1401,9 @@
   "schema_version": 1,
   "scope": "Private MC68000 owned-core acceptance experiment; current compile closure only.",
   "source_hashes": {
-    "experiments/owned_cpu/CMakeLists.txt": "7df6ddf29dab2dbfcb9007c4708cd77e22d6ef2c513ea3c6185a28cefb7559d1",
-    "experiments/owned_cpu/cpu.c": "6c945d500fd32cb34e01c73fb29b098898823b642390a225b90a21aa61460619",
-    "experiments/owned_cpu/cpu.h": "f74b5c673232c35a2cde8dad0b64add393d91761b028cb072cdece00409c920f",
+    "experiments/owned_cpu/CMakeLists.txt": "b1a093030c868190cba625759cb49d94be0a416b8644074960976ab51cbde6dc",
+    "experiments/owned_cpu/cpu.c": "5f5c67402984fa3cc6987bde49feb8e125631904bbb4c036017b8f0a9e3544df",
+    "experiments/owned_cpu/cpu.h": "9a78815f4dd71f89496dd2767fa2e85745efa2087878dccb89834b401017231c",
     "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
     "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c",
     "tests/owned_cpu/cold.py": "4f0687b793cb04a4c61b31dc917ec7d08233e9a272bf2c0e41b274d06d604f84",
@@ -1414,7 +1414,7 @@
     "tests/owned_cpu/test_faults.c": "537231dd1c91c04903eb7c0d4159f8a539eb410d1fcff93ea5710eb292f6c723",
     "tests/owned_cpu/test_inventory.py": "921d43b866fbbf780772332fcb9584384cbe8b08a5698f96e0f5a6744566f4c2",
     "tests/owned_cpu/test_isolation.c": "35a5a515e1df3798bcae4a190387e32c4ea6ce6a0aa2ac628789111d85d7e155",
-    "tests/owned_cpu/test_semantics.c": "c42f2b52f0a2b67ed0dde0243b5563fb1dc5d5a3da2c41f427a3c8be59e878f2",
+    "tests/owned_cpu/test_semantics.c": "3492a2e21641bf2ad9678907c17604f57fec37e4f76d2392f12bfbfa2489fb59",
     "tests/owned_cpu/test_state.c": "b983349ee501d220aae699a7859584062b885cadc4d8d0d15a2070ad10a720da",
     "tests/owned_cpu/test_timing.c": "5772e36ecd029b17bc5e2c6e1ab8c24f0991e28c08c73f2bda40c1e92a789579",
     "third_party/unity/src/unity.c": "a6cc4b143075a03317d72c760b5ed67a4a12eeda1242f575464ad23f34042275",

@@ -18306,8 +18306,9 @@ static void add_byte_postincrement_to_data_register_adds_in_8_cycles(void) {
 }
 
 /* Address-register and PC-relative sources remain outside the shared ADD
- * memory-source slice. ADDA's address-register-direct source form is tested
- * separately because it uses the address arithmetic instruction family. */
+ * data-alterable memory-source slice. The exact PC-indexed byte form has a
+ * separate regression; PC displacement, immediate and byte An-direct remain
+ * unsupported here. ADDA's An-direct source is a separate instruction. */
 static void add_memory_source_unimplemented_boundaries_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -18474,15 +18475,16 @@ static void add_byte_pc_indexed_source_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         size_t length;
+        size_t expected_word_reads;
         const char *name;
     } neighbors[] = {
-        {{0xd0u, 0x3au, 0x00u, 0x00u}, 4u,
+        {{0xd0u, 0x3au, 0x00u, 0x00u}, 4u, 1u,
          "ADD.B (d16,PC),D0"},
-        {{0xd0u, 0x3cu, 0x00u, 0x01u}, 4u,
+        {{0xd0u, 0x3cu, 0x00u, 0x01u}, 4u, 1u,
          "ADD.B #imm,D0"},
-        {{0xd0u, 0x3bu, 0x01u, 0x00u}, 4u,
+        {{0xd0u, 0x3bu, 0x01u, 0x00u}, 4u, 2u,
          "ADD.B full-format PC index,D0"},
-        {{0xd0u, 0x3bu, 0x02u, 0x00u}, 4u,
+        {{0xd0u, 0x3bu, 0x02u, 0x00u}, 4u, 2u,
          "ADD.B scaled PC index,D0"},
     };
     for (size_t i = 0u; i < sizeof(neighbors) / sizeof(neighbors[0]); ++i) {
@@ -18498,7 +18500,8 @@ static void add_byte_pc_indexed_source_neighbors_stay_unsupported(void) {
                                   neighbors[i].name);
         TEST_ASSERT_EQUAL_UINT64(0u, run.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(0u, run.instructions);
-        TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+        TEST_ASSERT_EQUAL_UINT(reads_before + neighbors[i].expected_word_reads,
+                               memory.reads);
         TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));

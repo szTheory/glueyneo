@@ -679,6 +679,12 @@ static unsigned add_data_register_direct_width(uint16_t opcode) {
     return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
 }
 
+static int add_byte_pc_indexed_source_to_data_register(uint16_t opcode) {
+    /* ADD.B (d8,PC,Xn),Dn is the exact newly admitted PC-relative source
+     * form; all other ADD source EA modes retain their existing dispatch. */
+    return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0xd03b);
+}
+
 static int add_long_address_register_direct_source(uint16_t opcode) {
     /* ADD.L An,Dn is the one admitted An-direct source form. Keep the match
      * exact so byte/word An-direct and other source EAs remain closed. */
@@ -10258,6 +10264,48 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const unsigned source_reg = (unsigned)(*opcode & 7u);
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
         add_data_register_direct(cpu, source_reg, destination_reg, width);
+        *cycles = total_cycles;
+    } else if (add_byte_pc_indexed_source_to_data_register(*opcode) != 0) {
+        /* PRM §4 ADD pp. 4-4 to 4-6 admits (d8,PC,Xn) as a read source and
+         * defines ordinary byte ADD condition codes. The shared PC-relative
+         * source resolver applies the extension-word PC base, signed d8 and
+         * signed word/long index; its brief-format guard keeps 68020 full and
+         * scaled extensions unsupported. UM Rev. 9.1 Table 8-4 p. 8-4 gives
+         * the 4-clock byte register-destination base and Table 8-1 p. 8-2
+         * adds 10 clocks for the byte PC-indexed source: 14(3/0). */
+        data_alterable_memory_ea source_ea;
+        status = resolve_memory_to_register_source_ea(
+            cpu, *opcode, &cursor, 1u, &source_ea);
+        if (status != OWNED_CPU_OK) {
+            if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+            }
+            return status;
+        }
+        const uint64_t total_cycles =
+            UINT64_C(4) + source_ea.address_cycles;
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+
+        uint8_t source_byte = 0u;
+        status = read_byte(cpu, source_ea.address, &source_byte);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & UINT16_C(7));
+        const uint32_t destination_full =
+            cpu->data_registers[destination_register];
+        uint16_t flags = 0u;
+        const uint32_t result = addsub_value(
+            cpu->sr, destination_full, source_byte, 1u, 0, &flags);
+        cpu->data_registers[destination_register] =
+            (destination_full & UINT32_C(0xffffff00)) | (result & UINT32_C(0xff));
+        cpu->sr = flags;
         *cycles = total_cycles;
     } else if (add_long_address_register_direct_source(*opcode) != 0) {
         /* The PRM §4 ADD source table admits An direct for word/long, not
