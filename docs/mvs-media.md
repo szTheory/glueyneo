@@ -800,10 +800,11 @@ after exception preflight, and postincrement normally follows a successful write
 but advances before vector 3 for an odd destination per pinned MAME differential.
 Host write-callback failures still defer postincrement; the manuals do not
 establish this partial-fault chronology. `MOVE.W Dn,(d16,An)` remains 12 clocks (2 reads, 1 write), also
-listed in Table 8-2, printed p. 8-2. `MOVEA.W #imm,An` is separately
-supported: it sign-extends the immediate word to all 32 address-register bits,
-preserves CCR and uses the Table 8-3 timing; byte/long immediate stores,
-PC-relative and other non-data-alterable destinations remain unsupported.
+listed in Table 8-2, printed p. 8-2. `MOVEA.W #imm,An` and the route-reached
+`MOVEA.W d16(An),An` are separately supported: each sign-extends its word
+source to all 32 address-register bits and preserves CCR. The displacement
+form takes 12 clocks and reads opcode, displacement and operand words; other
+unlisted word-source forms remain unsupported.
 Unsupported encodings and addressing modes remain faults. These CPU semantics
 are source-backed. The maintained no-input local run reaches its BIOS attract/start
 checkpoint. After the CMPI.W memory-family repair, scripted input reached
@@ -1104,6 +1105,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 76 | `LSR.L #n,Dn` | immediate count 1–8; logical zero fill; X/C from the last shifted bit, N clear, Z from the result and V clear; ASR register-result forms are listed separately; register-count LSR, memory, ASL and rotate forms stay unsupported | 8+2n | PRM §4 LSL/LSR pp. 4-113 to 4-115; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6; tests cover all registers/counts and neighboring encodings |
 | 77 | `BTST Dm,<data-alterable memory>` | Dynamic Dm bit number modulo eight tests one byte across `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief `d8(An,Xn)`, absolute short and absolute long; Z alone changes, no memory write occurs, and A7 byte auto-update steps by two; PC-relative and dynamic bit-modify forms remain outside this bounded slice | 8/8/10/12/14/12/16 | PRM §4 BTST pp. 4-61 to 4-62; MC68000 UM Rev. 9.1 Tables 8-1 and 8-8 pp. 8-2, 8-7 |
 | 78 | `MOVEA.W #imm,An` | A0–A7; fetches one immediate word and sign-extends it to the full 32-bit address register; condition codes are unchanged and A7 updates synchronize the active stack bank. Exact counter preflight follows the extension fetch; two word reads and no writes | 8 | PRM §4 MOVEA pp. 4-119 to 4-120; MC68000 UM Rev. 9.1 Table 8-3 p. 8-3 |
+| 78a | `MOVEA.W d16(An),An` | All A0–A7 source bases and destinations; adds signed displacement to the original source base, reads one word, sign-extends to 32 bits and preserves CCR; odd source addresses take vector 3 before operand access; A7 destination synchronizes the active stack bank | 12 | PRM §2.2.5 p. 2-7 and §4 MOVEA pp. 4-119 to 4-120; MC68000 UM Rev. 9.1 Table 8-2 p. 8-2 |
 | 78 | `EXT.W/L Dn` | D0–D7; EXT.W sign-extends the low byte into the low word, preserving the upper word; EXT.L sign-extends the low word to all 32 bits. N/Z follow the result width, V/C clear and X is preserved. The bounded regression covers sign/zero boundaries, every register, X set/clear, upper-bit and flag effects, opcode-only access and 4-cycle timing; An-direct encodings remain unsupported | 4 / 4 | PRM §4 EXT, printed p. 4-106; MC68000 UM Rev. 9.1 Table 8-12, printed p. 8-10; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 79 | `ORI/ANDI/EORI.B #imm,CCR` | Special immediate-to-CCR forms; update only X/N/Z/V/C and ignore immediate bits 7–5; preserve upper SR and are legal in user mode. The owned core retains any nonzero reserved CCR bits supplied by state restore; that state-model behavior is not a hardware claim. Each takes 20 clocks | 20 | PRM §1.1.4; ORI pp. 4-154 to 4-155, ANDI pp. 4-19 to 4-20, EORI pp. 4-103 to 4-104; MC68000 UM Rev. 9.1 Table 8-12 p. 8-10 |
 | 80 | `ADDA.{W,L} <data-alterable memory>,An` | Seven source EAs: `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief `d8(An,Xn)`, absolute short and absolute long; word sources sign-extend before the 32-bit sum, long sources use all bits, and SR is unchanged. Brief indexes allow Dn/An word/long with no scaling; A7 updates synchronize SSP. Odd word/long addresses enter vector 3 before operand access; PI/PD partial updates on that path follow pinned MAME differential evidence only. Terminal host callback faults keep the owned-core contract: PD is applied before the read, PI after the full source read. PC-relative, full-format and other unlisted memory source forms remain unsupported; direct Dn/An and immediate word forms are listed separately | word 12/12/14/16/18/16/20; long 14/14/16/18/20/18/22 | PRM §§2.2.4, 2.2.7, 2.2.10 and §4 ADDA pp. 2-6, 2-9, 2-14, 4-7 to 4-8; MC68000 UM Rev. 9.1 Tables 8-1 and 8-4 pp. 8-2, 8-4; pinned MAME ADDA handlers are differential evidence only (see [`ORACLE.md`](../tests/owned_cpu/ORACLE.md)) |
@@ -1976,31 +1978,56 @@ panel. This avoids treating the larger colored cursor art elsewhere on the grid 
 the player labels. The selector evidence is bound to the exact capture digest; OCR
 can miss the small labels, so a standalone OCR hit for “Select” cannot pass. The How To
 Play page is a separate, non-passing interstitial. After P1 Start the route requires
-that interstitial, sends one A press and release to advance it, then requires a fresh
-Player Select capture showing the unchanged default P1 highlight for Kaede before a
-second A press and release confirms him. The first-match checkpoint follows and must
-identify Kaede and Moriya before the fixed RIGHT 8 / neutral 1 / A 1 / neutral 30
-exchange begins. The active HUD classifier recognizes each target name in its own
+that interstitial. The route waits through neutral guest frames until exactly 254
+sampled guest frames after P1 Start, captures a fresh How To Play page while paused
+at +253, then sends one A press at +254 and its release at +255. The due-frame capture
+and neutral sample rows are receipt-bound; an early or late capture, non-neutral row,
+or extra tutorial-page advance fails. Its cached framebuffer is bound to the latest
+completed video sequence observed after stepping to +253. The route then requires a fresh Player Select
+capture showing the unchanged default P1 highlight for Kaede before a separate A
+press and release confirms him. Matched audio action and omission runs record the
+same fixed ordered selector phases and masks, including the +254 tutorial advance,
+while their absolute guest-frame indices may differ. The first-match
+checkpoint follows and must identify Kaede and Moriya before the fixed RIGHT 8 /
+neutral 1 / A 1 / neutral 30 exchange begins. The active HUD classifier recognizes each target name in its own
 left/right crop, requires a centered timer and paired health bars with a clear timer
 gap, then binds the evidence to that screenshot's digest. One-name, missing-timer,
 one-sided-bar, title, selector and ability-prompt controls cannot pass the checkpoint.
-The first active-match screenshot is also the no-input baseline for the exchange. The
-route then pauses RetroArch through its private stdin command channel and confirms
-guest video callbacks have stopped. Its isolated configuration enables stdin commands
-and explicitly disables network commands. For every active sample the wrapper posts
-the planned mask, sends one FRAMEADVANCE command, and requires exactly one new guest
-input row with that mask before continuing. A missing, extra or wrong-mask row fails.
-Sparse successful-video diagnostic records are consistency-checked when emitted; the
-per-frame guest input/audio row is the schedule acknowledgement.
+The first active-match screenshot is also the no-input baseline for the exchange.
+Every route screenshot and classification that begins while RetroArch is running now
+uses the same private stdin pause guard. It verifies neutral sampled input, continuously
+checks the guest-row watchdog while waiting for a stable paused framebuffer, and binds
+the fresh capture to one guest row and one video sequence. The screenshot and its OCR
+must leave both sequences unchanged. A rejected capture advances exactly one neutral
+row while still paused, then resumes; an accepted first-match capture stays paused for
+the exchange. Up to nine rows of the unchanged 3600-row ceiling are reserved for the
+bounded pause transition, plus one row for the neutral capture acknowledgement; the
+guard stops before screenshot if that headroom is unavailable. RetroArch's outer
+`--max-frames` allowance is 3660, exactly 60 above the guest-row ceiling, to allow
+frontend iterations that do not correspond to completed guest rows. Every guest
+row remains subject to the strict 3600 ceiling, and each child remains subject to
+the unchanged 180-second wall limit.
+The ordinary `wait_rows` watchdog detects an observed overrun when rows are read; by
+itself it does not prevent frames consumed during an unpaused screenshot or OCR wait.
+The isolated configuration enables stdin commands and explicitly disables network
+commands. For every active sample the
+wrapper posts the planned mask, sends one FRAMEADVANCE command, and requires exactly
+one new guest input row with that mask before continuing. A missing, extra or
+wrong-mask row fails. Sparse successful-video diagnostic records are
+consistency-checked when emitted; the per-frame guest input/audio row is the schedule
+acknowledgement.
 The route preserves the same fixed sequence: eight sampled RIGHT rows, one neutral
 release, one A row, then 30 neutral rows. The receipt binds the pause boundary, all 40
 contiguous guest-frame indices, the one-command-per-frame count and the four event
 ranges. After the 40th row, the wrapper requests a screenshot while still paused and
 binds it to that exact final guest-frame sequence. It verifies that no guest input
-row appears during capture and does not resume or advance the core for a 41st row;
-the owned frontend is then closed from the host side while the guest remains paused.
-Frame stepping changes only how the wrapper delivers the existing schedule; it does
-not change the game, target pair, schedule or 3600-frame/180-second caps.
+row appears during capture. The audio comparison then advances exactly 80 neutral
+rows to complete its 120-row window and does not request a 121st guest frame. Its
+private receipt ends at the 120th sampled row within the 3600-row guest ceiling; the owned
+frontend is closed from the host side while the guest remains paused. Frame stepping
+changes only how the wrapper delivers the existing schedule; it does not change the
+game, target pair or schedule. The separate frontend `--max-frames` allowance is
+3660 and cannot admit extra guest rows; the 180-second child timeout is unchanged.
 Every selector press and release is bound to its exact sampled guest frame. The route
 also sends separate one-frame Coin2 and P2 Start press/release
 events before its two-player selector checkpoint. A first private discovery capture

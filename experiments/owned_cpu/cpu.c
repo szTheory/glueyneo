@@ -686,10 +686,17 @@ static int add_byte_pc_indexed_source_to_data_register(uint16_t opcode) {
     return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0xd03b);
 }
 
-static int add_long_address_register_direct_source(uint16_t opcode) {
-    /* ADD.L An,Dn is the one admitted An-direct source form. Keep the match
-     * exact so byte/word An-direct and other source EAs remain closed. */
-    return (opcode & UINT16_C(0xf1f8)) == UINT16_C(0xd088);
+static unsigned add_address_register_direct_source_width(uint16_t opcode) {
+    /* The PRM admits An-direct as an ADD source only for word/long. Limit
+     * this subset path to that exact EA family; other source EAs keep their
+     * existing, independently scoped dispatch. */
+    if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xd000) ||
+        ((opcode >> 3) & 7u) != 1u)
+        return 0u;
+    const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
+    if (opmode == 1u) return 2u;
+    if (opmode == 2u) return 4u;
+    return 0u;
 }
 
 static unsigned sub_data_register_source_width(uint16_t opcode) {
@@ -8279,6 +8286,49 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((value & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
         cpu->sr = flags;
         *cycles = UINT64_C(14);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3068)) {
+        /* MOVEA.W (d16,An),An (reached by the bounded Phase 09 route). Form
+         * the EA from the old base plus a sign-extended displacement, then
+         * sign-extend the fetched word into the destination address register.
+         * MOVEA preserves condition codes. UM Rev. 9.1 Table 8-2 p. 8-2 gives
+         * 12(3/0): opcode, displacement and operand word, no writes. */
+        uint16_t encoded_displacement = 0u;
+        status = fetch_word(cpu, &cursor, &encoded_displacement);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t address = cpu->address_registers[source_register] +
+            sign_extend_word(encoded_displacement);
+        if ((address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, address, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, destination_register,
+                               sign_extend_word(value));
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2068)) {
         /* MOVEA.L (d16,An),An (guest demanded, plan 05-02). The PRM §2.2.5
          * address displacement is signed and added to the old base value;
@@ -10367,22 +10417,29 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (destination_full & UINT32_C(0xffffff00)) | (result & UINT32_C(0xff));
         cpu->sr = flags;
         *cycles = total_cycles;
-    } else if (add_long_address_register_direct_source(*opcode) != 0) {
-        /* The PRM §4 ADD source table admits An direct for word/long, not
-         * byte. UM Rev. 9.1 Table 8-4 p. 8-4 gives long ADD <ea>,Dn as
-         * 6(1/0)+ with footnote ** adding two clocks for register direct.
-         * This exact long form therefore takes eight clocks and only fetches
-         * its opcode. */
-        const uint64_t total_cycles = UINT64_C(8);
+    } else if (add_address_register_direct_source_width(*opcode) != 0u) {
+        /* PRM §4 ADD pp. 4-4–4-6 admits An-direct as a word/long source,
+         * not byte. UM Rev. 9.1 Table 8-4 p. 8-4 gives word ADD <ea>,Dn as
+         * 4(1/0)+ and long as 6(1/0)+; footnote ** raises the long
+         * register-direct form to eight clocks. Both forms fetch only the
+         * opcode and use ordinary width-specific ADD flags. */
+        const unsigned width =
+            add_address_register_direct_source_width(*opcode);
+        const uint64_t total_cycles = width == 2u
+            ? UINT64_C(4) : UINT64_C(8);
         status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned source_reg = (unsigned)(*opcode & 7u);
         const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t destination = cpu->data_registers[destination_reg];
+        const uint32_t mask = width == 2u
+            ? UINT32_C(0xffff) : UINT32_MAX;
         uint16_t flags = 0u;
         const uint32_t result = addsub_value(
-            cpu->sr, cpu->data_registers[destination_reg],
-            cpu->address_registers[source_reg], 4u, 0, &flags);
-        cpu->data_registers[destination_reg] = result;
+            cpu->sr, destination, cpu->address_registers[source_reg] & mask,
+            width, 0, &flags);
+        cpu->data_registers[destination_reg] = (destination & ~mask) |
+                                                (result & mask);
         cpu->sr = flags;
         *cycles = total_cycles;
     } else if (adda_data_alterable_memory_source_width(*opcode) != 0u) {

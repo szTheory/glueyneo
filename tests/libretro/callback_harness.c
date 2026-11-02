@@ -502,6 +502,8 @@ static void initialize_fake_vfs(void) {
 }
 static bool sound_mode;
 static uint16_t sound_buttons;
+static uint16_t sound_p2_buttons;
+static unsigned p2_input_queries;
 enum sound_batch_return_mode {
     SOUND_BATCH_FULL = 0,
     SOUND_BATCH_SHORT,
@@ -833,8 +835,12 @@ static void input_poll_callback(void) { ++poll_calls; }
 static int16_t input_state_callback(unsigned port, unsigned device,
                                     unsigned index, unsigned id) {
     if (sound_mode) {
-        CHECK(port == 0u && device == RETRO_DEVICE_JOYPAD && index == 0u,
-              "sound input query uses player 1 RetroPad");
+        CHECK(port <= 1u && device == RETRO_DEVICE_JOYPAD && index == 0u,
+              "sound input query uses a player RetroPad");
+        if (port == 1u) {
+            ++p2_input_queries;
+            return (sound_p2_buttons & (uint16_t)(UINT16_C(1) << id)) != 0u;
+        }
         if (id == RETRO_DEVICE_ID_JOYPAD_B ||
             id == RETRO_DEVICE_ID_JOYPAD_A)
             return (sound_buttons & (uint16_t)(UINT16_C(1) << id)) != 0u;
@@ -842,8 +848,12 @@ static int16_t input_state_callback(unsigned port, unsigned device,
             return right_state != 0u;
         return 0;
     }
-    CHECK(port == 0u && device == RETRO_DEVICE_JOYPAD && index == 0u,
-          "input query uses player 1 RetroPad");
+    CHECK(port <= 1u && device == RETRO_DEVICE_JOYPAD && index == 0u,
+          "input query uses a player RetroPad");
+    if (port == 1u) {
+        ++p2_input_queries;
+        return 0;
+    }
     CHECK(id == RETRO_DEVICE_ID_JOYPAD_RIGHT,
           "input query uses RetroPad RIGHT");
     return id == RETRO_DEVICE_ID_JOYPAD_RIGHT ? (int16_t)right_state : 0;
@@ -981,14 +991,18 @@ static void run_and_compare_sound_frame(bool fire_pressed, const char *label) {
     const unsigned old_polls = poll_calls;
     const unsigned old_videos = video_calls;
     const unsigned old_batches = audio_batch_calls;
+    const unsigned old_p2_queries = p2_input_queries;
     right_state = 0u;
     sound_buttons = fire_pressed
         ? (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B) : 0u;
+    sound_p2_buttons = 0u;
     callback_frame_valid = false;
     observed_audio_frames = 0u;
     memset(observed_audio, 0, sizeof(observed_audio));
     retro_run();
     CHECK(poll_calls == old_polls + 1u, "one sound input poll per retro_run");
+    CHECK(p2_input_queries > old_p2_queries,
+          "sound path polls the independent player 2 RetroPad");
     CHECK(video_calls == old_videos + 1u, "one sound video callback per retro_run");
     CHECK(callback_frame_valid, "sound frame pixels are valid during callback");
 
@@ -1817,6 +1831,8 @@ static bool load_mvs_callback_fixture(const char *path) {
     audio_batch_calls = 0u;
     observed_audio_frames = 0u;
     sound_buttons = 0u;
+    sound_p2_buttons = 0u;
+    p2_input_queries = 0u;
     right_state = 0u;
     retro_set_environment(environment_callback);
     retro_set_video_refresh(video_callback);
