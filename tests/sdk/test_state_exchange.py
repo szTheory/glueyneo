@@ -537,6 +537,10 @@ def check_metadata(profile: str, mode: str, metadata: dict[str, object],
         require(metadata.get("profile_id") == 0x4C42324D and
                 metadata.get("configuration_id") == 3,
                 f"sdk.state.process.lb2.{mode}-profile-config-identity", report)
+        if mode == "export":
+            require(metadata.get("lb2_reset_prefix_witness") is True,
+                    "sdk.state.process.lb2.independent-reset-prefix-witness",
+                    report)
     else:
         require(metadata.get("profile_id") == 1 and
                 metadata.get("configuration_id") == 1,
