@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import hashlib
 import json
 import math
@@ -32,6 +34,9 @@ MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
 MAX_ROUTE_SECONDS = 180.0
 MAX_ROUTE_CAPTURES = 32
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024
+MAX_CAPTURE_CLASSIFIER_LINE_BYTES = 24 * 1024
+LB2_TITLE_SAMPLE_WIDTH = 96
+LB2_TITLE_SAMPLE_HEIGHT = 48
 RECEIPT_NAME = "lb2-route.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
@@ -396,34 +401,103 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
     }
 
 
+def title_logo_signature_matches(rgb: bytes) -> bool:
+    """Recognize the LB2 title's three-color logo in the bounded top-screen sample."""
+    if (type(rgb) is not bytes or
+            len(rgb) != LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_SAMPLE_HEIGHT * 3):
+        return False
+
+    orange = blue = yellow = saturated = 0
+    for offset in range(0, len(rgb), 3):
+        red, green, blue_channel = rgb[offset:offset + 3]
+        high = max(red, green, blue_channel)
+        low = min(red, green, blue_channel)
+        if high - low >= 55 and high >= 100:
+            saturated += 1
+        if red > 150 and green > 90 and blue_channel < 110 and red * 100 > green * 112:
+            orange += 1
+        if (blue_channel > 120 and blue_channel * 100 > red * 120 and
+                blue_channel * 100 > green * 120):
+            blue += 1
+        if red > 180 and green > 140 and blue_channel < 120:
+            yellow += 1
+
+    pixels = LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_SAMPLE_HEIGHT
+    minimum_palette_pixels = math.ceil(pixels * 0.003)
+    minimum_saturated_pixels = math.ceil(pixels * 0.05)
+    return (orange >= minimum_palette_pixels and blue >= minimum_palette_pixels and
+            yellow >= minimum_palette_pixels and saturated >= minimum_saturated_pixels)
+
+
+def classify_capture_text(text: str) -> str:
+    """Map private OCR text to a finite token, with an explicit attract/demo veto."""
+    compact = "".join(character for character in text.lower() if character.isalnum())
+    if "howtoplay" in compact or "attract" in compact:
+        return "unknown"
+    if "lastblade2" in compact or "lastbladeii" in compact:
+        return "title"
+    if ("kaede" in compact and "moriya" in compact and
+            any(marker in compact for marker in ("time", "fight", "99"))):
+        return "active_match"
+    if "select" in compact and ("character" in compact or "player" in compact):
+        return "character_select"
+    if "kaede" in compact or "moriya" in compact:
+        return "fighter_text"
+    return "unknown"
+
+
 def classify_capture(path: Path, deadline: float) -> tuple[str, str]:
     """Return a finite visual token and private recognized text."""
     source = r'''import Foundation
 import Vision
+import CoreGraphics
+import ImageIO
 let path = ProcessInfo.processInfo.environment["GLUEYNEO_LB2_CAPTURE"]!
+var text = ""
 let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
 request.usesLanguageCorrection = false
-do {
-    try VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:]).perform([request])
-    let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+if (try? VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:])
+        .perform([request])) != nil {
+    text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
         .joined(separator: " ").replacingOccurrences(of: "[^a-z0-9]+", with: " ",
                                                        options: .regularExpression)
-    let words = " " + text + " "
-    if text.contains("last blade 2") || text.contains("last blade ii") {
-        print("title|" + text)
-    } else if text.contains("kaede") && text.contains("moriya") &&
-              (text.contains("time") || text.contains("fight") || text.contains("99")) {
-        print("active_match|" + text)
-    } else if text.contains("select") && (text.contains("character") || text.contains("player")) {
-        print("character_select|" + text)
-    } else if text.contains("kaede") || text.contains("moriya") {
-        print("fighter_text|" + text)
+}
+let imageURL = URL(fileURLWithPath: path)
+if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
+   let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
+    let width = 96
+    let height = 48
+    var rgba = [UInt8](repeating: 0, count: width * height * 4)
+    let sampleRect = CGRect(x: CGFloat(image.width) * 0.05,
+                            y: CGFloat(image.height) * 0.08,
+                            width: CGFloat(image.width) * 0.90,
+                            height: CGFloat(image.height) * 0.50)
+    if let sample = image.cropping(to: sampleRect) {
+        rgba.withUnsafeMutableBytes { storage in
+            guard let context = CGContext(data: storage.baseAddress,
+                                          width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                              CGBitmapInfo.byteOrder32Big.rawValue) else { return }
+            context.interpolationQuality = .none
+            context.draw(sample, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        var pixels = [UInt8]()
+        pixels.reserveCapacity(width * height * 3)
+        for offset in stride(from: 0, to: rgba.count, by: 4) {
+            pixels.append(rgba[offset])
+            pixels.append(rgba[offset + 1])
+            pixels.append(rgba[offset + 2])
+        }
+        let encoded = Data(pixels).base64EncodedString()
+        print("sample|" + encoded + "|" + String(text.prefix(1024)))
     } else {
-        print("unknown|" + text)
+        print("unknown|" + String(text.prefix(1024)))
     }
-} catch {
-    print("unknown|")
+} else {
+    print("unknown|" + String(text.prefix(1024)))
 }
 '''
     environment = dict(smoke_environment())
@@ -442,12 +516,41 @@ do {
         return "unknown", ""
     route_time_remaining(deadline)
     line = result.stdout.strip()
-    if result.returncode != 0 or len(line) > 4096 or "|" not in line:
+    if (result.returncode != 0 or len(line) > MAX_CAPTURE_CLASSIFIER_LINE_BYTES or
+            "|" not in line):
         return "unknown", ""
-    token, recognized = line.split("|", 1)
+    fields = line.split("|", 2)
+    token = fields[0]
+    if token == "sample" and len(fields) == 3:
+        try:
+            sample = base64.b64decode(fields[1], validate=True)
+        except (binascii.Error, ValueError):
+            return "unknown", ""
+        expected = LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_SAMPLE_HEIGHT * 3
+        if len(sample) != expected:
+            return "unknown", ""
+        recognized = fields[2]
+        text_token = classify_capture_text(recognized)
+        if text_token != "unknown":
+            return text_token, recognized
+        compact = "".join(character for character in recognized.lower() if character.isalnum())
+        if ("howtoplay" not in compact and "attract" not in compact and
+                title_logo_signature_matches(sample)):
+            return "title", recognized
+        return "unknown", recognized
+    if len(fields) != 2:
+        return "unknown", ""
+    recognized = fields[1]
     if token not in {"title", "character_select", "fighter_text", "active_match", "unknown"}:
         return "unknown", ""
-    return token, recognized
+    if token == "title":
+        compact = "".join(character for character in recognized.lower() if character.isalnum())
+        if "howtoplay" in compact or "attract" in compact:
+            return "unknown", recognized
+        return "title", recognized
+    if token == "unknown":
+        return "unknown", recognized
+    return classify_capture_text(recognized), recognized
 
 
 def smoke_environment() -> dict[str, str]:

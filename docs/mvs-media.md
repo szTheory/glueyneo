@@ -1923,6 +1923,11 @@ presentation can occur later, so the exact screenshot frame remains unmeasured.
 Black images, runtime failures, identity failures and wrong titles still fail
 their existing independent checks. Reaching the checkpoint alone cannot pass
 recognizable-title acceptance. Missing checkpoints and early exits fail boundedly.
+The private LB2 route classifies its startup-title capture from a bounded upper-screen
+three-color logo signature when OCR misses the stylized wordmark. Its title-colored
+synthetic attract control is vetoed when OCR identifies “How To Play”; the preserved
+attract screen also fails the logo signature. Neither visual cue alone broadens the
+route's ordered title, character-selection and active-match checkpoints.
 
 ## Disabled command-NMI control
 
