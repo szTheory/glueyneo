@@ -1469,6 +1469,10 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-state"
     TIMEOUT 60
   )
+  add_test(NAME mvs_lb2_state_contract COMMAND sdk_state_test lb2)
+  add_test(NAME mvs_lb2_isolation_contract COMMAND sdk_state_test lb2-isolation)
+  set_tests_properties(mvs_lb2_state_contract mvs_lb2_isolation_contract
+    PROPERTIES LABELS "mvs;state;synthetic" TIMEOUT 180)
   add_test(NAME sdk_state_controls
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/state_controls.py

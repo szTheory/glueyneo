@@ -211,6 +211,10 @@ fail:
 }
 
 static int state_fixture_reload(gn_instance *instance, unsigned variant);
+static int state_fixture_reload_profile(gn_instance *instance,
+                                        unsigned variant, uint32_t profile,
+                                        int reverse_roles,
+                                        int word_swap_program);
 
 static int state_fixture_load(gn_instance **out_instance, unsigned variant) {
     if (out_instance == NULL) return 0;
@@ -228,20 +232,102 @@ static int state_fixture_load(gn_instance **out_instance, unsigned variant) {
     return 1;
 }
 
+static inline int state_fixture_load_lb2_layout(gn_instance **out_instance,
+                                               unsigned variant,
+                                               int reverse_roles,
+                                               int word_swap_program) {
+    if (out_instance == NULL) return 0;
+    *out_instance = NULL;
+    if (gn_create(out_instance) != GN_STATUS_OK || *out_instance == NULL) {
+        gn_destroy(*out_instance);
+        *out_instance = NULL;
+        return 0;
+    }
+    if (!state_fixture_reload_profile(*out_instance, variant,
+            GN_MVS_PROFILE_LB2, reverse_roles, word_swap_program)) {
+        gn_destroy(*out_instance);
+        *out_instance = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static inline int state_fixture_load_lb2(gn_instance **out_instance,
+                                         unsigned variant) {
+    return state_fixture_load_lb2_layout(out_instance, variant, 0, 0);
+}
+
 static int state_fixture_reload(gn_instance *instance, unsigned variant) {
+    return state_fixture_reload_profile(instance, variant,
+                                        GN_MVS_PROFILE_MSX, 0, 0);
+}
+
+static int state_fixture_reload_profile(gn_instance *instance,
+                                        unsigned variant, uint32_t profile,
+                                        int reverse_roles,
+                                        int word_swap_program) {
     if (instance == NULL) return 0;
     state_fixture_bundle bundle;
     if (!state_fixture_build(&bundle, variant)) return 0;
+    if (profile == GN_MVS_PROFILE_LB2) {
+        const size_t sample_index = GN_MVS_REGION_SAMPLES - 1u;
+        const size_t old_samples_size = bundle.lengths[sample_index];
+        const size_t new_samples_size = GN_MVS_LB2_SAMPLES_BYTES;
+        if (old_samples_size > new_samples_size ||
+            new_samples_size > UINT32_MAX ||
+            bundle.size > SIZE_MAX - (new_samples_size - old_samples_size)) {
+            state_fixture_destroy(&bundle);
+            return 0;
+        }
+        const size_t sample_offset = bundle.offsets[sample_index];
+        const size_t tail_offset = sample_offset + old_samples_size;
+        const size_t tail_bytes = bundle.size - tail_offset;
+        const size_t expansion = new_samples_size - old_samples_size;
+        uint8_t *expanded = (uint8_t *)realloc(bundle.bytes,
+                                               bundle.size + expansion);
+        if (expanded == NULL) {
+            state_fixture_destroy(&bundle);
+            return 0;
+        }
+        bundle.bytes = expanded;
+        memmove(bundle.bytes + tail_offset + expansion,
+                bundle.bytes + tail_offset, tail_bytes);
+        memset(bundle.bytes + tail_offset, 0, expansion);
+        bundle.size += expansion;
+        bundle.lengths[sample_index] = new_samples_size;
+        for (size_t index = sample_index + 1u;
+             index < STATE_FIXTURE_REGION_COUNT; ++index)
+            bundle.offsets[index] += expansion;
+        state_fixture_write_u32be(bundle.bytes + 8u, profile);
+        state_fixture_write_u32be(bundle.bytes + STATE_FIXTURE_HEADER_BYTES +
+                sample_index * STATE_FIXTURE_DESCRIPTOR_BYTES + 8u,
+            (uint32_t)new_samples_size);
+        if (word_swap_program != 0) {
+            const size_t program_index = GN_MVS_REGION_PROGRAM - 1u;
+            uint8_t *program = bundle.bytes + bundle.offsets[program_index];
+            for (size_t index = 0u; index < bundle.lengths[program_index];
+                 index += 2u) {
+                const uint8_t first = program[index];
+                program[index] = program[index + 1u];
+                program[index + 1u] = first;
+            }
+        }
+    }
     gn_mvs_manifest_v3 manifest;
     memset(&manifest, 0, sizeof(manifest));
     manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
-    manifest.profile = GN_MVS_PROFILE_MSX;
+    manifest.profile = profile;
     manifest.region_count = STATE_FIXTURE_REGION_COUNT;
     for (size_t index = 0u; index < STATE_FIXTURE_REGION_COUNT; ++index) {
+        const size_t source_index = reverse_roles != 0
+            ? STATE_FIXTURE_REGION_COUNT - 1u - index : index;
+        const gn_mvs_region_role role =
+            (gn_mvs_region_role)(source_index + 1u);
         manifest.regions[index] = (gn_mvs_region){
-            (gn_mvs_region_role)(index + 1u),
-            bundle.bytes + bundle.offsets[index], bundle.lengths[index],
-            bundle.lengths[index], GN_MVS_LAYOUT_LINEAR};
+            role, bundle.bytes + bundle.offsets[source_index],
+            bundle.lengths[source_index], bundle.lengths[source_index],
+            word_swap_program != 0 && role == GN_MVS_REGION_PROGRAM
+                ? GN_MVS_LAYOUT_WORD_SWAP : GN_MVS_LAYOUT_LINEAR};
     }
     const gn_status status = gn_load_mvs_v3(instance, &manifest);
     state_fixture_destroy(&bundle);
