@@ -181,7 +181,8 @@ glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
 add_library(glueyneo_mvs_archive STATIC src/host/mvs_archive.c)
 target_compile_features(glueyneo_mvs_archive PRIVATE c_std_17)
 target_include_directories(glueyneo_mvs_archive PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib)
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
+  ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(glueyneo_mvs_archive PRIVATE glueyneo_mvs_zlib)
 set_target_properties(glueyneo_mvs_archive PROPERTIES C_STANDARD 17
   C_STANDARD_REQUIRED YES C_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON)
@@ -351,7 +352,8 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   target_compile_features(glueyneo_libretro_observed PRIVATE c_std_17)
   target_compile_definitions(glueyneo_libretro_observed PRIVATE
     GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
-    GLUEYNEO_MVS_INPUT_OBSERVATIONS)
+    GLUEYNEO_MVS_INPUT_OBSERVATIONS
+    GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC)
   set_target_properties(glueyneo_libretro_observed PROPERTIES
     C_STANDARD 17
     C_STANDARD_REQUIRED YES
@@ -778,7 +780,8 @@ if(GLUEYNEO_BUILD_TESTS)
   # production archive library with immutable payload digests.
   add_library(glueyneo_mvs_archive_test STATIC src/host/mvs_archive.c)
   target_include_directories(glueyneo_mvs_archive_test PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib)
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_features(glueyneo_mvs_archive_test PRIVATE c_std_17)
   target_compile_definitions(glueyneo_mvs_archive_test PRIVATE
     MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
@@ -1899,6 +1902,11 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME qualification_frontend_replay
     COMMAND ${Python3_EXECUTABLE} -B -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_frontend_replay.py)
+  add_test(NAME libretro_lb2_route_contract
+    COMMAND ${Python3_EXECUTABLE} -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/test_lb2_frontend.py")
+  set_tests_properties(libretro_lb2_route_contract PROPERTIES
+    LABELS "libretro;mvs;qualification;synthetic" TIMEOUT 60)
   set_tests_properties(qualification_frontend_replay PROPERTIES
     LABELS "qualification-tools;libretro" TIMEOUT 30)
   # The register consistency check reads planning state, which a source archive

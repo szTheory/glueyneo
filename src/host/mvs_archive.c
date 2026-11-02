@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "mvs_archive.h"
+#include "glueyneo/glueyneo.h"
 #include <zlib.h>
 
 #include <limits.h>
@@ -46,6 +47,7 @@
 #define ZIP_INPUT_MAX (64u * 1024u * 1024u)
 #define REGION_MAX (48u * 1024u * 1024u)
 #define OUTPUT_MAX (64u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
+#define LB2_OUTPUT_MAX (70u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
 #define BUNDLE_HEADER 16u
 #define BUNDLE_ENTRY_HEADER 12u
 
@@ -264,6 +266,50 @@ static const source_member selected_sources[] = {
     {"250-c5.c5", 0x800000u, 6u, 0x2000000u, TRANSFORM_EVEN, 0xa4b56124u, "d41069856df990a1a99d39fb263c8303389d5475"},
     {"250-c6.c6", 0x800000u, 6u, 0x2000000u, TRANSFORM_ODD, 0x83e3e69du, "39be66287696829d243fb71b3fb8b7dc2bc3298f"},
 };
+
+/* Pinned MAME lastbld2 ID-0243 later revision, neogeo.cpp at
+ * 31e52312c59e4d60d70235118bcbccd220f5232e. ZIP names are diagnostics only;
+ * production selection uses size, CRC and SHA-1 before applying these loads. */
+static const source_member selected_lb2_sources[] = {
+    {"243-pg1.p1", 0x100000u, 2u, 0x000000u, TRANSFORM_WORD_SWAP, 0xaf1e6554u, "bd8526f60c2472937728a5d933fbd19d899f2cba"},
+    {"243-pg2.sp2", 0x400000u, 2u, 0x100000u, TRANSFORM_WORD_SWAP, 0xadd4a30bu, "7db62564db49fe0218cbb35b119d62582a24d658"},
+    {"243-s1.s1", 0x020000u, 3u, 0u, TRANSFORM_COPY, 0xc9cd2298u, "a9a18b5347f9dbe29a2ccb63fd4c8fd19537bf8b"},
+    {"243-m1.m1", 0x020000u, 4u, 0u, TRANSFORM_COPY, 0xacf12d10u, "6e6b98cc1fa44f24a5168877559b0055e6957b60"},
+    {"243-v1.v1", 0x400000u, 5u, 0x000000u, TRANSFORM_COPY, 0xf7ee6fbbu, "55137bcabeeb590e40a9b8a7c07dd106e4d12a90"},
+    {"243-v2.v2", 0x400000u, 5u, 0x400000u, TRANSFORM_COPY, 0xaa9e4df6u, "a0b91f63e2552a8ad9e0d1af00e2c38288637161"},
+    {"243-v3.v3", 0x400000u, 5u, 0x800000u, TRANSFORM_COPY, 0x4ac750b2u, "585a154acc67bd84ea5b944686b78ed082b768d9"},
+    {"243-v4.v4", 0x400000u, 5u, 0xc00000u, TRANSFORM_COPY, 0xf5c64ba6u, "2eac455def8c27090862cc042f65a3a8aad88283"},
+    {"243-c1.c1", 0x800000u, 6u, 0x0000000u, TRANSFORM_EVEN, 0x5839444du, "0616921c4cce20422563578bd0e806d359508599"},
+    {"243-c2.c2", 0x800000u, 6u, 0x0000000u, TRANSFORM_ODD, 0xdd087428u, "ca27fdb60425664956a18c021ea465f452fb1527"},
+    {"243-c3.c3", 0x800000u, 6u, 0x1000000u, TRANSFORM_EVEN, 0x6054cbe0u, "ec2f65e9c930250ee25fd064ee5ae76a7a9c61d9"},
+    {"243-c4.c4", 0x800000u, 6u, 0x1000000u, TRANSFORM_ODD, 0x8bd2a9d2u, "0935df65cd2b0891a708bcc0f1c188148058d4b5"},
+    {"243-c5.c5", 0x800000u, 6u, 0x2000000u, TRANSFORM_EVEN, 0x6a503dcfu, "23241b16d7e20f923d41186b29487ab922c7f530"},
+    {"243-c6.c6", 0x800000u, 6u, 0x2000000u, TRANSFORM_ODD, 0xec9c36d0u, "e145e9e359000dda6e1dfe95a996bc6d29cfca21"},
+};
+
+enum { SELECTED_PROFILE_MSX, SELECTED_PROFILE_LB2 };
+
+static uint32_t expected_size(uint32_t role);
+
+static const source_member *selected_sources_for_profile(int profile) {
+    return profile == SELECTED_PROFILE_LB2 ? selected_lb2_sources : selected_sources;
+}
+
+static size_t selected_source_count(int profile) {
+    return profile == SELECTED_PROFILE_LB2
+        ? sizeof(selected_lb2_sources) / sizeof(selected_lb2_sources[0])
+        : sizeof(selected_sources) / sizeof(selected_sources[0]);
+}
+
+static uint32_t expected_selected_size(uint32_t role, int profile) {
+    if (profile == SELECTED_PROFILE_LB2) {
+        static const uint32_t sizes[SELECTED_ROLE_MAX] = {
+            0x80000u, 0x500000u, 0x20000u, 0x20000u, 0x1000000u,
+            0x3000000u, 0x20000u, 0x20000u};
+        return role == 0u || role > SELECTED_ROLE_MAX ? 0u : sizes[role - 1u];
+    }
+    return expected_size(role);
+}
 
 static const source_member selected_bios = {
     "sp-s2.sp1", 0x20000u, 1u, 0u, TRANSFORM_WORD_SWAP,
@@ -624,10 +670,11 @@ fail:
 }
 
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
-static const source_member *find_source(const char *name) {
+static const source_member *find_source(const char *name, int profile) {
     /* Exact fixture names keep older synthetic loader tests deterministic. */
-    for (size_t i = 0u; i < sizeof(selected_sources) / sizeof(selected_sources[0]); ++i)
-        if (strcmp(name, selected_sources[i].name) == 0) return &selected_sources[i];
+    const source_member *sources = selected_sources_for_profile(profile);
+    for (size_t i = 0u; i < selected_source_count(profile); ++i)
+        if (strcmp(name, sources[i].name) == 0) return &sources[i];
     return NULL;
 }
 
@@ -683,8 +730,11 @@ static const source_member *find_bios_source(const char *name) {
     return NULL;
 }
 
-static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive) {
+static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive,
+                                     int profile) {
     uint64_t mask = 0u;
+    const source_member *sources = selected_sources_for_profile(profile);
+    const size_t source_count = selected_source_count(profile);
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
     if (bios_archive) {
         for (size_t index = 0u; index < 3u; ++index) {
@@ -693,9 +743,8 @@ static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive) 
                 mask |= UINT64_C(1) << index;
         }
     } else {
-        for (size_t index = 0u;
-             index < sizeof(selected_sources) / sizeof(selected_sources[0]); ++index) {
-            if (entry->expanded == selected_sources[index].size)
+        for (size_t index = 0u; index < source_count; ++index) {
+            if (entry->expanded == sources[index].size)
                 mask |= UINT64_C(1) << index;
         }
     }
@@ -707,10 +756,9 @@ static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive) 
                 mask |= UINT64_C(1) << index;
         }
     } else {
-        for (size_t index = 0u;
-             index < sizeof(selected_sources) / sizeof(selected_sources[0]); ++index) {
-            if (entry->expanded == selected_sources[index].size &&
-                entry->crc == selected_sources[index].crc)
+        for (size_t index = 0u; index < source_count; ++index) {
+            if (entry->expanded == sources[index].size &&
+                entry->crc == sources[index].crc)
                 mask |= UINT64_C(1) << index;
         }
     }
@@ -719,6 +767,7 @@ static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive) 
 }
 
 static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
+                            int profile,
                             zip_entry entries[SOURCE_ENTRIES_MAX], size_t *entry_count) {
     if (zip == NULL || size < 22u) return IMPORT_MALFORMED;
     if (size > SOURCE_ZIP_MAX) return IMPORT_LIMIT;
@@ -799,8 +848,8 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
                  * Payload identity is resolved after exact expansion and CRC. */
                 if (status == IMPORT_OK)
                     for (size_t i = 0u; i < found; ++i)
-                        parsed[i].candidate_mask = source_candidate_mask(
-                            &parsed[i], bios_archive);
+                            parsed[i].candidate_mask = source_candidate_mask(
+                                &parsed[i], bios_archive, profile);
                 candidate_status = status;
                 if (status == IMPORT_OK) { ++candidates; memcpy(accepted, parsed, found * sizeof(parsed[0])); accepted_count = found; }
             }
@@ -875,19 +924,24 @@ static void source_image_write(const source_member *member,
     }
 }
 
-static int normalize_selected(const uint8_t *game_zip, size_t game_size,
-                               const uint8_t *bios_zip, size_t bios_size,
-                               uint8_t **out_bundle, size_t *out_size,
-                               gn_mvs_archive_role *failure_role) {
+static int normalize_selected_profile(const uint8_t *game_zip, size_t game_size,
+                                      const uint8_t *bios_zip, size_t bios_size,
+                                      int profile, uint8_t **out_bundle,
+                                      size_t *out_size,
+                                      gn_mvs_archive_role *failure_role) {
     if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_NONE;
     if (out_bundle == NULL || out_size == NULL) return IMPORT_MALFORMED;
     *out_bundle = NULL; *out_size = 0u;
     if (game_size > SOURCE_ZIP_MAX || bios_size > SOURCE_ZIP_MAX || game_size > SIZE_MAX - bios_size ||
         game_size + bios_size > 128u * 1024u * 1024u) return IMPORT_LIMIT;
     zip_entry game[SOURCE_ENTRIES_MAX], bios[SOURCE_ENTRIES_MAX]; size_t game_count = 0u, bios_count = 0u;
-    int status = parse_source_zip(game_zip, game_size, 0, game, &game_count);
+    const source_member *sources = selected_sources_for_profile(profile);
+    const size_t source_count = selected_source_count(profile);
+    int status = parse_source_zip(game_zip, game_size, 0, profile, game,
+                                  &game_count);
     if (status != IMPORT_OK) return status;
-    status = parse_source_zip(bios_zip, bios_size, 1, bios, &bios_count);
+    status = parse_source_zip(bios_zip, bios_size, 1, profile, bios,
+                              &bios_count);
     if (status != IMPORT_OK) return status;
     int main_bios_hint = 0;
     int bios_named[3] = {0};
@@ -927,8 +981,10 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
     output_roles[Y_ZOOM_ROLE - 1u] = Y_ZOOM_ROLE;
     size_t output_size = BUNDLE_HEADER + (size_t)output_count * BUNDLE_ENTRY_HEADER;
     for (uint32_t index = 0u; index < output_count; ++index)
-        output_size += expected_size(output_roles[index]);
-    if (output_size > OUTPUT_MAX) return IMPORT_LIMIT;
+        output_size += expected_selected_size(output_roles[index], profile);
+    if (output_size > (profile == SELECTED_PROFILE_LB2 ? LB2_OUTPUT_MAX
+                                                       : OUTPUT_MAX))
+        return IMPORT_LIMIT;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
     /* Test-only allocation-failure seam, absent from the shipping importer. */
     const char *fail_mode = getenv("MVS_IMPORT_TEST_FAIL_ALLOC");
@@ -946,17 +1002,19 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
     if (bundle == NULL) return IMPORT_MEMORY;
     memcpy(bundle, "GNMV", 4u);
     put32(bundle + 4u, GNMV_VERSION_Y_ZOOM);
-    put32(bundle + 8u, UINT32_C(0x4d53584d));
+    put32(bundle + 8u, profile == SELECTED_PROFILE_LB2
+        ? GN_MVS_PROFILE_LB2 : GN_MVS_PROFILE_MSX);
     put32(bundle + 12u, output_count);
     uint8_t *regions[SELECTED_ROLE_MAX + 1u] = {NULL}; size_t cursor = BUNDLE_HEADER;
     for (uint32_t index = 0u; index < output_count; ++index) {
         const uint32_t role = output_roles[index];
-        put32(bundle + cursor, role); put64(bundle + cursor + 4u, expected_size(role)); cursor += BUNDLE_ENTRY_HEADER;
-        regions[role] = bundle + cursor; cursor += expected_size(role);
+        const uint32_t role_size = expected_selected_size(role, profile);
+        put32(bundle + cursor, role); put64(bundle + cursor + 4u, role_size); cursor += BUNDLE_ENTRY_HEADER;
+        regions[role] = bundle + cursor; cursor += role_size;
     }
     uint8_t *temporary = (uint8_t *)archive_malloc(0x800000u);
     if (temporary == NULL) { status = IMPORT_MEMORY; goto selected_fail; }
-    uint8_t game_seen[sizeof(selected_sources) / sizeof(selected_sources[0])] = {0};
+    uint8_t game_seen[14] = {0};
     uint8_t bios_seen[3] = {0};
     /* The BIOS archive is verified first so a missing or wrong BIOS is reported
      * as such regardless of the game archive's own identity. */
@@ -969,13 +1027,13 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
             if (status != IMPORT_OK) { archive_free(temporary); goto selected_fail; }
             const uint64_t candidate_mask = entries[i].candidate_mask;
             if (candidate_mask == 0u) continue;
-            const size_t candidate_count = z == 0u
-                ? sizeof(selected_sources) / sizeof(selected_sources[0]) : 3u;
-            size_t matched[13];
+            const size_t candidate_count = z == 0u ? source_count : 3u;
+            size_t matched[14];
             size_t matched_count = 0u;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
             const source_member *named_fixture = z == 0u
-                ? find_source(entries[i].name) : find_bios_source(entries[i].name);
+                ? find_source(entries[i].name, profile)
+                : find_bios_source(entries[i].name);
             const char *fixture_archive_kind = z == 0u ? "GAME" : "BIOS";
 #endif
 #if !defined(MVS_IMPORT_TEST_IDENTITIES) || \
@@ -989,7 +1047,7 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
                 archive_test_note_candidate_attempt();
 #endif
                 const source_member *candidate_member = z == 0u
-                    ? &selected_sources[candidate] : bios_source_at(candidate);
+                    ? &sources[candidate] : bios_source_at(candidate);
                 if (entries[i].expanded != candidate_member->size) continue;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
                 uint32_t fixture_crc = 0u;
@@ -1021,11 +1079,11 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
                 continue;
             }
             const source_member *member = z == 0u
-                ? &selected_sources[matched[0]] : bios_source_at(matched[0]);
+                ? &sources[matched[0]] : bios_source_at(matched[0]);
             for (size_t candidate_index = 1u; candidate_index < matched_count;
                  ++candidate_index) {
                 const source_member *candidate_member = z == 0u
-                    ? &selected_sources[matched[candidate_index]]
+                    ? &sources[matched[candidate_index]]
                     : bios_source_at(matched[candidate_index]);
                 if (!source_geometry_equal(member, candidate_member)) {
                     if (z == 1u && failure_role != NULL)
@@ -1068,7 +1126,7 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
         status = IMPORT_ZOOM_INCOMPATIBLE;
         goto selected_fail;
     }
-    for (size_t index = 0u; index < sizeof(game_seen) / sizeof(game_seen[0]); ++index) {
+    for (size_t index = 0u; index < source_count; ++index) {
         if (!game_seen[index]) {
             status = IMPORT_UNSUPPORTED_SET;
             goto selected_fail;
@@ -1081,6 +1139,17 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
 selected_fail:
     archive_free(bundle);
     return status;
+}
+
+static int normalize_selected(const uint8_t *game_zip, size_t game_size,
+                              const uint8_t *bios_zip, size_t bios_size,
+                              uint8_t **out_bundle, size_t *out_size,
+                              gn_mvs_archive_role *failure_role) {
+    int status = normalize_selected_profile(game_zip, game_size, bios_zip,
+        bios_size, SELECTED_PROFILE_MSX, out_bundle, out_size, failure_role);
+    if (status != IMPORT_UNSUPPORTED_SET) return status;
+    return normalize_selected_profile(game_zip, game_size, bios_zip, bios_size,
+        SELECTED_PROFILE_LB2, out_bundle, out_size, failure_role);
 }
 
 

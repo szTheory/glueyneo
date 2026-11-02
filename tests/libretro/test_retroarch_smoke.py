@@ -1079,6 +1079,18 @@ class RetroArchContinuationLogTests(unittest.TestCase):
         self.assertEqual(len(parsed["frames"][0]["video"]), smoke.CONTINUATION_VIDEO_BYTES)
         self.assertEqual(parsed["frames"][3]["input_mask"], 3)
 
+    def test_post_restore_frames_accept_p2_input_mask_within_supported_bits(self):
+        records = self.records()
+        frame_zero = next(index for index, line in enumerate(records)
+                          if line.startswith(b"glueyneo: continuation F 0 "))
+        records[frame_zero] = b"glueyneo: continuation F 0 101411 100 2"
+        parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(parsed["frames"][0]["input_mask"], 0x18C23)
+
+        records[frame_zero] = b"glueyneo: continuation F 0 1048576 100 2"
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+
     def test_frame_barrier_waits_for_synchronous_video_and_audio_trace(self):
         records = self.records()
         first_frame = records.index(next(record for record in records
@@ -2105,6 +2117,15 @@ class ActiveSceneObservationTests(unittest.TestCase):
         self.assertEqual(records[-1]["sampled_mask"], 32)
         self.assertEqual(records[-1]["successful_video_sequence"], 1)
         self.assertEqual(records[-1]["invocation_id"], "fresh")
+        two_player = parser("glueyneo: mvs B 0 0 0 0\n"
+                            "glueyneo: mvs S 1 101411 0 0\n"
+                            "glueyneo: mvs V 1 101411 1 202752\n",
+                            invocation_id="two-player")
+        self.assertEqual(two_player[-1]["sampled_mask"], 0x18C23)
+        with self.assertRaises(smoke.SmokeBlocked):
+            parser("glueyneo: mvs B 0 0 0 0\n"
+                   "glueyneo: mvs S 1 1048576 0 0\n",
+                   invocation_id="invalid-two-player-mask")
 
     CHAIN = ("glueyneo: mvs B 0 0 0 0\n"
              "glueyneo: mvs S 1 0 0 0\n"
@@ -2699,6 +2720,9 @@ class ActiveSceneObservationTests(unittest.TestCase):
         for key, value in {"select": "num1", "start": "num2", "up": "up", "down": "down",
                            "left": "left", "right": "right", "b": "z", "a": "x", "y": "a", "x": "s"}.items():
             self.assertIn(f'input_player1_{key} = "{value}"', config)
+        for key, value in {"select": "num3", "start": "num4", "up": "i", "down": "k",
+                           "left": "j", "right": "l", "b": "b", "a": "n", "y": "m", "x": "o"}.items():
+            self.assertIn(f'input_player2_{key} = "{value}"', config)
 
     def test_original_callback_trace_parses_when_executable_is_supplied(self):
         # CTest may supply the synthetic callback producer; no private media.
@@ -5761,16 +5785,16 @@ class FrontendAudioCaptureTests(unittest.TestCase):
         parse = getattr(smoke,"parse_frontend_audio_frames",None)
         self.assertTrue(callable(parse))
         first="glueyneo: MVS audio frame: 1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n"
-        second="glueyneo: MVS audio frame: 2 64 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n"
+        second="glueyneo: MVS audio frame: 2 101411 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n"
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"log"
             path.write_text(first+second)
             rows=parse(path)
             self.assertEqual(len(rows),2)
-            self.assertEqual(rows[1]["sampled_mask"],64)
+            self.assertEqual(rows[1]["sampled_mask"],0x18C23)
             self.assertEqual(rows[1]["chip"]["fm_key_on_writes"],1)
             self.assertFalse(rows[1]["chip"]["chip_reset"])
-            for bad in ("",second,first+first,first+second.replace("2 64","3 64"),
+            for bad in ("",second,first+first,first+second.replace("2 101411","3 101411"),
                         first.replace("202752","0"),first.replace(" 811 "," 813 "),
                         first.replace(" 0 135168 "," 2 135168 "),first.rstrip()+" extra\n"):
                 path.write_text(bad)

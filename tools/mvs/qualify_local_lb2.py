@@ -20,15 +20,21 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v5"
-RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v3"
+MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v6"
+RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v4"
+DISCOVERY_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-selector-discovery-receipt.v1"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
-SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0, 0x40, 0)
+SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0, 0x400, 0, 0x800, 0,
+                  0x10000, 0, 0x40, 0)
 SELECTOR_PHASES = ("credit", "credit-release", "p1-start", "p1-start-release",
                    "advance-how-to-play", "advance-how-to-play-release",
+                   "coin2", "coin2-release", "p2-start", "p2-start-release",
+                   "confirm-moriya", "confirm-moriya-release",
                    "confirm-kaede", "confirm-kaede-release")
+DISCOVERY_SELECTOR_PHASES = SELECTOR_PHASES[:10]
+DISCOVERY_SELECTOR_MASKS = SELECTOR_MASKS[:10]
 MAX_SELECTOR_NEUTRAL_LAG_FRAMES = 8
 MAX_LOG_BYTES = 16 * 1024 * 1024
 MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
@@ -36,17 +42,19 @@ MAX_ROUTE_SECONDS = 180.0
 MAX_ROUTE_CAPTURES = 32
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024
 MAX_CAPTURE_CLASSIFIER_LINE_BYTES = 24 * 1024
+MVS_INPUT_SUPPORTED_MASK = 0x000FFFFF
 LB2_TITLE_SAMPLE_WIDTH = 64
 LB2_TITLE_LOGO_HEIGHT = 32
 LB2_TITLE_FOOTER_HEIGHT = 24
 LB2_TITLE_SAMPLE_HEIGHT = LB2_TITLE_LOGO_HEIGHT + LB2_TITLE_FOOTER_HEIGHT
 RECEIPT_NAME = "lb2-route.json"
+DISCOVERY_RECEIPT_NAME = "lb2-selector-discovery.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
 CONFIGURATION_POLICY = "lb2-system-first-fixed-v1"
 STARTUP_READY_POLICY = "mvs-bios-title-demo-event-v1"
-SELECTOR_SAMPLE_ACK_POLICY = "how-to-play-advance-kaede-confirm-one-frame-sampled-v3"
-ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-how-to-play-kaede-confirm-v5"
+SELECTOR_SAMPLE_ACK_POLICY = "how-to-play-p2-join-moriya-kaede-confirm-one-frame-sampled-v4"
+ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-p2-join-v6"
 
 
 class QualificationError(RuntimeError):
@@ -54,6 +62,52 @@ class QualificationError(RuntimeError):
         super().__init__(reason)
         self.stage = stage
         self.reason = reason
+
+
+class SelectorDiscoveryComplete(Exception):
+    """Internal control flow after preserving the bounded selector capture."""
+
+
+def validate_selector_discovery_contract(receipt: dict[str, object]) -> None:
+    """Require a fresh P2 selector capture and prove discovery sent no confirm."""
+    rows = receipt.get("selector_inputs")
+    captures = receipt.get("captures")
+    discovery = receipt.get("discovery")
+    selector = next((row for row in captures if isinstance(row, dict) and
+                     row.get("stage") == "two-player-character-selection"), None) \
+        if isinstance(captures, list) else None
+    phases = ([row.get("phase") for row in rows if isinstance(row, dict)]
+              if isinstance(rows, list) else [])
+    masks = ([row.get("mask") for row in rows if isinstance(row, dict)]
+             if isinstance(rows, list) else [])
+    frame_values = ([row.get("guest_frame_start") for row in rows
+                     if isinstance(row, dict)] if isinstance(rows, list) else [])
+    if (receipt.get("schema") != DISCOVERY_RECEIPT_SCHEMA or
+            receipt.get("mode") != "selector-discovery" or
+            receipt.get("status") != "discovered" or
+            phases != list(DISCOVERY_SELECTOR_PHASES) or
+            masks != list(DISCOVERY_SELECTOR_MASKS) or
+            len(frame_values) != len(DISCOVERY_SELECTOR_PHASES) or
+            any(type(frame) is not int or frame < 1 for frame in frame_values) or
+            any(previous >= current for previous, current in
+                zip(frame_values, frame_values[1:])) or
+            any(row.get("frames") != 1 or
+                row.get("guest_frame_end") != row.get("guest_frame_start")
+                for row in rows if isinstance(row, dict)) or
+            not isinstance(discovery, dict) or
+            discovery.get("status") != "awaiting-private-cursor-review" or
+            not isinstance(selector, dict) or
+            selector.get("token") != "two_player_character_select" or
+            not selector_cursor_evidence_valid(selector) or
+            discovery.get("selector_capture_sha256") != selector.get("sha256") or
+            receipt.get("guest_frames", 0) < frame_values[-1] or
+            receipt.get("guest_frames", MAX_GUEST_FRAMES + 1) > MAX_GUEST_FRAMES or
+            receipt.get("ordered_checkpoints", [])[-1:] !=
+                ["two_player_selector_capture"] or
+            any(phase in phases for phase in
+                ("confirm-moriya", "confirm-moriya-release",
+                 "confirm-kaede", "confirm-kaede-release"))):
+        raise QualificationError("receipt", "selector-discovery-contract-invalid")
 
 
 def load_smoke():
@@ -476,6 +530,83 @@ def selection_footer_signature_matches(rgb: bytes) -> bool:
     return longest_run >= 9
 
 
+def two_player_selection_text(text: str) -> bool:
+    """Require OCR for the P2 label in a Player Select context.
+
+    The selected image's P1 label is visible but OCR misses it at native size;
+    its left/right slot is verified separately from the in-memory color sample.
+    """
+    compact = "".join(character for character in text.lower() if character.isalnum())
+    if "attract" in compact or "howtoplay" in compact:
+        return False
+    selector_label = any(marker in compact for marker in
+                          ("playerselect", "plaverselect", "characterselect"))
+    return "p2" in compact and selector_label
+
+
+def two_player_cursor_markers_match(rgb: bytes) -> bool:
+    """Require the blue P1 and red P2 slot labels in their expected columns.
+
+    Cursor art can carry the same colors on the opposite half of the grid.
+    Restrict this test to the label columns and allow vertical placement
+    changes within the sampled upper panel.
+    """
+    if (type(rgb) is not bytes or
+            len(rgb) != LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_SAMPLE_HEIGHT * 3):
+        return False
+
+    def largest_color_component(x0: int, x1: int, predicate) -> int:
+        remaining = set()
+        for y in range(LB2_TITLE_LOGO_HEIGHT):
+            for x in range(x0, x1):
+                offset = (y * LB2_TITLE_SAMPLE_WIDTH + x) * 3
+                if predicate(*rgb[offset:offset + 3]):
+                    remaining.add((x, y))
+        largest = 0
+        while remaining:
+            component = 0
+            pending = [remaining.pop()]
+            while pending:
+                x, y = pending.pop()
+                component += 1
+                for next_y in range(max(0, y - 1),
+                                    min(LB2_TITLE_LOGO_HEIGHT, y + 2)):
+                    for next_x in range(max(x0, x - 1), min(x1, x + 2)):
+                        point = (next_x, next_y)
+                        if point in remaining:
+                            remaining.remove(point)
+                            pending.append(point)
+            largest = max(largest, component)
+        return largest
+
+    p1_blue = largest_color_component(
+        14, 24,
+        lambda red, green, blue: blue > 120 and blue * 100 > red * 120 and
+        blue * 100 > green * 100)
+    p2_red = largest_color_component(
+        40, 50,
+        lambda red, green, blue: red > 145 and red * 100 > green * 125 and
+        red * 100 > blue * 115)
+    return p1_blue >= 3 and p2_red >= 4
+
+
+def selector_cursor_evidence(capture_sha256: str) -> dict[str, object]:
+    return {
+        "p1_slot": "first-row-left", "p2_slot": "first-row-right",
+        "p1_marker": "blue", "p2_marker": "red",
+        "selection_footer": True,
+        "capture_sha256": capture_sha256,
+    }
+
+
+def selector_cursor_evidence_valid(capture: dict[str, object]) -> bool:
+    capture_sha256 = capture.get("sha256")
+    evidence = capture.get("selector_cursor_evidence")
+    return (isinstance(capture_sha256, str) and len(capture_sha256) == 64 and
+            isinstance(evidence, dict) and
+            evidence == selector_cursor_evidence(capture_sha256))
+
+
 def classify_capture_text(text: str) -> str:
     """Map private OCR text to a finite token, with an explicit attract/demo veto."""
     compact = "".join(character for character in text.lower() if character.isalnum())
@@ -483,6 +614,8 @@ def classify_capture_text(text: str) -> str:
         return "unknown"
     if "howtoplay" in compact:
         return "how_to_play"
+    if ability_prompt_text(text):
+        return "ability_prompt_interstitial"
     if "lastblade2" in compact or "lastbladeii" in compact:
         return "title"
     if ("kaede" in compact and "moriya" in compact and
@@ -495,8 +628,23 @@ def classify_capture_text(text: str) -> str:
     return "unknown"
 
 
+def ability_prompt_text(text: str) -> bool:
+    """Recognize a combined Speed/Power mode prompt as a non-passing screen."""
+    compact = "".join(character for character in text.lower() if character.isalnum())
+    return ("speed" in compact and "power" in compact and
+            any(marker in compact for marker in ("mode", "select", "style", "type")))
+
+
+def record_ability_prompt_checkpoint(attempt: dict[str, object],
+                                    capture: dict[str, object]) -> None:
+    if (capture.get("token") == "ability_prompt_interstitial" and
+            "ability_prompt_interstitial" not in attempt["ordered_checkpoints"]):
+        attempt["ordered_checkpoints"].append("ability_prompt_interstitial")
+
+
 def classify_capture(path: Path, deadline: float,
-                     stage: str | None = None) -> tuple[str, str]:
+                     stage: str | None = None) -> tuple[str, str] | tuple[
+                         str, str, dict[str, object] | None]:
     """Return a finite visual token and private recognized text."""
     source = r'''import Foundation
 import Vision
@@ -599,6 +747,23 @@ if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
         if len(sample) != expected:
             return "unknown", ""
         recognized = fields[2]
+        if stage in {"two-player-character-selection",
+                     "p2-confirmed-character-selection"}:
+            compact = "".join(character for character in recognized.lower()
+                              if character.isalnum())
+            if "attract" in compact:
+                return "unknown", recognized, None
+            if "howtoplay" in compact:
+                return "how_to_play", recognized, None
+            if (stage == "p2-confirmed-character-selection" and
+                    ability_prompt_text(recognized)):
+                return "ability_prompt_interstitial", recognized, None
+            if (selection_footer_signature_matches(sample) and
+                    two_player_cursor_markers_match(sample)):
+                capture_sha256, _size = sha256_file(path, MAX_CAPTURE_BYTES)
+                return ("two_player_character_select", recognized,
+                        selector_cursor_evidence(capture_sha256))
+            return "unknown", recognized, None
         text_token = classify_capture_text(recognized)
         if text_token != "unknown":
             return text_token, recognized
@@ -617,9 +782,15 @@ if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
     if len(fields) != 2:
         return "unknown", ""
     recognized = fields[1]
-    if token not in {"title", "how_to_play", "character_select", "fighter_text",
-                     "active_match", "unknown"}:
+    if token not in {"title", "how_to_play", "character_select", "two_player_character_select", "fighter_text",
+                     "active_match", "ability_prompt_interstitial", "unknown"}:
         return "unknown", ""
+    if (stage in {"p2-confirmed-character-selection", "first-match"} and
+            ability_prompt_text(recognized)):
+        return "ability_prompt_interstitial", recognized
+    if stage in {"two-player-character-selection",
+                 "p2-confirmed-character-selection"}:
+        return "unknown", recognized
     if token == "title":
         compact = "".join(character for character in recognized.lower() if character.isalnum())
         if "attract" in compact:
@@ -872,7 +1043,7 @@ def selector_input_evidence(phase: str, mask: int,
     sampled_rows = after[len(before):]
     if (type(prior_frame) is not int or type(guest_frame) is not int or
             type(prior_mask) is not int or type(current.get("sampled_mask")) is not int or
-            not 0 <= prior_mask <= 1023 or
+            not 0 <= prior_mask <= MVS_INPUT_SUPPORTED_MASK or
             not 1 <= len(sampled_rows) <= MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1 or
             any(type(row.get("sequence")) is not int or
                 row["sequence"] != prior_frame + index + 1
@@ -900,7 +1071,7 @@ def set_selector_mask_for_one_frame(smoke, keys, collector, log: Path, process,
     if not before:
         raise QualificationError("observations", "no-completed-guest-frame-observed")
     prior_mask = before[-1].get("sampled_mask")
-    if type(prior_mask) is not int or not 0 <= prior_mask <= 1023:
+    if type(prior_mask) is not int or not 0 <= prior_mask <= MVS_INPUT_SUPPORTED_MASK:
         raise QualificationError("schedule", "selector-input-frame-evidence-invalid")
     collector.expect_mask(mask)
     try:
@@ -1089,12 +1260,17 @@ def take_capture(smoke, collector, keys, captures: Path, mask: int,
                 raise QualificationError(
                     "video", "capture-original-cleanup-failed") from error
         route_time_remaining(deadline)
-        token, recognized = classify_capture(stored, deadline, stage)
+        classification = classify_capture(stored, deadline, stage)
+        token, recognized = classification[:2]
+        selector_evidence = classification[2] if len(classification) == 3 else None
         route_time_remaining(deadline)
-        return {"stage": stage, "token": token,
-                "relative_path": stored.relative_to(captures.parent).as_posix(),
-                "sha256": hashlib.sha256(stored.read_bytes()).hexdigest(),
-                "recognized_text": recognized, "binding": binding}
+        capture = {"stage": stage, "token": token,
+                   "relative_path": stored.relative_to(captures.parent).as_posix(),
+                   "sha256": hashlib.sha256(stored.read_bytes()).hexdigest(),
+                   "recognized_text": recognized, "binding": binding}
+        if selector_evidence is not None:
+            capture["selector_cursor_evidence"] = selector_evidence
+        return capture
     except smoke.SmokeBlocked as error:
         if time.monotonic() >= deadline:
             raise QualificationError("timeout", "fixed-route-deadline-exceeded") from error
@@ -1137,8 +1313,10 @@ def visual_effect(before: dict[str, object], after: dict[str, object], smoke) ->
             "changed_fraction": fraction}
 
 
-def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, object]:
-    receipt_path = output / RECEIPT_NAME
+def run_route(manifest: dict[str, object], output: Path, smoke, *,
+              selector_discovery: bool = False) -> dict[str, object]:
+    receipt_path = output / (DISCOVERY_RECEIPT_NAME if selector_discovery
+                             else RECEIPT_NAME)
     if receipt_path.exists() or receipt_path.is_symlink():
         raise QualificationError("receipt", "no-replace-receipt-already-exists")
     try:
@@ -1157,7 +1335,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
     process = None
     exit_code = None
     attempt: dict[str, object] = {
-        "schema": RECEIPT_SCHEMA, "status": "running", "mode": "route",
+        "schema": DISCOVERY_RECEIPT_SCHEMA if selector_discovery else RECEIPT_SCHEMA,
+        "status": "running", "mode": "selector-discovery" if selector_discovery else "route",
         "invocation_id": invocation, "fixed_target": {
             "player1": "Kaede", "opponent": "Moriya",
             "stage_policy": "ordinary-default", "guest_frame_ceiling": MAX_GUEST_FRAMES,
@@ -1287,11 +1466,6 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                     if capture["token"] == "character_select":
                         selection = capture
                         attempt["ordered_checkpoints"].append("character_select")
-                        attempt["selection_target"] = {
-                            "player1": "Kaede",
-                            "evidence": "fresh-default-p1-highlight-before-confirmation",
-                            "capture_sha256": capture["sha256"],
-                        }
                         break
                     rows = read_route_rows(smoke, log, audio_frame_log)
                     if len(rows) + 2 >= MAX_GUEST_FRAMES:
@@ -1300,8 +1474,9 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 if selection is None:
                     raise QualificationError("selector", "character-selection-checkpoint-not-reached")
 
-                # Confirm the unchanged default P1 highlight only after the
-                # fresh selection capture. The story mode supplies Moriya.
+                # Join P2 at the live selector. Coin2 and P2 Start are sampled
+                # separately, with a fresh two-player capture before either
+                # fighter is confirmed.
                 rows = set_mask_for_frames(
                     smoke, keys, collector, log, process, SELECTOR_MASKS[6], 1,
                     deadline, evidence=attempt["selector_inputs"],
@@ -1310,12 +1485,128 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                     smoke, keys, collector, log, process, SELECTOR_MASKS[7], 1,
                     deadline, evidence=attempt["selector_inputs"],
                     phase=SELECTOR_PHASES[7], audio_frame_log=audio_frame_log)
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[8], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[8], audio_frame_log=audio_frame_log)
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[9], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[9], audio_frame_log=audio_frame_log)
+                two_player_selection = None
+                while len(rows) < MAX_GUEST_FRAMES:
+                    route_time_remaining(deadline)
+                    capture = take_capture(smoke, collector, keys, captures, 0,
+                                           "two-player-character-selection", deadline)
+                    attempt["captures"].append(capture)
+                    if selector_discovery:
+                        attempt["ordered_checkpoints"].append(
+                            "two_player_selector_capture")
+                        attempt["guest_frames"] = len(
+                            read_route_rows(smoke, log, audio_frame_log))
+                        if not 1 <= attempt["guest_frames"] <= MAX_GUEST_FRAMES:
+                            raise QualificationError(
+                                "frames", "guest-frame-ceiling-exceeded")
+                        attempt["discovery"] = {
+                            "status": "awaiting-private-cursor-review",
+                            "selector_capture_sha256": capture["sha256"],
+                            "selector_token": capture["token"],
+                            "selector_inputs": attempt["selector_inputs"],
+                        }
+                        attempt["identity"]["observed_core_sha256"] = prepared["core_sha256"]
+                        attempt["collector_identity"] = invocation
+                        attempt["frontend_identity"] = {
+                            "bundle_identifier": prepared["frontend_identity"].get("bundle_id"),
+                            "version": prepared["frontend_identity"].get("retroarch_version"),
+                            "executable_sha256": prepared["frontend_identity"].get(
+                                "retroarch_executable_sha256"),
+                        }
+                        try:
+                            collector.drain()
+                            keys.set_mask(0)
+                            keys.post_key(53, True)
+                            try:
+                                time.sleep(0.05)
+                            finally:
+                                keys.post_key(53, False)
+                            exit_code = smoke.reap_frontend(process, 8.0)
+                        except smoke.SmokeBlocked as error:
+                            raise QualificationError(
+                                error.stage, "owned-frontend-unload-failed") from error
+                        if exit_code != 0:
+                            raise QualificationError(
+                                "unload", "owned-frontend-exit-failed")
+                        sink.check()
+                        attempt.update(status="discovered", frontend_exit_code=exit_code,
+                                       process_start=prepared["process_start"],
+                                       elapsed_seconds=time.monotonic() -
+                                       (deadline - MAX_ROUTE_SECONDS))
+                        raise SelectorDiscoveryComplete()
+                    if capture["token"] == "two_player_character_select":
+                        two_player_selection = capture
+                        attempt["ordered_checkpoints"].append(
+                            "two_player_character_select")
+                        attempt["selection_target"] = {
+                            "player1": "Kaede", "player2": "Moriya",
+                            "evidence": "fresh-two-player-selection-before-confirmation",
+                            "capture_sha256": capture["sha256"],
+                        }
+                        break
+                    rows = read_route_rows(smoke, log, audio_frame_log)
+                    if len(rows) + 2 >= MAX_GUEST_FRAMES:
+                        break
+                    time.sleep(0.1)
+                if two_player_selection is None:
+                    raise QualificationError(
+                        "selector", "two-player-selection-checkpoint-not-reached")
+
+                # Confirm P2's default Moriya first, release the shared
+                # RetroPad A line, and capture the still-waiting P1 selector.
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[10], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[10], audio_frame_log=audio_frame_log)
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[11], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[11], audio_frame_log=audio_frame_log)
+                p2_confirmed = None
+                while len(rows) < MAX_GUEST_FRAMES:
+                    route_time_remaining(deadline)
+                    capture = take_capture(smoke, collector, keys, captures, 0,
+                                           "p2-confirmed-character-selection", deadline)
+                    attempt["captures"].append(capture)
+                    record_ability_prompt_checkpoint(attempt, capture)
+                    if capture["token"] == "two_player_character_select":
+                        p2_confirmed = capture
+                        attempt["ordered_checkpoints"].append("p2_moriya_confirmed")
+                        break
+                    rows = read_route_rows(smoke, log, audio_frame_log)
+                    if len(rows) + 2 >= MAX_GUEST_FRAMES:
+                        break
+                    time.sleep(0.1)
+                if p2_confirmed is None:
+                    raise QualificationError(
+                        "selector", "p2-confirmation-checkpoint-not-reached")
+
+                # Only after the fresh post-P2-confirmation capture does P1
+                # confirm the preselected Kaede.
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[12], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[12], audio_frame_log=audio_frame_log)
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[13], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[13], audio_frame_log=audio_frame_log)
+                attempt["ordered_checkpoints"].append("p1_kaede_confirmed")
                 active = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
                     capture = take_capture(smoke, collector, keys, captures, 0,
                                            "first-match", deadline)
                     attempt["captures"].append(capture)
+                    record_ability_prompt_checkpoint(attempt, capture)
                     text = str(capture.get("recognized_text", ""))
                     if (capture["token"] == "active_match" and
                             "kaede" in text and "moriya" in text):
@@ -1392,6 +1683,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 attempt.update(status="pass", frontend_exit_code=exit_code,
                                process_start=prepared["process_start"],
                                elapsed_seconds=time.monotonic() - (deadline - MAX_ROUTE_SECONDS))
+        except SelectorDiscoveryComplete:
+            pass
         except QualificationError as error:
             if process is not None:
                 if smoke.frontend_exited(process):
@@ -1451,6 +1744,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                            "reason": "route-finished-without-outcome"})
         collector.log_guard = None
     record_private_main_cpu_fault(attempt, log)
+    if selector_discovery and attempt.get("status") == "discovered":
+        validate_selector_discovery_contract(attempt)
     attempt["completed_at_ns"] = time.time_ns()
     write_receipt(receipt_path, attempt)
     return attempt
@@ -1476,9 +1771,17 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
         ("startup-title", "title"),
         ("how-to-play", "how_to_play"),
         ("character-selection", "character_select"),
+        ("two-player-character-selection", "two_player_character_select"),
+        ("p2-confirmed-character-selection", "two_player_character_select"),
         ("first-match", "active_match"),
         ("active-match-before-exchange", "active_match"),
         ("active-match-after-exchange", "active_match"),
+    ]
+    expected_checkpoints = [
+        "bios_title_demo_ready", "title", "how_to_play_interstitial",
+        "character_select", "two_player_character_select",
+        "p2_moriya_confirmed", "p1_kaede_confirmed", "first_match_moriya",
+        "movement_attack_release",
     ]
     capture_pairs = ([(item.get("stage"), item.get("token")) for item in captures]
                      if isinstance(captures, list) and
@@ -1493,6 +1796,23 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
     frontend = receipt.get("frontend_identity")
     frame_count = receipt.get("guest_frames")
     stage_evidence = receipt.get("stage_evidence")
+    ordered_checkpoints = receipt.get("ordered_checkpoints")
+    ability_capture_present = (isinstance(captures, list) and any(
+        isinstance(item, dict) and
+        item.get("token") == "ability_prompt_interstitial" for item in captures))
+    ability_checkpoint_count = (ordered_checkpoints.count("ability_prompt_interstitial")
+                                if isinstance(ordered_checkpoints, list) else 0)
+    ordered_checkpoints_valid = (
+        isinstance(ordered_checkpoints, list) and
+        [item for item in ordered_checkpoints
+         if item != "ability_prompt_interstitial"] == expected_checkpoints and
+        ability_checkpoint_count <= 1 and
+        (ability_checkpoint_count == 1) == ability_capture_present and
+        (ability_checkpoint_count == 0 or
+         ordered_checkpoints.index("ability_prompt_interstitial") >
+             ordered_checkpoints.index("two_player_character_select") and
+         ordered_checkpoints.index("ability_prompt_interstitial") <
+             ordered_checkpoints.index("first_match_moriya")))
     ordered_capture_match = 0
     for pair in capture_pairs:
         if (ordered_capture_match < len(expected_capture_tokens) and
@@ -1502,12 +1822,18 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                            item.get("stage") == "first-match" and
                            item.get("token") == "active_match"), None) if isinstance(captures, list) else None
     captures_valid = (isinstance(captures, list) and
-                      6 <= len(captures) <= MAX_ROUTE_CAPTURES and
+                      8 <= len(captures) <= MAX_ROUTE_CAPTURES and
                       all(isinstance(item, dict) and
                           isinstance(item.get("relative_path"), str) and
                           not Path(item["relative_path"]).is_absolute() and
                           ".." not in Path(item["relative_path"]).parts and
-                          re_full_sha256(item.get("sha256")) for item in captures))
+                          re_full_sha256(item.get("sha256")) and
+                          (item.get("stage") not in {
+                              "two-player-character-selection",
+                              "p2-confirmed-character-selection"} or
+                           item.get("token") != "two_player_character_select" or
+                           selector_cursor_evidence_valid(item))
+                          for item in captures))
     invocation = receipt.get("invocation_id")
     if not isinstance(invocation, str) or len(invocation) != 32 or any(
             character not in "0123456789abcdef" for character in invocation):
@@ -1556,6 +1882,10 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
         title_interval = capture_interval("startup-title", "title")
         tutorial_interval = capture_interval("how-to-play", "how_to_play")
         selection_interval = capture_interval("character-selection", "character_select")
+        two_player_interval = capture_interval(
+            "two-player-character-selection", "two_player_character_select")
+        p2_confirmed_interval = capture_interval(
+            "p2-confirmed-character-selection", "two_player_character_select")
         active_interval = capture_interval("first-match", "active_match")
         selector_timeline_valid = (
             all(previous < current for previous, current in
@@ -1571,18 +1901,27 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             selection_interval is not None and
             selection_interval[0] > frame_indices[5] and
             frame_indices[6] > selection_interval[1] and
-            active_interval is not None and active_interval[0] > frame_indices[7])
+            two_player_interval is not None and
+            two_player_interval[0] > frame_indices[9] and
+            frame_indices[10] > two_player_interval[1] and
+            p2_confirmed_interval is not None and
+            p2_confirmed_interval[0] > frame_indices[11] and
+            frame_indices[12] > p2_confirmed_interval[1] and
+            active_interval is not None and active_interval[0] > frame_indices[13])
     selection_capture = next((item for item in captures if isinstance(item, dict) and
-                              item.get("stage") == "character-selection" and
-                              item.get("token") == "character_select"), None) \
+                              item.get("stage") == "two-player-character-selection" and
+                              item.get("token") == "two_player_character_select"), None) \
         if isinstance(captures, list) else None
     selection_target = receipt.get("selection_target")
     selection_target_valid = (
         isinstance(selection_target, dict) and
         selection_target.get("player1") == "Kaede" and
-        selection_target.get("evidence") == "fresh-default-p1-highlight-before-confirmation" and
+        selection_target.get("player2") == "Moriya" and
+        selection_target.get("evidence") ==
+            "fresh-two-player-selection-before-confirmation" and
         isinstance(selection_capture, dict) and
-        selection_target.get("capture_sha256") == selection_capture.get("sha256"))
+        selection_target.get("capture_sha256") == selection_capture.get("sha256") and
+        selector_cursor_evidence_valid(selection_capture))
     if (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("mode") != "route" or
             receipt.get("status") != "pass" or not isinstance(target, dict) or
             target.get("player1") != "Kaede" or target.get("opponent") != "Moriya" or
@@ -1599,10 +1938,7 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             identity.get("witness_sha256") != manifest["witness"]["sha256"] or
             identity.get("route_tool_sha256") != manifest["route_tool"]["sha256"] or
             not startup_ready_valid or
-            receipt.get("ordered_checkpoints") != ["bios_title_demo_ready", "title",
-                                                     "how_to_play_interstitial", "character_select",
-                                                     "first_match_moriya",
-                                                     "movement_attack_release"] or
+            not ordered_checkpoints_valid or
             receipt.get("active_input_rows") != list(ROUTE_MASKS) or
             not captures_valid or ordered_capture_match != len(expected_capture_tokens) or
             not selector_timeline_valid or not selection_target_valid or
@@ -1616,7 +1952,7 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             effect.get("changed_pixels", 0) > effect.get("sampled_pixels", 0) or
             type(frame_count) is not int or not len(ROUTE_MASKS) <= frame_count <= MAX_GUEST_FRAMES or
             not isinstance(stage_evidence, dict) or
-            stage_evidence.get("selection_policy") != "ordinary-default" or
+            stage_evidence.get("selection_policy") != "two-player-ordinary-default" or
             not isinstance(active_capture, dict) or
             stage_evidence.get("active_match_frame_sha256") != active_capture.get("sha256") or
             "kaede" not in str(stage_evidence.get("recognized_hud_text", "")) or
@@ -1644,6 +1980,14 @@ def public_outcome(status: str) -> str:
     return 'LB2_LOCAL_ROUTE {"outcome":"fail"}'
 
 
+def public_discovery_outcome(status: str) -> str:
+    if status == "discovered":
+        return 'LB2_SELECTOR_DISCOVERY {"outcome":"captured"}'
+    if status == "blocked_or_unknown":
+        return 'LB2_SELECTOR_DISCOVERY {"outcome":"blocked_or_unknown"}'
+    return 'LB2_SELECTOR_DISCOVERY {"outcome":"fail"}'
+
+
 def nonempty_path_argument(value: str) -> Path:
     if not value:
         raise argparse.ArgumentTypeError("path must not be empty")
@@ -1652,16 +1996,22 @@ def nonempty_path_argument(value: str) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("route",), default="route")
+    parser.add_argument("--mode", choices=("route", "selector-discovery"), default="route")
     parser.add_argument("--input-manifest", type=nonempty_path_argument, required=True)
     parser.add_argument("--output-dir", type=nonempty_path_argument, required=True)
     parser.add_argument("--validate-receipt", action="store_true")
     args = parser.parse_args(argv)
+    if args.validate_receipt and args.mode != "route":
+        parser.error("--validate-receipt applies only to --mode route")
+    receipt_path_name = (DISCOVERY_RECEIPT_NAME if args.mode == "selector-discovery"
+                         else RECEIPT_NAME)
     try:
         output = require_private_output(args.output_dir)
         manifest = load_manifest(args.input_manifest, output)
         if args.validate_receipt:
             receipt = validate_receipt(manifest, output)
+        elif args.mode == "selector-discovery":
+            receipt = run_route(manifest, output, load_smoke(), selector_discovery=True)
         else:
             receipt = run_route(manifest, output, load_smoke())
         status = str(receipt.get("status", "fail"))
@@ -1672,10 +2022,12 @@ def main(argv: list[str] | None = None) -> int:
         # deliberately only the fixed three-valued public outcome.
         try:
             output = require_private_output(args.output_dir)
-            path = output / RECEIPT_NAME
+            path = output / receipt_path_name
             if not path.exists() and not path.is_symlink():
                 write_receipt(path, {
-                    "schema": RECEIPT_SCHEMA, "mode": "route", "status": status,
+                    "schema": (DISCOVERY_RECEIPT_SCHEMA if args.mode == "selector-discovery"
+                               else RECEIPT_SCHEMA),
+                    "mode": args.mode, "status": status,
                     "failure": {"stage": error.stage, "reason": error.reason},
                     "fixed_target": {"player1": "Kaede", "opponent": "Moriya",
                                      "stage_policy": "ordinary-default",
@@ -1693,17 +2045,21 @@ def main(argv: list[str] | None = None) -> int:
         status = "fail"
         try:
             output = require_private_output(args.output_dir)
-            path = output / RECEIPT_NAME
+            path = output / receipt_path_name
             if not path.exists() and not path.is_symlink():
-                write_receipt(path, {"schema": RECEIPT_SCHEMA, "mode": "route",
+                write_receipt(path, {"schema": (DISCOVERY_RECEIPT_SCHEMA
+                                                  if args.mode == "selector-discovery"
+                                                  else RECEIPT_SCHEMA),
+                                     "mode": args.mode,
                                      "status": status,
                                      "failure": {"stage": "internal",
                                                  "reason": "route-entry-error-" + type(error).__name__},
                                      "completed_at_ns": time.time_ns()})
         except (QualificationError, OSError):
             pass
-    print(public_outcome(status))
-    return 0 if status == "pass" else 1
+    print(public_discovery_outcome(status) if args.mode == "selector-discovery"
+          else public_outcome(status))
+    return 0 if status in {"pass", "discovered"} else 1
 
 
 if __name__ == "__main__":

@@ -618,7 +618,7 @@ bank-select tests; selected-title compatibility remains unqualified.
 | Video-control word read at `$3c0006` and its `0x01fff8` mirrors, including `$3c000e` and the upper mirror boundary | Pinned MAME map and video-register implementation (S17-S17e), plus synthetic guest raster-boundary, animation-speed, lane and mirror checks | Passed at the current revision using the emulated 68000 raster phase; reference-emulator differential only, not physical timing or rendering acceptance; low-byte-only reads remain unmapped |
 | Even/high-byte writes to the implemented video-register subset, including video control at `$3c0006` | Pinned MAME write map and `video_register_w` (S17f-S17g), plus guest-driven high-byte control write and unsupported low-byte write checks | Passed at the current revision; high-byte values are duplicated into both callback lanes; emulator differential only, not physical-board behavior |
 | I/O status: REG_STATUS_A byte read at `$320001` (mirror `0x01fffe`); coin 1 is an active-low host input and the uPD4990A time pulse/data out remain live calendar pins | Pinned MAME source and reference-emulator differential (S22-S22j), fetched input sources (S27/S27b/S30), synthetic regression with mirror, input polarity, isolation, reset and fault controls | Passed at the current revision; emulator differential, not hardware truth; bit 5 (4-slot sense) physical value is not established; the prior sound reply fault is now handled by the unqualified candidate described below |
-| I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`); P1 Start is active low and the absent-card/MVS bits retain their prior values | Pinned MAME source (S23-S23i), fetched input sources (S28/S28b/S30b/S30c), mirror/reset/isolation/input controls | Passed by the synthetic board test; reference-emulator differential, not hardware truth; MAME's start/select callback distinction and physical-board behavior remain unqualified; low-byte and word reads remain unsupported |
+| I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`); P1 Start is active low at bit 0, P2 Start at bit 2, and the absent-card/MVS bits retain their prior values | Pinned MAME source (S23-S23i), fetched input sources (S28/S28b/S30b/S30c/S30d), mirror/reset/isolation/input controls | Passed by the synthetic board test; reference-emulator differential, not hardware truth; physical-board behavior remains unqualified; low-byte and word reads remain unsupported |
 | Board registers: system-status low-byte/word reads, system latches, LSPC registers | Pinned MAME source (S24-S24j, S34f) and synthetic latch regressions | Reads in the mirrored `$3a0000-$3a001f` system-latch window return the word at the active CPU execution-PC cursor, with the requested byte lane selected; this follows MAME's `unmapped_r` recursion behavior and is emulator differential only. The cursor is transient, per CPU instance and callback-safe. System-latch outputs 0, 2, 3, 6 and 7 remain retained per image for screen-shadow selection, memory-card lock1/unlock2, save-RAM write enable, and palette-bank selection; reset and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; unsupported system-status neighbors and other listed registers still fault with a recorded address, access and width. Selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
 | Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
 | Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering/source-selection/partition checks and subsequent current sound integration | Sound catches up before latch transfers using sequential four-clock MOVE bus slots and consumes the remaining instruction clocks once. The3:1 main/audio ratio derives from S9/S9b/S25q; prefetch, internal-idle placement, wait states and physical bus timing remain unqualified. Fixed-source selection, explicit v2 audio BIOS and original synthetic handler tests remain source-qualified; legacy missing bytes are never fabricated. The old C47 failure remains preserved history. Current native caller-owned PCM, adapter delivery and actual frontend recorder/route/control outcomes pass only within the bounded scope above; physical audibility/recognizability have a separate bound user listening confirmation, as scoped above |
@@ -1239,17 +1239,20 @@ them coin 3 and 4, active low, which reads the same with nothing pressed. Bit 5
 is a custom sense bit with no handler and reads 0 in the pinned source; whether
 the physical board senses 4 or 6 slots is not established. Data out is returned
 as the pin level because output enable is held high at machine start (S22j). The
-public MVS input API can press coin 1 at bit 0; coin 2, service and bits 3-5
-remain unchanged. The byte is read live from the calendar pins and per-instance
-input state, mutates nothing and returns to released coin 1 on reset or load.
+public MVS input API drives Coin1 at mask bit 0 and Coin2 at mask bit 10;
+service and bits 3-5 remain unchanged. The byte is read live from the calendar
+pins and per-instance input state, mutates nothing and releases both coin lines
+on reset or load.
 The high byte (`$320000`, the sound reply) is not served and stays a recorded
 fault.
 
 REG_STATUS_B (plan 05-25 rerun 25) is the high byte of the pinned MAME
 `SYSTEM` port. With no host input, start and select lines are released, the
 memory card is absent, and the hardware-type bit identifies MVS. The public
-MVS input API can press P1 Start at bit 0; all other `SYSTEM` bits remain
-unchanged. Reads mutate nothing, and reset or load releases the start line.
+MVS input API can press P1 Start at mask bit 0 and P2 Start at mask bit 11;
+they drive active-low `SYSTEM` high-byte bits 0 and 2 respectively. The
+remaining `SYSTEM` bits keep their prior values. Reads mutate nothing, and
+reset or load releases both start lines.
 Only the observed high-byte lane is served; low-byte and word reads remain
 faults.
 S23-S23i were fetched on 2026-10-13; the system port, its callbacks and the
@@ -1259,12 +1262,12 @@ differential evidence, not a physical-board measurement.
 With no host input asserted, P1 control reads at `$300000` and their
 `0x01ff7e` mirrors return `0xff`; `$300001` exposes the default DSW byte, and
 word reads combine the released P1 controls with that DSW. P2 control reads at
-`$340000` and their `0x01fffe` mirrors return `0xff` on either byte lane and
-`0xffff` as a word. This records only the no-host-input idle values, not a
-general input-device response. The public held mask now drives P1 UP, DOWN,
-LEFT, RIGHT, A, B, C and D as active-low bits 0-7 of the high byte at
-`$300000`; the odd-byte lane at `$300001` and the low byte of word reads remain
-the default DSW value. The line assignment follows pinned MAME
+`$340000` and their `0x01fffe` mirrors return `0xff` on the even byte lane,
+`0xff` on the odd lane and `0xffff` as a word. The public held mask drives P1
+UP, DOWN, LEFT, RIGHT, A, B, C and D as active-low bits 0-7 of the high byte at
+`$300000`; it drives the same P2 lines as active-low bits 0-7 of the high byte
+at `$340000`, with the low byte fixed at `0xff`. P1's odd-byte lane at
+`$300001` and low word byte remain the default DSW value. The line assignment follows pinned MAME
 `neogeo_joy_ac` P1 port definitions (S41) and its edge input to word mapping
 (S20). This is reference-emulator differential evidence, not a physical-board
 measurement. Unsupported neighbors including `$300080`
@@ -1279,22 +1282,25 @@ separate physical listening observation are scoped above.
 
 ### Host input and PLAYER_START observation (plan 05-14)
 
-`gn_set_mvs_inputs` accepts coin 1, P1 Start and all eight P1 direction/button
-lines for this bounded profile. The mask is the complete per-instance held
-state: a subsequent mask replaces it, zero releases every line, and unsupported
-bits are rejected without changing the prior state. Inputs clear after a
-successful MVS load or `gn_reset`. Coin 1 drives active-low bit 0 of
-REG_STATUS_A at `$320001` (S27, S27b, S30); P1 Start drives active-low bit 0
-of the REG_STATUS_B high byte at `$380000` (S28, S28b, S30b, S30c). The other
-bits keep their prior idle or calendar-derived values. MAME's `SYSTEM` start
-bits are callbacks (S30b), so the bit mapping is supported here by the fetched
-memory-register definition and joystick START declaration (S28, S28b, S30c),
-not by a claim of hardware equivalence.
+`gn_set_mvs_inputs` accepts Coin1, P1 Start, all eight P1 direction/button
+lines, Coin2, P2 Start and all eight P2 direction/button lines. The public mask
+uses bits 0-9 for P1 and bits 10-19 for P2. It is the complete per-instance
+held state: a subsequent mask replaces it, zero releases every line, and bits
+outside `0x000fffff` are rejected without changing the prior state. Inputs clear
+after a successful MVS load or `gn_reset`. Coin1 and Coin2 drive active-low
+bits 0 and 1 of REG_STATUS_A at `$320001` (S27, S27b, S30); P1 Start and P2
+Start drive active-low bits 0 and 2 of the REG_STATUS_B high byte at `$380000`
+(S28, S28b, S30b, S30c, S30d). The other bits keep their prior idle or
+calendar-derived values. MAME's `SYSTEM` start bits are callbacks (S30b);
+the edge-connector declaration assigns Start 1 to callback bit 0 and Start 2
+to bit 2 (S30c/S30d). This is pinned MAME behavior, not a claim of physical-
+board equivalence.
 
-For the adapter's Classic RetroPad mapping, Up/Down/Left/Right map directly to
-the P1 directions; RetroPad B/A/Y/X map to Neo Geo P1 buttons A/B/C/D; Select
-maps to Coin1 and Start maps to P1 Start. Input descriptors name the emulated
-hardware lines. RetroArch owns physical-device bindings and remapping. These
+For the adapter's Classic RetroPad mapping, port 0 maps Up/Down/Left/Right to
+P1 directions, B/A/Y/X to Neo Geo P1 buttons A/B/C/D, Select to Coin1 and
+Start to P1 Start. Port 1 uses the same mapping for P2 directions, buttons,
+Coin2 and P2 Start. Input descriptors name the emulated hardware lines.
+RetroArch owns physical-device bindings and remapping. These
 line names do not assert title-specific action meanings; selected-title action
 labels beyond the bounded firing observation and complete actual frontend
 acceptance remain unverified; see the Phase06 scene scope above.
@@ -1584,6 +1590,7 @@ Plan 05-03 appended S40-S40h for the selected MSLUGX protection map, command/cou
 | S30 | MAME models coin 1 as active-low bit 0 of AUDIO_COIN | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0001, IP_ACTIVE_LOW, IPT_COIN1 ) | reference emulator, differential (D-02) |
 | S30b | MAME routes SYSTEM start/select inputs through its edge-joy callback | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x0f00, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(ngarcade_base_state::startsel_edge_joy_r)) | reference emulator, differential (D-02) |
 | S30c | MAME models Start 1 as active-low bit 0 on the arcade START port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-15 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_START1 ) | reference emulator, differential (D-02) |
+| S30d | MAME models Start 2 as active-low bit 2 on the arcade START port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-11-02 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_START2 ) | reference emulator, differential (D-02) |
 | S31 | The audio CPU uses the cited audio I/O map | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-16 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine configuration audio map connection; mapped writes in S25c-S25e/S25x | m_audiocpu->set_addrmap(AS_IO, &neogeo_base_state::audio_io_map); | reference emulator, differential (D-02) |
 | S31b | Address spaces create an unmapped-write handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_aspace.cpp | 2026-10-16 | 2b7411f12eb6305070070f16ff781b5b80a14e52160a59eefc09c018c4bda03c | address_space_specific constructor | m_unmap_w = new handler_entry_write_unmapped<Width, AddrShift>(this, 0); | reference emulator, differential (D-02) |
 | S31c | Unspecified write-dispatch entries use the unmapped handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_hedw.ipp | 2026-10-16 | 9aaaa5dc9cab4db87300ac7516a50481d57bcfbe5b51f871660dcedeb1e53f81 | handler_entry_write_dispatch constructor, default handler and slot initialization | handler = space->get_unmap_w<Width, AddrShift>(); | reference emulator, differential (D-02) |
@@ -1925,18 +1932,31 @@ their existing independent checks. Reaching the checkpoint alone cannot pass
 recognizable-title acceptance. Missing checkpoints and early exits fail boundedly.
 The private LB2 route samples a bounded upper logo region and lower footer band.
 The title classifier requires both the upper three-color logo and its blue/cyan
-footer. Player Select requires a bright lower name/footer signature; an upper palette
-or a standalone OCR hit for “Select” cannot identify selection by itself. The How To
+footer. Player Select requires a bright lower name/footer signature. The two-player
+selector additionally requires the blue P1 label in the left slot and the red P2
+label in the right slot, sampled from their fixed label columns across the upper
+panel. This avoids treating the larger colored cursor art elsewhere on the grid as
+the player labels. The selector evidence is bound to the exact capture digest; OCR
+can miss the small labels, so a standalone OCR hit for “Select” cannot pass. The How To
 Play page is a separate, non-passing interstitial. After P1 Start the route requires
 that interstitial, sends one A press and release to advance it, then requires a fresh
 Player Select capture showing the unchanged default P1 highlight for Kaede before a
 second A press and release confirms him. The first-match checkpoint follows and must
 identify Kaede and Moriya before the fixed RIGHT 8 / neutral 1 / A 1 / neutral 30
 exchange begins. Every selector press and release is bound to its exact sampled guest
-frame; no P2 selector input is used. Synthetic title, selection, How To Play, attract
-and black controls cover the classifier and ordered route contract. Preserved private
-captures are checked locally without adding commercial images or OCR text to the
-repository. These cues do not broaden the route's title, selection and first-match
+frame. The route also sends separate one-frame Coin2 and P2 Start press/release
+events before its two-player selector checkpoint. A first private discovery capture
+remained P1-only because native Start 2 had been mapped to the wrong `SYSTEM` bit;
+the mapping now follows MAME's active-low bit 2 and has a focused native regression.
+A Speed/Power mode screen, if shown after either character lock, is recorded as a
+non-passing interstitial. The route does not inject another choice; it lets the
+ordinary default continue within the same frame and time ceilings, and still needs
+the first-match HUD to identify both target fighters before the active exchange.
+A fresh no-confirm selector capture is still required before P2 cursor movement or
+either character confirmation is bound. Synthetic title, selection, How To Play,
+attract and black controls cover the classifier and ordered route contract. Preserved
+private captures are checked locally without adding commercial images or OCR text to
+the repository. These cues do not broaden the route's title, selection and first-match
 checkpoints.
 
 ## Disabled command-NMI control

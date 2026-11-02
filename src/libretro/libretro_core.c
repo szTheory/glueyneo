@@ -54,6 +54,9 @@ static bool av_timing_update_pending;
 static size_t mvs_state_capacity;
 static bool mvs_start_indication_logged;
 static bool mvs_runtime_failure_logged;
+#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
+static bool mvs_first_failure_logged;
+#endif
 static unsigned mvs_video_frames;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
@@ -194,7 +197,7 @@ static void continuation_note_frame(uint32_t input_mask,
             continuation_observation.restore_cycles ||
         continuation_observation.frames_in_window >=
             GN_CONTINUATION_WINDOW_FRAMES ||
-        input_mask > UINT32_C(0x3ff)) {
+        (input_mask & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u) {
         continuation_incomplete();
         return;
     }
@@ -324,11 +327,21 @@ static const struct retro_input_descriptor mvs_input_descriptors[] = {
     {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_X, "P1 Button D"},
     {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_SELECT, "Coin1"},
     {0u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_START, "P1 Start"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_UP, "P2 Up"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_DOWN, "P2 Down"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_LEFT, "P2 Left"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_RIGHT, "P2 Right"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_B, "P2 Button A"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_A, "P2 Button B"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_Y, "P2 Button C"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_X, "P2 Button D"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_SELECT, "Coin2"},
+    {1u, RETRO_DEVICE_JOYPAD, 0u, RETRO_DEVICE_ID_JOYPAD_START, "P2 Start"},
     {0u, 0u, 0u, 0u, NULL}
 };
 
-static bool retro_joypad_pressed(unsigned id) {
-    return input_state_cb(0u, RETRO_DEVICE_JOYPAD, 0u, id) != 0;
+static bool retro_joypad_pressed(unsigned port, unsigned id) {
+    return input_state_cb(port, RETRO_DEVICE_JOYPAD, 0u, id) != 0;
 }
 
 static void submit_blank_video_frame(void) {
@@ -472,6 +485,35 @@ static void log_mvs_runtime_failure(const char *message) {
     mvs_runtime_failure_logged = true;
 }
 
+#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
+/* The local qualification core retains the first structured guest failure in
+ * its private process log. This bounded row contains execution coordinates,
+ * never media bytes, paths, or digest material. */
+static void log_mvs_first_failure(void) {
+    if (log_cb == NULL || mvs_first_failure_logged) return;
+    gn_mvs_failure failure;
+    if (gn_private_mvs_failure(instance, &failure) != GN_STATUS_OK) {
+        mvs_first_failure_logged = true;
+        log_mvs_outcome(RETRO_LOG_ERROR,
+                        "glueyneo: MVS private first fault unavailable");
+        return;
+    }
+    mvs_first_failure_logged = true;
+    log_cb(RETRO_LOG_ERROR,
+        "glueyneo: MVS private first fault: valid=%u component=%u stage=%u"
+        " reason=%u site=%u cause=%u status=%u pc_valid=%u pc=%08" PRIx32
+        " opcode_valid=%u opcode=%04" PRIx16
+        " bus_valid=%u bus_operation=%u bus_width=%u bus_address=%08" PRIx32 "\n",
+        (unsigned)failure.valid, (unsigned)failure.component,
+        (unsigned)failure.stage, (unsigned)failure.reason,
+        (unsigned)failure.site, (unsigned)failure.device_cause,
+        (unsigned)failure.underlying_status, (unsigned)failure.pc_valid,
+        failure.pc, (unsigned)failure.opcode_valid, failure.opcode,
+        (unsigned)failure.bus_access_valid, (unsigned)failure.operation,
+        (unsigned)failure.bus_width, failure.bus_address);
+}
+#endif
+
 static bool reject_mvs(const char *message) {
     log_mvs_outcome(RETRO_LOG_ERROR, message);
     notify_frontend_error(message);
@@ -497,6 +539,9 @@ static void unload_instance(void) {
     av_timing_update_pending = false;
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
+#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
+    mvs_first_failure_logged = false;
+#endif
     mvs_video_frames = 0u;
     mvs_audio_capacity_frames = 0u;
     mvs_state_capacity = 0u;
@@ -917,14 +962,18 @@ static bool load_content_buffer(const uint8_t *content, size_t content_size) {
         const uint32_t profile = read_u32_be(content + 8u);
         const uint32_t count = read_u32_be(content + 12u);
         const int is_v3 = version == GN_MVS_MANIFEST_VERSION_ZOOM;
-        if (profile != GN_MVS_PROFILE_MSX ||
+        const int is_lb2 = profile == GN_MVS_PROFILE_LB2;
+        const size_t media_limit = is_lb2 ? GN_MVS_LB2_MAX_MEDIA_BYTES
+                                         : GN_MVS_MAX_MEDIA_BYTES;
+        if ((profile != GN_MVS_PROFILE_MSX && !is_lb2) ||
             !((version == GN_MVS_MANIFEST_VERSION_LEGACY &&
                count == GN_MVS_LEGACY_REGIONS) ||
               (version == GN_MVS_MANIFEST_VERSION &&
                count == GN_MVS_MAX_REGIONS) ||
               (is_v3 && (count == GN_MVS_V3_MAX_REGIONS - 1u ||
                          count == GN_MVS_V3_MAX_REGIONS))) ||
-            content_size > GN_MVS_MAX_MEDIA_BYTES + 16u +
+            (is_lb2 && (!is_v3 || count != GN_MVS_V3_MAX_REGIONS)) ||
+            content_size > media_limit + 16u +
                          GN_MVS_V3_MAX_REGIONS * 12u)
             return reject_mvs("glueyneo: MVS bundle rejected: unsupported profile");
         gn_mvs_manifest manifest;
@@ -1269,33 +1318,53 @@ void retro_run(void) {
     input_poll_cb();
     if (instance_is_mvs) {
         uint32_t input_mask = 0u;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_SELECT)) {
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_SELECT)) {
             input_mask |= GN_MVS_INPUT_COIN1;
         }
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_START)) {
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_START)) {
             input_mask |= GN_MVS_INPUT_P1_START;
         }
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_UP))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_UP))
             input_mask |= GN_MVS_INPUT_P1_UP;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_DOWN))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_DOWN))
             input_mask |= GN_MVS_INPUT_P1_DOWN;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_LEFT))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_LEFT))
             input_mask |= GN_MVS_INPUT_P1_LEFT;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_RIGHT))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_RIGHT))
             input_mask |= GN_MVS_INPUT_P1_RIGHT;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_B))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_B))
             input_mask |= GN_MVS_INPUT_P1_A;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_A))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_A))
             input_mask |= GN_MVS_INPUT_P1_B;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_Y))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_Y))
             input_mask |= GN_MVS_INPUT_P1_C;
-        if (retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_X))
+        if (retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_X))
             input_mask |= GN_MVS_INPUT_P1_D;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_SELECT))
+            input_mask |= GN_MVS_INPUT_COIN2;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_START))
+            input_mask |= GN_MVS_INPUT_P2_START;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_UP))
+            input_mask |= GN_MVS_INPUT_P2_UP;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_DOWN))
+            input_mask |= GN_MVS_INPUT_P2_DOWN;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_LEFT))
+            input_mask |= GN_MVS_INPUT_P2_LEFT;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_RIGHT))
+            input_mask |= GN_MVS_INPUT_P2_RIGHT;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_B))
+            input_mask |= GN_MVS_INPUT_P2_A;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_A))
+            input_mask |= GN_MVS_INPUT_P2_B;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_Y))
+            input_mask |= GN_MVS_INPUT_P2_C;
+        if (retro_joypad_pressed(1u, RETRO_DEVICE_ID_JOYPAD_X))
+            input_mask |= GN_MVS_INPUT_P2_D;
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
         /* L3 requests denser host observations only in this opt-in build.
          * It never enters the complete emulated Neo Geo input mask. */
         const bool observation_burst_requested =
-            retro_joypad_pressed(RETRO_DEVICE_ID_JOYPAD_L3);
+            retro_joypad_pressed(0u, RETRO_DEVICE_ID_JOYPAD_L3);
         note_mvs_sample(input_mask);
 #endif
         const gn_mvs_frame_request_v1 request = {
@@ -1343,6 +1412,9 @@ void retro_run(void) {
             continuation_incomplete();
 #endif
             log_mvs_runtime_failure(failure_message);
+#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
+            log_mvs_first_failure();
+#endif
             submit_blank_video_frame();
             return;
         }

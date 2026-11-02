@@ -50,6 +50,7 @@ CONTINUATION_WINDOW_FRAMES = 4
 CONTINUATION_CHUNK_BYTES = 192
 CONTINUATION_AUDIO_MAX_FRAMES = 812
 GNMV_PROFILE_MSX = 0x4D53584D
+GNMV_PROFILE_LB2 = 0x4C42324D
 MVS_GNST_MEMORY_BYTES = 217_088
 MVS_GNST_BACKUP_RAM_OFFSET = 0x10000
 MVS_GNST_BACKUP_RAM_BYTES = 0x10000
@@ -63,10 +64,15 @@ GNMV_REGION_LENGTHS = {
     7: 0x20000,
     8: 0x20000,
 }
+GNMV_LB2_REGION_LENGTHS = {
+    **GNMV_REGION_LENGTHS,
+    5: 0x1000000,
+}
 GNMV_V2_ROLES = frozenset(range(1, 8))
 GNMV_V3_REQUIRED_ROLES = frozenset((*range(1, 7), 8))
 GNMV_MAX_REGIONS = 8
 GNMV_MAX_BYTES = 64 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
+GNMV_LB2_MAX_BYTES = 70 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
 MAX_FRONTEND_ZIP_BYTES = 96 * 1024 * 1024
 WIDTH = 320
 HEIGHT = 224
@@ -1403,7 +1409,7 @@ def parse_continuation_observations(log: bytes) -> dict[str, object]:
                     state = "frames"
             elif kind == "F" and state == "frames" and len(fields) == 5:
                 frame = integer(fields[1], CONTINUATION_WINDOW_FRAMES)
-                input_mask = integer(fields[2], 0x3ff)
+                input_mask = integer(fields[2], MVS_INPUT_SUPPORTED_MASK)
                 cycle_delta = integer(fields[3], (1 << 64) - 1)
                 audio_frames = integer(fields[4], CONTINUATION_AUDIO_MAX_FRAMES)
                 if (frame != len(frames) or frame >= CONTINUATION_WINDOW_FRAMES or
@@ -2834,7 +2840,8 @@ def parse_frontend_audio_frame_records(
                 any(re.fullmatch(r"0|[1-9][0-9]{0,6}", value) is None for value in numbers)):
             raise SmokeBlocked("audio-frames", "malformed chip frame record")
         sequence, mask, cycles, frames, reset, *values = map(int, numbers)
-        if (sequence != start_sequence + len(rows) or sequence > 8192 or mask > 1023 or
+        if (sequence != start_sequence + len(rows) or sequence > 8192 or
+                mask > MVS_INPUT_SUPPORTED_MASK or
                 not 202752 - 159 <= cycles <= 202752 + 159 or not 0 < frames <= 812 or
                 reset not in (0, 1) or any(value > 1_000_000 for value in values) or
                 values[-1] > 100_000):
@@ -3003,13 +3010,24 @@ def frontend_audio_evidence_is_valid(capture: object, route: object, *,
 
 
 def is_normalized_mvs_bundle(content: bytes) -> bool:
-    if (len(content) < 16 or content[:4] != b"GNMV" or
-            int.from_bytes(content[8:12], "big") != GNMV_PROFILE_MSX or
-            len(content) > GNMV_MAX_BYTES):
+    if len(content) < 16 or content[:4] != b"GNMV":
         return False
     version = int.from_bytes(content[4:8], "big")
+    profile = int.from_bytes(content[8:12], "big")
     region_count = int.from_bytes(content[12:16], "big")
-    if version == 2:
+    if profile == GNMV_PROFILE_MSX:
+        expected_sizes = GNMV_REGION_LENGTHS
+        maximum_bytes = GNMV_MAX_BYTES
+    elif profile == GNMV_PROFILE_LB2:
+        expected_sizes = GNMV_LB2_REGION_LENGTHS
+        maximum_bytes = GNMV_LB2_MAX_BYTES
+        if version != 3 or region_count != 8:
+            return False
+    else:
+        return False
+    if len(content) > maximum_bytes:
+        return False
+    if version == 2 and profile == GNMV_PROFILE_MSX:
         expected_roles = GNMV_V2_ROLES
     elif version == 3 and region_count in (7, 8):
         expected_roles = GNMV_V3_REQUIRED_ROLES
@@ -3029,11 +3047,19 @@ def is_normalized_mvs_bundle(content: bytes) -> bool:
         cursor += 12
         if role not in GNMV_REGION_LENGTHS or role in found:
             return False
-        if size != GNMV_REGION_LENGTHS[role] or size > len(content) - cursor:
+        if size != expected_sizes[role] or size > len(content) - cursor:
             return False
         cursor += size
         found.add(role)
     return cursor == len(content) and found == expected_roles
+
+
+def normalized_mvs_bundle_limit(profile: int) -> int:
+    if profile == GNMV_PROFILE_MSX:
+        return GNMV_MAX_BYTES
+    if profile == GNMV_PROFILE_LB2:
+        return GNMV_LB2_MAX_BYTES
+    return 0
 
 
 def sanitize_diagnostic_text(text: str, *, temporary_root: Path | None = None) -> str:
@@ -3382,8 +3408,12 @@ def mvs_frontend_log_outcome(log_text: object) -> str:
 MVS_OBSERVATION_PREFIX = "glueyneo: mvs "
 MVS_OBSERVATION_LIMIT = 256
 MVS_FRONTEND_LOG_LIMIT = 16 * 1024 * 1024
+MVS_INPUT_SUPPORTED_MASK = 0x000FFFFF
 MVS_MASK_KEY_CODES = {1: 18, 2: 19, 4: 126, 8: 125,
-                      16: 123, 32: 124, 64: 6, 128: 7, 256: 0, 512: 1}
+                      16: 123, 32: 124, 64: 6, 128: 7, 256: 0, 512: 1,
+                      1024: 20, 2048: 21, 4096: 34, 8192: 40,
+                      16384: 38, 32768: 37, 65536: 11, 131072: 45,
+                      262144: 46, 524288: 31}
 
 
 class BoundedFrontendLog:
@@ -3487,12 +3517,13 @@ def parse_mvs_input_observations(log_text: str, *, invocation_id: str,
         observation_bytes += len(payload.encode("utf-8"))
         if observation_bytes > DIAGNOSTIC_OUTPUT_LIMIT or len(records) >= MVS_OBSERVATION_LIMIT:
             raise SmokeBlocked("observations", "observation collection budget exhausted")
-        match = re.fullmatch(r"glueyneo: mvs ([BSVRPX]) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,3}) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,19})\n", payload)
+        match = re.fullmatch(r"glueyneo: mvs ([BSVRPX]) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,6}) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,19})\n", payload)
         if match is None:
             raise SmokeBlocked("observations", "malformed observation record")
         kind = match[1]
         current_sample, current_mask, current_video, current_cycles = map(int, match.groups()[1:])
-        if max(current_sample, current_video, current_cycles) > (1 << 64) - 1 or current_mask > 1023:
+        if (max(current_sample, current_video, current_cycles) > (1 << 64) - 1 or
+                current_mask > MVS_INPUT_SUPPORTED_MASK):
             raise SmokeBlocked("observations", "observation integer exceeds limit")
         if not records:
             if kind != "B" or any((current_sample, current_mask, current_video, current_cycles)):
@@ -3556,7 +3587,10 @@ def bind_active_scene_capture(before: list[dict[str, object]], after: list[dict[
     claimed: the screenshot may land anywhere between the two video records. The upper
     endpoint is the latest fully drained callback after PNG completion.
     """
-    if type(expected_mask) is not int or not 0 <= expected_mask <= 1023 or not isinstance(capture_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", capture_sha256) is None:
+    if (type(expected_mask) is not int or
+            not 0 <= expected_mask <= MVS_INPUT_SUPPORTED_MASK or
+            not isinstance(capture_sha256, str) or
+            re.fullmatch(r"[0-9a-f]{64}", capture_sha256) is None):
         raise SmokeBlocked("observations", "invalid capture identity or mask")
     before = _validated_observation_records(before, invocation_id)
     after = _validated_observation_records(after, invocation_id)
@@ -3604,7 +3638,7 @@ class MVSObservationCollector:
         Drain the old segment before calling, then post the requested key changes.
         Initial neutral expectation may be set before the process is launched.
         """
-        if type(mask) is not int or not 0 <= mask <= 1023:
+        if type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK:
             raise SmokeBlocked("observations", "invalid expected input mask")
         self.previous_mask = self.expected_mask
         self.expected_mask = mask
@@ -3667,7 +3701,9 @@ class MVSObservationCollector:
 
     def wait_for_video(self, target: int, expected_mask: int, timeout: float, *,
                        accept_historical_match: bool = False) -> list[dict[str, object]]:
-        if type(target) is not int or target < 1 or type(expected_mask) is not int or not 0 <= expected_mask <= 1023 or not 0 <= timeout <= 120:
+        if (type(target) is not int or target < 1 or type(expected_mask) is not int or
+                not 0 <= expected_mask <= MVS_INPUT_SUPPORTED_MASK or
+                not 0 <= timeout <= 120):
             raise SmokeBlocked("observations", "invalid observation wait bound")
         if type(accept_historical_match) is not bool:
             raise SmokeBlocked("observations", "invalid historical observation policy")
@@ -4318,7 +4354,7 @@ class HeldMVSKeys:
         post_key_transition(key, down, pid=self.process.pid)
 
     def set_mask(self, mask: int) -> None:
-        if type(mask) is not int or not 0 <= mask <= 1023:
+        if type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK:
             raise ValueError("invalid complete MVS mask")
         wanted = {key for bit, key in MVS_MASK_KEY_CODES.items() if mask & bit}
         if self.observation_burst:
@@ -4817,6 +4853,16 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                 'input_player1_l3 = "q"',
                 'input_player1_left = "left"',
                 'input_player1_right = "right"',
+                'input_player2_up = "i"',
+                'input_player2_down = "k"',
+                'input_player2_left = "j"',
+                'input_player2_right = "l"',
+                'input_player2_select = "num3"',
+                'input_player2_start = "num4"',
+                'input_player2_b = "b"',
+                'input_player2_a = "n"',
+                'input_player2_y = "m"',
+                'input_player2_x = "o"',
                 'input_screenshot = "f8"',
                 f'content_history_path = "{work / "content_history.lpl"}"',
                 # configuration.c migrates a path when its directory is default.
@@ -5293,18 +5339,22 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
             raise SmokeBlocked("input", "whole-ZIP content and explicit BIOS ZIP are required")
         if not comparison_bundle.is_file() or comparison_bundle.is_symlink():
             raise SmokeBlocked("input", "normalized native comparison bundle is missing")
-        if comparison_bundle.stat().st_size > GNMV_MAX_BYTES:
+        if comparison_bundle.stat().st_size > GNMV_LB2_MAX_BYTES:
             raise SmokeBlocked("input", "normalized native comparison bundle exceeds the bounded size")
         selected_bundle = comparison_bundle.read_bytes()
         if not is_normalized_mvs_bundle(selected_bundle):
             raise SmokeBlocked("input", "normalized native comparison bundle is malformed")
         content_kind = "selected-mvs"
     elif magic == b"GNMV":
-        if content.stat().st_size > GNMV_MAX_BYTES:
+        with content.open("rb") as stream:
+            header = stream.read(12)
+        profile = int.from_bytes(header[8:12], "big") if len(header) == 12 else 0
+        content_limit = normalized_mvs_bundle_limit(profile)
+        if content_limit == 0 or content.stat().st_size > content_limit:
             raise SmokeBlocked("input", "selected MVS bundle exceeds the bounded input size")
         with content.open("rb") as stream:
-            selected_bundle = stream.read(GNMV_MAX_BYTES + 1)
-        if len(selected_bundle) > GNMV_MAX_BYTES:
+            selected_bundle = stream.read(content_limit + 1)
+        if len(selected_bundle) > content_limit:
             raise SmokeBlocked("input", "selected MVS bundle exceeds the bounded input size")
         if not is_normalized_mvs_bundle(selected_bundle):
             raise SmokeBlocked("input", "selected MVS bundle is malformed or outside the supported profile")

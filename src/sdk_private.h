@@ -502,6 +502,13 @@ gn_status gn_test_save_stale_clean_bypass_arm(gn_instance *instance);
 
 gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
                               size_t program_size);
+gn_status gn_mvs_sound_create_with_samples(
+    gn_mvs_sound *sound, const uint8_t *program, size_t program_size,
+    const uint8_t *samples, size_t samples_size);
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+int gn_test_mvs_sound_sample_read(gn_mvs_sound *sound, uint32_t access,
+                                 uint32_t address, uint8_t *value);
+#endif
 gn_status gn_mvs_sound_prepare_state_rebind(
     gn_mvs_sound *sound, ym2610_candidate *staged_ym,
 #if defined(Z80_CANDIDATE_TEST_HOOKS)

@@ -140,7 +140,7 @@ static void check_log_parser_controls(void) {
         abort();
 }
 
-#define ADAPTER_INPUT_DESCRIPTORS_MAX 16u
+#define ADAPTER_INPUT_DESCRIPTORS_MAX 32u
 static struct retro_input_descriptor
     adapter_input_descriptors[ADAPTER_INPUT_DESCRIPTORS_MAX];
 static size_t adapter_input_descriptor_count;
@@ -194,7 +194,7 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
             audio_frame_sample_total = 0u;
         }
         assert(values[0] == audio_frame_line_count + 1u);
-        assert(values[1] <= 0x3ffu && values[2] > 0u &&
+        assert(values[1] <= GN_MVS_INPUT_SUPPORTED_MASK && values[2] > 0u &&
                values[3] > 0u && values[3] <= GN_MVS_AUDIO_CAPACITY_FRAMES_V1 && values[4] <= 1u);
         ++audio_frame_line_count;
         audio_frame_sample_total += values[3];
@@ -343,6 +343,140 @@ static void build_zip(uint8_t *zip, size_t capacity, size_t *out_size,
     put32le(eocd + 16u, (uint32_t)central_offset); put16le(eocd + 20u, 0u);
     *out_size = cursor + 22u;
 }
+
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+static uint8_t *build_source_fixture_zip(const char *const *names,
+                                         const uint32_t *sizes, size_t count,
+                                         uint8_t fill, size_t *out_size) {
+    assert(names != NULL && sizes != NULL && out_size != NULL &&
+           count > 0u && count <= 64u);
+    size_t capacity = 22u;
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_length = strlen(names[index]);
+        assert(name_length > 0u && name_length < 64u);
+        assert(capacity <= SIZE_MAX - 76u - 2u * name_length - sizes[index]);
+        capacity += 76u + 2u * name_length + sizes[index];
+    }
+    uint8_t *zip = (uint8_t *)malloc(capacity);
+    assert(zip != NULL);
+    uint32_t offsets[64] = {0u};
+    uint32_t crcs[64] = {0u};
+    size_t cursor = 0u;
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_length = strlen(names[index]);
+        assert(cursor <= UINT32_MAX);
+        offsets[index] = (uint32_t)cursor;
+        uint8_t *record = zip + cursor;
+        put32le(record, UINT32_C(0x04034b50)); put16le(record + 4u, 20u);
+        put16le(record + 6u, 0u); put16le(record + 8u, 0u);
+        put16le(record + 10u, 0u);
+        put16le(record + 26u, (uint16_t)name_length);
+        put16le(record + 28u, 0u);
+        memcpy(record + 30u, names[index], name_length);
+        uint8_t *payload = record + 30u + name_length;
+        memset(payload, (uint8_t)(fill + index), sizes[index]);
+        if (strcmp(names[index], "243-v4.v4") == 0)
+            payload[sizes[index] - 1u] = 0x7bu;
+        crcs[index] = (uint32_t)crc32(0L, payload, (uInt)sizes[index]);
+        put32le(record + 14u, crcs[index]);
+        put32le(record + 18u, sizes[index]);
+        put32le(record + 22u, sizes[index]);
+        cursor += 30u + name_length + sizes[index];
+    }
+    const size_t central_offset = cursor;
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_length = strlen(names[index]);
+        uint8_t *record = zip + cursor;
+        put32le(record, UINT32_C(0x02014b50)); put16le(record + 4u, 20u);
+        put16le(record + 6u, 20u); put16le(record + 8u, 0u);
+        put16le(record + 10u, 0u); put32le(record + 16u, crcs[index]);
+        put32le(record + 20u, sizes[index]);
+        put32le(record + 24u, sizes[index]);
+        put16le(record + 28u, (uint16_t)name_length);
+        put16le(record + 30u, 0u); put16le(record + 32u, 0u);
+        put16le(record + 34u, 0u); put32le(record + 38u, 0u);
+        put32le(record + 42u, offsets[index]);
+        memcpy(record + 46u, names[index], name_length);
+        cursor += 46u + name_length;
+    }
+    const size_t central_size = cursor - central_offset;
+    uint8_t *eocd = zip + cursor;
+    put32le(eocd, UINT32_C(0x06054b50)); put16le(eocd + 4u, 0u);
+    put16le(eocd + 6u, 0u); put16le(eocd + 8u, (uint16_t)count);
+    put16le(eocd + 10u, (uint16_t)count);
+    put32le(eocd + 12u, (uint32_t)central_size);
+    put32le(eocd + 16u, (uint32_t)central_offset);
+    put16le(eocd + 20u, 0u);
+    *out_size = cursor + 22u;
+    assert(*out_size == capacity);
+    return zip;
+}
+
+static void check_lb2_zip_normalizes_and_loads(void) {
+    static const char *const game_names[] = {
+        "243-pg1.p1", "243-pg2.sp2", "243-s1.s1", "243-m1.m1",
+        "243-v1.v1", "243-v2.v2", "243-v3.v3", "243-v4.v4",
+        "243-c1.c1", "243-c2.c2", "243-c3.c3", "243-c4.c4",
+        "243-c5.c5", "243-c6.c6"};
+    static const uint32_t game_sizes[] = {
+        0x100000u, 0x400000u, 0x020000u, 0x020000u,
+        0x400000u, 0x400000u, 0x400000u, 0x400000u,
+        0x800000u, 0x800000u, 0x800000u, 0x800000u,
+        0x800000u, 0x800000u};
+    static const char *const bios_names[] = {
+        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"};
+    static const uint32_t bios_sizes[] = {0x20000u, 0x20000u, 0x20000u};
+    size_t game_size = 0u, bios_size = 0u;
+    uint8_t *game = build_source_fixture_zip(game_names, game_sizes,
+        sizeof(game_sizes) / sizeof(game_sizes[0]), 0x20u, &game_size);
+    uint8_t *bios = build_source_fixture_zip(bios_names, bios_sizes,
+        sizeof(bios_sizes) / sizeof(bios_sizes[0]), 0x70u, &bios_size);
+    const gn_mvs_archive_input input = {
+        GN_MVS_ARCHIVE_SELECTED, game, game_size, bios, bios_size};
+    gn_mvs_archive_result normalized = gn_mvs_archive_normalize(&input);
+    free(game);
+    free(bios);
+    assert(normalized.status == GN_MVS_ARCHIVE_OK);
+    assert(normalized.bytes != NULL && normalized.size ==
+        (size_t)70u * 1024u * 1024u + 16u + 8u * 12u);
+    assert(get32be(normalized.bytes + 4u) == GN_MVS_MANIFEST_VERSION_ZOOM);
+    assert(get32be(normalized.bytes + 8u) == GN_MVS_PROFILE_LB2);
+    assert(get32be(normalized.bytes + 12u) == GN_MVS_V3_MAX_REGIONS);
+
+    static const size_t expected[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
+        GN_MVS_AUDIO_PROGRAM_BYTES, GN_MVS_LB2_SAMPLES_BYTES,
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES, GN_MVS_Y_ZOOM_BYTES};
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_LB2;
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    size_t cursor = 16u;
+    for (uint32_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        const uint32_t role = get32be(normalized.bytes + cursor);
+        const uint64_t bytes = get64be(normalized.bytes + cursor + 4u);
+        cursor += 12u;
+        assert(role == index + 1u && bytes == expected[index]);
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, normalized.bytes + cursor,
+            (size_t)bytes, (size_t)bytes, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)bytes;
+    }
+    assert(cursor == normalized.size);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                    sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_LB2 &&
+           compatibility.configuration_id == 3u);
+    gn_destroy(instance);
+    gn_mvs_archive_result_dispose(&normalized);
+}
+#endif
 
 static gn_mvs_manifest bundle_manifest(const uint8_t *bundle, size_t size,
                                        uint8_t *copies[REGION_COUNT]) {
@@ -2311,6 +2445,7 @@ static void expect_one_log_line(const char *expected) {
 
 static uint16_t adapter_joypad_state;
 static uint16_t adapter_p1_joypad_state;
+static uint16_t adapter_p2_joypad_state;
 static size_t adapter_l3_queries;
 static size_t adapter_input_polls;
 static size_t adapter_video_calls;
@@ -2351,6 +2486,19 @@ static int16_t RETRO_CALLCONV adapter_p1_input_state(unsigned port,
     if (port != 0u || device != RETRO_DEVICE_JOYPAD || id >= 16u) return 0;
     if (id == RETRO_DEVICE_ID_JOYPAD_L3) ++adapter_l3_queries;
     return (adapter_p1_joypad_state & (uint16_t)(UINT16_C(1) << id)) != 0u;
+}
+
+static int16_t RETRO_CALLCONV adapter_two_player_input_state(unsigned port,
+                                                             unsigned device,
+                                                             unsigned index,
+                                                             unsigned id) {
+    (void)index;
+    if (device != RETRO_DEVICE_JOYPAD || id >= 16u || port > 1u) return 0;
+    const uint16_t state = port == 0u ? adapter_p1_joypad_state
+                                      : adapter_p2_joypad_state;
+    if (port == 0u && id == RETRO_DEVICE_ID_JOYPAD_L3)
+        ++adapter_l3_queries;
+    return (state & (uint16_t)(UINT16_C(1) << id)) != 0u;
 }
 
 static void RETRO_CALLCONV adapter_video_refresh(const void *data,
@@ -2805,11 +2953,19 @@ static void check_mvs_adapter_right_guest_pixels(const uint8_t *bundle,
 
     /* Input descriptors are static for the loaded game's lifetime and name
      * the physical Neo Geo line rather than a guessed game action. */
-    assert(adapter_input_descriptor_count == 10u);
+    assert(adapter_input_descriptor_count == 20u);
     assert(strcmp(adapter_input_descriptors[0].description, "P1 Up") == 0);
     assert(strcmp(adapter_input_descriptors[3].description, "P1 Right") == 0);
     assert(strcmp(adapter_input_descriptors[4].description, "P1 Button A") == 0);
     assert(strcmp(adapter_input_descriptors[9].description, "P1 Start") == 0);
+    assert(adapter_input_descriptors[10].port == 1u &&
+           strcmp(adapter_input_descriptors[10].description, "P2 Up") == 0);
+    assert(adapter_input_descriptors[13].port == 1u &&
+           strcmp(adapter_input_descriptors[13].description, "P2 Right") == 0);
+    assert(strcmp(adapter_input_descriptors[14].description,
+                  "P2 Button A") == 0);
+    assert(strcmp(adapter_input_descriptors[18].description, "Coin2") == 0);
+    assert(strcmp(adapter_input_descriptors[19].description, "P2 Start") == 0);
 
     gn_destroy(native);
     gn_destroy(neutral);
@@ -2852,7 +3008,98 @@ static size_t count_observation_kind(char kind) {
 }
 #endif
 
+static void assert_p2_control_bus(const gn_instance *instance,
+                                  uint8_t expected_control) {
+    const uint16_t expected_word = (uint16_t)(
+        ((uint16_t)expected_control << 8) | UINT16_C(0x00ff));
+    const uint32_t byte_addresses[] = {
+        UINT32_C(0x00340000), UINT32_C(0x0035fffe),
+        UINT32_C(0x00340001), UINT32_C(0x0035ffff)};
+    const uint8_t expected_bytes[] = {
+        expected_control, expected_control, UINT8_C(0xff), UINT8_C(0xff)};
+    for (size_t index = 0u;
+         index < sizeof(byte_addresses) / sizeof(byte_addresses[0]); ++index) {
+        assert(io_status_byte(instance, byte_addresses[index]) ==
+               expected_bytes[index]);
+    }
+    uint16_t value = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x00340000), &value) ==
+           GN_STATUS_OK);
+    assert(value == expected_word);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x0035fffe), &value) ==
+           GN_STATUS_OK);
+    assert(value == expected_word);
+}
+
+static void check_mvs_p2_input_registers(const uint8_t *bundle, size_t size) {
+    static const struct {
+        uint32_t mask;
+        uint8_t control;
+    } cases[] = {
+        {UINT32_C(0x00001000), UINT8_C(0xfe)},
+        {UINT32_C(0x00002000), UINT8_C(0xfd)},
+        {UINT32_C(0x00004000), UINT8_C(0xfb)},
+        {UINT32_C(0x00008000), UINT8_C(0xf7)},
+        {UINT32_C(0x00010000), UINT8_C(0xef)},
+        {UINT32_C(0x00020000), UINT8_C(0xdf)},
+        {UINT32_C(0x00040000), UINT8_C(0xbf)},
+        {UINT32_C(0x00080000), UINT8_C(0x7f)},
+        {UINT32_C(0x00001000) | UINT32_C(0x00010000) |
+             UINT32_C(0x00080000), UINT8_C(0x6e)}
+    };
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    assert_p2_control_bus(instance, UINT8_C(0xff));
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        assert(gn_set_mvs_inputs(instance, cases[index].mask) == GN_STATUS_OK);
+        assert_p2_control_bus(instance, cases[index].control);
+    }
+    const uint32_t p2_state_mask = UINT32_C(0x00000c00) |
+        UINT32_C(0x00008000) | UINT32_C(0x00010000);
+    assert(gn_set_mvs_inputs(instance, p2_state_mask) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00320001)) == UINT8_C(0x1d));
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfb));
+    assert_p2_control_bus(instance, UINT8_C(0xe7));
+
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_START) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfe));
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P2_START) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfb));
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) != UINT8_C(0xfd));
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_START |
+                             GN_MVS_INPUT_P2_START) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfa));
+    assert(gn_set_mvs_inputs(instance, p2_state_mask) == GN_STATUS_OK);
+
+    size_t state_capacity = 0u;
+    size_t state_written = 0u;
+    assert(gn_state_capacity_v1(instance, &state_capacity) == GN_STATUS_OK &&
+           state_capacity > 0u);
+    uint8_t *state = (uint8_t *)malloc(state_capacity);
+    assert(state != NULL);
+    assert(gn_state_capture_v1(instance, state, state_capacity, &state_written,
+                               NULL, 0u) == GN_STATUS_OK);
+    assert(state_written == state_capacity);
+    assert(gn_set_mvs_inputs(instance, 0u) == GN_STATUS_OK);
+    assert_p2_control_bus(instance, UINT8_C(0xff));
+    assert(gn_state_restore_v1(instance, state, state_written, NULL, 0u) ==
+           GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00320001)) == UINT8_C(0x1d));
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfb));
+    assert_p2_control_bus(instance, UINT8_C(0xe7));
+    free(state);
+    assert(gn_set_mvs_inputs(instance, UINT32_C(0x80000000)) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert_p2_control_bus(instance, UINT8_C(0xe7));
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
+    check_mvs_p2_input_registers(bundle, size);
     audio_delivery_line_count = 0u;
     log_interface_offered = true;
     log_line_count = 0u;
@@ -3007,6 +3254,23 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(strcmp(observation_lines[0], "glueyneo: mvs B 0 0 0 0") == 0);
     assert(read_input_observation(1u).sample == 1u);
     assert(read_input_observation(2u).video == 1u);
+    observation_line_count = 0u;
+    adapter_p1_joypad_state =
+        (uint16_t)((UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT));
+    adapter_p2_joypad_state =
+        (uint16_t)((UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B));
+    retro_set_input_state(adapter_two_player_input_state);
+    retro_run();
+    assert(observation_line_count >= 2u);
+    const input_observation two_player_sample = read_input_observation(0u);
+    assert(two_player_sample.kind == 'S' &&
+           two_player_sample.mask == UINT32_C(0x00018c23));
+    assert(observation_callback_at_log[0] == two_player_sample.video);
 #else
     adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
     adapter_video_calls = 0u;
@@ -3035,7 +3299,7 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
      * frame is deliberately discarded, rather than submitted or queued. */
     assert(generated > 0u && submitted == 0u && processed == 0u &&
            discarded == generated && overreports == 0u);
-    assert(audio_frame_line_count == 1u && audio_frame_sample_total == generated);
+    assert(audio_frame_line_count == 2u && audio_frame_sample_total == generated);
 #endif
     const size_t unloaded_lines = observation_line_count;
     retro_run();
@@ -4886,7 +5150,21 @@ static void check_status_b(const uint8_t *bundle, size_t size) {
     uint16_t word_value = 0xa5a5u;
     assert(gn_test_mvs_read_bus(a, UINT32_C(0x380000), &word_value) == GN_STATUS_INVALID_MEDIA);
     assert(word_value == 0xa5a5u);
-    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x3a0000), &byte_value) == GN_STATUS_INVALID_MEDIA);
+    /* The mirrored system-latch window follows MAME's current-PC unmapped
+     * read behavior; an adjacent unmodeled LSPC address still faults. */
+    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x3a0000), &byte_value) ==
+           GN_STATUS_OK);
+    assert(gn_observe_mvs_bus_fault(b, &observation, sizeof(observation)) ==
+           GN_STATUS_OK && observation.valid == 0u);
+    byte_value = 0xa5u;
+    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x3e0000), &byte_value) ==
+           GN_STATUS_INVALID_MEDIA);
+    assert(byte_value == 0xa5u);
+    assert(gn_observe_mvs_bus_fault(b, &observation, sizeof(observation)) ==
+           GN_STATUS_OK && observation.valid == 1u &&
+           observation.address == UINT32_C(0x3e0000) &&
+           observation.access == GN_MVS_BUS_ACCESS_READ &&
+           observation.width == 1u);
     gn_destroy(a); gn_destroy(b); free(media.copy);
 }
 
@@ -7098,7 +7376,7 @@ static void check_system_latch_unmapped_read(const uint8_t *bundle, size_t size)
     assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
     gn_run_result run;
     assert(gn_run_mvs(instance, UINT64_C(5000), &run) == GN_STATUS_OK);
-    assert(run.reason == GN_RUN_BUDGET);
+    assert(run.reason == GN_RUN_STOPPED);
     uint8_t low_lane = 0u;
     uint8_t high_lane = 0u;
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &low_lane) ==
@@ -7173,6 +7451,9 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
 }
 
 static void check_lb2_profile_contract(void) {
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+    check_lb2_zip_normalizes_and_loads();
+#endif
     static const size_t sizes[GN_MVS_V3_MAX_REGIONS] = {
         GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
         GN_MVS_AUDIO_PROGRAM_BYTES, (size_t)16u * 1024u * 1024u,
@@ -7195,12 +7476,63 @@ static void check_lb2_profile_contract(void) {
             roles[index], media[index], sizes[index], sizes[index],
             GN_MVS_LAYOUT_LINEAR};
     }
+    media[GN_MVS_REGION_PROGRAM - 1u][UINT32_C(0x1fffe0)] = 0xa5u;
+    media[GN_MVS_REGION_PROGRAM - 1u][UINT32_C(0x1fffe1)] = 0x5au;
+    media[GN_MVS_REGION_SAMPLES - 1u]
+         [sizes[GN_MVS_REGION_SAMPLES - 1u] - 1u] = 0x7bu;
 
     gn_instance *instance = NULL;
     gn_test_allocator allocator;
     gn_test_allocator_init(&allocator);
     assert(gn_test_create(&allocator, &instance) == GN_STATUS_OK);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                    sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_LB2);
+    assert(compatibility.configuration_id == UINT32_C(3));
+    size_t state_capacity = 0u;
+    assert(gn_state_capacity_v1(instance, &state_capacity) == GN_STATUS_OK);
+    assert(state_capacity > 0u);
+    uint8_t *state = (uint8_t *)malloc(state_capacity);
+    assert(state != NULL);
+    size_t state_written = 0u;
+    assert(gn_state_capture_v1(instance, state, state_capacity, &state_written,
+                               NULL, 0u) == GN_STATUS_OK);
+    assert(state_written == state_capacity);
+    assert(get32be(state + 24u) == GN_MVS_PROFILE_LB2);
+    assert(get32be(state + 28u) == UINT32_C(3));
+    assert(gn_state_restore_v1(instance, state, state_written, NULL, 0u) ==
+           GN_STATUS_OK);
+    free(state);
+
+    uint16_t word = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x2fffe0), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0xa55a));
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x2ffff1), 7u) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x2fffe0), &word) ==
+           GN_STATUS_OK && word == UINT16_C(0xa55a));
+    gn_mvs_bus_fault_observation bus_fault;
+    assert(gn_observe_mvs_bus_fault(instance, &bus_fault, sizeof(bus_fault)) ==
+           GN_STATUS_OK && bus_fault.valid == 0u);
+
+    gn_mvs_sound sample_sound;
+    memset(&sample_sound, 0, sizeof(sample_sound));
+    sample_sound.samples = media[GN_MVS_REGION_SAMPLES - 1u];
+    sample_sound.samples_size = GN_MVS_LB2_SAMPLES_BYTES;
+    uint8_t sample = 0u;
+    assert(gn_test_mvs_sound_sample_read(
+               &sample_sound, YM2610_CANDIDATE_ACCESS_ADPCM_A,
+               (uint32_t)(GN_MVS_LB2_SAMPLES_BYTES - 1u), &sample) == 0);
+    assert(sample == 0x7bu);
+    assert(gn_test_mvs_sound_sample_read(
+               &sample_sound, YM2610_CANDIDATE_ACCESS_ADPCM_A,
+               (uint32_t)GN_MVS_LB2_SAMPLES_BYTES, &sample) == 1);
+
     gn_destroy(instance);
     assert(allocator.live_bytes == 0u);
     for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index)
