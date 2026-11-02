@@ -2765,6 +2765,45 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
     }
 
 
+def extract_frontend_audio_pcm(path: Path, *, owned_directory: Path,
+                               started_ns: int, finished_ns: int,
+                               expected_capture: object) -> bytes:
+    """Return only stable callback PCM bound to a previously validated WAV receipt."""
+    if not isinstance(expected_capture, dict):
+        raise SmokeBlocked("audio-capture", "frontend audio capture receipt is invalid")
+    try:
+        before = parse_frontend_audio_capture(
+            path, owned_directory=owned_directory, started_ns=started_ns,
+            finished_ns=finished_ns)
+        encoded = read_private_regular_file(Path(path), AUDIO_CAPTURE_MAX_BYTES)
+        after = parse_frontend_audio_capture(
+            path, owned_directory=owned_directory, started_ns=started_ns,
+            finished_ns=finished_ns)
+    except SmokeBlocked as error:
+        raise SmokeBlocked("audio-capture", "frontend audio capture changed or became invalid") from error
+    fields = ("container", "stage", "format", "sample_rate_hz", "channels",
+              "sample_width_bytes", "sample_frames", "pcm_bytes", "pcm_sha256",
+              "recording_sha256", "capture_bytes", "capture_mtime_ns")
+    if (before != after or any(expected_capture.get(field) != before.get(field)
+                                for field in fields) or
+            len(encoded) != before["capture_bytes"] or
+            hashlib.sha256(encoded).hexdigest() != before["recording_sha256"]):
+        raise SmokeBlocked("audio-capture", "frontend audio capture receipt changed")
+    if before["container"] == "retroarch_v1_22_2_wav_padded56":
+        pcm = encoded[56:]
+    else:
+        try:
+            import wave
+            with wave.open(io.BytesIO(encoded), "rb") as capture:
+                pcm = capture.readframes(capture.getnframes())
+        except (EOFError, OSError, wave.Error) as error:
+            raise SmokeBlocked("audio-capture", "frontend callback PCM cannot be decoded") from error
+    if (len(pcm) != before["sample_frames"] * 4 or
+            hashlib.sha256(pcm).hexdigest() != before["pcm_sha256"]):
+        raise SmokeBlocked("audio-capture", "frontend callback PCM count or identity changed")
+    return pcm
+
+
 def select_frontend_audio_recording(captures: Path, *, started_ns: int,
                                     finished_ns: int) -> dict[str, object]:
     """Require one complete stream; AV reinit may leave an empty startup file."""

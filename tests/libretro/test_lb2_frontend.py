@@ -10,7 +10,9 @@ from pathlib import Path
 import sys
 import tempfile
 import struct
+import time
 import unittest
+import wave
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1857,6 +1859,48 @@ class LB2FrontendContractTests(unittest.TestCase):
         for label, action_run, control_run in bad_cases:
             with self.subTest(case=label), self.assertRaises(route.QualificationError):
                 compare(action_run, control_run)
+
+    def test_frontend_pcm_extractor_binds_wav_bytes_and_exact_frame_count(self):
+        spec = importlib.util.spec_from_file_location(
+            "glueyneo_lb2_pcm_extraction_smoke", ROOT / "tests/libretro/retroarch_smoke.py")
+        self.assertIsNotNone(spec)
+        smoke = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = smoke
+        spec.loader.exec_module(smoke)
+        extract = getattr(smoke, "extract_frontend_audio_pcm", None)
+        self.assertTrue(callable(extract),
+                        "frontend witness needs exact bounded callback PCM extraction")
+
+        path = self.temp_root / "callback-audio.wav"
+        pcm = struct.pack("<hhhhhhhh", 101, -103, 107, -109,
+                          113, -127, 131, -137)
+        with wave.open(str(path), "wb") as target:
+            target.setnchannels(2)
+            target.setsampwidth(2)
+            target.setframerate(48000)
+            target.writeframes(pcm)
+        info = path.stat()
+        started_ns, finished_ns = info.st_mtime_ns - 1, info.st_mtime_ns + 1
+        capture = smoke.parse_frontend_audio_capture(
+            path, owned_directory=self.temp_root, started_ns=started_ns,
+            finished_ns=finished_ns)
+        self.assertEqual(extract(
+            path, owned_directory=self.temp_root, started_ns=started_ns,
+            finished_ns=finished_ns, expected_capture=capture), pcm)
+
+        wrong_count = dict(capture, sample_frames=capture["sample_frames"] + 1)
+        with self.assertRaises(smoke.SmokeBlocked):
+            extract(path, owned_directory=self.temp_root, started_ns=started_ns,
+                    finished_ns=finished_ns, expected_capture=wrong_count)
+        wrong_digest = dict(capture, recording_sha256="0" * 64)
+        with self.assertRaises(smoke.SmokeBlocked):
+            extract(path, owned_directory=self.temp_root, started_ns=started_ns,
+                    finished_ns=finished_ns, expected_capture=wrong_digest)
+        path.write_bytes(path.read_bytes()[:-2])
+        with self.assertRaises(smoke.SmokeBlocked):
+            extract(path, owned_directory=self.temp_root, started_ns=started_ns,
+                    finished_ns=time.time_ns() + 1_000_000_000,
+                    expected_capture=capture)
 
     def test_route_receipt_requires_real_capture_files_and_ordered_evidence(self):
         manifest = route.load_manifest(self.write_manifest(), self.output)
