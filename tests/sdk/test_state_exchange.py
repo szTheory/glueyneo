@@ -34,7 +34,7 @@ MAX_LOCAL_TRACE_BYTES = 16 * 1024 * 1024
 MAX_LOCAL_FUTURE_FRAMES = 8
 DIAGNOSTIC_BUDGETS = [4, 8, 20, 4, 16, 8, 20, 4, 16, 8, 20, 4]
 MVS_INPUTS = [0, 0x40, 0x80, 0]
-PROFILE_CASES = ("mvs", "diagnostic")
+PROFILE_CASES = ("mvs", "lb2", "diagnostic")
 
 IDENTITY_ROOTS = (
     "src",
@@ -272,7 +272,7 @@ def u64(data: bytes, offset: int) -> tuple[int, int]:
 def parse_trace(profile: str, data: bytes) -> dict[str, int]:
     if len(data) > MAX_TRACE_BYTES or len(data) < 12:
         raise ValueError("missing or oversized trace")
-    expected_magic = b"GNSM" if profile == "mvs" else b"GNSD"
+    expected_magic = b"GNSM" if profile in ("mvs", "lb2") else b"GNSD"
     if data[:4] != expected_magic:
         raise ValueError("wrong trace profile or missing observation")
     version, offset = u32(data, 4)
@@ -317,7 +317,7 @@ def parse_trace(profile: str, data: bytes) -> dict[str, int]:
             raise ValueError("unexpected diagnostic observation bytes")
         return stats
 
-    if profile != "mvs" or count != len(MVS_INPUTS):
+    if profile not in ("mvs", "lb2") or count != len(MVS_INPUTS):
         raise ValueError("unsupported MVS observation count")
     pixel_bytes_per_frame = 320 * 224 * 4
     for expected_input in MVS_INPUTS:
@@ -533,6 +533,10 @@ def check_metadata(profile: str, mode: str, metadata: dict[str, object],
         require(metadata.get("profile_id") == 0x4D53584D and
                 metadata.get("configuration_id") == 2,
                 f"sdk.state.process.mvs.{mode}-profile-config-identity", report)
+    elif profile == "lb2":
+        require(metadata.get("profile_id") == 0x4C42324D and
+                metadata.get("configuration_id") == 3,
+                f"sdk.state.process.lb2.{mode}-profile-config-identity", report)
     else:
         require(metadata.get("profile_id") == 1 and
                 metadata.get("configuration_id") == 1,
@@ -619,7 +623,7 @@ def run_profile_pair(export_runner: Path, profile: str,
                     f"sdk.state.process.{profile}.fresh-process-future-observations-exact",
                     summary)
             report.trace_stats = parse_trace(profile, actual_bytes)
-            if profile == "mvs":
+            if profile in ("mvs", "lb2"):
                 require(report.trace_stats["video_frames"] > 0 and
                         report.trace_stats["nonzero_video_bytes"] > 0,
                         "sdk.state.process.mvs.full-nonzero-raw-video", summary)
