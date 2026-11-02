@@ -91,7 +91,10 @@ class LB2FrontendContractTests(unittest.TestCase):
             "frontend": {"bundle_identifier": route.EXPECTED_FRONTEND_ID,
                          "version": route.EXPECTED_FRONTEND_VERSION,
                          "executable_sha256": "e" * 64},
-            "configuration": {"policy": route.CONFIGURATION_POLICY},
+            "configuration": {
+                "policy": route.CONFIGURATION_POLICY,
+                "frame_control_sha256": route.FRAME_CONTROL_CONFIG_SHA256,
+            },
             "route": {"id": route.ROUTE_ID, "player1": "Kaede", "opponent": "Moriya",
                       "stage_policy": "ordinary-default",
                       "guest_frame_ceiling": route.MAX_GUEST_FRAMES,
@@ -133,8 +136,12 @@ class LB2FrontendContractTests(unittest.TestCase):
                            "sha256": self.digest(image),
                            "binding": {"successful_video_interval": [
                                (11, 12), (18, 19), (22, 23), (29, 30),
-                               (35, 36), (40, 41), (150, 160)
+                               (35, 36), (40, 41), (83, 83)
                            ][index]}}
+            if stage == "active-match-after-exchange":
+                capture_row["binding"]["guest_frame_sequence"] = 82
+                capture_row["binding"]["exact_frame"] = (
+                    "paused-after-fixed-active-input")
             if stage in {"two-player-character-selection",
                          "p2-confirmed-character-selection"}:
                 capture_row["selector_cursor_evidence"] = route.selector_cursor_evidence(
@@ -187,9 +194,19 @@ class LB2FrontendContractTests(unittest.TestCase):
                                  "evidence": "fresh-two-player-selection-before-confirmation",
                                  "capture_sha256": capture_rows[3]["sha256"]},
             "active_input_rows": list(route.ROUTE_MASKS),
-            "active_input_start_frame": 42,
-            "active_input_frames": list(range(42, 42 + len(route.ROUTE_MASKS))),
-            "active_input_events": route.active_input_event_evidence(42),
+            "active_input_start_frame": 43,
+            "active_input_frames": list(range(43, 43 + len(route.ROUTE_MASKS))),
+            "active_input_events": route.active_input_event_evidence(43),
+            "active_input_control": {
+                "transport": "private-stdin", "pause_command": "PAUSE_TOGGLE",
+                "pause_confirmed_guest_frame": 42,
+                "frame_advance_command": "FRAMEADVANCE",
+                "frame_advance_count": len(route.ROUTE_MASKS),
+                "capture_command": "SCREENSHOT",
+                "paused_capture_video_sequence": 83,
+                "paused_capture_guest_frame_sequence": 82,
+                "network_control_enabled": False,
+            },
             "visible_effect": {"changed_pixels": 120, "sampled_pixels": 1000,
                                "changed_fraction": 0.12},
             "stage_evidence": {"selection_policy": "two-player-ordinary-default",
@@ -368,7 +385,9 @@ class LB2FrontendContractTests(unittest.TestCase):
                           "confirm-moriya", "confirm-moriya-release",
                           "confirm-kaede", "confirm-kaede-release"))
         self.assertEqual(route.ROUTE_ID,
-                         "lb2-kaede-vs-moriya-right8-a1-neutral30-p2-join-v6")
+                         "lb2-kaede-vs-moriya-right8-a1-neutral30-p2-join-v7")
+        self.assertEqual(route.CONFIGURATION_POLICY,
+                         "lb2-system-first-stdin-frame-step-v2")
 
     def test_frontend_environment_uses_private_storage_and_no_inherited_credentials(self):
         work = self.output / "isolated-work"
@@ -475,6 +494,17 @@ class LB2FrontendContractTests(unittest.TestCase):
             route.load_manifest(manifest_path, self.output)
         self.assertEqual(raised.exception.reason, "private-directory-permissions-rejected")
 
+    def test_manifest_binds_stdin_frame_control_configuration_digest(self):
+        value = self.make_manifest_value()
+        self.assertEqual(value["configuration"], {
+            "policy": route.CONFIGURATION_POLICY,
+            "frame_control_sha256": route.FRAME_CONTROL_CONFIG_SHA256,
+        })
+        value["configuration"]["frame_control_sha256"] = "0" * 64
+        with self.assertRaises(route.QualificationError) as raised:
+            route.load_manifest(self.write_manifest(value), self.output)
+        self.assertEqual(raised.exception.reason, "configuration-policy-mismatch")
+
     def test_no_replace_receipt_preserves_prior_result(self):
         receipt = self.output / route.RECEIPT_NAME
         receipt.write_bytes(b"existing")
@@ -517,6 +547,270 @@ class LB2FrontendContractTests(unittest.TestCase):
             with self.assertRaises(route.QualificationError):
                 route.set_mask_for_frames(Smoke, Keys(), Collector(), Path("unused"),
                                           object(), 0x20, 2, 10.0)
+
+    def test_frame_step_config_enables_only_private_stdin_commands(self):
+        accepted = ('stdin_cmd_enable = "true"\n'
+                    'network_cmd_enable = "false"\n')
+        self.assertTrue(route.frame_step_config_valid(accepted))
+        self.assertFalse(route.frame_step_config_valid(
+            'stdin_cmd_enable = "false"\nnetwork_cmd_enable = "false"\n'))
+        self.assertFalse(route.frame_step_config_valid(
+            'stdin_cmd_enable = "true"\nnetwork_cmd_enable = "true"\n'))
+        self.assertFalse(route.frame_step_config_valid(
+            'stdin_cmd_enable = "true"\nstdin_cmd_enable = "true"\n'
+            'network_cmd_enable = "false"\n'))
+
+    def test_frame_control_requires_the_private_stdin_channel_and_fixed_commands(self):
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                return {"command": command,
+                        "bytes_written": len((command + "\n").encode("ascii"))}
+
+        class Process:
+            _glueyneo_stdin_commands = False
+
+        with self.assertRaises(route.QualificationError):
+            route.send_frame_control_command(Smoke, Process(), "FRAMEADVANCE")
+        Process._glueyneo_stdin_commands = True
+        with self.assertRaises(route.QualificationError):
+            route.send_frame_control_command(Smoke, Process(), "QUIT")
+        route.send_frame_control_command(Smoke, Process(), "PAUSE_TOGGLE")
+        route.send_frame_control_command(Smoke, Process(), "FRAMEADVANCE")
+
+    def test_active_input_frame_steps_pause_then_sample_the_exact_40_rows(self):
+        trace = []
+        rows = [{"sequence": 10, "sampled_mask": 0}]
+
+        class Process:
+            _glueyneo_stdin_commands = True
+
+        class Collector:
+            def __init__(self):
+                self.records = [{"event_kind": "V",
+                                 "successful_video_sequence": 10,
+                                 "sampled_mask": 0}]
+
+            def expect_mask(self, mask):
+                self.expected = mask
+
+            def drain(self):
+                return []
+
+        class Keys:
+            def set_mask(self, mask):
+                trace.append(("mask", mask))
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                trace.append(("command", command))
+                return {"command": command,
+                        "bytes_written": len((command + "\n").encode("ascii"))}
+
+            @staticmethod
+            def _wait_for_paused_mvs_frontend(_collector, _process, _deadline):
+                trace.append(("paused-stable",))
+                return 10
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+        def read_rows(_smoke, _log, _reader):
+            return list(rows)
+
+        def wait_for_one(_smoke, _log, _process, _collector, target,
+                         _deadline, _reader):
+            if target != len(rows) + 1:
+                raise AssertionError("FRAMEADVANCE must wait for exactly one row")
+            rows.append({"sequence": rows[-1]["sequence"] + 1,
+                         "sampled_mask": trace[-2][1]})
+            # The production observer emits V records sparsely. Exercise the
+            # every-fourth-frame transition path while retaining one row per step.
+            if (rows[-1]["sequence"] - 10) % 4 == 0:
+                _collector.records.append({
+                    "event_kind": "V", "successful_video_sequence": rows[-1]["sequence"],
+                    "sampled_mask": rows[-1]["sampled_mask"]})
+            return list(rows)
+
+        collector = Collector()
+        with mock.patch.object(route, "read_route_rows", side_effect=read_rows), \
+             mock.patch.object(route, "wait_rows", side_effect=wait_for_one):
+            observed, start_index, paused_sequence, paused_video = route.run_frame_stepped_active_schedule(
+                Smoke, Keys(), collector, Path("unused"), Process(),
+                route.time.monotonic() + 20.0)
+
+        self.assertEqual(observed[start_index:], [
+            {"sequence": 11 + index, "sampled_mask": mask}
+            for index, mask in enumerate(route.ROUTE_MASKS)])
+        self.assertEqual(paused_sequence, 10)
+        self.assertEqual(paused_video, 50)
+        self.assertEqual(trace[:3], [
+            ("mask", 0), ("command", "PAUSE_TOGGLE"), ("paused-stable",)])
+        frame_commands = [item for item in trace if item == ("command", "FRAMEADVANCE")]
+        self.assertEqual(len(frame_commands), len(route.ROUTE_MASKS))
+        self.assertEqual(trace.count(("command", "PAUSE_TOGGLE")), 1)
+        self.assertEqual(len(observed), start_index + len(route.ROUTE_MASKS))
+
+    def test_frame_step_accepts_sparse_video_events_and_rejects_mismatched_event(self):
+        class Process:
+            _glueyneo_stdin_commands = True
+
+        class Collector:
+            def __init__(self):
+                self.records = [{"event_kind": "V",
+                                 "successful_video_sequence": 20,
+                                 "sampled_mask": 0}]
+
+            def expect_mask(self, _mask):
+                pass
+
+            def drain(self):
+                return []
+
+        class Keys:
+            def set_mask(self, _mask):
+                pass
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                return {"command": command,
+                        "bytes_written": len((command + "\n").encode("ascii"))}
+
+        before = [{"sequence": 20, "sampled_mask": 0}]
+        after = before + [{"sequence": 21, "sampled_mask": 0x20}]
+        collector = Collector()
+        with mock.patch.object(route, "read_route_rows", return_value=before), \
+             mock.patch.object(route, "wait_rows", return_value=after):
+            result = route.frame_step_mask_for_one_guest_frame(
+                Smoke, Keys(), collector, Path("unused"), Process(), 0x20,
+                route.time.monotonic() + 5.0)
+        self.assertEqual(result, after)
+        self.assertEqual(len(collector.records), 1)
+
+        collector = Collector()
+        def add_wrong_video(*_args):
+            collector.records.append({"event_kind": "V",
+                                      "successful_video_sequence": 22,
+                                      "sampled_mask": 0x20})
+            return after
+
+        with mock.patch.object(route, "read_route_rows", return_value=before), \
+             mock.patch.object(route, "wait_rows", side_effect=add_wrong_video):
+            with self.assertRaises(route.QualificationError):
+                route.frame_step_mask_for_one_guest_frame(
+                    Smoke, Keys(), collector, Path("unused"), Process(), 0x20,
+                    route.time.monotonic() + 5.0)
+
+    def test_frame_step_rejects_missing_extra_or_wrong_sampled_frame(self):
+        class Process:
+            _glueyneo_stdin_commands = True
+
+        class Collector:
+            def expect_mask(self, _mask):
+                pass
+
+            def drain(self):
+                return []
+
+        class Keys:
+            def set_mask(self, _mask):
+                pass
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                return {"command": command,
+                        "bytes_written": len((command + "\n").encode("ascii"))}
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+        before = [{"sequence": 10, "sampled_mask": 0}]
+        for observed in (
+                before,
+                before + [{"sequence": 11, "sampled_mask": 0x20},
+                          {"sequence": 12, "sampled_mask": 0x20}],
+                before + [{"sequence": 11, "sampled_mask": 0}]):
+            with self.subTest(observed=observed), \
+                 mock.patch.object(route, "read_route_rows", return_value=before), \
+                 mock.patch.object(route, "wait_rows", return_value=observed):
+                with self.assertRaises(route.QualificationError):
+                    route.frame_step_mask_for_one_guest_frame(
+                        Smoke, Keys(), Collector(), Path("unused"), Process(),
+                        0x20, route.time.monotonic() + 20.0)
+
+    def test_paused_capture_records_cached_frame_without_an_extra_guest_row(self):
+        class Process:
+            _glueyneo_stdin_commands = True
+
+        class Collector:
+            invocation_id = "d" * 32
+            log = Path("unused")
+            records = [{"event_kind": "V", "successful_video_sequence": 51,
+                        "sampled_mask": 0}]
+
+            def drain(self):
+                return []
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                self.assertEqual(command, "SCREENSHOT")
+                return {"command": command, "bytes_written": 11}
+
+            @staticmethod
+            def screenshot_snapshot(_captures):
+                return {}
+
+            @staticmethod
+            def select_active_scene_png(_captures, _prior):
+                return Path("paused-capture.png"), "a" * 64
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+        rows = [{"sequence": 90, "sampled_mask": 0}]
+        with mock.patch.object(route, "read_route_rows", return_value=rows):
+            stored, binding = route.request_paused_frame_screenshot(
+                Smoke, Collector(), Path("captures"), Process(),
+                route.time.monotonic() + 5.0, 51, 90)
+        self.assertEqual(stored, Path("paused-capture.png"))
+        self.assertEqual(binding, {
+            "capture_sha256": "a" * 64, "invocation_id": "d" * 32,
+            "sampled_mask": 0, "guest_frame_sequence": 90,
+            "successful_video_interval": [51, 51],
+            "exact_frame": "paused-after-fixed-active-input",
+        })
+
+        with mock.patch.object(route, "read_route_rows",
+                                side_effect=[rows, rows + [{"sequence": 91,
+                                                           "sampled_mask": 0}]]):
+            with self.assertRaises(route.QualificationError) as raised:
+                route.request_paused_frame_screenshot(
+                    Smoke, Collector(), Path("captures"), Process(),
+                    route.time.monotonic() + 5.0, 51, 90)
+        self.assertEqual(raised.exception.reason,
+                         "guest-frame-advanced-during-paused-screenshot")
 
     def test_active_right_ack_counts_sampled_rows_after_initial_neutral_gap(self):
         class Collector:
@@ -608,8 +902,36 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.validate_receipt(manifest, self.output)
 
-        receipt["active_input_events"] = route.active_input_event_evidence(42)
+        receipt["active_input_events"] = route.active_input_event_evidence(43)
         receipt["active_input_events"][3]["frames"] = 29
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["active_input_events"] = route.active_input_event_evidence(43)
+        receipt["active_input_control"]["frame_advance_count"] = 39
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["active_input_control"]["frame_advance_count"] = len(route.ROUTE_MASKS)
+        receipt["active_input_control"]["pause_confirmed_guest_frame"] = 41
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["active_input_control"]["pause_confirmed_guest_frame"] = 42
+        receipt["active_input_control"]["paused_capture_video_sequence"] = 82
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["active_input_control"]["paused_capture_video_sequence"] = 83
+        receipt["active_input_control"]["paused_capture_guest_frame_sequence"] = 81
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         receipt_path.chmod(0o600)
         with self.assertRaises(route.QualificationError):

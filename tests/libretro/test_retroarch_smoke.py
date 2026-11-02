@@ -2565,6 +2565,11 @@ class ActiveSceneObservationTests(unittest.TestCase):
         result = smoke.send_frontend_stdin_command(process, "RESET")
         self.assertEqual(stream.getvalue(), b"RESET\n")
         self.assertEqual(result, {"command": "RESET", "bytes_written": 6})
+        screenshot_stream = io.BytesIO()
+        process.stdin = screenshot_stream
+        screenshot = smoke.send_frontend_stdin_command(process, "SCREENSHOT")
+        self.assertEqual(screenshot_stream.getvalue(), b"SCREENSHOT\n")
+        self.assertEqual(screenshot, {"command": "SCREENSHOT", "bytes_written": 11})
 
     def test_frontend_stdin_command_rejects_batching_and_closed_process(self):
         process = mock.Mock(returncode=None, stdin=io.BytesIO())

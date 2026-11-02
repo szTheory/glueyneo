@@ -1947,16 +1947,23 @@ exchange begins. The active HUD classifier recognizes each target name in its ow
 left/right crop, requires a centered timer and paired health bars with a clear timer
 gap, then binds the evidence to that screenshot's digest. One-name, missing-timer,
 one-sided-bar, title, selector and ability-prompt controls cannot pass the checkpoint.
-The first active-match screenshot is also the no-input baseline for the exchange, so
-the route can start the fixed sequence immediately after the target HUD is verified.
-The RIGHT press begins on the first guest-frame sample that acknowledges RIGHT;
-neutral samples before that acknowledgement are excluded from the eight-frame hold.
-The route then requires exactly eight sampled RIGHT rows and an observed neutral
-release before the remaining neutral/A/neutral rows. The receipt binds the contiguous
-guest-frame indices of all 40 active-input samples, so an acknowledgement gap cannot
-be mistaken for a ninth RIGHT frame or silently shift the sequence. It also records
-the four sampled event ranges separately: eight RIGHT frames, one neutral frame, one
-A frame, then 30 neutral release frames.
+The first active-match screenshot is also the no-input baseline for the exchange. The
+route then pauses RetroArch through its private stdin command channel and confirms
+guest video callbacks have stopped. Its isolated configuration enables stdin commands
+and explicitly disables network commands. For every active sample the wrapper posts
+the planned mask, sends one FRAMEADVANCE command, and requires exactly one new guest
+input row with that mask before continuing. A missing, extra or wrong-mask row fails.
+Sparse successful-video diagnostic records are consistency-checked when emitted; the
+per-frame guest input/audio row is the schedule acknowledgement.
+The route preserves the same fixed sequence: eight sampled RIGHT rows, one neutral
+release, one A row, then 30 neutral rows. The receipt binds the pause boundary, all 40
+contiguous guest-frame indices, the one-command-per-frame count and the four event
+ranges. After the 40th row, the wrapper requests a screenshot while still paused and
+binds it to that exact final guest-frame sequence. It verifies that no guest input
+row appears during capture and does not resume or advance the core for a 41st row;
+the owned frontend is then closed from the host side while the guest remains paused.
+Frame stepping changes only how the wrapper delivers the existing schedule; it does
+not change the game, target pair, schedule or 3600-frame/180-second caps.
 Every selector press and release is bound to its exact sampled guest frame. The route
 also sends separate one-frame Coin2 and P2 Start press/release
 events before its two-player selector checkpoint. A first private discovery capture

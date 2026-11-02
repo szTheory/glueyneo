@@ -12,6 +12,7 @@ import math
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import select
 import stat
@@ -21,8 +22,8 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v6"
-RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v6"
+MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v7"
+RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v7"
 DISCOVERY_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-selector-discovery-receipt.v1"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
@@ -57,10 +58,12 @@ RECEIPT_NAME = "lb2-route.json"
 DISCOVERY_RECEIPT_NAME = "lb2-selector-discovery.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
-CONFIGURATION_POLICY = "lb2-system-first-fixed-v1"
+CONFIGURATION_POLICY = "lb2-system-first-stdin-frame-step-v2"
+FRAME_CONTROL_CONFIG_SHA256 = hashlib.sha256(
+    b'network_cmd_enable = "false"\nstdin_cmd_enable = "true"\n').hexdigest()
 STARTUP_READY_POLICY = "mvs-bios-title-demo-event-v1"
 SELECTOR_SAMPLE_ACK_POLICY = "how-to-play-p2-join-moriya-kaede-confirm-one-frame-sampled-v4"
-ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-p2-join-v6"
+ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-p2-join-v7"
 
 
 class QualificationError(RuntimeError):
@@ -127,6 +130,20 @@ def load_smoke():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def frame_step_config_valid(text: str) -> bool:
+    """Require private stdin commands while keeping UDP/network control disabled."""
+    if not isinstance(text, str) or len(text.encode("utf-8")) > 64 * 1024:
+        return False
+    settings: dict[str, str] = {}
+    for line in text.splitlines():
+        match = re.fullmatch(r'([a-z0-9_]+) = "([^"\r\n]*)"', line)
+        if match is None or match[1] in settings:
+            return False
+        settings[match[1]] = match[2]
+    return (settings.get("stdin_cmd_enable") == "true" and
+            settings.get("network_cmd_enable") == "false")
 
 
 def sha256_file(path: Path, maximum: int) -> tuple[str, int]:
@@ -297,7 +314,9 @@ def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, objec
             frontend.get("version") != EXPECTED_FRONTEND_VERSION or
             re_full_sha256(frontend.get("executable_sha256")) is False):
         raise QualificationError("identity", "frontend-manifest-contract-mismatch")
-    if value["configuration"] != {"policy": CONFIGURATION_POLICY}:
+    if value["configuration"] != {
+            "policy": CONFIGURATION_POLICY,
+            "frame_control_sha256": FRAME_CONTROL_CONFIG_SHA256}:
         raise QualificationError("preflight", "configuration-policy-mismatch")
     if value["route"] != {
             "id": ROUTE_ID, "player1": "Kaede", "opponent": "Moriya",
@@ -445,7 +464,15 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
             'input_exit_emulator = "escape"',
             'input_enable_hotkey = "nul"',
             'quit_press_twice = "false"',
+            'stdin_cmd_enable = "true"',
+            'network_cmd_enable = "false"',
         )) + "\n")
+    try:
+        config_text = config.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise QualificationError("preflight", "frame-step-configuration-unavailable") from error
+    if not frame_step_config_valid(config_text):
+        raise QualificationError("preflight", "frame-step-configuration-invalid")
     config_digest = sha256_file(config, 64 * 1024)[0]
     return {
         "invocation": invocation, "work": work, "captures": captures,
@@ -1533,6 +1560,120 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
     return after
 
 
+def send_frame_control_command(smoke, process, command: str) -> None:
+    if command not in {"PAUSE_TOGGLE", "FRAMEADVANCE", "SCREENSHOT"}:
+        raise QualificationError("schedule", "unsupported-private-frame-control")
+    if getattr(process, "_glueyneo_stdin_commands", False) is not True:
+        raise QualificationError("schedule", "private-stdin-frame-control-unavailable")
+    try:
+        result = smoke.send_frontend_stdin_command(process, command)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "private-frame-control-command-failed") from error
+    expected_bytes = len((command + "\n").encode("ascii"))
+    if (not isinstance(result, dict) or result.get("command") != command or
+            result.get("bytes_written") != expected_bytes):
+        raise QualificationError("schedule", "private-frame-control-command-invalid")
+
+
+def frame_step_mask_for_one_guest_frame(smoke, keys, collector, log: Path, process,
+                                        mask: int, deadline: float,
+                                        audio_frame_log: RouteAudioFrameLog | None = None
+                                        ) -> list[dict[str, object]]:
+    """Post one mask and prove FRAMEADVANCE sampled exactly one guest-frame row.
+
+    Successful-video observation records are intentionally sparse. Validate a
+    record when emitted for this frame, but use the per-frame audio/input row as
+    the exact acknowledgement when no V record is emitted.
+    """
+    if type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK:
+        raise QualificationError("schedule", "invalid-fixed-input-segment")
+    route_time_remaining(deadline)
+    try:
+        collector.drain()
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-observation-invalid") from error
+    before = read_route_rows(smoke, log, audio_frame_log)
+    if not before:
+        raise QualificationError("observations", "no-completed-guest-frame-observed")
+    if len(before) >= MAX_GUEST_FRAMES:
+        raise QualificationError("frames", "guest-frame-ceiling-exceeded")
+    video_before = latest_successful_video_sequence(collector)
+    try:
+        collector.expect_mask(mask)
+        keys.set_mask(mask)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-input-posting-failed") from error
+    route_time_remaining(deadline)
+    send_frame_control_command(smoke, process, "FRAMEADVANCE")
+    after = wait_rows(smoke, log, process, collector, len(before) + 1,
+                      deadline, audio_frame_log)
+    video_rows = [record for record in getattr(collector, "records", [])
+                  if record.get("event_kind") == "V" and
+                  record.get("successful_video_sequence", 0) > video_before]
+    if len(after) != len(before) + 1:
+        raise QualificationError("schedule", "guest-frame-input-sequence-diverged")
+    row = after[-1]
+    if (type(before[-1].get("sequence")) is not int or
+            type(row.get("sequence")) is not int or
+            row.get("sequence") != before[-1]["sequence"] + 1 or
+            row.get("sampled_mask") != mask or len(video_rows) > 1 or
+            (video_rows and
+             (video_rows[0].get("successful_video_sequence") != row["sequence"] or
+              video_rows[0].get("successful_video_sequence", 0) <= video_before or
+              video_rows[0].get("sampled_mask") != mask))):
+        raise QualificationError("schedule", "guest-frame-input-sequence-diverged")
+    return after
+
+
+def latest_successful_video_sequence(collector) -> int:
+    records = getattr(collector, "records", None)
+    if not isinstance(records, list):
+        raise QualificationError("observations", "video-frame-observation-unavailable")
+    videos = [record for record in records if isinstance(record, dict) and
+              record.get("event_kind") == "V" and
+              type(record.get("successful_video_sequence")) is int]
+    if not videos:
+        raise QualificationError("observations", "video-frame-observation-unavailable")
+    return int(videos[-1]["successful_video_sequence"])
+
+
+def run_frame_stepped_active_schedule(smoke, keys, collector, log: Path,
+                                      process, deadline: float,
+                                      audio_frame_log: RouteAudioFrameLog | None = None
+                                      ) -> tuple[list[dict[str, object]], int, int, int]:
+    """Pause once, then bind every frozen active-input mask to one guest frame."""
+    route_time_remaining(deadline)
+    try:
+        collector.drain()
+        collector.expect_mask(0)
+        keys.set_mask(0)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-input-posting-failed") from error
+    send_frame_control_command(smoke, process, "PAUSE_TOGGLE")
+    try:
+        smoke._wait_for_paused_mvs_frontend(collector, process, deadline)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-pause-not-confirmed") from error
+    route_time_remaining(deadline)
+    rows = read_route_rows(smoke, log, audio_frame_log)
+    if not rows:
+        raise QualificationError("observations", "no-completed-guest-frame-observed")
+    if len(rows) >= MAX_GUEST_FRAMES:
+        raise QualificationError("frames", "guest-frame-ceiling-exceeded")
+    paused_guest_frame = rows[-1].get("sequence")
+    if type(paused_guest_frame) is not int:
+        raise QualificationError("observations", "per-frame-input-observation-invalid")
+    start_index = len(rows)
+    for mask in ROUTE_MASKS:
+        rows = frame_step_mask_for_one_guest_frame(
+            smoke, keys, collector, log, process, mask, deadline, audio_frame_log)
+    if len(rows) - start_index != len(ROUTE_MASKS):
+        raise QualificationError("schedule", "guest-frame-input-sequence-diverged")
+    if [int(row["sampled_mask"]) for row in rows[start_index:]] != list(ROUTE_MASKS):
+        raise QualificationError("schedule", "fixed-active-sequence-did-not-match")
+    return rows, start_index, paused_guest_frame, latest_successful_video_sequence(collector)
+
+
 def active_input_event_evidence(start_frame: int) -> list[dict[str, object]]:
     if type(start_frame) is not int or start_frame <= 0:
         raise QualificationError("schedule", "invalid-active-input-start-frame")
@@ -1562,9 +1703,71 @@ def capture_file_identity(path: Path) -> tuple[int, int, int, int, int]:
             info.st_ctime_ns)
 
 
+def request_paused_frame_screenshot(smoke, collector, captures: Path, process,
+                                    deadline: float,
+                                    expected_video_sequence: int,
+                                    expected_guest_frame_sequence: int,
+                                    audio_frame_log: RouteAudioFrameLog | None = None
+                                    ) -> tuple[Path, dict[str, object]]:
+    """Capture the cached post-exchange framebuffer without advancing the guest."""
+    if (type(expected_video_sequence) is not int or expected_video_sequence <= 0 or
+            type(expected_guest_frame_sequence) is not int or
+            expected_guest_frame_sequence <= 0):
+        raise QualificationError("video", "paused-frame-identity-unavailable")
+    before_rows = read_route_rows(smoke, collector.log, audio_frame_log)
+    if (not before_rows or before_rows[-1].get("sampled_mask") != 0 or
+            before_rows[-1].get("sequence") != expected_guest_frame_sequence):
+        raise QualificationError("schedule", "paused-frame-neutral-release-not-established")
+    if latest_successful_video_sequence(collector) != expected_video_sequence:
+        raise QualificationError("video", "paused-frame-identity-changed")
+    prior = smoke.screenshot_snapshot(captures)
+    send_frame_control_command(smoke, process, "SCREENSHOT")
+    capture_deadline = min(deadline, time.monotonic() + 8.0)
+    while time.monotonic() < capture_deadline:
+        if smoke.frontend_exited(process):
+            raise QualificationError("video", "frontend-exited-during-paused-screenshot")
+        route_time_remaining(deadline)
+        try:
+            collector.drain()
+        except smoke.SmokeBlocked as error:
+            raise QualificationError(error.stage, "frontend-observation-invalid") from error
+        current_rows = read_route_rows(smoke, collector.log, audio_frame_log)
+        current_video_sequence = latest_successful_video_sequence(collector)
+        if (current_rows != before_rows or
+                current_video_sequence != expected_video_sequence):
+            raise QualificationError("schedule", "guest-frame-advanced-during-paused-screenshot")
+        fresh = smoke.select_active_scene_png(captures, prior)
+        if fresh is not None:
+            stored, digest = fresh
+            route_time_remaining(deadline)
+            try:
+                collector.drain()
+            except smoke.SmokeBlocked as error:
+                raise QualificationError(error.stage,
+                                         "frontend-observation-invalid") from error
+            if (read_route_rows(smoke, collector.log, audio_frame_log) != before_rows or
+                    latest_successful_video_sequence(collector) != expected_video_sequence):
+                raise QualificationError("schedule", "guest-frame-advanced-during-paused-screenshot")
+            return stored, {
+                "capture_sha256": digest,
+                "invocation_id": collector.invocation_id,
+                "sampled_mask": 0,
+                "guest_frame_sequence": expected_guest_frame_sequence,
+                "successful_video_interval": [expected_video_sequence,
+                                               expected_video_sequence],
+                "exact_frame": "paused-after-fixed-active-input",
+            }
+        time.sleep(min(0.005, max(0.0, capture_deadline - time.monotonic())))
+    raise QualificationError("video", "paused-frame-screenshot-timeout")
+
+
 def take_capture(smoke, collector, keys, captures: Path, mask: int,
                  stage: str, deadline: float,
-                 active_observer: ActiveHUDObserver | None = None) -> dict[str, object]:
+                 active_observer: ActiveHUDObserver | None = None,
+                 paused_frame_video_sequence: int | None = None,
+                 paused_frame_guest_sequence: int | None = None,
+                 audio_frame_log: RouteAudioFrameLog | None = None
+                 ) -> dict[str, object]:
     try:
         timeout = min(8.0, route_time_remaining(deadline))
         existing = [path for path in captures.iterdir() if path.is_file() and not path.is_symlink()]
@@ -1582,9 +1785,17 @@ def take_capture(smoke, collector, keys, captures: Path, mask: int,
                 before_capture[path] = (
                     info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
                     info.st_ctime_ns)
-        stored, binding = smoke.request_active_scene_screenshot(
-            collector, captures, mask, timeout=timeout,
-            post_transition=lambda key, down: keys.post_key(key, down))
+        if paused_frame_video_sequence is None:
+            stored, binding = smoke.request_active_scene_screenshot(
+                collector, captures, mask, timeout=timeout,
+                post_transition=lambda key, down: keys.post_key(key, down))
+        else:
+            if mask != 0:
+                raise QualificationError("video", "paused-frame-capture-requires-neutral")
+            stored, binding = request_paused_frame_screenshot(
+                smoke, collector, captures, collector.process, deadline,
+                paused_frame_video_sequence, paused_frame_guest_sequence,
+                audio_frame_log)
         route_time_remaining(deadline)
         stored = Path(stored)
         if stored.resolve(strict=True).parent != capture_root:
@@ -1732,7 +1943,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
         "captures": [], "startup_ready": None, "ordered_checkpoints": [],
         "selector_inputs": [], "active_input_rows": [],
         "active_input_start_frame": None, "active_input_frames": [],
-        "active_input_events": [],
+        "active_input_events": [], "active_input_control": None,
     }
     deadline = 0.0
     command = [str(prepared["executable"]), "--verbose",
@@ -1748,9 +1959,11 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
         try:
             smoke.refuse_stacked_launch()
             process = subprocess.Popen(
-                command, cwd=ROOT, stdin=subprocess.DEVNULL,
+                command, cwd=ROOT, stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL, stderr=sink.writer,
                 start_new_session=True, env=frontend_environment)
+            process._glueyneo_stdin_commands = True
+            process._glueyneo_command_trace = []
             sink.close_writer()
             collector.process = process
             deadline = time.monotonic() + MAX_ROUTE_SECONDS
@@ -2009,22 +2222,10 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                 # Reusing it avoids spending guest frames on a duplicate capture.
                 baseline = active
                 baseline["_path"] = str(captures.parent / baseline["relative_path"])
-                rows = read_route_rows(smoke, log, audio_frame_log)
-                active_origin_before = len(rows)
-                matched_rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                                   ROUTE_MASKS[0], 8, deadline,
-                                                   acknowledge_first_sample=True,
-                                                   audio_frame_log=audio_frame_log)
-                active_origin = next((index for index in range(active_origin_before,
-                                                               len(matched_rows))
-                                      if matched_rows[index].get("sampled_mask") ==
-                                      ROUTE_MASKS[0]), None)
-                if active_origin is None:
-                    raise QualificationError("schedule", "active-input-start-not-observed")
-                for index, mask in enumerate(ROUTE_MASKS[8:], 8):
-                    matched_rows = set_mask_for_frames(
-                        smoke, keys, collector, log, process, mask, 1, deadline,
-                        audio_frame_log=audio_frame_log)
+                matched_rows, active_origin, paused_guest_frame, paused_video_sequence = (
+                    run_frame_stepped_active_schedule(
+                        smoke, keys, collector, log, process, deadline,
+                        audio_frame_log))
                 attempt["active_input_rows"] = [
                     int(row["sampled_mask"])
                     for row in matched_rows[active_origin:active_origin + len(ROUTE_MASKS)]]
@@ -2035,11 +2236,27 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                     for row in matched_rows[active_origin:active_origin + len(ROUTE_MASKS)]]
                 attempt["active_input_events"] = active_input_event_evidence(
                     attempt["active_input_start_frame"])
+                attempt["active_input_control"] = {
+                    "transport": "private-stdin", "pause_command": "PAUSE_TOGGLE",
+                    "pause_confirmed_guest_frame": paused_guest_frame,
+                    "frame_advance_command": "FRAMEADVANCE",
+                    "frame_advance_count": len(ROUTE_MASKS),
+                    "capture_command": "SCREENSHOT",
+                    "paused_capture_video_sequence": paused_video_sequence,
+                    "paused_capture_guest_frame_sequence": int(
+                        matched_rows[active_origin + len(ROUTE_MASKS) - 1]["sequence"]),
+                    "network_control_enabled": False,
+                }
                 if attempt["active_input_rows"] != list(ROUTE_MASKS):
                     raise QualificationError("schedule", "fixed-active-sequence-did-not-match")
                 after = take_capture(smoke, collector, keys, captures, 0,
                                      "active-match-after-exchange", deadline,
-                                     active_observer=active_observer)
+                                     active_observer=active_observer,
+                                     paused_frame_video_sequence=paused_video_sequence,
+                                     paused_frame_guest_sequence=int(
+                                         matched_rows[active_origin + len(ROUTE_MASKS) - 1][
+                                             "sequence"]),
+                                     audio_frame_log=audio_frame_log)
                 attempt["captures"].append(after)
                 after["_path"] = str(captures.parent / after["relative_path"])
                 attempt["visible_effect"] = visual_effect(baseline, after, smoke)
@@ -2143,6 +2360,13 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
         finally:
             if active_observer is not None:
                 active_observer.close()
+            if process is not None:
+                stream = getattr(process, "stdin", None)
+                if stream is not None and not getattr(stream, "closed", False):
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
         if attempt.get("status") == "running":
             attempt.update(status="fail", failure={"stage": "internal",
                            "reason": "route-finished-without-outcome"})
@@ -2319,8 +2543,15 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
     active_input_frames = receipt.get("active_input_frames")
     active_input_start_frame = receipt.get("active_input_start_frame")
     active_input_events = receipt.get("active_input_events")
+    active_input_control = receipt.get("active_input_control")
     after_active_interval = capture_interval(
         "active-match-after-exchange", "active_match")
+    after_active_capture = next((item for item in captures if isinstance(item, dict) and
+                                 item.get("stage") == "active-match-after-exchange" and
+                                 item.get("token") == "active_match"), None) \
+        if isinstance(captures, list) else None
+    after_active_binding = (after_active_capture.get("binding")
+                            if isinstance(after_active_capture, dict) else None)
     active_input_timeline_valid = (
         type(active_input_start_frame) is int and
         isinstance(active_input_frames, list) and
@@ -2332,8 +2563,7 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
         type(frame_count) is int and active_interval is not None and
         active_input_start_frame > active_interval[1] and
         active_input_frames[-1] <= frame_count and
-        after_active_interval is not None and
-        active_input_frames[-1] < after_active_interval[0])
+        after_active_interval is not None)
     expected_active_input_events = (
         active_input_event_evidence(active_input_start_frame)
         if type(active_input_start_frame) is int else [])
@@ -2346,6 +2576,39 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             type(event.get("guest_frame_end")) is int
             for event in active_input_events) and
         active_input_events == expected_active_input_events)
+    active_input_control_valid = (
+        isinstance(active_input_control, dict) and
+        set(active_input_control) == {
+            "transport", "pause_command", "pause_confirmed_guest_frame",
+            "frame_advance_command", "frame_advance_count", "capture_command",
+            "paused_capture_video_sequence", "paused_capture_guest_frame_sequence",
+            "network_control_enabled"} and
+        active_input_control.get("transport") == "private-stdin" and
+        active_input_control.get("pause_command") == "PAUSE_TOGGLE" and
+        type(active_input_control.get("pause_confirmed_guest_frame")) is int and
+        type(active_input_start_frame) is int and
+        active_interval is not None and
+        active_input_control["pause_confirmed_guest_frame"] > active_interval[1] and
+        1 <= active_input_control["pause_confirmed_guest_frame"] <
+            active_input_start_frame and
+        active_input_control.get("frame_advance_command") == "FRAMEADVANCE" and
+        active_input_control.get("frame_advance_count") == len(ROUTE_MASKS) and
+        active_input_control.get("capture_command") == "SCREENSHOT" and
+        type(active_input_control.get("paused_capture_video_sequence")) is int and
+        type(active_input_control.get("paused_capture_guest_frame_sequence")) is int and
+        isinstance(active_input_frames, list) and active_input_frames and
+        active_input_control["paused_capture_guest_frame_sequence"] == active_input_frames[-1] and
+        after_active_interval is not None and
+        after_active_interval == (
+            active_input_control["paused_capture_video_sequence"],
+            active_input_control["paused_capture_video_sequence"]) and
+        isinstance(after_active_binding, dict) and
+        after_active_binding.get("exact_frame") ==
+            "paused-after-fixed-active-input" and
+        after_active_binding.get("guest_frame_sequence") ==
+            active_input_control["paused_capture_guest_frame_sequence"] and
+        active_input_control["paused_capture_video_sequence"] > active_interval[1] and
+        active_input_control.get("network_control_enabled") is False)
     selection_capture = next((item for item in captures if isinstance(item, dict) and
                               item.get("stage") == "two-player-character-selection" and
                               item.get("token") == "two_player_character_select"), None) \
@@ -2380,6 +2643,7 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             receipt.get("active_input_rows") != list(ROUTE_MASKS) or
             not active_input_timeline_valid or
             not active_input_events_valid or
+            not active_input_control_valid or
             not captures_valid or ordered_capture_match != len(expected_capture_tokens) or
             not selector_timeline_valid or not selection_target_valid or
             not isinstance(effect, dict) or
