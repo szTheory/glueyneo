@@ -10288,6 +10288,58 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_reg,
             cpu->address_registers[destination_reg] + immediate);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x91e8)) {
+        /* SUBA.L d16(An),An is the newly reached long displacement source.
+         * Resolve only mode 5, read the original-base long operand, subtract
+         * it from all 32 destination bits, and preserve SR. PRM §4 SUBA
+         * pp. 4-177–4-178 admits this EA and leaves condition codes
+         * unchanged. UM Rev. 9.1 Table 8-4 p. 8-4 gives the long base as
+         * 6(1/0)+; Table 8-1 p. 8-2 adds 12(3/0) for long d16(An), totaling
+         * 18 clocks, four reads, and no writes. */
+        data_alterable_memory_ea source;
+        status = resolve_data_alterable_memory_ea(
+            cpu, *opcode, &cursor, 4u, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        if ((source.address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source.address, 0, 0);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        const uint64_t instruction_cycles =
+            UINT64_C(6) + source.address_cycles;
+        status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles,
+                                 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t source_high = 0u;
+        uint16_t source_low = 0u;
+        status = read_word(cpu, source.address, &source_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source.address + UINT32_C(2),
+                               &source_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t operand = ((uint32_t)source_high << 16) |
+                                (uint32_t)source_low;
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        write_address_register(cpu, destination_reg,
+            cpu->address_registers[destination_reg] - operand);
+        *cycles = instruction_cycles;
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x90fc)) {
         /* SUBA.W #<data>,An for the word-immediate source only. The source
          * word is sign-extended before subtraction from all 32 bits of An;
