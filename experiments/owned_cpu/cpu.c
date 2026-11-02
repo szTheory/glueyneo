@@ -8617,6 +8617,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * full longword to An, condition codes unchanged. User's Manual
          * Table 8-3, p. 8-3: MOVE.L (An)+,An is 12(3/0). */
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x40c0)) {
+        /* MOVE.W SR,Dn is the MC68000 data-register destination form. Unlike
+         * MOVE to SR, MOVE from SR is not privileged on the MC68000. The PRM
+         * specifies that unimplemented SR bits read as zero and condition
+         * codes are not affected. UM Rev. 9.1 Table 8-12 p. 8-10 gives six
+         * clocks for a register destination; the bounded core observes only
+         * the opcode fetch and preserves Dn's upper word. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(6), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint32_t before = cpu->data_registers[destination_register];
+        const uint16_t visible_status =
+            (uint16_t)(cpu->sr & SR_IMPLEMENTED_MASK);
+        cpu->data_registers[destination_register] =
+            (before & UINT32_C(0xffff0000)) | (uint32_t)visible_status;
+        *cycles = UINT64_C(6);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x40e0)) {
         /* MOVE SR,-(An), MC68000 only, guest demanded. Only the predecrement
          * word destination is admitted. The 68000 does not privilege MOVE

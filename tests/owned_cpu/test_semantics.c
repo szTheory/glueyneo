@@ -37303,9 +37303,14 @@ static void move_status_register_to_data_register_reads_implemented_bits_for_all
             TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + reg * 2u, after.pc);
             for (unsigned other = 0u; other < 8u; ++other) {
-                if (other != reg)
-                    TEST_ASSERT_EQUAL_HEX32(before.data_registers[other],
+                if (other != reg) {
+                    const uint32_t expected_other = other < reg
+                        ? (before.data_registers[other] & UINT32_C(0xffff0000)) |
+                          visible_status
+                        : before.data_registers[other];
+                    TEST_ASSERT_EQUAL_HEX32(expected_other,
                                             after.data_registers[other]);
+                }
             }
             TEST_ASSERT_EQUAL_MEMORY(before.address_registers,
                                      after.address_registers,
