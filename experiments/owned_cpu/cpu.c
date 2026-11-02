@@ -2278,6 +2278,34 @@ static void logical_shift_left_data_register(owned_cpu *cpu, unsigned reg,
     cpu->sr = flags;
 }
 
+/* ASL.L immediate-count register form. Arithmetic left has the same result
+ * and X/C behavior as LSL, but V records whether the sign bit changed at any
+ * intermediate step; keep this helper long-only to preserve the admitted
+ * subset boundary. */
+static void arithmetic_shift_left_long_data_register(owned_cpu *cpu,
+                                                     unsigned reg,
+                                                     unsigned count) {
+    uint32_t result = cpu->data_registers[reg];
+    unsigned last_out = 0u;
+    unsigned overflow = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        const unsigned old_sign = (unsigned)(result >> 31);
+        last_out = old_sign;
+        result <<= 1;
+        const unsigned new_sign = (unsigned)(result >> 31);
+        if (old_sign != new_sign) overflow = 1u;
+    }
+
+    uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
+    if ((result & UINT32_C(0x80000000)) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    if (overflow != 0u) flags = (uint16_t)(flags | SR_V);
+    cpu->data_registers[reg] = result;
+    cpu->sr = flags;
+}
+
 /* Logical shift right for immediate-count, data-register forms. Width is in
  * bytes (1, 2 or 4); the decoder preflights timing before committing state. */
 static void logical_shift_right_data_register(owned_cpu *cpu, unsigned reg,
@@ -7966,6 +7994,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         rotate_left_word_data_register_through_extend(
             cpu, (unsigned)(*opcode & 7u), count);
         *cycles = rotate_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe180)) {
+        /* ASL.L #<1..8>,Dn, reached by the bounded Phase 09 route. Count field
+         * zero means eight. X/C take the last bit shifted out; V is set when
+         * the sign bit changes at any step, and N/Z follow the final long.
+         * PRM §4 ASL/ASR pp. 4-21–4-23 defines operation and flags; UM Rev.
+         * 9.1 Table 8-7 p. 8-6 gives long register timing 8+2n (1/0). Other
+         * ASL sizes, dynamic counts, and memory forms remain unsupported. */
+        unsigned count = (unsigned)((*opcode >> 9) & 7u);
+        if (count == 0u) count = 8u;
+        const uint64_t shift_cycles = UINT64_C(8) +
+                                      (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        arithmetic_shift_left_long_data_register(
+            cpu, (unsigned)(*opcode & 7u), count);
+        *cycles = shift_cycles;
     } else if ((*opcode & UINT16_C(0xf138)) == UINT16_C(0xe000) ||
                (*opcode & UINT16_C(0xf138)) == UINT16_C(0xe020)) {
         /* ASR.{B,W,L} #<1..8>/Dn,Dn. Register results admit immediate-count

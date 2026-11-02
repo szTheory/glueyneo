@@ -9546,15 +9546,14 @@ static void lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     }
 }
 
-/* Only immediate-count LSL to a data register is enabled here; register-count
- * LSL, ASL, and memory forms remain outside this family. ASR register-result
- * forms are covered separately. */
+/* Immediate-count LSL and ASL.L register forms are covered separately;
+ * register-count LSL, ASL.B/ASL.W, and memory forms remain outside this
+ * family. ASR register-result forms are covered separately. */
 static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe3, 0x80}, "ASL.L #1,D0"},
         {{0xe1, 0x28}, "LSL.B D0,D0"},
         {{0xe3, 0x00}, "ASL.B #1,D0"},
         {{0xe3, 0xd0}, "LSL.W (A0)"},
@@ -12191,7 +12190,6 @@ static void lsr_long_immediate_count_shifts_in_8_plus_2n_cycles(void) {
 static void lsr_long_immediate_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {0xe0u, 0xa8u}, /* LSR.L D0,D0 */
-        {0xe3u, 0x80u}, /* ASL.L #1,D0 */
         {0xe2u, 0x90u}, /* ROXR.L #1,D0 */
     };
     for (size_t index = 0u;
@@ -12241,18 +12239,16 @@ static void asl_long_immediate_count_shifts_in_8_plus_2n_cycles(void) {
                     TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                                       owned_cpu_restore_state(cpu, &before));
 
-                    uint32_t shifted = operand;
-                    unsigned last_out = 0u;
-                    unsigned overflow = 0u;
-                    for (unsigned step = 0u; step < count; ++step) {
-                        const unsigned old_sign =
-                            (unsigned)(shifted >> 31);
-                        last_out = old_sign;
-                        shifted <<= 1;
-                        const unsigned new_sign =
-                            (unsigned)(shifted >> 31);
-                        if (old_sign != new_sign) overflow = 1u;
-                    }
+                    const uint32_t shifted = operand << count;
+                    const unsigned last_out =
+                        (unsigned)((operand >> (32u - count)) & UINT32_C(1));
+                    const unsigned sign_run_bits = count + 1u;
+                    const uint32_t sign_run_mask =
+                        (UINT32_C(1) << sign_run_bits) - UINT32_C(1);
+                    const uint32_t high_sign_run =
+                        operand >> (32u - sign_run_bits);
+                    const unsigned overflow = high_sign_run != 0u &&
+                        high_sign_run != sign_run_mask;
                     uint16_t expected_sr = (uint16_t)(before.sr &
                         (uint16_t)~UINT16_C(0x001f));
                     if (last_out != 0u)
