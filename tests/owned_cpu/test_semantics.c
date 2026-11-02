@@ -39679,6 +39679,12 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "move_long_pc_indexed_source_to_address_indirect_uses_26_cycles") == 0)
             RUN_TEST(move_long_pc_indexed_source_to_address_indirect_uses_26_cycles);
+        else if (strcmp(argv[2],
+                        "ror_word_displacement_memory_rotates_right_in_16_cycles") == 0)
+            RUN_TEST(ror_word_displacement_memory_rotates_right_in_16_cycles);
+        else if (strcmp(argv[2],
+                        "ror_word_memory_neighbors_stay_unsupported") == 0)
+            RUN_TEST(ror_word_memory_neighbors_stay_unsupported);
         else
             return 2;
         return UNITY_END();
