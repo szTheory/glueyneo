@@ -18,12 +18,14 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v3"
-RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v1"
+MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v4"
+RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v2"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
 SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0)
+SELECTOR_PHASES = ("credit", "credit-release", "p1-start",
+                   "p1-start-release", "confirm-p1-character", "confirm-release")
 MAX_LOG_BYTES = 16 * 1024 * 1024
 MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
 MAX_ROUTE_SECONDS = 180.0
@@ -33,7 +35,8 @@ RECEIPT_NAME = "lb2-route.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
 CONFIGURATION_POLICY = "lb2-system-first-fixed-v1"
-ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-v1"
+STARTUP_READY_POLICY = "mvs-bios-title-demo-event-v1"
+ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-v2"
 
 
 class QualificationError(RuntimeError):
@@ -229,6 +232,7 @@ def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, objec
     if value["route"] != {
             "id": ROUTE_ID, "player1": "Kaede", "opponent": "Moriya",
             "stage_policy": "ordinary-default", "guest_frame_ceiling": MAX_GUEST_FRAMES,
+            "startup_ready_policy": STARTUP_READY_POLICY,
             "selector_inputs": list(SELECTOR_MASKS), "active_inputs": list(ROUTE_MASKS)}:
         raise QualificationError("preflight", "fixed-route-contract-mismatch")
     output_value = value.get("output_dir")
@@ -580,6 +584,91 @@ def route_time_remaining(deadline: float) -> float:
     return remaining
 
 
+def frontend_return_code(process) -> int | None:
+    try:
+        poll = getattr(process, "poll", None)
+        value = poll() if callable(poll) else getattr(process, "returncode", None)
+    except Exception:
+        return None
+    return value if type(value) is int else None
+
+
+def mvs_startup_ready(records: object, invocation_id: str) -> dict[str, object] | None:
+    """Return the one bounded BIOS title/demo-ready witness from this invocation.
+
+    The observed core checks this state on every successful video callback and
+    emits one ``R`` record once the BIOS request is corroborated. The witness
+    only authorizes the initial credit input; it never satisfies the visual
+    title, selection, or active-match checkpoints.
+    """
+    if (not isinstance(records, list) or not isinstance(invocation_id, str) or
+            not invocation_id or len(invocation_id) > 128):
+        raise QualificationError("observations", "startup-readiness-evidence-invalid")
+    ready = [record for record in records
+             if isinstance(record, dict) and record.get("event_kind") == "R"]
+    if not ready:
+        return None
+    if len(ready) != 1:
+        raise QualificationError("observations", "startup-readiness-evidence-invalid")
+    record = ready[0]
+    numeric = ("sample_sequence", "sampled_mask", "successful_video_sequence",
+               "executed_cycles")
+    if (record.get("invocation_id") != invocation_id or
+            any(type(record.get(key)) is not int for key in numeric) or
+            record["sampled_mask"] != 0 or record["sample_sequence"] <= 0 or
+            record["successful_video_sequence"] <= 0 or record["executed_cycles"] <= 0):
+        raise QualificationError("observations", "startup-readiness-evidence-invalid")
+    return {"event_kind": "R", "sample_sequence": record["sample_sequence"],
+            "sampled_mask": 0,
+            "successful_video_sequence": record["successful_video_sequence"],
+            "executed_cycles": record["executed_cycles"],
+            "invocation_id": invocation_id}
+
+
+def selector_input_evidence(phase: str, mask: int,
+                            before: list[dict[str, object]],
+                            after: list[dict[str, object]]) -> dict[str, object]:
+    """Bind one planned selector input to its exact completed guest frame."""
+    if (phase not in SELECTOR_PHASES or type(mask) is not int or
+            SELECTOR_MASKS[SELECTOR_PHASES.index(phase)] != mask or
+            not isinstance(before, list) or not isinstance(after, list) or not before or
+            len(after) != len(before) + 1):
+        raise QualificationError("schedule", "selector-input-frame-evidence-invalid")
+    previous, current = before[-1], after[-1]
+    prior_frame = previous.get("sequence")
+    guest_frame = current.get("sequence")
+    if (type(prior_frame) is not int or type(guest_frame) is not int or
+            guest_frame != prior_frame + 1 or current.get("sampled_mask") != mask):
+        raise QualificationError("schedule", "selector-input-frame-evidence-invalid")
+    return {"phase": phase, "mask": mask, "frames": 1,
+            "guest_frame_start": guest_frame, "guest_frame_end": guest_frame}
+
+
+def wait_for_mvs_startup_ready(smoke, log: Path, process, collector,
+                               deadline: float) -> tuple[dict[str, object],
+                                                        list[dict[str, object]]]:
+    """Poll the per-video BIOS readiness observer without making screenshots."""
+    while True:
+        route_time_remaining(deadline)
+        if smoke.frontend_exited(process):
+            raise QualificationError("selector", "startup-ready-state-not-reached")
+        try:
+            records = collector.drain()
+        except smoke.SmokeBlocked as error:
+            if smoke.frontend_exited(process):
+                raise QualificationError(
+                    "selector", "startup-ready-state-not-reached") from error
+            raise QualificationError(error.stage, "frontend-observation-invalid") from error
+        ready = mvs_startup_ready(records, collector.invocation_id)
+        rows = read_route_rows(smoke, log)
+        if ready is not None:
+            return ready, rows
+        if len(rows) >= MAX_GUEST_FRAMES:
+            raise QualificationError("selector", "startup-ready-state-not-reached")
+        route_time_remaining(deadline)
+        time.sleep(0.002)
+
+
 def wait_rows(smoke, log: Path, process, collector, target: int,
               deadline: float) -> list[dict[str, object]]:
     while True:
@@ -601,9 +690,14 @@ def wait_rows(smoke, log: Path, process, collector, target: int,
 
 
 def set_mask_for_frames(smoke, keys, collector, log: Path, process,
-                        mask: int, frames: int, deadline: float) -> list[dict[str, object]]:
+                        mask: int, frames: int, deadline: float, *,
+                        evidence: list[dict[str, object]] | None = None,
+                        phase: str | None = None) -> list[dict[str, object]]:
     if type(mask) is not int or type(frames) is not int or frames <= 0:
         raise QualificationError("schedule", "invalid-fixed-input-segment")
+    if ((evidence is None) != (phase is None) or
+            (evidence is not None and frames != 1)):
+        raise QualificationError("schedule", "invalid-selector-input-evidence-request")
     try:
         collector.drain()
     except smoke.SmokeBlocked as error:
@@ -619,8 +713,10 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
     after = wait_rows(smoke, log, process, collector, len(before) + frames, deadline)
     expected = [mask] * frames
     actual = [int(row["sampled_mask"]) for row in after[len(before):len(before) + frames]]
-    if actual != expected:
+    if actual != expected or len(after) != len(before) + frames:
         raise QualificationError("schedule", "guest-frame-input-sequence-diverged")
+    if evidence is not None:
+        evidence.append(selector_input_evidence(phase, mask, before, after))
     return after
 
 
@@ -775,12 +871,14 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
         "invocation_id": invocation, "fixed_target": {
             "player1": "Kaede", "opponent": "Moriya",
             "stage_policy": "ordinary-default", "guest_frame_ceiling": MAX_GUEST_FRAMES,
+            "startup_ready_policy": STARTUP_READY_POLICY,
             "selector_inputs": list(SELECTOR_MASKS), "active_inputs": list(ROUTE_MASKS)},
         "identity": {key: prepared[key] for key in (
             "game_sha256", "bios_sha256", "ordinary_core_sha256", "core_sha256",
             "witness_sha256", "route_tool_sha256", "info_sha256",
             "comparison_sha256", "config_sha256")},
-        "captures": [], "selector_inputs": [], "active_input_rows": [],
+        "captures": [], "startup_ready": None, "ordered_checkpoints": [],
+        "selector_inputs": [], "active_input_rows": [],
     }
     deadline = 0.0
     command = [str(prepared["executable"]), "--verbose",
@@ -814,7 +912,18 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 raise QualificationError(error.stage, "frontend-activation-blocked") from error
             keys = smoke.HeldMVSKeys(process)
             with keys:
-                rows = wait_rows(smoke, log, process, collector, 1, deadline)
+                ready, rows = wait_for_mvs_startup_ready(
+                    smoke, log, process, collector, deadline)
+                attempt["startup_ready"] = ready
+                attempt["ordered_checkpoints"].append("bios_title_demo_ready")
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[0], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[0])
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[1], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[1])
                 title = None
                 previous_count = -MAX_GUEST_FRAMES
                 while len(rows) < MAX_GUEST_FRAMES:
@@ -833,6 +942,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                         attempt["captures"].append(capture)
                         if capture["token"] == "title":
                             title = capture
+                            attempt["ordered_checkpoints"].append("title")
                             break
                         previous_count = len(read_route_rows(smoke, log))
                     rows = read_route_rows(smoke, log)
@@ -842,20 +952,14 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 if title is None:
                     raise QualificationError("selector", "title-checkpoint-not-reached")
 
-                rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                           0x01, 1, deadline)
-                attempt["selector_inputs"].append({"phase": "credit", "mask": 1,
-                                                    "frames": 1,
-                                                    "sequence": len(rows)})
-                rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                           0, 1, deadline)
-                rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                           0x02, 1, deadline)
-                attempt["selector_inputs"].append({"phase": "p1-start", "mask": 2,
-                                                    "frames": 1,
-                                                    "sequence": len(rows)})
-                rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                           0, 1, deadline)
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[2], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[2])
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[3], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[3])
                 selection = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
@@ -864,6 +968,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                     attempt["captures"].append(capture)
                     if capture["token"] == "character_select":
                         selection = capture
+                        attempt["ordered_checkpoints"].append("character_select")
                         break
                     rows = read_route_rows(smoke, log)
                     if len(rows) + 2 >= MAX_GUEST_FRAMES:
@@ -875,13 +980,14 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 # The selected ordinary story route uses the title's default
                 # stage and one P1 confirmation; the game chooses its first
                 # story opponent. The actual names are checked after entry.
-                rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                           0x40, 1, deadline)
-                attempt["selector_inputs"].append({"phase": "confirm-p1-character",
-                                                    "mask": 0x40, "frames": 1,
-                                                    "sequence": len(rows)})
-                rows = set_mask_for_frames(smoke, keys, collector, log, process,
-                                           0, 1, deadline)
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[4], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[4])
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[5], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[5])
                 active = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
@@ -892,6 +998,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                     if (capture["token"] == "active_match" and
                             "kaede" in text and "moriya" in text):
                         active = capture
+                        attempt["ordered_checkpoints"].append("active_match")
                         break
                     rows = read_route_rows(smoke, log)
                     if len(rows) + 2 >= MAX_GUEST_FRAMES:
@@ -924,8 +1031,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 attempt["guest_frames"] = len(read_route_rows(smoke, log))
                 if not 1 <= attempt["guest_frames"] <= MAX_GUEST_FRAMES:
                     raise QualificationError("frames", "guest-frame-ceiling-exceeded")
-                attempt["ordered_checkpoints"] = ["title", "character_select",
-                                                   "active_match", "movement_attack_release"]
+                attempt["ordered_checkpoints"].append("movement_attack_release")
                 attempt["stage_evidence"] = {
                     "selection_policy": "ordinary-default",
                     "active_match_frame_sha256": active.get("sha256"),
@@ -963,34 +1069,40 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                                process_start=prepared["process_start"],
                                elapsed_seconds=time.monotonic() - (deadline - MAX_ROUTE_SECONDS))
         except QualificationError as error:
-            if process is not None and not smoke.frontend_exited(process):
-                if keys is not None:
+            if process is not None:
+                if smoke.frontend_exited(process):
+                    exit_code = frontend_return_code(process)
+                else:
+                    if keys is not None:
+                        try:
+                            keys.release_all()
+                        except Exception:
+                            pass
                     try:
-                        keys.release_all()
+                        smoke.kill_launched_group(process)
+                        exit_code = smoke.reap_frontend(process, 3.0)
                     except Exception:
-                        pass
-                try:
-                    smoke.kill_launched_group(process)
-                    exit_code = smoke.reap_frontend(process, 3.0)
-                except Exception:
-                    exit_code = None
+                        exit_code = None
             attempt.update(status=("blocked_or_unknown" if error.stage in
                                   {"preflight", "pre-launch", "launch", "input", "interrupted"}
                                   else "fail"),
                            failure={"stage": error.stage, "reason": error.reason,
                                     "frontend_exit_code": exit_code})
         except smoke.SmokeBlocked as error:
-            if process is not None and not smoke.frontend_exited(process):
-                if keys is not None:
+            if process is not None:
+                if smoke.frontend_exited(process):
+                    exit_code = frontend_return_code(process)
+                else:
+                    if keys is not None:
+                        try:
+                            keys.release_all()
+                        except Exception:
+                            pass
                     try:
-                        keys.release_all()
+                        smoke.kill_launched_group(process)
+                        exit_code = smoke.reap_frontend(process, 3.0)
                     except Exception:
-                        pass
-                try:
-                    smoke.kill_launched_group(process)
-                    exit_code = smoke.reap_frontend(process, 3.0)
-                except Exception:
-                    exit_code = None
+                        exit_code = None
             attempt.update(status=("blocked_or_unknown" if error.stage in
                                   {"preflight", "pre-launch", "launch", "input", "interrupted"}
                                   else "fail"),
@@ -998,12 +1110,15 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                                     "reason": "frontend-route-observation-blocked",
                                     "frontend_exit_code": exit_code})
         except Exception as error:
-            if process is not None and not smoke.frontend_exited(process):
-                try:
-                    smoke.kill_launched_group(process)
-                    exit_code = smoke.reap_frontend(process, 3.0)
-                except Exception:
-                    exit_code = None
+            if process is not None:
+                if smoke.frontend_exited(process):
+                    exit_code = frontend_return_code(process)
+                else:
+                    try:
+                        smoke.kill_launched_group(process)
+                        exit_code = smoke.reap_frontend(process, 3.0)
+                    except Exception:
+                        exit_code = None
             attempt.update(status="fail", failure={
                 "stage": "internal", "reason": "route-execution-error-" + type(error).__name__,
                 "frontend_exit_code": exit_code})
@@ -1044,10 +1159,11 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                      if isinstance(captures, list) and
                      all(isinstance(item, dict) for item in captures) else [])
     selector = receipt.get("selector_inputs")
-    expected_selector = [("credit", 1), ("p1-start", 2), ("confirm-p1-character", 0x40)]
+    expected_selector = list(zip(SELECTOR_PHASES, SELECTOR_MASKS))
     selector_pairs = ([(item.get("phase"), item.get("mask")) for item in selector]
                       if isinstance(selector, list) and
                       all(isinstance(item, dict) for item in selector) else [])
+    startup_ready = receipt.get("startup_ready")
     effect = receipt.get("visible_effect")
     frontend = receipt.get("frontend_identity")
     frame_count = receipt.get("guest_frames")
@@ -1071,6 +1187,13 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
     if not isinstance(invocation, str) or len(invocation) != 32 or any(
             character not in "0123456789abcdef" for character in invocation):
         captures_valid = False
+    startup_ready_valid = False
+    if isinstance(startup_ready, dict) and isinstance(invocation, str):
+        try:
+            startup_ready_valid = (
+                mvs_startup_ready([startup_ready], invocation) == startup_ready)
+        except QualificationError:
+            startup_ready_valid = False
     if captures_valid:
         work = output / ("work-" + invocation)
         for item in captures:
@@ -1084,11 +1207,48 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             if digest != item["sha256"] or size <= 0:
                 captures_valid = False
                 break
+
+    def capture_interval(stage: str, token: str) -> tuple[int, int] | None:
+        item = next((candidate for candidate in captures if isinstance(candidate, dict) and
+                     candidate.get("stage") == stage and candidate.get("token") == token), None) \
+            if isinstance(captures, list) else None
+        binding = item.get("binding") if isinstance(item, dict) else None
+        interval = binding.get("successful_video_interval") if isinstance(binding, dict) else None
+        if (not isinstance(interval, list) or len(interval) != 2 or
+                any(type(value) is not int for value in interval) or
+                interval[0] <= 0 or interval[1] < interval[0]):
+            return None
+        return interval[0], interval[1]
+
+    selector_timeline_valid = False
+    if (type(frame_count) is int and isinstance(selector, list) and
+            len(selector) == len(SELECTOR_PHASES) and selector_pairs == expected_selector and
+            all(isinstance(item, dict) and item.get("frames") == 1 and
+                type(item.get("guest_frame_start")) is int and
+                item.get("guest_frame_start") == item.get("guest_frame_end") and
+                1 <= item["guest_frame_start"] <= frame_count for item in selector)):
+        frame_indices = [item["guest_frame_start"] for item in selector]
+        title_interval = capture_interval("startup-title", "title")
+        selection_interval = capture_interval("character-selection", "character_select")
+        active_interval = capture_interval("active-match", "active_match")
+        selector_timeline_valid = (
+            all(previous < current for previous, current in
+                zip(frame_indices, frame_indices[1:])) and
+            isinstance(startup_ready, dict) and
+            type(startup_ready.get("successful_video_sequence")) is int and
+            frame_indices[0] > startup_ready["successful_video_sequence"] and
+            title_interval is not None and title_interval[0] > frame_indices[1] and
+            frame_indices[2] > title_interval[1] and
+            selection_interval is not None and
+            selection_interval[0] > frame_indices[3] and
+            frame_indices[4] > selection_interval[1] and
+            active_interval is not None and active_interval[0] > frame_indices[5])
     if (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("mode") != "route" or
             receipt.get("status") != "pass" or not isinstance(target, dict) or
             target.get("player1") != "Kaede" or target.get("opponent") != "Moriya" or
             target.get("stage_policy") != "ordinary-default" or
             target.get("guest_frame_ceiling") != MAX_GUEST_FRAMES or
+            target.get("startup_ready_policy") != STARTUP_READY_POLICY or
             target.get("selector_inputs") != list(SELECTOR_MASKS) or
             target.get("active_inputs") != list(ROUTE_MASKS) or not isinstance(identity, dict) or
             identity.get("game_sha256") != manifest["game_zip"]["sha256"] or
@@ -1097,12 +1257,13 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             identity.get("observed_core_sha256") != manifest["observed_core"]["sha256"] or
             identity.get("witness_sha256") != manifest["witness"]["sha256"] or
             identity.get("route_tool_sha256") != manifest["route_tool"]["sha256"] or
-            receipt.get("ordered_checkpoints") != ["title", "character_select",
-                                                     "active_match", "movement_attack_release"] or
+            not startup_ready_valid or
+            receipt.get("ordered_checkpoints") != ["bios_title_demo_ready", "title",
+                                                     "character_select", "active_match",
+                                                     "movement_attack_release"] or
             receipt.get("active_input_rows") != list(ROUTE_MASKS) or
             not captures_valid or ordered_capture_match != len(expected_capture_tokens) or
-            selector_pairs != expected_selector or
-            any(item.get("frames") != 1 for item in selector) or
+            not selector_timeline_valid or
             not isinstance(effect, dict) or
             type(effect.get("changed_fraction")) not in (float, int) or
             not math.isfinite(effect.get("changed_fraction")) or
@@ -1177,6 +1338,7 @@ def main(argv: list[str] | None = None) -> int:
                     "fixed_target": {"player1": "Kaede", "opponent": "Moriya",
                                      "stage_policy": "ordinary-default",
                                      "guest_frame_ceiling": MAX_GUEST_FRAMES,
+                                     "startup_ready_policy": STARTUP_READY_POLICY,
                                      "selector_inputs": list(SELECTOR_MASKS),
                                      "active_inputs": list(ROUTE_MASKS)},
                     "identity": {"game_sha256": manifest.get("game_zip", {}).get("sha256"),

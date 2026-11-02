@@ -93,6 +93,7 @@ class LB2FrontendContractTests(unittest.TestCase):
             "route": {"id": route.ROUTE_ID, "player1": "Kaede", "opponent": "Moriya",
                       "stage_policy": "ordinary-default",
                       "guest_frame_ceiling": route.MAX_GUEST_FRAMES,
+                      "startup_ready_policy": route.STARTUP_READY_POLICY,
                       "selector_inputs": list(route.SELECTOR_MASKS),
                       "active_inputs": list(route.ROUTE_MASKS)},
             "output_dir": str(self.output),
@@ -120,7 +121,10 @@ class LB2FrontendContractTests(unittest.TestCase):
             image.chmod(0o600)
             capture_rows.append({"stage": stage, "token": token,
                                  "relative_path": f"captures/{image.name}",
-                                 "sha256": self.digest(image)})
+                                 "sha256": self.digest(image),
+                                 "binding": {"successful_video_interval": [
+                                     (11, 12), (24, 27), (35, 36), (40, 41), (150, 160)
+                                 ][index]}})
         manifest["game_zip"]["sha256"]
         active_text = "kaede moriya time 99 default stage"
         receipt = {
@@ -132,6 +136,7 @@ class LB2FrontendContractTests(unittest.TestCase):
             "fixed_target": {"player1": "Kaede", "opponent": "Moriya",
                              "stage_policy": "ordinary-default",
                              "guest_frame_ceiling": route.MAX_GUEST_FRAMES,
+                             "startup_ready_policy": route.STARTUP_READY_POLICY,
                              "selector_inputs": list(route.SELECTOR_MASKS),
                              "active_inputs": list(route.ROUTE_MASKS)},
             "identity": {"game_sha256": manifest["game_zip"]["sha256"],
@@ -142,12 +147,18 @@ class LB2FrontendContractTests(unittest.TestCase):
                          "route_tool_sha256": manifest["route_tool"]["sha256"],
                          "core_sha256": "1" * 64, "info_sha256": "2" * 64,
                          "comparison_sha256": "3" * 64, "config_sha256": "4" * 64},
-            "ordered_checkpoints": ["title", "character_select", "active_match",
+            "startup_ready": {"event_kind": "R", "sample_sequence": 8,
+                               "sampled_mask": 0, "successful_video_sequence": 8,
+                               "executed_cycles": 1_620_000, "invocation_id": invocation},
+            "ordered_checkpoints": ["bios_title_demo_ready", "title", "character_select", "active_match",
                                     "movement_attack_release"],
             "captures": capture_rows,
-            "selector_inputs": [{"phase": phase, "mask": mask, "frames": 1}
-                                for phase, mask in (("credit", 1), ("p1-start", 2),
-                                                    ("confirm-p1-character", 0x40))],
+            "selector_inputs": [{"phase": phase, "mask": mask, "frames": 1,
+                                 "guest_frame_start": frame,
+                                 "guest_frame_end": frame}
+                                for phase, mask, frame in zip(
+                                    route.SELECTOR_PHASES, route.SELECTOR_MASKS,
+                                    (9, 10, 15, 16, 30, 31))],
             "active_input_rows": list(route.ROUTE_MASKS),
             "visible_effect": {"changed_pixels": 120, "sampled_pixels": 1000,
                                "changed_fraction": 0.12},
@@ -205,7 +216,11 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(route.MAX_GUEST_FRAMES, 3600)
         self.assertEqual(route.ROUTE_MASKS, tuple([0x20] * 8 + [0, 0x40] + [0] * 30))
         self.assertEqual(route.SELECTOR_MASKS, (1, 0, 2, 0, 0x40, 0))
-        self.assertEqual(route.ROUTE_ID, "lb2-kaede-vs-moriya-right8-a1-neutral30-v1")
+        self.assertEqual(route.SELECTOR_PHASES,
+                         ("credit", "credit-release", "p1-start", "p1-start-release",
+                          "confirm-p1-character", "confirm-release"))
+        self.assertEqual(route.ROUTE_ID,
+                         "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-v2")
 
     def test_frontend_environment_uses_private_storage_and_no_inherited_credentials(self):
         work = self.output / "isolated-work"
@@ -348,6 +363,54 @@ class LB2FrontendContractTests(unittest.TestCase):
             with self.assertRaises(route.QualificationError):
                 route.set_mask_for_frames(Smoke, Keys(), Collector(), Path("unused"),
                                           object(), 0x20, 2, 10.0)
+        overrun = good + [{"sampled_mask": 0x20}]
+        with mock.patch.object(route, "read_route_rows", return_value=before), \
+             mock.patch.object(route, "wait_rows", return_value=overrun):
+            with self.assertRaises(route.QualificationError):
+                route.set_mask_for_frames(Smoke, Keys(), Collector(), Path("unused"),
+                                          object(), 0x20, 2, 10.0)
+
+    def test_startup_ready_wait_uses_the_in_memory_bios_event_only(self):
+        invocation = "d" * 32
+        event = {"event_kind": "R", "sample_sequence": 533,
+                 "sampled_mask": 0, "successful_video_sequence": 533,
+                 "executed_cycles": 108_000_000, "invocation_id": invocation}
+
+        class Process:
+            returncode = None
+
+        class Collector:
+            invocation_id = invocation
+
+            def drain(self):
+                return [event]
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "observations"
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+        rows = [{"sequence": 533, "sampled_mask": 0}]
+        with mock.patch.object(route, "read_route_rows", return_value=rows), \
+             mock.patch.object(route.time, "monotonic", return_value=10.0):
+            ready, observed_rows = route.wait_for_mvs_startup_ready(
+                Smoke, Path("unused"), Process(), Collector(), 20.0)
+        self.assertEqual(ready["successful_video_sequence"], 533)
+        self.assertEqual(observed_rows, rows)
+
+        class ExitedSmoke(Smoke):
+            @staticmethod
+            def frontend_exited(_process):
+                return True
+
+        with mock.patch.object(route.time, "monotonic", return_value=10.0), \
+             self.assertRaises(route.QualificationError) as raised:
+            route.wait_for_mvs_startup_ready(
+                ExitedSmoke, Path("unused"), Process(), Collector(), 20.0)
+        self.assertEqual(raised.exception.reason, "startup-ready-state-not-reached")
 
     def test_capture_uses_only_remaining_global_route_time(self):
         work = self.temp_root / "capture-timeout-work"
@@ -521,7 +584,10 @@ class LB2FrontendContractTests(unittest.TestCase):
 
         class Process:
             pid = 4321
-            returncode = None
+            returncode = 23 if frontend_exited else None
+
+            def poll(self):
+                return self.returncode
 
         class Sink:
             def __init__(self, _stream):
@@ -542,6 +608,7 @@ class LB2FrontendContractTests(unittest.TestCase):
         class Collector:
             def __init__(self, *_args):
                 self.log_guard = None
+                self.invocation_id = "c" * 32
 
             def expect_mask(self, _mask):
                 return None
@@ -615,10 +682,10 @@ class LB2FrontendContractTests(unittest.TestCase):
 
         self.assertEqual(outcome["status"], "fail")
         self.assertEqual(outcome["failure"], {
-            "stage": "guest", "reason": "frontend-exited-before-route-boundary",
-            "frontend_exit_code": None,
+            "stage": "selector", "reason": "startup-ready-state-not-reached",
+            "frontend_exit_code": 23,
         })
-        self.assertEqual(receipt["failure"]["stage"], "guest")
+        self.assertEqual(receipt["failure"]["stage"], "selector")
         self.assertEqual(receipt["fixed_target"]["guest_frame_ceiling"], 3600)
         capture.assert_not_called()
         sleep.assert_not_called()
@@ -759,6 +826,21 @@ class LB2FrontendContractTests(unittest.TestCase):
         receipt["active_input_rows"][9] = 0
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+    def test_route_receipt_requires_startup_witness_and_frame_indexed_selector_inputs(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        receipt_path, receipt = self.make_receipt(manifest)
+        receipt["selector_inputs"][2]["guest_frame_start"] = \
+            receipt["selector_inputs"][1]["guest_frame_start"]
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["selector_inputs"][2]["guest_frame_start"] = 15
+        del receipt["startup_ready"]
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         with self.assertRaises(route.QualificationError):
             route.validate_receipt(manifest, self.output)
 
