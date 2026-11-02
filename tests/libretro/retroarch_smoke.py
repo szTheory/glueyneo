@@ -2805,19 +2805,42 @@ def extract_frontend_audio_pcm(path: Path, *, owned_directory: Path,
 
 
 def select_frontend_audio_recording(captures: Path, *, started_ns: int,
-                                    finished_ns: int) -> dict[str, object]:
-    """Require one complete stream; AV reinit may leave an empty startup file."""
+                                    finished_ns: int,
+                                    restart_directory: Path | None = None,
+                                    include_internal_path: bool = False) -> dict[str, object]:
+    """Require one complete stream from this run; AV reinit may leave an empty startup file."""
+    if type(include_internal_path) is not bool:
+        raise SmokeBlocked("audio-capture", "invalid audio capture selection options")
     root = Path(captures)
-    directory = root / "recordings"
+    directory = (root / "recordings" if restart_directory is None
+                 else Path(restart_directory))
     if directory.is_symlink() or not directory.is_dir():
         raise SmokeBlocked("audio-capture", "owned recorder restart directory is missing")
     entries = []
     for entry in directory.iterdir():
+        info = entry.lstat()
+        if not stat_module.S_ISREG(info.st_mode):
+            raise SmokeBlocked("audio-capture", "owned recording candidate is not a regular file")
         entries.append(entry)
-        if len(entries) > 2:
+        if len(entries) > (2 if restart_directory is None else 4):
             raise SmokeBlocked("audio-capture", "recorder restart count exceeds its bound")
     initial = root / "frontend-audio-callback.wav"
-    candidates = [initial, *entries]
+    try:
+        initial_info = initial.lstat()
+    except OSError as error:
+        raise SmokeBlocked("audio-capture", "owned recording candidate is missing") from error
+    if not stat_module.S_ISREG(initial_info.st_mode):
+        raise SmokeBlocked("audio-capture", "owned recording candidate is not a regular file")
+    if not started_ns <= initial_info.st_mtime_ns <= finished_ns:
+        raise SmokeBlocked("audio-capture", "initial audio recording is stale")
+    fresh_entries = []
+    for entry in entries:
+        info = entry.lstat()
+        if started_ns <= info.st_mtime_ns <= finished_ns:
+            fresh_entries.append(entry)
+    if len(fresh_entries) > 2:
+        raise SmokeBlocked("audio-capture", "fresh recorder restart count exceeds its bound")
+    candidates = [initial, *fresh_entries]
     total, empty, nonempty = 0, 0, []
     for path in candidates:
         try:
@@ -2830,14 +2853,22 @@ def select_frontend_audio_recording(captures: Path, *, started_ns: int,
         if total > AUDIO_CAPTURE_MAX_BYTES:
             raise SmokeBlocked("audio-capture", "combined recordings exceed their output bound")
         result = parse_frontend_audio_capture(
-            path, owned_directory=root, started_ns=started_ns,
+            path, owned_directory=path.parent, started_ns=started_ns,
             finished_ns=finished_ns, _allow_empty=True)
         if result["status"] == "empty":
             if path != initial:
                 raise SmokeBlocked("audio-capture", "restarted recording contains no PCM")
             empty += 1
         else:
-            nonempty.append({**result, "recording_relative_path": path.relative_to(root).as_posix()})
+            if path == initial or path.is_relative_to(root):
+                owner = "capture_directory"
+                relative_path = path.relative_to(root).as_posix()
+            else:
+                owner = "restart_directory"
+                relative_path = path.relative_to(directory).as_posix()
+            nonempty.append({**result, "recording_owner": owner,
+                             "recording_relative_path": relative_path,
+                             **({"recording_path": path} if include_internal_path else {})})
     if len(nonempty) != 1:
         raise SmokeBlocked("audio-capture", "one complete nonempty recording is required")
     return {**nonempty[0], "startup_empty_recordings": empty}
