@@ -1043,6 +1043,12 @@ class LB2FrontendContractTests(unittest.TestCase):
             route.validate_receipt(manifest, self.output)
 
         receipt["captures"][1]["token"] = "how_to_play"
+        receipt["captures"][3]["token"] = "how_to_play"
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["captures"][3]["token"] = "active_match"
         receipt["selector_inputs"] = receipt["selector_inputs"][:6]
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         with self.assertRaises(route.QualificationError):
