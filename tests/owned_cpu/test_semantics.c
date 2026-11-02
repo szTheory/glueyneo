@@ -34551,6 +34551,79 @@ static void adda_word_immediate_to_address_register_sign_extends_in_12_cycles(vo
     cpu = NULL;
 }
 
+/* The newly reached ADDA.L #imm,An form reads a two-word immediate, adds
+ * modulo 2^32 to the full address register, and leaves every condition code
+ * unchanged. */
+static void adda_long_immediate_to_address_register_uses_16_cycles(void) {
+    static const uint32_t immediates[8] = {
+        UINT32_C(0x00000001), UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0x00000000), UINT32_C(0x00010000),
+        UINT32_C(0x0000ffff), UINT32_C(0xf0000000),
+    };
+    static const uint32_t initial_addresses[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x7ffffff0), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0x00000000), UINT32_C(0x12345678),
+        UINT32_C(0xffff0000), UINT32_C(0x00000001),
+    };
+    static const uint32_t initial_data[8] = {
+        UINT32_C(0x01234567), UINT32_C(0x89abcdef), UINT32_C(0x10203040),
+        UINT32_C(0x50607080), UINT32_C(0x90a0b0c0), UINT32_C(0xd0e0f001),
+        UINT32_C(0x11223344), UINT32_C(0x55667788),
+    };
+    uint8_t program[48];
+    size_t length = 0u;
+    for (unsigned address = 0u; address < 8u; ++address) {
+        emit_word(program, &length,
+                  (uint16_t)(UINT16_C(0xd1fc) | (uint16_t)(address << 9)));
+        emit_word(program, &length, (uint16_t)(immediates[address] >> 16));
+        emit_word(program, &length, (uint16_t)immediates[address]);
+    }
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.sr = UINT16_C(0x271f);
+    for (unsigned address = 0u; address < 8u; ++address) {
+        before.address_registers[address] = initial_addresses[address];
+        before.data_registers[address] = initial_data[address];
+    }
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    uint32_t expected_addresses[8];
+    memcpy(expected_addresses, initial_addresses, sizeof(expected_addresses));
+    const size_t writes_start = memory.write_attempts;
+    for (unsigned address = 0u; address < 8u; ++address) {
+        expected_addresses[address] += immediates[address];
+        const uint32_t pc = UINT32_C(0x100) + 6u * address;
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(writes_start, memory.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(pc, memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(pc + 2u,
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(pc + 4u,
+                                memory.read_addresses[reads_before + 2u]);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(pc + 6u, after.pc);
+        TEST_ASSERT_EQUAL_HEX32(expected_addresses[7], after.ssp);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(initial_data[reg], after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(expected_addresses[reg],
+                                    after.address_registers[reg]);
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* ADDA.W d16(An),An must sign-extend the fetched operand before the 32-bit
  * address-register sum, preserve the condition codes, and fetch the
  * displacement before the memory source. UM Rev. 9.1 Table 8-4 (printed p.
@@ -39990,6 +40063,9 @@ int main(int argc, char **argv) {
                         "tst_long_absolute_long_neighbors_stay_unsupported") == 0)
             RUN_TEST(tst_long_absolute_long_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "adda_long_immediate_to_address_register_uses_16_cycles") == 0)
+            RUN_TEST(adda_long_immediate_to_address_register_uses_16_cycles);
+        else if (strcmp(argv[2],
                         "cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles") == 0)
             RUN_TEST(cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles);
         else if (strcmp(argv[2],
@@ -40056,6 +40132,7 @@ int main(int argc, char **argv) {
     RUN_TEST(adda_word_long_address_register_direct_to_address_register_covers_all_pairs);
     RUN_TEST(adda_address_register_direct_to_a7_updates_only_the_active_bank);
     RUN_TEST(adda_word_immediate_to_address_register_sign_extends_in_12_cycles);
+    RUN_TEST(adda_long_immediate_to_address_register_uses_16_cycles);
     RUN_TEST(adda_word_displacement_memory_source_sign_extends_and_preserves_ccr);
     RUN_TEST(adda_word_long_data_alterable_memory_sources_cover_seven_eas);
     RUN_TEST(adda_word_long_auto_update_odd_and_host_faults_keep_boundaries);
