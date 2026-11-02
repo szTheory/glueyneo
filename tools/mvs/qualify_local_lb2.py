@@ -16,6 +16,7 @@ import re
 import shutil
 import select
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -28,6 +29,12 @@ DISCOVERY_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-selector-discovery-receipt.v1"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
+AUDIO_WINDOW_FRAMES = 120
+AUDIO_ACTION_FRAME = 10
+AUDIO_POST_ACTION_FRAMES = 30
+AUDIO_BLOCK_FRAMES = 30
+AUDIO_SAMPLE_RATE_HZ = 48_000
+AUDIO_PCM_FORMAT = "pcm_s16le_interleaved_stereo"
 ACTIVE_INPUT_EVENT_SPECS = (("right_hold", 8), ("neutral_after_right", 1),
                             ("a_press", 1), ("neutral_release", 30))
 SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0, 0x400, 0, 0x800, 0,
@@ -75,6 +82,139 @@ class QualificationError(RuntimeError):
 
 class SelectorDiscoveryComplete(Exception):
     """Internal control flow after preserving the bounded selector capture."""
+
+
+def _audio_run_window(run: object, expected_masks: tuple[int, ...]
+                      ) -> tuple[dict[str, object], list[int], bytes]:
+    if not isinstance(run, dict) or run.get("status") != "pass" or run.get("route_id") != ROUTE_ID:
+        raise QualificationError("audio", "matched-route-evidence-invalid")
+    identity = run.get("identity")
+    window = run.get("window")
+    if not isinstance(identity, dict) or not identity or not isinstance(window, dict):
+        raise QualificationError("audio", "matched-route-evidence-invalid")
+    start = window.get("start_guest_frame")
+    rows = window.get("input_rows")
+    if (type(start) is not int or start < 1 or
+            start + AUDIO_WINDOW_FRAMES - 1 > MAX_GUEST_FRAMES or
+            window.get("frames") != AUDIO_WINDOW_FRAMES or
+            not isinstance(rows, list) or len(rows) != AUDIO_WINDOW_FRAMES):
+        raise QualificationError("audio", "audio-window-frame-alignment-invalid")
+    expected_sequence = list(range(start, start + AUDIO_WINDOW_FRAMES))
+    sequences: list[int] = []
+    masks: list[int] = []
+    audio_counts: list[int] = []
+    for row in rows:
+        if (not isinstance(row, dict) or
+                set(row) != {"sequence", "sampled_mask", "audio_frames"} or
+                type(row.get("sequence")) is not int or
+                type(row.get("sampled_mask")) is not int or
+                type(row.get("audio_frames")) is not int or
+                not 1 <= row["audio_frames"] <= 812):
+            raise QualificationError("audio", "audio-window-frame-alignment-invalid")
+        sequences.append(row["sequence"])
+        masks.append(row["sampled_mask"])
+        audio_counts.append(row["audio_frames"])
+    if sequences != expected_sequence or masks != list(expected_masks):
+        raise QualificationError("audio", "audio-window-input-sequence-invalid")
+    if (window.get("format") != AUDIO_PCM_FORMAT or
+            window.get("sample_rate_hz") != AUDIO_SAMPLE_RATE_HZ or
+            window.get("channels") != 2 or window.get("sample_width_bytes") != 2 or
+            type(window.get("sample_frames")) is not int or
+            window["sample_frames"] != sum(audio_counts) or
+            not isinstance(window.get("pcm"), bytes) or
+            len(window["pcm"]) != window["sample_frames"] * 4):
+        raise QualificationError("audio", "audio-window-sample-count-or-encoding-invalid")
+    return identity, audio_counts, window["pcm"]
+
+
+def _pcm_metrics(pcm: bytes) -> dict[str, object]:
+    if not pcm or len(pcm) % 2:
+        raise QualificationError("audio", "audio-window-sample-count-or-encoding-invalid")
+    nonzero = 0
+    peak = 0
+    sum_squares = 0
+    samples = 0
+    for (value,) in struct.iter_unpack("<h", pcm):
+        magnitude = abs(value)
+        nonzero += int(value != 0)
+        peak = max(peak, magnitude)
+        sum_squares += value * value
+        samples += 1
+    if samples == 0:
+        raise QualificationError("audio", "audio-window-sample-count-or-encoding-invalid")
+    return {"sample_values": samples, "nonzero_samples": nonzero,
+            "peak_sample": peak, "rms": math.sqrt(sum_squares / samples),
+            "pcm_sha256": hashlib.sha256(pcm).hexdigest()}
+
+
+def compare_callback_pcm_windows(action: object, omission: object) -> dict[str, object]:
+    """Compare exact 120-frame callback PCM windows for one A and its omission."""
+    action_masks = tuple([0x20] * 8 + [0, 0x40] + [0] * 110)
+    omission_masks = tuple([0x20] * 8 + [0] * 112)
+    action_identity, action_counts, action_pcm = _audio_run_window(action, action_masks)
+    omission_identity, omission_counts, omission_pcm = _audio_run_window(
+        omission, omission_masks)
+    if action_identity != omission_identity:
+        raise QualificationError("audio", "matched-route-identity-differs")
+    if action_counts != omission_counts:
+        raise QualificationError("audio", "matched-route-sample-counts-differ")
+
+    def pcm_range(pcm: bytes, first_frame: int, end_frame: int) -> bytes:
+        start = sum(action_counts[:first_frame]) * 4
+        end = sum(action_counts[:end_frame]) * 4
+        return pcm[start:end]
+
+    prefix_frames = AUDIO_ACTION_FRAME - 1
+    suffix_first = AUDIO_ACTION_FRAME
+    suffix_end = AUDIO_ACTION_FRAME + AUDIO_POST_ACTION_FRAMES
+    action_prefix = pcm_range(action_pcm, 0, prefix_frames)
+    omission_prefix = pcm_range(omission_pcm, 0, prefix_frames)
+    action_suffix = pcm_range(action_pcm, suffix_first, suffix_end)
+    omission_suffix = pcm_range(omission_pcm, suffix_first, suffix_end)
+    if not action_prefix or action_prefix != omission_prefix:
+        raise QualificationError("audio", "pre-action-callback-prefix-differs")
+    action_suffix_metrics = _pcm_metrics(action_suffix)
+    omission_suffix_metrics = _pcm_metrics(omission_suffix)
+    if (action_suffix == omission_suffix or
+            action_suffix_metrics["nonzero_samples"] == 0 or
+            omission_suffix_metrics["nonzero_samples"] == 0):
+        raise QualificationError("audio", "action-omission-callback-suffix-not-different")
+
+    run_stats: dict[str, dict[str, object]] = {}
+    block_pairs = []
+    for label, pcm in (("action", action_pcm), ("omission", omission_pcm)):
+        blocks = []
+        for index in range(0, AUDIO_WINDOW_FRAMES, AUDIO_BLOCK_FRAMES):
+            block = pcm_range(pcm, index, index + AUDIO_BLOCK_FRAMES)
+            stats = _pcm_metrics(block)
+            if stats["nonzero_samples"] == 0:
+                raise QualificationError("audio", "active-match-music-block-is-empty")
+            stats.update(guest_frame_start=index + 1,
+                         guest_frame_end=index + AUDIO_BLOCK_FRAMES)
+            blocks.append(stats)
+        run_stats[label] = {"sample_frames": sum(action_counts),
+                            "pcm_sha256": hashlib.sha256(pcm).hexdigest(),
+                            "nonzero_samples": _pcm_metrics(pcm)["nonzero_samples"],
+                            "peak_sample": _pcm_metrics(pcm)["peak_sample"],
+                            "rms": _pcm_metrics(pcm)["rms"],
+                            "music_blocks": blocks}
+    for index in range(4):
+        block_pairs.append({"guest_frame_start": index * AUDIO_BLOCK_FRAMES + 1,
+                            "guest_frame_end": (index + 1) * AUDIO_BLOCK_FRAMES,
+                            "action_nonzero_samples": run_stats["action"]["music_blocks"][index]["nonzero_samples"],
+                            "omission_nonzero_samples": run_stats["omission"]["music_blocks"][index]["nonzero_samples"]})
+    return {
+        "status": "pass", "window_guest_frames": AUDIO_WINDOW_FRAMES,
+        "sample_frames_per_run": sum(action_counts),
+        "prefix_guest_frames": prefix_frames,
+        "pre_action_prefix_equal": True,
+        "pre_action_prefix_sha256": hashlib.sha256(action_prefix).hexdigest(),
+        "post_action_guest_frames": AUDIO_POST_ACTION_FRAMES,
+        "post_action_suffix_differs": True,
+        "action_suffix": action_suffix_metrics,
+        "omission_suffix": omission_suffix_metrics,
+        "music_blocks": block_pairs, "runs": run_stats,
+    }
 
 
 def validate_selector_discovery_contract(receipt: dict[str, object]) -> None:
