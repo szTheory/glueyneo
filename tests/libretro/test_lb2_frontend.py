@@ -230,6 +230,21 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.selector_input_evidence("credit", 1, before, after)
 
+    def test_selector_input_evidence_bounds_neutral_sampling_lag(self):
+        before = [{"sequence": 120, "sampled_mask": 0}]
+        at_limit = before + [
+            {"sequence": 121 + index, "sampled_mask": 0} for index in range(8)
+        ] + [{"sequence": 129, "sampled_mask": 1}]
+        self.assertEqual(route.selector_input_evidence("credit", 1, before, at_limit), {
+            "phase": "credit", "mask": 1, "frames": 1,
+            "guest_frame_start": 129, "guest_frame_end": 129,
+        })
+        over_limit = before + [
+            {"sequence": 121 + index, "sampled_mask": 0} for index in range(9)
+        ] + [{"sequence": 130, "sampled_mask": 1}]
+        with self.assertRaises(route.QualificationError):
+            route.selector_input_evidence("credit", 1, before, over_limit)
+
     def test_selector_input_waits_for_the_sampled_frame_after_neutral_lag(self):
         class Collector:
             def drain(self):
@@ -247,18 +262,20 @@ class LB2FrontendContractTests(unittest.TestCase):
                 stage = "input"
 
         before = [{"sequence": 120, "sampled_mask": 0}]
-        neutral = before + [{"sequence": 121, "sampled_mask": 0}]
-        sampled = neutral + [{"sequence": 122, "sampled_mask": 1}]
+        neutral = before + [{"sequence": 121 + index, "sampled_mask": 0}
+                            for index in range(4)]
+        sampled = neutral + [{"sequence": 125, "sampled_mask": 1}]
         evidence = []
         with mock.patch.object(route, "read_route_rows", return_value=before), \
-             mock.patch.object(route, "wait_rows", side_effect=[neutral, sampled]):
+             mock.patch.object(route, "wait_rows", side_effect=[
+                 before + neutral[1:2], neutral, sampled]):
             rows = route.set_mask_for_frames(
                 Smoke, Keys(), Collector(), Path("unused"), object(), 1, 1, 10.0,
                 evidence=evidence, phase="credit")
-        self.assertEqual([row["sequence"] for row in rows], [120, 121, 122])
+        self.assertEqual([row["sequence"] for row in rows], [120, 121, 122, 123, 124, 125])
         self.assertEqual(evidence, [{
             "phase": "credit", "mask": 1, "frames": 1,
-            "guest_frame_start": 122, "guest_frame_end": 122,
+            "guest_frame_start": 125, "guest_frame_end": 125,
         }])
 
     def test_fixed_target_and_masks_are_immutable_plan_values(self):
@@ -269,7 +286,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                          ("credit", "credit-release", "p1-start", "p1-start-release",
                           "confirm-p1-character", "confirm-release"))
         self.assertEqual(route.ROUTE_ID,
-                         "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v3")
+                         "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v4")
 
     def test_frontend_environment_uses_private_storage_and_no_inherited_credentials(self):
         work = self.output / "isolated-work"

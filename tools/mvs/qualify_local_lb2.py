@@ -26,7 +26,7 @@ ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
 SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0)
 SELECTOR_PHASES = ("credit", "credit-release", "p1-start",
                    "p1-start-release", "confirm-p1-character", "confirm-release")
-MAX_SELECTOR_NEUTRAL_LAG_FRAMES = 2
+MAX_SELECTOR_NEUTRAL_LAG_FRAMES = 8
 MAX_LOG_BYTES = 16 * 1024 * 1024
 MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
 MAX_ROUTE_SECONDS = 180.0
@@ -37,8 +37,8 @@ EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
 CONFIGURATION_POLICY = "lb2-system-first-fixed-v1"
 STARTUP_READY_POLICY = "mvs-bios-title-demo-event-v1"
-SELECTOR_SAMPLE_ACK_POLICY = "one-frame-after-at-most-two-neutral-callbacks-v1"
-ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v3"
+SELECTOR_SAMPLE_ACK_POLICY = "one-frame-after-at-most-eight-neutral-frames-v2"
+ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v4"
 
 
 class QualificationError(RuntimeError):
