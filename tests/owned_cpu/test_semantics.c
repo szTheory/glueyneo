@@ -10808,7 +10808,110 @@ static void lsl_word_memory_neighbors_stay_unsupported(void) {
         {UINT8_C(0xe1), UINT8_C(0xe8)}, /* ASL.W d16(A0) */
         {UINT8_C(0xe4), UINT8_C(0xe8)}, /* ROXR.W d16(A0) */
         {UINT8_C(0xe5), UINT8_C(0xe8)}, /* ROXL.W d16(A0) */
-        {UINT8_C(0xe6), UINT8_C(0xe8)}, /* ROR.W d16(A0) */
+        {UINT8_C(0xe7), UINT8_C(0xe8)}, /* ROL.W d16(A0) */
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index], 2u);
+}
+
+/* Guest-observed `ROR.W d16(An)`. PRM §4 ROL/ROR pp. 4-160–4-162
+ * specifies a one-bit rotate within the word, C from the old low bit, X
+ * unchanged, N/Z from the result and cleared V. UM Rev. 9.1 Table 8-7 p. 8-6
+ * gives the 8-clock memory-operation base and Table 8-1 p. 8-2 adds 8 clocks
+ * for d16(An), for 16 clocks total (3 reads, 1 write). */
+static void ror_word_displacement_memory_rotates_right_in_16_cycles(void) {
+    static const uint16_t operands[] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x0002),
+        UINT16_C(0x7fff), UINT16_C(0x8000), UINT16_C(0x8001),
+        UINT16_C(0xffff)};
+
+    for (unsigned address_register = 0u; address_register < 8u;
+         ++address_register) {
+        for (size_t value_index = 0u;
+             value_index < sizeof(operands) / sizeof(operands[0]);
+             ++value_index) {
+            setUp();
+            create_cpu();
+            uint8_t program[4];
+            size_t length = 0u;
+            emit_word(program, &length, (uint16_t)(UINT16_C(0xe6e8) |
+                (uint16_t)address_register)); /* ROR.W (d16,An) */
+            emit_word(program, &length, UINT16_C(0x0010));
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[address_register] = UINT32_C(0x170);
+            before.data_registers[3] = UINT32_C(0x89abcdef);
+            before.sr = (uint16_t)(UINT16_C(0x271f) ^
+                ((value_index & 1u) != 0u ? UINT16_C(0x0010) : 0u));
+            before.ssp = before.address_registers[7];
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            memory.rom[UINT32_C(0x180)] = (uint8_t)(operands[value_index] >> 8);
+            memory.rom[UINT32_C(0x181)] = (uint8_t)operands[value_index];
+
+            const size_t ordered_start = memory.ordered_read_count;
+            const size_t write_start = memory.write_attempts;
+            const owned_cpu_run_result run = owned_cpu_run(cpu, UINT64_C(16));
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, run.reason,
+                                      "ROR.W d16(An) must execute");
+            TEST_ASSERT_EQUAL_UINT64(16u, run.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+            TEST_ASSERT_EQUAL_UINT(3u,
+                memory.ordered_read_count - ordered_start);
+            static const uint32_t expected_read_addresses[] = {
+                UINT32_C(0x100), UINT32_C(0x102), UINT32_C(0x180)};
+            for (size_t read = 0u; read < 3u; ++read) {
+                TEST_ASSERT_EQUAL_HEX32(expected_read_addresses[read],
+                    memory.ordered_read_addresses[ordered_start + read]);
+                TEST_ASSERT_EQUAL_UINT8(2u,
+                    memory.ordered_read_widths[ordered_start + read]);
+            }
+            TEST_ASSERT_EQUAL_UINT(write_start + 1u, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x180),
+                                    memory.write_addresses[write_start]);
+            const uint16_t result = (uint16_t)((operands[value_index] >> 1) |
+                ((operands[value_index] & UINT16_C(1)) != 0u
+                    ? UINT16_C(0x8000) : 0u));
+            TEST_ASSERT_EQUAL_HEX16(result,
+                                    memory.write_values[write_start]);
+
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)((before.sr & UINT16_C(0xfff0)) |
+                ((result & UINT16_C(0x8000)) != 0u ? UINT16_C(0x0008) : 0u) |
+                (result == 0u ? UINT16_C(0x0004) : 0u) |
+                ((operands[value_index] & UINT16_C(1)) != 0u
+                    ? UINT16_C(0x0001) : 0u)), after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            tearDown();
+        }
+    }
+}
+
+static void ror_word_memory_neighbors_stay_unsupported(void) {
+    static const uint8_t neighbors[][2] = {
+        {UINT8_C(0xe6), UINT8_C(0xd0)}, /* ROR.W (A0) */
+        {UINT8_C(0xe6), UINT8_C(0xd8)}, /* ROR.W (A0)+ */
+        {UINT8_C(0xe6), UINT8_C(0xe0)}, /* ROR.W -(A0) */
+        {UINT8_C(0xe6), UINT8_C(0xf0)}, /* ROR.W brief indexed */
+        {UINT8_C(0xe6), UINT8_C(0xf8)}, /* ROR.W absolute short */
+        {UINT8_C(0xe6), UINT8_C(0xf9)}, /* ROR.W absolute long */
+        {UINT8_C(0xe1), UINT8_C(0xe8)}, /* ASL.W d16(A0) */
+        {UINT8_C(0xe4), UINT8_C(0xe8)}, /* ROXR.W d16(A0) */
+        {UINT8_C(0xe5), UINT8_C(0xe8)}, /* ROXL.W d16(A0) */
         {UINT8_C(0xe7), UINT8_C(0xe8)}, /* ROL.W d16(A0) */
     };
     for (size_t index = 0u;
@@ -39893,6 +39996,8 @@ int main(int argc, char **argv) {
     RUN_TEST(lsr_word_memory_eas_cover_table_cycles_and_flags);
     RUN_TEST(lsl_word_displacement_memory_shifts_left_in_16_cycles);
     RUN_TEST(lsl_word_memory_neighbors_stay_unsupported);
+    RUN_TEST(ror_word_displacement_memory_rotates_right_in_16_cycles);
+    RUN_TEST(ror_word_memory_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_memory_counter_preflight_keeps_operand_unread);
     RUN_TEST(lsr_word_memory_host_faults_preserve_contract_boundaries);
     RUN_TEST(lsr_word_memory_odd_destination_enters_address_error);
