@@ -97,6 +97,12 @@ owned_cpu_status owned_cpu_observe(const owned_cpu *cpu, owned_cpu_observation *
  * run it returns the PC of the last started instruction (exception entry reports
  * the interrupted PC). A NULL or never-reset CPU returns 0. */
 uint32_t owned_cpu_current_instruction_pc(const owned_cpu *cpu);
+/* Callback-safe next-fetch cursor for the active instruction/event. It
+ * advances after each completed opcode or extension-word fetch and is valid
+ * only during active execution; outside a run, for NULL, or before reset it
+ * returns 0. This is transient per-instance observation state, not guest
+ * continuation state. */
+uint32_t owned_cpu_current_execution_pc(const owned_cpu *cpu);
 /* Callback-safe elapsed transfer slots within the current instruction/event.
  * Each completed 68000 byte/word transfer occupies four clocks (no wait
  * states). This bounded sequential transfer model does not model prefetch or
@@ -120,7 +126,7 @@ typedef union {
 #endif
 #define OWNED_CPU_STATE_VERSION UINT32_C(1)
 #define OWNED_CPU_STATE_CORE_IDENTITY_SHA256 \
-    "5e578260333c8ef78f77a9463d7698a55a2284afe4477fa3ef12151728aa6931"
+    "69c62924b308444059c2a66b24fa293c49e3d04677ea46a3c1662e3c43a257c2"
 #define OWNED_CPU_STATE_FIELD_DATA_REGISTERS (UINT64_C(1) << 0)
 #define OWNED_CPU_STATE_FIELD_ADDRESS_REGISTERS (UINT64_C(1) << 1)
 #define OWNED_CPU_STATE_FIELD_PC_AND_PREVIOUS_PC (UINT64_C(1) << 2)

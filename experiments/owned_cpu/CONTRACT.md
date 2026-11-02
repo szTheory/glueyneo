@@ -60,10 +60,14 @@ boundaries:
 | `TRAP #0` | Exact opcode `0x4e40`; vector 32; stack old SR and next PC on supervisor stack; enter supervisor mode and fetch handler PC. |
 | `ILLEGAL` | Exact canonical illegal instruction word `0x4afc`; vector 4; stack old SR and next PC. Other unsupported encodings must report `UNSUPPORTED_OPCODE`, not be treated as this instruction. |
 | `MOVE.W #imm16,SR` | Exact opcode `0x46fc` and one immediate word; supervisor-only; replace SR and switch active stack correctly. |
+| `MOVE.W Dn,CCR` | D0–D7 register-direct source; unprivileged; replace implemented X/N/Z/V/C from Dn[4:0] while preserving other SR bits; 12 cycles. |
+| `MOVE.W #imm16,CCR` | Exact opcode `0x44fc` and one immediate word; unprivileged; replace implemented X/N/Z/V/C from immediate bits 4:0 while preserving other SR bits; 16 cycles. Other source EAs remain unsupported. |
+| `ORI.W #imm16,SR` | Exact opcode `0x007c`; supervisor-only; OR immediate bits into SR in 20 cycles; user mode raises vector 8 before extension access. |
+| `ANDI.W #imm16,SR` | Exact opcode `0x027c`; supervisor-only; AND immediate bits into SR in 20 cycles; user mode raises vector 8 before extension access; clearing S switches active stack banks. |
 | `MOVE.W (abs.L),Dn` | `0011 ddd 000 111 001`; D0–D7 destination in `ddd`, followed by a long absolute address extension; replace only the low word and set N/Z, clear V/C, preserve X. Odd operand address takes address-error exception. |
 | Level-3 IRQ masking | A level-3 request is not accepted while SR mask is 3 or higher; acceptance occurs at an instruction boundary when unmasked; vector is autovector 27. |
 | Level-7 edge IRQ | A transition from a lower request level to 7 is accepted regardless of SR mask; if the request remains at 7, the level comparison also accepts it when software lowers the mask below 7; vector is autovector 31. |
-| Privilege violation | User-mode execution of `STOP`, `RESET`, `RTE`, or `MOVE.W #imm,SR` raises vector 8 before the privileged operation takes effect. |
+| Privilege violation | User-mode execution of `STOP`, `RESET`, `RTE`, `MOVE.W #imm,SR`, or `ORI.W #imm,SR`, or `ANDI.W #imm,SR` raises vector 8 before the privileged operation takes effect. |
 | Address error | Odd word/long data access and odd instruction fetch are checked before invoking an aligned bus transaction. Use the MC68000 address-error frame and halt on a nested exception-frame fault. Do not claim restart fidelity: the MC68000 manual calls the saved PC for bus/address error unpredictable. |
 
 `RESET`, `TRAP`, `ILLEGAL`, `RTE`, privilege, address-error, and level-7

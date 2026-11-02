@@ -730,8 +730,9 @@ static void irq7_edge_is_unmasked_and_held_level_waits_for_mask_change(void) {
 }
 
 static void user_mode_privileged_instructions_raise_vector_eight(void) {
-    const uint16_t opcodes[] = {0x4e72u, 0x4e70u, 0x4e73u, 0x46fcu};
-    const uint8_t extensions[][2] = {{0x27u, 0x00u}, {0u, 0u}, {0u, 0u}, {0u, 0u}};
+    const uint16_t opcodes[] = {0x4e72u, 0x4e70u, 0x4e73u, 0x46fcu, 0x007cu, 0x027cu};
+    const uint8_t extensions[][2] = {
+        {0x27u, 0x00u}, {0u, 0u}, {0u, 0u}, {0u, 0u}, {0u, 0u}, {0u, 0u}};
     for (size_t index = 0u; index < sizeof(opcodes) / sizeof(opcodes[0]); ++index) {
         if (cpu != NULL) owned_cpu_destroy(cpu);
         cpu = NULL;
@@ -758,6 +759,15 @@ static void user_mode_privileged_instructions_raise_vector_eight(void) {
         TEST_ASSERT_EQUAL_HEX16(0x2000u, observation.sr);
         TEST_ASSERT_EQUAL_HEX32(0x2ffau, observation.address_registers[7]);
         TEST_ASSERT_EQUAL_HEX32(0x3800u, observation.usp);
+        if (opcode == UINT16_C(0x007c) || opcode == UINT16_C(0x027c)) {
+            int fetched_privileged_extension = 0;
+            for (size_t access = 0u; access < memory.accesses; ++access) {
+                if (memory.events[access].address == UINT32_C(0x102) &&
+                    memory.events[access].write == 0u)
+                    fetched_privileged_extension = 1;
+            }
+            TEST_ASSERT_EQUAL_INT(0, fetched_privileged_extension);
+        }
     }
 }
 
@@ -912,6 +922,100 @@ static void move_to_sr_switches_to_user_stack(void) {
     TEST_ASSERT_EQUAL_HEX32(0x3000u, observation.ssp);
 }
 
+static void ori_immediate_to_sr_ors_implemented_status_bits_in_20_cycles(void) {
+    create_machine();
+    const uint8_t program[] = {0x00, 0x7c, 0x07, 0x11};
+    install_program(program, sizeof(program));
+    run_reset_event();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_execution_state(
+                                        cpu, 0x2024u, 0x3800u, 0x3000u, 0x100u));
+    clear_trace();
+
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(1));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.accesses);
+    TEST_ASSERT_EQUAL_HEX32(0x100u, memory.events[0].address);
+    TEST_ASSERT_EQUAL_UINT8(0u, memory.events[0].write);
+    TEST_ASSERT_EQUAL_HEX16(0x007cu, memory.events[0].value);
+    TEST_ASSERT_EQUAL_HEX32(0x102u, memory.events[1].address);
+    TEST_ASSERT_EQUAL_UINT8(0u, memory.events[1].write);
+    TEST_ASSERT_EQUAL_HEX16(0x0711u, memory.events[1].value);
+
+    owned_cpu_observation observation;
+    observe(&observation);
+    TEST_ASSERT_EQUAL_HEX16(0x2735u, observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(0x104u, observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(0x3000u, observation.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(0x3800u, observation.usp);
+    TEST_ASSERT_EQUAL_HEX32(0x3000u, observation.ssp);
+}
+
+static void andi_immediate_to_sr_ands_and_switches_to_user_stack_in_20_cycles(void) {
+    create_machine();
+    const uint8_t program[] = {0x02, 0x7c, 0x07, 0x11};
+    install_program(program, sizeof(program));
+    run_reset_event();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_execution_state(
+                                        cpu, 0x27f5u, 0x3800u, 0x3000u, 0x100u));
+    clear_trace();
+
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(1));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(20u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.accesses);
+    TEST_ASSERT_EQUAL_HEX32(0x100u, memory.events[0].address);
+    TEST_ASSERT_EQUAL_UINT8(0u, memory.events[0].write);
+    TEST_ASSERT_EQUAL_HEX16(0x027cu, memory.events[0].value);
+    TEST_ASSERT_EQUAL_HEX32(0x102u, memory.events[1].address);
+    TEST_ASSERT_EQUAL_UINT8(0u, memory.events[1].write);
+    TEST_ASSERT_EQUAL_HEX16(0x0711u, memory.events[1].value);
+
+    owned_cpu_observation observation;
+    observe(&observation);
+    TEST_ASSERT_EQUAL_HEX16(0x0711u, observation.sr);
+    TEST_ASSERT_EQUAL_HEX32(0x104u, observation.pc);
+    TEST_ASSERT_EQUAL_HEX32(0x3800u, observation.address_registers[7]);
+    TEST_ASSERT_EQUAL_HEX32(0x3800u, observation.usp);
+    TEST_ASSERT_EQUAL_HEX32(0x3000u, observation.ssp);
+}
+
+static void move_immediate_to_ccr_uses_low_byte_in_16_cycles(void) {
+    create_machine();
+    const uint8_t program[] = {0x44, 0xfc, 0xa5, 0xea};
+    install_program(program, sizeof(program));
+    run_reset_event();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_execution_state(
+                                        cpu, 0x07e5u, 0x3800u, 0x3000u, 0x100u));
+    clear_trace();
+    owned_cpu_observation before;
+    observe(&before);
+
+    const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(1));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(2u, memory.accesses);
+    TEST_ASSERT_EQUAL_HEX32(0x100u, memory.events[0].address);
+    TEST_ASSERT_EQUAL_UINT8(0u, memory.events[0].write);
+    TEST_ASSERT_EQUAL_HEX16(0x44fcu, memory.events[0].value);
+    TEST_ASSERT_EQUAL_HEX32(0x102u, memory.events[1].address);
+    TEST_ASSERT_EQUAL_UINT8(0u, memory.events[1].write);
+    TEST_ASSERT_EQUAL_HEX16(0xa5eau, memory.events[1].value);
+    owned_cpu_observation after;
+    observe(&after);
+    TEST_ASSERT_EQUAL_HEX16(0x07eau, after.sr);
+    TEST_ASSERT_EQUAL_HEX32(0x104u, after.pc);
+    TEST_ASSERT_EQUAL_MEMORY(before.data_registers, after.data_registers,
+                             sizeof(before.data_registers));
+    TEST_ASSERT_EQUAL_MEMORY(before.address_registers, after.address_registers,
+                             sizeof(before.address_registers));
+    TEST_ASSERT_EQUAL_HEX32(0x3800u, after.usp);
+    TEST_ASSERT_EQUAL_HEX32(0x3000u, after.ssp);
+}
+
 static void rte_restores_user_stack_bank_from_short_frame(void) {
     create_machine();
     const uint8_t rte[] = {0x4e, 0x73};
@@ -1022,6 +1126,9 @@ int main(int argc, char **argv) {
     RUN_TEST(nested_vector_callback_failure_is_terminal_without_recursion);
     RUN_TEST(odd_exception_stack_fault_is_terminal_without_recursive_entry);
     RUN_TEST(move_to_sr_switches_to_user_stack);
+    RUN_TEST(ori_immediate_to_sr_ors_implemented_status_bits_in_20_cycles);
+    RUN_TEST(andi_immediate_to_sr_ands_and_switches_to_user_stack_in_20_cycles);
+    RUN_TEST(move_immediate_to_ccr_uses_low_byte_in_16_cycles);
     RUN_TEST(rte_restores_user_stack_bank_from_short_frame);
     RUN_TEST(inaccessible_rte_frame_read_is_terminal_without_return_commit);
     RUN_TEST(independent_counter_boundaries_do_not_block_other_event_kinds);

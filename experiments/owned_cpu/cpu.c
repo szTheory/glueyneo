@@ -50,6 +50,7 @@ struct owned_cpu {
     uint32_t address_registers[8];
     uint32_t pc;
     uint32_t previous_pc;
+    uint32_t execution_pc_cursor;
     uint32_t usp;
     uint32_t ssp;
     uint32_t fault_pc;
@@ -302,10 +303,12 @@ static void add_extend_data_register(owned_cpu *cpu,
 
 static owned_cpu_status fetch_word(owned_cpu *cpu, uint32_t *cursor, uint16_t *word) {
     const uint32_t prefetch_pc = *cursor;
+    cpu->execution_pc_cursor = prefetch_pc;
     owned_cpu_status status = read_word(cpu, *cursor, word);
     if (status == OWNED_CPU_OK) {
         /* Keep the 32-bit guest PC; mask only the physical bus transfer. */
         *cursor += UINT32_C(2);
+        cpu->execution_pc_cursor = *cursor;
         const size_t slot = cpu->fetch_trace_next;
         cpu->fetch_trace[slot] = (owned_cpu_fetch_trace_event){
             prefetch_pc, *cursor, *word, cpu->fetch_trace_run_sequence,
@@ -2280,6 +2283,27 @@ static void rotate_data_register(owned_cpu *cpu, unsigned reg,
     cpu->sr = flags;
 }
 
+/* Register-count ROR.B admits a six-bit count. Rotate one bit at a time so
+ * counts above the operand width and whole-byte rotations keep the exact last
+ * bit for C without any shift-by-width or signed-shift behavior. */
+static void rotate_right_byte_register_count(owned_cpu *cpu, unsigned reg,
+                                             unsigned count) {
+    const uint32_t before = cpu->data_registers[reg];
+    uint8_t result = (uint8_t)before;
+    unsigned last_out = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        last_out = result & UINT8_C(1);
+        result = (uint8_t)((result >> 1) | (last_out << 7));
+    }
+    uint16_t flags = (uint16_t)(cpu->sr &
+        (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+    if ((result & UINT8_C(0x80)) != 0u) flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    if (count != 0u && last_out != 0u) flags = (uint16_t)(flags | SR_C);
+    cpu->data_registers[reg] = (before & UINT32_C(0xffffff00)) | result;
+    cpu->sr = flags;
+}
+
 static void add_quick_long(owned_cpu *cpu, unsigned reg, unsigned quick) {
     uint32_t before = cpu->data_registers[reg];
     uint64_t full_sum = (uint64_t)before + (uint64_t)quick;
@@ -2539,6 +2563,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                                     uint64_t *cycles, step_kind *kind) {
     const uint32_t instruction_pc = cpu->pc;
     uint32_t cursor = instruction_pc;
+    cpu->execution_pc_cursor = cursor;
     *kind = STEP_INSTRUCTION;
     if ((instruction_pc & 1u) != 0u) {
         cpu->fault_pc = instruction_pc;
@@ -5080,6 +5105,54 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         set_move_word_flags(cpu, value);
         *cycles = UINT64_C(16);
+    } else if (*opcode == UINT16_C(0x4ab9)) {
+        /* TST.L (xxx).L is the reached MC68000 form. Fetch both address
+         * words before checking alignment and reading the long operand as two
+         * ordered words. PRM §4 TST pp. 4-192 to 4-193 defines N/Z from the
+         * long value, clears V/C and preserves X. UM Rev. 9.1 Table 8-6
+         * p. 8-6 gives 4(1/0), plus Table 8-1 p. 8-2 gives 16(4/0) for a
+         * long absolute-long EA: 20 clocks, five reads and no writes. */
+        uint16_t address_high = 0u;
+        uint16_t address_low = 0u;
+        status = fetch_word(cpu, &cursor, &address_high);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &address_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = ((uint32_t)address_high << 16) |
+                                (uint32_t)address_low;
+        if ((source & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, source, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, ((uint32_t)value_high << 16) |
+                             (uint32_t)value_low);
+        *cycles = UINT64_C(20);
     } else if (*opcode == UINT16_C(0x4a39)) {
         /* TST.B (xxx).L (guest demanded, plan 05-11). Word and long sizes and
          * every other unimplemented mode stay unsupported. */
@@ -5906,12 +5979,88 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (result == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb188)) {
+        /* CMPM.L (Ay)+,(Ax)+ (guest demanded by the Phase 09 title run).
+         * The MC68000 PRM CMPM operation defines destination minus source,
+         * updates N/Z/V/C, preserves X, and writes neither operand. The source
+         * long is read first and Ay advances only after both words complete;
+         * then the destination long is read and Ax advances. This preserves
+         * source-before-destination order for aliased address registers. The
+         * UM Rev. 9.1 Table 8-11 gives 20(5/0): opcode and four operand-word
+         * reads. Other CMPM sizes remain in their separate handlers. */
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint32_t source_address = cpu->address_registers[source_register];
+        if ((source_address & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source_address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const uint32_t source_next = source_address + UINT32_C(4);
+        const uint32_t destination_address =
+            destination_register == source_register
+                ? source_next : cpu->address_registers[destination_register];
+        uint16_t source_high = 0u;
+        uint16_t source_low = 0u;
+        status = read_word(cpu, source_address, &source_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source_address + UINT32_C(2), &source_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, source_register, source_next);
+        if ((destination_address & 1u) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status == OWNED_CPU_OK)
+                status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                                 destination_address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        uint16_t destination_high = 0u;
+        uint16_t destination_low = 0u;
+        status = read_word(cpu, destination_address, &destination_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, destination_address + UINT32_C(2),
+                               &destination_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        write_address_register(cpu, destination_register,
+                               destination_address + UINT32_C(4));
+        const uint32_t source = ((uint32_t)source_high << 16) | source_low;
+        const uint32_t destination =
+            ((uint32_t)destination_high << 16) | destination_low;
+        set_compare_flags(cpu, destination, source, 4u);
+        *cycles = UINT64_C(20);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb148)) {
         /* CMPM.W (Ay)+,(Ax)+ (guest demanded). The MC68000 PRM defines
          * destination minus source, updates N/Z/V/C and preserves X; neither
          * operand is written. Source precedes destination, including the
          * same-register case. The UM Rev. 9.1 Table 8-11 lists 12(3/0).
-         * Long size and all other direction/mode forms stay unsupported. */
+         * Byte and long sizes have separate handlers; other direction/mode
+         * forms remain outside this admitted CMPM subset. */
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
         const uint32_t source_address = cpu->address_registers[source_register];
@@ -6589,6 +6738,65 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         cpu->sr = flags;
         *cycles = total_cycles;
+    } else if (*opcode == UINT16_C(0x007c)) {
+        /* ORI.W #<data>,SR is the one full-status immediate operation
+         * reached by the bounded guest. On MC68000 it is privileged; user
+         * mode takes vector 8 before fetching its immediate word. In
+         * supervisor mode the word is ORed into SR, retaining every bit not
+         * set by the immediate. UM Rev. 9.1 Table 8-12 p. 8-10 gives 20
+         * clocks; this no-prefetch core observes opcode and extension reads. */
+        if ((cpu->sr & SR_S) == 0u) {
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
+                                     EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_short_exception(cpu, 8u, cpu->sr,
+                                           instruction_pc, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_INSTRUCTION_EXCEPTION;
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_supervisor_status(cpu, (uint16_t)(cpu->sr | immediate));
+        *cycles = UINT64_C(20);
+    } else if (*opcode == UINT16_C(0x027c)) {
+        /* ANDI.W #<data>,SR is the corresponding privileged full-status
+         * operation reached by the bounded guest. User mode takes vector 8
+         * before reading the immediate. In supervisor mode the word is ANDed
+         * with SR; clearing S switches from SSP to USP through the shared
+         * status helper. UM Rev. 9.1 Table 8-12 p. 8-10 gives 20 clocks. */
+        if ((cpu->sr & SR_S) == 0u) {
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
+                                     EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_short_exception(cpu, 8u, cpu->sr,
+                                           instruction_pc, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_INSTRUCTION_EXCEPTION;
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(20), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_supervisor_status(cpu, (uint16_t)(cpu->sr & immediate));
+        *cycles = UINT64_C(20);
     } else if (immediate_logic_ccr_operation(*opcode) != 0u) {
         /* ORI/ANDI/EORI.B #<data>,CCR are special MC68000 immediate forms,
          * separate from general effective-address operations. The PRM's
@@ -7486,6 +7694,19 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         logical_shift_left_data_register(cpu, (unsigned)(*opcode & 7u),
                                          width, count);
         *cycles = shift_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe038)) {
+        /* ROR.B Dm,Dn (reached by the bounded LB2 route). The PRM specifies a
+         * register count modulo 64; Table 8-7 gives 6+2n clocks. ROR.B alone
+         * is admitted here; other register-count rotate widths/directions and
+         * memory forms remain unsupported. */
+        const unsigned count = (unsigned)(
+            cpu->data_registers[(*opcode >> 9) & 7u] & UINT32_C(0x3f));
+        const uint64_t rotate_cycles = UINT64_C(6) +
+                                       (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        rotate_right_byte_register_count(cpu, (unsigned)(*opcode & 7u), count);
+        *cycles = rotate_cycles;
     } else if (rotate_immediate_data_register_width(*opcode) != 0u) {
         /* ROL/ROR.{B,W,L} #<1..8>,Dn. Rotates do not include X: N/Z follow
          * the selected width, V clears, C receives the last bit rotated out,
@@ -9711,6 +9932,39 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         *kind = STEP_INSTRUCTION_EXCEPTION;
         *cycles = EXCEPTION_INSTRUCTION_CYCLES;
         return OWNED_CPU_OK;
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x44c0)) {
+        /* MOVE.W Dn,CCR is the MC68000 register-direct source form of MOVE
+         * to CCR. It is unprivileged and changes only the implemented
+         * condition-code bits; the upper SR and reserved CCR bits retain
+         * their prior values. UM Rev. 9.1 Table 8-12 p. 8-10 gives 12 clocks
+         * and one opcode read for a register source. Other source EAs remain
+         * outside this narrow form. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        cpu->sr = (uint16_t)(
+            (cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS) |
+            (cpu->data_registers[source_register] & SR_ARITHMETIC_FLAGS));
+        *cycles = UINT64_C(12);
+    } else if (*opcode == UINT16_C(0x44fc)) {
+        /* MOVE.W #<data>,CCR is the immediate-source encoding of the same
+         * unprivileged operation. The PRM maps source bits 4:0 to X/N/Z/V/C
+         * and leaves the upper SR byte unchanged. Table 8-12 gives 12 clocks
+         * plus the 4-clock immediate-EA cost from Table 8-1. This no-prefetch
+         * core observes the opcode and extension as two word reads. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 2u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t immediate = 0u;
+        status = fetch_word(cpu, &cursor, &immediate);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        cpu->sr = (uint16_t)(
+            (cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS) |
+            (immediate & SR_ARITHMETIC_FLAGS));
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x46d8)) {
         /* MOVE.W (An)+,SR (guest-observed, plan 05-02 task 2). On MC68000
          * this operation is privileged; user mode takes vector 8 before EA
@@ -9899,6 +10153,7 @@ owned_cpu_status owned_cpu_reset(owned_cpu *cpu) {
     memset(cpu->address_registers, 0, sizeof(cpu->address_registers));
     cpu->pc = 0u;
     cpu->previous_pc = 0u;
+    cpu->execution_pc_cursor = 0u;
     cpu->usp = 0u;
     cpu->ssp = 0u;
     cpu->fault_pc = 0u;
@@ -9969,6 +10224,7 @@ owned_cpu_run_result owned_cpu_run(owned_cpu *cpu, uint64_t cycle_budget) {
     }
     result.reason = OWNED_CPU_BUDGET;
     cpu->active = 1u;
+    cpu->execution_pc_cursor = cpu->pc;
     if (cpu->reset_pending != 0u) {
         if (!accounting_can_add(cpu, 0u, 0u, 0u, 0u, RESET_EVENT_CYCLES, 0u)) {
             result.reason = OWNED_CPU_COUNTER_OVERFLOW;
@@ -9980,6 +10236,7 @@ owned_cpu_run_result owned_cpu_run(owned_cpu *cpu, uint64_t cycle_budget) {
         cpu->total_cycles += RESET_EVENT_CYCLES;
     }
     while (result.elapsed_cycles < cycle_budget) {
+        cpu->execution_pc_cursor = cpu->pc;
         cpu->bus_cycles = 0u;
         unsigned level = cpu->irq_level;
         unsigned mask = (unsigned)((cpu->sr & SR_INTERRUPT_MASK) >> 8);
@@ -10083,6 +10340,11 @@ uint32_t owned_cpu_current_instruction_pc(const owned_cpu *cpu) {
      * assigns next_pc only after execute_one returns and moves the old value to
      * previous_pc. */
     return cpu->active != 0u ? cpu->pc : cpu->previous_pc;
+}
+
+uint32_t owned_cpu_current_execution_pc(const owned_cpu *cpu) {
+    if (cpu == NULL || cpu->ready == 0u || cpu->active == 0u) return 0u;
+    return cpu->execution_pc_cursor;
 }
 
 owned_cpu_status owned_cpu_observe(const owned_cpu *cpu, owned_cpu_observation *out) {
