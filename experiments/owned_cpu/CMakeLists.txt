@@ -136,6 +136,30 @@ add_test(NAME owned_cpu_suba_long_data_register_to_address_register
 set_tests_properties(owned_cpu_suba_long_data_register_to_address_register PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_an_to_indirect
+  COMMAND owned_cpu_semantics --test
+          move_word_address_register_to_address_indirect_covers_all_pairs_in_8_cycles)
+set_tests_properties(owned_cpu_move_word_an_to_indirect PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_an_to_indirect_odd
+  COMMAND owned_cpu_semantics --test
+          move_word_address_register_to_address_indirect_odd_destination_enters_vector_three)
+set_tests_properties(owned_cpu_move_word_an_to_indirect_odd PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_an_to_memory_neighbors
+  COMMAND owned_cpu_semantics --test
+          move_word_address_register_unadmitted_destination_eas_stay_unsupported)
+set_tests_properties(owned_cpu_move_word_an_to_memory_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_suba_long_direct_neighbors
+  COMMAND owned_cpu_semantics --test
+          suba_long_displacement_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_suba_long_direct_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_lsr_word_register_count
   COMMAND owned_cpu_semantics --test
           lsr_word_register_count_covers_all_pairs_and_boundaries)
