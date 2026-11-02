@@ -11175,6 +11175,7 @@ static void roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(
         0xe2, 0x10, /* ROXR.B #1,D0 */
         0xe0, 0x11, /* ROXR.B #8,D1: count field zero means eight */
         0xe0, 0x12, /* ROXR.B #8,D2: zero remains zero */
+        0xe2, 0x13, /* ROXR.B #1,D3: low bit sets X and C */
     };
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
     owned_cpu_state state;
@@ -11182,6 +11183,7 @@ static void roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(
     state.data_registers[0] = UINT32_C(0x12345602);
     state.data_registers[1] = UINT32_C(0xabcd0001);
     state.data_registers[2] = UINT32_C(0x55550000);
+    state.data_registers[3] = UINT32_C(0xa5a50001);
     state.sr = UINT16_C(0x271f);
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
 
@@ -11219,7 +11221,18 @@ static void roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(
     TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55550000), observation.data_registers[2]);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2704), observation.sr); /* Z set */
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xa5a50000), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2715), observation.sr); /* Z, X, and C set */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x108), observation.pc);
 }
 
 /* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:

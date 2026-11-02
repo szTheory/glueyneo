@@ -2304,6 +2304,32 @@ static void rotate_right_byte_register_count(owned_cpu *cpu, unsigned reg,
     cpu->sr = flags;
 }
 
+/* ROXR.B immediate-count form, admitted for the exact form reached by the
+ * bounded Phase 09 route. Rotate one bit at a time through X so the selected
+ * byte and extend state follow the MC68000 definition without width-sized
+ * shifts or signed arithmetic. */
+static void rotate_right_byte_data_register_through_extend(
+    owned_cpu *cpu, unsigned reg, unsigned count) {
+    const uint32_t before = cpu->data_registers[reg];
+    uint8_t result = (uint8_t)before;
+    unsigned extend = (cpu->sr & SR_X) != 0u ? 1u : 0u;
+    unsigned last_out = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        last_out = (unsigned)(result & UINT8_C(1));
+        result = (uint8_t)((result >> 1) | (uint8_t)(extend << 7));
+        extend = last_out;
+    }
+
+    uint16_t flags = (uint16_t)(cpu->sr &
+        (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (last_out != 0u) flags = (uint16_t)(flags | SR_X | SR_C);
+    if ((result & UINT8_C(0x80)) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    cpu->data_registers[reg] = (before & UINT32_C(0xffffff00)) | result;
+    cpu->sr = flags;
+}
+
 static void add_quick_long(owned_cpu *cpu, unsigned reg, unsigned quick) {
     uint32_t before = cpu->data_registers[reg];
     uint64_t full_sum = (uint64_t)before + (uint64_t)quick;
@@ -7699,6 +7725,22 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
                                            &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;
         if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe010)) {
+        /* ROXR.B #<1..8>,Dn, reached by the bounded Phase 09 route. The
+         * immediate-count field zero means eight; each step rotates the
+         * outgoing low bit through X into C and the incoming X into bit 7.
+         * PRM §4 ROXL/ROXR pp. 4-163–4-165 defines the flags; UM Rev. 9.1
+         * Table 8-7 p. 8-6 gives byte register timing 6+2n (1/0). Dynamic
+         * ROXR, other sizes/directions and memory forms remain unsupported. */
+        unsigned count = (unsigned)((*opcode >> 9) & 7u);
+        if (count == 0u) count = 8u;
+        const uint64_t rotate_cycles = UINT64_C(6) +
+                                       (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        rotate_right_byte_data_register_through_extend(
+            cpu, (unsigned)(*opcode & 7u), count);
+        *cycles = rotate_cycles;
     } else if ((*opcode & UINT16_C(0xf138)) == UINT16_C(0xe000) ||
                (*opcode & UINT16_C(0xf138)) == UINT16_C(0xe020)) {
         /* ASR.{B,W,L} #<1..8>/Dn,Dn. Register results admit immediate-count
