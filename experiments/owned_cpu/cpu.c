@@ -2336,7 +2336,7 @@ static void arithmetic_shift_left_word_data_register(owned_cpu *cpu,
     cpu->sr = flags;
 }
 
-/* Logical shift right for immediate-count, data-register forms. Width is in
+/* Logical shift right for register-result data-register forms. Width is in
  * bytes (1, 2 or 4); the decoder preflights timing before committing state. */
 static void logical_shift_right_data_register(owned_cpu *cpu, unsigned reg,
                                               unsigned width, unsigned count) {
@@ -2345,10 +2345,14 @@ static void logical_shift_right_data_register(owned_cpu *cpu, unsigned reg,
         ? UINT32_MAX : (UINT32_C(1) << bits) - UINT32_C(1);
     const uint32_t before = cpu->data_registers[reg];
     const uint32_t operand = before & mask;
-    const uint32_t result = operand >> count;
-    const unsigned last_out = (unsigned)((operand >> (count - 1u)) & 1u);
+    const uint32_t result = count >= bits ? 0u : operand >> count;
+    const unsigned last_out = count == 0u || count > bits ? 0u :
+        (unsigned)((operand >> (count - 1u)) & 1u);
     uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
-    if (last_out != 0u) flags = (uint16_t)(flags | SR_C | SR_X);
+    if (count == 0u)
+        flags = (uint16_t)(flags | (cpu->sr & SR_X));
+    else if (last_out != 0u)
+        flags = (uint16_t)(flags | SR_C | SR_X);
     if (result == 0u) flags = (uint16_t)(flags | SR_Z);
     cpu->data_registers[reg] = (before & ~mask) | result;
     cpu->sr = flags;
@@ -8100,10 +8104,27 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         arithmetic_shift_right_data_register(cpu, (unsigned)(*opcode & 7u),
                                              width, count);
         *cycles = shift_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe068)) {
+        /* LSR.W Dm,Dn. Dm[5:0] is an unsigned count modulo 64. The operation
+         * shifts the low word right with zero fill, preserving the upper
+         * destination word. X/C receive the last bit shifted out for nonzero
+         * counts; at zero C clears and X is preserved. N is clear, Z follows
+         * the result and V clears. PRM §4 LSL/LSR pp. 4-113–4-115; UM Rev. 9.1
+         * Table 8-7 p. 8-6 gives 6+2n clocks. Other dynamic widths and
+         * unlisted memory forms remain unsupported. */
+        const unsigned count = (unsigned)(
+            cpu->data_registers[(*opcode >> 9) & 7u] & UINT32_C(0x3f));
+        const uint64_t shift_cycles = UINT64_C(6) + (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        logical_shift_right_data_register(cpu, (unsigned)(*opcode & 7u), 2u,
+                                          count);
+        *cycles = shift_cycles;
     } else if ((*opcode & UINT16_C(0xf138)) == UINT16_C(0xe008)) {
         /* LSR.{B,W,L} #<1..8>,Dn. The MC68000 immediate-count form supports
-         * byte, word and long data-register operands; dynamic counts, memory
-         * forms and other shift/rotate operations remain outside this decoder.
+         * byte, word and long data-register operands; dynamic LSR.W is admitted
+         * separately, while other dynamic counts, memory forms and other
+         * shift/rotate operations remain outside this decoder.
          * PRM §4 LSL/LSR pp. 4-113 to 4-115 defines zero fill, X/C from the
          * last shifted bit, N clear, Z from the result, and V clear. UM Rev.
          * 9.1 Table 8-7 p. 8-6 gives 6+2n clocks for byte/word and 8+2n long. */

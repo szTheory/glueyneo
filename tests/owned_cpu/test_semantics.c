@@ -12178,6 +12178,12 @@ static void lsr_word_register_count_covers_all_pairs_and_boundaries(void) {
                     expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
 
                 const uint64_t cycles = UINT64_C(6) + UINT64_C(2) * count;
+                memory.reads = 0u;
+                memory.read_calls = 0u;
+                memory.ordered_read_count = 0u;
+                memory.byte_reads = 0u;
+                memory.write_attempts = 0u;
+                memory.successful_writes = 0u;
                 const size_t reads_before = memory.reads;
                 const size_t writes_before = memory.write_attempts;
                 const owned_cpu_run_result result =
