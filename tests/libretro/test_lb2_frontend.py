@@ -655,6 +655,28 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(classify(attract, "how to play"), "unknown")
         self.assertEqual(classify(black), "unknown")
 
+    def test_selection_text_vetoes_title_palette_match(self):
+        width, height = 96, 48
+        image = bytearray((80, 80, 80) * (width * height))
+
+        def paint(left, top, right, bottom, color):
+            for y in range(top, bottom):
+                for x in range(left, right):
+                    offset = (y * width + x) * 3
+                    image[offset:offset + 3] = bytes(color)
+
+        paint(8, 8, 28, 39, (240, 150, 40))
+        paint(34, 5, 56, 40, (40, 80, 240))
+        paint(62, 9, 86, 38, (240, 200, 40))
+        paint(42, 1, 52, 7, (160, 40, 240))
+        encoded = base64.b64encode(image).decode("ascii")
+        result = mock.Mock(returncode=0,
+                           stdout="sample|" + encoded + "|select")
+        with mock.patch.object(route.time, "monotonic", return_value=1.0), \
+             mock.patch.object(route.subprocess, "run", return_value=result):
+            token, _recognized = route.classify_capture(self.game, 20.0)
+        self.assertEqual(token, "character_select")
+
     def test_frame_poll_stops_at_global_route_deadline(self):
         class Smoke:
             @staticmethod
