@@ -7155,13 +7155,37 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->data_registers[destination_register] & UINT32_C(0xffffff00)) | result;
         set_move_byte_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0a40)) {
+        /* EORI.W #<data>,Dn (reached by the bounded Phase 09 route). PRM
+         * section 4 EORI, pp. 4-101 to 4-102: XOR the immediate word with
+         * Dn[15:0], preserve Dn[31:16] and X, set N/Z from the result, and
+         * clear V/C. UM Rev. 9.1 Table 8-5 p. 8-5 gives 8(2/0). The distinct
+         * full-SR encoding and long Dn size remain outside this subset. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint16_t result =
+            (uint16_t)((uint16_t)cpu->data_registers[destination_register] ^ extension);
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
+            (uint32_t)result;
+        set_move_word_flags(cpu, result);
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0a00)) {
-        /* EORI.B #<data>,Dn (plan 05-22, guest-observed). Memory and CCR
-         * destinations and the word and long sizes stay unsupported. PRM
-         * section 4 EORI, pp. 4-101 to 4-102: the low byte of Dn is
-         * exclusive-ORed with the low byte of the extension word, Dn[31:8]
-         * preserved, N/Z from the byte, V/C cleared, X unchanged. User's
-         * Manual Rev. 9.1 Table 8-5 (p. 8-5): EORI byte to Dn 8(2/0). */
+        /* EORI.B #<data>,Dn (plan 05-22, guest-observed). This register form
+         * handles byte operations; EORI.W Dn is decoded above and the
+         * separate immediate-to-memory and CCR families are decoded apart.
+         * EORI.L Dn remains unsupported. PRM §4 EORI, pp. 4-101 to 4-102:
+         * Dn[7:0] XOR the extension's low byte, preserve Dn[31:8] and X, set
+         * N/Z from the byte, and clear V/C. UM Rev. 9.1 Table 8-5 p. 8-5:
+         * EORI byte to Dn 8(2/0). */
         uint16_t extension = 0u;
         status = fetch_word(cpu, &cursor, &extension);
         if (status != OWNED_CPU_OK) {
