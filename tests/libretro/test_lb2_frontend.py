@@ -2090,6 +2090,33 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(observed["output"], output_path)
         self.assertEqual(observed["loaded_output"], self.output)
 
+    def test_audio_mode_dispatches_to_pair_runner_and_emits_fixed_outcome(self):
+        manifest_path = self.repo_root / "local" / "audio manifest with spaces.json"
+        output_path = self.repo_root / "local" / "qualification" / "phase09" / \
+            "audio output with spaces"
+        manifest = {"synthetic": "manifest"}
+        smoke = object()
+        public = io.StringIO()
+        diagnostic = io.StringIO()
+        with mock.patch.object(route, "require_private_output", return_value=self.output), \
+             mock.patch.object(route, "load_manifest", return_value=manifest), \
+             mock.patch.object(route, "load_smoke", return_value=smoke), \
+             mock.patch.object(route, "run_route") as single_route, \
+             mock.patch.object(route, "run_audio_qualification",
+                               return_value={"status": "pass"}, create=True) as audio_pair, \
+             mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+            try:
+                result = route.main(["--mode", "audio", "--input-manifest",
+                                     str(manifest_path), "--output-dir",
+                                     str(output_path)])
+            except SystemExit as error:
+                result = error.code
+
+        self.assertEqual(result, 0, "audio mode must accept its bounded CLI invocation")
+        self.assertEqual(public.getvalue(), 'LB2_LOCAL_AUDIO {"outcome":"pass"}\n')
+        audio_pair.assert_called_once_with(manifest, self.output, smoke)
+        single_route.assert_not_called()
+
 
 def main() -> int:
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(LB2FrontendContractTests)
