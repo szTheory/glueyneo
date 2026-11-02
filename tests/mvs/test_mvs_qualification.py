@@ -1060,7 +1060,7 @@ def merge_game_archives(*archives: bytes, reverse: bool = False) -> bytes:
     if reverse:
         members.reverse()
     output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED,
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED,
                          allowZip64=False) as archive:
         for name, payload in members:
             archive.writestr(name, payload)
@@ -4327,6 +4327,8 @@ class ImporterTests(unittest.TestCase):
                     prefix="mvs-merged-profile-ambiguity-") as directory:
                 root = Path(directory)
                 game = merge_game_archives(msx_game, lb2_game, reverse=reverse)
+                self.assertLess(len(game), 96 * 1024 * 1024)
+                self.assertLess(len(game) + len(bios), 128 * 1024 * 1024)
                 game_path, bios_path = root / "game.zip", root / "bios.zip"
                 output_path = root / "must-not-exist.gnmv"
                 game_path.write_bytes(game)
