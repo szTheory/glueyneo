@@ -94,6 +94,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                       "stage_policy": "ordinary-default",
                       "guest_frame_ceiling": route.MAX_GUEST_FRAMES,
                       "startup_ready_policy": route.STARTUP_READY_POLICY,
+                      "selector_sample_ack_policy": route.SELECTOR_SAMPLE_ACK_POLICY,
                       "selector_inputs": list(route.SELECTOR_MASKS),
                       "active_inputs": list(route.ROUTE_MASKS)},
             "output_dir": str(self.output),
@@ -137,6 +138,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                              "stage_policy": "ordinary-default",
                              "guest_frame_ceiling": route.MAX_GUEST_FRAMES,
                              "startup_ready_policy": route.STARTUP_READY_POLICY,
+                             "selector_sample_ack_policy": route.SELECTOR_SAMPLE_ACK_POLICY,
                              "selector_inputs": list(route.SELECTOR_MASKS),
                              "active_inputs": list(route.ROUTE_MASKS)},
             "identity": {"game_sha256": manifest["game_zip"]["sha256"],
@@ -267,7 +269,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                          ("credit", "credit-release", "p1-start", "p1-start-release",
                           "confirm-p1-character", "confirm-release"))
         self.assertEqual(route.ROUTE_ID,
-                         "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-v2")
+                         "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v3")
 
     def test_frontend_environment_uses_private_storage_and_no_inherited_credentials(self):
         work = self.output / "isolated-work"

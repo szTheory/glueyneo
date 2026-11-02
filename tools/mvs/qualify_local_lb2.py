@@ -18,14 +18,15 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v4"
-RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v2"
+MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v5"
+RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v3"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
 SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0)
 SELECTOR_PHASES = ("credit", "credit-release", "p1-start",
                    "p1-start-release", "confirm-p1-character", "confirm-release")
+MAX_SELECTOR_NEUTRAL_LAG_FRAMES = 2
 MAX_LOG_BYTES = 16 * 1024 * 1024
 MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
 MAX_ROUTE_SECONDS = 180.0
@@ -36,7 +37,8 @@ EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
 CONFIGURATION_POLICY = "lb2-system-first-fixed-v1"
 STARTUP_READY_POLICY = "mvs-bios-title-demo-event-v1"
-ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-v2"
+SELECTOR_SAMPLE_ACK_POLICY = "one-frame-after-at-most-two-neutral-callbacks-v1"
+ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v3"
 
 
 class QualificationError(RuntimeError):
@@ -233,6 +235,7 @@ def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, objec
             "id": ROUTE_ID, "player1": "Kaede", "opponent": "Moriya",
             "stage_policy": "ordinary-default", "guest_frame_ceiling": MAX_GUEST_FRAMES,
             "startup_ready_policy": STARTUP_READY_POLICY,
+            "selector_sample_ack_policy": SELECTOR_SAMPLE_ACK_POLICY,
             "selector_inputs": list(SELECTOR_MASKS), "active_inputs": list(ROUTE_MASKS)}:
         raise QualificationError("preflight", "fixed-route-contract-mismatch")
     output_value = value.get("output_dir")
@@ -628,20 +631,68 @@ def mvs_startup_ready(records: object, invocation_id: str) -> dict[str, object] 
 def selector_input_evidence(phase: str, mask: int,
                             before: list[dict[str, object]],
                             after: list[dict[str, object]]) -> dict[str, object]:
-    """Bind one planned selector input to its exact completed guest frame."""
+    """Bind one selector input to its exact sampled frame after bounded neutral lag."""
     if (phase not in SELECTOR_PHASES or type(mask) is not int or
             SELECTOR_MASKS[SELECTOR_PHASES.index(phase)] != mask or
             not isinstance(before, list) or not isinstance(after, list) or not before or
-            len(after) != len(before) + 1):
+            len(after) <= len(before)):
         raise QualificationError("schedule", "selector-input-frame-evidence-invalid")
     previous, current = before[-1], after[-1]
     prior_frame = previous.get("sequence")
     guest_frame = current.get("sequence")
+    prior_mask = previous.get("sampled_mask")
+    sampled_rows = after[len(before):]
     if (type(prior_frame) is not int or type(guest_frame) is not int or
-            guest_frame != prior_frame + 1 or current.get("sampled_mask") != mask):
+            type(prior_mask) is not int or type(current.get("sampled_mask")) is not int or
+            not 0 <= prior_mask <= 1023 or
+            not 1 <= len(sampled_rows) <= MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1 or
+            any(type(row.get("sequence")) is not int or
+                row["sequence"] != prior_frame + index + 1
+                for index, row in enumerate(sampled_rows)) or
+            current["sampled_mask"] != mask or
+            (prior_mask == mask and len(sampled_rows) != 1) or
+            (prior_mask != mask and any(row.get("sampled_mask") != prior_mask
+                                        for row in sampled_rows[:-1]))):
         raise QualificationError("schedule", "selector-input-frame-evidence-invalid")
     return {"phase": phase, "mask": mask, "frames": 1,
             "guest_frame_start": guest_frame, "guest_frame_end": guest_frame}
+
+
+def set_selector_mask_for_one_frame(smoke, keys, collector, log: Path, process,
+                                    mask: int, deadline: float,
+                                    evidence: list[dict[str, object]], phase: str
+                                    ) -> list[dict[str, object]]:
+    """Hold one selector mask until its one sampled guest frame is observed."""
+    try:
+        collector.drain()
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-observation-invalid") from error
+    before = read_route_rows(smoke, log)
+    if not before:
+        raise QualificationError("observations", "no-completed-guest-frame-observed")
+    prior_mask = before[-1].get("sampled_mask")
+    if type(prior_mask) is not int or not 0 <= prior_mask <= 1023:
+        raise QualificationError("schedule", "selector-input-frame-evidence-invalid")
+    collector.expect_mask(mask)
+    try:
+        keys.set_mask(mask)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-input-posting-failed") from error
+
+    rows = before
+    for _ in range(MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1):
+        rows = wait_rows(smoke, log, process, collector, len(rows) + 1, deadline)
+        try:
+            item = selector_input_evidence(phase, mask, before, rows)
+        except QualificationError as error:
+            segment = rows[len(before):]
+            if (len(segment) <= MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1 and segment and
+                    all(row.get("sampled_mask") == prior_mask for row in segment)):
+                continue
+            raise error
+        evidence.append(item)
+        return rows
+    raise QualificationError("schedule", "selector-input-not-sampled")
 
 
 def wait_for_mvs_startup_ready(smoke, log: Path, process, collector,
@@ -698,6 +749,9 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
     if ((evidence is None) != (phase is None) or
             (evidence is not None and frames != 1)):
         raise QualificationError("schedule", "invalid-selector-input-evidence-request")
+    if evidence is not None:
+        return set_selector_mask_for_one_frame(
+            smoke, keys, collector, log, process, mask, deadline, evidence, phase)
     try:
         collector.drain()
     except smoke.SmokeBlocked as error:
@@ -872,6 +926,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
             "player1": "Kaede", "opponent": "Moriya",
             "stage_policy": "ordinary-default", "guest_frame_ceiling": MAX_GUEST_FRAMES,
             "startup_ready_policy": STARTUP_READY_POLICY,
+            "selector_sample_ack_policy": SELECTOR_SAMPLE_ACK_POLICY,
             "selector_inputs": list(SELECTOR_MASKS), "active_inputs": list(ROUTE_MASKS)},
         "identity": {key: prepared[key] for key in (
             "game_sha256", "bios_sha256", "ordinary_core_sha256", "core_sha256",
@@ -1249,6 +1304,7 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             target.get("stage_policy") != "ordinary-default" or
             target.get("guest_frame_ceiling") != MAX_GUEST_FRAMES or
             target.get("startup_ready_policy") != STARTUP_READY_POLICY or
+            target.get("selector_sample_ack_policy") != SELECTOR_SAMPLE_ACK_POLICY or
             target.get("selector_inputs") != list(SELECTOR_MASKS) or
             target.get("active_inputs") != list(ROUTE_MASKS) or not isinstance(identity, dict) or
             identity.get("game_sha256") != manifest["game_zip"]["sha256"] or
@@ -1339,6 +1395,7 @@ def main(argv: list[str] | None = None) -> int:
                                      "stage_policy": "ordinary-default",
                                      "guest_frame_ceiling": MAX_GUEST_FRAMES,
                                      "startup_ready_policy": STARTUP_READY_POLICY,
+                                     "selector_sample_ack_policy": SELECTOR_SAMPLE_ACK_POLICY,
                                      "selector_inputs": list(SELECTOR_MASKS),
                                      "active_inputs": list(ROUTE_MASKS)},
                     "identity": {"game_sha256": manifest.get("game_zip", {}).get("sha256"),
