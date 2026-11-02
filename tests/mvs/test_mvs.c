@@ -7454,7 +7454,101 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_board_video(bundle, size);
 }
 
-static void check_lb2_profile_contract(void) {
+static void seed_and_export_save(gn_instance *instance, uint8_t scope_byte,
+                                 uint8_t sram_byte, uint8_t *envelope,
+                                 gn_mvs_save_receipt_v1 *receipt) {
+    gn_mvs_save_scope_v1 scope;
+    memset(&scope, 0, sizeof(scope));
+    scope.size = (uint32_t)sizeof(scope);
+    scope.scope[0] = scope_byte;
+    scope.scope[15] = (uint8_t)(scope_byte ^ 0xa5u);
+    gn_mvs_save_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    assert(gn_mvs_save_scope_renew_v1(instance, &scope, sizeof(scope),
+                                     &detail, sizeof(detail)) == GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0xd00000), sram_byte) ==
+           GN_STATUS_OK);
+    size_t written = 0u;
+    memset(receipt, 0, sizeof(*receipt));
+    assert(gn_mvs_save_export_v1(instance, envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, receipt,
+            sizeof(*receipt), &detail, sizeof(detail)) == GN_STATUS_OK);
+    assert(written == GN_MVS_SAVE_ENVELOPE_V1_BYTES &&
+           receipt->size == sizeof(*receipt) &&
+           receipt->export_sequence == 1u);
+}
+
+static void assert_foreign_save_rejection_preserves(
+    gn_instance *target, const uint8_t *foreign_envelope,
+    gn_status expected_status, gn_mvs_save_reason expected_reason) {
+    size_t state_capacity = 0u;
+    assert(gn_state_capacity_v1(target, &state_capacity) == GN_STATUS_OK &&
+           state_capacity > 0u);
+    uint8_t *state_before = (uint8_t *)malloc(state_capacity);
+    uint8_t *state_after = (uint8_t *)malloc(state_capacity);
+    const uintptr_t sram_address = gn_test_mvs_save_ram_address(target);
+    uint8_t *sram = (uint8_t *)sram_address;
+    uint8_t *sram_before = (uint8_t *)malloc(GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    assert(state_before != NULL && state_after != NULL && sram != NULL &&
+           sram_before != NULL);
+    size_t before_written = 0u;
+    assert(gn_state_capture_v1(target, state_before, state_capacity,
+            &before_written, NULL, 0u) == GN_STATUS_OK &&
+           before_written == state_capacity);
+    memcpy(sram_before, sram, GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    gn_test_save_observation save_before, save_after;
+    memset(&save_before, 0, sizeof(save_before));
+    memset(&save_after, 0, sizeof(save_after));
+    assert(gn_test_save_observe(target, &save_before) == GN_STATUS_OK);
+    gn_mvs_save_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    assert(gn_mvs_save_import_baseline_v1(target, foreign_envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail, sizeof(detail)) ==
+           expected_status);
+    assert(detail.reason == (uint32_t)expected_reason);
+    size_t after_written = 0u;
+    assert(gn_state_capture_v1(target, state_after, state_capacity,
+            &after_written, NULL, 0u) == GN_STATUS_OK &&
+           after_written == state_capacity);
+    assert(memcmp(state_before, state_after, state_capacity) == 0);
+    assert(gn_test_mvs_save_ram_address(target) == sram_address &&
+           memcmp(sram, sram_before, GN_MVS_SAVE_PAYLOAD_V1_BYTES) == 0);
+    assert(gn_test_save_observe(target, &save_after) == GN_STATUS_OK &&
+           memcmp(&save_before, &save_after, sizeof(save_before)) == 0);
+    free(sram_before);
+    free(state_after);
+    free(state_before);
+}
+
+static void check_lb2_save_cross_profile_policy(
+    gn_instance *lb2, const uint8_t *msx_bundle, size_t msx_bundle_size) {
+    uint8_t *lb2_envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    uint8_t *msx_envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    assert(lb2_envelope != NULL && msx_envelope != NULL);
+    gn_mvs_save_receipt_v1 lb2_receipt, msx_receipt;
+    seed_and_export_save(lb2, 0x31u, 0x5au, lb2_envelope, &lb2_receipt);
+
+    gn_mvs_manifest msx_manifest = bundle_manifest(msx_bundle,
+                                                   msx_bundle_size, NULL);
+    gn_instance *msx = NULL;
+    assert(gn_create(&msx) == GN_STATUS_OK && msx != NULL);
+    assert(gn_load_mvs(msx, &msx_manifest) == GN_STATUS_OK);
+    seed_and_export_save(msx, 0x42u, 0xa5u, msx_envelope, &msx_receipt);
+    assert(get32be(lb2_envelope + 24u) == GN_MVS_PROFILE_LB2 &&
+           get32be(msx_envelope + 24u) == GN_MVS_PROFILE_MSX);
+
+    assert_foreign_save_rejection_preserves(msx, lb2_envelope,
+        GN_STATUS_UNSUPPORTED_PROFILE, GN_MVS_SAVE_REASON_PROFILE);
+    assert_foreign_save_rejection_preserves(lb2, msx_envelope,
+        GN_STATUS_UNSUPPORTED_PROFILE, GN_MVS_SAVE_REASON_PROFILE);
+    gn_destroy(msx);
+    free(msx_envelope);
+    free(lb2_envelope);
+}
+
+static void check_lb2_profile_contract(const uint8_t *msx_bundle,
+                                      size_t msx_bundle_size) {
+    assert(msx_bundle != NULL && msx_bundle_size > 0u);
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
     check_lb2_zip_normalizes_and_loads();
 #endif
@@ -7497,6 +7591,20 @@ static void check_lb2_profile_contract(void) {
                                     sizeof(compatibility)) == GN_STATUS_OK);
     assert(compatibility.profile_id == GN_MVS_PROFILE_LB2);
     assert(compatibility.configuration_id == UINT32_C(3));
+    assert(compatibility.durable_save_id == GN_MVS_SAVE_ID_V1);
+    gn_mvs_save_info_v1 save_info;
+    gn_mvs_save_detail_v1 save_detail;
+    memset(&save_info, 0, sizeof(save_info));
+    memset(&save_detail, 0, sizeof(save_detail));
+    assert(gn_mvs_save_query_v1(instance, &save_info, sizeof(save_info),
+                                &save_detail, sizeof(save_detail)) ==
+           GN_STATUS_OK);
+    assert(save_info.supported == 1u &&
+           save_info.profile_id == GN_MVS_PROFILE_LB2 &&
+           save_info.save_id == GN_MVS_SAVE_ID_V1 &&
+           save_info.envelope_bytes == GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    check_lb2_save_cross_profile_policy(instance, msx_bundle,
+                                        msx_bundle_size);
     size_t state_capacity = 0u;
     assert(gn_state_capacity_v1(instance, &state_capacity) == GN_STATUS_OK);
     assert(state_capacity > 0u);
@@ -7541,6 +7649,9 @@ static void check_lb2_profile_contract(void) {
     assert(allocator.live_bytes == 0u);
     for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index)
         free(media[index]);
+
+    (void)msx_bundle;
+    (void)msx_bundle_size;
 }
 
 int main(int argc, char **argv) {
@@ -7610,7 +7721,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "--board-video") == 0) {
         check_board_video(bundle, bundle_size);
     } else if (strcmp(argv[1], "--lb2-profile-contract") == 0) {
-        check_lb2_profile_contract();
+        check_lb2_profile_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--board-behavior") == 0) {
         check_board_behavior(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
