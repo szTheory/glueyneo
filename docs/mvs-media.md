@@ -1923,16 +1923,21 @@ presentation can occur later, so the exact screenshot frame remains unmeasured.
 Black images, runtime failures, identity failures and wrong titles still fail
 their existing independent checks. Reaching the checkpoint alone cannot pass
 recognizable-title acceptance. Missing checkpoints and early exits fail boundedly.
-The private LB2 route classifies its startup-title capture from a bounded upper-screen
-three-color logo plus the blue/cyan footer band when OCR misses the stylized wordmark.
-The footer cue distinguishes the similarly colored Player Select screen from the
-title. During the character-selection checkpoint, the same upper-screen palette can
-identify selection when OCR misses the label; OCR that recognizes the standalone
-“Select” label does so directly. “How To Play” remains an explicit attract/demo veto.
-Synthetic title, selection, attract and black controls cover the classifier; preserved
-private captures are checked locally without adding commercial images or OCR text to
-the repository. These cues do not broaden the route's ordered title,
-character-selection and active-match checkpoints.
+The private LB2 route samples a bounded upper logo region and lower footer band.
+The title classifier requires both the upper three-color logo and its blue/cyan
+footer. Player Select requires a bright lower name/footer signature; an upper palette
+or a standalone OCR hit for “Select” cannot identify selection by itself. The How To
+Play page is a separate, non-passing interstitial. After P1 Start the route requires
+that interstitial, sends one A press and release to advance it, then requires a fresh
+Player Select capture showing the unchanged default P1 highlight for Kaede before a
+second A press and release confirms him. The first-match checkpoint follows and must
+identify Kaede and Moriya before the fixed RIGHT 8 / neutral 1 / A 1 / neutral 30
+exchange begins. Every selector press and release is bound to its exact sampled guest
+frame; no P2 selector input is used. Synthetic title, selection, How To Play, attract
+and black controls cover the classifier and ordered route contract. Preserved private
+captures are checked locally without adding commercial images or OCR text to the
+repository. These cues do not broaden the route's title, selection and first-match
+checkpoints.
 
 ## Disabled command-NMI control
 

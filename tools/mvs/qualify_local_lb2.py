@@ -25,9 +25,10 @@ RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v3"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
-SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0)
-SELECTOR_PHASES = ("credit", "credit-release", "p1-start",
-                   "p1-start-release", "confirm-p1-character", "confirm-release")
+SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0, 0x40, 0)
+SELECTOR_PHASES = ("credit", "credit-release", "p1-start", "p1-start-release",
+                   "advance-how-to-play", "advance-how-to-play-release",
+                   "confirm-kaede", "confirm-kaede-release")
 MAX_SELECTOR_NEUTRAL_LAG_FRAMES = 8
 MAX_LOG_BYTES = 16 * 1024 * 1024
 MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
@@ -35,17 +36,17 @@ MAX_ROUTE_SECONDS = 180.0
 MAX_ROUTE_CAPTURES = 32
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024
 MAX_CAPTURE_CLASSIFIER_LINE_BYTES = 24 * 1024
-LB2_TITLE_SAMPLE_WIDTH = 96
-LB2_TITLE_LOGO_HEIGHT = 48
-LB2_TITLE_FOOTER_HEIGHT = 12
+LB2_TITLE_SAMPLE_WIDTH = 64
+LB2_TITLE_LOGO_HEIGHT = 32
+LB2_TITLE_FOOTER_HEIGHT = 24
 LB2_TITLE_SAMPLE_HEIGHT = LB2_TITLE_LOGO_HEIGHT + LB2_TITLE_FOOTER_HEIGHT
 RECEIPT_NAME = "lb2-route.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
 CONFIGURATION_POLICY = "lb2-system-first-fixed-v1"
 STARTUP_READY_POLICY = "mvs-bios-title-demo-event-v1"
-SELECTOR_SAMPLE_ACK_POLICY = "one-frame-after-at-most-eight-neutral-frames-v2"
-ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v4"
+SELECTOR_SAMPLE_ACK_POLICY = "how-to-play-advance-kaede-confirm-one-frame-sampled-v3"
+ROUTE_ID = "lb2-kaede-vs-moriya-right8-a1-neutral30-how-to-play-kaede-confirm-v5"
 
 
 class QualificationError(RuntimeError):
@@ -448,20 +449,46 @@ def title_footer_signature_matches(rgb: bytes) -> bool:
         if (blue_channel > 100 and green > 90 and
                 blue_channel * 100 > red * 125 and green * 100 > red * 115):
             cyan += 1
-    return blue >= 32 and cyan >= 12
+    return blue >= 20 and cyan >= 8
+
+
+def selection_footer_signature_matches(rgb: bytes) -> bool:
+    """Recognize Player Select's bright name/footer band, absent on the tutorial page."""
+    if (type(rgb) is not bytes or
+            len(rgb) != LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_SAMPLE_HEIGHT * 3):
+        return False
+
+    longest_run = current_run = 0
+    footer_start = LB2_TITLE_SAMPLE_WIDTH * LB2_TITLE_LOGO_HEIGHT * 3
+    row_bytes = LB2_TITLE_SAMPLE_WIDTH * 3
+    for row in range(LB2_TITLE_FOOTER_HEIGHT):
+        offset = footer_start + row * row_bytes
+        bright = 0
+        for pixel in range(LB2_TITLE_SAMPLE_WIDTH):
+            red, green, blue = rgb[offset + pixel * 3:offset + pixel * 3 + 3]
+            if min(red, green, blue) > 180 and max(red, green, blue) - min(red, green, blue) < 55:
+                bright += 1
+        if bright:
+            current_run += 1
+            longest_run = max(longest_run, current_run)
+        else:
+            current_run = 0
+    return longest_run >= 9
 
 
 def classify_capture_text(text: str) -> str:
     """Map private OCR text to a finite token, with an explicit attract/demo veto."""
     compact = "".join(character for character in text.lower() if character.isalnum())
-    if "howtoplay" in compact or "attract" in compact:
+    if "attract" in compact:
         return "unknown"
+    if "howtoplay" in compact:
+        return "how_to_play"
     if "lastblade2" in compact or "lastbladeii" in compact:
         return "title"
     if ("kaede" in compact and "moriya" in compact and
             any(marker in compact for marker in ("time", "fight", "99"))):
         return "active_match"
-    if "select" in compact:
+    if "select" in compact and ("character" in compact or "player" in compact):
         return "character_select"
     if "kaede" in compact or "moriya" in compact:
         return "fighter_text"
@@ -489,17 +516,17 @@ if (try? VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:])
 let imageURL = URL(fileURLWithPath: path)
 if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
    let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
-    let width = 96
-    let logoHeight = 48
-    let footerHeight = 12
+    let width = 64
+    let logoHeight = 32
+    let footerHeight = 24
     let logoRect = CGRect(x: CGFloat(image.width) * 0.05,
                           y: CGFloat(image.height) * 0.08,
                           width: CGFloat(image.width) * 0.90,
                           height: CGFloat(image.height) * 0.50)
     let footerRect = CGRect(x: CGFloat(image.width) * 0.05,
-                            y: CGFloat(image.height) * 0.82,
+                            y: CGFloat(image.height) * 0.72,
                             width: CGFloat(image.width) * 0.90,
-                            height: CGFloat(image.height) * 0.16)
+                            height: CGFloat(image.height) * 0.28)
     if let logo = image.cropping(to: logoRect),
        let footer = image.cropping(to: footerRect) {
         func rgbSample(_ source: CGImage, _ sampleHeight: Int) -> [UInt8]? {
@@ -576,22 +603,29 @@ if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
         if text_token != "unknown":
             return text_token, recognized
         compact = "".join(character for character in recognized.lower() if character.isalnum())
-        if "howtoplay" not in compact and "attract" not in compact:
+        if "attract" not in compact:
             logo_matches = title_logo_signature_matches(sample)
-            if logo_matches and title_footer_signature_matches(sample):
+            has_title_footer = title_footer_signature_matches(sample)
+            has_selection_footer = selection_footer_signature_matches(sample)
+            if logo_matches and has_title_footer:
                 return "title", recognized
-            if stage == "character-selection" and logo_matches:
+            if stage == "character-selection" and has_selection_footer:
                 return "character_select", recognized
+            if stage == "how-to-play" and logo_matches and not has_selection_footer:
+                return "how_to_play", recognized
         return "unknown", recognized
     if len(fields) != 2:
         return "unknown", ""
     recognized = fields[1]
-    if token not in {"title", "character_select", "fighter_text", "active_match", "unknown"}:
+    if token not in {"title", "how_to_play", "character_select", "fighter_text",
+                     "active_match", "unknown"}:
         return "unknown", ""
     if token == "title":
         compact = "".join(character for character in recognized.lower() if character.isalnum())
-        if "howtoplay" in compact or "attract" in compact:
+        if "attract" in compact:
             return "unknown", recognized
+        if "howtoplay" in compact:
+            return "how_to_play", recognized
         return "title", recognized
     if token == "unknown":
         return "unknown", recognized
@@ -1217,6 +1251,33 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                     smoke, keys, collector, log, process, SELECTOR_MASKS[3], 1,
                     deadline, evidence=attempt["selector_inputs"],
                     phase=SELECTOR_PHASES[3], audio_frame_log=audio_frame_log)
+                tutorial = None
+                while len(rows) < MAX_GUEST_FRAMES:
+                    route_time_remaining(deadline)
+                    capture = take_capture(smoke, collector, keys, captures, 0,
+                                           "how-to-play", deadline)
+                    attempt["captures"].append(capture)
+                    if capture["token"] == "how_to_play":
+                        tutorial = capture
+                        attempt["ordered_checkpoints"].append("how_to_play_interstitial")
+                        break
+                    rows = read_route_rows(smoke, log, audio_frame_log)
+                    if len(rows) + 2 >= MAX_GUEST_FRAMES:
+                        break
+                    time.sleep(0.1)
+                if tutorial is None:
+                    raise QualificationError("selector", "how-to-play-interstitial-not-reached")
+
+                # The first P1 action dismisses How To Play. The selector must
+                # then produce a fresh screenshot before Kaede is confirmed.
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[4], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[4], audio_frame_log=audio_frame_log)
+                rows = set_mask_for_frames(
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[5], 1,
+                    deadline, evidence=attempt["selector_inputs"],
+                    phase=SELECTOR_PHASES[5], audio_frame_log=audio_frame_log)
                 selection = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
@@ -1226,6 +1287,11 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                     if capture["token"] == "character_select":
                         selection = capture
                         attempt["ordered_checkpoints"].append("character_select")
+                        attempt["selection_target"] = {
+                            "player1": "Kaede",
+                            "evidence": "fresh-default-p1-highlight-before-confirmation",
+                            "capture_sha256": capture["sha256"],
+                        }
                         break
                     rows = read_route_rows(smoke, log, audio_frame_log)
                     if len(rows) + 2 >= MAX_GUEST_FRAMES:
@@ -1234,28 +1300,27 @@ def run_route(manifest: dict[str, object], output: Path, smoke) -> dict[str, obj
                 if selection is None:
                     raise QualificationError("selector", "character-selection-checkpoint-not-reached")
 
-                # The selected ordinary story route uses the title's default
-                # stage and one P1 confirmation; the game chooses its first
-                # story opponent. The actual names are checked after entry.
+                # Confirm the unchanged default P1 highlight only after the
+                # fresh selection capture. The story mode supplies Moriya.
                 rows = set_mask_for_frames(
-                    smoke, keys, collector, log, process, SELECTOR_MASKS[4], 1,
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[6], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[4], audio_frame_log=audio_frame_log)
+                    phase=SELECTOR_PHASES[6], audio_frame_log=audio_frame_log)
                 rows = set_mask_for_frames(
-                    smoke, keys, collector, log, process, SELECTOR_MASKS[5], 1,
+                    smoke, keys, collector, log, process, SELECTOR_MASKS[7], 1,
                     deadline, evidence=attempt["selector_inputs"],
-                    phase=SELECTOR_PHASES[5], audio_frame_log=audio_frame_log)
+                    phase=SELECTOR_PHASES[7], audio_frame_log=audio_frame_log)
                 active = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
                     capture = take_capture(smoke, collector, keys, captures, 0,
-                                           "active-match", deadline)
+                                           "first-match", deadline)
                     attempt["captures"].append(capture)
                     text = str(capture.get("recognized_text", ""))
                     if (capture["token"] == "active_match" and
                             "kaede" in text and "moriya" in text):
                         active = capture
-                        attempt["ordered_checkpoints"].append("active_match")
+                        attempt["ordered_checkpoints"].append("first_match_moriya")
                         break
                     rows = read_route_rows(smoke, log, audio_frame_log)
                     if len(rows) + 2 >= MAX_GUEST_FRAMES:
@@ -1409,8 +1474,9 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
     captures = receipt.get("captures")
     expected_capture_tokens = [
         ("startup-title", "title"),
+        ("how-to-play", "how_to_play"),
         ("character-selection", "character_select"),
-        ("active-match", "active_match"),
+        ("first-match", "active_match"),
         ("active-match-before-exchange", "active_match"),
         ("active-match-after-exchange", "active_match"),
     ]
@@ -1433,10 +1499,10 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                 pair == expected_capture_tokens[ordered_capture_match]):
             ordered_capture_match += 1
     active_capture = next((item for item in captures if isinstance(item, dict) and
-                           item.get("stage") == "active-match" and
+                           item.get("stage") == "first-match" and
                            item.get("token") == "active_match"), None) if isinstance(captures, list) else None
     captures_valid = (isinstance(captures, list) and
-                      5 <= len(captures) <= MAX_ROUTE_CAPTURES and
+                      6 <= len(captures) <= MAX_ROUTE_CAPTURES and
                       all(isinstance(item, dict) and
                           isinstance(item.get("relative_path"), str) and
                           not Path(item["relative_path"]).is_absolute() and
@@ -1488,8 +1554,9 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                 1 <= item["guest_frame_start"] <= frame_count for item in selector)):
         frame_indices = [item["guest_frame_start"] for item in selector]
         title_interval = capture_interval("startup-title", "title")
+        tutorial_interval = capture_interval("how-to-play", "how_to_play")
         selection_interval = capture_interval("character-selection", "character_select")
-        active_interval = capture_interval("active-match", "active_match")
+        active_interval = capture_interval("first-match", "active_match")
         selector_timeline_valid = (
             all(previous < current for previous, current in
                 zip(frame_indices, frame_indices[1:])) and
@@ -1498,10 +1565,24 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             frame_indices[0] > startup_ready["successful_video_sequence"] and
             title_interval is not None and title_interval[0] > frame_indices[1] and
             frame_indices[2] > title_interval[1] and
+            tutorial_interval is not None and
+            tutorial_interval[0] > frame_indices[3] and
+            frame_indices[4] > tutorial_interval[1] and
             selection_interval is not None and
-            selection_interval[0] > frame_indices[3] and
-            frame_indices[4] > selection_interval[1] and
-            active_interval is not None and active_interval[0] > frame_indices[5])
+            selection_interval[0] > frame_indices[5] and
+            frame_indices[6] > selection_interval[1] and
+            active_interval is not None and active_interval[0] > frame_indices[7])
+    selection_capture = next((item for item in captures if isinstance(item, dict) and
+                              item.get("stage") == "character-selection" and
+                              item.get("token") == "character_select"), None) \
+        if isinstance(captures, list) else None
+    selection_target = receipt.get("selection_target")
+    selection_target_valid = (
+        isinstance(selection_target, dict) and
+        selection_target.get("player1") == "Kaede" and
+        selection_target.get("evidence") == "fresh-default-p1-highlight-before-confirmation" and
+        isinstance(selection_capture, dict) and
+        selection_target.get("capture_sha256") == selection_capture.get("sha256"))
     if (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("mode") != "route" or
             receipt.get("status") != "pass" or not isinstance(target, dict) or
             target.get("player1") != "Kaede" or target.get("opponent") != "Moriya" or
@@ -1519,11 +1600,12 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             identity.get("route_tool_sha256") != manifest["route_tool"]["sha256"] or
             not startup_ready_valid or
             receipt.get("ordered_checkpoints") != ["bios_title_demo_ready", "title",
-                                                     "character_select", "active_match",
+                                                     "how_to_play_interstitial", "character_select",
+                                                     "first_match_moriya",
                                                      "movement_attack_release"] or
             receipt.get("active_input_rows") != list(ROUTE_MASKS) or
             not captures_valid or ordered_capture_match != len(expected_capture_tokens) or
-            not selector_timeline_valid or
+            not selector_timeline_valid or not selection_target_valid or
             not isinstance(effect, dict) or
             type(effect.get("changed_fraction")) not in (float, int) or
             not math.isfinite(effect.get("changed_fraction")) or
