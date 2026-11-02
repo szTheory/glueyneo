@@ -34972,13 +34972,12 @@ static void move_word_address_register_to_address_indirect_odd_destination_enter
 
 static void move_word_address_register_unadmitted_destination_eas_stay_unsupported(void) {
     static const uint8_t unsupported[][4] = {
-        {UINT8_C(0x30), UINT8_C(0x88), 0u, 0u}, /* MOVE.W An,(Am) */
         {UINT8_C(0x30), UINT8_C(0xc8), 0u, 0u}, /* MOVE.W An,(Am)+ */
         {UINT8_C(0x31), UINT8_C(0x08), 0u, 0u}, /* MOVE.W An,-(Am) */
         {UINT8_C(0x31), UINT8_C(0xc8), 0u, 0u}, /* MOVE.W An,(xxx).W */
         {UINT8_C(0x11), UINT8_C(0x48), 0u, 0u}, /* invalid MOVE.B An,d16(Am) */
     };
-    static const size_t lengths[] = {2u, 2u, 2u, 4u, 4u};
+    static const size_t lengths[] = {2u, 2u, 4u, 4u};
 
     for (size_t index = 0u; index < sizeof(lengths) / sizeof(lengths[0]);
          ++index) {

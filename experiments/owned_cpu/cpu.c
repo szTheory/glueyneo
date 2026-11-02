@@ -389,11 +389,12 @@ static int is_move_long_address_register_to_memory(uint16_t opcode) {
 }
 
 static int is_move_word_address_register_to_memory(uint16_t opcode) {
-    /* Admit only An-direct word sources to d16(Am) and brief d8(Am,Xn).
-     * Byte An-direct sources are illegal on the MC68000; other word
-     * destinations remain closed. */
+    /* Admit An-direct word sources only to (Am), d16(Am), and brief
+     * d8(Am,Xn). Byte An-direct sources are illegal on the MC68000; other
+     * word destinations remain closed. */
     const uint16_t masked = (uint16_t)(opcode & UINT16_C(0xf1f8));
-    return masked == UINT16_C(0x3148) || masked == UINT16_C(0x3188);
+    return masked == UINT16_C(0x3088) || masked == UINT16_C(0x3148) ||
+        masked == UINT16_C(0x3188);
 }
 
 static int is_movem_register_to_memory_ea(uint16_t ea_encoding) {
@@ -2244,12 +2245,11 @@ static owned_cpu_status execute_move_word_address_register_to_memory(
         return OWNED_CPU_OK;
     }
 
-    /* UM Rev. 9.1 Table 8-2 p. 8-2 gives 12(2/1) for d16(Am) and 14(2/1)
-     * for brief d8(Am,Xn). In both forms the reads are opcode and one EA
-     * extension; there is no memory-source operand read. */
+    /* UM Rev. 9.1 Table 8-2 p. 8-2 gives 8(1/1) for (Am), 12(2/1) for
+     * d16(Am), and 14(2/1) for brief d8(Am,Xn). */
     const unsigned destination_mode = (unsigned)((destination_ea >> 3) & 7u);
-    const uint64_t instruction_cycles = destination_mode == 6u
-        ? UINT64_C(14) : UINT64_C(12);
+    const uint64_t instruction_cycles = destination_mode == 2u
+        ? UINT64_C(8) : destination_mode == 6u ? UINT64_C(14) : UINT64_C(12);
     status = preflight_event(cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
     if (status != OWNED_CPU_OK) return status;
     status = write_word(cpu, destination.address, value);
