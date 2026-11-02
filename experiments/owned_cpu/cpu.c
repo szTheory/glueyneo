@@ -9006,6 +9006,26 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (status != OWNED_CPU_OK) return status;
         write_address_register(cpu, destination_register, effective_address);
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x41fb)) {
+        uint32_t effective_address = 0u;
+        status = resolve_control_ea(cpu, *opcode, &cursor, &effective_address);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        /* LEA (d8,PC,Xn),An is the exact newly admitted PC brief-index form.
+         * PRM §4 LEA pp. 4-109–4-110 leaves CCR unchanged and loads all 32
+         * bits of An; §2.2.12 p. 2-13 defines the extension-word PC base and
+         * signed displacement/index. The resolver rejects full/scaled
+         * extensions. UM Rev. 9.1 Table 8-10 p. 8-8 gives 12(2/0), with no
+         * operand access. Other LEA effective-address forms retain their
+         * existing exact dispatch and unsupported boundaries. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, (unsigned)((*opcode >> 9) & 7u),
+                               effective_address);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x41fa)) {
         uint16_t encoded_displacement = 0u;
         status = fetch_word(cpu, &cursor, &encoded_displacement);
@@ -9022,8 +9042,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * An and condition codes are unaffected. The PC-relative base is the
          * extension-word address (PRM section 2, same rule as JSR (d16,PC)
          * above). User's Manual Rev. 9.1 Table 8-10 (printed p. 8-8): LEA
-         * (d16 PC) is 8(2/0). Destination A0-A7 only; (d8,PC,Xn) stays
-         * unsupported. */
+         * (d16 PC) is 8(2/0). Destination A0-A7 only; the separate brief
+         * PC-index form is handled above. */
         status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         write_address_register(cpu, (unsigned)((*opcode >> 9) & 7u),
