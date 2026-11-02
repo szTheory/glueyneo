@@ -166,6 +166,31 @@ foreign-media/configuration/profile/replay/format/section rejection, optional
 role presence, reset/failed-replacement capacity stability, and rejected-load
 state-byte equality.
 
+## MVS Last Blade 2 continuation profile
+
+The bounded Last Blade 2 profile uses the same GNST format/replay/public ABI
+identities (1/1/1) and five-section ordering as MSX, with profile
+`GN_MVS_PROFILE_LB2` (`0x4c42324d`) and configuration ID 3. MSX retains its
+existing profile/configuration pair and every accepted state identity. The
+media digest includes the LB2 profile/configuration and all normalized media
+roles; an equivalent manifest order and program layout therefore restore,
+while foreign game, media, or configuration identities fail before nested
+staging. The loaded image's exact capacity is queried and cached rather than
+inferred from the MSX fixture size. The YM callback rebind uses LB2's checked
+16 MiB sample extent.
+
+LB2 uses the shared CPU, memory, board, sound, and YM2610 sections. The board
+decoder applies profile-specific validation before staging: MSX-only protection
+command/counter fields must be zero in an LB2 state. Restore validates the
+outer envelope and nested CPU/Z80/YM payloads, then allocates and rebinds every
+fallible candidate before applying state to destination-owned memory and
+callbacks. Synthetic generated-media tests cover normalized identity,
+repeatable query/capture, caller-buffer disposal, future guest/video/PCM/time
+agreement across instances, wrong-identity and malformed nested rejection,
+allocation failure, SRAM-address preservation, and initial two-instance
+isolation. This evidence is limited to the named Debug suites and generated
+fixture; it is not RetroArch restart or commercial-media qualification.
+
 ## Diagnostic envelope v1
 
 Every integer is unsigned, fixed-width, and big-endian. The diagnostic
@@ -215,7 +240,9 @@ unchanged.
 `gn_state_compatibility_info_v1` exposes separate fields for format, replay
 behavior, durable-save, public ABI, profile, and configuration compatibility.
 The current format, replay, and public ABI IDs are 1. Diagnostic profile and
-configuration IDs are 1; MVS uses `GN_MVS_PROFILE_MSX` and configuration ID 2.
+configuration IDs are 1; MVS MSX uses `GN_MVS_PROFILE_MSX` and configuration
+ID 2, while the bounded Last Blade 2 profile uses `GN_MVS_PROFILE_LB2` and
+configuration ID 3.
 They occupy separate fields and have separate meanings; their values may be
 versioned independently. Durable backup-RAM bytes have a separate GNSV codec
 and ownership contract in [`native-save.md`](native-save.md); they are not part

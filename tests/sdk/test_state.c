@@ -630,7 +630,7 @@ static void state_lb2_profile_state_is_identity_gated_and_atomic(void) {
         gn_test_save_observe(source, &save_before));
     const uintptr_t oom_save_address = gn_test_mvs_save_ram_address(source);
     SDK_CHECK_STATUS("sdk.state.lb2.oom.arm", GN_STATUS_OK,
-                     gn_test_state_failpoint_arm(source, 0u));
+                     gn_test_state_failpoint_arm(source, 1u));
     gn_state_detail_v1 oom_detail;
     SDK_CHECK_STATUS("sdk.state.lb2.oom.restore-failed", GN_STATUS_OUT_OF_MEMORY,
         gn_state_restore_v1(source, state, state_size, &oom_detail,
@@ -649,7 +649,10 @@ static void state_lb2_profile_state_is_identity_gated_and_atomic(void) {
         oom_save_address == gn_test_mvs_save_ram_address(source));
     SDK_CHECK_STATUS("sdk.state.lb2.oom.failpoint-read", GN_STATUS_OK,
         gn_test_state_failpoint_read(source, &oom_after));
-    (void)oom_after;
+    SDK_CHECK_U64("sdk.state.lb2.oom.single-staging-attempt", 1u,
+                  oom_after.attempts);
+    SDK_CHECK_TRUE("sdk.state.lb2.oom.failed-during-z80-stage",
+                   oom_after.failed_site != 0u);
     free(before_queries); before_queries = NULL;
     free(after_queries); after_queries = NULL;
 cleanup:

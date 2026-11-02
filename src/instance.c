@@ -3654,7 +3654,7 @@ static void gn_state_encode_board(const gn_image *image,
     (void)start;
 }
 
-static int gn_state_decode_board(const uint8_t *bytes,
+static int gn_state_decode_board(const uint8_t *bytes, uint32_t profile,
                                  gn_state_mvs_board *board) {
     memset(board, 0, sizeof(*board));
     const uint8_t *cursor = bytes;
@@ -3697,6 +3697,8 @@ static int gn_state_decode_board(const uint8_t *bytes,
     if ((size_t)(cursor - bytes) != GN_STATE_MVS_BOARD_BYTES) return 0;
     if ((board->inputs & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u ||
         board->program_bank > 3u ||
+        (profile == GN_MVS_PROFILE_LB2 &&
+         (board->mslugx_command != 0u || board->mslugx_counter != 0u)) ||
         board->video_offset >= GN_MVS_VIDEO_RAM_WORDS ||
         board->animation_disabled > 1u ||
         board->display_interrupt_control > 0xf0u ||
@@ -4227,7 +4229,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     gn_state_mvs_board board;
     GN_STATE_CHARGE(instance, 2u, 2u * GN_STATE_MVS_BOARD_BYTES +
                                   2u * sizeof(board));
-    if (!gn_state_decode_board(sections[2], &board))
+    if (!gn_state_decode_board(sections[2], image->profile, &board))
         return gn_state_fail(detail, GN_STATE_REASON_RESERVED,
                              GN_STATE_SECTION_MVS_BOARD, 0u,
                              (uint32_t)(sections[2] - input),
