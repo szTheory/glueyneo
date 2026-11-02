@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -960,6 +961,41 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError) as raised:
             route.read_route_rows(Smoke, log)
         self.assertEqual(raised.exception.reason, "per-frame-input-observation-invalid")
+
+    def test_route_audio_frame_reader_consumes_only_new_complete_records(self):
+        reader_type = getattr(route, "RouteAudioFrameLog", None)
+        self.assertIsNotNone(reader_type, "route needs an incremental audio-frame reader")
+        spec = importlib.util.spec_from_file_location(
+            "glueyneo_lb2_audio_frame_smoke", ROOT / "tests/libretro/retroarch_smoke.py")
+        self.assertIsNotNone(spec)
+        smoke = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = smoke
+        spec.loader.exec_module(smoke)
+
+        def line(sequence, mask):
+            fields = [sequence, mask, 202752, 1, 0] + [0] * 13
+            return ("glueyneo: MVS audio frame: " +
+                    " ".join(str(value) for value in fields) + "\n").encode("ascii")
+
+        class ReaderSmoke:
+            parse_frontend_audio_frame_records = staticmethod(
+                smoke.parse_frontend_audio_frame_records)
+
+        log = self.temp_root / "incremental-audio-frame.log"
+        log.write_bytes(line(1, 0))
+        reader = reader_type()
+        rows = route.read_route_rows(ReaderSmoke, log, reader)
+        self.assertEqual([(row["sequence"], row["sampled_mask"]) for row in rows], [(1, 0)])
+        self.assertEqual(route.read_route_rows(ReaderSmoke, log, reader), rows)
+
+        second = line(2, 1)
+        log.write_bytes(log.read_bytes() + second[:24])
+        self.assertEqual(len(route.read_route_rows(ReaderSmoke, log, reader)), 1)
+        with log.open("ab") as stream:
+            stream.write(second[24:])
+        rows = route.read_route_rows(ReaderSmoke, log, reader)
+        self.assertEqual([(row["sequence"], row["sampled_mask"]) for row in rows],
+                         [(1, 0), (2, 1)])
 
     def test_route_receipt_requires_real_capture_files_and_ordered_evidence(self):
         manifest = route.load_manifest(self.write_manifest(), self.output)
