@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import struct
 import unittest
 from unittest import mock
 
@@ -1764,6 +1765,98 @@ class LB2FrontendContractTests(unittest.TestCase):
         rows = route.read_route_rows(ReaderSmoke, log, reader)
         self.assertEqual([(row["sequence"], row["sampled_mask"]) for row in rows],
                          [(1, 0), (2, 1)])
+
+    def test_audio_window_comparison_checks_prefix_music_and_action_omission(self):
+        compare = getattr(route, "compare_callback_pcm_windows", None)
+        self.assertTrue(callable(compare),
+                        "route needs a callback-PCM normal/omission comparator")
+
+        frame_count = 120
+        normal_masks = [0x20] * 8 + [0, 0x40] + [0] * 110
+        control_masks = [0x20] * 8 + [0, 0] + [0] * 110
+
+        def run(mask_rows, is_action):
+            pcm = bytearray()
+            for frame in range(frame_count):
+                value = 300 if is_action and 10 <= frame < 40 else 100
+                for _ in range(2):
+                    pcm.extend(struct.pack("<hh", value, -value))
+            return {
+                "status": "pass",
+                "route_id": route.ROUTE_ID,
+                "identity": {"game": "a" * 64, "bios": "b" * 64,
+                             "core": "c" * 64, "config": "d" * 64},
+                "window": {
+                    "start_guest_frame": 300,
+                    "frames": frame_count,
+                    "input_rows": [
+                        {"sequence": 300 + index, "sampled_mask": mask,
+                         "audio_frames": 2}
+                        for index, mask in enumerate(mask_rows)],
+                    "format": "pcm_s16le_interleaved_stereo",
+                    "sample_rate_hz": 48000,
+                    "channels": 2,
+                    "sample_width_bytes": 2,
+                    "sample_frames": frame_count * 2,
+                    "pcm": bytes(pcm),
+                },
+            }
+
+        normal = run(normal_masks, True)
+        control = run(control_masks, False)
+        result = compare(normal, control)
+        self.assertEqual(result["status"], "pass")
+        self.assertTrue(result["pre_action_prefix_equal"])
+        self.assertTrue(result["post_action_suffix_differs"])
+        self.assertEqual(result["window_guest_frames"], 120)
+        self.assertEqual(result["post_action_guest_frames"], 30)
+        self.assertEqual(result["prefix_guest_frames"], 9)
+        self.assertEqual(len(result["music_blocks"]), 4)
+        self.assertTrue(all(block["nonzero_samples"] > 0
+                            for run_result in result["runs"].values()
+                            for block in run_result["music_blocks"]))
+
+        bad_cases = []
+        bad_prefix = dict(normal)
+        bad_prefix["window"] = dict(normal["window"])
+        changed_prefix = bytearray(normal["window"]["pcm"])
+        changed_prefix[0] ^= 1
+        bad_prefix["window"]["pcm"] = bytes(changed_prefix)
+        bad_cases.append(("changed-prefix", bad_prefix, control))
+
+        silent_block = dict(normal)
+        silent_block["window"] = dict(normal["window"])
+        silent_pcm = bytearray(normal["window"]["pcm"])
+        silent_pcm[:30 * 2 * 4] = b"\0" * (30 * 2 * 4)
+        silent_block["window"]["pcm"] = bytes(silent_pcm)
+        bad_cases.append(("silent-music-block", silent_block, control))
+
+        identical_suffix = dict(normal)
+        identical_suffix["window"] = dict(normal["window"])
+        identical_suffix["window"]["pcm"] = control["window"]["pcm"]
+        bad_cases.append(("identical-action-suffix", identical_suffix, control))
+
+        wrong_count = dict(normal)
+        wrong_count["window"] = dict(normal["window"])
+        wrong_count["window"]["sample_frames"] -= 1
+        bad_cases.append(("wrong-sample-count", wrong_count, control))
+
+        wrong_encoding = dict(normal)
+        wrong_encoding["window"] = dict(normal["window"])
+        wrong_encoding["window"]["format"] = "float32_interleaved_stereo"
+        bad_cases.append(("wrong-encoding", wrong_encoding, control))
+
+        wrong_alignment = dict(normal)
+        wrong_alignment["window"] = dict(normal["window"])
+        wrong_alignment["window"]["input_rows"] = list(
+            normal["window"]["input_rows"])
+        wrong_alignment["window"]["input_rows"][20] = dict(
+            wrong_alignment["window"]["input_rows"][20], sequence=999)
+        bad_cases.append(("wrong-frame-alignment", wrong_alignment, control))
+
+        for label, action_run, control_run in bad_cases:
+            with self.subTest(case=label), self.assertRaises(route.QualificationError):
+                compare(action_run, control_run)
 
     def test_route_receipt_requires_real_capture_files_and_ordered_evidence(self):
         manifest = route.load_manifest(self.write_manifest(), self.output)
