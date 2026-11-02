@@ -2445,7 +2445,9 @@ static void expect_one_log_line(const char *expected) {
 
 static uint16_t adapter_joypad_state;
 static uint16_t adapter_p1_joypad_state;
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
 static uint16_t adapter_p2_joypad_state;
+#endif
 static size_t adapter_l3_queries;
 static size_t adapter_input_polls;
 static size_t adapter_video_calls;
@@ -2488,6 +2490,7 @@ static int16_t RETRO_CALLCONV adapter_p1_input_state(unsigned port,
     return (adapter_p1_joypad_state & (uint16_t)(UINT16_C(1) << id)) != 0u;
 }
 
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
 static int16_t RETRO_CALLCONV adapter_two_player_input_state(unsigned port,
                                                              unsigned device,
                                                              unsigned index,
@@ -2500,6 +2503,7 @@ static int16_t RETRO_CALLCONV adapter_two_player_input_state(unsigned port,
         ++adapter_l3_queries;
     return (state & (uint16_t)(UINT16_C(1) << id)) != 0u;
 }
+#endif
 
 static void RETRO_CALLCONV adapter_video_refresh(const void *data,
                                                  unsigned width,
