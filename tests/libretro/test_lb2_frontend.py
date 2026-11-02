@@ -228,6 +228,37 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.selector_input_evidence("credit", 1, before, after)
 
+    def test_selector_input_waits_for_the_sampled_frame_after_neutral_lag(self):
+        class Collector:
+            def drain(self):
+                return []
+
+            def expect_mask(self, _mask):
+                return None
+
+        class Keys:
+            def set_mask(self, _mask):
+                return None
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+        before = [{"sequence": 120, "sampled_mask": 0}]
+        neutral = before + [{"sequence": 121, "sampled_mask": 0}]
+        sampled = neutral + [{"sequence": 122, "sampled_mask": 1}]
+        evidence = []
+        with mock.patch.object(route, "read_route_rows", return_value=before), \
+             mock.patch.object(route, "wait_rows", side_effect=[neutral, sampled]):
+            rows = route.set_mask_for_frames(
+                Smoke, Keys(), Collector(), Path("unused"), object(), 1, 1, 10.0,
+                evidence=evidence, phase="credit")
+        self.assertEqual([row["sequence"] for row in rows], [120, 121, 122])
+        self.assertEqual(evidence, [{
+            "phase": "credit", "mask": 1, "frames": 1,
+            "guest_frame_start": 122, "guest_frame_end": 122,
+        }])
+
     def test_fixed_target_and_masks_are_immutable_plan_values(self):
         self.assertEqual(route.MAX_GUEST_FRAMES, 3600)
         self.assertEqual(route.ROUTE_MASKS, tuple([0x20] * 8 + [0, 0x40] + [0] * 30))
