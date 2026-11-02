@@ -750,6 +750,9 @@ static void state_instances_are_isolated_when_interleaved_and_concurrent(void) {
     static const uint32_t inputs[3] = {
         0u, GN_MVS_INPUT_P1_A, GN_MVS_INPUT_P1_A | GN_MVS_INPUT_P1_B
     };
+    static const uint32_t profiles[3] = {
+        GN_MVS_PROFILE_LB2, GN_MVS_PROFILE_MSX, GN_MVS_PROFILE_LB2
+    };
     static const uint32_t prefix_inputs[3][6] = {
         {0u, GN_MVS_INPUT_P1_A, 0u, 0u, GN_MVS_INPUT_P1_A, 0u},
         {0u, 0u, GN_MVS_INPUT_P1_A, 0u, 0u, GN_MVS_INPUT_P1_A},
@@ -764,7 +767,9 @@ static void state_instances_are_isolated_when_interleaved_and_concurrent(void) {
     if (expected == NULL || arguments == NULL) goto cleanup;
     for (unsigned owner = 0u; owner < 3u; ++owner) {
         SDK_CHECK_TRUE("sdk.state.isolation.load-distinct-media",
-                       state_fixture_load(&instances[owner], owner));
+                       profiles[owner] == GN_MVS_PROFILE_LB2
+                           ? state_fixture_load_lb2(&instances[owner], owner)
+                           : state_fixture_load(&instances[owner], owner));
         if (instances[owner] == NULL) goto cleanup;
         for (size_t frame = 0u; frame < 6u; ++frame) {
             SDK_CHECK_TRUE("sdk.state.isolation.input-schedule-prefix",
@@ -789,6 +794,11 @@ static void state_instances_are_isolated_when_interleaved_and_concurrent(void) {
                          GN_STATUS_OK,
                          gn_state_compatibility_v1(instances[owner],
                              &compatibility, sizeof(compatibility)));
+        SDK_CHECK_U64("sdk.state.isolation.profile-identity",
+                      profiles[owner], compatibility.profile_id);
+        SDK_CHECK_U64("sdk.state.isolation.configuration-identity",
+                      profiles[owner] == GN_MVS_PROFILE_LB2 ? 3u : 2u,
+                      compatibility.configuration_id);
         memcpy(identities[owner], compatibility.media_identity_sha256, 32u);
     }
 
@@ -846,9 +856,10 @@ static void state_instances_are_isolated_when_interleaved_and_concurrent(void) {
     SDK_CHECK_STATUS("sdk.state.isolation.unload-before-reload", GN_STATUS_OK,
                      gn_unload(instances[0]));
     SDK_CHECK_TRUE("sdk.state.isolation.reload-same-owner",
-                   state_fixture_reload(instances[0], 0u));
+                   state_fixture_reload_profile(instances[0], 0u,
+                       profiles[0], 0, 0));
     SDK_CHECK_TRUE("sdk.state.isolation.reload-reference-load",
-                   state_fixture_load(&reload_reference, 0u));
+                   state_fixture_load_lb2(&reload_reference, 0u));
     if (reload_reference != NULL) {
         state_fixture_observation reloaded;
         state_fixture_observation fresh;
@@ -884,7 +895,10 @@ static void run_suite(const char *suite) {
     else if (strcmp(suite, "lb2") == 0)
         RUN_TEST(state_lb2_profile_state_is_identity_gated_and_atomic);
     else if (strcmp(suite, "lb2-isolation") == 0)
+    {
         RUN_TEST(state_lb2_instances_remain_independent);
+        RUN_TEST(state_instances_are_isolated_when_interleaved_and_concurrent);
+    }
     else if (strcmp(suite, "hostile") == 0) {
         RUN_TEST(state_mutation_ym_offset_test);
         RUN_TEST(state_mutation_corpus_coverage_test);

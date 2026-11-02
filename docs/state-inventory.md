@@ -1,11 +1,11 @@
 # Native state field inventory
 
-This inventory maps the live fields in the native diagnostic/MVS implementation
+This inventory maps the live diagnostic, MVS MSX, and Last Blade 2 implementation
 to the current public native-state codec. The diagnostic profile has its
-canonical big-endian header, CPU section, and 4 KiB RAM section. MVS MSX now has
-profile-specific CPU, memory, board, sound, and YM2610 sections; the field map
-below identifies what is persisted, rebuilt, retained from the destination, or
-cleared at a successful restore. The separate MVS save owner is lifecycle
+canonical big-endian header, CPU section, and 4 KiB RAM section. MSX and LB2
+have profile-specific CPU, memory, board, sound, and YM2610 sections; the field
+map below identifies what is persisted, rebuilt, retained from the destination,
+or cleared at a successful restore. The separate MVS save owner is lifecycle
 metadata, not guest state; [`native-save.md`](native-save.md) defines its
 durable-transfer contract, measured Darwin/APFS writer stages, and unqualified
 host/power-loss boundaries. The byte map, compatibility rules, exact
@@ -41,14 +41,14 @@ sections before staging or changing live guest state.
 | `gn_mvs_owned_region.bytes`, `.size`, `.role` | Host + immutable/rebuild | Region pointers are owned allocations; role/size and loaded bytes define media identity and role lookup. Rebuild role-indexed lookup from the independently loaded manifest; never store addresses. |
 | `gn_image.allocator` | Host | Preserved allocation binding. |
 | `gn_image.rom`, `.ram`, `.ram_seed`, `.ram_seed_size` | Host + immutable | ROM/seed storage pointers are host-owned. Diagnostic normalized identity hashes ROM and all effective zero-filled initial RAM, plus source-prefix presence/length and guest extents. Current live mapped RAM bytes use the RAM section. |
-| `gn_image.profile` | Immutable | Diagnostic or MVS MSX profile ID is in the envelope and compatibility gate; other profiles are rejected. |
+| `gn_image.profile` | Immutable | Diagnostic, MVS MSX, or LB2 profile ID is in the envelope and compatibility gate. Configuration IDs are separate: diagnostic 1, MSX 2, and LB2 3. Other profiles are rejected. |
 | `gn_image.save_owner` | Host/non-owned ownership hook | Bound to the owning `gn_instance` only when the initialized image candidate is committed. It is not copied into snapshots or durable bytes; restore keeps the destination image link. |
 | `gn_image.diagnostic_media_identity[32]`, `.diagnostic_media_identity_valid` | Immutable/cache + lifecycle | Cached SHA-256 identity is recomputed only at successful load and checked during restore; validity gates API use. Identity digest bytes are in header offset 32. |
-| `gn_image.mvs_media_identity[32]`, `.mvs_media_identity_valid`, `.mvs_state_capacity` | Immutable/cache + lifecycle | MVS identity is SHA-256 over the domain/profile/configuration and each ascending role's presence, normalized extent, and effective transformed bytes. It is computed once after successful load. Exact capacity is derived from loaded memory extents, Z80 canonical size, and checked YM2610 payload size, then stays fixed across run/reset/restore and failed replacement. |
+| `gn_image.mvs_media_identity[32]`, `.mvs_media_identity_valid`, `.mvs_state_capacity` | Immutable/cache + lifecycle | MVS identity is SHA-256 over the domain/profile/configuration and each ascending role's presence, normalized extent, and effective transformed bytes. It is computed once after successful load. Exact capacity uses destination memory extents, Z80 canonical size, and checked YM2610 payload size, then stays fixed across run/reset/restore and failed replacement. LB2's 16 MiB sample extent is included in its profile/media identity. |
 | `gn_image.diagnostic_guest_faulted`, `.mvs_failure`, `.mvs_bus_fault_valid`, `mvs_sound.failed` | Lifecycle | Raw status-OK guest fault, MVS execution/bus fault, or sound callback/device fault blocks capture until reset or a fully validated restore. These latches are not encoded as resumable state. A successful restore clears them after staging; a rejection preserves them. |
 | `gn_image.frame_input`, `.mvs_inputs` | Guest | MVS board section preserves the current input latch and validates supported input bits; absent from diagnostic profile. |
 | `gn_image.marker_tile[64]` | Rebuild/immutable | Diagnostic rendering marker comes from the diagnostic fixture/media. Reconstruct from loaded immutable image; it is not current guest-writable RAM. |
-| `gn_image.mvs_regions[GN_MVS_V3_MAX_REGIONS]`, `.mvs_region_count` | Host + immutable/rebuild | Region pointers remain destination-owned. Role, effective size, presence, and bytes in ascending role order feed the cached media identity after layout transforms; independently loaded manifest validation rebuilds the destination role table. |
+| `gn_image.mvs_regions[GN_MVS_V3_MAX_REGIONS]`, `.mvs_region_count` | Host + immutable/rebuild | Region pointers remain destination-owned. Role, profile-derived effective size, presence, and bytes in ascending role order feed the cached media identity after layout transforms; independently loaded manifest validation rebuilds the destination role table. The profile controls accepted extents, including LB2's 16 MiB sample region. |
 | `gn_image.mvs_work_ram`, `.mvs_work_ram_size`; `.mvs_save_ram`, `.mvs_save_ram_size`; `.mvs_palette_ram`, `.mvs_palette_ram_size`; `.mvs_video_ram`, `.mvs_video_ram_words` | Host + Guest | Pointers and extents remain destination-owned. GNST memory section copies exact work/save/palette bytes and explicit big-endian video words into those same allocations. GNSV separately exports only the 65,536 backup-RAM bytes. Successful and rejected restore preserve the backup-RAM address. |
 | `mvs_mslugx_command`, `.mvs_mslugx_counter` | Guest | Protection command/counter are encoded in the board section as named 16-bit values. |
 | `mvs_bus_fault_address`, `.mvs_bus_fault_access`, `.mvs_bus_fault_width`, `.mvs_bus_fault_valid` | Lifecycle/observation | Capture rejects a bus-fault latch. A validated successful restore clears the prior fault report; a rejected restore leaves it unchanged. |
@@ -75,6 +75,22 @@ sections before staging or changing live guest state.
 | `gn_instance.image` | Host/ownership | Image pointer is the owning graph edge; keep the destination image and its allocation graph, never copy an address from a state buffer. |
 | `gn_instance.mvs_save` (`scope[16]`, `load_generation`, `restore_branch`, `mutation_sequence`, `export_sequence`, `latest_receipt`, `scope_valid`, `dirty`, `baseline_known`, `startup_import_allowed`, `exhausted`, `receipt_valid`, `receipt_consumed`) | Host lifecycle/ownership | Per-instance save lineage, startup gate, and receipt-consumption state. Explicitly absent from GNST snapshots and GNSV durable bytes. A successful continuation restore updates this owner only after validated apply; rejected restore leaves it unchanged. |
 | Test-only `gn_instance.state_resources` | Observation/test-only | Reset at each restore entry; counts fixed work stages, conservative schema/bulk-byte charges and actual YM span consumption. Private build-derived object-storage bounds include stack guest staging and C/C++ replacement graphs. Absent from consumer builds and canonical bytes; no lifetime counter. See `native-state.md` for equations and overhead exclusions. |
+
+## Profile extents and restore rebinding
+
+| Restore input | Trusted size or identity source | Apply and rejection rule |
+| --- | --- | --- |
+| Profile/configuration and media digest | Successfully loaded destination image; MSX config 2 and LB2 config 3 remain distinct | Validate header identities before nested payloads. Never infer destination profile from a caller-provided section length. |
+| Work, save, palette, and video memory spans | Destination allocation extents and the exact state capacity cached at successful load | Validate all section totals against destination extents, then copy into the existing allocations. Preserve destination SRAM address on success and rejection. |
+| Z80 continuation | Exact nested `GZ80` section length, checked by the canonical candidate decoder | Stage a replacement candidate and bind its bus callback/userdata to the destination sound owner. Do not copy callback pointers or addresses from the snapshot. |
+| YM2610 continuation | Exact `GYM1` length checked against the staged candidate's queried size; ADPCM callbacks use the destination profile's loaded sample extent | Allocate and validate before apply, then bind read/write/IRQ callbacks to the destination chip owner. LB2 uses its configured 16 MiB sample span, never a length supplied by state bytes. |
+| Audio/video output buffers and per-call sink state | Current caller request and destination instance lifecycle | Never encode these pointers or active-call guards. Capture/restore are limited to inactive completed boundaries. |
+
+The process and isolation contracts exercise one native call per distinct
+instance, including interleaved and concurrent MSX/LB2 owners. Each owner keeps
+its own image, CPU, MVS sound/Z80/YM graph, retained media callbacks, SRAM
+backing, and nonrewinding save receipt lineage. LB2 adds no mutable global
+state; simultaneous calls on one instance remain unsupported.
 
 ## MVS save lineage and snapshot exclusion
 

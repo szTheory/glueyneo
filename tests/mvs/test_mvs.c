@@ -7536,6 +7536,11 @@ static void check_lb2_save_cross_profile_policy(
     seed_and_export_save(msx, 0x42u, 0xa5u, msx_envelope, &msx_receipt);
     assert(get32be(lb2_envelope + 24u) == GN_MVS_PROFILE_LB2 &&
            get32be(msx_envelope + 24u) == GN_MVS_PROFILE_MSX);
+    assert(memcmp(lb2_receipt.scope, msx_receipt.scope,
+                  sizeof(lb2_receipt.scope)) != 0 &&
+           lb2_receipt.load_generation == msx_receipt.load_generation &&
+           lb2_receipt.export_sequence == 1u &&
+           msx_receipt.export_sequence == 1u);
 
     assert_foreign_save_rejection_preserves(msx, lb2_envelope,
         GN_STATUS_UNSUPPORTED_PROFILE, GN_MVS_SAVE_REASON_PROFILE);

@@ -78,6 +78,7 @@ typedef struct {
     uint8_t media_identity[32];
     uint32_t profile_id;
     uint32_t configuration_id;
+    uint32_t lb2_reset_prefix_witness;
 } process_metrics;
 
 static int process_check(const char *name, int condition) {
@@ -369,6 +370,8 @@ static int load_profile(const char *profile, gn_instance **out_instance,
         return load_diagnostic(out_instance, variant);
     if (strcmp(profile, "mvs") == 0)
         return state_fixture_load(out_instance, variant);
+    if (strcmp(profile, "lb2") == 0)
+        return state_fixture_load_lb2(out_instance, variant);
     return 0;
 }
 
@@ -401,6 +404,49 @@ static int warm_profile(const char *profile, gn_instance *instance) {
            state_fixture_advance(instance, GN_MVS_INPUT_P1_A, &observation);
 }
 
+static int lb2_reset_prefix_control(const char *payload_path,
+                                    const char *trace_path,
+                                    const char *exporter_trace_path) {
+    gn_instance *reference = NULL;
+    uint8_t *exported_state = NULL;
+    uint8_t *prefix_state = NULL;
+    size_t exported_size = 0u, prefix_size = 0u;
+    char prefix_trace[4096] = {0};
+    process_metrics reference_metrics;
+    memset(&reference_metrics, 0, sizeof(reference_metrics));
+    int ok = append_suffix(trace_path, ".reset-prefix", prefix_trace,
+                           sizeof(prefix_trace)) &&
+             load_profile("lb2", &reference, 0u) &&
+             warm_profile("lb2", reference) &&
+             read_state_file(payload_path, &exported_state, &exported_size) &&
+             state_fixture_capture(reference, &prefix_state, &prefix_size);
+    ok = process_check("sdk.state.process.lb2.reset-prefix-starts-from-reset",
+                       ok);
+    if (ok) {
+        ok = process_check(
+            "sdk.state.process.lb2.reset-prefix-state-matches-export",
+            exported_size == prefix_size &&
+            memcmp(exported_state, prefix_state, prefix_size) == 0);
+    }
+    if (ok) {
+        ok = run_mvs(reference, prefix_trace, &reference_metrics) &&
+             process_check(
+                 "sdk.state.process.lb2.reset-prefix-future-matches-exporter",
+                 file_contents_equal(exporter_trace_path, prefix_trace));
+    }
+    if (prefix_trace[0] != '\0') (void)remove(prefix_trace);
+    if (exported_state != NULL) {
+        memset(exported_state, 0xa5, exported_size);
+        free(exported_state);
+    }
+    if (prefix_state != NULL) {
+        memset(prefix_state, 0xa5, prefix_size);
+        free(prefix_state);
+    }
+    gn_destroy(reference);
+    return ok;
+}
+
 static int export_process(const char *profile, const char *payload_path,
                           const char *trace_path, process_metrics *metrics) {
     gn_instance *instance = NULL;
@@ -422,6 +468,10 @@ static int export_process(const char *profile, const char *payload_path,
         ok = strcmp(profile, "diagnostic") == 0
                  ? run_diagnostic(instance, trace_path, metrics)
                  : run_mvs(instance, trace_path, metrics);
+    }
+    if (ok && strcmp(profile, "lb2") == 0) {
+        ok = lb2_reset_prefix_control(payload_path, trace_path, trace_path);
+        if (ok) metrics->lb2_reset_prefix_witness = 1u;
     }
     gn_destroy(instance);
     return ok;
@@ -484,7 +534,7 @@ static int distinguishable_peer_control(const char *profile,
                                         gn_instance *reference,
                                         const char *trace_path) {
     int ok = peer != NULL && reference != NULL;
-    if (ok && strcmp(profile, "mvs") == 0) {
+    if (ok && strcmp(profile, "diagnostic") != 0) {
         for (size_t index = 0u; ok && index <
              sizeof(mvs_future_inputs) / sizeof(mvs_future_inputs[0]); ++index) {
             state_fixture_observation peer_observation;
@@ -522,7 +572,7 @@ static int distinguishable_peer_control(const char *profile,
 
 static gn_status restore_import(const char *profile, gn_instance *instance,
                                 const uint8_t *state, size_t state_size) {
-    if (strcmp(profile, "mvs") == 0)
+    if (strcmp(profile, "diagnostic") != 0)
         return state_fixture_restore(instance, state, state_size)
                    ? GN_STATUS_OK : GN_STATUS_INVALID_MEDIA;
     gn_state_detail_v1 detail;
@@ -643,6 +693,7 @@ static void print_result(const char *mode, const char *profile,
         "\"nonzero_video_bytes\":%" PRIu64 ",\"audio_frames\":%" PRIu64 ","
         "\"audio_samples\":%" PRIu64 ",\"nonzero_audio_samples\":%" PRIu64 ","
         "\"payload_bytes\":%" PRIu64 ",\"cpu_seconds\":%.6f,"
+        "\"lb2_reset_prefix_witness\":%s,"
         "\"profile_id\":%u,"
         "\"configuration_id\":%u,\"media_identity_sha256\":\"%s\","
         "\"source_revision\":\"%s\",\"source_content_sha256\":\"%s\","
@@ -654,6 +705,7 @@ static void print_result(const char *mode, const char *profile,
         metrics->video_bytes, metrics->nonzero_video_bytes,
         metrics->audio_frames, metrics->audio_samples,
         metrics->nonzero_audio_samples, metrics->payload_bytes, cpu_seconds,
+        metrics->lb2_reset_prefix_witness != 0u ? "true" : "false",
         metrics->profile_id, metrics->configuration_id, media_identity,
         GLUEYNEO_SOURCE_REVISION, GLUEYNEO_SOURCE_CONTENT_ID,
         GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
@@ -1417,10 +1469,11 @@ int main(int argc, char **argv) {
     }
     if (argc != 5 ||
         (strcmp(argv[1], "export") != 0 && strcmp(argv[1], "import") != 0) ||
-        (strcmp(argv[2], "diagnostic") != 0 && strcmp(argv[2], "mvs") != 0)) {
+        (strcmp(argv[2], "diagnostic") != 0 && strcmp(argv[2], "mvs") != 0 &&
+         strcmp(argv[2], "lb2") != 0)) {
         (void)fprintf(stderr,
                       "usage: sdk_state_process <export|import> "
-                      "<diagnostic|mvs> <payload-path> <trace-path> or "
+                      "<diagnostic|mvs|lb2> <payload-path> <trace-path> or "
                       "frontend-import <bundle> <GNST> <inputs> <trace>\n");
         return 2;
     }
