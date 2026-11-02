@@ -388,6 +388,13 @@ static int is_move_long_address_register_to_memory(uint16_t opcode) {
         is_data_alterable_memory_ea(destination_ea) != 0;
 }
 
+static int is_move_word_address_register_to_displacement_memory(
+    uint16_t opcode) {
+    /* Admit only An-direct word sources to d16(Am). Byte An-direct sources
+     * are illegal on the MC68000; other word destinations remain closed. */
+    return (opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3148);
+}
+
 static int is_movem_register_to_memory_ea(uint16_t ea_encoding) {
     const unsigned mode = (unsigned)((ea_encoding >> 3) & 7u);
     const unsigned reg = (unsigned)(ea_encoding & 7u);
@@ -2186,6 +2193,56 @@ static owned_cpu_status execute_move_long_address_register_to_memory(
     return OWNED_CPU_OK;
 }
 
+static owned_cpu_status execute_move_word_address_register_to_displacement_memory(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const unsigned source_register = (unsigned)(opcode & UINT16_C(0x0007));
+    const uint16_t destination_ea = (uint16_t)(
+        (((opcode >> 6) & UINT16_C(0x0007)) << 3) |
+        ((opcode >> 9) & UINT16_C(0x0007)));
+    /* Source An is sampled before fetching the destination displacement. */
+    const uint16_t value = (uint16_t)cpu->address_registers[source_register];
+    data_alterable_memory_ea destination;
+    owned_cpu_status status = resolve_data_alterable_memory_ea(
+        cpu, destination_ea, cursor, 2u, &destination);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+
+    if ((destination.address & UINT32_C(1)) != 0u) {
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         destination.address, 0, 0);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    /* UM Rev. 9.1 Table 8-2 p. 8-2 gives MOVE.W An,d16(Am) as 12(2/1).
+     * The two reads are the opcode and destination displacement; there is no
+     * memory-source operand read. */
+    status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+    status = write_word(cpu, destination.address, value);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    set_move_word_flags(cpu, value);
+    *cycles = UINT64_C(12);
+    return OWNED_CPU_OK;
+}
+
 /* Logical shift left for immediate-count, data-register forms. Width is in
  * bytes (1, 2 or 4); the decoder preflights timing before this commits the
  * result and condition codes. */
@@ -2613,7 +2670,12 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
     }
     cpu->instruction_register = *opcode;
 
-    if (move_word_memory_source_to_data_register_cycles(*opcode) != 0u) {
+    if (is_move_word_address_register_to_displacement_memory(*opcode) != 0) {
+        status = execute_move_word_address_register_to_displacement_memory(
+            cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
+        if (status != OWNED_CPU_OK) return status;
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
+    } else if (move_word_memory_source_to_data_register_cycles(*opcode) != 0u) {
         status = execute_move_word_memory_source_to_data_register(
             cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;

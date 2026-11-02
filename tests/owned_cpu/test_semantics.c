@@ -1671,14 +1671,14 @@ static void move_long_displacement_to_indexed_displacement_neighbors_stay_unsupp
     }
 }
 
-/* Keep illegal destinations and address-register-direct stores closed. */
+/* Keep illegal PC-relative destinations closed; word An-to-d16(Am) is covered
+ * by its exact reached-form regression below the move-store tests. */
 static void move_long_address_register_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
         {{0x25, 0xcb, 0x00, 0x20}, "MOVE.L A3,(d16,PC)"},
-        {{0x3b, 0x4b, 0x00, 0x20}, "MOVE.W A3,(d16,A5)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -33385,7 +33385,7 @@ static void move_word_address_register_to_displacement_memory_uses_12_cycles(voi
     static const uint32_t address_values[8] = {
         UINT32_C(0x00000180), UINT32_C(0x00000000),
         UINT32_C(0x12340002), UINT32_C(0x00008000),
-        UINT32_C(0x7fff0004), UINT32_C(0x0000ffff),
+        UINT32_C(0x7fff0004), UINT32_C(0x0000fffe),
         UINT32_C(0x12345678), UINT32_C(0x000001c0)};
 
     for (unsigned source_reg = 0u; source_reg < 8u; ++source_reg) {
@@ -33419,7 +33419,7 @@ static void move_word_address_register_to_displacement_memory_uses_12_cycles(voi
                 (uint16_t)before.address_registers[source_reg];
             const uint32_t expected_destination =
                 before.address_registers[destination_reg] +
-                (uint32_t)(int32_t)displacement;
+                (uint32_t)(int32_t)displacement & UINT32_C(0x00ffffff);
             const size_t reads_before = memory.reads;
             const size_t writes_before = memory.write_attempts;
             const owned_cpu_run_result result =
