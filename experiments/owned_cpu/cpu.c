@@ -2371,6 +2371,31 @@ static void rotate_right_byte_register_count(owned_cpu *cpu, unsigned reg,
     cpu->sr = flags;
 }
 
+/* Register-count ROL.W uses Dm[5:0] as a modulo-64 count. Rotate one bit at
+ * a time so whole-word multiples retain the correct last bit for C and zero
+ * count clears C without a width-sized shift. */
+static void rotate_left_word_register_count(owned_cpu *cpu, unsigned reg,
+                                            unsigned count) {
+    const uint32_t before = cpu->data_registers[reg];
+    uint16_t result = (uint16_t)before;
+    unsigned last_out = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        last_out = (unsigned)((result >> 15) & UINT16_C(1));
+        result = (uint16_t)((uint16_t)(result << 1) | (uint16_t)last_out);
+    }
+
+    uint16_t flags = (uint16_t)(cpu->sr &
+        (uint16_t)~(SR_N | SR_Z | SR_V | SR_C));
+    if ((result & UINT16_C(0x8000)) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    if (count != 0u && last_out != 0u)
+        flags = (uint16_t)(flags | SR_C);
+    cpu->data_registers[reg] =
+        (before & UINT32_C(0xffff0000)) | (uint32_t)result;
+    cpu->sr = flags;
+}
+
 /* ROXR.B immediate-count form, admitted for the exact form reached by the
  * bounded Phase 09 route. Rotate one bit at a time through X so the selected
  * byte and extend state follow the MC68000 definition without width-sized
@@ -8015,6 +8040,21 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         rotate_right_byte_register_count(cpu, (unsigned)(*opcode & 7u), count);
+        *cycles = rotate_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe178)) {
+        /* ROL.W Dm,Dn (reached by the bounded LB2 route). The PRM specifies a
+         * register count modulo 64; X is unchanged, N/Z follow the word,
+         * V clears, and C is the last bit rotated out (cleared for count 0).
+         * UM Rev. 9.1 Table 8-7 p. 8-6 gives 6+2n clocks. Other dynamic
+         * rotate sizes/directions and every memory form remain unsupported. */
+        const unsigned count_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned count = (unsigned)(
+            cpu->data_registers[count_register] & UINT32_C(0x3f));
+        const uint64_t rotate_cycles = UINT64_C(6) +
+                                       (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        rotate_left_word_register_count(cpu, (unsigned)(*opcode & 7u), count);
         *cycles = rotate_cycles;
     } else if (rotate_immediate_data_register_width(*opcode) != 0u) {
         /* ROL/ROR.{B,W,L} #<1..8>,Dn. Rotates do not include X: N/Z follow

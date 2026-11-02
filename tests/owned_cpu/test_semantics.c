@@ -11578,7 +11578,7 @@ static void ror_byte_register_count_rotates_and_sets_flags(void) {
 /* Dynamic-count ROL.W Dm,Dn, newly reached by the bounded Phase 09 route.
  * The count is Dm[5:0] (modulo 64), and the word rotates without X: X is
  * preserved, N/Z follow the result, V clears, and C receives the last bit
- * rotated out (or clears for a zero count). UM Rev. 9.1 Table 9-12 gives
+ * rotated out (or clears for a zero count). UM Rev. 9.1 Table 8-7 gives
  * 6+2n clocks and one opcode read with no writes. */
 static void rol_word_register_count_covers_all_register_pairs_and_boundaries(void) {
     static const unsigned counts[] = {
