@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import base64
 import json
 import os
 from pathlib import Path
@@ -614,6 +615,45 @@ class LB2FrontendContractTests(unittest.TestCase):
             token, _recognized = route.classify_capture(self.game, 4.0)
         self.assertEqual(token, "title")
         self.assertEqual(run.call_args.kwargs["timeout"], 3.0)
+
+    def test_title_visual_classifier_accepts_lb2_logo_and_rejects_attract_and_black(self):
+        width, height = 96, 48
+
+        def frame(color):
+            return bytearray(color * (width * height))
+
+        def paint(image, left, top, right, bottom, color):
+            for y in range(top, bottom):
+                for x in range(left, right):
+                    offset = (y * width + x) * 3
+                    image[offset:offset + 3] = bytes(color)
+
+        def classify(image, recognized_text=""):
+            encoded = base64.b64encode(image).decode("ascii")
+            result = mock.Mock(returncode=0,
+                               stdout="sample|" + encoded + "|" + recognized_text)
+            with mock.patch.object(route.time, "monotonic", return_value=1.0), \
+                 mock.patch.object(route.subprocess, "run", return_value=result):
+                return route.classify_capture(self.game, 20.0)[0]
+
+        title = frame((80, 80, 80))
+        paint(title, 8, 8, 28, 39, (240, 150, 40))
+        paint(title, 34, 5, 56, 40, (40, 80, 240))
+        paint(title, 62, 9, 86, 38, (240, 200, 40))
+        paint(title, 42, 1, 52, 7, (160, 40, 240))
+
+        # The title-like colors are deliberately present in this demo control:
+        # recognized attract text must veto a logo-color match.
+        attract = frame((72, 72, 72))
+        paint(attract, 8, 8, 28, 39, (240, 150, 40))
+        paint(attract, 34, 5, 56, 40, (40, 80, 240))
+        paint(attract, 62, 9, 86, 38, (240, 200, 40))
+        paint(attract, 42, 1, 52, 7, (160, 40, 240))
+        black = frame((0, 0, 0))
+
+        self.assertEqual(classify(title), "title")
+        self.assertEqual(classify(attract, "how to play"), "unknown")
+        self.assertEqual(classify(black), "unknown")
 
     def test_frame_poll_stops_at_global_route_deadline(self):
         class Smoke:
