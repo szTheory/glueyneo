@@ -7083,6 +7083,34 @@ static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
     free(pixels);
 }
 
+static void check_system_latch_unmapped_read(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    uint8_t *code = media.bios + 0x100u;
+    code = emit_move_b_from(code, UINT32_C(0x3a001f));
+    code = emit32(emit16(code, UINT16_C(0x13c0)), UINT32_C(0x00100000));
+    code = emit32(emit16(code, UINT16_C(0x1239)), UINT32_C(0x003bfffe));
+    code = emit32(emit16(code, UINT16_C(0x13c1)), UINT32_C(0x00100001));
+    emit_stop(code);
+
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, UINT64_C(5000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_BUDGET);
+    uint8_t low_lane = 0u;
+    uint8_t high_lane = 0u;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &low_lane) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100001), &high_lane) ==
+           GN_STATUS_OK);
+    assert(low_lane == UINT8_C(0xc0));
+    assert(high_lane == UINT8_C(0x13));
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 /* Each CTest partition retains the 180-second child bound. Repeated full-media
  * identity hashing dominates sampled Debug load cost. Release process resources
  * between groups while retaining every subcheck and the comprehensive CLI. */
@@ -7103,6 +7131,7 @@ static void check_board_io(const uint8_t *bundle, size_t size) {
     check_output3_latch(bundle, size);
     check_output2_latch(bundle, size);
     check_single_cartridge_slot_selection(bundle, size);
+    check_system_latch_unmapped_read(bundle, size);
 }
 
 static void check_board_calendar(const uint8_t *bundle, size_t size) {
