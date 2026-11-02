@@ -134,16 +134,46 @@ def load_smoke():
 
 def frame_step_config_valid(text: str) -> bool:
     """Require private stdin commands while keeping UDP/network control disabled."""
+    settings = parse_frontend_config_settings(text)
+    return (settings is not None and
+            settings.get("stdin_cmd_enable") == "true" and
+            settings.get("network_cmd_enable") == "false")
+
+
+def parse_frontend_config_settings(text: str) -> dict[str, str] | None:
+    """Parse the generated settings-only config and reject malformed/duplicate keys."""
     if not isinstance(text, str) or len(text.encode("utf-8")) > 64 * 1024:
-        return False
+        return None
     settings: dict[str, str] = {}
     for line in text.splitlines():
         match = re.fullmatch(r'([a-z0-9_]+) = "([^"\r\n]*)"', line)
         if match is None or match[1] in settings:
-            return False
+            return None
         settings[match[1]] = match[2]
-    return (settings.get("stdin_cmd_enable") == "true" and
-            settings.get("network_cmd_enable") == "false")
+    return settings
+
+
+def upsert_frontend_config_settings(text: str,
+                                    overrides: dict[str, str]) -> str | None:
+    """Replace selected generated settings once and append only absent keys."""
+    settings = parse_frontend_config_settings(text)
+    if (settings is None or not isinstance(overrides, dict) or
+            any(not isinstance(key, str) or
+                re.fullmatch(r"[a-z0-9_]+", key) is None or
+                not isinstance(value, str) or '"' in value or
+                "\r" in value or "\n" in value for key, value in overrides.items())):
+        return None
+    lines = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        key = line.split(" = ", 1)[0]
+        seen.add(key)
+        value = overrides.get(key)
+        lines.append(f'{key} = "{value}"' if value is not None else line)
+    lines.extend(f'{key} = "{value}"' for key, value in overrides.items()
+                 if key not in seen)
+    updated = "\n".join(lines) + "\n"
+    return updated if frame_step_config_valid(updated) else None
 
 
 def sha256_file(path: Path, maximum: int) -> tuple[str, int]:
@@ -454,25 +484,28 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
     config = smoke.write_frontend_config(
         work, captures, direct_log=True, system_directory=system_directory,
         null_audio=True)
-    with config.open("a", encoding="utf-8") as stream:
-        stream.write("\n".join((
-            'config_save_on_exit = "false"',
-            f'libretro_directory = "{cores}"',
-            f'libretro_info_path = "{info_dir}"',
-            f'savefile_directory = "{work}"',
-            f'savestate_directory = "{work}"',
-            'input_exit_emulator = "escape"',
-            'input_enable_hotkey = "nul"',
-            'quit_press_twice = "false"',
-            'stdin_cmd_enable = "true"',
-            'network_cmd_enable = "false"',
-        )) + "\n")
     try:
         config_text = config.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
         raise QualificationError("preflight", "frame-step-configuration-unavailable") from error
-    if not frame_step_config_valid(config_text):
+    updated_config = upsert_frontend_config_settings(config_text, {
+        "config_save_on_exit": "false",
+        "libretro_directory": str(cores),
+        "libretro_info_path": str(info_dir),
+        "savefile_directory": str(work),
+        "savestate_directory": str(work),
+        "input_exit_emulator": "escape",
+        "input_enable_hotkey": "nul",
+        "quit_press_twice": "false",
+        "stdin_cmd_enable": "true",
+        "network_cmd_enable": "false",
+    })
+    if updated_config is None:
         raise QualificationError("preflight", "frame-step-configuration-invalid")
+    try:
+        config.write_text(updated_config, encoding="utf-8")
+    except OSError as error:
+        raise QualificationError("preflight", "frame-step-configuration-unavailable") from error
     config_digest = sha256_file(config, 64 * 1024)[0]
     return {
         "invocation": invocation, "work": work, "captures": captures,

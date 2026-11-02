@@ -560,6 +560,38 @@ class LB2FrontendContractTests(unittest.TestCase):
             'stdin_cmd_enable = "true"\nstdin_cmd_enable = "true"\n'
             'network_cmd_enable = "false"\n'))
 
+    def test_frame_step_config_upserts_existing_keys_and_rejects_bad_source(self):
+        source = (
+            'video_driver = "gl"\n'
+            'savefile_directory = "/tmp/old saves"\n'
+            'savestate_directory = "/tmp/old states"\n'
+            'stdin_cmd_enable = "false"\n'
+            'network_cmd_enable = "true"\n'
+            'audio_driver = "null"\n'
+        )
+        updated = route.upsert_frontend_config_settings(source, {
+            "savefile_directory": "/tmp/private route/save files",
+            "savestate_directory": "/tmp/private route/save states",
+            "stdin_cmd_enable": "true",
+            "network_cmd_enable": "false",
+        })
+        self.assertIsNotNone(updated)
+        self.assertEqual(updated.splitlines(), [
+            'video_driver = "gl"',
+            'savefile_directory = "/tmp/private route/save files"',
+            'savestate_directory = "/tmp/private route/save states"',
+            'stdin_cmd_enable = "true"',
+            'network_cmd_enable = "false"',
+            'audio_driver = "null"',
+        ])
+        self.assertEqual(updated.count("savefile_directory ="), 1)
+        self.assertEqual(updated.count("savestate_directory ="), 1)
+        self.assertTrue(route.frame_step_config_valid(updated))
+        self.assertIsNone(route.upsert_frontend_config_settings(
+            source + 'video_driver = "duplicate"\n', {"stdin_cmd_enable": "true"}))
+        self.assertIsNone(route.upsert_frontend_config_settings(
+            source + "not a config setting\n", {"stdin_cmd_enable": "true"}))
+
     def test_frame_control_requires_the_private_stdin_channel_and_fixed_commands(self):
         class Smoke:
             class SmokeBlocked(RuntimeError):
