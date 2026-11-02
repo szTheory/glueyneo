@@ -114,8 +114,9 @@ class LB2FrontendContractTests(unittest.TestCase):
         work.mkdir(parents=True, mode=0o700)
         capture_rows = []
         expected = [("startup-title", "title"),
+                    ("how-to-play", "how_to_play"),
                     ("character-selection", "character_select"),
-                    ("active-match", "active_match"),
+                    ("first-match", "active_match"),
                     ("active-match-before-exchange", "active_match"),
                     ("active-match-after-exchange", "active_match")]
         for index, (stage, token) in enumerate(expected):
@@ -126,7 +127,8 @@ class LB2FrontendContractTests(unittest.TestCase):
                                  "relative_path": f"captures/{image.name}",
                                  "sha256": self.digest(image),
                                  "binding": {"successful_video_interval": [
-                                     (11, 12), (24, 27), (35, 36), (40, 41), (150, 160)
+                                     (11, 12), (18, 19), (22, 23), (35, 36),
+                                     (35, 36), (150, 160)
                                  ][index]}})
         manifest["game_zip"]["sha256"]
         active_text = "kaede moriya time 99 default stage"
@@ -154,20 +156,24 @@ class LB2FrontendContractTests(unittest.TestCase):
             "startup_ready": {"event_kind": "R", "sample_sequence": 8,
                                "sampled_mask": 0, "successful_video_sequence": 8,
                                "executed_cycles": 1_620_000, "invocation_id": invocation},
-            "ordered_checkpoints": ["bios_title_demo_ready", "title", "character_select", "active_match",
-                                    "movement_attack_release"],
+            "ordered_checkpoints": ["bios_title_demo_ready", "title",
+                                    "how_to_play_interstitial", "character_select",
+                                    "first_match_moriya", "movement_attack_release"],
             "captures": capture_rows,
             "selector_inputs": [{"phase": phase, "mask": mask, "frames": 1,
                                  "guest_frame_start": frame,
                                  "guest_frame_end": frame}
                                 for phase, mask, frame in zip(
                                     route.SELECTOR_PHASES, route.SELECTOR_MASKS,
-                                    (9, 10, 15, 16, 30, 31))],
+                                    (9, 10, 15, 16, 20, 21, 29, 30))],
+            "selection_target": {"player1": "Kaede",
+                                 "evidence": "fresh-default-p1-highlight-before-confirmation",
+                                 "capture_sha256": capture_rows[2]["sha256"]},
             "active_input_rows": list(route.ROUTE_MASKS),
             "visible_effect": {"changed_pixels": 120, "sampled_pixels": 1000,
                                "changed_fraction": 0.12},
             "stage_evidence": {"selection_policy": "ordinary-default",
-                               "active_match_frame_sha256": capture_rows[2]["sha256"],
+                               "active_match_frame_sha256": capture_rows[3]["sha256"],
                                "recognized_hud_text": active_text},
             "frontend_identity": {"bundle_identifier": route.EXPECTED_FRONTEND_ID,
                                   "version": route.EXPECTED_FRONTEND_VERSION,
@@ -283,12 +289,13 @@ class LB2FrontendContractTests(unittest.TestCase):
     def test_fixed_target_and_masks_are_immutable_plan_values(self):
         self.assertEqual(route.MAX_GUEST_FRAMES, 3600)
         self.assertEqual(route.ROUTE_MASKS, tuple([0x20] * 8 + [0, 0x40] + [0] * 30))
-        self.assertEqual(route.SELECTOR_MASKS, (1, 0, 2, 0, 0x40, 0))
+        self.assertEqual(route.SELECTOR_MASKS, (1, 0, 2, 0, 0x40, 0, 0x40, 0))
         self.assertEqual(route.SELECTOR_PHASES,
                          ("credit", "credit-release", "p1-start", "p1-start-release",
-                          "confirm-p1-character", "confirm-release"))
+                          "advance-how-to-play", "advance-how-to-play-release",
+                          "confirm-kaede", "confirm-kaede-release"))
         self.assertEqual(route.ROUTE_ID,
-                         "lb2-kaede-vs-moriya-right8-a1-neutral30-credit-ready-sample-ack-v4")
+                         "lb2-kaede-vs-moriya-right8-a1-neutral30-how-to-play-kaede-confirm-v5")
 
     def test_frontend_environment_uses_private_storage_and_no_inherited_credentials(self):
         work = self.output / "isolated-work"
@@ -618,7 +625,7 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["timeout"], 3.0)
 
     def test_title_visual_classifier_accepts_lb2_logo_and_rejects_attract_and_black(self):
-        width, height = 96, route.LB2_TITLE_SAMPLE_HEIGHT
+        width, height = route.LB2_TITLE_SAMPLE_WIDTH, route.LB2_TITLE_SAMPLE_HEIGHT
 
         def frame(color):
             return bytearray(color * (width * height))
@@ -638,29 +645,36 @@ class LB2FrontendContractTests(unittest.TestCase):
                 return route.classify_capture(self.game, 20.0, stage)[0]
 
         title = frame((80, 80, 80))
-        paint(title, 8, 8, 28, 39, (240, 150, 40))
-        paint(title, 34, 5, 56, 40, (40, 80, 240))
-        paint(title, 62, 9, 86, 38, (240, 200, 40))
-        paint(title, 42, 1, 52, 7, (160, 40, 240))
-        paint(title, 8, 49, 40, 55, (25, 70, 230))
-        paint(title, 45, 52, 85, 58, (25, 190, 220))
+        paint(title, 4, 3, 19, 27, (240, 150, 40))
+        paint(title, 23, 2, 38, 28, (40, 80, 240))
+        paint(title, 42, 4, 60, 26, (240, 200, 40))
+        paint(title, 27, 0, 34, 3, (160, 40, 240))
+        paint(title, 5, 35, 30, 40, (25, 70, 230))
+        paint(title, 34, 42, 58, 48, (25, 190, 220))
 
         # The title-like colors are deliberately present in this demo control:
         # recognized attract text must veto a logo-color match.
         attract = frame((72, 72, 72))
-        paint(attract, 8, 8, 28, 39, (240, 150, 40))
-        paint(attract, 34, 5, 56, 40, (40, 80, 240))
-        paint(attract, 62, 9, 86, 38, (240, 200, 40))
-        paint(attract, 42, 1, 52, 7, (160, 40, 240))
+        paint(attract, 4, 3, 19, 27, (240, 150, 40))
+        paint(attract, 23, 2, 38, 28, (40, 80, 240))
+        paint(attract, 42, 4, 60, 26, (240, 200, 40))
+        paint(attract, 27, 0, 34, 3, (160, 40, 240))
         black = frame((0, 0, 0))
         selection = frame((70, 70, 70))
-        paint(selection, 8, 8, 28, 39, (240, 150, 40))
-        paint(selection, 34, 5, 56, 40, (40, 80, 240))
-        paint(selection, 62, 9, 86, 38, (240, 200, 40))
-        paint(selection, 42, 1, 52, 7, (160, 40, 240))
+        paint(selection, 4, 3, 19, 27, (240, 150, 40))
+        paint(selection, 23, 2, 38, 28, (40, 80, 240))
+        paint(selection, 42, 4, 60, 26, (240, 200, 40))
+        paint(selection, 27, 0, 34, 3, (160, 40, 240))
+        paint(selection, 8, 37, 22, 51, (240, 240, 240))
+        tutorial = frame((70, 70, 70))
+        paint(tutorial, 4, 3, 19, 27, (240, 150, 40))
+        paint(tutorial, 23, 2, 38, 28, (40, 80, 240))
+        paint(tutorial, 42, 4, 60, 26, (240, 200, 40))
+        paint(tutorial, 27, 0, 34, 3, (160, 40, 240))
+        paint(tutorial, 8, 36, 22, 41, (240, 240, 240))
 
         self.assertEqual(classify(title, stage="startup-title"), "title")
-        self.assertEqual(classify(attract, "how to play", "character-selection"),
+        self.assertEqual(classify(attract, "attract demo", "how-to-play"),
                          "unknown")
         self.assertEqual(classify(black), "unknown")
         self.assertEqual(classify(selection, "select", "character-selection"),
@@ -668,9 +682,17 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(classify(selection, stage="character-selection"),
                          "character_select")
         self.assertEqual(classify(selection), "unknown")
+        self.assertEqual(classify(selection, "how to play", "character-selection"),
+                         "how_to_play")
+        self.assertEqual(classify(tutorial, stage="how-to-play"), "how_to_play")
+        self.assertEqual(classify(tutorial, stage="character-selection"), "unknown")
+        self.assertEqual(classify(tutorial, stage="active-match"), "unknown")
+        self.assertEqual(route.classify_capture_text("How To Play Select"), "how_to_play")
+        self.assertEqual(route.classify_capture_text("Player Select"), "character_select")
+        self.assertEqual(route.classify_capture_text("Select your fighter"), "unknown")
 
-    def test_selection_text_vetoes_title_palette_match(self):
-        width, height = 96, route.LB2_TITLE_SAMPLE_HEIGHT
+    def test_selection_footer_distinguishes_player_select_from_tutorial_palette(self):
+        width, height = route.LB2_TITLE_SAMPLE_WIDTH, route.LB2_TITLE_SAMPLE_HEIGHT
         image = bytearray((80, 80, 80) * (width * height))
 
         def paint(left, top, right, bottom, color):
@@ -679,10 +701,11 @@ class LB2FrontendContractTests(unittest.TestCase):
                     offset = (y * width + x) * 3
                     image[offset:offset + 3] = bytes(color)
 
-        paint(8, 8, 28, 39, (240, 150, 40))
-        paint(34, 5, 56, 40, (40, 80, 240))
-        paint(62, 9, 86, 38, (240, 200, 40))
-        paint(42, 1, 52, 7, (160, 40, 240))
+        paint(4, 3, 19, 27, (240, 150, 40))
+        paint(23, 2, 38, 28, (40, 80, 240))
+        paint(42, 4, 60, 26, (240, 200, 40))
+        paint(27, 0, 34, 3, (160, 40, 240))
+        paint(8, 37, 22, 51, (240, 240, 240))
         encoded = base64.b64encode(image).decode("ascii")
         result = mock.Mock(returncode=0,
                            stdout="sample|" + encoded + "|select")
@@ -1000,10 +1023,44 @@ class LB2FrontendContractTests(unittest.TestCase):
     def test_route_receipt_requires_real_capture_files_and_ordered_evidence(self):
         manifest = route.load_manifest(self.write_manifest(), self.output)
         receipt_path, receipt = self.make_receipt(manifest)
-        self.assertEqual(route.validate_receipt(manifest, self.output)["status"], "pass")
+        try:
+            accepted = route.validate_receipt(manifest, self.output)["status"] == "pass"
+        except route.QualificationError:
+            accepted = False
+        self.assertTrue(accepted, "complete How To Play→Kaede→Moriya evidence must pass")
         receipt["active_input_rows"][9] = 0
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+    def test_route_receipt_rejects_how_to_play_as_selection_and_requires_second_confirm(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        receipt_path, receipt = self.make_receipt(manifest)
+        receipt["captures"][1]["token"] = "character_select"
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["captures"][1]["token"] = "how_to_play"
+        receipt["selector_inputs"] = receipt["selector_inputs"][:6]
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+    def test_route_receipt_binds_fresh_selection_to_kaede_before_confirm(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        receipt_path, receipt = self.make_receipt(manifest)
+        receipt["selector_inputs"][6]["guest_frame_start"] = 21
+        receipt["selector_inputs"][6]["guest_frame_end"] = 21
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["selector_inputs"][6]["guest_frame_start"] = 29
+        receipt["selector_inputs"][6]["guest_frame_end"] = 29
+        receipt["selection_target"]["player1"] = "Moriya"
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         with self.assertRaises(route.QualificationError):
             route.validate_receipt(manifest, self.output)
 
