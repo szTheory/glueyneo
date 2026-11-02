@@ -6,11 +6,11 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 3
 status: executing
-stopped_at: Completed 09-02-PLAN.md
-last_updated: "2026-11-02T23:19:04.525Z"
+stopped_at: Plan 09-03 precondition unmet; waiting on private execution inputs
+last_updated: "2026-11-02T23:23:44.737Z"
 last_activity: 2026-11-02
-last_activity_desc: Plan 09-02 complete; Phase 09 remains in progress
-state_head: 06d29cef4d3628cf8ff0fc044231ee976f03ebe0
+last_activity_desc: Plan 09-03 precondition unmet; waiting for private frontend inputs
+state_head: 12fcbf4d0b7359721684ef0790619db61f90be58
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,8 +35,8 @@ Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
 Current Plan: 3
 Total Plans in Phase: 4
 Last finished plan: Phase 09 Plan 09-02; Phase 08 Task 08-06-02 remains incomplete pending its separate stopped acceptance path
-Status: Ready to execute
-Last activity: 2026-11-02 — Plan 09-02 native compatibility, old-snapshot, and process/isolation evidence completed
+Status: Waiting for Plan 09-03 private frontend inputs
+Last activity: 2026-11-02 — Plan 09-03 stopped at its unmet private execution precondition before any task work
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 complete; FRONT-04 remains pending actual RetroArch fresh-process acceptance in Plan 09-03.
 
 Progress: [░░░░░░░░░░] 0%
@@ -498,9 +498,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-02T23:19:04.502Z
-**Stopped at:** Completed 09-02-PLAN.md
-**Resume file:** None
+**Last session:** 2026-11-02T23:23:44.692Z
+**Stopped at:** Plan 09-03 precondition unmet; waiting on private execution inputs
+**Resume file:** phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
@@ -605,11 +605,8 @@ rewritten to manufacture a green result. No emulator process remains running.
 Private media, captures, PCM, digests and output paths remain in the ignored
 local evidence tree.
 
-**Next actor: user.** This plan boundary is complete. After resuming the GSD
-workflow, run `$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha` to
-continue with the remaining Phase 09 plans. Plan 09-02 has not started and
-Phase 09 remains incomplete. Context can be cleared; the plan, summary,
-checkpoint and state preserve this handoff.
+This was the handoff immediately after Plan 09-01 and is superseded by the
+Plan 09-02 completion and the current Plan 09-03 checkpoint below.
 
 ## Accumulated Context
 
@@ -617,3 +614,22 @@ checkpoint and state preserve this handoff.
 
 - Phase 09 edited: edited fields: depends_on
 - Phase 10 edited: edited fields: depends_on
+
+## Current Pause (2026-11-02): Phase 09 Plan 09-03 Preconditions
+
+Plan 09-02 passed its required native, adapter, ASan/UBSan, process-continuation
+and instance-isolation checks. The active workstream records `STATE-05`
+complete; `FRONT-04` remains pending actual fresh-process RetroArch acceptance.
+Plan 09-03 was not started because `PHASE09_INPUT_MANIFEST` and
+`PHASE09_OUTPUT_DIR` are unset in this execution environment. No frontend
+campaign ran. The shell also could not resolve a `retroarch` executable on
+`PATH`, so the pinned frontend remains unverified here.
+
+The checkpoint at
+[`phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md`](phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md)
+contains the minimum action. **Next actor: user.** Set both variables locally,
+confirm display/input access, and rerun `$gsd-execute-phase 09 --ws
+cpu-bus-diagnostic-sdk-alpha`. Plan 09-04 stays gated until Plan 09-03
+completes. Phase 08's separate safety stop is unchanged. The phase plans,
+Plan 09-02 summary, state and this checkpoint are saved; context can be
+cleared, retaining this checkout and ignored private evidence.
