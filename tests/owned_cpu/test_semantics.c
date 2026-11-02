@@ -39402,17 +39402,111 @@ static void btst_static_immediate_absolute_long_tests_modulo_eight_and_odd_bytes
     }
 }
 
-static void btst_static_displacement_neighbors_stay_unsupported(void) {
+static void btst_static_address_indirect_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[6];
         size_t length;
     } neighbors[] = {
-        {{0x08u, 0x10u, 0x00u, 0x00u}, 4u}, /* BTST #0,(A0) */
+        {{0x08u, 0x18u, 0x00u, 0x00u}, 4u}, /* BTST #0,(A0)+ */
         {{0x08u, 0x30u, 0x00u, 0x00u, 0x00u, 0x00u}, 6u}, /* indexed BTST */
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index)
         assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
                                                        neighbors[index].length);
+}
+
+/* Reached static BTST #imm,(An): memory operands are bytes, the low three
+ * bit-number bits select the tested bit, and only Z changes. UM Rev. 9.1
+ * Table 8-8 p. 8-7 gives 8(2/0)+; Table 8-1 p. 8-2 adds 4(1/0) for (An),
+ * totaling 12 clocks and three word/byte reads with no writes. */
+static void btst_static_immediate_address_indirect_tests_byte_for_all_bases(void) {
+    static const uint16_t bit_numbers[] = {
+        0u, 1u, 7u, 8u, 15u, 16u, 23u, 255u,
+    };
+    for (unsigned base_register = 0u; base_register < 8u; ++base_register) {
+        for (size_t index = 0u;
+             index < sizeof(bit_numbers) / sizeof(bit_numbers[0]); ++index) {
+            const unsigned bit = (unsigned)(bit_numbers[index] & 7u);
+            const uint8_t mask = (uint8_t)(UINT8_C(1) << bit);
+            const uint8_t operand = (index & 1u) == 0u
+                ? mask : (uint8_t)~mask;
+            const uint32_t target = UINT32_C(0x181) +
+                (uint32_t)(base_register * 2u) + (uint32_t)(index * 2u);
+            uint8_t program[4];
+            size_t length = 0u;
+            emit_word(program, &length,
+                      (uint16_t)(UINT16_C(0x0810) | (uint16_t)base_register));
+            emit_word(program, &length, bit_numbers[index]);
+
+            memset(&memory, 0, sizeof(memory));
+            create_cpu();
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, length));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            before.address_registers[base_register] = target;
+            before.ssp = before.address_registers[7];
+            before.sr = (index & 2u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x271b);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            memory.rom[target] = operand;
+
+            const size_t reads_before = memory.reads;
+            const size_t byte_reads_before = memory.byte_reads;
+            const size_t ordered_before = memory.ordered_read_count;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                    memory.read_addresses[reads_before + 1u]);
+            TEST_ASSERT_EQUAL_UINT(1u, memory.byte_reads - byte_reads_before);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                                    memory.byte_read_addresses[byte_reads_before]);
+            TEST_ASSERT_EQUAL_HEX8(operand,
+                                   memory.byte_read_values[byte_reads_before]);
+            TEST_ASSERT_EQUAL_UINT(3u,
+                                   memory.ordered_read_count - ordered_before);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                memory.ordered_read_addresses[ordered_before]);
+            TEST_ASSERT_EQUAL_UINT8(2u,
+                memory.ordered_read_widths[ordered_before]);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                memory.ordered_read_addresses[ordered_before + 1u]);
+            TEST_ASSERT_EQUAL_UINT8(2u,
+                memory.ordered_read_widths[ordered_before + 1u]);
+            TEST_ASSERT_EQUAL_HEX32(target,
+                memory.ordered_read_addresses[ordered_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT8(1u,
+                memory.ordered_read_widths[ordered_before + 2u]);
+            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &after));
+            uint16_t expected_sr = (uint16_t)(before.sr &
+                (uint16_t)~UINT16_C(0x0004));
+            if ((operand & mask) == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+            }
+            owned_cpu_destroy(cpu);
+            cpu = NULL;
+        }
+    }
 }
 
 /* Guest-observed (05-02 task 2): all unimplemented A-line opcode words enter
@@ -39890,7 +39984,7 @@ static void btst_and_dynamic_bit_modify_unimplemented_neighbors_stay_unsupported
         size_t length;
         const char *name;
     } neighbors[] = {
-        {{0x08u, 0x10u, 0x00u, 0x00u}, 4u, "BTST #0,(A0)"},
+        {{0x08u, 0x18u, 0x00u, 0x00u}, 4u, "BTST #0,(A0)+"},
         {{0x03u, 0x40u, 0x00u, 0x00u}, 2u, "BCHG D1,D0"},
         {{0x03u, 0x80u, 0x00u, 0x00u}, 2u, "BCLR D1,D0"},
         {{0x03u, 0xbau, 0x00u, 0x00u}, 4u, "BCLR D1,(d16,PC)"},
@@ -40069,6 +40163,12 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "adda_direct_register_neighbors_stay_unsupported") == 0)
             RUN_TEST(adda_direct_register_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
+                        "btst_static_immediate_address_indirect_tests_byte_for_all_bases") == 0)
+            RUN_TEST(btst_static_immediate_address_indirect_tests_byte_for_all_bases);
+        else if (strcmp(argv[2],
+                        "btst_static_address_indirect_neighbors_stay_unsupported") == 0)
+            RUN_TEST(btst_static_address_indirect_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
                         "cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles") == 0)
             RUN_TEST(cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles);
@@ -40793,8 +40893,9 @@ int main(int argc, char **argv) {
     RUN_TEST(dynamic_bit_modify_memory_operations_cover_all_alterable_eas);
     RUN_TEST(dynamic_bit_modify_postincrement_host_faults_preserve_state_and_context);
     RUN_TEST(btst_static_immediate_displacement_tests_byte_for_all_bases);
+    RUN_TEST(btst_static_immediate_address_indirect_tests_byte_for_all_bases);
     RUN_TEST(btst_static_immediate_absolute_long_tests_modulo_eight_and_odd_bytes);
-    RUN_TEST(btst_static_displacement_neighbors_stay_unsupported);
+    RUN_TEST(btst_static_address_indirect_neighbors_stay_unsupported);
     RUN_TEST(line_a_unimplemented_opcodes_enter_vector_ten);
     RUN_TEST(unimplemented_line_f_neighbor_stays_unsupported);
     RUN_TEST(bclr_static_immediate_displacement_clears_byte_for_all_address_registers);
