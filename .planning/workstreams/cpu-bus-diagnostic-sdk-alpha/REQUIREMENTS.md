@@ -44,7 +44,7 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 ### Safe progress and compatibility
 
 - [ ] **FRONT-04**: A Last Blade 2 player can save and restore a supported game position through actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation policy.
-- [ ] **STATE-05**: A host can identify the newly admitted board/media/configuration and its separate state, replay, save and ABI compatibility, reject incompatible restoration without mutation, and retain the accepted existing-profile loading and progress contracts.
+- [x] **STATE-05**: A host can identify the newly admitted board/media/configuration and its separate state, replay, save and ABI compatibility, reject incompatible restoration without mutation, and retain the accepted existing-profile loading and progress contracts.
 
 ### Usable releases and integration
 
@@ -153,10 +153,12 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 
 Requirements were confirmed on 2026-10-30. The [execution roadmap](ROADMAP.md)
 maps every requirement to exactly one final owning phase, continuing after
-archived Phase 07. The roadmap was approved on 2026-10-30; all requirements remain pending
+archived Phase 07. At approval on 2026-10-30, all requirements were pending
 implementation. Phase 08 has thirteen allocated plans, eight complete. Revised 08-09 and
 08-13 pass independent planning review; 08-06 actual acceptance is held and
-the remaining four gap plans are uncompleted. All requirement rows stay Pending.
+the remaining four gap plans are uncompleted. STATE-05 is complete on the native
+compatibility, safe-restore, and retained-profile evidence in Phase 09 Plan 09-02;
+FRONT-04 remains pending actual RetroArch fresh-process acceptance in Plan 09-03.
 
 Phase 08 includes the working Metal Slug X archive layout, useful installable
 artifacts and player instructions immediately. Phase 09 owns final acceptance
@@ -174,7 +176,7 @@ qualifying release at a separately invoked Phase 08 shipping boundary.
 | PLAY-01 | Phase 08 | Pending|
 | PLAY-02 | Phase 09 | Complete |
 | FRONT-04 | Phase 09 | Pending |
-| STATE-05 | Phase 09 | Pending |
+| STATE-05 | Phase 09 | Complete |
 | DEL-07 | Phase 08 | Pending|
 | DEL-08 | Phase 10 | Pending |
 | DOC-04 | Phase 08 | Pending|

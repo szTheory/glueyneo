@@ -4,18 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 09-01-PLAN.md
-last_updated: "2026-11-02T22:30:51.782Z"
+stopped_at: Completed 09-02-PLAN.md
+last_updated: "2026-11-02T23:19:04.525Z"
 last_activity: 2026-11-02
-last_activity_desc: Phase 09 Plan 09-01 complete; Phase 09 remains in progress
-state_head: 00e26157673f92258a8eed026fb6e19f7ed66e50
+last_activity_desc: Phase 09 execution started
+state_head: 06d29cef4d3628cf8ff0fc044231ee976f03ebe0
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 19
-  completed_plans: 15
+  completed_plans: 16
   percent: 0
 ---
 
@@ -32,12 +32,12 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
-Current Plan: 2 (next; 09-02)
+Current Plan: 3
 Total Plans in Phase: 4
-Last finished plan: Phase 09 Plan 09-01; Phase 08 Task 08-06-02 remains incomplete pending its separate stopped acceptance path
-Status: Plan 09-01 complete. Phase 09 remains incomplete; Plans 09-02–09-04 have not started.
-Last activity: 2026-11-02 — Plan 09-01 route, archive and matched callback-audio evidence accepted
-Requirement tracking: LOAD-02 and PLAY-02 complete; FRONT-04 and STATE-05 remain pending for later Phase 09 work.
+Last finished plan: Phase 09 Plan 09-02; Phase 08 Task 08-06-02 remains incomplete pending its separate stopped acceptance path
+Status: Ready to execute
+Last activity: 2026-11-02 — Plan 09-02 native compatibility, old-snapshot, and process/isolation evidence completed
+Requirement tracking: LOAD-02, PLAY-02, and STATE-05 complete; FRONT-04 remains pending actual RetroArch fresh-process acceptance in Plan 09-03.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -66,6 +66,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P14 | 6m30s | 3 tasks | 7 files |
 | Phase 08 P15 | 14m | 2 tasks | 3 files |
 | Phase 09 P01 | multi-session, about 23h15m elapsed from first task commit; active time unmeasured | 3 tasks | 34 files |
+| Phase 09 P02 | 30m | 3 tasks | 14 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -326,6 +327,9 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 08]: Kept plan coverage empty and all six Phase 08 requirements Pending.
 - [Phase 08]: Strategy review supersedes the prior pause: keep every frozen actual RetroArch ZIP/BIOS case cold; use ReplayCheckpointSession only for post-hoc direct-core visual replay; do not use a new actual-frontend branch route without cold-parity proof. Next: $gsd-plan-phase 08 --ws cpu-bus-diagnostic-sdk-alpha. — The actual runner launches each RetroArch case before the direct-core GNMV verifier. The current cache shortens only verifier replay, not the actual frontend schedule. See D8-21 in 08-CONTEXT.md.
 - [Phase 09]: Use cumulative callback sample-count boundaries while retaining exact shared-prefix PCM, nonempty music blocks and a differing action suffix; per-row counts remain diagnostic.
+- [Phase 09]: LB2 uses configuration 3 while GNST format, replay, and public ABI identities remain 1; MSX stays at configuration 2.
+- [Phase 09]: LB2 uses checked SRAM through existing GNSV v1 identity 1 with profile and media gates.
+- [Phase 09]: Native process evidence does not close actual RetroArch fresh-process acceptance; Plan 09-03 owns that proof.
 
 ### Blockers
 
@@ -494,9 +498,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-02T22:30:51.745Z
-**Stopped at:** Completed 09-01-PLAN.md
-**Resume file:** phases/09-last-blade-2-and-safe-progress/09-01-CHECKPOINT.md
+**Last session:** 2026-11-02T23:19:04.502Z
+**Stopped at:** Completed 09-02-PLAN.md
+**Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 

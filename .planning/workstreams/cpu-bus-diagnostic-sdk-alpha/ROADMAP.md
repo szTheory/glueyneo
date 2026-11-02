@@ -99,7 +99,7 @@ Plans:
 ### Phase 09: Last Blade 2 and safe progress
 
 **Goal**: A player can load the selected Last Blade 2 ZIP into its genuine machine profile, play a bounded P1 match route and restore a supported position across a fresh RetroArch process while existing profiles remain usable.
-**Depends on**: Phase 08
+**Depends on**: None. Use the ZIP/BIOS loader already in the repository.
 **Requirements**: LOAD-02, PLAY-02, FRONT-04, STATE-05
 **Success Criteria** (what must be TRUE):
   1. Both selected Metal Slug X and Last Blade 2 ZIP layouts load without archive renaming or rebuilding, including verified renamed members and unambiguous extra revisions in merged archives; ambiguous or incompatible inputs reject explicitly.
@@ -107,13 +107,25 @@ Plans:
   3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
   4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
   5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
-**Plans**: TBD
+**Plans**: 2/4 plans executed across 4 waves.
+Plans:
+**Wave 1**
+- [x] 09-01-PLAN.md — Prove one genuine LB2 match route end to end.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 09-02-PLAN.md — Preserve state compatibility and independent-instance behavior.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 09-03-PLAN.md — Restore a match across a fresh RetroArch process under both SRAM policies.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 09-04-PLAN.md — Document the proven player route and close evidence/privacy checks.
 **UI hint**: no
 
 ### Phase 10: Downloaded player proof and Playstead handoff
 
 **Goal**: A maintainer can reproduce the exact release-to-install-to-RetroArch player path, and a Playstead integrator can consume the working core's source-linked provider handoff with remaining consumer work explicit.
-**Depends on**: Phase 09
+**Depends on**: Phase 08, Phase 09
 **Requirements**: DEL-08, HOST-01
 **Success Criteria** (what must be TRUE):
   1. A maintainer reproduces release acquisition, download verification, installation and actual RetroArch public-fixture startup, delivered input, audio, progress and orderly exit using the exact delivered artifacts and recorded source/configuration identities.
@@ -199,7 +211,7 @@ and phase boundaries preserved. The original Phase 08 plan set has seven of eigh
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 08. ZIP and BIOS first play | v0.3 | 14/15 | Incomplete; Plan 06 remains under GUIHOLD; all non-GUI gaps are complete | - |
-| 09. Last Blade 2 and safe progress | v0.3 | 0/TBD | Not started | - |
+| 09. Last Blade 2 and safe progress | v0.3 | 2/4 | In Progress | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
