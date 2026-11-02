@@ -126,23 +126,26 @@ the cause and the user action in
 [MVS import and load errors](ownership-and-errors.md#mvs-import-and-load-errors);
 the Libretro adapter's load and rejection log lines are documented there too.
 
-The selected mode accepts one `mslugx` game archive and a separate board/BIOS
-archive. It resolves the 13 game members, Europe MVS BIOS, `sm1.sm1` audio BIOS,
-and `000-lo.lo` board zoom table against the pinned CRC/SHA-1 identities below.
-All three BIOS/board roles are required for this ZIP mode and produce a GNMV v3
-bundle. This requirement is separate from the native v1/v2 compatibility
-contract; this importer does not synthesize missing firmware or board data.
-Each source archive may also contain safe flat extras. They are fully expanded
-within the per-entry bound and CRC-checked before being discarded. Renaming or
-reordering a valid source member does not change its role or output bytes; a
-candidate must still match the pinned payload identity. Byte-identical aliases
-may collapse after validation, while conflicting role data is rejected.
-Duplicate names, path-like or unsafe names, malformed extents, ZIP64,
-unsupported compression/features, invalid CRCs, and missing or mismatched
-required roles are rejected. ZIP32 entries may use only the DEFLATE
-compression-level hint bits on DEFLATE members; those bits are rejected on
-stored members. The table is a differential source map and does not claim that
-this BIOS variant is compatible with physical hardware.
+The selected mode accepts either the pinned `mslugx` game archive or the
+selected later-revision `lastbld2` archive, plus a separate BIOS archive. It
+resolves each game only against its finite source identity table and emits the
+corresponding MSX or LB2 GNMV v3 profile. Europe MVS BIOS, `sm1.sm1` audio BIOS,
+and `000-lo.lo` board zoom data are required for either selected profile. This
+requirement is separate from the native v1/v2 compatibility contract; the
+importer does not synthesize missing firmware or board data. Each archive may
+also contain safe flat extras. They are fully expanded within the per-entry
+bound and CRC-checked before being discarded. Renaming, reordering or changing
+stored members to DEFLATE does not change role assignment or normalized bytes;
+each candidate must still match the pinned payload identity. Byte-identical
+aliases may collapse after validation, while conflicting role data is rejected.
+If both complete selected game profiles occur in the same archive, the stable
+`ambiguous` status is returned independent of ZIP order. Duplicate names,
+path-like or unsafe names, malformed extents, ZIP64, unsupported
+compression/features, invalid CRCs, and missing or mismatched required roles
+are rejected. ZIP32 entries may use only the DEFLATE compression-level hint
+bits on DEFLATE members; those bits are rejected on stored members. These maps
+are differential source metadata and do not claim compatibility with physical
+hardware.
 
 | Source members | GNMV region | Mapping |
 |---|---|---|
@@ -154,6 +157,29 @@ this BIOS variant is compatible with physical hardware.
 | `sp-s2.sp1` | BIOS | Adjacent byte swap into a zero-filled `0x80000` region |
 | `sm1.sm1` | Audio BIOS, role 7 | Exact `0x20000` copy; required for selected ZIP import |
 | `000-lo.lo` | Y-zoom lookup, role 8 | Exact `0x20000` copy; required for selected ZIP import |
+
+## Later-revision Last Blade 2 source map
+
+The second selected table is MAME `ROM_START(lastbld2)` at the same pinned
+revision. It identifies the MVS/AES later revision, ID-0243. Its 14 game
+members load as a 5 MiB word-swapped program, 128 KiB fixed and audio-program
+regions, 16 MiB concatenated samples, and 48 MiB interleaved sprites. The
+shared BIOS/audio-BIOS/Y-zoom roles bring the normalized v3 output to 70 MiB
+plus 112 bytes of GNMV framing. [Pinned MAME ROM definition](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp#L8452-L8474)
+
+| Region | Members | Normalized load |
+|---|---|---|
+| Program | `243-pg1.p1`, `243-pg2.sp2` | Word-swap; offsets `0`, `0x100000` |
+| Fixed | `243-s1.s1` | Copy at `0` |
+| Audio program | `243-m1.m1` | Copy at `0` |
+| Samples | `243-v1.v1` through `243-v4.v4` | Concatenate at `0`, `0x400000`, `0x800000`, `0xc00000` |
+| Sprites | `243-c1.c1` through `243-c6.c6` | Three 8 MiB pairs, even/odd lanes at `0`, `0x1000000`, `0x2000000` |
+| BIOS | `sp-s2.sp1` | Shared Europe MVS BIOS transform and profile-specific region size |
+| Audio BIOS / Y-zoom | `sm1.sm1`, `000-lo.lo` | Exact 128 KiB copies; both required in selected ZIP mode |
+
+Names are diagnostic aids only. The importer verifies each member's pinned
+size, CRC-32 and SHA-1 before applying these loads; the complete source identity
+table remains in `src/host/mvs_archive.c`.
 
 The selected source identities are:
 
@@ -209,33 +235,43 @@ archives together:
 | Raw ZIP bytes across game and BIOS archives | 128 MiB |
 | Central-directory entries per archive | 64 |
 | Expanded bytes in one entry | 8 MiB |
-| Expanded bytes across both archives | 128 MiB |
-| Candidate comparisons per import | 1,024 |
+| Expanded bytes across both archives | 134 MiB |
+| Candidate comparisons per import | 1,920 |
 | Reusable member expansion scratch | 8 MiB |
-| Complete normalized GNMV output | 64 MiB + 112 bytes |
+| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes |
 
-The output ceiling is the maximum 64 MiB of role-region data plus a 16-byte
-bundle header and eight 12-byte role descriptors. The resolver checks archive
-byte, entry-count, and expanded-size limits before allocating the output. Each
-member and safe extra is expanded into the same scratch buffer, CRC-checked, and
-processed before the next member. A selected identity is hashed once per
-candidate member. The 1,024-comparison ceiling is 64 entries times 13 game
-identities plus 64 entries times three BIOS/board identities; there is no
-combinatorial search over role assignments. Each decompression, CRC, and SHA-1
-pass processes at most the 128 MiB aggregate expanded-input limit.
+The output ceiling is the profile maximum of 70 MiB of LB2 role-region data
+plus a 16-byte bundle header and eight 12-byte role descriptors; the existing
+MSX output remains capped at 64 MiB. Only the selected MSX and later-revision
+LB2 identity tables participate in resolution. Changed names, order or
+compression do not select a profile. Full pinned identity is checked before
+normalized aliases are collapsed, and an archive containing complete images
+for both profiles returns the stable `ambiguous` status regardless of entry
+order. Safe unrelated members remain extras.
+
+The resolver checks raw archive, combined raw input, entry-count and expanded
+limits before allocating output or scratch. Each member and safe extra is
+expanded into the same scratch buffer and CRC-checked before processing the
+next member. The shared BIOS candidates are compared once; the bounded game
+passes consider at most 13 MSX plus 14 LB2 identities per archive entry. The
+1,920-comparison ceiling is 64 entries times those 27 game identities plus 64
+entries times three shared BIOS/board identities. There is no combinatorial
+search over role assignments. Each aggregate decompression, CRC or SHA-1 pass
+processes no more than 134 MiB of expanded input.
 
 During normalization, the caller still owns the bounded input buffers while the
-parser owns the output bundle, its one 8 MiB scratch area, and transient zlib
-state. The input + output + scratch subtotal is at most 200 MiB + 112 bytes.
+parser owns one profile output bundle, its one 8 MiB scratch area, and transient
+zlib state. The input + output + scratch subtotal is at most 206 MiB + 112 bytes
+for LB2, or 200 MiB + 112 bytes for MSX.
 This is a byte-buffer bound, not a process RSS cap: it excludes parser stack
 tables, zlib and C runtime bookkeeping, the importer process, and any old native
 machine or frontend allocations held by the caller. A 96 MiB archive therefore
 does not imply that all 96 MiB are expanded into another buffer.
 
 After normalization releases the ZIP buffers and scratch, a media replacement
-may briefly retain the normalized bundle (up to 64 MiB + 112 bytes), the old
+may briefly retain the normalized bundle (up to 70 MiB + 112 bytes), the old
 native region image, and the newly copied region image. For two maximum-sized
-images, that subtotal is 192 MiB + 112 bytes, plus each image's machine state,
+images, that subtotal is 210 MiB + 112 bytes, plus each image's machine state,
 working memory, audio buffers, and video state.
 Those allocations are outside the archive parser's counter and vary with the
 active image and caller. The parser writes the six source sprite lanes directly
@@ -1814,8 +1850,9 @@ last identity check and process launch.
 Each selected invocation has a 180-second build timeout, 30-second freshness
 dry-run timeout, 30-second importer timeout, and 120-second native-qualifier
 timeout. Input limits remain 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
-64 entries per archive, 8 MiB per entry, 128 MiB combined expanded source data,
-and 64 MiB + 112 bytes for the normalized bundle. The guest runner stops within
+64 entries per archive, 8 MiB per entry, 134 MiB combined expanded source data,
+and profile output ceilings of 64 MiB + 112 bytes (MSX) or 70 MiB + 112 bytes
+(LB2) for the normalized bundle. The guest runner stops within
 at most 256 chunks of 1,000,000 emulated cycles each; the optional scripted input schedule is limited
 to frame 1200 of 202,752 cycles each after attract/start, holding each button
 state until the next scheduled event. The wrapper accepts at

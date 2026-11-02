@@ -154,10 +154,10 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | ---: | --- | --- | --- |
 | 1 | `malformed` | Truncated archive, bad end-of-central-directory, corrupt central directory or local header, inconsistent or overlapping extents, unsafe member name | Re-obtain the archive; do not repair it |
 | 2 | `unsupported_feature` | ZIP64, multi-disk, encrypted or data-descriptor entry, unsupported compression method | Re-pack as a plain ZIP32 with stored or DEFLATE members |
-| 3 | `limit_exceeded` | Source archive over 96 MiB, combined limits, over 64 entries, member over 8 MiB expanded | Supply the expected archive; the limits are not configurable |
+| 3 | `limit_exceeded` | Source archive over 96 MiB, combined raw input over 128 MiB, expanded input over 134 MiB, over 64 entries or member over 8 MiB | Supply the expected archive; the limits are not configurable |
 | 5 | `decompress_failed` | DEFLATE stream, expanded size or member CRC validation failed | Re-obtain the archive |
 | 6 | `memory` | Bounded allocation for the import failed | Free memory and retry |
-| 7 | `ambiguous` | Duplicate raw member name or more than one valid end record | Re-pack with one entry per name |
+| 7 | `ambiguous` | Duplicate raw member name, more than one valid end record, conflicting role bytes or complete MSX and LB2 images in one archive | Remove the conflicting or competing image; ZIP order never selects a winner |
 | 8 | `missing_input` | A game or BIOS path does not exist or cannot be read | Check both paths |
 | 9 | `unsupported_set` | Game archive has a member that is not in the supported set, a wrong size or identity, or the set is incomplete | Supply the supported game archive |
 | 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
@@ -175,6 +175,12 @@ unsupported. If one input has several
 causes, the first failing check reports; fix it and run again. Exit 2 from the
 command line with the wrong number of arguments is a usage error printed as
 `usage: ...`, not an import class.
+
+Selected mode recognizes only the pinned Metal Slug X and later-revision Last
+Blade 2 member identities. Renamed, reordered or DEFLATE-packaged aliases still
+need the complete pinned content identity and byte-equal normalized role data.
+If both complete profiles are present, the importer returns `ambiguous`
+independently of member order and writes no output.
 
 The local qualification wrapper removes the configured importer artifact before
 building the `build/owned-debug/mvs_importer` and `mvs_qualify` targets, forcing the

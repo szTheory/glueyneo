@@ -862,9 +862,10 @@ def make_split_archives(*, replace_program: bool = False,
                         short_bios: bool = False,
                         bios_extras: tuple[tuple[str, bytes], ...] = (),
                         game_extras: tuple[tuple[str, bytes], ...] = (),
+                        game_compression: int = zipfile.ZIP_STORED,
                         identity_markers: bool = False) -> tuple[bytes, bytes]:
     game, bios = io.BytesIO(), io.BytesIO()
-    with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
+    with zipfile.ZipFile(game, "w", compression=game_compression,
                          allowZip64=False) as archive:
         for index, (name, size) in enumerate(GAME_MEMBERS.items()):
             if name == drop_member:
@@ -4333,14 +4334,142 @@ class ImporterTests(unittest.TestCase):
                 output_path = root / "must-not-exist.gnmv"
                 game_path.write_bytes(game)
                 bios_path.write_bytes(bios)
+                environment = dict(
+                    private_fixture_identity_environment(game, bios),
+                    MVS_IMPORT_TEST_STATS="1")
                 imported = subprocess.run(
                     [self.importer, "--selected", str(game_path),
                      str(bios_path), str(output_path)],
                     capture_output=True, text=True, check=False,
-                    env=private_fixture_identity_environment(game, bios))
+                    env=environment)
                 self.assertEqual(imported.returncode,
                                  IMPORT_EXIT["ambiguous"], imported.stderr)
                 self.assertFalse(output_path.exists())
+                reports = [line.removeprefix("MVS_ARCHIVE_TEST_STATS ")
+                           for line in imported.stderr.splitlines()
+                           if line.startswith("MVS_ARCHIVE_TEST_STATS ")]
+                self.assertEqual(len(reports), 1, imported.stderr)
+                stats = json.loads(reports[0])
+                self.assertLessEqual(stats["candidate_attempts"], 1920)
+                self.assertEqual(stats["live_bytes"], 0)
+
+    def test_selected_lb2_renamed_reordered_deflated_archive_is_identical(self) -> None:
+        game, bios = make_lb2_archives(identity_markers=True)
+        renamed_game = repackage_zip(
+            game, rename_members=True, reverse_members=True,
+            compression=zipfile.ZIP_DEFLATED)
+        renamed_bios = repackage_zip(
+            bios, rename_members=True, reverse_members=True,
+            compression=zipfile.ZIP_DEFLATED)
+        environment = private_fixture_identity_environment(game, bios)
+        with tempfile.TemporaryDirectory(prefix="mvs-lb2-layout-alias-") as directory:
+            root = Path(directory)
+            normalized: list[bytes] = []
+            for label, game_zip, bios_zip in (
+                    ("canonical", game, bios),
+                    ("opaque-deflated", renamed_game, renamed_bios)):
+                game_path = root / f"{label}-game.zip"
+                bios_path = root / f"{label}-bios.zip"
+                output_path = root / f"{label}.gnmv"
+                game_path.write_bytes(game_zip)
+                bios_path.write_bytes(bios_zip)
+                imported = subprocess.run(
+                    [self.importer, "--selected", str(game_path),
+                     str(bios_path), str(output_path)],
+                    capture_output=True, text=True, check=False,
+                    env=environment)
+                self.assertEqual(imported.returncode, 0, imported.stderr)
+                bundle = output_path.read_bytes()
+                self.assertEqual(struct.unpack_from(">III", bundle, 4),
+                                 (3, 0x4C42324D, 8))
+                normalized.append(bundle)
+            self.assertEqual(normalized[0], normalized[1])
+
+    def test_selected_lb2_expanded_union_accepts_134m_and_rejects_one_over(self) -> None:
+        mib = 1024 * 1024
+        chunk = b"L" * (8 * mib)
+        exact_extras = tuple(
+            (f"safe-extra-{index:02}.bin", chunk) for index in range(8)) + (
+                ("safe-extra-final.bin", b"L" * (3 * mib // 8)),)
+        over_extras = exact_extras[:-1] + (
+            ("safe-extra-final.bin", b"L" * (3 * mib // 8 + 1)),)
+        lb2_base = sum(size for _name, size in LB2_GAME_MEMBERS) + 3 * 0x20000
+        self.assertEqual(lb2_base + sum(len(payload)
+                                        for _name, payload in exact_extras),
+                         134 * mib)
+        with tempfile.TemporaryDirectory(prefix="mvs-lb2-expanded-bound-") as directory:
+            root = Path(directory)
+            for label, extras, expected in (
+                    ("exact-134m", exact_extras, 0),
+                    ("over-134m", over_extras,
+                     IMPORT_EXIT["limit_exceeded"])):
+                game, bios = make_lb2_archives(
+                    game_extras=extras, identity_markers=True)
+                self.assertLess(len(game), 96 * mib)
+                self.assertLess(len(game) + len(bios), 128 * mib)
+                game_path, bios_path = root / f"{label}-game.zip", root / f"{label}-bios.zip"
+                output_path = root / f"{label}.gnmv"
+                game_path.write_bytes(game)
+                bios_path.write_bytes(bios)
+                environment = dict(
+                    private_fixture_identity_environment(game, bios),
+                    MVS_IMPORT_TEST_STATS="1")
+                imported = subprocess.run(
+                    [self.importer, "--selected", str(game_path),
+                     str(bios_path), str(output_path)],
+                    capture_output=True, text=True, check=False,
+                    env=environment)
+                self.assertEqual(imported.returncode, expected,
+                                 imported.stderr)
+                reports = [line.removeprefix("MVS_ARCHIVE_TEST_STATS ")
+                           for line in imported.stderr.splitlines()
+                           if line.startswith("MVS_ARCHIVE_TEST_STATS ")]
+                self.assertEqual(len(reports), 1, imported.stderr)
+                stats = json.loads(reports[0])
+                self.assertLessEqual(stats["candidate_attempts"], 1920)
+                if expected == 0:
+                    with output_path.open("rb") as normalized:
+                        header = normalized.read(16)
+                    self.assertEqual(struct.unpack_from(">III", header, 4),
+                                     (3, 0x4C42324D, 8))
+                    self.assertEqual(stats["live_bytes"], 70 * mib + 112)
+                    self.assertLessEqual(stats["peak_bytes"], 80 * mib)
+                else:
+                    self.assertFalse(output_path.exists())
+                    self.assertEqual(stats["live_bytes"], 0)
+                    self.assertEqual(stats["allocation_attempts"], 0)
+
+    def test_selected_compressed_payload_can_use_the_96m_source_zip_cap(self) -> None:
+        mib = 1024 * 1024
+        expanded = hashlib.shake_256(b"selected-source-zip-cap-fixture").digest(
+            65 * mib)
+        extras = tuple(
+            (f"high-entropy-{index:02}.deflated",
+             memoryview(expanded)[index * 8 * mib:(index + 1) * 8 * mib])
+            for index in range(8)) + (
+                ("high-entropy-final.deflated",
+                 memoryview(expanded)[64 * mib:]),)
+        game, bios = make_split_archives(
+            game_extras=extras, game_compression=zipfile.ZIP_DEFLATED)
+        self.assertLess(len(game), 96 * mib)
+        self.assertGreater(len(game), 64 * mib)
+        self.assertLess(len(game) + len(bios), 128 * mib)
+        with zipfile.ZipFile(io.BytesIO(game), "r") as archive:
+            self.assertGreater(sum(info.compress_size
+                                   for info in archive.infolist()), 64 * mib)
+        with tempfile.TemporaryDirectory(prefix="mvs-selected-96m-compressed-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            output_path = root / "normalized.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path),
+                 str(bios_path), str(output_path)],
+                capture_output=True, text=True, check=False,
+                env=dict(os.environ, MVS_IMPORT_TEST_STATS="1"))
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            self.assertEqual(output_path.stat().st_size, 64 * mib + 112)
 
     def test_selected_resource_limits_accept_at_boundary_and_refuse_one_over(self) -> None:
         mib = 1024 * 1024
@@ -4400,7 +4529,7 @@ class ImporterTests(unittest.TestCase):
             assert_limit(over_member, over_member_output)
 
             base_expanded = sum(GAME_MEMBERS.values()) + 3 * 0x20000
-            exact_extra_size = 128 * mib - base_expanded
+            exact_extra_size = 134 * mib - base_expanded
 
             def expanded_extras(total: int) -> tuple[tuple[str, bytes], ...]:
                 items = []
@@ -4413,12 +4542,12 @@ class ImporterTests(unittest.TestCase):
                 return tuple(items)
 
             aggregate_exact, aggregate_exact_output = run_case(
-                root, "aggregate-128m", *make_split_archives(
+                root, "aggregate-134m", *make_split_archives(
                     game_extras=expanded_extras(exact_extra_size)))
             self.assertEqual(aggregate_exact.returncode, 0, aggregate_exact.stderr)
             self.assertEqual(aggregate_exact_output.stat().st_size, 64 * mib + 112)
             aggregate_over, aggregate_over_output = run_case(
-                root, "aggregate-128m-plus-one", *make_split_archives(
+                root, "aggregate-134m-plus-one", *make_split_archives(
                     game_extras=expanded_extras(exact_extra_size + 1)))
             assert_limit(aggregate_over, aggregate_over_output)
 
@@ -9226,6 +9355,12 @@ def main() -> int:
         ])
     elif args.mode == "lb2-import-contract":
         suite = unittest.TestSuite([
+            ImporterTests(
+                "test_selected_lb2_renamed_reordered_deflated_archive_is_identical"),
+            ImporterTests(
+                "test_selected_lb2_expanded_union_accepts_134m_and_rejects_one_over"),
+            ImporterTests(
+                "test_selected_compressed_payload_can_use_the_96m_source_zip_cap"),
             ImporterTests(
                 "test_selected_merged_complete_profiles_reject_ambiguity_independent_of_order"),
         ])

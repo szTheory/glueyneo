@@ -45,6 +45,7 @@
 #define SOURCE_ENTRIES_MAX 64u
 #define SOURCE_ZIP_MAX (96u * 1024u * 1024u)
 #define ZIP_INPUT_MAX (64u * 1024u * 1024u)
+#define SELECTED_EXPANDED_MAX (134u * 1024u * 1024u)
 #define REGION_MAX (48u * 1024u * 1024u)
 #define OUTPUT_MAX (64u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
 #define LB2_OUTPUT_MAX (70u * 1024u * 1024u + 16u + SELECTED_ROLE_MAX * 12u)
@@ -249,6 +250,13 @@ typedef struct {
     const char *sha1;
 } source_member;
 
+typedef struct {
+    zip_entry entries[SOURCE_ENTRIES_MAX];
+    uint8_t matched_masks[SOURCE_ENTRIES_MAX];
+    size_t count;
+    int named[3];
+} selected_bios_index;
+
 enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
 
 static const source_member selected_sources[] = {
@@ -299,6 +307,11 @@ static size_t selected_source_count(int profile) {
     return profile == SELECTED_PROFILE_LB2
         ? sizeof(selected_lb2_sources) / sizeof(selected_lb2_sources[0])
         : sizeof(selected_sources) / sizeof(selected_sources[0]);
+}
+
+static size_t selected_source_base(int profile) {
+    return profile == SELECTED_PROFILE_LB2
+        ? sizeof(selected_sources) / sizeof(selected_sources[0]) : 0u;
 }
 
 static uint32_t expected_selected_size(uint32_t role, int profile) {
@@ -743,9 +756,10 @@ static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive,
                 mask |= UINT64_C(1) << index;
         }
     } else {
+        const size_t base = selected_source_base(profile);
         for (size_t index = 0u; index < source_count; ++index) {
             if (entry->expanded == sources[index].size)
-                mask |= UINT64_C(1) << index;
+                mask |= UINT64_C(1) << (base + index);
         }
     }
 #else
@@ -756,10 +770,11 @@ static uint64_t source_candidate_mask(const zip_entry *entry, int bios_archive,
                 mask |= UINT64_C(1) << index;
         }
     } else {
+        const size_t base = selected_source_base(profile);
         for (size_t index = 0u; index < source_count; ++index) {
             if (entry->expanded == sources[index].size &&
                 entry->crc == sources[index].crc)
-                mask |= UINT64_C(1) << index;
+                mask |= UINT64_C(1) << (base + index);
         }
     }
 #endif
@@ -810,7 +825,7 @@ static int parse_source_zip(const uint8_t *zip, size_t size, int bios_archive,
                     compressed_total += compressed;
                     const int extra_status = extra_fields_valid(record + 46u + name_length, extra_length);
                     if (extra_status != IMPORT_OK) { status = extra_status; break; } /* ZIP64 is unsupported, not a limit */
-                    if (expanded > 128u * 1024u * 1024u - expanded_total) { status = IMPORT_LIMIT; break; }
+                    if (expanded > SELECTED_EXPANDED_MAX - expanded_total) { status = IMPORT_LIMIT; break; }
                     expanded_total += expanded;
                     zip_entry *entry = &parsed[found]; memset(entry, 0, sizeof(*entry));
                     entry->crc = get32(record + 16u); entry->compressed = compressed; entry->expanded = expanded;
@@ -924,54 +939,287 @@ static void source_image_write(const source_member *member,
     }
 }
 
+static int selected_bios_index_build(const uint8_t *bios_zip, size_t bios_size,
+                                     size_t game_expanded_total,
+                                     selected_bios_index *index,
+                                     gn_mvs_archive_role *failure_role) {
+    if (index == NULL) return IMPORT_MALFORMED;
+    memset(index, 0, sizeof(*index));
+    int status = parse_source_zip(bios_zip, bios_size, 1,
+        SELECTED_PROFILE_MSX, index->entries, &index->count);
+    if (status != IMPORT_OK) return status;
+    size_t expanded_total = game_expanded_total;
+    for (size_t i = 0u; i < index->count; ++i) {
+        if (index->entries[i].expanded >
+            SELECTED_EXPANDED_MAX - expanded_total) return IMPORT_LIMIT;
+        expanded_total += index->entries[i].expanded;
+    }
+
+    int main_bios_hint = 0;
+    for (size_t i = 0u; i < index->count; ++i) {
+        zip_entry *entry = &index->entries[i];
+        main_bios_hint |= (entry->candidate_mask & UINT64_C(1)) != 0u;
+        const source_member *named = find_bios_source(entry->name);
+        if (named == NULL) continue;
+        const size_t source_index = named == &selected_bios ? 0u :
+            named == &selected_audio_bios ? 1u : 2u;
+        index->named[source_index] = 1;
+        if (entry->expanded != named->size) {
+            if (failure_role != NULL)
+                *failure_role = (gn_mvs_archive_role)named->role;
+            return named == &selected_y_zoom
+                ? IMPORT_ZOOM_INCOMPATIBLE : IMPORT_BIOS_INCOMPATIBLE;
+        }
+    }
+    if (!main_bios_hint) {
+        if (failure_role != NULL)
+            *failure_role = GN_MVS_ARCHIVE_ROLE_MAIN_BIOS;
+        return index->named[0] ? IMPORT_BIOS_INCOMPATIBLE
+                               : IMPORT_BIOS_MISSING;
+    }
+
+    uint8_t *temporary = (uint8_t *)archive_malloc(0x800000u);
+    if (temporary == NULL) return IMPORT_MEMORY;
+    uint8_t seen[3] = {0u};
+    char seen_digests[3][41] = {{0}};
+    for (size_t i = 0u; i < index->count; ++i) {
+        zip_entry *entry = &index->entries[i];
+        if (entry->candidate_mask == 0u) continue;
+        status = source_expand(bios_zip, entry, temporary);
+        if (status != IMPORT_OK) goto bios_index_fail;
+        char digest[41];
+        sha1_hex(temporary, entry->expanded, digest);
+        size_t matched[3];
+        size_t matched_count = 0u;
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+        const source_member *named_fixture = find_bios_source(entry->name);
+#endif
+        for (size_t candidate = 0u; candidate < 3u; ++candidate) {
+            if ((entry->candidate_mask & (UINT64_C(1) << candidate)) == 0u)
+                continue;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+            archive_test_note_candidate_attempt();
+#endif
+            const source_member *member = bios_source_at(candidate);
+            if (member == NULL || entry->expanded != member->size) continue;
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+            uint32_t fixture_crc = 0u;
+            char fixture_sha1[41];
+            const int has_fixture_identity = test_identity_metadata(
+                "BIOS", candidate, &fixture_crc, fixture_sha1);
+            if (has_fixture_identity) {
+                if (entry->crc != fixture_crc ||
+                    strcmp(digest, fixture_sha1) != 0) continue;
+            } else if (named_fixture != NULL) {
+                if (named_fixture != member) continue;
+            } else {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+                if (entry->crc != member->crc ||
+                    strcmp(digest, member->sha1) != 0) continue;
+#else
+                continue;
+#endif
+            }
+#else
+            if (entry->crc != member->crc ||
+                strcmp(digest, member->sha1) != 0) continue;
+#endif
+            matched[matched_count++] = candidate;
+        }
+        if (matched_count == 0u) continue;
+        const source_member *first = bios_source_at(matched[0]);
+        for (size_t candidate_index = 1u; candidate_index < matched_count;
+             ++candidate_index) {
+            if (!source_geometry_equal(first,
+                    bios_source_at(matched[candidate_index]))) {
+                if (failure_role != NULL)
+                    *failure_role = (gn_mvs_archive_role)first->role;
+                status = IMPORT_AMBIGUOUS;
+                goto bios_index_fail;
+            }
+        }
+        for (size_t candidate_index = 0u; candidate_index < matched_count;
+             ++candidate_index) {
+            const size_t candidate = matched[candidate_index];
+            const source_member *member = bios_source_at(candidate);
+            if (seen[candidate] &&
+                strcmp(seen_digests[candidate], digest) != 0) {
+                if (failure_role != NULL)
+                    *failure_role = (gn_mvs_archive_role)member->role;
+                status = IMPORT_AMBIGUOUS;
+                goto bios_index_fail;
+            }
+            for (size_t prior = 0u; prior < 3u; ++prior) {
+                if (seen[prior] && source_geometry_equal(
+                        member, bios_source_at(prior)) &&
+                    strcmp(seen_digests[prior], digest) != 0) {
+                    if (failure_role != NULL)
+                        *failure_role = (gn_mvs_archive_role)member->role;
+                    status = IMPORT_AMBIGUOUS;
+                    goto bios_index_fail;
+                }
+            }
+            if (!seen[candidate])
+                memcpy(seen_digests[candidate], digest, sizeof(digest));
+            seen[candidate] = 1u;
+            index->matched_masks[i] |= (uint8_t)(1u << candidate);
+        }
+    }
+    archive_free(temporary);
+    if (!seen[0]) {
+        if (failure_role != NULL)
+            *failure_role = GN_MVS_ARCHIVE_ROLE_MAIN_BIOS;
+        return index->named[0] ? IMPORT_BIOS_INCOMPATIBLE
+                               : IMPORT_BIOS_MISSING;
+    }
+    if (!seen[1]) {
+        if (failure_role != NULL)
+            *failure_role = GN_MVS_ARCHIVE_ROLE_AUDIO_BIOS;
+        return IMPORT_BIOS_MISSING;
+    }
+    if (!seen[2]) {
+        if (failure_role != NULL)
+            *failure_role = GN_MVS_ARCHIVE_ROLE_Y_ZOOM;
+        return IMPORT_ZOOM_INCOMPATIBLE;
+    }
+    return IMPORT_OK;
+
+bios_index_fail:
+    archive_free(temporary);
+    return status;
+}
+
+static int selected_profile_game_complete(const uint8_t *game_zip,
+                                          size_t game_size, int profile,
+                                          int *out_complete) {
+    if (out_complete == NULL) return IMPORT_MALFORMED;
+    *out_complete = 0;
+    zip_entry entries[SOURCE_ENTRIES_MAX];
+    size_t count = 0u;
+    int status = parse_source_zip(game_zip, game_size, 0, profile, entries,
+                                  &count);
+    if (status != IMPORT_OK) return status;
+    const source_member *sources = selected_sources_for_profile(profile);
+    const size_t source_count = selected_source_count(profile);
+    const size_t source_base = selected_source_base(profile);
+    uint8_t seen[14] = {0u};
+    char seen_digests[14][41] = {{0}};
+    uint8_t *temporary = (uint8_t *)archive_malloc(0x800000u);
+    if (temporary == NULL) return IMPORT_MEMORY;
+
+    for (size_t i = 0u; i < count; ++i) {
+        const uint64_t candidate_mask = entries[i].candidate_mask;
+        if (candidate_mask == 0u) continue;
+        status = source_expand(game_zip, &entries[i], temporary);
+        if (status != IMPORT_OK) goto game_index_fail;
+        char digest[41];
+        sha1_hex(temporary, entries[i].expanded, digest);
+        size_t matched[14];
+        size_t matched_count = 0u;
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+        const source_member *named_fixture = find_source(entries[i].name,
+                                                        profile);
+#endif
+        for (size_t local = 0u; local < source_count; ++local) {
+            const size_t candidate = source_base + local;
+            if ((candidate_mask & (UINT64_C(1) << candidate)) == 0u)
+                continue;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+            archive_test_note_candidate_attempt();
+#endif
+            const source_member *member = &sources[local];
+            if (entries[i].expanded != member->size) continue;
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+            uint32_t fixture_crc = 0u;
+            char fixture_sha1[41];
+            const int has_fixture_identity = test_identity_metadata(
+                "GAME", candidate, &fixture_crc, fixture_sha1);
+            if (has_fixture_identity) {
+                if (entries[i].crc != fixture_crc ||
+                    strcmp(digest, fixture_sha1) != 0) continue;
+            } else if (named_fixture != NULL) {
+                if (named_fixture != member) continue;
+            } else {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+                if (entries[i].crc != member->crc ||
+                    strcmp(digest, member->sha1) != 0) continue;
+#else
+                continue;
+#endif
+            }
+#else
+            if (entries[i].crc != member->crc ||
+                strcmp(digest, member->sha1) != 0) continue;
+#endif
+            matched[matched_count++] = local;
+        }
+        if (matched_count > 1u) {
+            const source_member *first = &sources[matched[0]];
+            for (size_t candidate_index = 1u;
+                 candidate_index < matched_count; ++candidate_index) {
+                if (!source_geometry_equal(first,
+                        &sources[matched[candidate_index]])) {
+                    status = IMPORT_AMBIGUOUS;
+                    goto game_index_fail;
+                }
+            }
+        }
+        for (size_t candidate_index = 0u; candidate_index < matched_count;
+             ++candidate_index) {
+            const size_t local = matched[candidate_index];
+            const source_member *member = &sources[local];
+            if (seen[local] && strcmp(seen_digests[local], digest) != 0) {
+                status = IMPORT_AMBIGUOUS;
+                goto game_index_fail;
+            }
+            for (size_t prior = 0u; prior < source_count; ++prior) {
+                if (seen[prior] && source_geometry_equal(
+                        member, &sources[prior]) &&
+                    strcmp(seen_digests[prior], digest) != 0) {
+                    status = IMPORT_AMBIGUOUS;
+                    goto game_index_fail;
+                }
+            }
+            if (!seen[local])
+                memcpy(seen_digests[local], digest, sizeof(digest));
+            seen[local] = 1u;
+        }
+    }
+    archive_free(temporary);
+    *out_complete = 1;
+    for (size_t i = 0u; i < source_count; ++i)
+        if (!seen[i]) *out_complete = 0;
+    return IMPORT_OK;
+
+game_index_fail:
+    archive_free(temporary);
+    return status;
+}
+
 static int normalize_selected_profile(const uint8_t *game_zip, size_t game_size,
                                       const uint8_t *bios_zip, size_t bios_size,
+                                      const selected_bios_index *bios_index,
                                       int profile, uint8_t **out_bundle,
                                       size_t *out_size,
                                       gn_mvs_archive_role *failure_role) {
     if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_NONE;
     if (out_bundle == NULL || out_size == NULL) return IMPORT_MALFORMED;
     *out_bundle = NULL; *out_size = 0u;
-    if (game_size > SOURCE_ZIP_MAX || bios_size > SOURCE_ZIP_MAX || game_size > SIZE_MAX - bios_size ||
+    if (bios_index == NULL || game_size > SOURCE_ZIP_MAX || bios_size > SOURCE_ZIP_MAX || game_size > SIZE_MAX - bios_size ||
         game_size + bios_size > 128u * 1024u * 1024u) return IMPORT_LIMIT;
-    zip_entry game[SOURCE_ENTRIES_MAX], bios[SOURCE_ENTRIES_MAX]; size_t game_count = 0u, bios_count = 0u;
+    zip_entry game[SOURCE_ENTRIES_MAX]; size_t game_count = 0u;
     const source_member *sources = selected_sources_for_profile(profile);
     const size_t source_count = selected_source_count(profile);
+    const size_t source_base = selected_source_base(profile);
     int status = parse_source_zip(game_zip, game_size, 0, profile, game,
                                   &game_count);
     if (status != IMPORT_OK) return status;
-    status = parse_source_zip(bios_zip, bios_size, 1, profile, bios,
-                              &bios_count);
-    if (status != IMPORT_OK) return status;
-    int main_bios_hint = 0;
-    int bios_named[3] = {0};
-    for (size_t i = 0u; i < bios_count; ++i) {
-        main_bios_hint |= (bios[i].candidate_mask & (UINT64_C(1) << 0)) != 0u;
-        const source_member *named = find_bios_source(bios[i].name);
-        if (named != NULL) {
-            const size_t index = named == &selected_bios ? 0u :
-                named == &selected_audio_bios ? 1u : 2u;
-            bios_named[index] = 1;
-            if (bios[i].expanded != named->size) {
-                if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)named->role;
-                return named == &selected_y_zoom
-                    ? IMPORT_ZOOM_INCOMPATIBLE : IMPORT_BIOS_INCOMPATIBLE;
-            }
-        }
-    }
-    if (!main_bios_hint) {
-        if (bios_named[0]) {
-            if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_MAIN_BIOS;
-            return IMPORT_BIOS_INCOMPATIBLE;
-        }
-        if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_MAIN_BIOS;
-        return IMPORT_BIOS_MISSING;
-    }
     size_t expanded_total = 0u;
     for (size_t i = 0u; i < game_count; ++i) expanded_total += game[i].expanded;
-    for (size_t i = 0u; i < bios_count; ++i) {
-        if (bios[i].expanded > 128u * 1024u * 1024u - expanded_total) return IMPORT_LIMIT;
-        expanded_total += bios[i].expanded;
+    for (size_t i = 0u; i < bios_index->count; ++i) {
+        if (bios_index->entries[i].expanded >
+            SELECTED_EXPANDED_MAX - expanded_total) return IMPORT_LIMIT;
+        expanded_total += bios_index->entries[i].expanded;
     }
     uint32_t output_roles[SELECTED_ROLE_MAX] = {0u};
     uint32_t output_count = SELECTED_ROLE_MAX;
@@ -1016,44 +1264,67 @@ static int normalize_selected_profile(const uint8_t *game_zip, size_t game_size,
     if (temporary == NULL) { status = IMPORT_MEMORY; goto selected_fail; }
     uint8_t game_seen[14] = {0};
     uint8_t bios_seen[3] = {0};
-    /* The BIOS archive is verified first so a missing or wrong BIOS is reported
-     * as such regardless of the game archive's own identity. */
+    /* The shared BIOS identity set was verified once before either profile is
+     * considered, keeping the candidate-work ceiling independent of fallback. */
     for (size_t pass = 0u; pass < 2u; ++pass) {
         const size_t z = 1u - pass;
-        zip_entry *entries = z == 0u ? game : bios; size_t count = z == 0u ? game_count : bios_count;
+        const zip_entry *entries = z == 0u ? game : bios_index->entries;
+        const size_t count = z == 0u ? game_count : bios_index->count;
         const uint8_t *zip = z == 0u ? game_zip : bios_zip;
         for (size_t i = 0u; i < count; ++i) {
             status = source_expand(zip, &entries[i], temporary);
             if (status != IMPORT_OK) { archive_free(temporary); goto selected_fail; }
-            const uint64_t candidate_mask = entries[i].candidate_mask;
+            const uint64_t candidate_mask = z == 0u
+                ? entries[i].candidate_mask
+                : bios_index->matched_masks[i];
             if (candidate_mask == 0u) continue;
-            const size_t candidate_count = z == 0u ? source_count : 3u;
+            if (z == 1u) {
+                for (size_t candidate = 0u; candidate < 3u; ++candidate) {
+                    if ((candidate_mask & (UINT64_C(1) << candidate)) == 0u)
+                        continue;
+                    const source_member *member = bios_source_at(candidate);
+                    if (bios_seen[candidate]) {
+                        if (!source_image_matches(member,
+                                regions[member->role], temporary)) {
+                            if (failure_role != NULL)
+                                *failure_role = (gn_mvs_archive_role)member->role;
+                            archive_free(temporary);
+                            status = IMPORT_AMBIGUOUS;
+                            goto selected_fail;
+                        }
+                    } else {
+                        source_image_write(member, regions[member->role],
+                                           temporary);
+                    }
+                    bios_seen[candidate] = 1u;
+                }
+                continue;
+            }
             size_t matched[14];
             size_t matched_count = 0u;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
-            const source_member *named_fixture = z == 0u
-                ? find_source(entries[i].name, profile)
-                : find_bios_source(entries[i].name);
-            const char *fixture_archive_kind = z == 0u ? "GAME" : "BIOS";
+            const source_member *named_fixture = find_source(
+                entries[i].name, profile);
 #endif
 #if !defined(MVS_IMPORT_TEST_IDENTITIES) || \
     defined(GLUEYNEO_SDK_TEST_HOOKS)
             char digest[41];
             sha1_hex(temporary, entries[i].expanded, digest);
 #endif
-            for (size_t candidate = 0u; candidate < candidate_count; ++candidate) {
-                if ((candidate_mask & (UINT64_C(1) << candidate)) == 0u) continue;
+            for (size_t local = 0u; local < source_count; ++local) {
+                const size_t candidate = source_base + local;
+                if ((candidate_mask & (UINT64_C(1) << candidate)) == 0u)
+                    continue;
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
                 archive_test_note_candidate_attempt();
 #endif
-                const source_member *candidate_member = z == 0u
-                    ? &sources[candidate] : bios_source_at(candidate);
+                const source_member *candidate_member = &sources[local];
                 if (entries[i].expanded != candidate_member->size) continue;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
                 uint32_t fixture_crc = 0u;
                 char fixture_sha1[41];
                 const int has_fixture_identity = test_identity_metadata(
-                    fixture_archive_kind, candidate, &fixture_crc, fixture_sha1);
+                    "GAME", candidate, &fixture_crc, fixture_sha1);
                 if (has_fixture_identity) {
                     if (entries[i].crc != fixture_crc ||
                         strcmp(digest, fixture_sha1) != 0) continue;
@@ -1071,54 +1342,74 @@ static int normalize_selected_profile(const uint8_t *game_zip, size_t game_size,
                 if (entries[i].crc != candidate_member->crc ||
                     strcmp(digest, candidate_member->sha1) != 0) continue;
 #endif
-                matched[matched_count++] = candidate;
+                matched[matched_count++] = local;
             }
             if (matched_count == 0u) {
                 /* Size and CRC are candidate hints only. A fully validated
                  * extra with a false hint stays an extra after SHA-1 fails. */
                 continue;
             }
-            const source_member *member = z == 0u
-                ? &sources[matched[0]] : bios_source_at(matched[0]);
+            const source_member *member = &sources[matched[0]];
             for (size_t candidate_index = 1u; candidate_index < matched_count;
                  ++candidate_index) {
-                const source_member *candidate_member = z == 0u
-                    ? &sources[matched[candidate_index]]
-                    : bios_source_at(matched[candidate_index]);
+                const source_member *candidate_member =
+                    &sources[matched[candidate_index]];
                 if (!source_geometry_equal(member, candidate_member)) {
-                    if (z == 1u && failure_role != NULL)
-                        *failure_role = (gn_mvs_archive_role)member->role;
                     archive_free(temporary);
                     status = IMPORT_AMBIGUOUS;
                     goto selected_fail;
                 }
-            }
-            uint8_t *seen = z == 0u ? game_seen : bios_seen;
-            if (seen[matched[0]]) {
-                if (!source_image_matches(member, regions[member->role], temporary)) {
-                    if (z == 1u && failure_role != NULL)
-                        *failure_role = (gn_mvs_archive_role)member->role;
-                    archive_free(temporary);
-                    status = IMPORT_AMBIGUOUS;
-                    goto selected_fail;
-                }
-            } else {
-                source_image_write(member, regions[member->role], temporary);
             }
             for (size_t candidate_index = 0u; candidate_index < matched_count;
-                 ++candidate_index)
-                seen[matched[candidate_index]] = 1u;
+                 ++candidate_index) {
+                const size_t local = matched[candidate_index];
+                const source_member *candidate_member = &sources[local];
+                if (game_seen[local]) {
+                    if (!source_image_matches(candidate_member,
+                            regions[candidate_member->role], temporary)) {
+                        if (failure_role != NULL)
+                            *failure_role = (gn_mvs_archive_role)candidate_member->role;
+                        archive_free(temporary);
+                        status = IMPORT_AMBIGUOUS;
+                        goto selected_fail;
+                    }
+                    continue;
+                }
+                int alias_seen = 0;
+                for (size_t prior = 0u; prior < source_count; ++prior) {
+                    if (!game_seen[prior] || !source_geometry_equal(
+                            candidate_member, &sources[prior])) continue;
+                    if (!source_image_matches(&sources[prior],
+                            regions[candidate_member->role], temporary)) {
+                        if (failure_role != NULL)
+                            *failure_role = (gn_mvs_archive_role)candidate_member->role;
+                        archive_free(temporary);
+                        status = IMPORT_AMBIGUOUS;
+                        goto selected_fail;
+                    }
+                    alias_seen = 1;
+                    break;
+                }
+                if (!alias_seen) {
+                    source_image_write(candidate_member,
+                                       regions[candidate_member->role],
+                                       temporary);
+                }
+                game_seen[local] = 1u;
+            }
         }
     }
     archive_free(temporary);
     if (!bios_seen[0]) {
         if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_MAIN_BIOS;
-        status = bios_named[0] ? IMPORT_BIOS_INCOMPATIBLE : IMPORT_BIOS_MISSING;
+        status = bios_index->named[0] ? IMPORT_BIOS_INCOMPATIBLE
+                                      : IMPORT_BIOS_MISSING;
         goto selected_fail;
     }
     if (!bios_seen[1]) {
         if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_AUDIO_BIOS;
-        status = bios_named[1] ? IMPORT_BIOS_INCOMPATIBLE : IMPORT_BIOS_MISSING;
+        status = bios_index->named[1] ? IMPORT_BIOS_INCOMPATIBLE
+                                      : IMPORT_BIOS_MISSING;
         goto selected_fail;
     }
     if (!bios_seen[2]) {
@@ -1145,11 +1436,51 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
                               const uint8_t *bios_zip, size_t bios_size,
                               uint8_t **out_bundle, size_t *out_size,
                               gn_mvs_archive_role *failure_role) {
-    int status = normalize_selected_profile(game_zip, game_size, bios_zip,
-        bios_size, SELECTED_PROFILE_MSX, out_bundle, out_size, failure_role);
-    if (status != IMPORT_UNSUPPORTED_SET) return status;
-    return normalize_selected_profile(game_zip, game_size, bios_zip, bios_size,
-        SELECTED_PROFILE_LB2, out_bundle, out_size, failure_role);
+    if (failure_role != NULL) *failure_role = GN_MVS_ARCHIVE_ROLE_NONE;
+    if (out_bundle == NULL || out_size == NULL) return IMPORT_MALFORMED;
+    *out_bundle = NULL;
+    *out_size = 0u;
+    if (game_size > SOURCE_ZIP_MAX || bios_size > SOURCE_ZIP_MAX ||
+        game_size > SIZE_MAX - bios_size ||
+        game_size + bios_size > 128u * 1024u * 1024u)
+        return IMPORT_LIMIT;
+
+    /* Preserve the existing malformed-game-before-BIOS error ordering. This
+     * structural pass does not expand members or compare candidate identities. */
+    zip_entry game_structure[SOURCE_ENTRIES_MAX];
+    size_t game_structure_count = 0u;
+    int status = parse_source_zip(game_zip, game_size, 0,
+        SELECTED_PROFILE_MSX, game_structure, &game_structure_count);
+    if (status != IMPORT_OK) return status;
+    size_t game_expanded_total = 0u;
+    for (size_t i = 0u; i < game_structure_count; ++i)
+        game_expanded_total += game_structure[i].expanded;
+
+    selected_bios_index bios_index;
+    status = selected_bios_index_build(bios_zip, bios_size,
+        game_expanded_total, &bios_index, failure_role);
+    if (status != IMPORT_OK) return status;
+
+    status = normalize_selected_profile(game_zip, game_size, bios_zip,
+        bios_size, &bios_index, SELECTED_PROFILE_MSX, out_bundle, out_size,
+        failure_role);
+    if (status == IMPORT_UNSUPPORTED_SET) {
+        return normalize_selected_profile(game_zip, game_size, bios_zip,
+            bios_size, &bios_index, SELECTED_PROFILE_LB2, out_bundle, out_size,
+            failure_role);
+    }
+    if (status != IMPORT_OK) return status;
+
+    int lb2_complete = 0;
+    status = selected_profile_game_complete(game_zip, game_size,
+        SELECTED_PROFILE_LB2, &lb2_complete);
+    if (status != IMPORT_OK || lb2_complete) {
+        archive_free(*out_bundle);
+        *out_bundle = NULL;
+        *out_size = 0u;
+        return status != IMPORT_OK ? status : IMPORT_AMBIGUOUS;
+    }
+    return IMPORT_OK;
 }
 
 
