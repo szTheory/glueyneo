@@ -740,6 +740,16 @@ GAME_MEMBERS = {
     "250-c5.c5": 0x800000, "250-c6.c6": 0x800000,
 }
 BIOS_MEMBER = "sp-s2.sp1"
+LB2_GAME_MEMBERS = (
+    ("243-pg1.p1", 0x100000), ("243-pg2.sp2", 0x400000),
+    ("243-s1.s1", 0x20000), ("243-m1.m1", 0x20000),
+    ("243-v1.v1", 0x400000), ("243-v2.v2", 0x400000),
+    ("243-v3.v3", 0x400000), ("243-v4.v4", 0x400000),
+    ("243-c1.c1", 0x800000), ("243-c2.c2", 0x800000),
+    ("243-c3.c3", 0x800000), ("243-c4.c4", 0x800000),
+    ("243-c5.c5", 0x800000), ("243-c6.c6", 0x800000),
+)
+LB2_FIXTURE_IDENTITY_OFFSET = len(GAME_MEMBERS)
 
 
 def crc32_collision_payload(size: int, target_crc: int) -> bytes:
@@ -1013,6 +1023,48 @@ def make_split_archives(*, replace_program: bool = False,
             method = zipfile.ZIP_DEFLATED if name.endswith(".deflated") else zipfile.ZIP_STORED
             archive.writestr(name, payload, compress_type=method)
     return game.getvalue(), bios.getvalue()
+
+
+def make_lb2_archives(*, game_extras: tuple[tuple[str, bytes], ...] = (),
+                      identity_markers: bool = False) -> tuple[bytes, bytes]:
+    """Build public synthetic members for the pinned LB2 identity table."""
+    game, bios = io.BytesIO(), io.BytesIO()
+    with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
+                         allowZip64=False) as archive:
+        for index, (name, size) in enumerate(LB2_GAME_MEMBERS):
+            payload = bytearray([0x51 + index]) * size
+            if identity_markers:
+                payload[-8:] = b"GNTEST" + bytes((
+                    LB2_FIXTURE_IDENTITY_OFFSET + index, 0xA5))
+            archive.writestr(name, payload)
+        for name, payload in game_extras:
+            archive.writestr(name, payload, compress_type=zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
+                         allowZip64=False) as archive:
+        for index, (name, size) in enumerate((
+                (BIOS_MEMBER, 0x20000), ("sm1.sm1", AUDIO_BIOS_SIZE),
+                (Y_ZOOM_NAME, Y_ZOOM_SIZE))):
+            payload = bytearray([0x71 + index]) * size
+            if identity_markers:
+                payload[-8:] = b"GNTEST" + bytes((index, 0xA5))
+            archive.writestr(name, payload)
+    return game.getvalue(), bios.getvalue()
+
+
+def merge_game_archives(*archives: bytes, reverse: bool = False) -> bytes:
+    members = []
+    for source in archives:
+        with zipfile.ZipFile(io.BytesIO(source), "r") as archive:
+            members.extend((info.filename, archive.read(info))
+                           for info in archive.infolist())
+    if reverse:
+        members.reverse()
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED,
+                         allowZip64=False) as archive:
+        for name, payload in members:
+            archive.writestr(name, payload)
+    return output.getvalue()
 
 
 def write_zip_with_archive_extra_data(path: Path, source: bytes, target_size: int) -> None:
@@ -4266,6 +4318,27 @@ class ImporterTests(unittest.TestCase):
             stats = json.loads(reports[0])
             self.assertEqual(stats["live_bytes"], 0)
             self.assertGreater(stats["candidate_attempts"], 0)
+
+    def test_selected_merged_complete_profiles_reject_ambiguity_independent_of_order(self) -> None:
+        msx_game, _msx_bios = make_split_archives(identity_markers=True)
+        lb2_game, bios = make_lb2_archives(identity_markers=True)
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse), tempfile.TemporaryDirectory(
+                    prefix="mvs-merged-profile-ambiguity-") as directory:
+                root = Path(directory)
+                game = merge_game_archives(msx_game, lb2_game, reverse=reverse)
+                game_path, bios_path = root / "game.zip", root / "bios.zip"
+                output_path = root / "must-not-exist.gnmv"
+                game_path.write_bytes(game)
+                bios_path.write_bytes(bios)
+                imported = subprocess.run(
+                    [self.importer, "--selected", str(game_path),
+                     str(bios_path), str(output_path)],
+                    capture_output=True, text=True, check=False,
+                    env=private_fixture_identity_environment(game, bios))
+                self.assertEqual(imported.returncode,
+                                 IMPORT_EXIT["ambiguous"], imported.stderr)
+                self.assertFalse(output_path.exists())
 
     def test_selected_resource_limits_accept_at_boundary_and_refuse_one_over(self) -> None:
         mib = 1024 * 1024
@@ -9076,7 +9149,7 @@ def main() -> int:
     parser.add_argument("--importer")
     parser.add_argument("--failure-driver")
     parser.add_argument("--fuzzer")
-    parser.add_argument("--mode", choices=("positive", "maximum-horizon", "mutation", "fuzz", "failure", "archive-link", "archive-mutation"))
+    parser.add_argument("--mode", choices=("positive", "maximum-horizon", "mutation", "fuzz", "failure", "archive-link", "archive-mutation", "lb2-import-contract"))
     args = parser.parse_args()
     if args.mode == "fuzz":
         if not args.fuzzer:
@@ -9128,7 +9201,7 @@ def main() -> int:
         ImporterTests.failure_driver = args.failure_driver
     ImporterTests.fuzzer = args.fuzzer
     test_importer_dir = None
-    if args.mode in ("positive", "maximum-horizon", "mutation", "failure", "archive-mutation") and args.importer:
+    if args.mode in ("positive", "maximum-horizon", "mutation", "failure", "archive-mutation", "lb2-import-contract") and args.importer:
         ImporterTests.production_importer = args.importer
         test_importer, test_importer_dir = test_identity_importer(args.importer)
         ImporterTests.importer = test_importer
@@ -9148,6 +9221,11 @@ def main() -> int:
             ImporterTests("test_selected_candidate_requires_digest_after_size_and_crc_match"),
             ImporterTests("test_selected_resource_limits_accept_at_boundary_and_refuse_one_over"),
             ImporterTests("test_selected_mode_requires_main_bios_sm1_and_zoom"),
+        ])
+    elif args.mode == "lb2-import-contract":
+        suite = unittest.TestSuite([
+            ImporterTests(
+                "test_selected_merged_complete_profiles_reject_ambiguity_independent_of_order"),
         ])
     elif args.mode == "positive":
         suite = unittest.TestSuite([
@@ -9305,6 +9383,9 @@ def main() -> int:
         ])
     else:
         suite = unittest.defaultTestLoader.loadTestsFromTestCase(ImporterTests)
+    if args.mode == "lb2-import-contract" and suite.countTestCases() == 0:
+        print("LB2 import contract selected no test cases", file=sys.stderr)
+        return 2
     succeeded = unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
     if test_importer_dir is not None:
         test_importer_dir.cleanup()
