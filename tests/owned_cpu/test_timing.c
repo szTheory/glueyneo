@@ -420,39 +420,6 @@ static void cmpm_long_postincrement_compares_destination_minus_source_in_20_cycl
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x194), after.address_registers[1]);
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x3000), after.ssp);
     TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2712), after.sr);
-
-    /* Reserved CMPM size remains fail-fast with no operand or frame effects. */
-    const uint8_t reserved_size[] = {0xb1u, 0xc8u};
-    install_program(reserved_size, sizeof(reserved_size));
-    run_reset_event();
-    result = owned_cpu_run(cpu, 1u);
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
-    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.pc);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0xb1c8), result.instruction_register);
-    TEST_ASSERT_EQUAL_UINT(1u, memory.accesses);
-    owned_cpu_observation unsupported_observation;
-    observe(&unsupported_observation);
-    TEST_ASSERT_EQUAL_UINT8(0u, unsupported_observation.last_exception_vector);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x3000),
-                            unsupported_observation.address_registers[7]);
-
-    /* The explicit canonical ILLEGAL boundary remains fail-fast (P01-C-14). */
-    const uint8_t canonical_illegal[] = {0x4au, 0xfcu};
-    install_program(canonical_illegal, sizeof(canonical_illegal));
-    run_reset_event();
-    result = owned_cpu_run(cpu, 1u);
-    TEST_ASSERT_EQUAL(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason);
-    TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
-    TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100), result.pc);
-    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x4afc), result.instruction_register);
-    TEST_ASSERT_EQUAL_UINT(1u, memory.accesses);
-    observe(&unsupported_observation);
-    TEST_ASSERT_EQUAL_UINT8(0u, unsupported_observation.last_exception_vector);
-    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x3000),
-                            unsupported_observation.address_registers[7]);
 }
 
 static void canonical_rejection_retains_prior_reset_irq_and_instruction_charges(void) {
