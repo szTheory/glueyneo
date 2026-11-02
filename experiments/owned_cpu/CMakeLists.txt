@@ -130,6 +130,12 @@ add_test(NAME owned_cpu_semantics COMMAND owned_cpu_semantics)
 set_tests_properties(owned_cpu_semantics PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_suba_long_data_register_to_address_register
+  COMMAND owned_cpu_semantics --test
+          suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles)
+set_tests_properties(owned_cpu_suba_long_data_register_to_address_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_lsr_word_register_count
   COMMAND owned_cpu_semantics --test
           lsr_word_register_count_covers_all_pairs_and_boundaries)
