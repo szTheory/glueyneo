@@ -11164,9 +11164,66 @@ static void lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
 }
 
+/* ROXR.B #<1..8>,Dn reached by the bounded Phase 09 route. The MC68000
+ * PRM ROXL/ROXR description defines a right shift through X: the old X enters
+ * bit 7, the old bit 0 enters both X and C, N/Z follow the byte, and V clears.
+ * The immediate count field zero means eight. UM Rev. 9.1 Table 8-7 p. 8-6
+ * gives 6+2n clocks for byte register forms. */
+static void roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0xe2, 0x10, /* ROXR.B #1,D0 */
+        0xe0, 0x11, /* ROXR.B #8,D1: count field zero means eight */
+        0xe0, 0x12, /* ROXR.B #8,D2: zero remains zero */
+    };
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0x12345602);
+    state.data_registers[1] = UINT32_C(0xabcd0001);
+    state.data_registers[2] = UINT32_C(0x55550000);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    size_t reads_before = memory.reads;
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12345681), observation.data_registers[0]);
+    /* Old X enters bit 7; old bit 0 clears X/C. N is set; V/Z clear. */
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2708), observation.sr);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles); /* 6 + 2 * 1 */
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles); /* zero field means 8 */
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd0002), observation.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2700), observation.sr);
+
+    reads_before = memory.reads;
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x55550000), observation.data_registers[2]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2704), observation.sr); /* Z set */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), observation.pc);
+}
+
 /* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:
- * LSR.B Dm,Dn; ASL.B #n,Dn; ROXR.B #n,Dn;
- * LSR.W Dn (invalid memory-form EA). */
+ * LSR.B Dm,Dn; ASL.B #n,Dn; LSR.W Dn (invalid memory-form EA). */
 static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -11174,8 +11231,32 @@ static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0xe0, 0x28}, "LSR.B D0,D0"},
         {{0xe3, 0x00}, "ASL.B #1,D0"},
-        {{0xe2, 0x10}, "ROXR.B #1,D0"},
         {{0xe2, 0xc0}, "LSR.W D0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Only the immediate-count byte register ROXR form is admitted. Dynamic
+ * ROXR, other widths/directions and memory destinations remain unsupported. */
+static void roxr_byte_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe2, 0x30}, "ROXR.B D1,D0"},
+        {{0xe3, 0x10}, "ROXL.B #1,D0"},
+        {{0xe2, 0x50}, "ROXR.W #1,D0"},
+        {{0xe4, 0xd0}, "ROXR.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -40304,6 +40385,12 @@ int main(int argc, char **argv) {
                         "btst_static_address_indirect_neighbors_stay_unsupported") == 0)
             RUN_TEST(btst_static_address_indirect_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles") == 0)
+            RUN_TEST(roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
+        else if (strcmp(argv[2],
+                        "roxr_byte_immediate_neighbors_stay_unsupported") == 0)
+            RUN_TEST(roxr_byte_immediate_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles") == 0)
             RUN_TEST(cmpm_long_postincrement_compares_all_register_pairs_in_20_cycles);
         else if (strcmp(argv[2],
@@ -40638,6 +40725,8 @@ int main(int argc, char **argv) {
     RUN_TEST(lsr_word_memory_odd_destination_enters_address_error);
     RUN_TEST(lsr_byte_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
+    RUN_TEST(roxr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_long_immediate_count_shifts_in_8_plus_2n_cycles);
