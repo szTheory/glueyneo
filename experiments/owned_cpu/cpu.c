@@ -369,9 +369,9 @@ static int is_data_alterable_memory_ea(uint16_t opcode) {
 static int is_word_memory_shift_destination(uint16_t opcode) {
     /* The size field 3 selects the one-bit word memory form. The EA must be
      * memory-alterable; register-result shifts use a separate encoding.
-     * LSL is currently admitted only for d16(An), the guest-reached form. */
+     * LSL and ROR are admitted only for d16(An), their guest-reached forms. */
     const uint16_t family = (uint16_t)(opcode & UINT16_C(0xffc0));
-    if (family == UINT16_C(0xe3c0))
+    if (family == UINT16_C(0xe3c0) || family == UINT16_C(0xe6c0))
         return ((opcode >> 3) & 7u) == 5u;
     return (family == UINT16_C(0xe0c0) || family == UINT16_C(0xe2c0)) &&
            is_data_alterable_memory_ea(opcode) != 0;
@@ -1537,12 +1537,14 @@ static owned_cpu_status execute_word_memory_shift(
         return status;
     }
 
+    const uint16_t family = (uint16_t)(opcode & UINT16_C(0xffc0));
     const unsigned operation = (unsigned)((opcode >> 8) & 3u);
     const int arithmetic_right = operation == 0u;
     const int logical_left = operation == 3u;
-    /* MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 gives word-memory shifts
-     * 8(1/1)+; Table 8-1 p. 8-2 supplies the destination EA time. LSL is
-     * admitted only for d16(An); all other LSL memory modes remain closed. */
+    const int rotate_right = family == UINT16_C(0xe6c0);
+    /* MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 gives word-memory shifts and
+     * rotates 8(1/1)+; Table 8-1 p. 8-2 supplies the destination EA time.
+     * LSL and ROR are admitted only for d16(An); other modes stay closed. */
     const uint64_t instruction_cycles = UINT64_C(8) + ea.address_cycles;
     if ((ea.address & UINT32_C(1)) != 0u) {
         status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
@@ -1590,13 +1592,18 @@ static owned_cpu_status execute_word_memory_shift(
     }
     if (arithmetic_right != 0 && (operand & UINT16_C(0x8000)) != 0u)
         result = (uint16_t)(result | UINT16_C(0x8000));
+    else if (rotate_right != 0 && shifted_out != 0)
+        result = (uint16_t)(result | UINT16_C(0x8000));
     uint16_t flags = (uint16_t)(cpu->sr &
-        (uint16_t)~(SR_X | SR_N | SR_Z | SR_V | SR_C));
+        (uint16_t)~((rotate_right != 0 ? 0u : SR_X) |
+                    SR_N | SR_Z | SR_V | SR_C));
     if ((result & UINT16_C(0x8000)) != 0u)
         flags = (uint16_t)(flags | SR_N);
     if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-    if (shifted_out != 0)
-        flags = (uint16_t)(flags | SR_X | SR_C);
+    if (shifted_out != 0) {
+        flags = (uint16_t)(flags | SR_C);
+        if (rotate_right == 0) flags = (uint16_t)(flags | SR_X);
+    }
 
     status = write_word(cpu, ea.address, result);
     if (status != OWNED_CPU_OK) {
@@ -7405,9 +7412,10 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         cpu->sr = flags;
         *cycles = UINT64_C(8);
     } else if (is_word_memory_shift_destination(*opcode) != 0) {
-        /* ASR.W and LSR.W <data-alterable memory> shift one bit. Other memory
-         * shifts/rotates stay unsupported; register results use separate
-         * width/count decoders below. */
+        /* ASR.W and LSR.W data-alterable memory shifts, plus the narrowly
+         * admitted LSL.W/ROR.W displacement forms, use one-bit operations.
+         * Other memory shifts/rotates stay unsupported; register results use
+         * separate width/count decoders below. */
         status = execute_word_memory_shift(cpu, instruction_pc, *opcode,
                                            &cursor, next_pc, cycles, kind);
         if (status != OWNED_CPU_OK) return status;

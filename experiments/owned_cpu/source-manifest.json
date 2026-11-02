@@ -20,7 +20,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "CMakeLists.txt",
-      "sha256": "468aa53b5ab45e9dc121d712b61914fcc5a501a3a3e5367ee7c9915e8cdadc1a",
+      "sha256": "fda6663a6bc1838e9ea281565cf2e1d4c68481b1535710e775a6786b30534bd9",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -104,7 +104,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/SUBSET.md",
-      "sha256": "018443d49c1ba01b85f559e494da2fe766b908ae9348637858d16ea9b7967699",
+      "sha256": "7df99d8cdd276d60bd624c456fa5585212a72840dd04fbd444a984ac0c4ffee1",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -116,7 +116,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "experiments/owned_cpu/cpu.c",
-      "sha256": "5e578260333c8ef78f77a9463d7698a55a2284afe4477fa3ef12151728aa6931",
+      "sha256": "c1cc9802aa7934961ee0052b97d38966de79ae894fd39542b4fe407430528e6e",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -200,7 +200,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/ORACLE.md",
-      "sha256": "d6f58de86fbbe3e385114e04b3ac49d1b32af5d08c30df89b33b53260d64fe45",
+      "sha256": "933b0c6d063abe2551bd155c33520495a1d8a114555d654fdbc5214c6ad55cd3",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -344,7 +344,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/test_semantics.c",
-      "sha256": "b4fd9d3d13e0ade69c67ba8d0cbaa054becfa8082dfb0ec17bbc58765050aeb8",
+      "sha256": "8a3113d34c48b926143339d3eeb92ed6efab4bca1a49ce6238b797bc1edf2f66",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
