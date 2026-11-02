@@ -32,14 +32,14 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 ### Ordinary game loading
 
 - [ ] **LOAD-01**: A RetroArch player can select an admitted game ZIP through normal Load Content and reach the matching native machine without extracting ROM chips or manually generating a GNMV bundle.
-- [ ] **LOAD-02**: A player can use the selected Metal Slug X and Last Blade 2 ZIP layouts, including verified renamed members and unambiguous extra revisions in merged archives, without renaming or rebuilding those archives.
+- [x] **LOAD-02**: A player can use the selected Metal Slug X and Last Blade 2 ZIP layouts, including verified renamed members and unambiguous extra revisions in merged archives, without renaming or rebuilding those archives.
 - [ ] **LOAD-03**: A player can supply the admitted board/BIOS files in documented RetroArch locations and have them found and validated deterministically, with a clear missing-member or incompatible-firmware message when they cannot be used.
 - [ ] **LOAD-04**: A player receives an actionable explanation of malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults; rejected native replacements preserve the loaded machine, while a failed frontend load permits a subsequent valid load without modifying existing saved progress or input archives.
 
 ### Useful single-player gaming
 
 - [ ] **PLAY-01**: A player can use the ordinary ZIP path for the existing selected Metal Slug X opening scenario with the accepted movement, actions, scrolling/composition and representative sound preserved.
-- [ ] **PLAY-02**: A player can use the admitted Last Blade 2 set in actual RetroArch, advance through title/start and character selection into an active match, and use P1 movement and attacks with coherent video and representative sound.
+- [x] **PLAY-02**: A player can use the admitted Last Blade 2 set in actual RetroArch, advance through title/start and character selection into an active match, and use P1 movement and attacks with coherent video and representative sound.
 
 ### Safe progress and compatibility
 
@@ -168,11 +168,11 @@ qualifying release at a separately invoked Phase 08 shipping boundary.
 | Requirement | Phase | Status |
 |---|---|---|
 | LOAD-01 | Phase 08 | Pending|
-| LOAD-02 | Phase 09 | Pending |
+| LOAD-02 | Phase 09 | Complete |
 | LOAD-03 | Phase 08 | Pending|
 | LOAD-04 | Phase 08 | Pending|
 | PLAY-01 | Phase 08 | Pending|
-| PLAY-02 | Phase 09 | Pending |
+| PLAY-02 | Phase 09 | Complete |
 | FRONT-04 | Phase 09 | Pending |
 | STATE-05 | Phase 09 | Pending |
 | DEL-07 | Phase 08 | Pending|

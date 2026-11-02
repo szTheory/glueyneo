@@ -49,6 +49,7 @@ Do not start Plan 09-02 in this execution step. The exact next command after
 the user resumes the workflow is
 `$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`; it will skip this
 completed plan and continue with the remaining Phase 09 plans. Phase 09 is not
-complete, so `LOAD-02`, `PLAY-02`, `FRONT-04` and `STATE-05` remain phase-level
-requirements in progress. No RetroArch process remains running. Context can be
-cleared after checking this handoff and the current `STATE.md`.
+complete. `LOAD-02` and `PLAY-02` are complete at this plan boundary; `FRONT-04`
+and `STATE-05` remain phase-level requirements in progress. No RetroArch
+process remains running. Context can be cleared after checking this handoff
+and the current `STATE.md`.

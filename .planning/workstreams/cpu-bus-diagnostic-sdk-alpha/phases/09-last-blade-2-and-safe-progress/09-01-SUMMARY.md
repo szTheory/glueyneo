@@ -12,11 +12,11 @@ provides:
 affects: [phase-09-plans-02-04, docs/audio-contract]
 
 actuals:
-  tokens: 354889
+  tokens: 360351
   tasks: 3
-  commits: 90
+  commits: 91
 plan_head_before: 3186e4fcb4e566a4df1a05f2975b743b22e835e7
-plan_head_after: 6fd31be1e71821be28b2eeadee1f28c93b58ec56
+plan_head_after: 00e26157673f92258a8eed026fb6e19f7ed66e50
 
 tech-stack:
   added: []
@@ -45,7 +45,7 @@ patterns-established:
   - "A route result is accepted only when fresh current evidence is bound to its media, core, configuration, tools, and ordered guest-frame inputs."
   - "Frame callback counts may redistribute across adjacent rows; accepted window boundaries must retain equal totals and the matched action suffix must differ."
 
-requirements-completed: [LOAD-02, PLAY-02, STATE-05]
+requirements-completed: [LOAD-02, PLAY-02]
 coverage:
   - id: D1
     description: "The selected LB2 profile loads through the pinned frontend and reaches the fixed first-match exchange."
@@ -92,7 +92,7 @@ status: complete
 - **Started:** Exact GSD start timestamp was not retained; first task commit was 2026-11-01.
 - **Completed:** 2026-11-02
 - **Tasks:** 3
-- **Files modified:** 30 in the measured Plan 09-01 commit span.
+- **Files modified:** 34 in the measured Plan 09-01 diff.
 
 ## Accomplishments
 
@@ -141,7 +141,7 @@ The first matched PCM comparison also found a one-sample redistribution between 
 
 ## Deferred Phase-Level Work
 
-Plan 09-01 is complete. Its profile/configuration identity contribution to `STATE-05` is recorded, while full phase-level state/save compatibility remains pending and is covered by later Phase 09 work. Plans 09-02 through 09-04 have not started. The workstream's CMake provenance limitation remains recorded for later diagnosis. No Phase 08 acceptance or GUI evidence was reused.
+Plan 09-01 is complete and `LOAD-02`/`PLAY-02` are marked complete. Its profile/configuration identity contribution is recorded; full phase-level `STATE-05` compatibility remains open for later Phase 09 work. `FRONT-04` also remains open. Plans 09-02 through 09-04 have not started. The workstream's CMake provenance limitation remains recorded for later diagnosis. No Phase 08 acceptance or GUI evidence was reused.
 
 ## User Setup Required
 
