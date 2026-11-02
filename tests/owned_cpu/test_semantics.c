@@ -24110,14 +24110,86 @@ static void eori_byte_immediate_to_data_register_xors_in_8_cycles(void) {
     }
 }
 
-/* EORI word/long-to-Dn and full-SR forms remain unimplemented. */
-static void eori_byte_immediate_neighbors_stay_unsupported(void) {
+/* EORI.W #<data>,Dn is a reached valid MC68000 form. PRM EORI, pp. 4-101 to
+ * 4-102, defines destination XOR immediate, N/Z from the word, V/C clear and
+ * X preserved. UM Rev. 9.1 Table 8-5 p. 8-5 gives byte/word Dn forms 8(2/0). */
+static void eori_word_immediate_to_data_register_xors_all_destinations_in_8_cycles(void) {
+    static const struct {
+        uint16_t before;
+        uint16_t immediate;
+        uint16_t sr_before;
+    } cases[8] = {
+        {UINT16_C(0x1234), UINT16_C(0x00ff), UINT16_C(0x271f)},
+        {UINT16_C(0x55aa), UINT16_C(0x55aa), UINT16_C(0x270f)},
+        {UINT16_C(0x0101), UINT16_C(0x8100), UINT16_C(0x2717)},
+        {UINT16_C(0xffff), UINT16_C(0x8000), UINT16_C(0x270f)},
+        {UINT16_C(0x8000), UINT16_C(0x0000), UINT16_C(0x2705)},
+        {UINT16_C(0x7fff), UINT16_C(0xffff), UINT16_C(0x271a)},
+        {UINT16_C(0x0000), UINT16_C(0xffff), UINT16_C(0x2700)},
+        {UINT16_C(0xa55a), UINT16_C(0x5aa5), UINT16_C(0x2713)},
+    };
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            0x0au, (uint8_t)(0x40u | destination),
+            (uint8_t)(cases[destination].immediate >> 8),
+            (uint8_t)cases[destination].immediate,
+        };
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+        owned_cpu_state state;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            state.data_registers[reg] = UINT32_C(0xa1b20000) | (uint32_t)(0x123u + reg);
+        }
+        const uint32_t before =
+            (state.data_registers[destination] & UINT32_C(0xffff0000)) |
+            (uint32_t)cases[destination].before;
+        state.data_registers[destination] = before;
+        state.sr = cases[destination].sr_before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                  "EORI.W #imm,Dn must execute in the MC68000 subset");
+        TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(2u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+        owned_cpu_observation observation;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            const uint32_t expected = reg == destination
+                ? (before & UINT32_C(0xffff0000)) |
+                    (uint32_t)(cases[destination].before ^ cases[destination].immediate)
+                : state.data_registers[reg];
+            TEST_ASSERT_EQUAL_HEX32(expected, observation.data_registers[reg]);
+        }
+        const uint16_t word_result =
+            (uint16_t)(cases[destination].before ^ cases[destination].immediate);
+        uint16_t expected_sr = (uint16_t)(cases[destination].sr_before &
+                                           (uint16_t)~UINT16_C(0x000f));
+        if ((word_result & UINT16_C(0x8000)) != 0u) expected_sr |= UINT16_C(0x0008);
+        if (word_result == 0u) expected_sr |= UINT16_C(0x0004);
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, observation.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), observation.pc);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Long Dn, address-register direct, and the separate privileged full-SR
+ * operation stay outside the reached word Dn form. */
+static void eori_word_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x0a, 0x40, 0x00, 0x01}, "EORI.W #1,D0"},
         {{0x0a, 0x80, 0x00, 0x00}, "EORI.L #imm,D0"},
+        {{0x0a, 0x48, 0x00, 0x01}, "EORI.W #1,A0"},
         {{0x0a, 0x7c, 0x00, 0x01}, "EORI.W #1,SR remains outside CCR family"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -43205,7 +43277,8 @@ int main(int argc, char **argv) {
     RUN_TEST(ori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles);
     RUN_TEST(eori_byte_immediate_to_data_register_xors_in_8_cycles);
-    RUN_TEST(eori_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(eori_word_immediate_to_data_register_xors_all_destinations_in_8_cycles);
+    RUN_TEST(eori_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(or_byte_data_register_to_data_register_uses_4_cycles);
     RUN_TEST(or_word_data_register_to_address_indirect_uses_manual_timing);
     RUN_TEST(or_word_data_register_pairs_use_4_cycles);
