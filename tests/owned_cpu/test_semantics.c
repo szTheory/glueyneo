@@ -12082,7 +12082,6 @@ static void lsr_word_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe0, 0x68}, "LSR.W D0,D0"},
         {{0xe2, 0xc0}, "LSR.W D0 (invalid memory-form EA)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -12095,6 +12094,142 @@ static void lsr_word_immediate_neighbors_stay_unsupported(void) {
         TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
         owned_cpu_destroy(cpu);
         cpu = NULL;
+    }
+}
+
+/* Dynamic LSR.W Dm,Dn uses Dm[5:0] as an unsigned count modulo 64. Logical
+ * right shift inserts zero; N is always clear, Z reflects the low-word
+ * result, V clears, and C/X take the last bit shifted out. At count zero C
+ * clears while X and the operand remain unchanged. UM Rev. 9.1 Table 8-7
+ * gives 6+2n clocks; PRM §4 LSL/LSR pp. 4-113 to 4-115 defines the operation. */
+static void lsr_word_register_count_covers_all_pairs_and_boundaries(void) {
+    static const unsigned counts[] = {
+        0u, 1u, 2u, 7u, 8u, 15u, 16u, 17u, 31u, 32u, 48u, 63u};
+    static const uint16_t operands[] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x0080),
+        UINT16_C(0x0100), UINT16_C(0x4001), UINT16_C(0x7fff),
+        UINT16_C(0x8000), UINT16_C(0x8001), UINT16_C(0xc001),
+        UINT16_C(0xffff)};
+
+    setUp();
+    create_cpu();
+    for (unsigned count_register = 0u; count_register < 8u;
+         ++count_register) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            for (size_t count_index = 0u;
+                 count_index < sizeof(counts) / sizeof(counts[0]);
+                 ++count_index) {
+                const unsigned count = counts[count_index];
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xe068) |
+                    (uint16_t)(count_register << 9) |
+                    (uint16_t)destination);
+                uint8_t program[2];
+                size_t length = 0u;
+                emit_word(program, &length, opcode);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  reset_with_program(program, length));
+
+                owned_cpu_state before;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &before));
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    before.data_registers[reg] =
+                        UINT32_C(0x5a5a0000) | (uint32_t)(reg * 17u);
+                if (count_register == destination) {
+                    const uint16_t pattern = operands[
+                        (count_index + destination) %
+                        (sizeof(operands) / sizeof(operands[0]))];
+                    before.data_registers[destination] =
+                        UINT32_C(0xa5c30000) |
+                        (uint32_t)((pattern & UINT16_C(0xffc0)) |
+                                   (uint16_t)count);
+                } else {
+                    const uint16_t operand = operands[
+                        (count_index + count_register + destination) %
+                        (sizeof(operands) / sizeof(operands[0]))];
+                    before.data_registers[destination] =
+                        UINT32_C(0xcafe0000) | (uint32_t)operand;
+                    /* High source bits and bits 15–6 must not affect count. */
+                    before.data_registers[count_register] =
+                        UINT32_C(0xabcde000) | UINT32_C(0x0000ffc0) |
+                        (uint32_t)count;
+                }
+                const uint32_t original = before.data_registers[destination];
+                before.sr = ((count_register + destination + count_index) & 1u)
+                    != 0u ? UINT16_C(0x271f) : UINT16_C(0x2700);
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_restore_state(cpu, &before));
+
+                const uint16_t original_word = (uint16_t)original;
+                uint16_t shifted = original_word;
+                unsigned last_out = 0u;
+                for (unsigned step = 0u; step < count; ++step) {
+                    last_out = (unsigned)(shifted & UINT16_C(1));
+                    shifted = (uint16_t)(shifted >> 1);
+                }
+                uint16_t expected_sr = (uint16_t)(before.sr &
+                    (uint16_t)~UINT16_C(0x001f));
+                if (count == 0u)
+                    expected_sr = (uint16_t)(expected_sr |
+                        (before.sr & UINT16_C(0x0010)));
+                else if (last_out != 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0011));
+                if (shifted == 0u)
+                    expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+
+                const uint64_t cycles = UINT64_C(6) + UINT64_C(2) * count;
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result result =
+                    owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                    "LSR.W Dm,Dn must execute the dynamic word shift");
+                TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                    memory.read_addresses[reads_before]);
+                TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_state after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_capture_state(cpu, &after));
+                TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                for (unsigned reg = 0u; reg < 8u; ++reg) {
+                    const uint32_t expected_data = reg == destination
+                        ? (original & UINT32_C(0xffff0000)) |
+                          (uint32_t)shifted
+                        : before.data_registers[reg];
+                    TEST_ASSERT_EQUAL_HEX32(expected_data,
+                                            after.data_registers[reg]);
+                    TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                            after.address_registers[reg]);
+                }
+            }
+        }
+    }
+    tearDown();
+}
+
+static void lsr_word_register_count_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        size_t length;
+        const char *name;
+    } neighbors[] = {
+        {{0xe0u, 0x28u, 0, 0}, 2u, "LSR.B D0,D0"},
+        {{0xe0u, 0xa8u, 0, 0}, 2u, "LSR.L D0,D0"},
+        {{0xe2u, 0xc0u, 0, 0}, 2u, "LSR.W invalid memory EA"},
+        {{0xe2u, 0xfau, 0, 0}, 4u, "LSR.W d16(PC)"},
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(
+            neighbors[index].program, neighbors[index].length);
+        tearDown();
     }
 }
 
@@ -41809,6 +41944,12 @@ int main(int argc, char **argv) {
                         "asl_word_register_count_neighbors_stay_unsupported") == 0)
             RUN_TEST(asl_word_register_count_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "lsr_word_register_count_covers_all_pairs_and_boundaries") == 0)
+            RUN_TEST(lsr_word_register_count_covers_all_pairs_and_boundaries);
+        else if (strcmp(argv[2],
+                        "lsr_word_register_count_neighbors_stay_unsupported") == 0)
+            RUN_TEST(lsr_word_register_count_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "rol_word_register_count_covers_all_register_pairs_and_boundaries") == 0)
             RUN_TEST(rol_word_register_count_covers_all_register_pairs_and_boundaries);
         else if (strcmp(argv[2],
@@ -42157,6 +42298,8 @@ int main(int argc, char **argv) {
     RUN_TEST(roxl_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
     RUN_TEST(lsr_word_immediate_neighbors_stay_unsupported);
+    RUN_TEST(lsr_word_register_count_covers_all_pairs_and_boundaries);
+    RUN_TEST(lsr_word_register_count_neighbors_stay_unsupported);
     RUN_TEST(lsr_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(lsr_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(asl_long_immediate_count_shifts_in_8_plus_2n_cycles);
