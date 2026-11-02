@@ -10779,7 +10779,7 @@ static void lsl_word_displacement_memory_shifts_left_in_16_cycles(void) {
             TEST_ASSERT_EQUAL(OWNED_CPU_OK,
                               owned_cpu_observe(cpu, &after));
             TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104), after.pc);
-            TEST_ASSERT_EQUAL_HEX16((uint16_t)(UINT16_C(0x2710) |
+            TEST_ASSERT_EQUAL_HEX16((uint16_t)(UINT16_C(0x2700) |
                 ((result & UINT16_C(0x8000)) != 0u ? UINT16_C(0x0008) : 0u) |
                 (result == 0u ? UINT16_C(0x0004) : 0u) |
                 ((operands[value_index] & UINT16_C(0x8000)) != 0u

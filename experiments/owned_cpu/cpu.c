@@ -368,10 +368,13 @@ static int is_data_alterable_memory_ea(uint16_t opcode) {
 
 static int is_word_memory_shift_destination(uint16_t opcode) {
     /* The size field 3 selects the one-bit word memory form. The EA must be
-     * memory-alterable; register-result shifts use a separate encoding. */
+     * memory-alterable; register-result shifts use a separate encoding.
+     * LSL is currently admitted only for d16(An), the guest-reached form. */
     const uint16_t family = (uint16_t)(opcode & UINT16_C(0xffc0));
+    if (family == UINT16_C(0xe3c0))
+        return ((opcode >> 3) & 7u) == 5u;
     return (family == UINT16_C(0xe0c0) || family == UINT16_C(0xe2c0)) &&
-        is_data_alterable_memory_ea(opcode) != 0;
+           is_data_alterable_memory_ea(opcode) != 0;
 }
 
 static int is_move_long_address_register_to_memory(uint16_t opcode) {
@@ -1534,9 +1537,12 @@ static owned_cpu_status execute_word_memory_shift(
         return status;
     }
 
-    const int arithmetic_right = (opcode & UINT16_C(0x0200)) == 0u;
-    /* MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 gives word-memory ASR/LSR
-     * 8(1/1)+; Table 8-1 p. 8-2 supplies the destination EA time. */
+    const unsigned operation = (unsigned)((opcode >> 8) & 3u);
+    const int arithmetic_right = operation == 0u;
+    const int logical_left = operation == 3u;
+    /* MC68000 UM Rev. 9.1 Table 8-7 p. 8-6 gives word-memory shifts
+     * 8(1/1)+; Table 8-1 p. 8-2 supplies the destination EA time. LSL is
+     * admitted only for d16(An); all other LSL memory modes remain closed. */
     const uint64_t instruction_cycles = UINT64_C(8) + ea.address_cycles;
     if ((ea.address & UINT32_C(1)) != 0u) {
         status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
@@ -1573,15 +1579,23 @@ static owned_cpu_status execute_word_memory_shift(
     if (ea.has_base_update != 0u && ea.update_after_access != 0u)
         write_address_register(cpu, ea.base_register, ea.updated_base);
 
-    uint16_t result = (uint16_t)(operand >> 1);
+    uint16_t result;
+    const int shifted_out = logical_left != 0
+        ? (operand & UINT16_C(0x8000)) != 0u
+        : (operand & UINT16_C(0x0001)) != 0u;
+    if (logical_left != 0) {
+        result = (uint16_t)(operand << 1);
+    } else {
+        result = (uint16_t)(operand >> 1);
+    }
     if (arithmetic_right != 0 && (operand & UINT16_C(0x8000)) != 0u)
         result = (uint16_t)(result | UINT16_C(0x8000));
     uint16_t flags = (uint16_t)(cpu->sr &
         (uint16_t)~(SR_X | SR_N | SR_Z | SR_V | SR_C));
-    if (arithmetic_right != 0 && (result & UINT16_C(0x8000)) != 0u)
+    if ((result & UINT16_C(0x8000)) != 0u)
         flags = (uint16_t)(flags | SR_N);
     if (result == 0u) flags = (uint16_t)(flags | SR_Z);
-    if ((operand & UINT16_C(1)) != 0u)
+    if (shifted_out != 0)
         flags = (uint16_t)(flags | SR_X | SR_C);
 
     status = write_word(cpu, ea.address, result);
