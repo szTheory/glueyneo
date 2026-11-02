@@ -121,8 +121,6 @@ class LB2FrontendContractTests(unittest.TestCase):
                     ("p2-confirmed-character-selection", "two_player_character_select",
                      "player select p1 kaede p2 moriya"),
                     ("first-match", "active_match", "kaede moriya time 99 default stage"),
-                    ("active-match-before-exchange", "active_match",
-                     "kaede moriya time 99 default stage"),
                     ("active-match-after-exchange", "active_match",
                      "kaede moriya time 99 default stage")]
         for index, (stage, token, recognized_text) in enumerate(expected):
@@ -135,11 +133,14 @@ class LB2FrontendContractTests(unittest.TestCase):
                            "sha256": self.digest(image),
                            "binding": {"successful_video_interval": [
                                (11, 12), (18, 19), (22, 23), (29, 30),
-                               (35, 36), (40, 41), (40, 41), (150, 160)
+                               (35, 36), (40, 41), (150, 160)
                            ][index]}}
             if stage in {"two-player-character-selection",
                          "p2-confirmed-character-selection"}:
                 capture_row["selector_cursor_evidence"] = route.selector_cursor_evidence(
+                    capture_row["sha256"])
+            if token == "active_match":
+                capture_row["active_match_evidence"] = route.active_match_capture_evidence(
                     capture_row["sha256"])
             capture_rows.append(capture_row)
         manifest["game_zip"]["sha256"]
@@ -186,11 +187,16 @@ class LB2FrontendContractTests(unittest.TestCase):
                                  "evidence": "fresh-two-player-selection-before-confirmation",
                                  "capture_sha256": capture_rows[3]["sha256"]},
             "active_input_rows": list(route.ROUTE_MASKS),
+            "active_input_start_frame": 42,
+            "active_input_frames": list(range(42, 42 + len(route.ROUTE_MASKS))),
+            "active_input_events": route.active_input_event_evidence(42),
             "visible_effect": {"changed_pixels": 120, "sampled_pixels": 1000,
                                "changed_fraction": 0.12},
             "stage_evidence": {"selection_policy": "two-player-ordinary-default",
                                "active_match_frame_sha256": capture_rows[5]["sha256"],
-                               "recognized_hud_text": active_text},
+                               "recognized_hud_text": active_text,
+                               "active_match_evidence": capture_rows[5][
+                                   "active_match_evidence"]},
             "frontend_identity": {"bundle_identifier": route.EXPECTED_FRONTEND_ID,
                                   "version": route.EXPECTED_FRONTEND_VERSION,
                                   "executable_sha256": manifest["frontend"]["executable_sha256"]},
@@ -512,6 +518,103 @@ class LB2FrontendContractTests(unittest.TestCase):
                 route.set_mask_for_frames(Smoke, Keys(), Collector(), Path("unused"),
                                           object(), 0x20, 2, 10.0)
 
+    def test_active_right_ack_counts_sampled_rows_after_initial_neutral_gap(self):
+        class Collector:
+            def expect_mask(self, mask):
+                self.mask = mask
+
+            def drain(self):
+                return []
+
+        class Keys:
+            def set_mask(self, mask):
+                self.mask = mask
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+        before = [{"sequence": 100, "sampled_mask": 0}]
+        rows = before + [{"sequence": 101, "sampled_mask": 0}] + [
+            {"sequence": frame, "sampled_mask": 0x20}
+            for frame in range(102, 110)]
+
+        def observe_until(_smoke, _log, _process, _collector, target, _deadline,
+                          _audio_frame_log):
+            return rows[:target]
+
+        with mock.patch.object(route, "read_route_rows", return_value=before), \
+             mock.patch.object(route, "wait_rows", side_effect=observe_until):
+            result = route.set_mask_for_frames(
+                Smoke, Keys(), Collector(), Path("unused"), object(), 0x20, 8, 10.0,
+                acknowledge_first_sample=True)
+        self.assertEqual([row["sampled_mask"] for row in result[1:]],
+                         [0] + [0x20] * 8)
+        first_right = next(index for index, row in enumerate(result)
+                           if row["sampled_mask"] == 0x20)
+        self.assertEqual([row["sequence"] for row in
+                          result[first_right:first_right + 8]],
+                         list(range(102, 110)))
+
+        overrun = rows + [{"sequence": 110, "sampled_mask": 0x20}]
+
+        def observe_with_extra_right(_smoke, _log, _process, _collector, target,
+                                     _deadline, _audio_frame_log):
+            if target == len(rows):
+                return overrun
+            return overrun[:target]
+
+        with mock.patch.object(route, "read_route_rows", return_value=before), \
+             mock.patch.object(route, "wait_rows", side_effect=observe_with_extra_right):
+            with self.assertRaises(route.QualificationError):
+                route.set_mask_for_frames(
+                    Smoke, Keys(), Collector(), Path("unused"), object(), 0x20, 8,
+                    10.0, acknowledge_first_sample=True)
+
+        all_neutral = before + [
+            {"sequence": frame, "sampled_mask": 0}
+            for frame in range(101, 101 + route.MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1)]
+
+        def observe_neutral_only(_smoke, _log, _process, _collector, target,
+                                 _deadline, _audio_frame_log):
+            return all_neutral[:target]
+
+        with mock.patch.object(route, "read_route_rows", return_value=before), \
+             mock.patch.object(route, "wait_rows", side_effect=observe_neutral_only):
+            with self.assertRaises(route.QualificationError) as raised:
+                route.set_mask_for_frames(
+                    Smoke, Keys(), Collector(), Path("unused"), object(), 0x20, 8,
+                    10.0, acknowledge_first_sample=True)
+        self.assertEqual(raised.exception.reason, "active-input-mask-not-sampled")
+
+    def test_active_input_event_contract_binds_exact_sampled_press_and_release_frames(self):
+        events = route.active_input_event_evidence(700)
+        self.assertEqual(events, [
+            {"event": "right_hold", "mask": 0x20, "frames": 8,
+             "guest_frame_start": 700, "guest_frame_end": 707},
+            {"event": "neutral_after_right", "mask": 0, "frames": 1,
+             "guest_frame_start": 708, "guest_frame_end": 708},
+            {"event": "a_press", "mask": 0x40, "frames": 1,
+             "guest_frame_start": 709, "guest_frame_end": 709},
+            {"event": "neutral_release", "mask": 0, "frames": 30,
+             "guest_frame_start": 710, "guest_frame_end": 739},
+        ])
+
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        receipt_path, receipt = self.make_receipt(manifest)
+        receipt["active_input_events"][2]["guest_frame_start"] += 1
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["active_input_events"] = route.active_input_event_evidence(42)
+        receipt["active_input_events"][3]["frames"] = 29
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
     def test_startup_ready_wait_uses_the_in_memory_bios_event_only(self):
         invocation = "d" * 32
         event = {"event_kind": "R", "sample_sequence": 533,
@@ -827,6 +930,107 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(route.classify_capture_text("Select your fighter"), "unknown")
         self.assertEqual(route.classify_capture_text("Select Speed or Power Mode"),
                          "ability_prompt_interstitial")
+
+    def test_active_match_classifier_requires_both_name_crops_timer_and_hud_bars(self):
+        width, height = route.LB2_ACTIVE_SAMPLE_WIDTH, route.LB2_ACTIVE_SAMPLE_HEIGHT
+        hud = bytearray((8, 8, 8) * (width * height))
+
+        def paint(left, top, right, bottom, color):
+            for y in range(top, bottom):
+                for x in range(left, right):
+                    offset = (y * width + x) * 3
+                    hud[offset:offset + 3] = bytes(color)
+
+        paint(4, 12, 58, 15, (220, 210, 35))
+        paint(70, 12, 124, 15, (220, 210, 35))
+        paint(56, 9, 60, 13, (235, 235, 235))
+        self.assertTrue(route.active_hud_pixel_signature_match(bytes(hud)))
+        self.assertTrue(route.active_match_texts_match("kaede", "moriya", "60"))
+        self.assertFalse(route.active_match_texts_match("kaede", "", "60"))
+        self.assertFalse(route.active_match_texts_match("kaede", "moriya", ""))
+
+        no_bars = bytearray((8, 8, 8) * (width * height))
+        for y in range(9, 13):
+            for x in range(56, 60):
+                offset = (y * width + x) * 3
+                no_bars[offset:offset + 3] = b"\xeb\xeb\xeb"
+        self.assertFalse(route.active_hud_pixel_signature_match(bytes(no_bars)))
+
+        no_timer = bytearray(hud)
+        for y in range(height):
+            for x in range(50, 78):
+                offset = (y * width + x) * 3
+                no_timer[offset:offset + 3] = b"\x08\x08\x08"
+        self.assertTrue(route.active_health_bars_match(bytes(no_timer)))
+        self.assertFalse(route.active_timer_marker_match(bytes(no_timer)))
+        self.assertFalse(route.active_hud_pixel_signature_match(bytes(no_timer)))
+
+        left_only_bars = bytearray(hud)
+        for y in range(height):
+            for x in range(68, width):
+                offset = (y * width + x) * 3
+                left_only_bars[offset:offset + 3] = b"\x08\x08\x08"
+        self.assertFalse(route.active_hud_pixel_signature_match(bytes(left_only_bars)))
+
+    def test_active_match_ocr_uses_upscaled_in_memory_name_and_timer_crops(self):
+        swift_source = route.ACTIVE_HUD_OBSERVER_SWIFT
+        self.assertEqual(swift_source.count("VNRecognizeTextRequest()"), 1)
+        self.assertIn("width: imageWidth * 0.45", swift_source)
+        self.assertIn("width: imageWidth * 0.20", swift_source)
+        self.assertIn("resized(leftCrop, 6)", swift_source)
+        self.assertIn("resized(rightCrop, 6)", swift_source)
+        self.assertIn("resized(timerCrop, 8)", swift_source)
+        self.assertNotIn("regionOfInterest", swift_source)
+
+    def test_active_hud_observer_runs_ocr_only_after_pixel_candidate(self):
+        width, height = route.LB2_ACTIVE_SAMPLE_WIDTH, route.LB2_ACTIVE_SAMPLE_HEIGHT
+        hud = bytearray((8, 8, 8) * (width * height))
+        for y in range(12, 15):
+            for x in list(range(4, 58)) + list(range(70, 124)):
+                offset = (y * width + x) * 3
+                hud[offset:offset + 3] = b"\xdc\xd2\x23"
+        for y in range(9, 13):
+            for x in range(56, 60):
+                offset = (y * width + x) * 3
+                hud[offset:offset + 3] = b"\xeb\xeb\xeb"
+        payload = base64.b64encode(hud).decode("ascii")
+
+        def observer_result(sample, ocr="O|1|1|1"):
+            observer = object.__new__(route.ActiveHUDObserver)
+            observer.process = None
+            replies = ["S|" + base64.b64encode(sample).decode("ascii")]
+            if ocr is not None:
+                replies.append(ocr)
+            with mock.patch.object(observer, "_exchange", side_effect=replies) as exchange:
+                result = observer.classify(self.game, 20.0)
+            return result, exchange
+
+        positive, exchange = observer_result(bytes(hud))
+        self.assertEqual(positive[0], "active_match")
+        self.assertIsNotNone(positive[2])
+        self.assertEqual(exchange.call_count, 2)
+
+        no_timer = bytearray(hud)
+        for y in range(height):
+            for x in range(50, 78):
+                offset = (y * width + x) * 3
+                no_timer[offset:offset + 3] = b"\x08\x08\x08"
+        negative, exchange = observer_result(bytes(no_timer), ocr=None)
+        self.assertEqual(negative[0], "unknown")
+        self.assertEqual(exchange.call_count, 1)
+
+        wrong_name, exchange = observer_result(bytes(hud), ocr="O|1|0|1")
+        self.assertEqual(wrong_name[0], "unknown")
+        self.assertEqual(exchange.call_count, 2)
+
+    def test_route_receipt_requires_capture_bound_active_hud_evidence(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        receipt_path, receipt = self.make_receipt(manifest)
+        receipt["captures"][5]["active_match_evidence"]["right_player_name"] = "Kaede"
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
 
     def test_selection_footer_distinguishes_player_select_from_tutorial_palette(self):
         width, height = route.LB2_TITLE_SAMPLE_WIDTH, route.LB2_TITLE_SAMPLE_HEIGHT
@@ -1165,6 +1369,15 @@ class LB2FrontendContractTests(unittest.TestCase):
         except route.QualificationError:
             accepted = False
         self.assertTrue(accepted, "complete P1 Kaede/P2 Moriya evidence must pass")
+        receipt["active_input_frames"][1] += 1
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+        receipt_path.chmod(0o600)
+        with self.assertRaises(route.QualificationError):
+            route.validate_receipt(manifest, self.output)
+
+        receipt["active_input_frames"] = list(range(
+            receipt["active_input_start_frame"],
+            receipt["active_input_start_frame"] + len(route.ROUTE_MASKS)))
         receipt["active_input_rows"][9] = 0
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
         receipt_path.chmod(0o600)

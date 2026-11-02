@@ -1943,8 +1943,22 @@ that interstitial, sends one A press and release to advance it, then requires a 
 Player Select capture showing the unchanged default P1 highlight for Kaede before a
 second A press and release confirms him. The first-match checkpoint follows and must
 identify Kaede and Moriya before the fixed RIGHT 8 / neutral 1 / A 1 / neutral 30
-exchange begins. Every selector press and release is bound to its exact sampled guest
-frame. The route also sends separate one-frame Coin2 and P2 Start press/release
+exchange begins. The active HUD classifier recognizes each target name in its own
+left/right crop, requires a centered timer and paired health bars with a clear timer
+gap, then binds the evidence to that screenshot's digest. One-name, missing-timer,
+one-sided-bar, title, selector and ability-prompt controls cannot pass the checkpoint.
+The first active-match screenshot is also the no-input baseline for the exchange, so
+the route can start the fixed sequence immediately after the target HUD is verified.
+The RIGHT press begins on the first guest-frame sample that acknowledges RIGHT;
+neutral samples before that acknowledgement are excluded from the eight-frame hold.
+The route then requires exactly eight sampled RIGHT rows and an observed neutral
+release before the remaining neutral/A/neutral rows. The receipt binds the contiguous
+guest-frame indices of all 40 active-input samples, so an acknowledgement gap cannot
+be mistaken for a ninth RIGHT frame or silently shift the sequence. It also records
+the four sampled event ranges separately: eight RIGHT frames, one neutral frame, one
+A frame, then 30 neutral release frames.
+Every selector press and release is bound to its exact sampled guest frame. The route
+also sends separate one-frame Coin2 and P2 Start press/release
 events before its two-player selector checkpoint. A first private discovery capture
 remained P1-only because native Start 2 had been mapped to the wrong `SYSTEM` bit;
 the mapping now follows MAME's active-low bit 2 and has a focused native regression.

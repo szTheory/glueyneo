@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import select
 import stat
 import subprocess
 import sys
@@ -21,11 +22,13 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v6"
-RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v4"
+RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v6"
 DISCOVERY_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-selector-discovery-receipt.v1"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
+ACTIVE_INPUT_EVENT_SPECS = (("right_hold", 8), ("neutral_after_right", 1),
+                            ("a_press", 1), ("neutral_release", 30))
 SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0, 0x400, 0, 0x800, 0,
                   0x10000, 0, 0x40, 0)
 SELECTOR_PHASES = ("credit", "credit-release", "p1-start", "p1-start-release",
@@ -42,11 +45,14 @@ MAX_ROUTE_SECONDS = 180.0
 MAX_ROUTE_CAPTURES = 32
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024
 MAX_CAPTURE_CLASSIFIER_LINE_BYTES = 24 * 1024
+MAX_ACTIVE_OBSERVER_LINE_BYTES = 16 * 1024
 MVS_INPUT_SUPPORTED_MASK = 0x000FFFFF
 LB2_TITLE_SAMPLE_WIDTH = 64
 LB2_TITLE_LOGO_HEIGHT = 32
 LB2_TITLE_FOOTER_HEIGHT = 24
 LB2_TITLE_SAMPLE_HEIGHT = LB2_TITLE_LOGO_HEIGHT + LB2_TITLE_FOOTER_HEIGHT
+LB2_ACTIVE_SAMPLE_WIDTH = 128
+LB2_ACTIVE_SAMPLE_HEIGHT = 24
 RECEIPT_NAME = "lb2-route.json"
 DISCOVERY_RECEIPT_NAME = "lb2-selector-discovery.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
@@ -607,6 +613,323 @@ def selector_cursor_evidence_valid(capture: dict[str, object]) -> bool:
             evidence == selector_cursor_evidence(capture_sha256))
 
 
+def active_health_bars_match(rgb: bytes) -> bool:
+    """Require paired horizontal health bars with a clear timer gap."""
+    width = LB2_ACTIVE_SAMPLE_WIDTH
+    height = LB2_ACTIVE_SAMPLE_HEIGHT
+    if type(rgb) is not bytes or len(rgb) != width * height * 3:
+        return False
+
+    def longest_run(y: int, x0: int, x1: int) -> int:
+        best = run = 0
+        for x in range(x0, x1):
+            offset = (y * width + x) * 3
+            red, green, blue = rgb[offset:offset + 3]
+            if (red > 120 and green > 100 and red * 100 > blue * 130 and
+                    green * 100 > blue * 125):
+                run += 1
+                best = max(best, run)
+            else:
+                run = 0
+        return best
+
+    return any(longest_run(y, 0, 60) >= 34 and
+               longest_run(y, 68, width) >= 34 for y in range(height))
+
+
+def active_timer_marker_match(rgb: bytes) -> bool:
+    """Require bright timer pixels inside the center gap between the bars."""
+    width = LB2_ACTIVE_SAMPLE_WIDTH
+    height = LB2_ACTIVE_SAMPLE_HEIGHT
+    if type(rgb) is not bytes or len(rgb) != width * height * 3:
+        return False
+    bright_pixels = 0
+    for y in range(height):
+        for x in range(50, 78):
+            offset = (y * width + x) * 3
+            red, green, blue = rgb[offset:offset + 3]
+            if red > 180 and green > 180 and blue > 180:
+                bright_pixels += 1
+    return bright_pixels >= 8
+
+
+def active_hud_pixel_signature_match(rgb: bytes) -> bool:
+    return active_health_bars_match(rgb) and active_timer_marker_match(rgb)
+
+
+def active_match_texts_match(left_text: str, right_text: str,
+                             timer_text: str) -> bool:
+    """Use separate player-name crops and the centered timer crop."""
+    left = "".join(character for character in left_text.lower() if character.isalnum())
+    right = "".join(character for character in right_text.lower() if character.isalnum())
+    timer = "".join(character for character in timer_text.lower() if character.isalnum())
+    digits = "".join(character for character in timer if character.isdigit())
+    return "kaede" in left and "moriya" in right and len(digits) >= 2
+
+
+def active_match_capture_evidence(capture_sha256: str) -> dict[str, object]:
+    return {
+        "left_player_name": "Kaede", "right_player_name": "Moriya",
+        "center_timer": True, "paired_health_bars": True,
+        "layout": "two-player-hud-v1", "capture_sha256": capture_sha256,
+    }
+
+
+def active_match_capture_evidence_valid(capture: dict[str, object]) -> bool:
+    capture_sha256 = capture.get("sha256")
+    evidence = capture.get("active_match_evidence")
+    return (isinstance(capture_sha256, str) and len(capture_sha256) == 64 and
+            isinstance(evidence, dict) and
+            evidence == active_match_capture_evidence(capture_sha256))
+
+
+ACTIVE_HUD_OBSERVER_SWIFT = r'''import Foundation
+import Vision
+import ImageIO
+import CoreGraphics
+func emit(_ line: String) {
+    FileHandle.standardOutput.write((line + "\n").data(using: .utf8)!)
+}
+func normalized(_ value: String) -> String {
+    return value.lowercased().filter { $0.isLetter || $0.isNumber }
+}
+func loadImage(_ path: String) -> CGImage? {
+    let url = URL(fileURLWithPath: path)
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+    return CGImageSourceCreateImageAtIndex(source, 0, nil)
+}
+func sample(_ image: CGImage) -> [UInt8]? {
+    let cropHeight = max(1, image.height / 4)
+    guard let crop = image.cropping(to: CGRect(x: 0, y: 0,
+                                               width: image.width,
+                                               height: cropHeight)) else { return nil }
+    let width = 128
+    let height = 24
+    var rgba = [UInt8](repeating: 0, count: width * height * 4)
+    var rendered = false
+    rgba.withUnsafeMutableBytes { storage in
+        guard let context = CGContext(data: storage.baseAddress,
+                                      width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                          CGBitmapInfo.byteOrder32Big.rawValue) else { return }
+        context.interpolationQuality = .none
+        context.draw(crop, in: CGRect(x: 0, y: 0,
+                                      width: width, height: height))
+        rendered = true
+    }
+    if !rendered { return nil }
+    var rgb = [UInt8]()
+    rgb.reserveCapacity(width * height * 3)
+    for offset in stride(from: 0, to: rgba.count, by: 4) {
+        rgb.append(rgba[offset])
+        rgb.append(rgba[offset + 1])
+        rgb.append(rgba[offset + 2])
+    }
+    return rgb
+}
+func resized(_ image: CGImage, _ scale: Int) -> CGImage? {
+    guard let context = CGContext(data: nil, width: image.width * scale,
+                                  height: image.height * scale,
+                                  bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                      CGBitmapInfo.byteOrder32Big.rawValue) else { return nil }
+    context.interpolationQuality = .high
+    context.draw(image, in: CGRect(x: 0, y: 0,
+                                   width: image.width * scale,
+                                   height: image.height * scale))
+    return context.makeImage()
+}
+func recognizeNamesAndTimer(_ image: CGImage) -> String {
+    let imageWidth = CGFloat(image.width)
+    let imageHeight = CGFloat(image.height)
+    let cropHeight = imageHeight * 0.25
+    guard let leftCrop = image.cropping(to: CGRect(
+              x: 0, y: 0, width: imageWidth * 0.45, height: cropHeight)),
+          let rightCrop = image.cropping(to: CGRect(
+              x: imageWidth * 0.55, y: 0, width: imageWidth * 0.45,
+              height: cropHeight)),
+          let timerCrop = image.cropping(to: CGRect(
+              x: imageWidth * 0.40, y: 0, width: imageWidth * 0.20,
+              height: cropHeight)),
+          let left = resized(leftCrop, 6), let right = resized(rightCrop, 6),
+          let timer = resized(timerCrop, 8) else { return "O|0|0|0" }
+    let gap = 32
+    let timerStart = left.width + gap
+    let rightStart = timerStart + timer.width + gap
+    let width = rightStart + right.width
+    let height = max(left.height, max(timer.height, right.height))
+    guard let context = CGContext(data: nil, width: width, height: height,
+                                  bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                      CGBitmapInfo.byteOrder32Big.rawValue) else { return "O|0|0|0" }
+    context.setFillColor(CGColor(gray: 0, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    context.draw(left, in: CGRect(x: 0, y: (height - left.height) / 2,
+                                  width: left.width, height: left.height))
+    context.draw(timer, in: CGRect(x: timerStart, y: (height - timer.height) / 2,
+                                   width: timer.width, height: timer.height))
+    context.draw(right, in: CGRect(x: rightStart, y: (height - right.height) / 2,
+                                   width: right.width, height: right.height))
+    guard let montage = context.makeImage() else { return "O|0|0|0" }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = false
+    do {
+        try VNImageRequestHandler(cgImage: montage, options: [:]).perform([request])
+    } catch {
+        return "O|0|0|0"
+    }
+    var leftName = false
+    var rightName = false
+    var centerTimer = false
+    for observation in request.results ?? [] {
+        guard let candidate = observation.topCandidates(1).first else { continue }
+        let value = normalized(candidate.string)
+        let x = observation.boundingBox.midX * CGFloat(width)
+        if x < CGFloat(left.width) && value.contains("kaede") {
+            leftName = true
+        } else if x >= CGFloat(rightStart) && value.contains("moriya") {
+            rightName = true
+        } else if x >= CGFloat(timerStart) && x < CGFloat(rightStart) &&
+                    value.filter({ $0.isNumber }).count >= 2 {
+            centerTimer = true
+        }
+    }
+    return "O|" + (leftName ? "1" : "0") + "|" +
+           (rightName ? "1" : "0") + "|" + (centerTimer ? "1" : "0")
+}
+var cachedPath = ""
+var cachedImage: CGImage?
+while let input = readLine() {
+    let fields = input.split(separator: "\t", maxSplits: 1,
+                             omittingEmptySubsequences: false).map(String.init)
+    if fields.count != 2 || fields[1].isEmpty || fields[1].count > 4096 {
+        emit("E")
+        continue
+    }
+    let operation = fields[0]
+    let path = fields[1]
+    if operation == "S" {
+        cachedPath = path
+        cachedImage = loadImage(path)
+        guard let image = cachedImage, let rgb = sample(image) else {
+            emit("S|error")
+            continue
+        }
+        emit("S|" + Data(rgb).base64EncodedString())
+    } else if operation == "O" {
+        if cachedPath != path {
+            cachedPath = path
+            cachedImage = loadImage(path)
+        }
+        guard let image = cachedImage else {
+            emit("O|0|0|0")
+            continue
+        }
+        emit(recognizeNamesAndTimer(image))
+    } else {
+        emit("E")
+    }
+}
+'''
+
+
+class ActiveHUDObserver:
+    """Keep a bounded image sampler alive through active-match polling."""
+    def __init__(self, deadline: float):
+        self.process: subprocess.Popen[str] | None = None
+        try:
+            self.process = subprocess.Popen(
+                ["/usr/bin/swift", "-e", ACTIVE_HUD_OBSERVER_SWIFT],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, text=True, bufsize=1,
+                env=smoke_environment())
+        except (OSError, subprocess.SubprocessError) as error:
+            raise QualificationError(
+                "observations", "active-hud-observer-unavailable") from error
+        route_time_remaining(deadline)
+
+    def _exchange(self, command: str, deadline: float) -> str:
+        process = self.process
+        if (process is None or process.poll() is not None or
+                process.stdin is None or process.stdout is None):
+            raise QualificationError("observations", "active-hud-observer-exited")
+        remaining = route_time_remaining(deadline)
+        try:
+            process.stdin.write(command + "\n")
+            process.stdin.flush()
+            readable, _, _ = select.select(
+                [process.stdout], [], [], min(8.0, remaining))
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            raise QualificationError(
+                "observations", "active-hud-observer-communication-failed") from error
+        if not readable:
+            route_time_remaining(deadline)
+            raise QualificationError("observations", "active-hud-observer-response-timeout")
+        try:
+            line = process.stdout.readline(MAX_ACTIVE_OBSERVER_LINE_BYTES + 1)
+        except (OSError, ValueError) as error:
+            raise QualificationError(
+                "observations", "active-hud-observer-communication-failed") from error
+        route_time_remaining(deadline)
+        if (not line.endswith("\n") or
+                len(line.encode("utf-8", errors="replace")) >
+                MAX_ACTIVE_OBSERVER_LINE_BYTES):
+            raise QualificationError("observations", "active-hud-observer-response-invalid")
+        return line.rstrip("\n")
+
+    def classify(self, path: Path, deadline: float) -> tuple[
+            str, str] | tuple[str, str, dict[str, object] | None]:
+        try:
+            path_text = str(path.resolve(strict=True))
+        except OSError as error:
+            raise QualificationError("video", "capture-copy-verification-failed") from error
+        if any(character in path_text for character in "\r\n\t"):
+            raise QualificationError("video", "capture-copy-verification-failed")
+        sample_reply = self._exchange("S\t" + path_text, deadline)
+        if not sample_reply.startswith("S|"):
+            raise QualificationError("observations", "active-hud-observer-response-invalid")
+        try:
+            sample = base64.b64decode(sample_reply[2:], validate=True)
+        except (binascii.Error, ValueError):
+            return "unknown", ""
+        expected = LB2_ACTIVE_SAMPLE_WIDTH * LB2_ACTIVE_SAMPLE_HEIGHT * 3
+        if (len(sample) != expected or
+                not active_hud_pixel_signature_match(sample)):
+            return "unknown", ""
+        ocr_reply = self._exchange("O\t" + path_text, deadline)
+        fields = ocr_reply.split("|")
+        if fields != ["O", "1", "1", "1"]:
+            return "unknown", ""
+        capture_sha256, _size = sha256_file(path, MAX_CAPTURE_BYTES)
+        return ("active_match", "Kaede Moriya timer",
+                active_match_capture_evidence(capture_sha256))
+
+    def close(self) -> None:
+        process = self.process
+        self.process = None
+        if process is None:
+            return
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+            process.wait(timeout=2.0)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            try:
+                process.terminate()
+                process.wait(timeout=0.5)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    process.kill()
+                    process.wait(timeout=0.5)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+
+
 def classify_capture_text(text: str) -> str:
     """Map private OCR text to a finite token, with an explicit attract/demo veto."""
     compact = "".join(character for character in text.lower() if character.isalnum())
@@ -664,6 +987,32 @@ if (try? VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:])
 let imageURL = URL(fileURLWithPath: path)
 if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
    let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
+    func rgbSample(_ source: CGImage, _ width: Int, _ sampleHeight: Int) -> [UInt8]? {
+        var rgba = [UInt8](repeating: 0, count: width * sampleHeight * 4)
+        var rendered = false
+        rgba.withUnsafeMutableBytes { storage in
+            guard let context = CGContext(data: storage.baseAddress,
+                                          width: width, height: sampleHeight,
+                                          bitsPerComponent: 8,
+                                          bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                              CGBitmapInfo.byteOrder32Big.rawValue) else { return }
+            context.interpolationQuality = .none
+            context.draw(source, in: CGRect(x: 0, y: 0, width: width,
+                                            height: sampleHeight))
+            rendered = true
+        }
+        if !rendered { return nil }
+        var pixels = [UInt8]()
+        pixels.reserveCapacity(width * sampleHeight * 3)
+        for offset in stride(from: 0, to: rgba.count, by: 4) {
+            pixels.append(rgba[offset])
+            pixels.append(rgba[offset + 1])
+            pixels.append(rgba[offset + 2])
+        }
+        return pixels
+    }
     let width = 64
     let logoHeight = 32
     let footerHeight = 24
@@ -677,34 +1026,8 @@ if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
                             height: CGFloat(image.height) * 0.28)
     if let logo = image.cropping(to: logoRect),
        let footer = image.cropping(to: footerRect) {
-        func rgbSample(_ source: CGImage, _ sampleHeight: Int) -> [UInt8]? {
-            var rgba = [UInt8](repeating: 0, count: width * sampleHeight * 4)
-            var rendered = false
-            rgba.withUnsafeMutableBytes { storage in
-                guard let context = CGContext(data: storage.baseAddress,
-                                              width: width, height: sampleHeight,
-                                              bitsPerComponent: 8,
-                                              bytesPerRow: width * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
-                                                  CGBitmapInfo.byteOrder32Big.rawValue) else { return }
-                context.interpolationQuality = .none
-                context.draw(source, in: CGRect(x: 0, y: 0, width: width,
-                                                height: sampleHeight))
-                rendered = true
-            }
-            if !rendered { return nil }
-            var pixels = [UInt8]()
-            pixels.reserveCapacity(width * sampleHeight * 3)
-            for offset in stride(from: 0, to: rgba.count, by: 4) {
-                pixels.append(rgba[offset])
-                pixels.append(rgba[offset + 1])
-                pixels.append(rgba[offset + 2])
-            }
-            return pixels
-        }
-        if let logoRGB = rgbSample(logo, logoHeight),
-           let footerRGB = rgbSample(footer, footerHeight) {
+        if let logoRGB = rgbSample(logo, width, logoHeight),
+           let footerRGB = rgbSample(footer, width, footerHeight) {
             let encoded = Data(logoRGB + footerRGB).base64EncodedString()
             print("sample|" + encoded + "|" + String(text.prefix(1024)))
         } else {
@@ -736,7 +1059,7 @@ if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
     if (result.returncode != 0 or len(line) > MAX_CAPTURE_CLASSIFIER_LINE_BYTES or
             "|" not in line):
         return "unknown", ""
-    fields = line.split("|", 2)
+    fields = line.split("|")
     token = fields[0]
     if token == "sample" and len(fields) == 3:
         try:
@@ -800,7 +1123,10 @@ if let imageSource = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
         return "title", recognized
     if token == "unknown":
         return "unknown", recognized
-    return classify_capture_text(recognized), recognized
+    text_token = classify_capture_text(recognized)
+    if stage in active_stages and text_token == "active_match":
+        text_token = "fighter_text"
+    return text_token, recognized
 
 
 def smoke_environment() -> dict[str, str]:
@@ -1147,6 +1473,7 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
                         mask: int, frames: int, deadline: float, *,
                         evidence: list[dict[str, object]] | None = None,
                         phase: str | None = None,
+                        acknowledge_first_sample: bool = False,
                         audio_frame_log: RouteAudioFrameLog | None = None) -> list[dict[str, object]]:
     if type(mask) is not int or type(frames) is not int or frames <= 0:
         raise QualificationError("schedule", "invalid-fixed-input-segment")
@@ -1169,6 +1496,32 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
         keys.set_mask(mask)
     except smoke.SmokeBlocked as error:
         raise QualificationError(error.stage, "frontend-input-posting-failed") from error
+    if acknowledge_first_sample:
+        if mask == 0 or before[-1].get("sampled_mask") != 0:
+            raise QualificationError("schedule", "invalid-active-input-ack-request")
+        rows = before
+        start_index = None
+        for _ in range(MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1):
+            rows = wait_rows(smoke, log, process, collector, len(rows) + 1,
+                             deadline, audio_frame_log)
+            sampled = rows[-1].get("sampled_mask")
+            if sampled == mask:
+                start_index = len(rows) - 1
+                break
+            if sampled != 0:
+                raise QualificationError("schedule", "guest-frame-input-sequence-diverged")
+        if start_index is None:
+            raise QualificationError("schedule", "active-input-mask-not-sampled")
+        target_count = start_index + frames
+        if len(rows) < target_count:
+            rows = wait_rows(smoke, log, process, collector, target_count,
+                             deadline, audio_frame_log)
+        actual = [int(row["sampled_mask"])
+                  for row in rows[start_index:target_count]]
+        if (len(rows) != target_count or len(actual) != frames or
+                actual != [mask] * frames):
+            raise QualificationError("schedule", "guest-frame-input-sequence-diverged")
+        return rows
     after = wait_rows(smoke, log, process, collector, len(before) + frames, deadline,
                       audio_frame_log)
     expected = [mask] * frames
@@ -1178,6 +1531,24 @@ def set_mask_for_frames(smoke, keys, collector, log: Path, process,
     if evidence is not None:
         evidence.append(selector_input_evidence(phase, mask, before, after))
     return after
+
+
+def active_input_event_evidence(start_frame: int) -> list[dict[str, object]]:
+    if type(start_frame) is not int or start_frame <= 0:
+        raise QualificationError("schedule", "invalid-active-input-start-frame")
+    events = []
+    offset = 0
+    for name, frames in ACTIVE_INPUT_EVENT_SPECS:
+        masks = ROUTE_MASKS[offset:offset + frames]
+        if len(masks) != frames or not masks or any(mask != masks[0] for mask in masks):
+            raise QualificationError("schedule", "fixed-active-input-events-inconsistent")
+        events.append({"event": name, "mask": masks[0], "frames": frames,
+                       "guest_frame_start": start_frame + offset,
+                       "guest_frame_end": start_frame + offset + frames - 1})
+        offset += frames
+    if offset != len(ROUTE_MASKS):
+        raise QualificationError("schedule", "fixed-active-input-events-inconsistent")
+    return events
 
 
 def capture_file_identity(path: Path) -> tuple[int, int, int, int, int]:
@@ -1192,7 +1563,8 @@ def capture_file_identity(path: Path) -> tuple[int, int, int, int, int]:
 
 
 def take_capture(smoke, collector, keys, captures: Path, mask: int,
-                 stage: str, deadline: float) -> dict[str, object]:
+                 stage: str, deadline: float,
+                 active_observer: ActiveHUDObserver | None = None) -> dict[str, object]:
     try:
         timeout = min(8.0, route_time_remaining(deadline))
         existing = [path for path in captures.iterdir() if path.is_file() and not path.is_symlink()]
@@ -1260,16 +1632,25 @@ def take_capture(smoke, collector, keys, captures: Path, mask: int,
                 raise QualificationError(
                     "video", "capture-original-cleanup-failed") from error
         route_time_remaining(deadline)
-        classification = classify_capture(stored, deadline, stage)
+        active_stages = {"first-match", "active-match-before-exchange",
+                         "active-match-after-exchange"}
+        if stage in active_stages and active_observer is None:
+            raise QualificationError("observations", "active-hud-observer-required")
+        if stage in active_stages:
+            classification = active_observer.classify(stored, deadline)
+        else:
+            classification = classify_capture(stored, deadline, stage)
         token, recognized = classification[:2]
-        selector_evidence = classification[2] if len(classification) == 3 else None
+        capture_evidence = classification[2] if len(classification) == 3 else None
         route_time_remaining(deadline)
         capture = {"stage": stage, "token": token,
                    "relative_path": stored.relative_to(captures.parent).as_posix(),
                    "sha256": hashlib.sha256(stored.read_bytes()).hexdigest(),
                    "recognized_text": recognized, "binding": binding}
-        if selector_evidence is not None:
-            capture["selector_cursor_evidence"] = selector_evidence
+        if token == "two_player_character_select" and capture_evidence is not None:
+            capture["selector_cursor_evidence"] = capture_evidence
+        if token == "active_match" and capture_evidence is not None:
+            capture["active_match_evidence"] = capture_evidence
         return capture
     except smoke.SmokeBlocked as error:
         if time.monotonic() >= deadline:
@@ -1334,6 +1715,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
     invocation = prepared["invocation"]
     process = None
     exit_code = None
+    active_observer: ActiveHUDObserver | None = None
     attempt: dict[str, object] = {
         "schema": DISCOVERY_RECEIPT_SCHEMA if selector_discovery else RECEIPT_SCHEMA,
         "status": "running", "mode": "selector-discovery" if selector_discovery else "route",
@@ -1349,6 +1731,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
             "comparison_sha256", "config_sha256")},
         "captures": [], "startup_ready": None, "ordered_checkpoints": [],
         "selector_inputs": [], "active_input_rows": [],
+        "active_input_start_frame": None, "active_input_frames": [],
+        "active_input_events": [],
     }
     deadline = 0.0
     command = [str(prepared["executable"]), "--verbose",
@@ -1600,16 +1984,17 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                     deadline, evidence=attempt["selector_inputs"],
                     phase=SELECTOR_PHASES[13], audio_frame_log=audio_frame_log)
                 attempt["ordered_checkpoints"].append("p1_kaede_confirmed")
+                active_observer = ActiveHUDObserver(deadline)
                 active = None
                 while len(rows) < MAX_GUEST_FRAMES:
                     route_time_remaining(deadline)
                     capture = take_capture(smoke, collector, keys, captures, 0,
-                                           "first-match", deadline)
+                                           "first-match", deadline,
+                                           active_observer=active_observer)
                     attempt["captures"].append(capture)
                     record_ability_prompt_checkpoint(attempt, capture)
-                    text = str(capture.get("recognized_text", ""))
                     if (capture["token"] == "active_match" and
-                            "kaede" in text and "moriya" in text):
+                            active_match_capture_evidence_valid(capture)):
                         active = capture
                         attempt["ordered_checkpoints"].append("first_match_moriya")
                         break
@@ -1620,15 +2005,22 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                 if active is None:
                     raise QualificationError("selector", "fixed-kaede-moriya-match-not-reached")
 
-                baseline = take_capture(smoke, collector, keys, captures, 0,
-                                        "active-match-before-exchange", deadline)
-                attempt["captures"].append(baseline)
+                # The active-match checkpoint is itself the no-input baseline.
+                # Reusing it avoids spending guest frames on a duplicate capture.
+                baseline = active
                 baseline["_path"] = str(captures.parent / baseline["relative_path"])
                 rows = read_route_rows(smoke, log, audio_frame_log)
-                active_origin = len(rows)
+                active_origin_before = len(rows)
                 matched_rows = set_mask_for_frames(smoke, keys, collector, log, process,
                                                    ROUTE_MASKS[0], 8, deadline,
+                                                   acknowledge_first_sample=True,
                                                    audio_frame_log=audio_frame_log)
+                active_origin = next((index for index in range(active_origin_before,
+                                                               len(matched_rows))
+                                      if matched_rows[index].get("sampled_mask") ==
+                                      ROUTE_MASKS[0]), None)
+                if active_origin is None:
+                    raise QualificationError("schedule", "active-input-start-not-observed")
                 for index, mask in enumerate(ROUTE_MASKS[8:], 8):
                     matched_rows = set_mask_for_frames(
                         smoke, keys, collector, log, process, mask, 1, deadline,
@@ -1636,10 +2028,18 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                 attempt["active_input_rows"] = [
                     int(row["sampled_mask"])
                     for row in matched_rows[active_origin:active_origin + len(ROUTE_MASKS)]]
+                attempt["active_input_start_frame"] = int(
+                    matched_rows[active_origin]["sequence"])
+                attempt["active_input_frames"] = [
+                    int(row["sequence"])
+                    for row in matched_rows[active_origin:active_origin + len(ROUTE_MASKS)]]
+                attempt["active_input_events"] = active_input_event_evidence(
+                    attempt["active_input_start_frame"])
                 if attempt["active_input_rows"] != list(ROUTE_MASKS):
                     raise QualificationError("schedule", "fixed-active-sequence-did-not-match")
                 after = take_capture(smoke, collector, keys, captures, 0,
-                                     "active-match-after-exchange", deadline)
+                                     "active-match-after-exchange", deadline,
+                                     active_observer=active_observer)
                 attempt["captures"].append(after)
                 after["_path"] = str(captures.parent / after["relative_path"])
                 attempt["visible_effect"] = visual_effect(baseline, after, smoke)
@@ -1648,9 +2048,10 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                     raise QualificationError("frames", "guest-frame-ceiling-exceeded")
                 attempt["ordered_checkpoints"].append("movement_attack_release")
                 attempt["stage_evidence"] = {
-                    "selection_policy": "ordinary-default",
+                    "selection_policy": "two-player-ordinary-default",
                     "active_match_frame_sha256": active.get("sha256"),
                     "recognized_hud_text": active.get("recognized_text", ""),
+                    "active_match_evidence": active.get("active_match_evidence"),
                 }
                 attempt["frontend_identity"] = {
                     "bundle_identifier": prepared["frontend_identity"].get("bundle_id"),
@@ -1739,6 +2140,9 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
             attempt.update(status="fail", failure={
                 "stage": "internal", "reason": "route-execution-error-" + type(error).__name__,
                 "frontend_exit_code": exit_code})
+        finally:
+            if active_observer is not None:
+                active_observer.close()
         if attempt.get("status") == "running":
             attempt.update(status="fail", failure={"stage": "internal",
                            "reason": "route-finished-without-outcome"})
@@ -1774,7 +2178,6 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
         ("two-player-character-selection", "two_player_character_select"),
         ("p2-confirmed-character-selection", "two_player_character_select"),
         ("first-match", "active_match"),
-        ("active-match-before-exchange", "active_match"),
         ("active-match-after-exchange", "active_match"),
     ]
     expected_checkpoints = [
@@ -1822,7 +2225,7 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                            item.get("stage") == "first-match" and
                            item.get("token") == "active_match"), None) if isinstance(captures, list) else None
     captures_valid = (isinstance(captures, list) and
-                      8 <= len(captures) <= MAX_ROUTE_CAPTURES and
+                      7 <= len(captures) <= MAX_ROUTE_CAPTURES and
                       all(isinstance(item, dict) and
                           isinstance(item.get("relative_path"), str) and
                           not Path(item["relative_path"]).is_absolute() and
@@ -1832,7 +2235,12 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
                               "two-player-character-selection",
                               "p2-confirmed-character-selection"} or
                            item.get("token") != "two_player_character_select" or
-                           selector_cursor_evidence_valid(item))
+                           selector_cursor_evidence_valid(item)) and
+                          (item.get("stage") not in {
+                              "first-match", "active-match-before-exchange",
+                              "active-match-after-exchange"} or
+                           item.get("token") != "active_match" or
+                           active_match_capture_evidence_valid(item))
                           for item in captures))
     invocation = receipt.get("invocation_id")
     if not isinstance(invocation, str) or len(invocation) != 32 or any(
@@ -1871,6 +2279,7 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             return None
         return interval[0], interval[1]
 
+    active_interval = capture_interval("first-match", "active_match")
     selector_timeline_valid = False
     if (type(frame_count) is int and isinstance(selector, list) and
             len(selector) == len(SELECTOR_PHASES) and selector_pairs == expected_selector and
@@ -1886,7 +2295,6 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             "two-player-character-selection", "two_player_character_select")
         p2_confirmed_interval = capture_interval(
             "p2-confirmed-character-selection", "two_player_character_select")
-        active_interval = capture_interval("first-match", "active_match")
         selector_timeline_valid = (
             all(previous < current for previous, current in
                 zip(frame_indices, frame_indices[1:])) and
@@ -1908,6 +2316,36 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             p2_confirmed_interval[0] > frame_indices[11] and
             frame_indices[12] > p2_confirmed_interval[1] and
             active_interval is not None and active_interval[0] > frame_indices[13])
+    active_input_frames = receipt.get("active_input_frames")
+    active_input_start_frame = receipt.get("active_input_start_frame")
+    active_input_events = receipt.get("active_input_events")
+    after_active_interval = capture_interval(
+        "active-match-after-exchange", "active_match")
+    active_input_timeline_valid = (
+        type(active_input_start_frame) is int and
+        isinstance(active_input_frames, list) and
+        len(active_input_frames) == len(ROUTE_MASKS) and
+        all(type(frame) is int for frame in active_input_frames) and
+        active_input_frames == list(range(
+            active_input_start_frame,
+            active_input_start_frame + len(ROUTE_MASKS))) and
+        type(frame_count) is int and active_interval is not None and
+        active_input_start_frame > active_interval[1] and
+        active_input_frames[-1] <= frame_count and
+        after_active_interval is not None and
+        active_input_frames[-1] < after_active_interval[0])
+    expected_active_input_events = (
+        active_input_event_evidence(active_input_start_frame)
+        if type(active_input_start_frame) is int else [])
+    active_input_events_valid = (
+        isinstance(active_input_events, list) and
+        len(active_input_events) == len(expected_active_input_events) and
+        all(isinstance(event, dict) and
+            type(event.get("mask")) is int and type(event.get("frames")) is int and
+            type(event.get("guest_frame_start")) is int and
+            type(event.get("guest_frame_end")) is int
+            for event in active_input_events) and
+        active_input_events == expected_active_input_events)
     selection_capture = next((item for item in captures if isinstance(item, dict) and
                               item.get("stage") == "two-player-character-selection" and
                               item.get("token") == "two_player_character_select"), None) \
@@ -1940,6 +2378,8 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             not startup_ready_valid or
             not ordered_checkpoints_valid or
             receipt.get("active_input_rows") != list(ROUTE_MASKS) or
+            not active_input_timeline_valid or
+            not active_input_events_valid or
             not captures_valid or ordered_capture_match != len(expected_capture_tokens) or
             not selector_timeline_valid or not selection_target_valid or
             not isinstance(effect, dict) or
@@ -1955,8 +2395,9 @@ def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, obj
             stage_evidence.get("selection_policy") != "two-player-ordinary-default" or
             not isinstance(active_capture, dict) or
             stage_evidence.get("active_match_frame_sha256") != active_capture.get("sha256") or
-            "kaede" not in str(stage_evidence.get("recognized_hud_text", "")) or
-            "moriya" not in str(stage_evidence.get("recognized_hud_text", "")) or
+            stage_evidence.get("active_match_evidence") !=
+                active_capture.get("active_match_evidence") or
+            not active_match_capture_evidence_valid(active_capture) or
             not isinstance(frontend, dict) or
             frontend.get("bundle_identifier") != EXPECTED_FRONTEND_ID or
             frontend.get("version") != EXPECTED_FRONTEND_VERSION or
