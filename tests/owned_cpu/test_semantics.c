@@ -11010,6 +11010,63 @@ static void ror_word_immediate_count_rotates_in_6_plus_2n_cycles(void) {
     cpu = NULL;
 }
 
+/* Guest-observed ROR.B Dn,Dn. The register count is reduced to six bits,
+ * results rotate within the selected byte, C records the last bit rotated
+ * out, X is preserved, and N/Z follow the result. A byte rotate costs 6+2n
+ * clocks even when the rotation count is a whole-byte multiple. */
+static void ror_byte_register_count_rotates_and_sets_flags(void) {
+    create_cpu();
+    const uint8_t program[] = {
+        0xe2, 0x38,  /* ROR.B D1,D0: one bit */
+        0xe4, 0x3b,  /* ROR.B D2,D3: eight bits */
+        0xe8, 0x3d,  /* ROR.B D4,D5: zero bits */
+        0xec, 0x3f}; /* ROR.B D6,D7: 63 bits */
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &state));
+    state.data_registers[0] = UINT32_C(0xabcd0081);
+    state.data_registers[1] = UINT32_C(1);
+    state.data_registers[2] = UINT32_C(8);
+    state.data_registers[3] = UINT32_C(0x12340001);
+    state.data_registers[4] = UINT32_C(0);
+    state.data_registers[5] = UINT32_C(0xbeef0000);
+    state.data_registers[6] = UINT32_C(63);
+    state.data_registers[7] = UINT32_C(0x98760081);
+    state.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &state));
+
+    owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+    owned_cpu_observation observation;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xabcd00c0), observation.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2719), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(22));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(22u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x12340001), observation.data_registers[3]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(6));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(6u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0xbeef0000), observation.data_registers[5]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2714), observation.sr);
+
+    result = owned_cpu_run(cpu, UINT64_C(132));
+    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+    TEST_ASSERT_EQUAL_UINT64(132u, result.elapsed_cycles);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &observation));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x98760003), observation.data_registers[7]);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2710), observation.sr);
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 static void ror_word_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -39746,6 +39803,7 @@ int main(int argc, char **argv) {
     RUN_TEST(asr_register_count_register_forms_cover_widths_counts_and_aliases);
     RUN_TEST(asr_register_result_unlisted_forms_stay_unsupported);
     RUN_TEST(ror_word_immediate_count_rotates_in_6_plus_2n_cycles);
+    RUN_TEST(ror_byte_register_count_rotates_and_sets_flags);
     RUN_TEST(ror_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(rotate_immediate_byte_word_and_long_forms_cover_boundaries);
     RUN_TEST(rol_long_immediate_count_rotates_in_8_plus_2n_cycles);
