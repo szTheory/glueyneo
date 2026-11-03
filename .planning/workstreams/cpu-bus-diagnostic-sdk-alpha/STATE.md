@@ -615,21 +615,32 @@ Plan 09-02 completion and the current Plan 09-03 checkpoint below.
 - Phase 09 edited: edited fields: depends_on
 - Phase 10 edited: edited fields: depends_on
 
-## Current Pause (2026-11-02): Phase 09 Plan 09-03 Preconditions
+## Current Pause (2026-11-02): Phase 09 Plan 09-03 macOS Input Permission
 
-Plan 09-02 passed its required native, adapter, ASan/UBSan, process-continuation
-and instance-isolation checks. The active workstream records `STATE-05`
-complete; `FRONT-04` remains pending actual fresh-process RetroArch acceptance.
-Plan 09-03 was not started because `PHASE09_INPUT_MANIFEST` and
-`PHASE09_OUTPUT_DIR` are unset in this execution environment. No frontend
-campaign ran. The shell also could not resolve a `retroarch` executable on
-`PATH`, so the pinned frontend remains unverified here.
+Plan 09-02 passed its native, adapter, ASan/UBSan, process-continuation and
+instance-isolation checks. `STATE-05` is complete; `FRONT-04` still needs
+actual fresh-process RetroArch evidence. Plan 09-03 implementation has not
+started.
 
-The checkpoint at
+The Phase 09 inputs and pinned RetroArch app are present. Earlier ignored
+environment files/manifests were stale, so current route/audio manifests and a
+private runner settings file were regenerated and strictly validated after
+rebuilding the current core, observed core, state-process witness and importer.
+The settings file is `local/qualification/phase09/execution.env`. A bounded
+route attempt then stopped before frontend launch: `CGPreflightPostEventAccess`
+reports keyboard event posting unavailable. Its failed receipt is preserved in
+an ignored output directory. The native UI-control bridge is offline in this
+session. No RetroArch process was launched and no Phase 08 campaign ran.
+
+The owner must grant macOS Accessibility keyboard-event posting permission to
+the application responsible for this workspace's Python process. The
+checkpoint at
 [`phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md`](phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md)
-contains the minimum action. **Next actor: user.** Set both variables locally,
-confirm display/input access, and rerun `$gsd-execute-phase 09 --ws
-cpu-bus-diagnostic-sdk-alpha`. Plan 09-04 stays gated until Plan 09-03
-completes. Phase 08's separate safety stop is unchanged. The phase plans,
-Plan 09-02 summary, state and this checkpoint are saved; context can be
-cleared, retaining this checkout and ignored private evidence.
+contains the exact refresh sequence and handoff. After that one OS change,
+**next actor: user**, clear context and run `$gsd-execute-phase 09 --ws
+cpu-bus-diagnostic-sdk-alpha`. The executor must first refresh the current
+Plan 09-01 route/audio evidence in the fresh ignored outputs named by the
+settings file, then continue Plan 09-03. Plan 09-04 remains gated on 09-03.
+Phase 08's safety stop is unchanged. The checkpoint, active plan instructions,
+private settings and failed receipt are saved; context can be cleared after
+the permission change.
