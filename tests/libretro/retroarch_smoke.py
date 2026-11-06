@@ -1301,7 +1301,8 @@ def extract_rastate_mem(container: bytes) -> bytes:
     return mem_payload
 
 
-def parse_continuation_observations(log: bytes) -> dict[str, object]:
+def parse_continuation_observations(
+        log: bytes, *, require_post_suffix_state: bool = False) -> dict[str, object]:
     """Parse a bounded capture/restore, optional paused snapshot, and four frames."""
     prefix = b"glueyneo: continuation "
     if not isinstance(log, bytes) or len(log) > CONTINUATION_LOG_MAX_BYTES:
@@ -1362,7 +1363,8 @@ def parse_continuation_observations(log: bytes) -> dict[str, object]:
                 captures.append(candidate)
                 capture = captures[0]
                 state = "restore"
-            elif kind == "S" and state == "frames" and not frames and len(fields) == 4:
+            elif (kind == "S" and state == "frames" and not frames and
+                  not paused_states and len(fields) == 4):
                 # A frontend-triggered serialization while paused gives us the
                 # effective state after RetroArch applies block_sram_overwrite.
                 # It is accepted only before the measured post-load frames.
@@ -1474,6 +1476,8 @@ def parse_continuation_observations(log: bytes) -> dict[str, object]:
         raise SmokeBlocked("continuation-observations", "continuation records are malformed") from error
     if state != "complete" or capture is None or not captures or restore is None or len(frames) != CONTINUATION_WINDOW_FRAMES:
         raise SmokeBlocked("continuation-observations", "continuation window is incomplete")
+    if require_post_suffix_state and post_suffix_state is None:
+        raise SmokeBlocked("continuation-observations", "terminal post-suffix state event is missing")
     return {"capture": capture, "captures": captures, "restore": restore,
             "paused_states": paused_states, "frames": frames,
             "post_suffix_state": post_suffix_state,
@@ -2810,7 +2814,8 @@ FRESH_PROCESS_IDENTITY_FIELDS = (
 
 
 def validate_fresh_process_lifecycle(exporter: object, importer: object,
-                                     expected_identity: object
+                                     expected_identity: object,
+                                     expected_invocation_id: str
                                      ) -> dict[str, object]:
     """Require a terminated source frontend and a source-matched fresh importer."""
     def reject(reason: str) -> None:
@@ -2818,7 +2823,9 @@ def validate_fresh_process_lifecycle(exporter: object, importer: object,
 
     if (not isinstance(exporter, dict) or not isinstance(importer, dict) or
             not isinstance(expected_identity, dict) or
-            set(expected_identity) != set(FRESH_PROCESS_IDENTITY_FIELDS)):
+            set(expected_identity) != set(FRESH_PROCESS_IDENTITY_FIELDS) or
+            not isinstance(expected_invocation_id, str) or
+            re.fullmatch(r"[0-9a-f]{24}", expected_invocation_id) is None):
         reject("fresh-process-evidence-shape-invalid")
     for digest in expected_identity.values():
         if (not isinstance(digest, str) or
@@ -2833,6 +2840,7 @@ def validate_fresh_process_lifecycle(exporter: object, importer: object,
                 not isinstance(start, str) or not start or len(start) > 256 or
                 type(started) is not int or started <= 0 or
                 type(exited) is not int or exited <= started or
+                record.get("invocation_id") != expected_invocation_id or
                 record.get("identity") != expected_identity or
                 type(record.get("autosave_interval_seconds")) is not int or
                 record.get("autosave_interval_seconds") != 0):
@@ -2841,6 +2849,9 @@ def validate_fresh_process_lifecycle(exporter: object, importer: object,
                     "route_sha256", "witness_sha256", "effective_config_sha256"):
             if expected_identity.get(key) != record["identity"].get(key):
                 reject(f"fresh-process-{role}-source-mismatch")
+    # `ps lstart` has one-second resolution; the owned child PID plus its
+    # captured start string form the process identity, so two distinct PIDs
+    # launched in one second may legitimately share the string.
     if exporter["pid"] == importer["pid"]:
         reject("fresh-process-importer-reused-exporter-identity")
     if (exporter.get("exited") is not True or
@@ -2857,12 +2868,14 @@ def validate_fresh_process_lifecycle(exporter: object, importer: object,
     if importer.get("completed_frame_witness") is not True:
         reject("fresh-process-completed-frame-witness-missing")
     container_digest = exporter.get("state_container_sha256")
+    imported_container_digest = importer.get("loaded_state_container_sha256")
     saved_digest = exporter.get("native_mem_sha256")
     restored_digest = importer.get("restored_mem_sha256")
     saved_size = exporter.get("native_mem_bytes")
     restored_size = importer.get("restored_mem_bytes")
     if (not isinstance(container_digest, str) or
             re.fullmatch(r"[0-9a-f]{64}", container_digest) is None or
+            imported_container_digest != container_digest or
             not isinstance(saved_digest, str) or
             re.fullmatch(r"[0-9a-f]{64}", saved_digest) is None or
             type(saved_size) is not int or not 72 <= saved_size <= 1024 * 1024):
@@ -2871,8 +2884,13 @@ def validate_fresh_process_lifecycle(exporter: object, importer: object,
         reject("fresh-process-restored-payload-mismatch")
     return {
         "status": "pass",
+        "invocation_id": expected_invocation_id,
         "exporter_pid": exporter["pid"],
         "importer_pid": importer["pid"],
+        "exporter_process_start": exporter["process_start"],
+        "importer_process_start": importer["process_start"],
+        "state_container_sha256": container_digest,
+        "imported_container_matches_capture": True,
         "exporter_exited_before_importer": True,
         "restored_payload_matches_capture": True,
         "autosave_interval_seconds": 0,
@@ -8418,6 +8436,8 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
     if persisted.get("status") != "persisted":
         raise SmokeBlocked("sram-persistence", "normal frontend exit did not write the expected SRAM bytes",
                            diagnostic=persisted)
+    persisted_state_match = validate_final_policy_sram(
+        seed_state["mem"], persisted, expected_outcome)
     result = {**persisted, "frontend_pid": process.pid,
             "frontend_exit_code": exit_code,
             "source": "pinned RetroArch normal-exit SAVE_RAM writeback",
@@ -8432,7 +8452,9 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             "reset_trigger_video_sequence": write_seed["reset_trigger_video_sequence"],
             "reset_video_sequence": write_seed["successful_video_sequence"],
             "configuration_sha256": config_digest,
-            "autosave_interval_seconds": 0}
+            "autosave_interval_seconds": 0,
+            "raw_sram_matches_pre_exit_guest_state":
+                persisted_state_match["live_disk_bytes_match"] is True}
     if include_state_payload:
         result["state_mem"] = seed_state["mem"]
     return result
@@ -9412,6 +9434,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         if not frontend_exited(export_process) or running_retroarch_pids():
             raise SmokeBlocked("unload", "fresh exporter remained alive before importer launch")
         exporter = {
+            "invocation_id": invocation,
             "pid": export_process.pid,
             "process_start": export_start_identity,
             "started_at_ns": export_started_at_ns,
@@ -9596,6 +9619,11 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                     observed["restore"].get("completed_frames", 0) <= 0):
                 raise SmokeBlocked("continuation-observations",
                                    "fresh restore or fixed suffix differs from its captured state")
+            if (sram_policy is not None and
+                    (not isinstance(effective_mem, bytes) or
+                     len(observed["paused_states"]) != 1 or
+                     observed["paused_states"][0].get("state_bytes") != len(effective_mem))):
+                raise SmokeBlocked("sram-policy", "policy effective state lacks one measured paused save event")
             post_suffix_save_count = continuation_event_count(
                 read_frontend_log(import_log), "S")
             post_suffix_started_ns = time.time_ns()
@@ -9654,10 +9682,9 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                     comparison.get("nonzero_video_bytes", 0) <= 0):
                 raise SmokeBlocked("continuation-witness",
                                    "fresh state route lacks meaningful raw core outputs")
-            final_observed = parse_continuation_observations(
-                read_frontend_log(import_log))
-            if (final_observed.get("post_suffix_state") is None or
-                    hashlib.sha256(post_suffix_mem).hexdigest() !=
+            parse_continuation_observations(
+                read_frontend_log(import_log), require_post_suffix_state=True)
+            if (hashlib.sha256(post_suffix_mem).hexdigest() !=
                     hashlib.sha256(expected_suffix_state).hexdigest()):
                 raise SmokeBlocked("continuation-witness",
                                    "frontend suffix guest state differs from the independent reset-prefix witness")
@@ -9690,6 +9717,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         if not frontend_exited(importer_process) or running_retroarch_pids():
             raise SmokeBlocked("unload", "fresh importer remained alive after acceptance observations")
         importer = {
+            "invocation_id": invocation,
             "pid": importer_process.pid,
             "process_start": import_start_identity,
             "started_at_ns": import_started_at_ns,
@@ -9697,6 +9725,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             "exited": True,
             "exit_code": import_exit,
             "restore_event": True,
+            "loaded_state_container_sha256": hashlib.sha256(state_container).hexdigest(),
             "restored_mem_sha256": hashlib.sha256(restored_mem).hexdigest(),
             "restored_mem_bytes": len(restored_mem),
             "completed_frame_witness": True,
@@ -9733,7 +9762,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     }
     exporter["identity"] = expected_identity
     importer["identity"] = expected_identity
-    lifecycle = validate_fresh_process_lifecycle(exporter, importer, expected_identity)
+    lifecycle = validate_fresh_process_lifecycle(
+        exporter, importer, expected_identity, invocation)
     if (sha256(export_config) != export_owner.config_digest or
             sha256(import_config) != import_owner.config_digest or
             sha256(content) != content_digest or sha256(observed_core) != observed_digest or

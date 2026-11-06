@@ -176,6 +176,18 @@ The public recurring callback and registration suite is
 It uses public fixtures only. The separate actual selected-scene command is
 local-only and uses existing authorized environment inputs:
 
+The Phase 09 `qualify_local_lb2.py --mode continuation` and `--mode policies`
+wrapper uses the manifest/output settings, then creates its owner-only private
+workspace beneath that run's output directory. It still requires
+`GLUEYNEO_PRIVATE_SCENE_CONTRACT` to identify the selected scene and schedule.
+The Plan 09-01 route/audio binding validates route and audio receipts but does
+not produce that contract or bind its scene schedule, so this is a separate
+local precondition. If it is absent, the wrapper records
+`fresh-state-private-scene-contract-unavailable` and does not launch RetroArch.
+The lower-level `retroarch_smoke.py --continuation-route private-state` command
+also uses `GLUEYNEO_FRONTEND_WORK`; the Phase 09 wrapper no longer needs that
+additional workspace setting.
+
 ```sh
 # Enable the local observation target (production defaults keep it off), then
 # build it and the independent native witness before running the route:

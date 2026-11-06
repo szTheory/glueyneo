@@ -1,70 +1,92 @@
-# Phase 09 Plan 09-03 Checkpoint — offline implementation saved
+# Phase 09 Plan 09-03 checkpoint — offline implementation complete
 
-**Phase 09 and Plan 09-03 remain incomplete.** Plans 09-01 and 09-02 are
-complete. Offline Plan 09-03 work is committed and reviewed; actual LB2
-RetroArch continuation and SRAM-policy acceptance remains open. `FRONT-04` is
-still pending.
+**Plan 09-03 and Phase 09 remain incomplete.** The offline implementation,
+generated-data checks, build and review are complete. Actual LB2 RetroArch
+continuation and both SRAM-policy acceptance runs remain open, so `FRONT-04`
+is still pending. No normal Plan 09-03 summary is written.
 
-## Current limit
+## Current preconditions
 
-The current route/audio manifests pass the strict local input validator, and
-the installed RetroArch identity matches the project pin. A bounded route
-attempt is preserved as `blocked_or_unknown` before frontend launch because
-macOS keyboard-event posting is unavailable (`CGPreflightPostEventAccess`
-returns false). The CUA native UI bridge is offline in this session. No
-RetroArch process was launched.
+The last recorded keyboard-event preflight returned false for
+`CGPreflightPostEventAccess`, and the CUA native UI bridge was unavailable.
+This work did not launch RetroArch or run route, audio, continuation or policy
+modes. The user does not need to restart the computer or terminal to continue.
 
-The user does not want to restart the computer or terminal just to continue
-development. That is not required for code, generated-data tests, public
-verification, builds, or review. Plan 09-03 allows those steps while keeping
-actual RetroArch route, continuation and SRAM-policy runs gated on
-keyboard/display access. Synthetic evidence must not be used to claim actual
-frontend acceptance.
+Fresh-state execution also requires a local private scene contract through
+`GLUEYNEO_PRIVATE_SCENE_CONTRACT`. The documented runner settings and accepted
+Plan 09-01 route/audio binding do not supply or generate that contract. The
+output workspace is now derived from the selected run output, so
+`GLUEYNEO_FRONTEND_WORK` is no longer required. Keep the scene contract and all
+its paths local; do not put its value in this checkpoint.
+
+The previous failed route receipt remains preserved. The old Plan 09-01 route
+receipts are stale after Plan 09-02 changed the core/tool identity. Allocate
+fresh ignored output directories before refreshing them; do not overwrite or
+promote old receipts.
 
 ## Offline work completed
 
-The continuation path checks a terminated exporter, a distinct importer,
-exact input/config identity, restored GNST, and a fixed suffix against an
-independent reset-prefix replay. It also captures guest state after the suffix
-and compares it with a second reset-prefix replay. Receipt validation requires
-all four suffix channels and current private identities. Public continuation
-and SRAM-policy controls reject missing evidence, corrupt payloads, stale
-identities, permissive/symlinked reports, reused ownership, and duplicate
-policy configurations. The public documentation leaves both unmeasured LB2
-frontend results `unknown`.
+The continuation runner now requires a terminated exporter and a separate
+importer, verifies the restored native payload and exact capture container,
+and compares the fixed suffix with an independent reset-prefix replay. It
+requires a terminal post-suffix state event in the acceptance path.
 
-The owned-debug build was current. The full Python frontend suite passed
-160 tests, the five planned public CTests passed, syntax and diff checks passed,
-and follow-up review found no new high or medium finding. These checks use
-generated public data only and do not establish a live frontend pass. The
-current test and implementation commits are `fd934664` and `50332b95`, after
-the earlier 09-03 RED/evidence-contract commits.
+The SRAM-policy runner now performs separate fresh exporter/importer
+lifecycles for `restore-history` and `preserve-current`, with autosave disabled,
+matching policy-specific effective configurations, distinct policy nonces,
+independent reset-prefix witnesses and exact historical/current SRAM outcomes.
+Lifecycle evidence binds each child PID/process-start identity and loaded
+capture hash to its case nonce. The receipt validator rejects a repeated case
+nonce, shared policy config, stale or incomplete lifecycle, or missing output
+channel. The local workspace is derived under ignored run output; the scene
+contract remains a required local input.
 
-## Remaining work
+Generated-data controls cover missing terminal state, stale captures, changed
+capture payload, nonce/config mismatch, duplicate state events, missing seed
+and error cleanup. Private evidence remains outside Git. The public support
+matrix leaves unmeasured LB2 frontend results unknown.
 
-The production SRAM-policy runner still uses its legacy same-process path and
-does not invoke the new policy validator. The fresh-state receipt correctly
-fails closed on that result. Finish the two distinct fresh-process policy
-routes (historical SRAM and preserve-current SRAM), their independent policy
-witnesses, and competing/stale invocation controls before treating either
-policy as implemented. Do not run a mode that can launch RetroArch until the
-policy code and live-access precondition are ready.
+## Checks and review
 
-Before actual Plan 09-03 acceptance can run, refresh the current-identity
-Plan-01 parent route/audio evidence in new ignored output directories, in this
-order: route, audio-binding prepare, audio pair, audio-binding finalize. The
-settings file names the fresh retry outputs. Then run the actual continuation
-and policies modes using the current ignored manifest/output settings.
-Preserve failed receipts and allocate new outputs for each retry. The keyboard
-event preflight and display/input access must pass first. Phase 09-04 still
-depends on Plan 09-03; the Phase 08 safety stop is unchanged.
+The owned-debug build is current. The full synthetic Python frontend suite
+passes all 169 tests under Python 3.13, and the five planned public CTests pass.
+The system Python 3.9 cannot run the existing `int.bit_count` calls; use the
+installed Python 3.13 for the full suite. A focused follow-up review found no
+concrete findings in the nonce/capture binding or missing-terminal-state
+controls. These checks establish only offline behavior and do not prove a live
+RetroArch route or SRAM-policy pass.
 
-## Saved setup
+## Remaining live acceptance
 
-Current manifests and runner settings, the first failed route receipt, Plan
-09-02 summary, offline commits, and active state are saved. Private media
-paths, names, hashes, captures and receipt details are not in tracked
-documents. Context can be cleared. The next actor is the phase executor,
-continuing unfinished Plan 09-03 policy implementation with
-`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`; no user action or
-computer/terminal restart is needed for that offline work.
+Before running any command below, both keyboard-event permission and
+display/input access must pass, and the local `GLUEYNEO_PRIVATE_SCENE_CONTRACT`
+must be available. No restart is implied. In a fresh shell, source the ignored
+settings without printing them and use new ignored output directories for the
+stale Plan 09-01 parent evidence:
+
+```sh
+source local/qualification/phase09/execution.env
+python3 tools/mvs/qualify_local_lb2.py --mode route --input-manifest "$PHASE09_TASK01_MANIFEST" --output-dir "$PHASE09_TASK01_OUTPUT_DIR"
+python3 tools/mvs/bind_lb2_audio_route.py --mode prepare
+python3 tools/mvs/qualify_local_lb2.py --mode audio --input-manifest "$PHASE09_INPUT_MANIFEST" --output-dir "$PHASE09_OUTPUT_DIR"
+python3 tools/mvs/bind_lb2_audio_route.py --mode finalize
+python3 tools/mvs/qualify_local_lb2.py --mode continuation --input-manifest "$PHASE09_INPUT_MANIFEST" --output-dir "$PHASE09_OUTPUT_DIR"
+python3 tools/mvs/qualify_local_lb2.py --mode policies --input-manifest "$PHASE09_INPUT_MANIFEST" --output-dir "$PHASE09_OUTPUT_DIR"
+```
+
+Preserve failed receipts and use a fresh output directory for each retry. The
+first four commands refresh the current Plan 09-01 route/audio binding; the
+last two run the actual Plan 09-03 continuation and policy acceptance. Do not
+substitute synthetic evidence for these results. Phase 09-04 remains behind
+Plan 09-03; the Phase 08 stop is unchanged.
+
+## Saved setup and next step
+
+Current manifests, ignored runner settings, the failed route receipt, this
+checkpoint and the active workstream state are retained. Private media names,
+paths, hashes, captures and receipt contents are not written here. It is safe
+to clear context; no computer or terminal restart is needed. Once the two live
+preconditions above are satisfied, the next GSD command is
+`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`, which resumes the
+unfinished Plan 09-03 acceptance. The operator acts next only to make those
+local preconditions available; the executor runs the listed commands.

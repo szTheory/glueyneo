@@ -8066,6 +8066,14 @@ def _fresh_lifecycle_contract(value: object) -> bool:
     identity = value.get("identity")
     return (
         value.get("status") == "pass" and
+        isinstance(value.get("invocation_id"), str) and
+        re.fullmatch(r"[0-9a-f]{24}", value["invocation_id"]) is not None and
+        isinstance(value.get("exporter_process_start"), str) and
+        0 < len(value["exporter_process_start"]) <= 256 and
+        isinstance(value.get("importer_process_start"), str) and
+        0 < len(value["importer_process_start"]) <= 256 and
+        _fresh_digest(value.get("state_container_sha256")) and
+        value.get("imported_container_matches_capture") is True and
         value.get("exporter_exited_before_importer") is True and
         value.get("restored_payload_matches_capture") is True and
         value.get("autosave_interval_seconds") == 0 and
@@ -8168,15 +8176,20 @@ def _fresh_state_result_contract(mode: str, value: object) -> bool:
     expected = (("restore-history", "historical", False),
                 ("preserve-current", "current", True))
     effective_configurations: list[str] = []
+    invocation_ids: list[str] = []
     for policy, (name, outcome, hybrid) in zip(policies, expected):
         evidence = policy.get("policy_evidence") if isinstance(policy, dict) else None
         lifecycle = policy.get("fresh_process_lifecycle") if isinstance(policy, dict) else None
         effective_config = policy.get("effective_config_sha256") if isinstance(policy, dict) else None
+        invocation_id = policy.get("case_invocation_id") if isinstance(policy, dict) else None
         if (not isinstance(policy, dict) or policy.get("status") != "pass" or
+                not isinstance(invocation_id, str) or
+                re.fullmatch(r"[0-9a-f]{24}", invocation_id) is None or
                 policy.get("policy") != name or policy.get("sram_outcome") != outcome or
                 policy.get("hybrid_state") is not hybrid or
                 policy.get("autosave_interval_seconds") != 0 or
                 not _fresh_lifecycle_contract(lifecycle) or
+                lifecycle.get("invocation_id") != invocation_id or
                 not _fresh_digest(effective_config) or
                 effective_config != lifecycle["identity"].get("effective_config_sha256") or
                 not isinstance(evidence, dict) or evidence.get("status") != "pass" or
@@ -8192,7 +8205,8 @@ def _fresh_state_result_contract(mode: str, value: object) -> bool:
                     evidence.get("effective_state_sha256"))):
             return False
         effective_configurations.append(effective_config)
-    return len(set(effective_configurations)) == 2
+        invocation_ids.append(invocation_id)
+    return len(set(effective_configurations)) == 2 and len(set(invocation_ids)) == 2
 
 
 def _fresh_state_source_identity(manifest: dict[str, object], contract_path: Path) -> dict[str, str]:
@@ -8207,6 +8221,26 @@ def _fresh_state_source_identity(manifest: dict[str, object], contract_path: Pat
         "route_tool_sha256": manifest["route_tool"]["sha256"],
         "private_contract_sha256": sha256_file(contract_path, 64 * 1024)[0],
     }
+
+
+def fresh_state_workspace_root(output: Path) -> Path:
+    """Keep fresh-process private reports inside their ignored run output."""
+    root = output / "fresh-state-private"
+    try:
+        root.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    except OSError as error:
+        raise QualificationError("preflight", "fresh-state-private-workspace-unavailable") from error
+    try:
+        info = root.lstat()
+    except OSError as error:
+        raise QualificationError("preflight", "fresh-state-private-workspace-unavailable") from error
+    if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or
+            info.st_mode & 0o077 or (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+        raise QualificationError("preflight", "fresh-state-private-workspace-not-private")
+    require_private_directory_chain(root)
+    return root.resolve(strict=True)
 
 
 def acquire_fresh_state_ownership(workspace_root: Path) -> Path:
@@ -8261,10 +8295,11 @@ def validate_fresh_state_receipt(manifest: dict[str, object], output: Path,
             not re_full_sha256(receipt["private_report_sha256"])):
         raise QualificationError("receipt", "fresh-state-receipt-contract-invalid")
     contract_value = os.environ.get("GLUEYNEO_PRIVATE_SCENE_CONTRACT")
-    workspace_value = os.environ.get("GLUEYNEO_FRONTEND_WORK")
-    if not contract_value or not workspace_value:
-        raise QualificationError("identity", "fresh-state-current-private-inputs-unavailable")
+    if not contract_value:
+        raise QualificationError("identity", "fresh-state-private-scene-contract-unavailable")
     contract_path = Path(contract_value)
+    _read_fresh_private_file(contract_path, 64 * 1024)
+    contract_path = contract_path.resolve(strict=True)
     expected_identity = _fresh_state_source_identity(manifest, contract_path)
     if receipt.get("source_identity") != expected_identity:
         raise QualificationError("identity", "fresh-state-source-identity-stale")
@@ -8273,7 +8308,7 @@ def validate_fresh_state_receipt(manifest: dict[str, object], output: Path,
             Path(relative).is_absolute() or ".." in Path(relative).parts or
             Path(relative).as_posix() != relative):
         raise QualificationError("receipt", "fresh-state-report-path-invalid")
-    root = Path(workspace_value).resolve(strict=True)
+    root = fresh_state_workspace_root(output)
     report_path = root / Path(relative)
     report_bytes = _read_fresh_private_file(
         report_path, 64 * 1024, exact_size=receipt["private_report_bytes"])
@@ -8300,11 +8335,12 @@ def run_fresh_state_qualification(manifest: dict[str, object], output: Path,
     if receipt_path.exists() or receipt_path.is_symlink():
         raise QualificationError("receipt", "no-replace-receipt-already-exists")
     contract_value = os.environ.get("GLUEYNEO_PRIVATE_SCENE_CONTRACT")
-    workspace_value = os.environ.get("GLUEYNEO_FRONTEND_WORK")
-    if not contract_value or not workspace_value:
-        raise QualificationError("preflight", "fresh-state-private-inputs-unavailable")
+    if not contract_value:
+        raise QualificationError("preflight", "fresh-state-private-scene-contract-unavailable")
     contract_path = Path(contract_value)
-    workspace_root = Path(workspace_value).resolve(strict=True)
+    _read_fresh_private_file(contract_path, 64 * 1024)
+    contract_path = contract_path.resolve(strict=True)
+    workspace_root = fresh_state_workspace_root(output)
     ownership = acquire_fresh_state_ownership(workspace_root)
     invocation_id = uuid.uuid4().hex[:24]
     private_attempt = workspace_root / f"phase09-{mode}-{invocation_id}"

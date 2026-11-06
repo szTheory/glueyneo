@@ -6367,7 +6367,7 @@ class LB2FrontendContractTests(unittest.TestCase):
              mock.patch.object(route, "load_smoke", return_value=object()), \
              mock.patch.object(route, "run_fresh_state_qualification",
                                side_effect=route.QualificationError(
-                                   "preflight", "fresh-state-private-inputs-unavailable")), \
+                                   "preflight", "fresh-state-private-scene-contract-unavailable")), \
              mock.patch("sys.stdout", public):
             result = route.main(["--mode", "continuation", "--input-manifest",
                                  str(manifest_path), "--output-dir", str(output_path)])
@@ -6385,7 +6385,12 @@ class LB2FrontendContractTests(unittest.TestCase):
             "retroarch_sha256", "core_sha256", "observed_core_sha256",
             "content_sha256", "bios_sha256", "route_sha256", "witness_sha256",
             "effective_config_sha256"), ("a", "b", "9", "c", "d", "e", "f", "1"))}
-        lifecycle = {"status": "pass", "exporter_exited_before_importer": True,
+        lifecycle = {"status": "pass", "invocation_id": "a" * 24,
+                     "exporter_process_start": "synthetic-export-start",
+                     "importer_process_start": "synthetic-import-start",
+                     "state_container_sha256": "2" * 64,
+                     "imported_container_matches_capture": True,
+                     "exporter_exited_before_importer": True,
                      "restored_payload_matches_capture": True,
                      "autosave_interval_seconds": 0, "exporter_pid": 101,
                      "importer_pid": 202, "identity": identity}
@@ -6439,6 +6444,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                 ("restore-history", "historical", False),
                 ("preserve-current", "current", True))):
             policy_lifecycle = copy.deepcopy(lifecycle)
+            policy_lifecycle["invocation_id"] = f"{index + 1:024x}"
             policy_lifecycle["identity"]["effective_config_sha256"] = (
                 "1" if index == 0 else "2") * 64
             evidence = {"status": "pass", "policy": name,
@@ -6448,7 +6454,9 @@ class LB2FrontendContractTests(unittest.TestCase):
                         "current_sram_sha256": "e" * 64,
                         "effective_state_sha256": "a" * 64,
                         "independent_reset_prefix_witness": prefix}
-            policy_results.append({"status": "pass", "policy": name,
+            policy_results.append({"status": "pass",
+                                   "case_invocation_id": f"{index + 1:024x}",
+                                   "policy": name,
                                    "sram_outcome": outcome, "hybrid_state": hybrid,
                                    "autosave_interval_seconds": 0,
                                    "effective_config_sha256": (
@@ -6460,6 +6468,17 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertTrue(route._fresh_state_result_contract("policies", policies))
         self.assertFalse(route._fresh_state_result_contract(
             "policies", {**policies, "policies": policies["policies"][:1]}))
+        mismatched_invocation = copy.deepcopy(policies)
+        mismatched_invocation["policies"][1]["case_invocation_id"] = "f" * 24
+        self.assertFalse(route._fresh_state_result_contract(
+            "policies", mismatched_invocation))
+        duplicate_invocation = copy.deepcopy(policies)
+        first_invocation = duplicate_invocation["policies"][0]["case_invocation_id"]
+        duplicate_invocation["policies"][1]["case_invocation_id"] = first_invocation
+        duplicate_invocation["policies"][1]["fresh_process_lifecycle"][
+            "invocation_id"] = first_invocation
+        self.assertFalse(route._fresh_state_result_contract(
+            "policies", duplicate_invocation))
         duplicate_policy = copy.deepcopy(policies)
         duplicate_policy["policies"][1]["policy"] = "restore-history"
         self.assertFalse(route._fresh_state_result_contract("policies", duplicate_policy))
@@ -6507,11 +6526,18 @@ class LB2FrontendContractTests(unittest.TestCase):
         route.release_fresh_state_ownership(ownership)
         self.assertFalse(ownership.exists())
 
+    def test_fresh_state_workspace_rejects_symlinked_output_child(self):
+        target = self.output / "other-private-workspace"
+        target.mkdir(mode=0o700)
+        (self.output / "fresh-state-private").symlink_to(target)
+        with self.assertRaises(route.QualificationError):
+            route.fresh_state_workspace_root(self.output)
+
     def test_fresh_state_setup_failure_releases_workspace_ownership(self):
         contract = self.output / "private-contract.json"
         contract.write_text("synthetic")
         contract.chmod(0o600)
-        ownership = self.output / ".phase09-fresh-state-owner"
+        ownership = self.output / "fresh-state-private" / ".phase09-fresh-state-owner"
         environment = {"GLUEYNEO_PRIVATE_SCENE_CONTRACT": str(contract),
                        "GLUEYNEO_FRONTEND_WORK": str(self.output)}
         with mock.patch.dict(os.environ, environment), \
@@ -6522,6 +6548,31 @@ class LB2FrontendContractTests(unittest.TestCase):
                 {}, self.output, object(), "continuation")
         self.assertEqual(result["status"], "blocked_or_unknown")
         self.assertFalse(ownership.exists())
+
+    def test_fresh_state_workspace_is_derived_from_run_output(self):
+        contract = self.output / "private-contract-no-values.json"
+        contract.write_text("synthetic")
+        contract.chmod(0o600)
+        workspace = self.output / "fresh-state-private"
+        with mock.patch.dict(os.environ, {
+                "GLUEYNEO_PRIVATE_SCENE_CONTRACT": str(contract)}, clear=True), \
+                mock.patch.object(route, "_fresh_state_source_identity",
+                                  side_effect=route.QualificationError(
+                                      "preflight", "synthetic source identity failure")):
+            result = route.run_fresh_state_qualification(
+                {}, self.output, object(), "continuation")
+        self.assertEqual(result["status"], "blocked_or_unknown")
+        self.assertTrue(workspace.is_dir())
+        self.assertFalse((workspace / ".phase09-fresh-state-owner").exists())
+
+    def test_fresh_state_reports_missing_scene_contract_as_local_precondition(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(route.QualificationError) as raised:
+                route.run_fresh_state_qualification(
+                    {}, self.output, object(), "policies")
+        self.assertEqual((raised.exception.stage, raised.exception.reason),
+                         ("preflight", "fresh-state-private-scene-contract-unavailable"))
+        self.assertFalse((self.output / "fresh-state-private").exists())
 
 
 class FreshProcessContractTests(unittest.TestCase):
@@ -6564,7 +6615,9 @@ class FreshProcessContractTests(unittest.TestCase):
 
     def process_pair(self):
         identity = self.identity()
+        invocation_id = "a" * 24
         exporter = {
+            "invocation_id": invocation_id,
             "pid": 101, "process_start": "synthetic-export-start",
             "started_at_ns": 10, "exited_at_ns": 20, "exited": True,
             "exit_code": 0, "save_event": True,
@@ -6573,9 +6626,11 @@ class FreshProcessContractTests(unittest.TestCase):
             "autosave_interval_seconds": 0, "identity": dict(identity),
         }
         importer = {
+            "invocation_id": invocation_id,
             "pid": 202, "process_start": "synthetic-import-start",
             "started_at_ns": 21, "exited_at_ns": 30, "exited": True,
             "exit_code": 0, "restore_event": True,
+            "loaded_state_container_sha256": "2" * 64,
             "restored_mem_sha256": "3" * 64, "restored_mem_bytes": 4096,
             "completed_frame_witness": True, "autosave_interval_seconds": 0,
             "identity": dict(identity),
@@ -6593,15 +6648,19 @@ class FreshProcessContractTests(unittest.TestCase):
     def test_fresh_process_accepts_distinct_owned_importer_after_exporter_exit(self):
         identity, exporter, importer = self.process_pair()
         _smoke, validator = self.validator(self)
-        evidence = validator(exporter, importer, identity)
+        evidence = validator(exporter, importer, identity, "a" * 24)
         self.assertEqual(evidence["status"], "pass")
+        self.assertEqual(evidence["invocation_id"], "a" * 24)
+        self.assertEqual(evidence["state_container_sha256"], "2" * 64)
         self.assertEqual(evidence["exporter_pid"], 101)
         self.assertEqual(evidence["importer_pid"], 202)
         self.assertTrue(evidence["exporter_exited_before_importer"])
         self.assertTrue(evidence["restored_payload_matches_capture"])
+        # `ps lstart` is second-resolution; two distinct PIDs can share its
+        # text while ordered monotonic lifecycle timestamps prove separation.
         same_second = copy.deepcopy((exporter, importer))
         same_second[1]["process_start"] = same_second[0]["process_start"]
-        self.assertEqual(validator(*same_second, identity)["status"], "pass")
+        self.assertEqual(validator(*same_second, identity, "a" * 24)["status"], "pass")
 
     def test_fresh_process_rejects_reused_or_unordered_process_identity(self):
         mutations = (
@@ -6611,6 +6670,7 @@ class FreshProcessContractTests(unittest.TestCase):
             ("import_started_early", lambda e, i: i.update(started_at_ns=20)),
             ("missing_save_event", lambda e, i: e.update(save_event=False)),
             ("missing_restore_event", lambda e, i: i.update(restore_event=False)),
+            ("mismatched_nonce", lambda e, i: i.update(invocation_id="b" * 24)),
             ("stale_identity", lambda e, i: i["identity"].update(core_sha256="9" * 64)),
         )
         smoke, validator = self.validator(self)
@@ -6619,7 +6679,7 @@ class FreshProcessContractTests(unittest.TestCase):
                 identity, exporter, importer = self.process_pair()
                 mutate(exporter, importer)
                 with self.assertRaises(smoke.SmokeBlocked):
-                    validator(exporter, importer, identity)
+                    validator(exporter, importer, identity, "a" * 24)
 
     def test_fresh_process_rejects_output_and_operation_mismatches(self):
         mutations = (
@@ -6634,7 +6694,7 @@ class FreshProcessContractTests(unittest.TestCase):
                 identity, exporter, importer = self.process_pair()
                 mutate(exporter, importer)
                 with self.assertRaises(smoke.SmokeBlocked):
-                    validator(exporter, importer, identity)
+                    validator(exporter, importer, identity, "a" * 24)
 
     def test_reset_prefix_witness_uses_bounded_independent_process_result(self):
         smoke = route.load_smoke()
@@ -6708,6 +6768,9 @@ class FreshProcessContractTests(unittest.TestCase):
         for offset in range(0, len(state), smoke.CONTINUATION_CHUNK_BYTES):
             chunk = state[offset:offset + smoke.CONTINUATION_CHUNK_BYTES]
             records.append(prefix + f"M 0 {offset} ".encode() + chunk.hex().encode())
+        paused_index = len(records)
+        paused_record = prefix + f"S {len(state)} 3 300".encode()
+        records.append(paused_record)
         for frame in range(smoke.CONTINUATION_WINDOW_FRAMES):
             records.append(prefix + f"F {frame} {frame} {(frame + 1) * 100} 2".encode())
             for kind, data in (("V", bytes(smoke.CONTINUATION_VIDEO_BYTES)),
@@ -6719,9 +6782,24 @@ class FreshProcessContractTests(unittest.TestCase):
         records.append(prefix + b"E 4")
         records.append(prefix + f"S {len(state)} 7 700".encode())
         parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(len(parsed["paused_states"]), 1)
         self.assertEqual(parsed["post_suffix_state"], {
             "state_bytes": len(state), "completed_frames": 7,
             "executed_cycles": 700})
+        missing_terminal_state = smoke.parse_continuation_observations(
+            b"\n".join(records[:-1]) + b"\n")
+        self.assertIsNone(missing_terminal_state["post_suffix_state"])
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(
+                b"\n".join(records[:-1]) + b"\n",
+                require_post_suffix_state=True)
+        without_paused_snapshot = records[:paused_index] + records[paused_index + 1:]
+        self.assertEqual(smoke.parse_continuation_observations(
+            b"\n".join(without_paused_snapshot) + b"\n")["paused_states"], [])
+        duplicate_paused_snapshot = records[:paused_index] + [paused_record] + records[paused_index:]
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(
+                b"\n".join(duplicate_paused_snapshot) + b"\n")
         with self.assertRaises(smoke.SmokeBlocked):
             smoke.parse_continuation_observations(
                 b"\n".join(records[:-1] + [prefix + f"S {len(state)} 6 700".encode()]) + b"\n")
@@ -6814,6 +6892,130 @@ class FreshSramPolicyTests(unittest.TestCase):
                          [item["policy"] for item in result["policies"]])
         legacy_case.assert_not_called()
 
+    def test_policy_case_requires_a_fresh_lifecycle_result(self):
+        smoke = route.load_smoke()
+        base = Path(tempfile.gettempdir()) / "synthetic-policy-root-unused"
+        args = argparse.Namespace()
+        production = {"status": "pass"}
+        with mock.patch.object(smoke, "_run_private_state_transaction",
+                               return_value={"status": "pass", "policy": "preserve-current",
+                                             "fresh_process_lifecycle": {}}) as transaction:
+            result = smoke._run_fresh_sram_policy_case(
+                args, base=base, policy="preserve-current",
+                production_control=production)
+        self.assertEqual(result["policy"], "preserve-current")
+        self.assertRegex(result["case_invocation_id"], r"^[0-9a-f]{24}$")
+        transaction.assert_called_once_with(
+            args, base, mock.ANY, sram_policy="preserve-current",
+            production_control=production)
+        with mock.patch.object(smoke, "_run_private_state_transaction") as transaction:
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke._run_fresh_sram_policy_case(
+                    args, base=base, policy="unknown",
+                    production_control=production)
+        transaction.assert_not_called()
+
+    def test_seed_rejects_stale_current_sram_before_frontend_start(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            savefiles = base / "savefiles"
+            savefiles.mkdir(mode=0o700)
+            (savefiles / "selected.srm").write_bytes(bytes(0x10000))
+            with mock.patch.object(smoke, "OwnedContinuationFrontend") as frontend:
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke._run_sram_seed_frontend(
+                        argparse.Namespace(), base=base, run_id="stale-seed",
+                        executable=Path("retroarch"), core=Path("core"),
+                        content=Path("content"), observed_core=Path("observed"),
+                        identity={}, observed_digest="d" * 64,
+                        witness=Path("witness"), witness_digest="e" * 64,
+                        content_digest="f" * 64, savefiles=savefiles,
+                        input_mask=128, expected_outcome="B",
+                        starting_sram_sha256="0" * 64)
+            frontend.assert_not_called()
+
+    def test_state_capture_destination_rejects_reused_private_file(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "capture.gnst"
+            path.write_bytes(b"preserved old capture")
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke.write_private_bytes(path, b"new capture", 1024)
+            self.assertEqual(path.read_bytes(), b"preserved old capture")
+
+    def test_seed_frontend_cleans_up_after_child_start_exception(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            savefiles = base / "savefiles"
+            savefiles.mkdir(mode=0o700)
+            owner = mock.Mock()
+            owner.process = mock.Mock(pid=501)
+            owner.deadline = time.monotonic() + 30
+            owner.config_digest = None
+            owner.exit_code = 1
+
+            def fake_work_tree(work, _savefiles, **_kwargs):
+                captures = work / "captures"
+                savestates = work / "savestates"
+                captures.mkdir(mode=0o700)
+                savestates.mkdir(mode=0o700)
+                config = work / "retroarch.cfg"
+                config.write_text("synthetic private configuration")
+                return config, captures
+
+            def create_owner(_args, *, config, **_kwargs):
+                owner.config_digest = smoke.sha256(config)
+                owner.ready.side_effect = smoke.SmokeBlocked(
+                    "observations", "synthetic child-start failure")
+                return owner
+
+            with mock.patch.object(smoke, "_continuation_work_tree",
+                                   side_effect=fake_work_tree), \
+                    mock.patch.object(smoke, "OwnedContinuationFrontend",
+                                      side_effect=create_owner):
+                with self.assertRaises(smoke.SmokeBlocked) as raised:
+                    smoke._run_sram_seed_frontend(
+                        argparse.Namespace(), base=base, run_id="exception-cleanup",
+                        executable=Path("retroarch"), core=Path("core"),
+                        content=Path("content"), observed_core=Path("observed"),
+                        identity={}, observed_digest="d" * 64,
+                        witness=Path("witness"), witness_digest="e" * 64,
+                        content_digest="f" * 64, savefiles=savefiles)
+            self.assertEqual(str(raised.exception), "synthetic child-start failure")
+            owner.start.assert_called_once()
+            owner.ready.assert_called_once()
+            owner.cleanup.assert_called_once()
+
+    def test_seed_writeback_must_match_exact_guest_sram_bytes(self):
+        smoke = route.load_smoke()
+        offsets = (0, 1, 0x1234, 0x1235, 0xFFFE, 0xFFFF)
+        patterns = {
+            "A": bytes((0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)),
+            "B": bytes((0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6)),
+        }
+        for outcome, pattern in patterns.items():
+            with self.subTest(outcome=outcome):
+                state = bytearray(FreshProcessContractTests.synthetic_gnst(
+                    smoke.GNMV_PROFILE_LB2))
+                memory_start, _memory_size = smoke._mvs_state_memory_bounds(bytes(state))
+                state[memory_start:memory_start + 6] = pattern
+                sram_start = memory_start + smoke.MVS_GNST_BACKUP_RAM_OFFSET
+                for offset, value in zip(offsets, pattern):
+                    state[sram_start + offset] = value
+                state_bytes = bytes(state)
+                sram = smoke.extract_mvs_save_ram(state_bytes)
+                snapshot = {"bytes": len(sram),
+                            "sha256": hashlib.sha256(sram).hexdigest(),
+                            "sram_outcome": outcome}
+                evidence = smoke.validate_final_policy_sram(
+                    state_bytes, snapshot, outcome)
+                self.assertTrue(evidence["live_disk_bytes_match"])
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke.validate_final_policy_sram(
+                        state_bytes, {**snapshot, "sha256": "0" * 64}, outcome)
+
     def test_policy_validator_accepts_historical_and_preserve_current_independently(self):
         _fixture_smoke, historical, current, hybrid = self.policy_states()
         _smoke, validator = self.validator(self)
@@ -6839,6 +7041,9 @@ class FreshSramPolicyTests(unittest.TestCase):
              self.witness(current)),
             ("no-reset-prefix", historical, current, historical, 0,
              {**self.witness(historical), "started_from_reset": False}),
+            ("missing-terminal-suffix-state", historical, current, hybrid, 0,
+             {key: value for key, value in self.witness(hybrid).items()
+              if key != "suffix_guest_state_sha256"}),
         )
         for name, old, live, effective, autosave, witness in invalid:
             with self.subTest(control=name), self.assertRaises(smoke.SmokeBlocked):
