@@ -615,32 +615,29 @@ Plan 09-02 completion and the current Plan 09-03 checkpoint below.
 - Phase 09 edited: edited fields: depends_on
 - Phase 10 edited: edited fields: depends_on
 
-## Current Pause (2026-11-02): Phase 09 Plan 09-03 macOS Input Permission
+## Active Execution (2026-11-06): Phase 09 Plan 09-03 Offline Work
 
 Plan 09-02 passed its native, adapter, ASan/UBSan, process-continuation and
 instance-isolation checks. `STATE-05` is complete; `FRONT-04` still needs
-actual fresh-process RetroArch evidence. Plan 09-03 implementation has not
-started.
+actual fresh-process RetroArch evidence. The user asked to continue without a
+computer or terminal restart. Plan 09-03 now allows its implementation,
+generated-data TDD, public tests, builds and review to proceed without the
+frontend input permission, while retaining the actual route and SRAM policy
+commands as a hard live-evidence gate.
 
-The Phase 09 inputs and pinned RetroArch app are present. Earlier ignored
-environment files/manifests were stale, so current route/audio manifests and a
-private runner settings file were regenerated and strictly validated after
+Current private manifests and runner settings are strictly validated after
 rebuilding the current core, observed core, state-process witness and importer.
-The settings file is `local/qualification/phase09/execution.env`. A bounded
-route attempt then stopped before frontend launch: `CGPreflightPostEventAccess`
-reports keyboard event posting unavailable. Its failed receipt is preserved in
-an ignored output directory. The native UI-control bridge is offline in this
-session. No RetroArch process was launched and no Phase 08 campaign ran.
+The ignored settings file is `local/qualification/phase09/execution.env`. The
+first route attempt remains preserved as `blocked_or_unknown` before frontend
+launch because `CGPreflightPostEventAccess` is false; the native UI-control
+bridge is offline in this session. No RetroArch process was launched. No
+synthetic result may be reported as actual frontend acceptance.
 
-The owner must grant macOS Accessibility keyboard-event posting permission to
-the application responsible for this workspace's Python process. The
-checkpoint at
+Resume Plan 09-03 tasks 01 and 02 using generated public data. Do not run
+actual frontend modes until keyboard/display access passes. Then preserve the
+failure, refresh current Plan-01 route/audio parent evidence in new ignored
+outputs, and run the actual continuation/policy acceptance. The checkpoint at
 [`phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md`](phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md)
-contains the exact refresh sequence and handoff. After that one OS change,
-**next actor: user**, clear context and run `$gsd-execute-phase 09 --ws
-cpu-bus-diagnostic-sdk-alpha`. The executor must first refresh the current
-Plan 09-01 route/audio evidence in the fresh ignored outputs named by the
-settings file, then continue Plan 09-03. Plan 09-04 remains gated on 09-03.
-Phase 08's safety stop is unchanged. The checkpoint, active plan instructions,
-private settings and failed receipt are saved; context can be cleared after
-the permission change.
+contains the execution boundary. Plan 09-04 remains gated on 09-03; Phase 08's
+safety stop is unchanged. The next actor is the phase executor, not the user;
+no user action is needed for the offline work.
