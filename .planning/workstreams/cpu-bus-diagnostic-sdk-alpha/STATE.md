@@ -6,11 +6,11 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 3
 status: executing
-stopped_at: Plan 09-03 precondition unmet; waiting on private execution inputs
-last_updated: "2026-11-02T23:23:44.737Z"
-last_activity: 2026-11-02
-last_activity_desc: Plan 09-03 precondition unmet; waiting for private frontend inputs
-state_head: 12fcbf4d0b7359721684ef0790619db61f90be58
+stopped_at: Plan 09-03 offline slice saved; fresh SRAM policy path and live acceptance remain incomplete
+last_updated: "2026-11-06T15:45:58.475Z"
+last_activity: 2026-11-06
+last_activity_desc: Plan 09-03 offline continuation work saved; fresh SRAM policy flow and live acceptance remain incomplete
+state_head: 50332b956a2688c7a151fc49ca6fdc083596edec
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,8 +35,8 @@ Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
 Current Plan: 3
 Total Plans in Phase: 4
 Last finished plan: Phase 09 Plan 09-02; Phase 08 Task 08-06-02 remains incomplete pending its separate stopped acceptance path
-Status: Waiting for Plan 09-03 private frontend inputs
-Last activity: 2026-11-02 — Plan 09-03 stopped at its unmet private execution precondition before any task work
+Status: Executing Plan 09-03 offline slice; fresh SRAM policy flow and actual frontend acceptance remain incomplete
+Last activity: 2026-11-06 — fresh-process continuation controls, reset-prefix suffix witness, strict receipts, and public tests committed
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 complete; FRONT-04 remains pending actual RetroArch fresh-process acceptance in Plan 09-03.
 
 Progress: [░░░░░░░░░░] 0%
@@ -498,8 +498,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-02T23:23:44.692Z
-**Stopped at:** Plan 09-03 precondition unmet; waiting on private execution inputs
+**Last session:** 2026-11-06T15:45:58.425Z
+**Stopped at:** Plan 09-03 offline slice saved; fresh SRAM policy path and live acceptance remain incomplete
 **Resume file:** phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
@@ -633,11 +633,25 @@ launch because `CGPreflightPostEventAccess` is false; the native UI-control
 bridge is offline in this session. No RetroArch process was launched. No
 synthetic result may be reported as actual frontend acceptance.
 
-Resume Plan 09-03 tasks 01 and 02 using generated public data. Do not run
-actual frontend modes until keyboard/display access passes. Then preserve the
-failure, refresh current Plan-01 route/audio parent evidence in new ignored
-outputs, and run the actual continuation/policy acceptance. The checkpoint at
-[`phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md`](phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md)
-contains the execution boundary. Plan 09-04 remains gated on 09-03; Phase 08's
-safety stop is unchanged. The next actor is the phase executor, not the user;
-no user action is needed for the offline work.
+The offline continuation slice is committed as `fd934664` (synthetic controls)
+and `50332b95` (fresh-process continuation, strict receipts, and unknown
+frontend matrix rows), following `9b4cf325` and `18c2997e`. The full Python
+frontend suite passed 160 tests; five planned public CTests passed; the
+owned-debug build was current; syntax, diff, and follow-up review checks
+passed. The new continuation path captures importer GNST after the suffix and
+compares it to reset-prefix replay. No live RetroArch command ran and no
+synthetic evidence was promoted to frontend acceptance.
+
+The production SRAM-policy runner still uses its legacy same-process flow and
+does not invoke the fresh policy validator. It cannot pass the fresh-state
+receipt contract. Continue implementing both fresh-process policy cases and
+their policy-specific witnesses before actual acceptance. The saved
+[`09-03-CHECKPOINT.md`](phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md)
+contains the limitation and sequence: once policy flow is complete and
+keyboard/display access passes, refresh Plan-01 route/audio evidence in fresh
+ignored outputs (route, binding prepare, audio pair, binding finalize), then
+run actual continuation and policies modes. `FRONT-04` and Plan 09-03 remain
+incomplete; Plan 09-04 remains gated and Phase 08's safety stop is unchanged.
+The next actor is the phase executor. Context can be cleared; resume with
+`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. No user action or
+computer/terminal restart is needed for offline work.
