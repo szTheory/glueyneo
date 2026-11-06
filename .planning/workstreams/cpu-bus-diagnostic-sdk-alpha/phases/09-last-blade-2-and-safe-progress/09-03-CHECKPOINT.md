@@ -39,13 +39,14 @@ and exact historical/current SRAM outcomes. Generated controls cover missing,
 stale, mismatched, and error paths, including changed importer identity. Private
 evidence remains outside Git and unmeasured frontend outcomes remain unknown.
 
-The full generated Python frontend suite passes 175 tests under Python 3.13.
+The full generated Python frontend suite passes 176 tests under Python 3.13.
 The owned-debug build passes. The five planned public state CTests pass, and a
 post-review rerun of the fresh-process contract, state retention, and state
 rejection CTests passes. Review found an importer identity omission in receipt
 revalidation; the importer digest is now in the scene, source identity, and
-report comparison, with a generated stale-report regression. The remaining
-checks establish offline behavior only.
+report comparison, with a generated stale-report regression. A separate
+generated control proves that any route row after the exact final-neutral
+capture boundary is rejected. These checks establish offline behavior only.
 
 ## Remaining live acceptance
 

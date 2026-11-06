@@ -7,7 +7,7 @@ current_phase_name: Last Blade 2 and safe progress
 current_plan: 3
 status: executing
 stopped_at: Plan 09-03 offline implementation and review checkpoint saved; live acceptance awaits keyboard/display-input access and refreshed current Task-01 route/audio evidence
-last_updated: "2026-11-06T17:17:29Z"
+last_updated: "2026-11-06T17:21:02Z"
 last_activity: 2026-11-06
 last_activity_desc: Plan 09-03 fresh-process continuation, two-policy SRAM flow, Phase 09 scene derivation, generated checks, build, and review checkpoint saved; live acceptance remains incomplete
 state_head: e93ddb3293e9a3a23c850bea55e973ced07b7e93
@@ -498,7 +498,7 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-06T16:36:24.542Z
+**Last session:** 2026-11-06T17:21:02Z
 **Stopped at:** Plan 09-03 offline implementation and review checkpoint saved; live acceptance awaits keyboard/display-input access and refreshed current Task-01 route/audio evidence
 **Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md
 
@@ -637,11 +637,12 @@ captures at its final neutral frame, and binds an explicit RIGHT, neutral, A,
 neutral suffix plus current importer identity.
 
 The fresh continuation and separate historical/preserve-current SRAM flows
-are implemented. The generated Python frontend suite passes 175 tests under
+are implemented. The generated Python frontend suite passes 176 tests under
 Python 3.13; the owned-debug build passes; five planned public state CTests
-passed, followed by a focused three-test rerun. Review found and fixed a stale
-importer identity gap, with a generated report-rejection regression. These
-results establish offline behavior only.
+passed, followed by focused task-01/task-02 CTest reruns. Review found and
+fixed a stale importer identity gap, with a generated report-rejection
+regression. A separate generated control rejects any route row after the exact
+final-neutral capture boundary. These results establish offline behavior only.
 
 Current Task-01 route/audio receipts must be refreshed after current source
 identity changes. When keyboard-event and display/input access pass, use fresh

@@ -6570,6 +6570,26 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(mismatch.exception.reason,
                          "task01-active-schedule-observation-differs")
 
+    def test_phase09_fresh_scene_rejects_route_rows_after_capture_boundary(self):
+        manifest, binding, audio_receipt, route_rows, _identity, route_log = \
+            self.generated_fresh_state_scene_evidence()
+        route_rows.append({"sequence": 51, "sampled_mask": 0})
+        binding["_task01_receipt"]["guest_frames"] = 51
+        route_log.write_text("".join(
+            "glueyneo: MVS audio frame: " +
+            f"{row['sequence']} {row['sampled_mask']} 202752 2 0 " + "0 " * 13 + "\n"
+            for row in route_rows), encoding="utf-8")
+        route_log.chmod(0o600)
+        smoke = mock.Mock()
+        smoke.SmokeBlocked = RuntimeError
+        smoke.parse_frontend_audio_frame_records.return_value = route_rows
+        with mock.patch.object(route, "task01_audio_start_binding", return_value=binding), \
+             mock.patch.object(route, "validate_audio_receipt", return_value=audio_receipt):
+            with self.assertRaises(route.QualificationError) as trailing_row:
+                route.phase09_fresh_state_scene(manifest, self.output, smoke)
+        self.assertEqual(trailing_row.exception.reason,
+                         "phase09-neutral-capture-boundary-invalid")
+
     def test_fresh_state_modes_dispatch_to_current_manifest_runner(self):
         manifest_path = self.repo_root / "local" / "fresh manifest with spaces.json"
         output_path = self.repo_root / "local" / "qualification" / "phase09" / \
