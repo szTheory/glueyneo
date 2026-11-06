@@ -6335,6 +6335,241 @@ class LB2FrontendContractTests(unittest.TestCase):
         audio_pair.assert_called_once_with(manifest, self.output, smoke)
         single_route.assert_not_called()
 
+    def generated_fresh_state_scene_evidence(self, task01_receipt_digest="b" * 64):
+        manifest = self.make_manifest_value()
+        manifest["_manifest_sha256"] = "f" * 64
+        task01_output = self.output.parent / "fresh-scene-task01"
+        task01_output.mkdir(mode=0o700, exist_ok=True)
+        task01_manifest_digest = "a" * 64
+        audio_manifest_digest = "c" * 64
+        stable = {key: digest * 64 for key, digest in zip(
+            route.TASK01_STABLE_IDENTITY_FIELDS, "defabc8")}
+        binding_tool = self.repo_root / "tools" / "mvs" / "bind_lb2_audio_route.py"
+        binding_tool.parent.mkdir(parents=True, exist_ok=True)
+        binding_tool.write_bytes(b"synthetic current audio binding tool")
+        binding_tool.chmod(0o600)
+        identity = {
+            "route_id": route.ROUTE_ID,
+            "task01_manifest_sha256": task01_manifest_digest,
+            "task01_receipt_sha256": task01_receipt_digest,
+            "audio_manifest_sha256": audio_manifest_digest,
+            "binding_tool_sha256": self.digest(binding_tool),
+            "task01_runtime_config_sha256": "1" * 64,
+            "stable_identity_sha256": stable,
+            "task01_active_input_start_frame": 11,
+        }
+        receipt = {
+            "invocation_id": "a" * 32,
+            "guest_frames": 50,
+            "active_input_start_frame": 11,
+            "active_input_rows": list(route.ROUTE_MASKS),
+            "active_input_frames": list(range(11, 51)),
+        }
+        binding = {
+            **identity,
+            "_task01_receipt": receipt,
+            "_task01_output": task01_output,
+        }
+        start_path = self.output / route.BINDING_START_NAME
+        start_path.write_text(json.dumps({
+            "schema": route.BINDING_SCHEMA, "status": "ready",
+            "identity": identity, "created_at_ns": 1,
+        }), encoding="utf-8")
+        start_path.chmod(0o600)
+        action_receipt_path = self.output / "action" / route.RECEIPT_NAME
+        omission_receipt_path = self.output / "omission" / route.RECEIPT_NAME
+        action_receipt_path.parent.mkdir(mode=0o700, exist_ok=True)
+        omission_receipt_path.parent.mkdir(mode=0o700, exist_ok=True)
+        action_receipt_path.write_bytes(b"synthetic current action receipt")
+        omission_receipt_path.write_bytes(b"synthetic current omission receipt")
+        action_receipt_path.chmod(0o600)
+        omission_receipt_path.chmod(0o600)
+        audio_receipt_path = self.output / route.AUDIO_RECEIPT_NAME
+        audio_receipt_path.write_bytes(b"synthetic current audio receipt")
+        audio_receipt_path.chmod(0o600)
+        audio_receipt = {"runs": {
+            "action": {"active_start_alignment": {"neutral_guest_frames": []}},
+            "omission": {"active_start_alignment": {"neutral_guest_frames": []}},
+        }}
+        result = {
+            "schema": route.BINDING_SCHEMA, "status": "pass", "identity": identity,
+            "task01_active_input_start_frame": 11,
+            "action_active_input_start_frame": 11,
+            "omission_active_input_start_frame": 11,
+            "action_neutral_alignment_rows": [], "omission_neutral_alignment_rows": [],
+            "audio_receipt_sha256": self.digest(audio_receipt_path),
+            "action_receipt_sha256": self.digest(action_receipt_path),
+            "omission_receipt_sha256": self.digest(omission_receipt_path),
+            "task01_selector_sequence_matches": True,
+            "action_prefix_matches_task01": True,
+            "omission_differs_only_at_a_frame": True,
+            "fresh_active_hud_per_audio_child": True,
+            "completed_at_ns": 2,
+        }
+        result_path = self.output / route.BINDING_RESULT_NAME
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        result_path.chmod(0o600)
+        route_rows = ([{"sequence": sequence, "sampled_mask": 0}
+                       for sequence in range(1, 11)] +
+                      [{"sequence": 11 + index, "sampled_mask": mask}
+                       for index, mask in enumerate(route.ROUTE_MASKS)])
+        task01_work = task01_output / ("work-" + receipt["invocation_id"])
+        task01_work.mkdir(mode=0o700, exist_ok=True)
+        route_log = task01_work / "process-output.log"
+        route_log.write_text("".join(
+            "glueyneo: MVS audio frame: " +
+            f"{row['sequence']} {row['sampled_mask']} 202752 2 0 " + "0 " * 13 + "\n"
+            for row in route_rows), encoding="utf-8")
+        route_log.chmod(0o600)
+        importer = self.repo_root / "build" / "owned-debug" / "mvs_importer"
+        importer.parent.mkdir(parents=True, exist_ok=True)
+        importer.write_bytes(b"synthetic current importer")
+        importer.chmod(0o700)
+        return manifest, binding, audio_receipt, route_rows, identity, route_log
+
+    def build_generated_fresh_state_scene(self, **kwargs):
+        evidence = self.generated_fresh_state_scene_evidence(**kwargs)
+        manifest, binding, audio_receipt, _route_rows, _identity, _route_log = evidence
+        smoke = mock.Mock()
+        smoke.SmokeBlocked = RuntimeError
+        smoke.parse_frontend_audio_frame_records.return_value = _route_rows
+        with mock.patch.object(route, "task01_audio_start_binding", return_value=binding), \
+             mock.patch.object(route, "validate_audio_receipt", return_value=audio_receipt):
+            scene = route.phase09_fresh_state_scene(manifest, self.output, smoke)
+        return scene
+
+    def test_phase09_fresh_scene_uses_current_route_boundary_and_suffix(self):
+        scene = self.build_generated_fresh_state_scene()
+        self.assertEqual(scene["capture_policy"], route.FRESH_STATE_CAPTURE_POLICY)
+        self.assertEqual(scene["suffix_policy"], route.FRESH_STATE_SUFFIX_POLICY)
+        self.assertEqual(scene["capture_frame"], 50)
+        self.assertEqual(scene["masks"][50], 0)
+        self.assertEqual(scene["masks"][47:51], [0, 0, 0, 0])
+        self.assertEqual(scene["suffix_masks"], [0x20, 0, 0x40, 0])
+        self.assertNotEqual(scene["suffix_masks"], scene["masks"][47:51])
+        self.assertEqual(scene["masks"][51:55], scene["suffix_masks"])
+        self.assertEqual(set(scene["parent_receipts"]),
+                         set(route.FRESH_STATE_PARENT_RECEIPT_FIELDS))
+
+    def test_phase09_fresh_scene_binds_current_parent_receipt_identity(self):
+        baseline = self.build_generated_fresh_state_scene()
+        changed = self.build_generated_fresh_state_scene(
+            task01_receipt_digest="9" * 64)
+        self.assertNotEqual(baseline["scene_sha256"], changed["scene_sha256"])
+        self.assertNotEqual(baseline["route_audio_binding_sha256"],
+                            changed["route_audio_binding_sha256"])
+
+    def test_phase09_fresh_scene_binds_current_importer_identity(self):
+        evidence = self.generated_fresh_state_scene_evidence()
+        manifest, binding, audio_receipt, route_rows, _identity, _route_log = evidence
+        smoke = mock.Mock()
+        smoke.SmokeBlocked = RuntimeError
+        smoke.parse_frontend_audio_frame_records.return_value = route_rows
+        importer = self.repo_root / "build" / "owned-debug" / "mvs_importer"
+        with mock.patch.object(route, "task01_audio_start_binding", return_value=binding), \
+             mock.patch.object(route, "validate_audio_receipt", return_value=audio_receipt):
+            baseline = route.phase09_fresh_state_scene(manifest, self.output, smoke)
+            importer.write_bytes(b"synthetic changed importer")
+            importer.chmod(0o700)
+            changed = route.phase09_fresh_state_scene(manifest, self.output, smoke)
+        self.assertNotEqual(baseline["importer_sha256"], changed["importer_sha256"])
+        self.assertNotEqual(baseline["scene_sha256"], changed["scene_sha256"])
+
+    def test_fresh_state_receipt_rejects_report_from_old_importer(self):
+        evidence = self.generated_fresh_state_scene_evidence()
+        manifest, binding, audio_receipt, route_rows, _identity, _route_log = evidence
+        smoke = mock.Mock()
+        smoke.SmokeBlocked = RuntimeError
+        smoke.parse_frontend_audio_frame_records.return_value = route_rows
+        importer = self.repo_root / "build" / "owned-debug" / "mvs_importer"
+        with mock.patch.object(route, "task01_audio_start_binding", return_value=binding), \
+             mock.patch.object(route, "validate_audio_receipt", return_value=audio_receipt):
+            old_scene = route.phase09_fresh_state_scene(manifest, self.output, smoke)
+            importer.write_bytes(b"synthetic current importer after rebuild")
+            importer.chmod(0o700)
+            current_scene = route.phase09_fresh_state_scene(manifest, self.output, smoke)
+
+        invocation_id = "a" * 24
+        current_identity = route._fresh_state_source_identity(
+            manifest, self.output, smoke, current_scene)
+        report_identity = {key: current_identity.get(key, "1" * 64)
+                           for key in route.FRESH_STATE_REPORT_IDENTITY_FIELDS}
+        report_identity["importer_sha256"] = old_scene["importer_sha256"]
+        report_result = {
+            "identity": report_identity,
+            "private_continuation": {
+                "phase09_scene": route._fresh_state_scene_report(current_scene),
+            },
+        }
+        report = {"status": "pass", "mode": "private-state",
+                  "invocation_id": invocation_id, "result": report_result}
+        report_bytes = json.dumps(report, separators=(",", ":")).encode("utf-8")
+        workspace = route.fresh_state_workspace_root(self.output)
+        relative_report = f"phase09-continuation-{invocation_id}/report.json"
+        attempt = workspace / f"phase09-continuation-{invocation_id}"
+        attempt.mkdir(mode=0o700)
+        report_path = attempt / "report.json"
+        report_path.write_bytes(report_bytes)
+        report_path.chmod(0o600)
+        receipt = {
+            "schema": route.FRESH_STATE_RECEIPT_SCHEMA,
+            "mode": "continuation", "status": "pass",
+            "invocation_id": invocation_id,
+            "source_identity": current_identity,
+            "private_report": relative_report,
+            "private_report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+            "private_report_bytes": len(report_bytes), "completed_at_ns": 1,
+        }
+        with mock.patch.object(route, "phase09_fresh_state_scene",
+                               return_value=current_scene), \
+             mock.patch.object(route, "_fresh_state_result_contract", return_value=True):
+            with self.assertRaises(route.QualificationError) as stale:
+                route.validate_fresh_state_receipt(
+                    manifest, self.output, "continuation", smoke, receipt)
+        self.assertEqual(stale.exception.reason,
+                         "fresh-state-report-scene-identity-stale")
+
+    def test_phase09_fresh_scene_rejects_missing_or_stale_audio_binding_result(self):
+        evidence = self.generated_fresh_state_scene_evidence()
+        smoke = mock.Mock()
+        smoke.SmokeBlocked = RuntimeError
+        smoke.parse_frontend_audio_frame_records.return_value = evidence[3]
+        (self.output / route.BINDING_RESULT_NAME).unlink()
+        with mock.patch.object(route, "task01_audio_start_binding", return_value=evidence[1]), \
+             mock.patch.object(route, "validate_audio_receipt", return_value=evidence[2]):
+            with self.assertRaises(route.QualificationError) as missing:
+                route.phase09_fresh_state_scene(evidence[0], self.output, smoke)
+        self.assertEqual(missing.exception.stage, "receipt")
+        evidence = self.generated_fresh_state_scene_evidence()
+        stale_result = json.loads((self.output / route.BINDING_RESULT_NAME).read_text())
+        stale_result["action_receipt_sha256"] = "0" * 64
+        (self.output / route.BINDING_RESULT_NAME).write_text(json.dumps(stale_result))
+        (self.output / route.BINDING_RESULT_NAME).chmod(0o600)
+        with mock.patch.object(route, "task01_audio_start_binding", return_value=evidence[1]), \
+             mock.patch.object(route, "validate_audio_receipt", return_value=evidence[2]):
+            with self.assertRaises(route.QualificationError) as stale:
+                route.phase09_fresh_state_scene(evidence[0], self.output, smoke)
+        self.assertEqual(stale.exception.reason, "task01-audio-binding-result-invalid")
+
+    def test_phase09_fresh_scene_rejects_observed_route_mask_mismatch(self):
+        manifest, binding, audio_receipt, route_rows, _identity, route_log = \
+            self.generated_fresh_state_scene_evidence()
+        route_rows[10 + 9]["sampled_mask"] = 0
+        route_log.write_text("".join(
+            "glueyneo: MVS audio frame: " +
+            f"{row['sequence']} {row['sampled_mask']} 202752 2 0 " + "0 " * 13 + "\n"
+            for row in route_rows), encoding="utf-8")
+        route_log.chmod(0o600)
+        smoke = mock.Mock()
+        smoke.SmokeBlocked = RuntimeError
+        smoke.parse_frontend_audio_frame_records.return_value = route_rows
+        with mock.patch.object(route, "task01_audio_start_binding", return_value=binding), \
+             mock.patch.object(route, "validate_audio_receipt", return_value=audio_receipt):
+            with self.assertRaises(route.QualificationError) as mismatch:
+                route.phase09_fresh_state_scene(manifest, self.output, smoke)
+        self.assertEqual(mismatch.exception.reason,
+                         "task01-active-schedule-observation-differs")
+
     def test_fresh_state_modes_dispatch_to_current_manifest_runner(self):
         manifest_path = self.repo_root / "local" / "fresh manifest with spaces.json"
         output_path = self.repo_root / "local" / "qualification" / "phase09" / \
@@ -6367,7 +6602,7 @@ class LB2FrontendContractTests(unittest.TestCase):
              mock.patch.object(route, "load_smoke", return_value=object()), \
              mock.patch.object(route, "run_fresh_state_qualification",
                                side_effect=route.QualificationError(
-                                   "preflight", "fresh-state-private-scene-contract-unavailable")), \
+                                   "preflight", "task01-audio-start-binding-unavailable")), \
              mock.patch("sys.stdout", public):
             result = route.main(["--mode", "continuation", "--input-manifest",
                                  str(manifest_path), "--output-dir", str(output_path)])
@@ -6406,6 +6641,19 @@ class LB2FrontendContractTests(unittest.TestCase):
                    "audio_frames": 800, "video_sha256": "b" * 64,
                    "audio_sha256": "c" * 64}
                   for index, mask in enumerate(masks)]
+        scene_report = {
+            "schema": "glueyneo.phase09.lb2-fresh-state-scene-evidence.v1",
+            "scene_sha256": "f" * 64,
+            "capture_policy": route.FRESH_STATE_CAPTURE_POLICY,
+            "capture_guest_frame": 50, "capture_mask": 0,
+            "suffix_policy": route.FRESH_STATE_SUFFIX_POLICY,
+            "suffix_masks": list(route.FRESH_STATE_SUFFIX_MASKS),
+            "schedule_identity": "e" * 64,
+            "route_audio_binding_sha256": "d" * 64,
+            "importer_sha256": "b" * 64,
+            "parent_receipts": {key: "c" * 64
+                                for key in route.FRESH_STATE_PARENT_RECEIPT_FIELDS},
+        }
         continuation = {
             "status": "pass", "mode": "fresh-process-continuation",
             "fresh_process_lifecycle": lifecycle,
@@ -6418,6 +6666,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                 "alignment": {"policy": "post_restore_sample_alignment_v1",
                               "sampled_masks": masks, "video_interval": [30, 33]},
                 "frames": frames,
+                "phase09_scene": scene_report,
                 "native_witness": {
                     "result": {"outcome": "pass", "frames": 4, "state_bytes": 100},
                     "comparison": {"elapsed_cycles": 400,
@@ -6440,6 +6689,8 @@ class LB2FrontendContractTests(unittest.TestCase):
             "future_outputs"].pop("pcm_bytes")
         self.assertFalse(route._fresh_state_result_contract("continuation", missing_pcm))
         policy_results = []
+        phase09_identity = {key: "f" * 64
+                            for key in route.FRESH_STATE_REPORT_IDENTITY_FIELDS}
         for index, (name, outcome, hybrid) in enumerate((
                 ("restore-history", "historical", False),
                 ("preserve-current", "current", True))):
@@ -6462,7 +6713,9 @@ class LB2FrontendContractTests(unittest.TestCase):
                                    "effective_config_sha256": (
                                        "1" if index == 0 else "2") * 64,
                                    "fresh_process_lifecycle": policy_lifecycle,
-                                   "policy_evidence": evidence})
+                                   "policy_evidence": evidence,
+                                   "phase09_identity": phase09_identity,
+                                   "phase09_scene": scene_report})
         policies = {"status": "pass", "mode": "sram-policies",
                     "policies": policy_results}
         self.assertTrue(route._fresh_state_result_contract("policies", policies))
@@ -6534,14 +6787,9 @@ class LB2FrontendContractTests(unittest.TestCase):
             route.fresh_state_workspace_root(self.output)
 
     def test_fresh_state_setup_failure_releases_workspace_ownership(self):
-        contract = self.output / "private-contract.json"
-        contract.write_text("synthetic")
-        contract.chmod(0o600)
         ownership = self.output / "fresh-state-private" / ".phase09-fresh-state-owner"
-        environment = {"GLUEYNEO_PRIVATE_SCENE_CONTRACT": str(contract),
-                       "GLUEYNEO_FRONTEND_WORK": str(self.output)}
-        with mock.patch.dict(os.environ, environment), \
-             mock.patch.object(route, "_fresh_state_source_identity",
+        with mock.patch.dict(os.environ, {"GLUEYNEO_FRONTEND_WORK": str(self.output)}), \
+             mock.patch.object(route, "phase09_fresh_state_scene",
                                side_effect=route.QualificationError(
                                    "preflight", "synthetic source identity failure")):
             result = route.run_fresh_state_qualification(
@@ -6550,13 +6798,9 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertFalse(ownership.exists())
 
     def test_fresh_state_workspace_is_derived_from_run_output(self):
-        contract = self.output / "private-contract-no-values.json"
-        contract.write_text("synthetic")
-        contract.chmod(0o600)
         workspace = self.output / "fresh-state-private"
-        with mock.patch.dict(os.environ, {
-                "GLUEYNEO_PRIVATE_SCENE_CONTRACT": str(contract)}, clear=True), \
-                mock.patch.object(route, "_fresh_state_source_identity",
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(route, "phase09_fresh_state_scene",
                                   side_effect=route.QualificationError(
                                       "preflight", "synthetic source identity failure")):
             result = route.run_fresh_state_qualification(
@@ -6565,14 +6809,19 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertTrue(workspace.is_dir())
         self.assertFalse((workspace / ".phase09-fresh-state-owner").exists())
 
-    def test_fresh_state_reports_missing_scene_contract_as_local_precondition(self):
+    def test_fresh_state_without_contract_environment_reaches_current_receipt_validation(self):
         with mock.patch.dict(os.environ, {}, clear=True):
-            with self.assertRaises(route.QualificationError) as raised:
-                route.run_fresh_state_qualification(
+            with mock.patch.object(route, "phase09_fresh_state_scene",
+                                   side_effect=route.QualificationError(
+                                       "preflight", "synthetic-current-parent-receipt-unavailable")) as derive:
+                result = route.run_fresh_state_qualification(
                     {}, self.output, object(), "policies")
-        self.assertEqual((raised.exception.stage, raised.exception.reason),
-                         ("preflight", "fresh-state-private-scene-contract-unavailable"))
-        self.assertFalse((self.output / "fresh-state-private").exists())
+        self.assertEqual(result["status"], "blocked_or_unknown")
+        self.assertEqual(result["failure"]["reason"],
+                         "synthetic-current-parent-receipt-unavailable")
+        derive.assert_called_once()
+        self.assertFalse((self.output / "fresh-state-private" /
+                          ".phase09-fresh-state-owner").exists())
 
 
 class FreshProcessContractTests(unittest.TestCase):
@@ -6700,14 +6949,19 @@ class FreshProcessContractTests(unittest.TestCase):
         smoke = route.load_smoke()
         work = Path(tempfile.mkdtemp(prefix="fresh-reset-prefix-",
                                      dir=Path(tempfile.gettempdir())))
-        context = {"local_state": type("Schedule", (), {
-            "encode_schedule": staticmethod(lambda **_kwargs: b"synthetic schedule")}),
-            "capture_frame": 2, "masks": [0, 64, 0, 128, 0, 0, 0]}
+        context = {"capture_frame": 2, "masks": [0, 64, 0, 128, 0, 0, 0]}
         state = self.synthetic_gnst(smoke.GNMV_PROFILE_LB2, machine_byte=0x33)
         trace = b"GNSL" + struct.pack(">II", 1, 4) + b"synthetic trace"
 
         def successful_child(command, **_kwargs):
             output = Path(command[-1])
+            schedule_path = Path(command[command.index("--schedule") + 1])
+            schedule = schedule_path.read_bytes()
+            self.assertEqual(schedule[:4], b"GNSL")
+            self.assertEqual(struct.unpack(">5I", schedule[4:24]), (1, 2, 4, 0, 7))
+            self.assertEqual([struct.unpack(">I", schedule[offset:offset + 4])[0]
+                              for offset in range(24, len(schedule), 4)],
+                             context["masks"])
             (output / "continuation.bin").write_bytes(state)
             (output / "uninterrupted.trace").write_bytes(trace)
             (output / "historical-sram.bin").write_bytes(bytes(0x10000))
@@ -6733,9 +6987,7 @@ class FreshProcessContractTests(unittest.TestCase):
         smoke = route.load_smoke()
         work = Path(tempfile.mkdtemp(prefix="fresh-reset-prefix-invalid-",
                                      dir=Path(tempfile.gettempdir())))
-        context = {"local_state": type("Schedule", (), {
-            "encode_schedule": staticmethod(lambda **_kwargs: b"synthetic schedule")}),
-            "capture_frame": 2, "masks": [0, 64, 0, 128, 0, 0, 0]}
+        context = {"capture_frame": 2, "masks": [0, 64, 0, 128, 0, 0, 0]}
         state = self.synthetic_gnst(smoke.GNMV_PROFILE_LB2)
         trace = b"GNSL" + struct.pack(">II", 1, 4) + b"synthetic trace"
 

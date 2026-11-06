@@ -31,11 +31,38 @@ BINDING_SCHEMA = "glueyneo.phase09.lb2-task01-audio-binding.v4"
 FRESH_STATE_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-fresh-state-receipt.v1"
 SELECTOR_PARENT_REFERENCE_SCHEMA = "glueyneo.phase09.lb2-selector-parent-reference.v1"
 BINDING_START_NAME = "task01-audio-binding-start.json"
+BINDING_RESULT_NAME = "task01-audio-binding-result.json"
 MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 MAX_FRONTEND_FRAMES = 3660
 FRONTEND_FRAME_ALLOWANCE = 60
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
+# The Phase 09 continuation boundary follows the complete accepted Task-01
+# active exchange. Replay one guest frame of each selected movement, release,
+# attack, and release input; this explicit short suffix is separate from the
+# route's 30-frame neutral tail and is bound into the private scene digest.
+FRESH_STATE_CAPTURE_ACTIVE_ROWS = len(ROUTE_MASKS)
+FRESH_STATE_SUFFIX_MASKS = (0x20, 0, 0x40, 0)
+FRESH_STATE_CAPTURE_POLICY = "task01-active-route-final-neutral-frame-v1"
+FRESH_STATE_SUFFIX_POLICY = "task01-active-route-tail-four-rows-v1"
+FRESH_STATE_PARENT_RECEIPT_FIELDS = (
+    "task01_manifest_sha256", "task01_receipt_sha256", "audio_manifest_sha256",
+    "task01_route_log_sha256",
+    "audio_receipt_sha256", "action_receipt_sha256", "omission_receipt_sha256",
+    "audio_binding_start_sha256", "audio_binding_result_sha256",
+)
+FRESH_STATE_REPORT_IDENTITY_FIELDS = frozenset({
+    "phase09_scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+    *FRESH_STATE_PARENT_RECEIPT_FIELDS,
+    "media_identity_sha256", "importer_sha256", "content_sha256",
+    "production_core_sha256", "observed_core_sha256", "witness_sha256",
+    "retroarch_sha256",
+})
+TASK01_STABLE_IDENTITY_FIELDS = (
+    "game_sha256", "bios_sha256", "ordinary_core_sha256",
+    "observed_core_sha256", "witness_sha256", "route_tool_sha256",
+    "visual_reference_sha256",
+)
 AUDIO_WINDOW_FRAMES = 120
 AUDIO_ACTION_FRAME = 10
 AUDIO_POST_ACTION_FRAMES = 30
@@ -8109,6 +8136,28 @@ def _fresh_reset_prefix_contract(value: object, checkpoint_sha256: object) -> bo
     )
 
 
+def _fresh_state_scene_report_contract(value: object) -> bool:
+    expected_fields = {
+        "schema", "scene_sha256", "capture_policy", "capture_guest_frame",
+        "capture_mask", "suffix_policy", "suffix_masks", "schedule_identity",
+        "route_audio_binding_sha256", "importer_sha256", "parent_receipts",
+    }
+    if (not isinstance(value, dict) or set(value) != expected_fields or
+            value.get("schema") != "glueyneo.phase09.lb2-fresh-state-scene-evidence.v1" or
+            value.get("capture_policy") != FRESH_STATE_CAPTURE_POLICY or
+            value.get("suffix_policy") != FRESH_STATE_SUFFIX_POLICY or
+            type(value.get("capture_guest_frame")) is not int or
+            value["capture_guest_frame"] <= 0 or value.get("capture_mask") != 0 or
+            value.get("suffix_masks") != list(FRESH_STATE_SUFFIX_MASKS) or
+            not isinstance(value.get("parent_receipts"), dict) or
+            set(value["parent_receipts"]) != set(FRESH_STATE_PARENT_RECEIPT_FIELDS)):
+        return False
+    digests = (value.get("scene_sha256"), value.get("schedule_identity"),
+               value.get("route_audio_binding_sha256"), value.get("importer_sha256"),
+               *value["parent_receipts"].values())
+    return all(re_full_sha256(digest) for digest in digests)
+
+
 def _fresh_state_result_contract(mode: str, value: object) -> bool:
     if not isinstance(value, dict) or value.get("status") != "pass":
         return False
@@ -8142,6 +8191,8 @@ def _fresh_state_result_contract(mode: str, value: object) -> bool:
                 not isinstance(frames, list) or len(frames) != 4 or
                 not isinstance(alignment, dict) or
                 alignment.get("policy") != "post_restore_sample_alignment_v1" or
+                not _fresh_state_scene_report_contract(
+                    continuation.get("phase09_scene")) or
                 alignment.get("sampled_masks") != masks or
                 not isinstance(alignment.get("video_interval"), list) or
                 len(alignment["video_interval"]) != 2 or
@@ -8180,6 +8231,8 @@ def _fresh_state_result_contract(mode: str, value: object) -> bool:
     for policy, (name, outcome, hybrid) in zip(policies, expected):
         evidence = policy.get("policy_evidence") if isinstance(policy, dict) else None
         lifecycle = policy.get("fresh_process_lifecycle") if isinstance(policy, dict) else None
+        phase09_identity = policy.get("phase09_identity") if isinstance(policy, dict) else None
+        phase09_scene = policy.get("phase09_scene") if isinstance(policy, dict) else None
         effective_config = policy.get("effective_config_sha256") if isinstance(policy, dict) else None
         invocation_id = policy.get("case_invocation_id") if isinstance(policy, dict) else None
         if (not isinstance(policy, dict) or policy.get("status") != "pass" or
@@ -8190,6 +8243,10 @@ def _fresh_state_result_contract(mode: str, value: object) -> bool:
                 policy.get("autosave_interval_seconds") != 0 or
                 not _fresh_lifecycle_contract(lifecycle) or
                 lifecycle.get("invocation_id") != invocation_id or
+                not isinstance(phase09_identity, dict) or
+                set(phase09_identity) != FRESH_STATE_REPORT_IDENTITY_FIELDS or
+                not all(re_full_sha256(value) for value in phase09_identity.values()) or
+                not _fresh_state_scene_report_contract(phase09_scene) or
                 not _fresh_digest(effective_config) or
                 effective_config != lifecycle["identity"].get("effective_config_sha256") or
                 not isinstance(evidence, dict) or evidence.get("status") != "pass" or
@@ -8209,7 +8266,208 @@ def _fresh_state_result_contract(mode: str, value: object) -> bool:
     return len(set(effective_configurations)) == 2 and len(set(invocation_ids)) == 2
 
 
-def _fresh_state_source_identity(manifest: dict[str, object], contract_path: Path) -> dict[str, str]:
+def _canonical_private_digest(value: object) -> str:
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"),
+                         allow_nan=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def phase09_fresh_state_scene(manifest: dict[str, object], output: Path,
+                              smoke) -> dict[str, object]:
+    """Derive the LB2 continuation scene from the current accepted route/audio evidence."""
+    binding = task01_audio_start_binding(manifest, output)
+    audio_receipt = validate_audio_receipt(manifest, output, smoke)
+    task01_receipt = binding.get("_task01_receipt")
+    task01_output = binding.get("_task01_output")
+    if not isinstance(task01_receipt, dict) or not isinstance(task01_output, Path):
+        raise QualificationError("preflight", "task01-route-reference-unavailable")
+
+    start_path = output / BINDING_START_NAME
+    result_path = output / BINDING_RESULT_NAME
+    start_bytes = _read_fresh_private_file(start_path, 64 * 1024)
+    result_bytes = _read_fresh_private_file(result_path, 64 * 1024)
+    start_record = _strict_private_json(start_bytes, 64 * 1024)
+    result = _strict_private_json(result_bytes, 64 * 1024)
+    identity = {key: value for key, value in binding.items()
+                if not key.startswith("_")}
+    if (not isinstance(start_record, dict) or
+            set(start_record) != {"schema", "status", "identity", "created_at_ns"} or
+            start_record.get("schema") != BINDING_SCHEMA or
+            start_record.get("status") != "ready" or
+            start_record.get("identity") != identity or
+            type(start_record.get("created_at_ns")) is not int or
+            start_record["created_at_ns"] <= 0):
+        raise QualificationError("receipt", "task01-audio-start-binding-invalid")
+    stable_identity = binding.get("stable_identity_sha256")
+    if (binding.get("route_id") != ROUTE_ID or
+            any(not re_full_sha256(binding.get(key)) for key in (
+                "task01_manifest_sha256", "task01_receipt_sha256",
+                "audio_manifest_sha256", "binding_tool_sha256",
+                "task01_runtime_config_sha256")) or
+            not isinstance(stable_identity, dict) or
+            set(stable_identity) != set(TASK01_STABLE_IDENTITY_FIELDS) or
+            any(not re_full_sha256(value) for value in stable_identity.values())):
+        raise QualificationError("identity", "task01-audio-binding-identity-invalid")
+    current_binding_tool = ROOT / "tools/mvs/bind_lb2_audio_route.py"
+    current_binding_tool_digest, _ = sha256_file(current_binding_tool, 1 * 1024 * 1024)
+    if binding.get("binding_tool_sha256") != current_binding_tool_digest:
+        raise QualificationError("identity", "task01-audio-binding-tool-stale")
+
+    expected_result_fields = {
+        "schema", "status", "identity", "task01_active_input_start_frame",
+        "action_active_input_start_frame", "omission_active_input_start_frame",
+        "action_neutral_alignment_rows", "omission_neutral_alignment_rows",
+        "audio_receipt_sha256", "action_receipt_sha256", "omission_receipt_sha256",
+        "task01_selector_sequence_matches", "action_prefix_matches_task01",
+        "omission_differs_only_at_a_frame", "fresh_active_hud_per_audio_child",
+        "completed_at_ns",
+    }
+    runs = audio_receipt.get("runs")
+    action = runs.get("action") if isinstance(runs, dict) else None
+    omission = runs.get("omission") if isinstance(runs, dict) else None
+    action_alignment = action.get("active_start_alignment") if isinstance(action, dict) else None
+    omission_alignment = omission.get("active_start_alignment") if isinstance(omission, dict) else None
+    result_hashes = {
+        "audio_receipt_sha256": sha256_file(output / AUDIO_RECEIPT_NAME, 2 * 1024 * 1024)[0],
+        "action_receipt_sha256": sha256_file(
+            output / "action" / RECEIPT_NAME, 2 * 1024 * 1024)[0],
+        "omission_receipt_sha256": sha256_file(
+            output / "omission" / RECEIPT_NAME, 2 * 1024 * 1024)[0],
+    }
+    start_frame = binding.get("task01_active_input_start_frame")
+    if (not isinstance(result, dict) or set(result) != expected_result_fields or
+            result.get("schema") != BINDING_SCHEMA or result.get("status") != "pass" or
+            result.get("identity") != identity or
+            type(result.get("completed_at_ns")) is not int or
+            result["completed_at_ns"] <= 0 or
+            any(result.get(key) is not True for key in (
+                "task01_selector_sequence_matches", "action_prefix_matches_task01",
+                "omission_differs_only_at_a_frame", "fresh_active_hud_per_audio_child")) or
+            not isinstance(action_alignment, dict) or
+            not isinstance(omission_alignment, dict) or
+            result.get("task01_active_input_start_frame") != start_frame or
+            result.get("action_active_input_start_frame") != start_frame or
+            result.get("omission_active_input_start_frame") != start_frame or
+            result.get("action_neutral_alignment_rows") !=
+                action_alignment.get("neutral_guest_frames") or
+            result.get("omission_neutral_alignment_rows") !=
+                omission_alignment.get("neutral_guest_frames") or
+            any(result.get(key) != digest for key, digest in result_hashes.items())):
+        raise QualificationError("receipt", "task01-audio-binding-result-invalid")
+
+    invocation = task01_receipt.get("invocation_id")
+    active_start = binding.get("task01_active_input_start_frame")
+    guest_frames = task01_receipt.get("guest_frames")
+    if (not isinstance(invocation, str) or re.fullmatch(r"[0-9a-f]{32}", invocation) is None or
+            type(active_start) is not int or type(guest_frames) is not int or
+            task01_receipt.get("active_input_start_frame") != active_start or
+            task01_receipt.get("active_input_rows") != list(ROUTE_MASKS) or
+            task01_receipt.get("active_input_frames") !=
+                list(range(active_start, active_start + FRESH_STATE_CAPTURE_ACTIVE_ROWS))):
+        raise QualificationError("receipt", "task01-active-schedule-invalid")
+    log_path = task01_output / ("work-" + invocation) / "process-output.log"
+    try:
+        route_log_bytes = read_private_owned_bytes(log_path, MAX_LOG_BYTES)
+        route_rows = smoke.parse_frontend_audio_frame_records(route_log_bytes)
+    except (QualificationError, smoke.SmokeBlocked) as error:
+        raise QualificationError("observations", "task01-reset-prefix-input-timeline-invalid") from error
+    if (not isinstance(route_rows, list) or len(route_rows) != guest_frames or
+            any(not isinstance(row, dict) or row.get("sequence") != index + 1 or
+                type(row.get("sampled_mask")) is not int or
+                not 0 <= row["sampled_mask"] <= MVS_INPUT_SUPPORTED_MASK
+                for index, row in enumerate(route_rows))):
+        raise QualificationError("observations", "task01-reset-prefix-input-timeline-invalid")
+    active_rows = route_rows[active_start - 1:active_start - 1 + FRESH_STATE_CAPTURE_ACTIVE_ROWS]
+    if ([row["sampled_mask"] for row in active_rows] != list(ROUTE_MASKS) or
+            len(active_rows) != FRESH_STATE_CAPTURE_ACTIVE_ROWS):
+        raise QualificationError("observations", "task01-active-schedule-observation-differs")
+    capture_frame = active_start + FRESH_STATE_CAPTURE_ACTIVE_ROWS - 1
+    if (guest_frames != capture_frame or capture_frame > len(route_rows) or
+            route_rows[capture_frame - 1].get("sampled_mask") != 0 or
+            len(FRESH_STATE_SUFFIX_MASKS) != 4):
+        raise QualificationError("schedule", "phase09-neutral-capture-boundary-invalid")
+
+    current_binding = task01_audio_start_binding(manifest, output)
+    current_identity = {key: value for key, value in current_binding.items()
+                        if not key.startswith("_")}
+    if current_identity != identity:
+        raise QualificationError("identity", "task01-audio-binding-changed-during-scene-read")
+    if hashlib.sha256(read_private_owned_bytes(log_path, MAX_LOG_BYTES)).digest() != \
+            hashlib.sha256(route_log_bytes).digest():
+        raise QualificationError("identity", "task01-route-log-changed-during-scene-read")
+
+    masks = [0, *(row["sampled_mask"] for row in route_rows), *FRESH_STATE_SUFFIX_MASKS]
+    schedule_identity = _canonical_private_digest({
+        "schema": "glueyneo.phase09.lb2-fresh-state-schedule.v1",
+        "capture_policy": FRESH_STATE_CAPTURE_POLICY,
+        "suffix_policy": FRESH_STATE_SUFFIX_POLICY,
+        "capture_frame": capture_frame,
+        "capture_mask": masks[capture_frame],
+        "prefix_masks": masks[:capture_frame + 1],
+        "suffix_masks": list(FRESH_STATE_SUFFIX_MASKS),
+    })
+    parent_receipts = {
+        "task01_manifest_sha256": binding["task01_manifest_sha256"],
+        "task01_receipt_sha256": binding["task01_receipt_sha256"],
+        "task01_route_log_sha256": hashlib.sha256(route_log_bytes).hexdigest(),
+        "audio_manifest_sha256": binding["audio_manifest_sha256"],
+        "audio_receipt_sha256": result_hashes["audio_receipt_sha256"],
+        "action_receipt_sha256": result_hashes["action_receipt_sha256"],
+        "omission_receipt_sha256": result_hashes["omission_receipt_sha256"],
+        "audio_binding_start_sha256": hashlib.sha256(start_bytes).hexdigest(),
+        "audio_binding_result_sha256": hashlib.sha256(result_bytes).hexdigest(),
+    }
+    if any(not re_full_sha256(value) for value in parent_receipts.values()):
+        raise QualificationError("identity", "task01-audio-parent-receipt-identity-invalid")
+    media_identity = {
+        "selected_media": manifest["selected_media"],
+        "game_sha256": manifest["game_zip"]["sha256"],
+        "bios_sha256": manifest["bios_zip"]["sha256"],
+        "ordinary_core_sha256": manifest["core"]["sha256"],
+        "observed_core_sha256": manifest["observed_core"]["sha256"],
+        "configuration_policy": manifest["configuration"]["policy"],
+        "route_id": ROUTE_ID,
+    }
+    importer = ROOT / "build/owned-debug/mvs_importer"
+    importer_digest, _ = sha256_file(importer, 64 * 1024 * 1024)
+    scene_digest = _canonical_private_digest({
+        "schema": "glueyneo.phase09.lb2-fresh-state-scene.v1",
+        "manifest_sha256": manifest["_manifest_sha256"],
+        "media_identity": media_identity,
+        "importer_sha256": importer_digest,
+        "parent_receipts": parent_receipts,
+        "capture_policy": FRESH_STATE_CAPTURE_POLICY,
+        "suffix_policy": FRESH_STATE_SUFFIX_POLICY,
+        "active_input_start_frame": active_start,
+        "active_input_rows": list(ROUTE_MASKS),
+        "capture_frame": capture_frame,
+        "capture_mask": masks[capture_frame],
+        "suffix_masks": list(FRESH_STATE_SUFFIX_MASKS),
+        "schedule_identity": schedule_identity,
+    })
+    return {
+        "schema": "glueyneo.phase09.lb2-fresh-state-scene.v1",
+        "scene_sha256": scene_digest,
+        "schedule_identity": schedule_identity,
+        "route_audio_binding_sha256": _canonical_private_digest({
+            "start_sha256": parent_receipts["audio_binding_start_sha256"],
+            "result_sha256": parent_receipts["audio_binding_result_sha256"],
+        }),
+        "parent_receipts": parent_receipts,
+        "media_identity": media_identity,
+        "capture_policy": FRESH_STATE_CAPTURE_POLICY,
+        "suffix_policy": FRESH_STATE_SUFFIX_POLICY,
+        "capture_frame": capture_frame,
+        "masks": masks,
+        "suffix_masks": list(FRESH_STATE_SUFFIX_MASKS),
+        "importer_path": str(importer),
+        "importer_sha256": importer_digest,
+    }
+
+
+def _fresh_state_source_identity(manifest: dict[str, object], output: Path,
+                                 smoke, scene: dict[str, object] | None = None) -> dict[str, str]:
+    scene = phase09_fresh_state_scene(manifest, output, smoke) if scene is None else scene
     return {
         "manifest_sha256": manifest["_manifest_sha256"],
         "frontend_sha256": manifest["frontend"]["executable_sha256"],
@@ -8219,7 +8477,29 @@ def _fresh_state_source_identity(manifest: dict[str, object], contract_path: Pat
         "bios_sha256": manifest["bios_zip"]["sha256"],
         "witness_sha256": manifest["witness"]["sha256"],
         "route_tool_sha256": manifest["route_tool"]["sha256"],
-        "private_contract_sha256": sha256_file(contract_path, 64 * 1024)[0],
+        "phase09_scene_sha256": scene["scene_sha256"],
+        "schedule_identity": scene["schedule_identity"],
+        "route_audio_binding_sha256": scene["route_audio_binding_sha256"],
+        "importer_sha256": scene["importer_sha256"],
+        **scene["parent_receipts"],
+    }
+
+
+def _fresh_state_scene_report(scene: dict[str, object]) -> dict[str, object]:
+    capture_frame = scene["capture_frame"]
+    masks = scene["masks"]
+    return {
+        "schema": "glueyneo.phase09.lb2-fresh-state-scene-evidence.v1",
+        "scene_sha256": scene["scene_sha256"],
+        "capture_policy": scene["capture_policy"],
+        "capture_guest_frame": capture_frame,
+        "capture_mask": masks[capture_frame],
+        "suffix_policy": scene["suffix_policy"],
+        "suffix_masks": scene["suffix_masks"],
+        "schedule_identity": scene["schedule_identity"],
+        "route_audio_binding_sha256": scene["route_audio_binding_sha256"],
+        "importer_sha256": scene["importer_sha256"],
+        "parent_receipts": scene["parent_receipts"],
     }
 
 
@@ -8294,13 +8574,8 @@ def validate_fresh_state_receipt(manifest: dict[str, object], output: Path,
             not isinstance(receipt.get("private_report_sha256"), str) or
             not re_full_sha256(receipt["private_report_sha256"])):
         raise QualificationError("receipt", "fresh-state-receipt-contract-invalid")
-    contract_value = os.environ.get("GLUEYNEO_PRIVATE_SCENE_CONTRACT")
-    if not contract_value:
-        raise QualificationError("identity", "fresh-state-private-scene-contract-unavailable")
-    contract_path = Path(contract_value)
-    _read_fresh_private_file(contract_path, 64 * 1024)
-    contract_path = contract_path.resolve(strict=True)
-    expected_identity = _fresh_state_source_identity(manifest, contract_path)
+    scene = phase09_fresh_state_scene(manifest, output, smoke)
+    expected_identity = _fresh_state_source_identity(manifest, output, smoke, scene)
     if receipt.get("source_identity") != expected_identity:
         raise QualificationError("identity", "fresh-state-source-identity-stale")
     relative = receipt.get("private_report")
@@ -8322,7 +8597,28 @@ def validate_fresh_state_receipt(manifest: dict[str, object], output: Path,
             not isinstance(report.get("result"), dict) or
             not _fresh_state_result_contract(mode, report.get("result"))):
         raise QualificationError("receipt", "fresh-state-private-report-contract-invalid")
-    _ = smoke
+    scene_identity_keys = {
+        "phase09_scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+        "importer_sha256",
+        *scene["parent_receipts"].keys(),
+    }
+    report_result = report["result"]
+    report_identities = ([report_result.get("identity")] if mode == "continuation" else
+                         [item.get("phase09_identity") for item in report_result["policies"]
+                          if isinstance(item, dict)])
+    report_scenes = ([report_result.get("private_continuation", {}).get("phase09_scene")]
+                     if mode == "continuation" else
+                     [item.get("phase09_scene") for item in report_result["policies"]
+                      if isinstance(item, dict)])
+    expected_scene_identity = {key: expected_identity[key] for key in scene_identity_keys}
+    expected_scene_report = _fresh_state_scene_report(scene)
+    if (len(report_identities) != (1 if mode == "continuation" else 2) or
+            len(report_scenes) != (1 if mode == "continuation" else 2) or
+            any(not isinstance(value, dict) or
+                {key: value.get(key) for key in scene_identity_keys} != expected_scene_identity
+                for value in report_identities) or
+            any(value != expected_scene_report for value in report_scenes)):
+        raise QualificationError("identity", "fresh-state-report-scene-identity-stale")
     return receipt
 
 
@@ -8334,12 +8630,6 @@ def run_fresh_state_qualification(manifest: dict[str, object], output: Path,
     receipt_path = output / name
     if receipt_path.exists() or receipt_path.is_symlink():
         raise QualificationError("receipt", "no-replace-receipt-already-exists")
-    contract_value = os.environ.get("GLUEYNEO_PRIVATE_SCENE_CONTRACT")
-    if not contract_value:
-        raise QualificationError("preflight", "fresh-state-private-scene-contract-unavailable")
-    contract_path = Path(contract_value)
-    _read_fresh_private_file(contract_path, 64 * 1024)
-    contract_path = contract_path.resolve(strict=True)
     workspace_root = fresh_state_workspace_root(output)
     ownership = acquire_fresh_state_ownership(workspace_root)
     invocation_id = uuid.uuid4().hex[:24]
@@ -8364,9 +8654,10 @@ def run_fresh_state_qualification(manifest: dict[str, object], output: Path,
     }
     original_workspace = os.environ.get("GLUEYNEO_FRONTEND_WORK")
     try:
-        result["source_identity"] = _fresh_state_source_identity(manifest, contract_path)
+        scene = phase09_fresh_state_scene(manifest, output, smoke)
+        result["source_identity"] = _fresh_state_source_identity(
+            manifest, output, smoke, scene)
         prepared = prepare_invocation(manifest, output, smoke)
-        private_contract = contract_path.resolve(strict=True)
         args = argparse.Namespace(
             retroarch=find_retroarch_bundle(),
             core=Path(manifest["core"]["resolved_path"]),
@@ -8378,7 +8669,10 @@ def run_fresh_state_qualification(manifest: dict[str, object], output: Path,
             content_route="zip", diagnose=False, timeout=120,
             continuation_route=("private-state" if mode == "continuation"
                                 else "sram-policies"),
-            private_contract=private_contract, report=report_path,
+            phase09_fresh_state_scene=scene,
+            phase09_scene_revalidator=lambda: phase09_fresh_state_scene(
+                manifest, output, smoke),
+            report=report_path,
             child_pid_file=None,
         )
         os.environ["GLUEYNEO_FRONTEND_WORK"] = str(private_attempt)

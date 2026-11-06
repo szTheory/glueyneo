@@ -2671,10 +2671,9 @@ def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
                                           expected_future_frames: int =
                                           CONTINUATION_WINDOW_FRAMES) -> dict[str, object]:
     """Start from reset, replay the selected private prefix, and capture GNST."""
-    local_state = context.get("local_state")
     capture_frame = context.get("capture_frame")
     masks = context.get("masks")
-    if (local_state is None or type(capture_frame) is not int or
+    if (type(capture_frame) is not int or
             type(expected_future_frames) is not int or
             not 1 <= expected_future_frames <= 8 or
             not isinstance(masks, list) or
@@ -2692,9 +2691,17 @@ def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
     trace_path = output / "uninterrupted.trace"
     sram_path = output / "historical-sram.bin"
     try:
-        schedule_bytes = local_state.encode_schedule(
-            capture_frame=capture_frame, future_inputs=masks, private_scene=True)
-    except (AttributeError, TypeError, ValueError) as error:
+        if (capture_frame < 0 or len(masks) > 3600 or
+                any(type(mask) is not int or not 0 <= mask <= 0x000FFFFF
+                    for mask in masks)):
+            raise ValueError("invalid Phase 09 reset-prefix schedule")
+        future_frames = len(masks) - capture_frame - 1
+        if future_frames != expected_future_frames:
+            raise ValueError("Phase 09 reset-prefix suffix length differs")
+        schedule_bytes = (b"GNSL" + struct.pack(
+            ">5I", 1, capture_frame, future_frames, 0, len(masks)) +
+            b"".join(struct.pack(">I", mask) for mask in masks))
+    except (TypeError, ValueError, struct.error) as error:
         raise SmokeBlocked("continuation-witness", "independent reset-prefix schedule is invalid") from error
     write_private_bytes(schedule_path, schedule_bytes, 64 * 1024)
     supervisor = Path(__file__).resolve().parents[2] / "tests/sdk/test_state_exchange.py"
@@ -3445,7 +3452,11 @@ def private_state_public_receipt(status: object) -> dict[str, str]:
 
 
 PRIVATE_STATE_IDENTITY_FIELDS = frozenset({
-    "scene_contract_sha256", "sound_contract_sha256", "schedule_identity",
+    "phase09_scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+    "task01_manifest_sha256", "task01_receipt_sha256", "audio_manifest_sha256",
+    "task01_route_log_sha256",
+    "audio_receipt_sha256", "action_receipt_sha256", "omission_receipt_sha256",
+    "audio_binding_start_sha256", "audio_binding_result_sha256",
     "media_identity_sha256", "importer_sha256", "content_sha256",
     "production_core_sha256", "observed_core_sha256", "witness_sha256",
     "retroarch_sha256",
@@ -8889,73 +8900,72 @@ def _run_public_state_transaction(args: argparse.Namespace, base: Path,
 
 
 def _private_state_scene(args: argparse.Namespace, base: Path) -> dict[str, object]:
-    """Bind the local scene, frozen sound schedule, selected media, and importer."""
-    contract_path = getattr(args, "private_contract", None)
-    if not isinstance(contract_path, Path):
-        raise SmokeBlocked("preflight", "private continuation requires its selected scene contract")
-    contract_path = contract_path.resolve()
+    """Bind the normalized LB2 input to the current Phase 09 scene and receipts."""
+    scene = getattr(args, "phase09_fresh_state_scene", None)
+    required_scene_fields = {
+        "schema", "scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+        "parent_receipts", "media_identity", "capture_policy", "suffix_policy",
+        "capture_frame", "masks", "suffix_masks", "importer_path", "importer_sha256",
+    }
+    if (not isinstance(scene, dict) or set(scene) != required_scene_fields or
+            scene.get("schema") != "glueyneo.phase09.lb2-fresh-state-scene.v1" or
+            not isinstance(scene.get("parent_receipts"), dict) or
+            not isinstance(scene.get("media_identity"), dict)):
+        raise SmokeBlocked("preflight", "current Phase 09 route/audio scene is unavailable")
+    for key in ("scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+                "importer_sha256", *scene["parent_receipts"].keys()):
+        value = scene.get(key) if key in scene else scene["parent_receipts"].get(key)
+        if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise SmokeBlocked("identity", "current Phase 09 scene identity is invalid")
+    capture_frame = scene.get("capture_frame")
+    masks = scene.get("masks")
+    suffix = scene.get("suffix_masks")
+    if (type(capture_frame) is not int or capture_frame < 1 or
+            not isinstance(masks, list) or not isinstance(suffix, list) or
+            len(suffix) != CONTINUATION_WINDOW_FRAMES or
+            masks[capture_frame] != 0 or
+            masks[capture_frame + 1:capture_frame + 1 + CONTINUATION_WINDOW_FRAMES] != suffix):
+        raise SmokeBlocked("input", "Phase 09 neutral capture or fixed suffix is invalid")
+    importer_path = Path(scene["importer_path"])
     try:
-        local_state = importlib.import_module("mvs.qualify_local_state")
-        boot = local_state.load_module(
-            "_glueyneo_private_state_boot",
-            Path(__file__).resolve().parents[2] / "tools/mvs/qualify_local_boot.py")
-        scene, sound, media_pair, scene_digest = local_state.read_scene(contract_path, boot)
-        capture_frame, masks, schedule_identity = local_state.selected_schedule(scene, sound)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as error:
-        raise SmokeBlocked("preflight", "selected private scene, sound contract, or media is unavailable") from error
-    importer = boot.checked_importer_command(identity=scene.get("code_identity", {}).get("importer"))
-    if importer is None or len(media_pair) != 2:
-        raise SmokeBlocked("identity", "selected scene importer or media identity is unavailable")
-    importer_path = Path(importer)
-    imported_content = base / "selected-source-bound.gnmv"
-    if imported_content.exists() or imported_content.is_symlink():
-        raise SmokeBlocked("preflight", "private source-bound content destination is not fresh")
-    try:
-        imported = subprocess.run(
-            [importer, "--selected", *map(str, media_pair), str(imported_content)],
-            cwd=Path(__file__).resolve().parents[2], stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, check=False, timeout=30)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise SmokeBlocked("preflight", "selected MVS media could not be normalized") from error
-    if (imported.returncode != 0 or not imported_content.is_file() or
-            imported_content.is_symlink() or imported_content.stat().st_size > GNMV_MAX_BYTES or
-            not is_normalized_mvs_bundle(read_private_regular_file(imported_content, GNMV_MAX_BYTES))):
-        raise SmokeBlocked("input", "selected source import is missing or outside the bounded MVS profile")
-    supplied = getattr(args, "content", None)
+        importer_info = importer_path.lstat()
+    except OSError as error:
+        raise SmokeBlocked("identity", "current LB2 importer is unavailable") from error
+    if (not stat_module.S_ISREG(importer_info.st_mode) or
+            stat_module.S_ISLNK(importer_info.st_mode) or
+            sha256(importer_path) != scene["importer_sha256"]):
+        raise SmokeBlocked("identity", "current LB2 importer identity differs")
+    supplied = getattr(args, "comparison_bundle", None)
     if not isinstance(supplied, Path):
-        raise SmokeBlocked("input", "private continuation requires its normalized selected content")
-    if getattr(args, "content_route", "gnmv") == "zip":
-        supplied = getattr(args, "comparison_bundle", None)
-        if not isinstance(supplied, Path):
-            raise SmokeBlocked("input", "ZIP continuation requires its normalized witness bundle")
+        raise SmokeBlocked("input", "current normalized LB2 bundle is unavailable")
     supplied = supplied.resolve()
     try:
         info = supplied.lstat()
-    except OSError as error:
-        raise SmokeBlocked("input", "normalized selected content is unavailable") from error
-    if (not stat_module.S_ISREG(info.st_mode) or info.st_size > GNMV_MAX_BYTES or
-            sha256(supplied) != sha256(imported_content)):
-        raise SmokeBlocked("identity", "normalized content does not match the current selected media import")
+        bundle = read_private_regular_file(supplied, GNMV_LB2_MAX_BYTES)
+    except (OSError, SmokeBlocked) as error:
+        raise SmokeBlocked("input", "current normalized LB2 bundle is unavailable") from error
+    if (not stat_module.S_ISREG(info.st_mode) or stat_module.S_ISLNK(info.st_mode) or
+            not is_normalized_mvs_bundle(bundle)):
+        raise SmokeBlocked("identity", "normalized current LB2 bundle is invalid")
+    content_digest = hashlib.sha256(bundle).hexdigest()
     return {
-        "local_state": local_state, "boot": boot, "scene": scene, "sound": sound,
-        "contract_path": contract_path,
-        "media_pair": media_pair, "scene_digest": scene_digest,
-        "sound_digest": sha256(Path(boot.PHASE07_SOUND_CONTRACT_PATH)),
-        "capture_frame": capture_frame, "masks": masks,
-        "schedule_identity": schedule_identity, "importer_path": importer_path,
-        "importer_digest": sha256(importer_path), "content": supplied,
-        "content_digest": sha256(supplied),
+        "scene": scene, "capture_frame": capture_frame, "masks": masks,
+        "schedule_identity": scene["schedule_identity"], "importer_path": importer_path,
+        "importer_digest": scene["importer_sha256"], "content": supplied,
+        "content_digest": content_digest,
     }
 
 
 def _private_state_identity(context: dict[str, object], identity: dict[str, str],
                             observed_digest: str, witness_digest: str) -> dict[str, str]:
-    media_identity = context["scene"].get("media_identity")
+    scene = context["scene"]
+    media_identity = scene.get("media_identity")
     media_bytes = json.dumps(media_identity, sort_keys=True, separators=(",", ":")).encode()
     return {
-        "scene_contract_sha256": context["scene_digest"],
-        "sound_contract_sha256": context["sound_digest"],
+        "phase09_scene_sha256": scene["scene_sha256"],
         "schedule_identity": context["schedule_identity"],
+        "route_audio_binding_sha256": scene["route_audio_binding_sha256"],
+        **scene["parent_receipts"],
         "media_identity_sha256": hashlib.sha256(media_bytes).hexdigest(),
         "importer_sha256": context["importer_digest"],
         "content_sha256": context["content_digest"],
@@ -8964,6 +8974,44 @@ def _private_state_identity(context: dict[str, object], identity: dict[str, str]
         "witness_sha256": witness_digest,
         "retroarch_sha256": identity["retroarch_executable_sha256"],
     }
+
+
+def _phase09_scene_report(context: dict[str, object]) -> dict[str, object]:
+    scene = context["scene"]
+    capture_frame = context["capture_frame"]
+    masks = context["masks"]
+    return {
+        "schema": "glueyneo.phase09.lb2-fresh-state-scene-evidence.v1",
+        "scene_sha256": scene["scene_sha256"],
+        "capture_policy": scene["capture_policy"],
+        "capture_guest_frame": capture_frame,
+        "capture_mask": masks[capture_frame],
+        "suffix_policy": scene["suffix_policy"],
+        "suffix_masks": scene["suffix_masks"],
+        "schedule_identity": scene["schedule_identity"],
+        "route_audio_binding_sha256": scene["route_audio_binding_sha256"],
+        "importer_sha256": scene["importer_sha256"],
+        "parent_receipts": scene["parent_receipts"],
+    }
+
+
+def _revalidate_phase09_scene(context: dict[str, object],
+                              args: argparse.Namespace) -> None:
+    revalidate = getattr(args, "phase09_scene_revalidator", None)
+    if not callable(revalidate):
+        raise SmokeBlocked("identity", "current Phase 09 receipt revalidation is unavailable")
+    try:
+        current = revalidate()
+    except Exception as error:
+        raise SmokeBlocked("identity", "current Phase 09 route/audio receipts changed") from error
+    original = context["scene"]
+    if (not isinstance(current, dict) or
+            any(current.get(key) != original.get(key) for key in (
+                "scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+                "parent_receipts", "media_identity", "capture_policy", "suffix_policy",
+                "capture_frame", "masks", "suffix_masks", "importer_path",
+                "importer_sha256"))):
+        raise SmokeBlocked("identity", "current Phase 09 route/audio scene changed")
 
 
 def _wait_mvs_event(collector: "MVSObservationCollector", kind: str,
@@ -9203,23 +9251,9 @@ def _run_private_state_transaction_same_process_legacy(
                 sha256(args.witness.resolve()) != witness_digest or
                 sha256(core) != identity["core_sha256"]):
             raise SmokeBlocked("identity", "private continuation artifact changed while the frontend was running")
-        local_state = context["local_state"]
-        boot = context["boot"]
-        scene, sound, media_pair, scene_digest = local_state.read_scene(context["contract_path"], boot)
-        capture_now, masks_now, schedule_now = local_state.selected_schedule(scene, sound)
-        current_context = dict(context, scene=scene, sound=sound, media_pair=media_pair,
-                               scene_digest=scene_digest,
-                               sound_digest=sha256(Path(boot.PHASE07_SOUND_CONTRACT_PATH)),
-                               capture_frame=capture_now, masks=masks_now,
-                               schedule_identity=schedule_now,
-                               importer_digest=sha256(context["importer_path"]))
-        if (not validate_private_state_identity(
-                _private_state_identity(context, identity, observed_digest, witness_digest),
-                _private_state_identity(current_context, identity, observed_digest, witness_digest)) or
-                capture_now != capture_frame or masks_now != masks or
-                boot.checked_importer_command(identity=scene.get("code_identity", {}).get("importer")) !=
-                str(context["importer_path"])):
-            raise SmokeBlocked("identity", "private scene, source, schedule, or frontend identity changed")
+        _revalidate_phase09_scene(context, args)
+        if sha256(context["importer_path"]) != context["importer_digest"]:
+            raise SmokeBlocked("identity", "current LB2 importer changed during the continuation")
         exit_code = owner.quit(args.timeout)
     except SmokeBlocked:
         if failure_log is not None:
@@ -9749,14 +9783,15 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         if policy_result is None or not isinstance(effective_mem, bytes):
             raise SmokeBlocked("sram-policy", "fresh policy result lacks effective-state evidence")
 
-    private_media = context["media_pair"]
+    scene = context["scene"]
+    media_identity = scene["media_identity"]
     expected_identity = {
         "retroarch_sha256": identity["retroarch_executable_sha256"],
         "core_sha256": identity["core_sha256"],
         "observed_core_sha256": observed_digest,
         "content_sha256": content_digest,
-        "bios_sha256": sha256(Path(private_media[1])),
-        "route_sha256": sha256(context["contract_path"]),
+        "bios_sha256": media_identity["bios_sha256"],
+        "route_sha256": scene["scene_sha256"],
         "witness_sha256": witness_digest,
         "effective_config_sha256": export_config_digest,
     }
@@ -9770,25 +9805,9 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             sha256(args.witness.resolve()) != witness_digest or
             sha256(core) != identity["core_sha256"]):
         raise SmokeBlocked("identity", "fresh continuation source identity changed during execution")
-    local_state = context["local_state"]
-    boot = context["boot"]
-    scene, sound, media_pair, scene_digest = local_state.read_scene(
-        context["contract_path"], boot)
-    capture_now, masks_now, schedule_now = local_state.selected_schedule(scene, sound)
-    current_context = dict(
-        context, scene=scene, sound=sound, media_pair=media_pair,
-        scene_digest=scene_digest,
-        sound_digest=sha256(Path(boot.PHASE07_SOUND_CONTRACT_PATH)),
-        capture_frame=capture_now, masks=masks_now,
-        schedule_identity=schedule_now,
-        importer_digest=sha256(context["importer_path"]))
-    if (not validate_private_state_identity(
-            _private_state_identity(context, identity, observed_digest, witness_digest),
-            _private_state_identity(current_context, identity, observed_digest, witness_digest)) or
-            capture_now != capture_frame or masks_now != masks or
-            boot.checked_importer_command(identity=scene.get("code_identity", {}).get("importer")) !=
-            str(context["importer_path"])):
-        raise SmokeBlocked("identity", "private scene, source, schedule, or frontend identity changed")
+    _revalidate_phase09_scene(context, args)
+    if sha256(context["importer_path"]) != context["importer_digest"]:
+        raise SmokeBlocked("identity", "current LB2 importer changed during fresh-process continuation")
     observed = parse_continuation_observations(read_frontend_log(import_log))
     frame_evidence = [{
         "input_mask": frame["input_mask"],
@@ -9812,6 +9831,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             "effective_config_sha256": export_config_digest,
             "fresh_process_lifecycle": lifecycle,
             "policy_evidence": policy_result,
+            "phase09_identity": private_identity,
+            "phase09_scene": _phase09_scene_report(context),
         }
     return {
         "status": "pass", "mode": "fresh-process-continuation",
@@ -9831,6 +9852,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             "alignment": alignment,
             "frames": frame_evidence,
             "native_witness": witness,
+            "phase09_scene": _phase09_scene_report(context),
             "independent_reset_prefix_witness": {
                 "started_from_reset": reset_prefix["started_from_reset"],
                 "prefix_replayed": reset_prefix["prefix_replayed"],
@@ -9948,8 +9970,6 @@ def main() -> int:
                                  "focused-reset-control", "focused-undo-control",
                                  "private-state"),
                         default=None)
-    parser.add_argument("--private-contract", type=Path, default=None,
-                        help="ignored current selected-scene contract for private-state continuation")
     parser.add_argument("--observed-core", type=Path, default=None)
     parser.add_argument("--witness", type=Path, default=None)
     parser.add_argument("--report", type=Path, default=None)
@@ -9961,10 +9981,6 @@ def main() -> int:
         parser.error("--observed-core, --witness, and --report require a continuation route")
     if args.continuation_route is not None and any(value is None for value in continuation_arguments):
         parser.error("--continuation-route requires --observed-core, --witness, and --report")
-    if args.continuation_route == "private-state" and args.private_contract is None:
-        parser.error("--continuation-route private-state requires --private-contract")
-    if args.continuation_route != "private-state" and args.private_contract is not None:
-        parser.error("--private-contract requires --continuation-route private-state")
     if args.timeout <= 0 or args.timeout > 120:
         parser.error("--timeout must be greater than 0 and at most 120 seconds")
     install_signal_cleanup()

@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 3
 status: executing
-stopped_at: Plan 09-03 offline implementation and review saved; live frontend acceptance remains blocked by keyboard/display access and private scene contract
-last_updated: "2026-11-06T16:36:24.585Z"
+stopped_at: Plan 09-03 offline implementation and review checkpoint saved; live acceptance awaits keyboard/display-input access and refreshed current Task-01 route/audio evidence
+last_updated: "2026-11-06T17:17:29Z"
 last_activity: 2026-11-06
-last_activity_desc: Plan 09-03 offline continuation and SRAM-policy implementation, checks, and review saved; live acceptance remains incomplete
+last_activity_desc: Plan 09-03 fresh-process continuation, two-policy SRAM flow, Phase 09 scene derivation, generated checks, build, and review checkpoint saved; live acceptance remains incomplete
 state_head: e93ddb3293e9a3a23c850bea55e973ced07b7e93
 progress:
   total_phases: 3
@@ -35,8 +35,8 @@ Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
 Current Plan: 3
 Total Plans in Phase: 4
 Last finished plan: Phase 09 Plan 09-02; Phase 08 Task 08-06-02 remains incomplete pending its separate stopped acceptance path
-Status: Plan 09-03 offline implementation, checks, and review are complete; actual frontend acceptance remains blocked by local access and scene-contract preconditions
-Last activity: 2026-11-06 — fresh-process continuation and two-policy SRAM paths, public controls, build, tests, and review completed offline
+Status: Plan 09-03 offline implementation, checks, and review are complete; actual frontend acceptance awaits keyboard/display-input access and refreshed current Task-01 route/audio evidence
+Last activity: 2026-11-06 — fresh-process continuation, two-policy SRAM flow, Phase 09 scene derivation, generated tests, build, and review completed offline
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 complete; FRONT-04 remains pending actual RetroArch fresh-process acceptance in Plan 09-03.
 
 Progress: [░░░░░░░░░░] 0%
@@ -499,7 +499,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-11-06T16:36:24.542Z
-**Stopped at:** Plan 09-03 offline implementation and review saved; live frontend acceptance remains blocked by keyboard/display access and private scene contract
+**Stopped at:** Plan 09-03 offline implementation and review checkpoint saved; live acceptance awaits keyboard/display-input access and refreshed current Task-01 route/audio evidence
 **Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
@@ -618,40 +618,37 @@ Plan 09-02 completion and the current Plan 09-03 checkpoint below.
 ## Active Execution (2026-11-06): Phase 09 Plan 09-03 Offline Work
 
 Plan 09-02 passed its native, adapter, ASan/UBSan, process-continuation and
-instance-isolation checks. `STATE-05` is complete; `FRONT-04` still needs
+instance-isolation checks. `STATE-05` is complete; `FRONT-04` still requires
 actual fresh-process RetroArch evidence. The user asked to continue without a
-computer or terminal restart. Plan 09-03 now allows its implementation,
-generated-data TDD, public tests, builds and review to proceed without the
-frontend input permission, while retaining the actual route and SRAM policy
-commands as a hard live-evidence gate.
+computer or terminal restart. Offline implementation, generated-data checks,
+public builds/tests, and review are complete; actual route and SRAM-policy
+commands remain a hard live-evidence gate.
 
-Current private manifests and runner settings are strictly validated after
-rebuilding the current core, observed core, state-process witness and importer.
-The ignored settings file is `local/qualification/phase09/execution.env`. The
-first route attempt remains preserved as `blocked_or_unknown` before frontend
-launch because `CGPreflightPostEventAccess` is false; the native UI-control
-bridge is offline in this session. No RetroArch process was launched. No
-synthetic result may be reported as actual frontend acceptance.
+The ignored runner settings remain in
+`local/qualification/phase09/execution.env`. The first route attempt remains
+preserved as `blocked_or_unknown` before frontend launch because
+`CGPreflightPostEventAccess` was false and display/input control was
+unavailable. No RetroArch process was launched and no synthetic result was
+promoted to actual acceptance. The Phase 09 scene no longer depends on a
+Phase 07 scene/sound contract or a separate private-scene environment value:
+it is derived from the current manifest and validated Task-01 route/audio
+receipts. It requires exact equality with the observed 40-row active route,
+captures at its final neutral frame, and binds an explicit RIGHT, neutral, A,
+neutral suffix plus current importer identity.
 
-The offline continuation slice is committed as `fd934664` (synthetic controls)
-and `50332b95` (fresh-process continuation, strict receipts, and unknown
-frontend matrix rows), following `9b4cf325` and `18c2997e`. The full Python
-frontend suite passed 160 tests; five planned public CTests passed; the
-owned-debug build was current; syntax, diff, and follow-up review checks
-passed. The new continuation path captures importer GNST after the suffix and
-compares it to reset-prefix replay. No live RetroArch command ran and no
-synthetic evidence was promoted to frontend acceptance.
+The fresh continuation and separate historical/preserve-current SRAM flows
+are implemented. The generated Python frontend suite passes 175 tests under
+Python 3.13; the owned-debug build passes; five planned public state CTests
+passed, followed by a focused three-test rerun. Review found and fixed a stale
+importer identity gap, with a generated report-rejection regression. These
+results establish offline behavior only.
 
-The production SRAM-policy runner still uses its legacy same-process flow and
-does not invoke the fresh policy validator. It cannot pass the fresh-state
-receipt contract. Continue implementing both fresh-process policy cases and
-their policy-specific witnesses before actual acceptance. The saved
-[`09-03-CHECKPOINT.md`](phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md)
-contains the limitation and sequence: once policy flow is complete and
-keyboard/display access passes, refresh Plan-01 route/audio evidence in fresh
-ignored outputs (route, binding prepare, audio pair, binding finalize), then
-run actual continuation and policies modes. `FRONT-04` and Plan 09-03 remain
+Current Task-01 route/audio receipts must be refreshed after current source
+identity changes. When keyboard-event and display/input access pass, use fresh
+ignored outputs for route, binding prepare, audio pair, and binding finalize;
+then run actual continuation and policies modes. Preserve failed receipts and
+never replace them with synthetic evidence. `FRONT-04` and Plan 09-03 remain
 incomplete; Plan 09-04 remains gated and Phase 08's safety stop is unchanged.
 The next actor is the phase executor. Context can be cleared; resume with
-`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. No user action or
-computer/terminal restart is needed for offline work.
+`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. No computer or
+terminal restart is needed.
