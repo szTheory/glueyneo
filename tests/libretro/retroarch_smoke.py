@@ -7936,6 +7936,25 @@ def _run_sram_policy_case(args: argparse.Namespace, *, base: Path,
     }
 
 
+def _run_fresh_sram_policy_case(args: argparse.Namespace, *, base: Path,
+                               policy: str,
+                               production_control: dict[str, object]
+                               ) -> dict[str, object]:
+    if policy not in {"restore-history", "preserve-current"}:
+        raise SmokeBlocked("sram-policy", "unknown fresh-process SRAM policy")
+    attempt: dict[str, object] = {
+        "schema_version": 1, "mode": "sram-policy-case", "status": "running",
+        "invocation_id": hashlib.sha256(os.urandom(24)).hexdigest()[:24],
+    }
+    result = _run_private_state_transaction(
+        args, base, attempt, sram_policy=policy,
+        production_control=production_control)
+    if (result.get("status") != "pass" or result.get("policy") != policy or
+            not isinstance(result.get("fresh_process_lifecycle"), dict)):
+        raise SmokeBlocked("sram-policy", "fresh-process SRAM policy case did not pass")
+    return {"case_invocation_id": attempt["invocation_id"], **result}
+
+
 def run_sram_policies(args: argparse.Namespace) -> dict[str, object]:
     validate_continuation_operation_matrix(
         "sram-policies", state_operations=True, autosave_interval=0,
@@ -7964,13 +7983,9 @@ def run_sram_policies(args: argparse.Namespace) -> dict[str, object]:
             "content_sha256": content_digest,
         }
         results = []
-        for policy in (False, True):
-            results.append(_run_sram_policy_case(
-                args, base=base, executable=executable, core=core,
-                content=content, observed_core=observed_core,
-                identity=identity, observed_digest=observed_digest,
-                witness=args.witness.resolve(), witness_digest=witness_digest,
-                content_digest=content_digest, block_sram_overwrite=policy))
+        for policy in ("restore-history", "preserve-current"):
+            results.append(_run_fresh_sram_policy_case(
+                args, base=base, policy=policy, production_control=production))
         result: dict[str, object] = {"status": "pass", "mode": "sram-policies",
                                      "identity": identity,
                                      "production_control": attempt["production_control"],
@@ -8315,8 +8330,23 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
                             observed_core: Path, identity: dict[str, str],
                             observed_digest: str, witness: Path,
                             witness_digest: str, content_digest: str,
-                            savefiles: Path) -> dict[str, object]:
-    """Create a real A seed through the pinned frontend's normal exit writeback."""
+                            savefiles: Path, input_mask: int = 64,
+                            expected_outcome: str = "A",
+                            starting_sram_sha256: str | None = None,
+                            include_state_payload: bool = False) -> dict[str, object]:
+    """Seed one isolated SRAM outcome through normal frontend exit writeback."""
+    expected_masks = {"A": 64, "B": 128}
+    if (expected_outcome not in expected_masks or
+            input_mask != expected_masks[expected_outcome] or
+            type(include_state_payload) is not bool):
+        raise SmokeBlocked("sram-persistence", "unsupported isolated SRAM seed request")
+    initial_sram = frontend_sram_snapshot(savefiles)
+    if starting_sram_sha256 is None:
+        if initial_sram is not None:
+            raise SmokeBlocked("sram-persistence", "seed workspace contains unapproved starting SRAM")
+    elif (initial_sram is None or
+          initial_sram.get("sha256") != starting_sram_sha256):
+        raise SmokeBlocked("sram-persistence", "seed workspace SRAM identity is stale")
     work = base / f"sram-seed-{run_id}"
     work.mkdir(mode=0o700)
     config_work = work / "writer"
@@ -8349,28 +8379,32 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             # snapshots its epoch count. Otherwise startup's first B marker
             # can be mistaken for the requested reset, before this one-shot
             # selector guest has sampled A.
-            write_a = reset_guest_under_mask(keys, 64, log, process,
-                                             invocation, deadline,
-                                             via_native_menu=True)
-            if (write_a.get("sampled_mask") != 64 or
-                    write_a.get("observation_epoch", 0) <=
+            write_seed = reset_guest_under_mask(keys, input_mask, log, process,
+                                                invocation, deadline,
+                                                via_native_menu=True)
+            if (write_seed.get("sampled_mask") != input_mask or
+                    write_seed.get("observation_epoch", 0) <=
                     startup.get("observation_epoch", 0)):
                 raise SmokeBlocked(
                     "sram-persistence",
-                    "A seed reset did not start a new observed epoch under held A")
+                    "SRAM seed reset did not start a new observed input epoch")
             keys.set_mask(0)
-            if list(savefiles.iterdir()):
+            before_exit = frontend_sram_snapshot(savefiles)
+            if ((initial_sram is None and before_exit is not None) or
+                    (initial_sram is not None and
+                     (before_exit is None or before_exit.get("sha256") !=
+                      initial_sram.get("sha256")))):
                 raise SmokeBlocked(
                     "sram-persistence",
-                    "autosave-disabled A producer wrote SRAM before normal frontend exit")
+                    "autosave-disabled SRAM seed changed bytes before normal frontend exit")
             states = _save_state_file(
                 keys, log, savestates, 1, time.time_ns(), process, deadline,
                 via_native_menu=True)
             seed_state = states[0]
-            if seed_state.get("sram_outcome") != "A":
+            if seed_state.get("sram_outcome") != expected_outcome:
                 raise SmokeBlocked(
                     "sram-persistence",
-                    "A producer did not hold distinguishable guest SRAM before exit")
+                    "SRAM seed did not hold the declared guest bytes before exit")
         if sha256(config) != config_digest:
             raise SmokeBlocked("identity", "SRAM seed configuration changed during execution")
         exit_code = owner.quit(args.timeout)
@@ -8380,25 +8414,28 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             exit_code = owner.exit_code
     if exit_code != 0:
         raise SmokeBlocked("unload", "SRAM seed frontend did not exit cleanly")
-    persisted = _clean_exit_sram(savefiles, expected_outcome="A")
+    persisted = _clean_exit_sram(savefiles, expected_outcome=expected_outcome)
     if persisted.get("status") != "persisted":
-        raise SmokeBlocked("sram-persistence", "normal frontend exit did not write the expected A SRAM bytes",
+        raise SmokeBlocked("sram-persistence", "normal frontend exit did not write the expected SRAM bytes",
                            diagnostic=persisted)
-    return {**persisted, "frontend_pid": process.pid,
+    result = {**persisted, "frontend_pid": process.pid,
             "frontend_exit_code": exit_code,
             "source": "pinned RetroArch normal-exit SAVE_RAM writeback",
             "pre_exit_state_sha256": seed_state["container_sha256"],
             "pre_exit_sram_outcome": seed_state["sram_outcome"],
-            "reset_menu_probe": write_a.get("reset_menu_probe"),
-            "reset_pending_sample": write_a.get("reset_pending_sample"),
+            "reset_menu_probe": write_seed.get("reset_menu_probe"),
+            "reset_pending_sample": write_seed.get("reset_pending_sample"),
             "startup_video_sequence": startup["first_video_sequence"],
             "startup_observation_epoch": startup["observation_epoch"],
-            "reset_observation_epoch": write_a["observation_epoch"],
-            "reset_action": write_a["reset_action"],
-            "reset_trigger_video_sequence": write_a["reset_trigger_video_sequence"],
-            "reset_video_sequence": write_a["successful_video_sequence"],
+            "reset_observation_epoch": write_seed["observation_epoch"],
+            "reset_action": write_seed["reset_action"],
+            "reset_trigger_video_sequence": write_seed["reset_trigger_video_sequence"],
+            "reset_video_sequence": write_seed["successful_video_sequence"],
             "configuration_sha256": config_digest,
             "autosave_interval_seconds": 0}
+    if include_state_payload:
+        result["state_mem"] = seed_state["mem"]
+    return result
 
 
 def _run_periodic_save_transaction(args: argparse.Namespace, base: Path,
@@ -9208,8 +9245,13 @@ def _run_private_state_transaction_same_process_legacy(
 
 
 def _run_private_state_transaction(args: argparse.Namespace, base: Path,
-                                   attempt: dict[str, object]) -> dict[str, object]:
+                                   attempt: dict[str, object], *,
+                                   sram_policy: str | None = None,
+                                   production_control: dict[str, object] | None = None
+                                   ) -> dict[str, object]:
     """Capture in one frontend, exit it, then restore in a fresh frontend."""
+    if sram_policy not in {None, "restore-history", "preserve-current"}:
+        raise SmokeBlocked("sram-policy", "unknown fresh-process SRAM policy")
     context = _private_state_scene(args, base)
     executable, core, content, observed_core, identity, observed_digest, \
         witness_digest, content_digest = _continuation_identity(args, attempt)
@@ -9222,23 +9264,43 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             len(future_masks) != CONTINUATION_WINDOW_FRAMES or masks[0] != 0):
         raise SmokeBlocked("input", "selected scene continuation window is outside its approved schedule")
     validate_continuation_operation_matrix(
-        "private-state", state_operations=True, autosave_interval=0,
+        "sram-policies" if sram_policy is not None else "private-state",
+        state_operations=True, autosave_interval=0,
         external_sram_write=False)
     refuse_stacked_launch()
     preflight_keyboard_posting()
-    production = run_smoke(args)
-    if (production.get("frontend_unloaded") is not True or
+    production = production_control if production_control is not None else run_smoke(args)
+    if (not isinstance(production, dict) or
+            production.get("frontend_unloaded") is not True or
             not isinstance(production.get("identity"), dict) or
             production["identity"].get("core_sha256") != identity["core_sha256"]):
         raise SmokeBlocked("production-control", "separate production-core frontend smoke failed to unload")
 
     invocation = str(attempt["invocation_id"])
-    export_work = base / f"fresh-exporter-{invocation}"
+    work_root = base
+    policy_savefiles: Path | None = None
+    seed_a: dict[str, object] | None = None
+    if sram_policy is not None:
+        work_root = base / f"sram-policy-{sram_policy}-{invocation}"
+        if work_root.exists() or work_root.is_symlink():
+            raise SmokeBlocked("launch", "fresh policy workspace already exists")
+        work_root.mkdir(mode=0o700)
+        policy_savefiles = work_root / "savefiles"
+        policy_savefiles.mkdir(mode=0o700)
+        seed_a = _run_sram_seed_frontend(
+            args, base=work_root, run_id="historical-a", executable=executable,
+            core=core, content=content, observed_core=observed_core,
+            identity=identity, observed_digest=observed_digest,
+            witness=args.witness.resolve(), witness_digest=witness_digest,
+            content_digest=content_digest, savefiles=policy_savefiles,
+            input_mask=64, expected_outcome="A", include_state_payload=True)
+    export_work = work_root / f"fresh-exporter-{invocation}"
     if export_work.exists() or export_work.is_symlink():
         raise SmokeBlocked("launch", "fresh exporter workspace already exists")
     export_work.mkdir(mode=0o700)
-    export_savefiles = export_work / "savefiles"
-    export_savefiles.mkdir(mode=0o700)
+    export_savefiles = policy_savefiles or export_work / "savefiles"
+    if policy_savefiles is None:
+        export_savefiles.mkdir(mode=0o700)
     export_system = None
     if getattr(args, "content_route", "gnmv") == "zip":
         export_system, _bios_copy, bios_digest = prepare_zip_frontend_inputs(
@@ -9247,7 +9309,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             raise SmokeBlocked("identity", "fresh exporter BIOS copy differs from its pinned input")
     export_config, _ = _continuation_work_tree(
         export_work, export_savefiles, state_route=True,
-        block_sram_overwrite=False, autosave_interval=0,
+        block_sram_overwrite=sram_policy == "preserve-current", autosave_interval=0,
         system_directory=export_system)
     export_config_digest = effective_frontend_configuration_sha256(
         export_config, export_work)
@@ -9339,6 +9401,12 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                     not isinstance(saved_mem, bytes) or
                     extract_rastate_mem(state_container) != saved_mem):
                 raise SmokeBlocked("state-container", "fresh exporter produced an incomplete RASTATE/GNST capture")
+            if (sram_policy is not None and seed_a is not None and
+                    saved_mem is not None and
+                    (not isinstance(seed_a.get("state_mem"), bytes) or
+                     extract_mvs_save_ram(saved_mem) !=
+                     extract_mvs_save_ram(seed_a["state_mem"]))):
+                raise SmokeBlocked("sram-policy", "historical capture does not contain the seeded SRAM bytes")
         export_exit = export_owner.quit(args.timeout)
         export_exited_at_ns = time.time_ns()
         if not frontend_exited(export_process) or running_retroarch_pids():
@@ -9368,12 +9436,31 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             saved_mem is None or capture_boundary is None):
         raise SmokeBlocked("unload", "fresh exporter did not terminate with a complete state capture")
 
-    import_work = base / f"fresh-importer-{invocation}"
+    seed_b: dict[str, object] | None = None
+    current_mem: bytes | None = None
+    if sram_policy is not None and policy_savefiles is not None and seed_a is not None:
+        before_b = frontend_sram_snapshot(policy_savefiles)
+        if (before_b is None or before_b.get("sha256") != seed_a.get("sha256")):
+            raise SmokeBlocked("sram-policy", "exporter changed the historical scratch SRAM before current seeding")
+        seed_b = _run_sram_seed_frontend(
+            args, base=work_root, run_id="current-b", executable=executable,
+            core=core, content=content, observed_core=observed_core,
+            identity=identity, observed_digest=observed_digest,
+            witness=args.witness.resolve(), witness_digest=witness_digest,
+            content_digest=content_digest, savefiles=policy_savefiles,
+            input_mask=128, expected_outcome="B",
+            starting_sram_sha256=str(seed_a["sha256"]), include_state_payload=True)
+        current_mem = seed_b.get("state_mem")
+        if not isinstance(current_mem, bytes):
+            raise SmokeBlocked("sram-policy", "current SRAM seed lacks its measured native state")
+
+    import_work = work_root / f"fresh-importer-{invocation}"
     if import_work.exists() or import_work.is_symlink():
         raise SmokeBlocked("launch", "fresh importer workspace already exists")
     import_work.mkdir(mode=0o700)
-    import_savefiles = import_work / "savefiles"
-    import_savefiles.mkdir(mode=0o700)
+    import_savefiles = policy_savefiles or import_work / "savefiles"
+    if policy_savefiles is None:
+        import_savefiles.mkdir(mode=0o700)
     import_system = None
     if getattr(args, "content_route", "gnmv") == "zip":
         import_system, _bios_copy, bios_digest = prepare_zip_frontend_inputs(
@@ -9382,12 +9469,17 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             raise SmokeBlocked("identity", "fresh importer BIOS copy differs from its pinned input")
     import_config, import_captures = _continuation_work_tree(
         import_work, import_savefiles, state_route=True,
-        block_sram_overwrite=False, autosave_interval=0,
+        block_sram_overwrite=sram_policy == "preserve-current", autosave_interval=0,
         system_directory=import_system)
     import_config_digest = effective_frontend_configuration_sha256(
         import_config, import_work)
     if import_config_digest != export_config_digest:
         raise SmokeBlocked("identity", "exporter and importer effective configurations differ")
+    if sram_policy is not None and seed_b is not None:
+        before_import = frontend_sram_snapshot(import_savefiles)
+        if (before_import is None or
+                before_import.get("sha256") != seed_b.get("sha256")):
+            raise SmokeBlocked("sram-policy", "importer did not receive the measured current SRAM bytes")
     import_state_path = import_work / "savestates" / f"{content.stem}.state"
     write_private_bytes(import_state_path, state_container, RASTATE_MAX_BYTES)
     if read_private_regular_file(import_state_path, RASTATE_MAX_BYTES) != state_container:
@@ -9407,7 +9499,9 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     importer_process = None
     import_exit: int | None = None
     restored_mem: bytes | None = None
+    effective_mem: bytes | None = None
     witness: dict[str, object] | None = None
+    policy_result: dict[str, object] | None = None
     alignment: dict[str, object] | None = None
     restore_boundary: dict[str, object] | None = None
     try:
@@ -9457,10 +9551,29 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             if (restore_event["executed_cycles"] <= 0 or
                     restore_event["successful_video_sequence"] <= 0):
                 raise SmokeBlocked("continuation-observations", "fresh restore lacks a completed-frame witness")
-            import_transition(keys, future_masks[0])
-            import_owner.send("PAUSE_TOGGLE")
+            if sram_policy is None:
+                import_transition(keys, future_masks[0])
+                import_owner.send("PAUSE_TOGGLE")
+            else:
+                import_transition(keys, 0)
+                import_owner.send("PAUSE_TOGGLE")
             _wait_for_paused_mvs_frontend(import_collector, importer_process,
                                           import_deadline)
+            if sram_policy is not None:
+                effective_save_count = continuation_event_count(
+                    read_frontend_log(import_log), "S")
+                effective_started_ns = time.time_ns()
+                import_owner.send("SAVE_STATE")
+                _wait_continuation_event_count(
+                    import_log, "S", effective_save_count + 1,
+                    importer_process, import_deadline)
+                effective_container = _wait_for_private_rastate(
+                    import_state_path, importer_process, effective_started_ns,
+                    import_deadline)
+                effective_mem = effective_container["mem"]
+                if not isinstance(effective_mem, bytes):
+                    raise SmokeBlocked("state-container", "policy importer lacks a measured post-restore state")
+                import_transition(keys, future_masks[0])
             restore_boundary = _latest_mvs_video(import_collector.drain())
             already_completed = completed_continuation_frame_count(
                 read_frontend_log(import_log))
@@ -9502,7 +9615,6 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             reset_prefix = invoke_independent_reset_prefix_state(
                 args.witness.resolve(), Path(context["content"]), context,
                 import_work)
-            require_matching_frontend_mem(restored_mem, reset_prefix["state"])
             suffix_work = import_work / "suffix-state"
             suffix_work.mkdir(mode=0o700)
             suffix_context = dict(
@@ -9512,23 +9624,67 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             reset_suffix = invoke_independent_reset_prefix_state(
                 args.witness.resolve(), Path(context["content"]), suffix_context,
                 suffix_work, expected_future_frames=1)
-            require_matching_frontend_mem(post_suffix_mem, reset_suffix["state"])
+            witness_initial_state = reset_prefix["state"]
+            expected_suffix_state = reset_suffix["state"]
+            if sram_policy is None:
+                require_matching_frontend_mem(restored_mem, reset_prefix["state"])
+                require_matching_frontend_mem(post_suffix_mem, reset_suffix["state"])
+            else:
+                if (not isinstance(effective_mem, bytes) or
+                        not isinstance(current_mem, bytes)):
+                    raise SmokeBlocked("sram-policy", "policy importer or current SRAM state is missing")
+                if sram_policy == "preserve-current":
+                    expected_checkpoint = native_state_with_save_ram(
+                        reset_prefix["state"], current_mem)
+                    expected_suffix_state = native_state_with_save_ram(
+                        reset_suffix["state"], current_mem)
+                else:
+                    expected_checkpoint = reset_prefix["state"]
+                require_matching_frontend_mem(effective_mem, expected_checkpoint)
+                require_matching_frontend_mem(post_suffix_mem, expected_suffix_state)
+                witness_initial_state = effective_mem
             witness = invoke_frontend_native_witness(
-                args.witness.resolve(), Path(context["content"]), reset_prefix["state"],
-                observed, import_work, "fresh-process-continuation")
+                args.witness.resolve(), Path(context["content"]), witness_initial_state,
+                observed, import_work,
+                "fresh-process-continuation" if sram_policy is None else
+                f"fresh-process-{sram_policy}")
             comparison = witness.get("comparison")
             if (not isinstance(comparison, dict) or
                     comparison.get("nonzero_audio_samples", 0) <= 0 or
                     comparison.get("nonzero_video_bytes", 0) <= 0):
                 raise SmokeBlocked("continuation-witness",
-                                   "fresh continuation lacks meaningful raw core outputs")
+                                   "fresh state route lacks meaningful raw core outputs")
             final_observed = parse_continuation_observations(
                 read_frontend_log(import_log))
             if (final_observed.get("post_suffix_state") is None or
                     hashlib.sha256(post_suffix_mem).hexdigest() !=
-                    reset_suffix["state_sha256"]):
+                    hashlib.sha256(expected_suffix_state).hexdigest()):
                 raise SmokeBlocked("continuation-witness",
                                    "frontend suffix guest state differs from the independent reset-prefix witness")
+            if sram_policy is not None:
+                witness_result = witness.get("result")
+                future_outputs = {
+                    "guest_state": isinstance(witness_result, dict) and
+                        witness_result.get("outcome") == "pass",
+                    "video_bytes": comparison.get("nonzero_video_bytes", 0) > 0,
+                    "pcm_bytes": comparison.get("nonzero_audio_samples", 0) > 0,
+                    "emulated_cycles": comparison.get("elapsed_cycles", 0) > 0,
+                }
+                independent_witness = {
+                    "started_from_reset": reset_prefix["started_from_reset"],
+                    "prefix_replayed": reset_prefix["prefix_replayed"],
+                    "independent_processes": reset_prefix["independent_processes"],
+                    "assertions": reset_suffix["assertions"],
+                    "checkpoint_mem_sha256": hashlib.sha256(effective_mem).hexdigest(),
+                    "reset_prefix_trace_sha256": reset_suffix["trace_sha256"],
+                    "suffix_guest_state_sha256": hashlib.sha256(post_suffix_mem).hexdigest(),
+                    "reset_prefix_suffix_state_sha256": hashlib.sha256(
+                        expected_suffix_state).hexdigest(),
+                    "future_outputs": future_outputs,
+                }
+                policy_result = validate_sram_policy_outcome(
+                    sram_policy, saved_mem, current_mem, effective_mem, 0,
+                    independent_witness)
         import_exit = import_owner.quit(args.timeout)
         import_exited_at_ns = time.time_ns()
         if not frontend_exited(importer_process) or running_retroarch_pids():
@@ -9555,6 +9711,14 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             import_exit = import_owner.exit_code
     if import_exit != 0 or importer is None or restored_mem is None or witness is None or alignment is None:
         raise SmokeBlocked("unload", "fresh importer did not terminate with complete restore evidence")
+    if sram_policy is not None:
+        expected_seed = seed_a if sram_policy == "restore-history" else seed_b
+        final_sram = frontend_sram_snapshot(import_savefiles)
+        if (not isinstance(expected_seed, dict) or final_sram is None or
+                final_sram.get("sha256") != expected_seed.get("sha256")):
+            raise SmokeBlocked("sram-policy", "frontend exit changed the declared policy SRAM outcome")
+        if policy_result is None or not isinstance(effective_mem, bytes):
+            raise SmokeBlocked("sram-policy", "fresh policy result lacks effective-state evidence")
 
     private_media = context["media_pair"]
     expected_identity = {
@@ -9609,6 +9773,16 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                            "observed_core_sha256": observed_digest,
                            "witness_sha256": witness_digest,
                            "content_sha256": content_digest}
+    if sram_policy is not None:
+        return {
+            "status": "pass", "policy": sram_policy,
+            "sram_outcome": policy_result["sram_outcome"],
+            "hybrid_state": policy_result["hybrid_state"],
+            "autosave_interval_seconds": 0,
+            "effective_config_sha256": export_config_digest,
+            "fresh_process_lifecycle": lifecycle,
+            "policy_evidence": policy_result,
+        }
     return {
         "status": "pass", "mode": "fresh-process-continuation",
         "identity": private_identity,
