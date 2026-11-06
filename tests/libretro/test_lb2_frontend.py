@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import copy
@@ -6774,6 +6775,45 @@ class FreshSramPolicyTests(unittest.TestCase):
                         "fresh-process SRAM policy validator is required")
         return smoke, validator
 
+    def test_policy_runner_uses_two_fresh_process_lifecycles(self):
+        smoke = route.load_smoke()
+        base = Path(__file__).resolve().parent
+        args = argparse.Namespace(witness=Path("synthetic-witness"), timeout=1.0)
+        identity = {"core_sha256": "c" * 64}
+        common = (Path("retroarch"), Path("core"), Path("content"),
+                  Path("observed-core"), identity, "d" * 64, "e" * 64, "f" * 64)
+        production = {"status": "pass", "frontend_unloaded": True,
+                      "identity": {"core_sha256": "c" * 64}}
+        lifecycles = [
+            {"status": "pass", "policy": policy,
+             "fresh_process_lifecycle": {"exporter": {}, "importer": {}},
+             "effective_config_sha256": digest}
+            for policy, digest in (("restore-history", "1" * 64),
+                                   ("preserve-current", "2" * 64))
+        ]
+        legacy = {"status": "pass", "policy": "legacy-same-process"}
+        with mock.patch.object(smoke, "validate_continuation_operation_matrix"), \
+                mock.patch.object(smoke, "private_public_state_workspace",
+                                  return_value=(base, base / "report.json")), \
+                mock.patch.object(smoke, "_continuation_identity", return_value=common), \
+                mock.patch.object(smoke, "refuse_stacked_launch"), \
+                mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                mock.patch.object(smoke, "run_smoke", return_value=production), \
+                mock.patch.object(smoke, "_run_sram_policy_case",
+                                  return_value=legacy) as legacy_case, \
+                mock.patch.object(smoke, "_run_fresh_sram_policy_case",
+                                  side_effect=lifecycles, create=True) as fresh_case, \
+                mock.patch.object(smoke, "write_private_public_state_report"):
+            result = smoke.run_sram_policies(args)
+
+        self.assertEqual([call.kwargs.get("policy") for call in fresh_case.call_args_list],
+                         ["restore-history", "preserve-current"])
+        self.assertEqual([item["policy"] for item in result["policies"]],
+                         ["restore-history", "preserve-current"])
+        self.assertNotIn("legacy-same-process",
+                         [item["policy"] for item in result["policies"]])
+        legacy_case.assert_not_called()
+
     def test_policy_validator_accepts_historical_and_preserve_current_independently(self):
         _fixture_smoke, historical, current, hybrid = self.policy_states()
         _smoke, validator = self.validator(self)
@@ -6827,6 +6867,9 @@ def main(argv: list[str] | None = None) -> int:
     elif argv == ["--sram-policy-red"]:
         suite = unittest.TestSuite([FreshSramPolicyTests(
             "test_policy_validator_accepts_historical_and_preserve_current_independently")])
+    elif argv == ["--sram-policy-runner-red"]:
+        suite = unittest.TestSuite([FreshSramPolicyTests(
+            "test_policy_runner_uses_two_fresh_process_lifecycles")])
     elif argv:
         print("ERROR: unsupported test selector", file=sys.stderr)
         return 2
