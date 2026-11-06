@@ -28,6 +28,7 @@ RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v17"
 DISCOVERY_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-selector-discovery-receipt.v1"
 AUDIO_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-audio-receipt.v6"
 BINDING_SCHEMA = "glueyneo.phase09.lb2-task01-audio-binding.v4"
+FRESH_STATE_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-fresh-state-receipt.v1"
 SELECTOR_PARENT_REFERENCE_SCHEMA = "glueyneo.phase09.lb2-selector-parent-reference.v1"
 BINDING_START_NAME = "task01-audio-binding-start.json"
 MEDIA_ID = "mame-lastbld2-id-0243"
@@ -125,6 +126,8 @@ LB2_ACTIVE_SAMPLE_HEIGHT = 24
 RECEIPT_NAME = "lb2-route.json"
 DISCOVERY_RECEIPT_NAME = "lb2-selector-discovery.json"
 AUDIO_RECEIPT_NAME = "lb2-audio.json"
+FRESH_CONTINUATION_RECEIPT_NAME = "lb2-fresh-continuation.json"
+FRESH_POLICIES_RECEIPT_NAME = "lb2-fresh-policies.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
 CONFIGURATION_POLICY = "lb2-system-first-stdin-frame-step-v2"
@@ -7987,6 +7990,404 @@ def run_audio_qualification(manifest: dict[str, object], output: Path,
     return attempt
 
 
+def _unique_json_object(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("duplicate JSON key")
+        value[key] = item
+    return value
+
+
+def _strict_private_json(data: bytes, maximum: int) -> object:
+    if not isinstance(data, bytes) or not 0 < len(data) <= maximum:
+        raise QualificationError("receipt", "private-report-size-invalid")
+    try:
+        return json.loads(
+            data.decode("utf-8"), object_pairs_hook=_unique_json_object,
+            parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("nonfinite JSON number")))
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+        raise QualificationError("receipt", "private-report-json-invalid") from error
+
+
+def _read_fresh_private_file(path: Path, maximum: int, *, exact_size: int | None = None) -> bytes:
+    """Read stable owner-only receipt evidence without following symlinks."""
+    descriptor = -1
+    try:
+        reject_symlink_components(path)
+        before_path = path.lstat()
+        if (not stat.S_ISREG(before_path.st_mode) or before_path.st_mode & 0o077 or
+                (hasattr(os, "getuid") and before_path.st_uid != os.getuid()) or
+                before_path.st_size < 0 or before_path.st_size > maximum or
+                (exact_size is not None and before_path.st_size != exact_size)):
+            raise QualificationError("receipt", "fresh-state-private-file-invalid")
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        before_fd = os.fstat(descriptor)
+        identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
+                                 item.st_mtime_ns, item.st_mode, item.st_uid)
+        if (not stat.S_ISREG(before_fd.st_mode) or before_fd.st_mode & 0o077 or
+                (hasattr(os, "getuid") and before_fd.st_uid != os.getuid()) or
+                identity(before_fd) != identity(before_path)):
+            raise QualificationError("receipt", "fresh-state-private-file-changed")
+        chunks = []
+        total = 0
+        while total <= maximum:
+            chunk = os.read(descriptor, min(1024 * 1024, maximum + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        after_fd = os.fstat(descriptor)
+        after_path = path.lstat()
+        if (total > maximum or (exact_size is not None and total != exact_size) or
+                total != after_fd.st_size or identity(before_fd) != identity(after_fd) or
+                identity(after_fd) != identity(after_path)):
+            raise QualificationError("receipt", "fresh-state-private-file-changed")
+        return b"".join(chunks)
+    except QualificationError:
+        raise
+    except OSError as error:
+        raise QualificationError("receipt", "fresh-state-private-file-unavailable") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+FRESH_OUTPUT_CHANNELS = {"guest_state", "video_bytes", "pcm_bytes", "emulated_cycles"}
+
+
+def _fresh_digest(value: object) -> bool:
+    return isinstance(value, str) and re_full_sha256(value)
+
+
+def _fresh_lifecycle_contract(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    identity = value.get("identity")
+    return (
+        value.get("status") == "pass" and
+        value.get("exporter_exited_before_importer") is True and
+        value.get("restored_payload_matches_capture") is True and
+        value.get("autosave_interval_seconds") == 0 and
+        type(value.get("exporter_pid")) is int and
+        type(value.get("importer_pid")) is int and
+        value.get("exporter_pid") > 0 and value.get("importer_pid") > 0 and
+        value.get("exporter_pid") != value.get("importer_pid") and
+        isinstance(identity, dict) and
+        set(identity) == {"retroarch_sha256", "core_sha256", "observed_core_sha256",
+                          "content_sha256", "bios_sha256", "route_sha256",
+                          "witness_sha256", "effective_config_sha256"} and
+        all(_fresh_digest(digest) for digest in identity.values())
+    )
+
+
+def _fresh_reset_prefix_contract(value: object, checkpoint_sha256: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    outputs = value.get("future_outputs")
+    suffix_state = value.get("suffix_guest_state_sha256")
+    reset_suffix_state = value.get("reset_prefix_suffix_state_sha256")
+    return (
+        value.get("started_from_reset") is True and
+        value.get("prefix_replayed") is True and
+        value.get("independent_processes") is True and
+        type(value.get("assertions")) is int and value["assertions"] > 0 and
+        _fresh_digest(checkpoint_sha256) and
+        value.get("checkpoint_mem_sha256") == checkpoint_sha256 and
+        _fresh_digest(value.get("reset_prefix_trace_sha256")) and
+        _fresh_digest(suffix_state) and suffix_state == reset_suffix_state and
+        isinstance(outputs, dict) and set(outputs) == FRESH_OUTPUT_CHANNELS and
+        all(outputs.get(channel) is True for channel in FRESH_OUTPUT_CHANNELS)
+    )
+
+
+def _fresh_state_result_contract(mode: str, value: object) -> bool:
+    if not isinstance(value, dict) or value.get("status") != "pass":
+        return False
+    if mode == "continuation":
+        if (value.get("mode") != "fresh-process-continuation" or
+                not _fresh_lifecycle_contract(value.get("fresh_process_lifecycle"))):
+            return False
+        continuation = value.get("private_continuation")
+        if not isinstance(continuation, dict):
+            return False
+        saved = continuation.get("saved_mem_sha256")
+        restored = continuation.get("restored_mem_sha256")
+        frames = continuation.get("frames")
+        masks = continuation.get("future_masks")
+        alignment = continuation.get("alignment")
+        witness = continuation.get("native_witness")
+        witness_result = witness.get("result") if isinstance(witness, dict) else None
+        comparison = witness.get("comparison") if isinstance(witness, dict) else None
+        if (not _fresh_digest(saved) or restored != saved or
+                continuation.get("saved_and_restored_mem_equal") is not True or
+                type(continuation.get("capture_video_sequence")) is not int or
+                continuation["capture_video_sequence"] <= 0 or
+                continuation.get("autosave_interval_seconds") != 0 or
+                continuation.get("block_sram_overwrite") is not False or
+                type(continuation.get("exporter_exit_code")) is not int or
+                continuation.get("exporter_exit_code") != 0 or
+                type(continuation.get("importer_exit_code")) is not int or
+                continuation.get("importer_exit_code") != 0 or
+                not isinstance(masks, list) or len(masks) != 4 or
+                any(type(mask) is not int or not 0 <= mask <= 0x3ff for mask in masks) or
+                not isinstance(frames, list) or len(frames) != 4 or
+                not isinstance(alignment, dict) or
+                alignment.get("policy") != "post_restore_sample_alignment_v1" or
+                alignment.get("sampled_masks") != masks or
+                not isinstance(alignment.get("video_interval"), list) or
+                len(alignment["video_interval"]) != 2 or
+                any(type(item) is not int or item <= 0 for item in alignment["video_interval"]) or
+                alignment["video_interval"][0] > alignment["video_interval"][1] or
+                not isinstance(witness_result, dict) or
+                witness_result.get("outcome") != "pass" or
+                witness_result.get("frames") != 4 or
+                type(witness_result.get("state_bytes")) is not int or
+                witness_result["state_bytes"] < 72 or
+                not isinstance(comparison, dict) or
+                any(type(comparison.get(key)) is not int or comparison[key] <= 0
+                    for key in ("elapsed_cycles", "nonzero_audio_samples",
+                                "nonzero_video_bytes", "trace_bytes"))):
+            return False
+        prior_cycles = 0
+        for index, frame in enumerate(frames):
+            if (not isinstance(frame, dict) or frame.get("input_mask") != masks[index] or
+                    type(frame.get("cycle_delta")) is not int or
+                    frame["cycle_delta"] <= prior_cycles or
+                    type(frame.get("audio_frames")) is not int or frame["audio_frames"] <= 0 or
+                    not _fresh_digest(frame.get("video_sha256")) or
+                    not _fresh_digest(frame.get("audio_sha256"))):
+                return False
+            prior_cycles = frame["cycle_delta"]
+        return _fresh_reset_prefix_contract(
+            continuation.get("independent_reset_prefix_witness"), saved)
+    policies = value.get("policies")
+    if (value.get("mode") != "sram-policies" or not isinstance(policies, list) or
+            len(policies) != 2):
+        return False
+    expected = (("restore-history", "historical", False),
+                ("preserve-current", "current", True))
+    effective_configurations: list[str] = []
+    for policy, (name, outcome, hybrid) in zip(policies, expected):
+        evidence = policy.get("policy_evidence") if isinstance(policy, dict) else None
+        lifecycle = policy.get("fresh_process_lifecycle") if isinstance(policy, dict) else None
+        effective_config = policy.get("effective_config_sha256") if isinstance(policy, dict) else None
+        if (not isinstance(policy, dict) or policy.get("status") != "pass" or
+                policy.get("policy") != name or policy.get("sram_outcome") != outcome or
+                policy.get("hybrid_state") is not hybrid or
+                policy.get("autosave_interval_seconds") != 0 or
+                not _fresh_lifecycle_contract(lifecycle) or
+                not _fresh_digest(effective_config) or
+                effective_config != lifecycle["identity"].get("effective_config_sha256") or
+                not isinstance(evidence, dict) or evidence.get("status") != "pass" or
+                evidence.get("policy") != name or evidence.get("sram_outcome") != outcome or
+                evidence.get("hybrid_state") is not hybrid or
+                evidence.get("autosave_interval_seconds") != 0 or
+                not _fresh_digest(evidence.get("historical_sram_sha256")) or
+                not _fresh_digest(evidence.get("current_sram_sha256")) or
+                evidence.get("historical_sram_sha256") == evidence.get("current_sram_sha256") or
+                not _fresh_digest(evidence.get("effective_state_sha256")) or
+                not _fresh_reset_prefix_contract(
+                    evidence.get("independent_reset_prefix_witness"),
+                    evidence.get("effective_state_sha256"))):
+            return False
+        effective_configurations.append(effective_config)
+    return len(set(effective_configurations)) == 2
+
+
+def _fresh_state_source_identity(manifest: dict[str, object], contract_path: Path) -> dict[str, str]:
+    return {
+        "manifest_sha256": manifest["_manifest_sha256"],
+        "frontend_sha256": manifest["frontend"]["executable_sha256"],
+        "core_sha256": manifest["core"]["sha256"],
+        "observed_core_sha256": manifest["observed_core"]["sha256"],
+        "content_sha256": manifest["game_zip"]["sha256"],
+        "bios_sha256": manifest["bios_zip"]["sha256"],
+        "witness_sha256": manifest["witness"]["sha256"],
+        "route_tool_sha256": manifest["route_tool"]["sha256"],
+        "private_contract_sha256": sha256_file(contract_path, 64 * 1024)[0],
+    }
+
+
+def acquire_fresh_state_ownership(workspace_root: Path) -> Path:
+    """Atomically claim the shared private frontend workspace for one run."""
+    require_private_directory_chain(workspace_root)
+    ownership = workspace_root / ".phase09-fresh-state-owner"
+    try:
+        ownership.mkdir(mode=0o700)
+    except OSError as error:
+        raise QualificationError("pre-launch", "fresh-state-workspace-already-owned") from error
+    return ownership
+
+
+def release_fresh_state_ownership(ownership: Path) -> None:
+    """Release only our empty ownership directory; preserve unexpected contents."""
+    try:
+        info = ownership.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or
+                info.st_mode & 0o077 or
+                (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+            return
+        ownership.rmdir()
+    except OSError:
+        pass
+
+
+def validate_fresh_state_receipt(manifest: dict[str, object], output: Path,
+                                 mode: str, smoke,
+                                 receipt_value: object | None = None) -> dict[str, object]:
+    if mode not in {"continuation", "policies"}:
+        raise QualificationError("receipt", "fresh-state-mode-invalid")
+    name = FRESH_CONTINUATION_RECEIPT_NAME if mode == "continuation" else FRESH_POLICIES_RECEIPT_NAME
+    path = output / name
+    if receipt_value is None:
+        receipt = _strict_private_json(_read_fresh_private_file(path, 64 * 1024), 64 * 1024)
+    else:
+        receipt = receipt_value
+    expected_fields = {
+        "schema", "mode", "status", "invocation_id", "source_identity",
+        "private_report", "private_report_sha256", "private_report_bytes",
+        "completed_at_ns",
+    }
+    if (not isinstance(receipt, dict) or set(receipt) != expected_fields or
+            receipt.get("schema") != FRESH_STATE_RECEIPT_SCHEMA or
+            receipt.get("mode") != mode or receipt.get("status") != "pass" or
+            not isinstance(receipt.get("invocation_id"), str) or
+            re.fullmatch(r"[0-9a-f]{24}", receipt["invocation_id"]) is None or
+            type(receipt.get("completed_at_ns")) is not int or
+            type(receipt.get("private_report_bytes")) is not int or
+            not 1 <= receipt["private_report_bytes"] <= 64 * 1024 or
+            not isinstance(receipt.get("private_report_sha256"), str) or
+            not re_full_sha256(receipt["private_report_sha256"])):
+        raise QualificationError("receipt", "fresh-state-receipt-contract-invalid")
+    contract_value = os.environ.get("GLUEYNEO_PRIVATE_SCENE_CONTRACT")
+    workspace_value = os.environ.get("GLUEYNEO_FRONTEND_WORK")
+    if not contract_value or not workspace_value:
+        raise QualificationError("identity", "fresh-state-current-private-inputs-unavailable")
+    contract_path = Path(contract_value)
+    expected_identity = _fresh_state_source_identity(manifest, contract_path)
+    if receipt.get("source_identity") != expected_identity:
+        raise QualificationError("identity", "fresh-state-source-identity-stale")
+    relative = receipt.get("private_report")
+    if (not isinstance(relative, str) or not relative or "\\" in relative or
+            Path(relative).is_absolute() or ".." in Path(relative).parts or
+            Path(relative).as_posix() != relative):
+        raise QualificationError("receipt", "fresh-state-report-path-invalid")
+    root = Path(workspace_value).resolve(strict=True)
+    report_path = root / Path(relative)
+    report_bytes = _read_fresh_private_file(
+        report_path, 64 * 1024, exact_size=receipt["private_report_bytes"])
+    if hashlib.sha256(report_bytes).hexdigest() != receipt["private_report_sha256"]:
+        raise QualificationError("identity", "fresh-state-report-identity-stale")
+    report = _strict_private_json(report_bytes, 64 * 1024)
+    expected_report_mode = "private-state" if mode == "continuation" else "sram-policies"
+    if (not isinstance(report, dict) or report.get("status") != "pass" or
+            report.get("mode") != expected_report_mode or
+            report.get("invocation_id") != receipt["invocation_id"] or
+            not isinstance(report.get("result"), dict) or
+            not _fresh_state_result_contract(mode, report.get("result"))):
+        raise QualificationError("receipt", "fresh-state-private-report-contract-invalid")
+    _ = smoke
+    return receipt
+
+
+def run_fresh_state_qualification(manifest: dict[str, object], output: Path,
+                                  smoke, mode: str) -> dict[str, object]:
+    if mode not in {"continuation", "policies"}:
+        raise QualificationError("preflight", "fresh-state-mode-invalid")
+    name = FRESH_CONTINUATION_RECEIPT_NAME if mode == "continuation" else FRESH_POLICIES_RECEIPT_NAME
+    receipt_path = output / name
+    if receipt_path.exists() or receipt_path.is_symlink():
+        raise QualificationError("receipt", "no-replace-receipt-already-exists")
+    contract_value = os.environ.get("GLUEYNEO_PRIVATE_SCENE_CONTRACT")
+    workspace_value = os.environ.get("GLUEYNEO_FRONTEND_WORK")
+    if not contract_value or not workspace_value:
+        raise QualificationError("preflight", "fresh-state-private-inputs-unavailable")
+    contract_path = Path(contract_value)
+    workspace_root = Path(workspace_value).resolve(strict=True)
+    ownership = acquire_fresh_state_ownership(workspace_root)
+    invocation_id = uuid.uuid4().hex[:24]
+    private_attempt = workspace_root / f"phase09-{mode}-{invocation_id}"
+    try:
+        private_attempt.mkdir(mode=0o700)
+    except OSError as error:
+        release_fresh_state_ownership(ownership)
+        raise QualificationError("preflight", "fresh-state-private-workspace-not-fresh") from error
+    report_path = private_attempt / "result.json"
+    report_relative = report_path.relative_to(workspace_root).as_posix()
+    result: dict[str, object] = {
+        "schema": FRESH_STATE_RECEIPT_SCHEMA,
+        "mode": mode,
+        "status": "running",
+        "invocation_id": invocation_id,
+        "source_identity": {},
+        "private_report": report_relative,
+        "private_report_sha256": "0" * 64,
+        "private_report_bytes": 1,
+        "completed_at_ns": time.time_ns(),
+    }
+    original_workspace = os.environ.get("GLUEYNEO_FRONTEND_WORK")
+    try:
+        result["source_identity"] = _fresh_state_source_identity(manifest, contract_path)
+        prepared = prepare_invocation(manifest, output, smoke)
+        private_contract = contract_path.resolve(strict=True)
+        args = argparse.Namespace(
+            retroarch=find_retroarch_bundle(),
+            core=Path(manifest["core"]["resolved_path"]),
+            content=Path(prepared["game"]),
+            observed_core=Path(manifest["observed_core"]["resolved_path"]),
+            witness=Path(manifest["witness"]["resolved_path"]),
+            comparison_bundle=Path(prepared["comparison"]),
+            system_bios=Path(prepared["bios"]),
+            content_route="zip", diagnose=False, timeout=120,
+            continuation_route=("private-state" if mode == "continuation"
+                                else "sram-policies"),
+            private_contract=private_contract, report=report_path,
+            child_pid_file=None,
+        )
+        os.environ["GLUEYNEO_FRONTEND_WORK"] = str(private_attempt)
+        execution = (smoke.run_private_state(args) if mode == "continuation"
+                     else smoke.run_sram_policies(args))
+        if not _fresh_state_result_contract(mode, execution):
+            result.update(status="fail", failure={"stage": "execution",
+                                                   "reason": "fresh-state-mode-did-not-pass"})
+        else:
+            report_bytes = _read_fresh_private_file(report_path, 64 * 1024)
+            private_report = _strict_private_json(report_bytes, 64 * 1024)
+            if not isinstance(private_report, dict) or not isinstance(
+                    private_report.get("invocation_id"), str):
+                raise QualificationError("receipt", "fresh-state-private-report-invalid")
+            result["invocation_id"] = private_report["invocation_id"]
+            result.update(status="pass",
+                          private_report_sha256=hashlib.sha256(report_bytes).hexdigest(),
+                          private_report_bytes=len(report_bytes),
+                          completed_at_ns=time.time_ns())
+            validate_fresh_state_receipt(
+                {**manifest, "_manifest_sha256": manifest["_manifest_sha256"]},
+                output, mode, smoke, receipt_value=result)
+    except QualificationError as error:
+        result.update(status=("blocked_or_unknown" if error.stage in {
+            "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail"),
+                      failure={"stage": error.stage, "reason": error.reason})
+    except smoke.SmokeBlocked as error:
+        result.update(status=("blocked_or_unknown" if error.stage in {
+            "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail"),
+                      failure={"stage": error.stage,
+                               "reason": "fresh-state-frontend-route-blocked"})
+    except Exception as error:
+        result.update(status="fail", failure={
+            "stage": "internal", "reason": "fresh-state-route-error-" + type(error).__name__})
+    finally:
+        if original_workspace is None:
+            os.environ.pop("GLUEYNEO_FRONTEND_WORK", None)
+        else:
+            os.environ["GLUEYNEO_FRONTEND_WORK"] = original_workspace
+        release_fresh_state_ownership(ownership)
+    result["completed_at_ns"] = time.time_ns()
+    write_receipt(receipt_path, result)
+    return result
+
+
 def public_outcome(status: str) -> str:
     if status == "pass":
         return 'LB2_LOCAL_ROUTE {"outcome":"pass"}'
@@ -8011,6 +8412,15 @@ def public_audio_outcome(status: str) -> str:
     return 'LB2_LOCAL_AUDIO {"outcome":"fail"}'
 
 
+def public_fresh_state_outcome(mode: str, status: str) -> str:
+    label = "LB2_LOCAL_CONTINUATION" if mode == "continuation" else "LB2_LOCAL_POLICIES"
+    if status == "pass":
+        return f'{label} {{"outcome":"pass"}}'
+    if status == "blocked_or_unknown":
+        return f'{label} {{"outcome":"blocked_or_unknown"}}'
+    return f'{label} {{"outcome":"fail"}}'
+
+
 def nonempty_path_argument(value: str) -> Path:
     if not value:
         raise argparse.ArgumentTypeError("path must not be empty")
@@ -8019,7 +8429,8 @@ def nonempty_path_argument(value: str) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("route", "selector-discovery", "audio"), default="route")
+    parser.add_argument("--mode", choices=("route", "selector-discovery", "audio",
+                                           "continuation", "policies"), default="route")
     parser.add_argument("--input-manifest", type=nonempty_path_argument, required=True)
     parser.add_argument("--output-dir", type=nonempty_path_argument, required=True)
     parser.add_argument("--validate-receipt", action="store_true")
@@ -8028,16 +8439,28 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--validate-receipt does not apply to selector discovery")
     receipt_path_name = (DISCOVERY_RECEIPT_NAME if args.mode == "selector-discovery" else
                          AUDIO_RECEIPT_NAME if args.mode == "audio" else RECEIPT_NAME)
+    if args.mode == "continuation":
+        receipt_path_name = FRESH_CONTINUATION_RECEIPT_NAME
+    elif args.mode == "policies":
+        receipt_path_name = FRESH_POLICIES_RECEIPT_NAME
     try:
         output = require_private_output(args.output_dir)
         manifest = load_manifest(args.input_manifest, output)
         if args.validate_receipt:
-            receipt = (validate_audio_receipt(manifest, output)
-                       if args.mode == "audio" else validate_receipt(manifest, output))
+            if args.mode == "audio":
+                receipt = validate_audio_receipt(manifest, output)
+            elif args.mode in {"continuation", "policies"}:
+                receipt = validate_fresh_state_receipt(manifest, output,
+                                                       args.mode, load_smoke())
+            else:
+                receipt = validate_receipt(manifest, output)
         elif args.mode == "selector-discovery":
             receipt = run_route(manifest, output, load_smoke(), selector_discovery=True)
         elif args.mode == "audio":
             receipt = run_audio_qualification(manifest, output, load_smoke())
+        elif args.mode in {"continuation", "policies"}:
+            receipt = run_fresh_state_qualification(
+                manifest, output, load_smoke(), args.mode)
         else:
             receipt = run_route(manifest, output, load_smoke())
         status = str(receipt.get("status", "fail"))
@@ -8052,7 +8475,9 @@ def main(argv: list[str] | None = None) -> int:
             if not path.exists() and not path.is_symlink():
                 write_receipt(path, {
                     "schema": (DISCOVERY_RECEIPT_SCHEMA if args.mode == "selector-discovery" else
-                               AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else RECEIPT_SCHEMA),
+                               AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
+                               FRESH_STATE_RECEIPT_SCHEMA if args.mode in {"continuation", "policies"}
+                               else RECEIPT_SCHEMA),
                     "mode": args.mode, "status": status,
                     "failure": {"stage": error.stage, "reason": error.reason},
                     "fixed_target": {"player1": "Kaede", "opponent": "Moriya",
@@ -8080,6 +8505,8 @@ def main(argv: list[str] | None = None) -> int:
                 write_receipt(path, {"schema": (DISCOVERY_RECEIPT_SCHEMA
                                                   if args.mode == "selector-discovery" else
                                                   AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
+                                                  FRESH_STATE_RECEIPT_SCHEMA
+                                                  if args.mode in {"continuation", "policies"} else
                                                   RECEIPT_SCHEMA),
                                      "mode": args.mode,
                                      "status": status,
@@ -8089,7 +8516,9 @@ def main(argv: list[str] | None = None) -> int:
         except (QualificationError, OSError):
             pass
     print(public_discovery_outcome(status) if args.mode == "selector-discovery" else
-          public_audio_outcome(status) if args.mode == "audio" else public_outcome(status))
+          public_audio_outcome(status) if args.mode == "audio" else
+          public_fresh_state_outcome(args.mode, status)
+          if args.mode in {"continuation", "policies"} else public_outcome(status))
     return 0 if status in {"pass", "discovered"} else 1
 
 

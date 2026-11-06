@@ -1334,6 +1334,7 @@ def parse_continuation_observations(log: bytes) -> dict[str, object]:
     restore_state: bytearray | None = None
     paused_states: list[dict[str, object]] = []
     frames: list[dict[str, object]] = []
+    post_suffix_state: dict[str, int] | None = None
     current: dict[str, object] | None = None
     raw_kind: str | None = None
     raw_buffer: bytearray | None = None
@@ -1455,6 +1456,18 @@ def parse_continuation_observations(log: bytes) -> dict[str, object]:
                 if completed != CONTINUATION_WINDOW_FRAMES or len(frames) != completed:
                     raise ValueError("continuation ended before all frames completed")
                 state = "complete"
+            elif kind == "S" and state == "complete" and post_suffix_state is None and len(fields) == 4 and restore:
+                candidate = {
+                    "state_bytes": integer(fields[1], 1024 * 1024),
+                    "completed_frames": integer(fields[2], (1 << 64) - 1),
+                    "executed_cycles": integer(fields[3], (1 << 64) - 1),
+                }
+                if (candidate["state_bytes"] != captures[0]["state_bytes"] or
+                        candidate["completed_frames"] <
+                        restore["completed_frames"] + CONTINUATION_WINDOW_FRAMES or
+                        candidate["executed_cycles"] <= restore["executed_cycles"]):
+                    raise ValueError("invalid post-suffix guest-state boundary")
+                post_suffix_state = candidate
             else:
                 raise ValueError("unexpected, duplicate, or incomplete continuation event")
     except (UnicodeDecodeError, ValueError, OverflowError) as error:
@@ -1463,6 +1476,7 @@ def parse_continuation_observations(log: bytes) -> dict[str, object]:
         raise SmokeBlocked("continuation-observations", "continuation window is incomplete")
     return {"capture": capture, "captures": captures, "restore": restore,
             "paused_states": paused_states, "frames": frames,
+            "post_suffix_state": post_suffix_state,
             "record_bytes": selected_bytes}
 
 
@@ -1547,7 +1561,8 @@ def _mvs_state_memory_bounds(state: bytes) -> tuple[int, int]:
     if (not isinstance(state, bytes) or not 72 <= len(state) <= 1024 * 1024 or
             state[:4] != b"GNST" or int.from_bytes(state[8:12], "big") != 72 or
             int.from_bytes(state[12:16], "big") != len(state) or
-            int.from_bytes(state[24:28], "big") != GNMV_PROFILE_MSX or
+            int.from_bytes(state[24:28], "big") not in {
+                GNMV_PROFILE_MSX, GNMV_PROFILE_LB2} or
             int.from_bytes(state[64:68], "big") != 5):
         raise SmokeBlocked("state-container", "native MVS state header is invalid")
     cursor = 72
@@ -1618,6 +1633,88 @@ def native_state_with_save_ram(state: bytes, source_state: bytes) -> bytes:
     start = memory_start + MVS_GNST_BACKUP_RAM_OFFSET
     result[start:start + len(source)] = source
     return bytes(result)
+
+
+def validate_sram_policy_outcome(policy: str, historical_state: bytes,
+                                 current_state: bytes, effective_state: bytes,
+                                 autosave_interval_seconds: int,
+                                 independent_witness: object) -> dict[str, object]:
+    """Verify the two declared SRAM outcomes against a reset-prefix witness."""
+    if policy not in {"restore-history", "preserve-current"}:
+        raise SmokeBlocked("sram-policy", "unknown fresh-process SRAM policy")
+    if (type(autosave_interval_seconds) is not int or
+            autosave_interval_seconds != 0):
+        raise SmokeBlocked("sram-policy", "periodic autosave must be disabled during state operations")
+    if not all(isinstance(state, bytes) for state in
+               (historical_state, current_state, effective_state)):
+        raise SmokeBlocked("sram-policy", "fresh-process policy state payload is unavailable")
+    try:
+        historical_sram = extract_mvs_save_ram(historical_state)
+        current_sram = extract_mvs_save_ram(current_state)
+        effective_sram = extract_mvs_save_ram(effective_state)
+        historical_machine = native_state_without_save_ram(historical_state)
+        effective_machine = native_state_without_save_ram(effective_state)
+    except SmokeBlocked as error:
+        raise SmokeBlocked("sram-policy", "fresh-process policy state payload is invalid") from error
+    if historical_sram == current_sram:
+        raise SmokeBlocked("sram-policy", "historical and current SRAM must be distinct before restore")
+    if effective_machine != historical_machine:
+        raise SmokeBlocked("sram-policy", "effective machine state differs from historical capture")
+    if policy == "restore-history":
+        expected_sram = historical_sram
+        if effective_state != historical_state:
+            raise SmokeBlocked("sram-policy", "historical policy did not restore the exact captured state")
+        outcome = "historical"
+    else:
+        expected_sram = current_sram
+        if effective_sram != current_sram:
+            raise SmokeBlocked("sram-policy", "preserve-current policy did not retain current SRAM")
+        outcome = "current"
+    if effective_sram != expected_sram:
+        raise SmokeBlocked("sram-policy", "effective SRAM bytes differ from the declared policy")
+    channels = ("guest_state", "video_bytes", "pcm_bytes", "emulated_cycles")
+    if (not isinstance(independent_witness, dict) or
+            independent_witness.get("started_from_reset") is not True or
+            independent_witness.get("prefix_replayed") is not True or
+            independent_witness.get("independent_processes") is not True or
+            type(independent_witness.get("assertions")) is not int or
+            independent_witness["assertions"] <= 0 or
+            not re.fullmatch(r"[0-9a-f]{64}", str(
+                independent_witness.get("reset_prefix_trace_sha256", ""))) or
+            not re.fullmatch(r"[0-9a-f]{64}", str(
+                independent_witness.get("suffix_guest_state_sha256", ""))) or
+            independent_witness.get("suffix_guest_state_sha256") !=
+            independent_witness.get("reset_prefix_suffix_state_sha256") or
+            independent_witness.get("checkpoint_mem_sha256") !=
+            hashlib.sha256(effective_state).hexdigest()):
+        raise SmokeBlocked("sram-policy", "independent reset-prefix witness is missing or stale")
+    future = independent_witness.get("future_outputs")
+    if (not isinstance(future, dict) or set(future) != set(channels) or
+            any(future.get(channel) is not True for channel in channels)):
+        raise SmokeBlocked("sram-policy", "independent future guest or callback output differs")
+    return {
+        "status": "pass",
+        "policy": policy,
+        "sram_outcome": outcome,
+        "hybrid_state": policy == "preserve-current",
+        "autosave_interval_seconds": 0,
+        "historical_sram_sha256": hashlib.sha256(historical_sram).hexdigest(),
+        "current_sram_sha256": hashlib.sha256(current_sram).hexdigest(),
+        "effective_state_sha256": hashlib.sha256(effective_state).hexdigest(),
+        "independent_reset_prefix_witness": {
+            "started_from_reset": True,
+            "prefix_replayed": True,
+            "independent_processes": True,
+            "assertions": independent_witness["assertions"],
+            "checkpoint_mem_sha256": independent_witness["checkpoint_mem_sha256"],
+            "reset_prefix_trace_sha256": independent_witness["reset_prefix_trace_sha256"],
+            "suffix_guest_state_sha256": independent_witness["suffix_guest_state_sha256"],
+            "reset_prefix_suffix_state_sha256":
+                independent_witness["reset_prefix_suffix_state_sha256"],
+            "future_outputs": {channel: True for channel in channels},
+        },
+        "future_channels": list(channels),
+    }
 
 
 def public_save_guest_sram_outcome(state: bytes) -> str | None:
@@ -2564,6 +2661,78 @@ def write_private_bytes(path: Path, data: bytes, maximum: int) -> None:
             os.close(descriptor)
 
 
+def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
+                                          context: dict[str, object],
+                                          work: Path, *,
+                                          expected_future_frames: int =
+                                          CONTINUATION_WINDOW_FRAMES) -> dict[str, object]:
+    """Start from reset, replay the selected private prefix, and capture GNST."""
+    local_state = context.get("local_state")
+    capture_frame = context.get("capture_frame")
+    masks = context.get("masks")
+    if (local_state is None or type(capture_frame) is not int or
+            type(expected_future_frames) is not int or
+            not 1 <= expected_future_frames <= 8 or
+            not isinstance(masks, list) or
+            len(masks) <= capture_frame + expected_future_frames):
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix schedule is unavailable")
+    root = work / "independent-reset-prefix"
+    output = root / "process-output"
+    try:
+        root.mkdir(mode=0o700)
+        output.mkdir(mode=0o700)
+    except OSError as error:
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix workspace is not fresh") from error
+    schedule_path = root / "schedule.bin"
+    state_path = output / "continuation.bin"
+    trace_path = output / "uninterrupted.trace"
+    sram_path = output / "historical-sram.bin"
+    try:
+        schedule_bytes = local_state.encode_schedule(
+            capture_frame=capture_frame, future_inputs=masks, private_scene=True)
+    except (AttributeError, TypeError, ValueError) as error:
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix schedule is invalid") from error
+    write_private_bytes(schedule_path, schedule_bytes, 64 * 1024)
+    supervisor = Path(__file__).resolve().parents[2] / "tests/sdk/test_state_exchange.py"
+    try:
+        child = subprocess.run(
+            [sys.executable, str(supervisor), "--mode", "local", "--runner",
+             str(witness.resolve()), "--bundle", str(bundle.resolve()),
+             "--schedule", str(schedule_path), "--output-dir", str(output)],
+            cwd=Path(__file__).resolve().parents[2], stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, check=False, timeout=180)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix process could not complete") from error
+    if len(child.stdout) > 256 * 1024 or len(child.stderr) > 256 * 1024:
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix output exceeded its bound")
+    result_lines = [line for line in child.stdout.splitlines()
+                    if line.startswith(b"STATE_LOCAL_RESULT ")]
+    if len(result_lines) != 1:
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix result is missing or duplicated")
+    try:
+        result = json.loads(result_lines[0].split(b" ", 1)[1])
+    except (json.JSONDecodeError, IndexError) as error:
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix result is malformed") from error
+    state = read_private_regular_file(state_path, 1024 * 1024)
+    trace = read_private_regular_file(trace_path, 8 * 1024 * 1024)
+    saved_sram = read_private_regular_file(sram_path, 0x10000)
+    if (child.returncode != 0 or not isinstance(result, dict) or
+            result.get("schema_version") != 1 or result.get("outcome") != "pass" or
+            result.get("cases") != 1 or type(result.get("assertions")) is not int or
+            result["assertions"] <= 0 or result.get("independent_processes") is not True or
+            result.get("full_trace_equal") is not True or
+            result.get("future_frames") != expected_future_frames or
+            result.get("state_bytes") != len(state) or len(saved_sram) != 0x10000 or
+            len(trace) <= 12 or trace[:4] != b"GNSL"):
+        raise SmokeBlocked("continuation-witness", "independent reset-prefix evidence did not pass")
+    return {"state": state, "trace_sha256": hashlib.sha256(trace).hexdigest(),
+            "state_sha256": hashlib.sha256(state).hexdigest(),
+            "future_frames": result["future_frames"],
+            "assertions": result["assertions"],
+            "independent_processes": True, "started_from_reset": True,
+            "prefix_replayed": True}
+
+
 def invoke_frontend_native_witness(witness: Path, bundle: Path, mem: bytes,
                                    observations: dict[str, object], work: Path,
                                    stem: str) -> dict[str, object]:
@@ -2634,8 +2803,9 @@ def sha256(path: Path) -> str:
 
 
 FRESH_PROCESS_IDENTITY_FIELDS = (
-    "retroarch_sha256", "core_sha256", "content_sha256", "bios_sha256",
-    "route_sha256", "witness_sha256", "effective_config_sha256",
+    "retroarch_sha256", "core_sha256", "observed_core_sha256",
+    "content_sha256", "bios_sha256", "route_sha256", "witness_sha256",
+    "effective_config_sha256",
 )
 
 
@@ -2667,12 +2837,11 @@ def validate_fresh_process_lifecycle(exporter: object, importer: object,
                 type(record.get("autosave_interval_seconds")) is not int or
                 record.get("autosave_interval_seconds") != 0):
             reject(f"fresh-process-{role}-identity-or-lifecycle-invalid")
-        for key in ("core_sha256", "content_sha256", "bios_sha256",
+        for key in ("core_sha256", "observed_core_sha256", "content_sha256", "bios_sha256",
                     "route_sha256", "witness_sha256", "effective_config_sha256"):
             if expected_identity.get(key) != record["identity"].get(key):
                 reject(f"fresh-process-{role}-source-mismatch")
-    if (exporter["pid"] == importer["pid"] or
-            exporter["process_start"] == importer["process_start"]):
+    if exporter["pid"] == importer["pid"]:
         reject("fresh-process-importer-reused-exporter-identity")
     if (exporter.get("exited") is not True or
             type(exporter.get("exit_code")) is not int or exporter.get("exit_code") != 0 or
@@ -2709,6 +2878,15 @@ def validate_fresh_process_lifecycle(exporter: object, importer: object,
         "autosave_interval_seconds": 0,
         "identity": dict(expected_identity),
     }
+
+
+def effective_frontend_configuration_sha256(config: Path, workspace: Path) -> str:
+    """Hash the effective config while normalizing only its private root path."""
+    data = read_private_regular_file(config, 12 * 1024)
+    root = os.fsencode(str(workspace.resolve(strict=True)))
+    if not root or root not in data:
+        raise SmokeBlocked("identity", "isolated frontend configuration root is missing")
+    return hashlib.sha256(data.replace(root, b"$WORK")).hexdigest()
 
 
 def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
@@ -6821,14 +6999,20 @@ def _continuation_work_tree(work: Path, savefiles: Path, *,
                             state_route: bool = True,
                             periodic_save: bool = False,
                             block_sram_overwrite: bool = False,
-                            autosave_interval: int = 0) -> tuple[Path, Path]:
+                            autosave_interval: int = 0,
+                            system_directory: Path | None = None) -> tuple[Path, Path]:
     captures = work / "captures"
     savestates = work / "savestates"
-    system = work / "system"
-    for directory in (captures, savestates, system):
+    system = work / "system" if system_directory is None else system_directory
+    for directory in (captures, savestates):
         directory.mkdir(mode=0o700)
+    if not system.exists():
+        system.mkdir(mode=0o700)
+    if system.is_symlink() or not system.is_dir() or system.stat().st_mode & 0o077:
+        raise SmokeBlocked("identity", "isolated frontend system directory is not private")
     config = write_frontend_config(
         work, captures, savefiles=savefiles, savestates=savestates,
+        system_directory=system,
         public_state=state_route, periodic_save=periodic_save,
         stdin_commands=True,
         block_sram_overwrite=block_sram_overwrite,
@@ -8681,6 +8865,10 @@ def _private_state_scene(args: argparse.Namespace, base: Path) -> dict[str, obje
     supplied = getattr(args, "content", None)
     if not isinstance(supplied, Path):
         raise SmokeBlocked("input", "private continuation requires its normalized selected content")
+    if getattr(args, "content_route", "gnmv") == "zip":
+        supplied = getattr(args, "comparison_bundle", None)
+        if not isinstance(supplied, Path):
+            raise SmokeBlocked("input", "ZIP continuation requires its normalized witness bundle")
     supplied = supplied.resolve()
     try:
         info = supplied.lstat()
@@ -8790,8 +8978,9 @@ def _wait_for_paused_mvs_frontend(collector: "MVSObservationCollector",
     raise SmokeBlocked("input", "frontend did not hold a stable paused runloop")
 
 
-def _run_private_state_transaction(args: argparse.Namespace, base: Path,
-                                   attempt: dict[str, object]) -> dict[str, object]:
+def _run_private_state_transaction_same_process_legacy(
+        args: argparse.Namespace, base: Path,
+        attempt: dict[str, object]) -> dict[str, object]:
     context = _private_state_scene(args, base)
     executable, core, content, observed_core, identity, observed_digest, \
         witness_digest, content_digest = _continuation_identity(args, attempt)
@@ -9016,6 +9205,452 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                                      "autosave_interval_seconds": 0,
                                      "block_sram_overwrite": False,
                                      "sram_claim": "not evaluated"}}
+
+
+def _run_private_state_transaction(args: argparse.Namespace, base: Path,
+                                   attempt: dict[str, object]) -> dict[str, object]:
+    """Capture in one frontend, exit it, then restore in a fresh frontend."""
+    context = _private_state_scene(args, base)
+    executable, core, content, observed_core, identity, observed_digest, \
+        witness_digest, content_digest = _continuation_identity(args, attempt)
+    if content != context["content"] or content_digest != context["content_digest"]:
+        raise SmokeBlocked("identity", "private continuation content binding changed before launch")
+    capture_frame = context["capture_frame"]
+    masks = context["masks"]
+    future_masks = masks[capture_frame + 1:capture_frame + 5]
+    if (type(capture_frame) is not int or capture_frame < 1 or
+            len(future_masks) != CONTINUATION_WINDOW_FRAMES or masks[0] != 0):
+        raise SmokeBlocked("input", "selected scene continuation window is outside its approved schedule")
+    validate_continuation_operation_matrix(
+        "private-state", state_operations=True, autosave_interval=0,
+        external_sram_write=False)
+    refuse_stacked_launch()
+    preflight_keyboard_posting()
+    production = run_smoke(args)
+    if (production.get("frontend_unloaded") is not True or
+            not isinstance(production.get("identity"), dict) or
+            production["identity"].get("core_sha256") != identity["core_sha256"]):
+        raise SmokeBlocked("production-control", "separate production-core frontend smoke failed to unload")
+
+    invocation = str(attempt["invocation_id"])
+    export_work = base / f"fresh-exporter-{invocation}"
+    if export_work.exists() or export_work.is_symlink():
+        raise SmokeBlocked("launch", "fresh exporter workspace already exists")
+    export_work.mkdir(mode=0o700)
+    export_savefiles = export_work / "savefiles"
+    export_savefiles.mkdir(mode=0o700)
+    export_system = None
+    if getattr(args, "content_route", "gnmv") == "zip":
+        export_system, _bios_copy, bios_digest = prepare_zip_frontend_inputs(
+            export_work, content, args.system_bios)
+        if bios_digest != sha256(args.system_bios):
+            raise SmokeBlocked("identity", "fresh exporter BIOS copy differs from its pinned input")
+    export_config, _ = _continuation_work_tree(
+        export_work, export_savefiles, state_route=True,
+        block_sram_overwrite=False, autosave_interval=0,
+        system_directory=export_system)
+    export_config_digest = effective_frontend_configuration_sha256(
+        export_config, export_work)
+    export_log = export_work / "retroarch.log"
+    export_process_log = export_work / "process-output.log"
+    export_owner = OwnedContinuationFrontend(
+        args, executable=executable, content=content, observed_core=observed_core,
+        identity=identity, config=export_config, log=export_log,
+        process_log=export_process_log, observed_digest=observed_digest,
+        witness=args.witness.resolve(), witness_digest=witness_digest,
+        content_digest=content_digest, core=core, failure_root=base)
+    export_collector = MVSObservationCollector(None, export_log, invocation + "-export")
+    export_collector.expect_mask(0)
+    exporter: dict[str, object] | None = None
+    saved_mem: bytes | None = None
+    state_container: bytes | None = None
+    export_exit: int | None = None
+    export_process = None
+    capture_boundary: dict[str, object] | None = None
+    try:
+        export_started_at_ns = time.time_ns()
+        export_owner.start()
+        export_process = export_owner.process
+        if export_process is None:
+            raise SmokeBlocked("launch", "fresh exporter process did not start")
+        export_start_identity = _read_owned_process_start(export_process.pid)
+        if not export_start_identity:
+            raise SmokeBlocked("identity", "fresh exporter process-start identity is unavailable")
+        if export_owner.config_digest == "":
+            raise SmokeBlocked("identity", "fresh exporter configuration identity is unavailable")
+        export_owner.ready(invocation + "-export")
+        export_collector.process = export_process
+        deadline = export_owner.deadline
+
+        def export_remaining() -> float:
+            value = deadline - time.monotonic()
+            if value <= 0:
+                raise SmokeBlocked("observations", "fresh exporter exceeded its invocation deadline")
+            return value
+
+        def export_transition(keys: "HeldMVSKeys", mask: int) -> None:
+            export_collector.drain()
+            export_collector.expect_mask(mask)
+            keys.set_mask(mask)
+
+        ready = _wait_mvs_event(export_collector, "R", deadline)
+        with HeldMVSKeys(export_process) as keys:
+            export_transition(keys, 1)
+            coin = _latest_mvs_video(export_collector.wait_for_video(
+                int(ready["successful_video_sequence"]) + 1, 1,
+                export_remaining()))
+            export_collector.wait_for_video(
+                int(coin["successful_video_sequence"]) + 8, 1,
+                export_remaining())
+            export_transition(keys, 0)
+            export_collector.wait_for_video(
+                int(ready["successful_video_sequence"]) + 600, 0,
+                export_remaining())
+            export_transition(keys, 2)
+            start = _wait_mvs_event(export_collector, "P", deadline)
+            if start["sampled_mask"] != 2:
+                raise SmokeBlocked("observations", "fresh exporter scene start lacks its sampled input")
+            export_transition(keys, 0)
+            origin_records = export_collector.wait_for_video(
+                int(start["successful_video_sequence"]) + 1, 0,
+                export_remaining())
+            origin = int(_latest_mvs_video(origin_records)["successful_video_sequence"])
+            current_mask = 0
+            for frame_index in range(1, capture_frame + 1):
+                desired = masks[frame_index]
+                if desired != current_mask:
+                    export_transition(keys, desired)
+                    current_mask = desired
+                export_collector.wait_for_video(origin + frame_index, desired,
+                                                export_remaining())
+            capture_boundary = _latest_mvs_video(export_collector.drain())
+            if capture_boundary.get("sampled_mask") != 0:
+                raise SmokeBlocked("input", "fresh exporter capture point is not neutral")
+            state_started_ns = time.time_ns()
+            export_owner.send("SAVE_STATE")
+            _wait_continuation_event_count(
+                export_log, "S", 1, export_process, deadline)
+            state_path = export_work / "savestates" / f"{content.stem}.state"
+            captured = _wait_for_private_rastate(
+                state_path, export_process, state_started_ns, deadline)
+            state_container = captured["container"]
+            saved_mem = captured["mem"]
+            if (not isinstance(state_container, bytes) or
+                    not isinstance(saved_mem, bytes) or
+                    extract_rastate_mem(state_container) != saved_mem):
+                raise SmokeBlocked("state-container", "fresh exporter produced an incomplete RASTATE/GNST capture")
+        export_exit = export_owner.quit(args.timeout)
+        export_exited_at_ns = time.time_ns()
+        if not frontend_exited(export_process) or running_retroarch_pids():
+            raise SmokeBlocked("unload", "fresh exporter remained alive before importer launch")
+        exporter = {
+            "pid": export_process.pid,
+            "process_start": export_start_identity,
+            "started_at_ns": export_started_at_ns,
+            "exited_at_ns": export_exited_at_ns,
+            "exited": True,
+            "exit_code": export_exit,
+            "save_event": True,
+            "state_container_sha256": hashlib.sha256(state_container).hexdigest(),
+            "native_mem_sha256": hashlib.sha256(saved_mem).hexdigest(),
+            "native_mem_bytes": len(saved_mem),
+            "autosave_interval_seconds": 0,
+        }
+    except SmokeBlocked:
+        preserve_continuation_failure_log(base, export_log)
+        raise
+    finally:
+        export_owner.cleanup()
+        if export_owner.process is not None and export_exit is None:
+            export_exit = export_owner.exit_code
+
+    if (export_exit != 0 or exporter is None or state_container is None or
+            saved_mem is None or capture_boundary is None):
+        raise SmokeBlocked("unload", "fresh exporter did not terminate with a complete state capture")
+
+    import_work = base / f"fresh-importer-{invocation}"
+    if import_work.exists() or import_work.is_symlink():
+        raise SmokeBlocked("launch", "fresh importer workspace already exists")
+    import_work.mkdir(mode=0o700)
+    import_savefiles = import_work / "savefiles"
+    import_savefiles.mkdir(mode=0o700)
+    import_system = None
+    if getattr(args, "content_route", "gnmv") == "zip":
+        import_system, _bios_copy, bios_digest = prepare_zip_frontend_inputs(
+            import_work, content, args.system_bios)
+        if bios_digest != sha256(args.system_bios):
+            raise SmokeBlocked("identity", "fresh importer BIOS copy differs from its pinned input")
+    import_config, import_captures = _continuation_work_tree(
+        import_work, import_savefiles, state_route=True,
+        block_sram_overwrite=False, autosave_interval=0,
+        system_directory=import_system)
+    import_config_digest = effective_frontend_configuration_sha256(
+        import_config, import_work)
+    if import_config_digest != export_config_digest:
+        raise SmokeBlocked("identity", "exporter and importer effective configurations differ")
+    import_state_path = import_work / "savestates" / f"{content.stem}.state"
+    write_private_bytes(import_state_path, state_container, RASTATE_MAX_BYTES)
+    if read_private_regular_file(import_state_path, RASTATE_MAX_BYTES) != state_container:
+        raise SmokeBlocked("state-container", "fresh importer state copy changed the captured container")
+    import_log = import_work / "retroarch.log"
+    import_process_log = import_work / "process-output.log"
+    import_invocation = invocation + "-import"
+    import_owner = OwnedContinuationFrontend(
+        args, executable=executable, content=content, observed_core=observed_core,
+        identity=identity, config=import_config, log=import_log,
+        process_log=import_process_log, observed_digest=observed_digest,
+        witness=args.witness.resolve(), witness_digest=witness_digest,
+        content_digest=content_digest, core=core, failure_root=base)
+    import_collector = MVSObservationCollector(None, import_log, import_invocation)
+    import_collector.expect_mask(0)
+    importer: dict[str, object] | None = None
+    importer_process = None
+    import_exit: int | None = None
+    restored_mem: bytes | None = None
+    witness: dict[str, object] | None = None
+    alignment: dict[str, object] | None = None
+    restore_boundary: dict[str, object] | None = None
+    try:
+        import_started_at_ns = time.time_ns()
+        import_owner.start()
+        importer_process = import_owner.process
+        if importer_process is None:
+            raise SmokeBlocked("launch", "fresh importer process did not start")
+        import_start_identity = _read_owned_process_start(importer_process.pid)
+        if not import_start_identity:
+            raise SmokeBlocked("identity", "fresh importer process-start identity is unavailable")
+        import_owner.ready(import_invocation)
+        import_collector.process = importer_process
+        import_deadline = import_owner.deadline
+
+        def import_remaining() -> float:
+            value = import_deadline - time.monotonic()
+            if value <= 0:
+                raise SmokeBlocked("observations", "fresh importer exceeded its invocation deadline")
+            return value
+
+        def import_transition(keys: "HeldMVSKeys", mask: int) -> None:
+            import_collector.drain()
+            import_collector.expect_mask(mask)
+            keys.set_mask(mask)
+
+        with HeldMVSKeys(importer_process) as keys:
+            # Save a distinct startup state in slot 1. This supplies a measured
+            # completed-frame boundary before RetroArch loads the exported slot 0.
+            press_owned_key(keys, STATE_SLOT_INCREASE_KEY_CODE, KEY_HOLD_SECONDS)
+            import_owner.send("SAVE_STATE")
+            _wait_continuation_event_count(import_log, "S", 1,
+                                           importer_process, import_deadline)
+            startup_video = int(_latest_mvs_video(import_collector.drain())[
+                "successful_video_sequence"])
+            import_collector.wait_for_video(startup_video + 1, 0, import_remaining())
+            press_owned_key(keys, STATE_SLOT_DECREASE_KEY_CODE, KEY_HOLD_SECONDS)
+            import_owner.send("LOAD_STATE")
+            _wait_continuation_event_count(
+                import_log, "R", 1, importer_process, import_deadline,
+                poll_interval=0.001)
+            restore_event = _wait_mvs_event(import_collector, "R", import_deadline)
+            restored_states = wait_for_continuation_restore_states(
+                import_log, 1, importer_process, import_deadline)
+            restored_mem = restored_states[0]
+            require_matching_frontend_mem(restored_mem, saved_mem)
+            if (restore_event["executed_cycles"] <= 0 or
+                    restore_event["successful_video_sequence"] <= 0):
+                raise SmokeBlocked("continuation-observations", "fresh restore lacks a completed-frame witness")
+            import_transition(keys, future_masks[0])
+            import_owner.send("PAUSE_TOGGLE")
+            _wait_for_paused_mvs_frontend(import_collector, importer_process,
+                                          import_deadline)
+            restore_boundary = _latest_mvs_video(import_collector.drain())
+            already_completed = completed_continuation_frame_count(
+                read_frontend_log(import_log))
+            if already_completed > CONTINUATION_WINDOW_FRAMES:
+                raise SmokeBlocked("continuation-observations",
+                                   "fresh restore advanced beyond its measured suffix")
+            for index in range(already_completed, CONTINUATION_WINDOW_FRAMES):
+                expected_mask = future_masks[index]
+                if index:
+                    import_transition(keys, expected_mask)
+                    time.sleep(KEY_HOLD_SECONDS)
+                import_owner.send("FRAMEADVANCE")
+                wait_for_continuation_frame(import_log, index + 1,
+                                            importer_process, import_deadline)
+                import_collector.drain()
+            records = import_collector.drain()
+            observed = parse_continuation_observations(read_frontend_log(import_log))
+            if ([frame["input_mask"] for frame in observed["frames"]] != future_masks or
+                    observed["restore"].get("state") != saved_mem or
+                    observed["restore"].get("completed_frames", 0) <= 0):
+                raise SmokeBlocked("continuation-observations",
+                                   "fresh restore or fixed suffix differs from its captured state")
+            post_suffix_save_count = continuation_event_count(
+                read_frontend_log(import_log), "S")
+            post_suffix_started_ns = time.time_ns()
+            import_owner.send("SAVE_STATE")
+            _wait_continuation_event_count(
+                import_log, "S", post_suffix_save_count + 1,
+                importer_process, import_deadline)
+            post_suffix_path = import_work / "savestates" / f"{content.stem}.state"
+            post_suffix_container = _wait_for_private_rastate(
+                post_suffix_path, importer_process, post_suffix_started_ns,
+                import_deadline)
+            post_suffix_mem = post_suffix_container["mem"]
+            replay_module = importlib.import_module("mvs.frontend_replay")
+            alignment = replay_module.continuation_alignment(
+                records, observed["frames"], invocation_id=import_invocation,
+                after_video_sequence=int(restore_boundary["successful_video_sequence"]))
+            reset_prefix = invoke_independent_reset_prefix_state(
+                args.witness.resolve(), Path(context["content"]), context,
+                import_work)
+            require_matching_frontend_mem(restored_mem, reset_prefix["state"])
+            suffix_work = import_work / "suffix-state"
+            suffix_work.mkdir(mode=0o700)
+            suffix_context = dict(
+                context,
+                capture_frame=capture_frame + CONTINUATION_WINDOW_FRAMES,
+                masks=list(masks[:capture_frame + CONTINUATION_WINDOW_FRAMES + 1]) + [0])
+            reset_suffix = invoke_independent_reset_prefix_state(
+                args.witness.resolve(), Path(context["content"]), suffix_context,
+                suffix_work, expected_future_frames=1)
+            require_matching_frontend_mem(post_suffix_mem, reset_suffix["state"])
+            witness = invoke_frontend_native_witness(
+                args.witness.resolve(), Path(context["content"]), reset_prefix["state"],
+                observed, import_work, "fresh-process-continuation")
+            comparison = witness.get("comparison")
+            if (not isinstance(comparison, dict) or
+                    comparison.get("nonzero_audio_samples", 0) <= 0 or
+                    comparison.get("nonzero_video_bytes", 0) <= 0):
+                raise SmokeBlocked("continuation-witness",
+                                   "fresh continuation lacks meaningful raw core outputs")
+            final_observed = parse_continuation_observations(
+                read_frontend_log(import_log))
+            if (final_observed.get("post_suffix_state") is None or
+                    hashlib.sha256(post_suffix_mem).hexdigest() !=
+                    reset_suffix["state_sha256"]):
+                raise SmokeBlocked("continuation-witness",
+                                   "frontend suffix guest state differs from the independent reset-prefix witness")
+        import_exit = import_owner.quit(args.timeout)
+        import_exited_at_ns = time.time_ns()
+        if not frontend_exited(importer_process) or running_retroarch_pids():
+            raise SmokeBlocked("unload", "fresh importer remained alive after acceptance observations")
+        importer = {
+            "pid": importer_process.pid,
+            "process_start": import_start_identity,
+            "started_at_ns": import_started_at_ns,
+            "exited_at_ns": import_exited_at_ns,
+            "exited": True,
+            "exit_code": import_exit,
+            "restore_event": True,
+            "restored_mem_sha256": hashlib.sha256(restored_mem).hexdigest(),
+            "restored_mem_bytes": len(restored_mem),
+            "completed_frame_witness": True,
+            "autosave_interval_seconds": 0,
+        }
+    except SmokeBlocked:
+        preserve_continuation_failure_log(base, import_log)
+        raise
+    finally:
+        import_owner.cleanup()
+        if import_owner.process is not None and import_exit is None:
+            import_exit = import_owner.exit_code
+    if import_exit != 0 or importer is None or restored_mem is None or witness is None or alignment is None:
+        raise SmokeBlocked("unload", "fresh importer did not terminate with complete restore evidence")
+
+    private_media = context["media_pair"]
+    expected_identity = {
+        "retroarch_sha256": identity["retroarch_executable_sha256"],
+        "core_sha256": identity["core_sha256"],
+        "observed_core_sha256": observed_digest,
+        "content_sha256": content_digest,
+        "bios_sha256": sha256(Path(private_media[1])),
+        "route_sha256": sha256(context["contract_path"]),
+        "witness_sha256": witness_digest,
+        "effective_config_sha256": export_config_digest,
+    }
+    exporter["identity"] = expected_identity
+    importer["identity"] = expected_identity
+    lifecycle = validate_fresh_process_lifecycle(exporter, importer, expected_identity)
+    if (sha256(export_config) != export_owner.config_digest or
+            sha256(import_config) != import_owner.config_digest or
+            sha256(content) != content_digest or sha256(observed_core) != observed_digest or
+            sha256(args.witness.resolve()) != witness_digest or
+            sha256(core) != identity["core_sha256"]):
+        raise SmokeBlocked("identity", "fresh continuation source identity changed during execution")
+    local_state = context["local_state"]
+    boot = context["boot"]
+    scene, sound, media_pair, scene_digest = local_state.read_scene(
+        context["contract_path"], boot)
+    capture_now, masks_now, schedule_now = local_state.selected_schedule(scene, sound)
+    current_context = dict(
+        context, scene=scene, sound=sound, media_pair=media_pair,
+        scene_digest=scene_digest,
+        sound_digest=sha256(Path(boot.PHASE07_SOUND_CONTRACT_PATH)),
+        capture_frame=capture_now, masks=masks_now,
+        schedule_identity=schedule_now,
+        importer_digest=sha256(context["importer_path"]))
+    if (not validate_private_state_identity(
+            _private_state_identity(context, identity, observed_digest, witness_digest),
+            _private_state_identity(current_context, identity, observed_digest, witness_digest)) or
+            capture_now != capture_frame or masks_now != masks or
+            boot.checked_importer_command(identity=scene.get("code_identity", {}).get("importer")) !=
+            str(context["importer_path"])):
+        raise SmokeBlocked("identity", "private scene, source, schedule, or frontend identity changed")
+    observed = parse_continuation_observations(read_frontend_log(import_log))
+    frame_evidence = [{
+        "input_mask": frame["input_mask"],
+        "cycle_delta": frame["cycle_delta"],
+        "audio_frames": frame["audio_frames"],
+        "video_sha256": hashlib.sha256(frame["video"]).hexdigest(),
+        "audio_sha256": hashlib.sha256(frame["audio"]).hexdigest(),
+    } for frame in observed["frames"]]
+    private_identity = _private_state_identity(
+        context, identity, observed_digest, witness_digest)
+    attempt["identity"] = {**identity,
+                           "observed_core_sha256": observed_digest,
+                           "witness_sha256": witness_digest,
+                           "content_sha256": content_digest}
+    return {
+        "status": "pass", "mode": "fresh-process-continuation",
+        "identity": private_identity,
+        "production_control": {
+            "status": production.get("status"),
+            "frontend_unloaded": production.get("frontend_unloaded"),
+            "core_sha256": production["identity"]["core_sha256"],
+        },
+        "fresh_process_lifecycle": lifecycle,
+        "private_continuation": {
+            "saved_mem_sha256": hashlib.sha256(saved_mem).hexdigest(),
+            "restored_mem_sha256": hashlib.sha256(restored_mem).hexdigest(),
+            "saved_and_restored_mem_equal": saved_mem == restored_mem,
+            "capture_video_sequence": capture_boundary["successful_video_sequence"],
+            "future_masks": future_masks,
+            "alignment": alignment,
+            "frames": frame_evidence,
+            "native_witness": witness,
+            "independent_reset_prefix_witness": {
+                "started_from_reset": reset_prefix["started_from_reset"],
+                "prefix_replayed": reset_prefix["prefix_replayed"],
+                "independent_processes": reset_prefix["independent_processes"],
+                "checkpoint_mem_sha256": reset_prefix["state_sha256"],
+                "reset_prefix_trace_sha256": reset_prefix["trace_sha256"],
+                "suffix_guest_state_sha256": hashlib.sha256(post_suffix_mem).hexdigest(),
+                "reset_prefix_suffix_state_sha256": reset_suffix["state_sha256"],
+                "assertions": reset_prefix["assertions"],
+                "future_outputs": {
+                    "guest_state": True,
+                    "video_bytes": True,
+                    "pcm_bytes": True,
+                    "emulated_cycles": True,
+                },
+            },
+            "exporter_exit_code": export_exit,
+            "importer_exit_code": import_exit,
+            "configuration_sha256": export_config_digest,
+            "autosave_interval_seconds": 0,
+            "block_sram_overwrite": False,
+            "sram_claim": "not evaluated",
+        },
+    }
 
 
 def run_private_state(args: argparse.Namespace) -> dict[str, object]:

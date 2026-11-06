@@ -139,6 +139,8 @@ listed in the [SDK testing guide](testing.md#frontend-continuation-and-recurring
 | Same pinned frontend/core identity | macOS arm64; `autosave_interval=1`; no state load or undo | Periodic save and restart | `pass` | Separate periodic route; no concurrent state operation |
 | Same pinned frontend/core identity | `autosave_interval=1` with state load or undo | Threaded periodic autosave concurrent with state operations | `unsupported` | Not part of the measured operation set |
 | Other RetroArch binaries, core source revisions, hosts, or operation combinations | No matching pinned identities/configuration | Not executed by this matrix | `unknown` | The one local selected-scene result is not general frontend support |
+| Phase 09 LB2 selected match; current matched frontend/core and private route inputs | macOS arm64; fresh exporter/importer; `autosave_interval=0` | Exit exporter, load its state in a distinct importer, then compare the restored checkpoint and fixed suffix against an independent reset-prefix witness | `unknown` | Offline generated-data controls and public tests do not establish actual RetroArch behavior; live acceptance has not run |
+| Phase 09 LB2 selected match; current matched frontend/core and private route inputs | macOS arm64; separate `block_sram_overwrite=false` and `true` configurations; `autosave_interval=0` | Fresh-process historical-SRAM and preserve-current-SRAM restores with policy-specific independent witnesses | `unknown` | Both actual policies remain unmeasured; no LB2 policy claim is made |
 
 Here `fail` denotes a run that failed, `skipped` a route that did not execute,
 and `unknown` the absence of matching evidence; none of those outcomes can be
