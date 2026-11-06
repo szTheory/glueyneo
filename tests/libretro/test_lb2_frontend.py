@@ -6335,8 +6335,113 @@ class LB2FrontendContractTests(unittest.TestCase):
         single_route.assert_not_called()
 
 
-def main() -> int:
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(LB2FrontendContractTests)
+class FreshProcessContractTests(unittest.TestCase):
+    @staticmethod
+    def identity():
+        return {
+            "retroarch_sha256": "a" * 64,
+            "core_sha256": "b" * 64,
+            "content_sha256": "c" * 64,
+            "bios_sha256": "d" * 64,
+            "route_sha256": "e" * 64,
+            "witness_sha256": "f" * 64,
+            "effective_config_sha256": "1" * 64,
+        }
+
+    def process_pair(self):
+        identity = self.identity()
+        exporter = {
+            "pid": 101, "process_start": "synthetic-export-start",
+            "started_at_ns": 10, "exited_at_ns": 20, "exited": True,
+            "exit_code": 0, "save_event": True,
+            "state_container_sha256": "2" * 64,
+            "native_mem_sha256": "3" * 64, "native_mem_bytes": 4096,
+            "autosave_interval_seconds": 0, "identity": identity,
+        }
+        importer = {
+            "pid": 202, "process_start": "synthetic-import-start",
+            "started_at_ns": 21, "exited_at_ns": 30, "exited": True,
+            "exit_code": 0, "restore_event": True,
+            "restored_mem_sha256": "3" * 64, "restored_mem_bytes": 4096,
+            "completed_frame_witness": True, "autosave_interval_seconds": 0,
+            "identity": identity,
+        }
+        return identity, exporter, importer
+
+    @staticmethod
+    def validator(test):
+        smoke = route.load_smoke()
+        validator = getattr(smoke, "validate_fresh_process_lifecycle", None)
+        test.assertTrue(callable(validator),
+                        "fresh-process lifecycle evidence validator is required")
+        return validator
+
+    def test_fresh_process_accepts_distinct_owned_importer_after_exporter_exit(self):
+        identity, exporter, importer = self.process_pair()
+        evidence = self.validator(self)(exporter, importer, identity)
+        self.assertEqual(evidence["status"], "pass")
+        self.assertEqual(evidence["exporter_pid"], 101)
+        self.assertEqual(evidence["importer_pid"], 202)
+        self.assertTrue(evidence["exporter_exited_before_importer"])
+        self.assertTrue(evidence["restored_payload_matches_capture"])
+
+    def test_fresh_process_rejects_reused_or_unordered_process_identity(self):
+        mutations = (
+            ("same_pid", lambda e, i: i.update(pid=e["pid"])),
+            ("same_start", lambda e, i: i.update(process_start=e["process_start"])),
+            ("exporter_alive", lambda e, i: e.update(exited=False)),
+            ("nonzero_export_exit", lambda e, i: e.update(exit_code=1)),
+            ("import_started_early", lambda e, i: i.update(started_at_ns=20)),
+            ("missing_save_event", lambda e, i: e.update(save_event=False)),
+            ("missing_restore_event", lambda e, i: i.update(restore_event=False)),
+            ("stale_identity", lambda e, i: i["identity"].update(core_sha256="9" * 64)),
+        )
+        smoke = route.load_smoke()
+        validator = getattr(smoke, "validate_fresh_process_lifecycle", None)
+        self.assertTrue(callable(validator),
+                        "fresh-process lifecycle evidence validator is required")
+        for name, mutate in mutations:
+            with self.subTest(control=name):
+                identity, exporter, importer = self.process_pair()
+                mutate(exporter, importer)
+                with self.assertRaises(smoke.SmokeBlocked):
+                    validator(exporter, importer, identity)
+
+    def test_fresh_process_rejects_output_and_operation_mismatches(self):
+        mutations = (
+            ("payload_mismatch", lambda e, i: i.update(restored_mem_sha256="8" * 64)),
+            ("payload_size_mismatch", lambda e, i: i.update(restored_mem_bytes=0)),
+            ("autosave_enabled", lambda e, i: e.update(autosave_interval_seconds=1)),
+            ("no_completed_frame", lambda e, i: i.update(completed_frame_witness=False)),
+        )
+        smoke = route.load_smoke()
+        validator = getattr(smoke, "validate_fresh_process_lifecycle", None)
+        self.assertTrue(callable(validator),
+                        "fresh-process lifecycle evidence validator is required")
+        for name, mutate in mutations:
+            with self.subTest(control=name):
+                identity, exporter, importer = self.process_pair()
+                mutate(exporter, importer)
+                with self.assertRaises(smoke.SmokeBlocked):
+                    validator(exporter, importer, identity)
+
+
+def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv == ["--fresh-process"]:
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(FreshProcessContractTests)
+    elif argv == ["--fresh-process-red"]:
+        suite = unittest.TestSuite([FreshProcessContractTests(
+            "test_fresh_process_accepts_distinct_owned_importer_after_exporter_exit")])
+    elif argv:
+        print("ERROR: unsupported test selector", file=sys.stderr)
+        return 2
+    else:
+        suite = unittest.TestSuite([
+            unittest.defaultTestLoader.loadTestsFromTestCase(LB2FrontendContractTests),
+            unittest.defaultTestLoader.loadTestsFromTestCase(FreshProcessContractTests),
+        ])
     if suite.countTestCases() == 0:
         print("ERROR: no LB2 frontend contract tests were discovered", file=sys.stderr)
         return 2

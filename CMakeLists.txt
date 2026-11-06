@@ -1915,7 +1915,13 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME libretro_lb2_route_contract
     COMMAND ${Python3_EXECUTABLE} -B
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/test_lb2_frontend.py")
+  add_test(NAME libretro_lb2_fresh_process_contract
+    COMMAND ${Python3_EXECUTABLE} -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/test_lb2_frontend.py"
+            --fresh-process)
   set_tests_properties(libretro_lb2_route_contract PROPERTIES
+    LABELS "libretro;mvs;qualification;synthetic" TIMEOUT 60)
+  set_tests_properties(libretro_lb2_fresh_process_contract PROPERTIES
     LABELS "libretro;mvs;qualification;synthetic" TIMEOUT 60)
   set_tests_properties(qualification_frontend_replay PROPERTIES
     LABELS "qualification-tools;libretro" TIMEOUT 30)
