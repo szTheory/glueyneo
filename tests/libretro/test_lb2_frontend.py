@@ -6356,7 +6356,7 @@ class FreshProcessContractTests(unittest.TestCase):
             "exit_code": 0, "save_event": True,
             "state_container_sha256": "2" * 64,
             "native_mem_sha256": "3" * 64, "native_mem_bytes": 4096,
-            "autosave_interval_seconds": 0, "identity": identity,
+            "autosave_interval_seconds": 0, "identity": dict(identity),
         }
         importer = {
             "pid": 202, "process_start": "synthetic-import-start",
@@ -6364,7 +6364,7 @@ class FreshProcessContractTests(unittest.TestCase):
             "exit_code": 0, "restore_event": True,
             "restored_mem_sha256": "3" * 64, "restored_mem_bytes": 4096,
             "completed_frame_witness": True, "autosave_interval_seconds": 0,
-            "identity": identity,
+            "identity": dict(identity),
         }
         return identity, exporter, importer
 

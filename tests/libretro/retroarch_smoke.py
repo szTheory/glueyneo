@@ -2633,6 +2633,84 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+FRESH_PROCESS_IDENTITY_FIELDS = (
+    "retroarch_sha256", "core_sha256", "content_sha256", "bios_sha256",
+    "route_sha256", "witness_sha256", "effective_config_sha256",
+)
+
+
+def validate_fresh_process_lifecycle(exporter: object, importer: object,
+                                     expected_identity: object
+                                     ) -> dict[str, object]:
+    """Require a terminated source frontend and a source-matched fresh importer."""
+    def reject(reason: str) -> None:
+        raise SmokeBlocked("fresh-process-lifecycle", reason)
+
+    if (not isinstance(exporter, dict) or not isinstance(importer, dict) or
+            not isinstance(expected_identity, dict) or
+            set(expected_identity) != set(FRESH_PROCESS_IDENTITY_FIELDS)):
+        reject("fresh-process-evidence-shape-invalid")
+    for digest in expected_identity.values():
+        if (not isinstance(digest, str) or
+                re.fullmatch(r"[0-9a-f]{64}", digest) is None):
+            reject("fresh-process-source-identity-invalid")
+    for record, role in ((exporter, "exporter"), (importer, "importer")):
+        pid = record.get("pid")
+        start = record.get("process_start")
+        started = record.get("started_at_ns")
+        exited = record.get("exited_at_ns")
+        if (type(pid) is not int or pid <= 0 or
+                not isinstance(start, str) or not start or len(start) > 256 or
+                type(started) is not int or started <= 0 or
+                type(exited) is not int or exited <= started or
+                record.get("identity") != expected_identity or
+                type(record.get("autosave_interval_seconds")) is not int or
+                record.get("autosave_interval_seconds") != 0):
+            reject(f"fresh-process-{role}-identity-or-lifecycle-invalid")
+        for key in ("core_sha256", "content_sha256", "bios_sha256",
+                    "route_sha256", "witness_sha256", "effective_config_sha256"):
+            if expected_identity.get(key) != record["identity"].get(key):
+                reject(f"fresh-process-{role}-source-mismatch")
+    if (exporter["pid"] == importer["pid"] or
+            exporter["process_start"] == importer["process_start"]):
+        reject("fresh-process-importer-reused-exporter-identity")
+    if (exporter.get("exited") is not True or
+            type(exporter.get("exit_code")) is not int or exporter.get("exit_code") != 0 or
+            exporter["exited_at_ns"] >= importer["started_at_ns"]):
+        reject("fresh-process-exporter-not-terminated-before-import")
+    if (importer.get("exited") is not True or
+            type(importer.get("exit_code")) is not int or importer.get("exit_code") != 0):
+        reject("fresh-process-importer-not-terminated-cleanly")
+    if exporter.get("save_event") is not True:
+        reject("fresh-process-exporter-save-event-missing")
+    if importer.get("restore_event") is not True:
+        reject("fresh-process-importer-restore-event-missing")
+    if importer.get("completed_frame_witness") is not True:
+        reject("fresh-process-completed-frame-witness-missing")
+    container_digest = exporter.get("state_container_sha256")
+    saved_digest = exporter.get("native_mem_sha256")
+    restored_digest = importer.get("restored_mem_sha256")
+    saved_size = exporter.get("native_mem_bytes")
+    restored_size = importer.get("restored_mem_bytes")
+    if (not isinstance(container_digest, str) or
+            re.fullmatch(r"[0-9a-f]{64}", container_digest) is None or
+            not isinstance(saved_digest, str) or
+            re.fullmatch(r"[0-9a-f]{64}", saved_digest) is None or
+            type(saved_size) is not int or not 72 <= saved_size <= 1024 * 1024):
+        reject("fresh-process-exported-state-identity-invalid")
+    if (restored_digest != saved_digest or restored_size != saved_size):
+        reject("fresh-process-restored-payload-mismatch")
+    return {
+        "status": "pass",
+        "exporter_pid": exporter["pid"],
+        "importer_pid": importer["pid"],
+        "exporter_exited_before_importer": True,
+        "restored_payload_matches_capture": True,
+        "autosave_interval_seconds": 0,
+        "identity": dict(expected_identity),
+    }
+
+
 def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
                                  started_ns: int, finished_ns: int,
                                  maximum_bytes: int = AUDIO_CAPTURE_MAX_BYTES,
