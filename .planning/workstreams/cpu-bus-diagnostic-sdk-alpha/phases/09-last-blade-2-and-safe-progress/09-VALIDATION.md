@@ -9,7 +9,7 @@ created: "2026-11-01"
 
 # Phase 09 — Validation Strategy
 
-> Revised 2026-11-07: saved execution evidence lives in 09-01/02 summaries and 09-03 offline summary/checkpoint. This replan runs no tests/builds/access checks. Offline 09-04 validator work and actual 09-05 acceptance have separate evidence owners; FRONT-04 stays pending.
+> Revised 2026-11-07: Plans 09-01/02 evidence and the 09-03 offline checkpoint remain source-bound. Offline 09-04 implementation and focused checks ran on settled source; the final full public suite reached 139/140, with qualification_runner timing out at 300 seconds and reporting /bin/ps: Operation not permitted. The registered test command and its imported validator source contain no /bin/ps invocation; the caller remains unattributed. Independent implementation review is pending execute:post. Actual 09-05 acceptance is still separate; FRONT-04 stays pending.
 
 ---
 
@@ -21,7 +21,7 @@ created: "2026-11-01"
 | **Config file** | `CMakeLists.txt`, `CMakePresets.json` |
 | **Quick run command** | After task-owned Wave 0 registration: `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_profile_contract|mvs_lb2_import_contract|mvs_lb2_state_contract|mvs_lb2_isolation_contract|libretro_lb2_route_contract|libretro_lb2_fresh_process_contract)$' --output-on-failure --no-tests=error` |
 | **Full suite command** | `cmake --preset owned-debug && cmake --build --preset owned-debug && ctest --preset owned-debug --output-on-failure --no-tests=error` |
-| **Estimated runtime** | Not measured during planning. Record a representative filtered run before treating it as a quick feedback command. |
+| **Measured runtime** | Final serial CTest run took 1195.18 seconds; 139/140 passed. qualification_runner timed out at its unchanged 300-second limit. |
 
 These are candidate commands derived from current CTest registration. They do not launch or inspect private media in this planning step. Keep actual RetroArch evidence local to the authorized phase work and out of public CI when it contains private-derived data.
 
@@ -32,7 +32,7 @@ These are candidate commands derived from current CTest registration. They do no
 - **After every task commit:** Run its PLAN.md focused command, narrowed to changed seams without dropping required negative controls. Every runnable automated command has a following observable failure definition in its plan.
 - **After every plan wave:** Reuse the completed build and run affected integration checks; do not repeat the full suite without new changes or an unresolved failure that justifies it.
 - **Before `$gsd-verify-work`:** Plan 09-04 runs the full public suite once on settled source, plus complete production-validator checks with generated evidence only. Plan 09-05 separately obtains and no-launch validates all actual route/audio/continuation/policy modes after explicit live resume and changed usable access. A later acceptance-owning repair requires affected retests and identity refresh, not blind reuse.
-- **Max feedback latency:** 30 seconds is a target, not a measurement; measure the first representative filtered run and adjust task sampling to observed cost.
+- **Max feedback latency:** The final required focused integration slice took 95.83 seconds, exceeding the 30-second target. Use narrower changed-seam checks for quick feedback; retain the full slice for plan acceptance.
 
 ---
 
@@ -42,10 +42,10 @@ The revised mapping separates existing registered suites/saved evidence, offline
 
 | Requirement | Plan / Wave / Task | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|--------------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| LOAD-02 | 09-01 / W1 / 01,02; 09-04 / W4 / 02 | T-09-01,02,04,16,17 | Finite whole-container validation, pinned digest/unique complete image, exact profile caps and atomic failure; both selected layouts. | Generated importer/mutation plus private supplied-layout validation | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_import_contract|mvs_import_contract|mvs_media_contract|mvs_failure_diagnostics|mvs_import_mutation)$' --output-on-failure --no-tests=error` | Registered; saved 09-01 evidence | Existing admission retained; validator closure pending |
-| PLAY-02 | 09-01 / W1 / 01,03; 09-04 / W4 / 02 offline; 09-05 / W5 / 02 actual refresh | T-09-03,04,05,15,17 | Genuine profile, ordered active-match/input/release, complete aligned callback PCM and action omission; no private public output. | Generated route/audio controls plus actual pinned RetroArch | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_profile_contract|libretro_lb2_route_contract|qualification_frontend_replay)$' --output-on-failure --no-tests=error`; local wrapper modes `route` and `audio` | Registered; saved 09-01 evidence | Existing admission retained; current actual refresh deferred |
+| LOAD-02 | 09-01 / W1 / 01,02; 09-04 / W4 / 02 | T-09-01,02,04,16,17 | Finite whole-container validation, pinned digest/unique complete image, exact profile caps and atomic failure; both selected layouts. | Generated importer/mutation plus private supplied-layout validation | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_import_contract|mvs_import_contract|mvs_media_contract|mvs_failure_diagnostics|mvs_import_mutation)$' --output-on-failure --no-tests=error` | Registered; saved 09-01 evidence | Existing admission retained; offline generated controls pass; full-suite gate has one unrelated runner timeout |
+| PLAY-02 | 09-01 / W1 / 01,03; 09-04 / W4 / 02 offline; 09-05 / W5 / 02 actual refresh | T-09-03,04,05,15,17 | Genuine profile, ordered active-match/input/release, complete aligned callback PCM and action omission; no private public output. | Generated route/audio controls plus actual pinned RetroArch | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_profile_contract|libretro_lb2_route_contract|qualification_frontend_replay)$' --output-on-failure --no-tests=error`; local wrapper modes `route` and `audio` | Registered; saved 09-01 evidence | Generated route controls pass; actual refresh deferred to 09-05; full-suite gate has one runner timeout |
 | FRONT-04 | 09-02 / W2 / 01,03; 09-03 / W3 / 01,02 offline; 09-04 / W4 / 02 validator; 09-05 / W5 / 03 actual | T-09-06,07,08,11,12,13,14 | Neutral completed-frame capture; terminated exporter/distinct actual frontend importer, independent reset-prefix witness, both policy-specific suffix comparisons/autosave off. | Native/process and synthetic frontend controls plus actual fresh-process routes | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_state_contract|sdk_state_process|libretro_lb2_fresh_process_contract|libretro_mvs_retention)$' --output-on-failure --no-tests=error`; local wrapper modes `continuation` and `policies` | Registered; 09-02 native and 09-03 generated evidence saved | Actual FRONT-04 pending 09-05 |
-| STATE-05 | 09-02 / W2 / 01,02,03; 09-04 / W4 / 02 | T-09-06,07,08,09,10,17,19 | Separate identities, cross-game rejection without mutation, old-writer snapshot continuation, per-instance state/receipt ownership. | Identity/hostile/old-state/isolation and adapter regressions | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_state_contract|mvs_lb2_isolation_contract|sdk_state_identity|sdk_state_hostile|libretro_mvs_state_rejection|libretro_mvs_retention)$' --output-on-failure --no-tests=error` | Registered; saved 09-02 evidence | Existing admission retained; validator closure pending |
+| STATE-05 | 09-02 / W2 / 01,02,03; 09-04 / W4 / 02 | T-09-06,07,08,09,10,17,19 | Separate identities, cross-game rejection without mutation, old-writer snapshot continuation, per-instance state/receipt ownership. | Identity/hostile/old-state/isolation and adapter regressions | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_state_contract|mvs_lb2_isolation_contract|sdk_state_identity|sdk_state_hostile|libretro_mvs_state_rejection|libretro_mvs_retention)$' --output-on-failure --no-tests=error` | Registered; saved 09-02 evidence | Existing admission retained; focused current-source controls pass; full-suite gate has one runner timeout |
 
 All commands fail on nonzero exit or missing/zero-case required suite. Each actual local command requires a complete current-identity private receipt and all required semantic/output channels; blocked/skipped/unknown is not pass. Use the full runnable command forms and adjacent `<fails_when>` clauses in the plans. `$PHASE09_INPUT_MANIFEST` and `$PHASE09_OUTPUT_DIR` are execution-only explicit private inputs, never printed or committed. `--validate-receipt` reopens raw evidence without launching any game.
 
@@ -57,7 +57,7 @@ The D9-01 planning target is fixed: P1 Kaede vs P2 Moriya, active-match RIGHT 8 
 
 Research's six planning dispositions now have exact owners and later evidence requirements in `09-RESEARCH.md`; private bytes/rights, reachability, measured resource behavior/RSS, hardware correctness, candidate PCM threshold sufficiency and old-snapshot continuation remain execution-gated. The chosen 134 MiB expanded-input/1,920-comparison limits require boundary/allocation proof in 09-01-02. A7's candidate 120 music frames / 30-frame blocks / 30-frame action window require matched action-omission calibration in 09-01-03. Prior MSX old-writer bytes and future continuation are owned by 09-02-02. No empirical success is asserted.
 
-P09-01 through P09-08 all remain `status: unresolved`, `verification: null` in Plan 09-04's flat scalar `must_haves.prohibitions`. Task 09-04-02 explicitly maps each statement/status to dedicated clean/known-bad subjects and its focused route/fresh-process suites, rights check and named upstream evidence tasks. These planned fail-first controls are unexecuted; no prohibition is resolved by this revision and no test-tier descriptor is predeclared.
+P09-01 through P09-08 all remain status unresolved and verification null in Plan 09-04's flat scalar must_haves.prohibitions. Generated clean and one-at-a-time known-bad controls were exercised by the 179-test LB2 frontend unit module and the focused route/fresh-process CTests. The public full-suite gate remains incomplete because qualification_runner timed out; independent review is pending. No prohibition is resolved by offline evidence, no actual receipt is accepted, and no test-tier descriptor is predeclared.
 
 ---
 
@@ -69,7 +69,7 @@ P09-01 through P09-08 all remain `status: unresolved`, `verification: null` in P
 - [ ] 09-02-01: Register `mvs_lb2_state_contract` and `mvs_lb2_isolation_contract` with actual nonzero cases; extend independent native process/old-snapshot witnesses in 09-02-02/03.
 - [ ] 09-03-01: Register `libretro_lb2_fresh_process_contract`; add private-local actual restart/state comparison with no public media/output.
 - [ ] 09-03-02: Add distinct historical/hybrid SRAM, autosave-zero, repeated/stale/competing invocation controls.
-- [ ] 09-04-02: Add non-vacuous per-prohibition clean/known-bad receipt/privacy controls and retain MSX/GNFX/GNMV/state/save/ABI identities.
+- [x] 09-04-02: Add non-vacuous per-prohibition clean/known-bad receipt/privacy controls and retain MSX/GNFX/GNMV/state/save/ABI identities.
 
 ---
 
@@ -89,7 +89,7 @@ No separate manual-only verification is declared here. The required actual-Retro
 - [ ] Sampling continuity: no three consecutive tasks without automated verification.
 - [ ] Wave 0 covers every missing LB2 test reference.
 - [ ] No watch-mode flags.
-- [ ] Feedback latency measured against the 30-second target.
+- [x] Feedback latency measured; the focused 12-test slice took 95.83 seconds and exceeded the 30-second target.
 - [ ] Set `nyquist_compliant: true` only after validation gaps are closed.
 
-**Approval:** Pending plan review and implementation validation.
+**Approval:** Validation is recorded, but implementation review and the full public-suite gate remain open. Keep nyquist_compliant false.

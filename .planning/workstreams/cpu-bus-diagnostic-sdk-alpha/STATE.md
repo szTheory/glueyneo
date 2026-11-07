@@ -6,11 +6,11 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 4
 status: executing
-stopped_at: Phase 09 replan independently checked; next execute only offline Wave 4; actual 09-05 deferred without repeated access preflight
-last_updated: "2026-11-07T15:03:57Z"
+stopped_at: "Plan 09-04 halted: qualification_runner timeout and independent review pending"
+last_updated: "2026-11-07T20:13:10.954Z"
 last_activity: 2026-11-07
-last_activity_desc: Independent checker passed the five-plan replan; 09-04 is the only next wave and 09-05 actual acceptance remains deferred
-state_head: e93ddb3293e9a3a23c850bea55e973ced07b7e93
+last_activity_desc: Phase 09 execution started
+state_head: dd026936a5dda3f9ac9ee5d658935b9bb0433d15
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,8 +35,8 @@ Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
 Current Plan: 4
 Total Plans in Phase: 5
 Last finished plan: Phase 09 Plan 09-03 (offline implementation only); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
-Status: Offline 09-03 is summarized; 09-04 is ready in offline-only Wave 4. Actual 09-05 is deferred until explicit live resume and changed usable access
-Last activity: 2026-11-07 — Replan and independent plan check completed; no implementation, build, test, access preflight or frontend command ran
+Status: Executing Phase 09
+Last activity: 2026-11-07 — Plan 09-04 offline work committed; plan halted on full-suite timeout and review
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 retain existing completion records; FRONT-04 remains pending actual fresh-process continuation and both SRAM policies in 09-05. Offline completion cannot close it.
 
 Progress: [░░░░░░░░░░] 0%
@@ -67,6 +67,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P15 | 14m | 2 tasks | 3 files |
 | Phase 09 P01 | multi-session, about 23h15m elapsed from first task commit; active time unmeasured | 3 tasks | 34 files |
 | Phase 09 P02 | 30m | 3 tasks | 14 files |
+| Phase 09 P04 | 260min | 2 tasks | 21 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -330,10 +331,13 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 09]: LB2 uses configuration 3 while GNST format, replay, and public ABI identities remain 1; MSX stays at configuration 2.
 - [Phase 09]: LB2 uses checked SRAM through existing GNSV v1 identity 1 with profile and media gates.
 - [Phase 09]: Native process evidence does not close actual RetroArch fresh-process acceptance; Plan 09-03 owns that proof.
+- [Phase 09]: Generated offline evidence does not close live route, receipt or FRONT-04 acceptance.
+- [Phase 09]: Keep Plan 09-04 halted until the public suite and independent implementation review are clear.
 
 ### Blockers
 
 - Plan 08-06 actual ZIP acceptance remains incomplete at 1/2 tasks. The preserved report has a stale core identity, and no Phase08 receipt exists. The current Terminal launcher refreshes the observation core and checks keyboard event access. The assistant's CUA surface cannot drive Terminal; the user must run the bounded campaign. Until then, new scene, sound, notification, retry/sentinel, recovery and memory outcomes remain unaccepted.
+- Plan 09-04 full public CTest gate remains failed: qualification_runner timed out at 300 seconds and emitted /bin/ps: Operation not permitted; caller attribution is unresolved. Independent implementation review is pending execute:post.
 
 ## Current Pause After Replay Optimization (2026-11-01)
 
@@ -498,9 +502,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-06T17:21:02Z
-**Stopped at:** Offline/live replan saved; 09-03 offline summary complete; next execute selects only Wave 4 / 09-04; actual 09-05 deferred without unchanged access retries
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md
+**Last session:** 2026-11-07T20:13:10.930Z
+**Stopped at:** Plan 09-04 halted: qualification_runner timeout and independent review pending
+**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-04-SUMMARY.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
