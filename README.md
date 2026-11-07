@@ -6,17 +6,18 @@ core/info package. The published SDK packages are native C libraries; they
 cannot be installed as RetroArch cores. Build the adapter from source with the
 [first-play guide](docs/first-play.md).
 
-The adapter recognizes `.bin`, `.gnmv`, and `.zip` content. This describes the
-loader routes, not general game compatibility. In particular, the selected raw
-ZIP route requires a matching game set and complete Europe MVS BIOS, SM1 audio
-BIOS, and zoom data. Private media acceptance and package publication remain
-pending, so this project does not promise that a commercial title boots or is
-playable. No game or BIOS files are included.
+The adapter recognizes `.bin`, `.gnmv`, and `.zip` content. The source includes
+selected MSX and later-revision Last Blade 2 ZIP profiles, each requiring its
+matching game set and complete Europe MVS BIOS, SM1 audio BIOS, and zoom data.
+This is bounded importer support, not general game compatibility. Current-source
+private Last Blade 2 route, audio, and restore receipts remain unverified in
+Phase 09 Plan 09-05. No game or BIOS files are included.
 
 ## Start here
 
 - [Build, install, load content, controls, saves, and recovery](docs/first-play.md)
 - [Selected MVS media format and host-side ZIP processing](docs/mvs-media.md)
+- [Native state and save format boundaries](docs/frontend-continuation.md)
 
 ## SDK developers
 

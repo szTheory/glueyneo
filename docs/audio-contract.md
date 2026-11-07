@@ -396,10 +396,12 @@ goldens.
 
 The complete route, input alignment, 120-row window and callback-acceptance
 contract for this workload is defined in [Phase 09 local LB2 route window](#phase-09-local-lb2-route-window).
-This local evidence claim is bound to the private media, core, frontend
-configuration, inputs and tool identity; it does not establish device output,
-listener audibility or broader sound-effects coverage. A real matched pair is
-accepted only from separately validated identity-bound local receipts.
+The contract limits the measurement to callback PCM for the fixed first
+exchange. The earlier Plan 09-01 receipt and matched pair remain historical;
+the current-source route and audio receipts are still unverified in Plan 09-05.
+Even an accepted pair would not establish device output, listener audibility,
+full-game audio, broader sound-effects coverage, or hardware behavior. A real
+matched pair requires separately validated identity-bound local receipts.
 
 ## Evidence ancestry and limits
 

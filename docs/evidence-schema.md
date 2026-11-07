@@ -6,6 +6,21 @@ the bounded diagnostic SDK only. It does not qualify a supported platform
 matrix, game or BIOS compatibility, original-silicon behavior, hosted CI,
 release artifacts, gameplay performance, or an enforced speed/memory budget.
 
+## Private LB2 local receipts
+
+Phase 09's RetroArch wrapper uses a separate ignored `local/` receipt set for
+the selected private LB2 inputs. The route, matched callback-audio pair,
+fresh-process continuation, and each SRAM policy are validated independently
+with `--validate-receipt`; a route receipt cannot stand in for the other
+channels. Validation reopens raw evidence and checks it against current source
+and tool identities. A hash-only summary is insufficient. The wrapper prints
+only a fixed channel label and `pass`, `fail`, or `blocked_or_unknown` outcome.
+Private media/core/frontend identities, paths, captures, PCM, and failure
+detail stay in the owner-only local receipts and are not fields in the public
+SDK schema. Generated validator controls establish validator behavior, not
+actual RetroArch acceptance. Current-source actual acceptance remains pending
+Plan 09-05.
+
 ## Identity and result records
 
 Schema version 1 uses canonical UTF-8 JSON: object keys sorted lexically,

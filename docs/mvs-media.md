@@ -17,12 +17,13 @@ marked optional because the diagnostic and self-contained GNMV routes do not
 need an external copy. For raw ZIP loading, all three roles are required.
 
 The source-level archive route and public metadata are not a published
-playability result. Private media acceptance and its user-facing evidence remain
-pending in Phase 08; this document does not claim that a commercial title or
-general BIOS set boots. Dated implementation, frontend, audio, and visual
-observations farther below are retained as provenance for their narrow inputs
-and source revisions. They do not substitute for current selected-media
-acceptance or establish broad compatibility. See
+playability result. The later-revision LB2 profile and its archive-layout
+controls are implemented, but current-source private route, audio and
+fresh-process restore acceptance remain pending in Phase 09 Plan 09-05. Phase
+08's separate MSX actual-scene route remains on hold; its local owner stop and
+current-source failure are not evidence for LB2. Dated frontend, audio, and
+visual observations are retained only for their stated inputs and source
+revisions. They do not establish broad compatibility. See
 [audio-contract.md](audio-contract.md) for the separate public sound guest and
 its limitations.
 

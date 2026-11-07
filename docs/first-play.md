@@ -1,11 +1,12 @@
 # First play from a local build
 
 This guide installs the Libretro adapter built from this source tree. The
-published native SDK archives are not RetroArch cores, and this project has no
-released Libretro core/info pair yet. A recognized `.zip` extension is not a
-general compatibility claim: selected ZIP and private media acceptance remain
-pending. No game or BIOS files are included. Use media only when you have the
-right to use it.
+published native SDK archives are not RetroArch cores, and there is no released
+Libretro core/info pair. The source supports selected MSX and later-revision
+Last Blade 2 ZIP profiles; this does not claim broad game compatibility. The
+current-source private Last Blade 2 route, callback-audio and restore receipts
+remain unverified for Phase 09 Plan 09-05. No game or BIOS files are included.
+Use media only when you have the right to use it.
 
 ## Build the core and metadata
 
@@ -66,10 +67,28 @@ when there is no `neogeo.zip` there. A present but unreadable or incompatible
 system copy is reported as an error; it does not silently fall back to the
 neighboring copy.
 
-The loader checks archive structure, required members, sizes and public
-source-metadata identities before preparing content. Passing those checks
-would establish only this bounded source route. It does not establish general
-Neo Geo support or a public playable-game result.
+The selected later-revision Last Blade 2 profile is MVS/AES ID-0243
+(`lastbld2`); the exact pinned member identities and transforms are listed in
+the [media contract](mvs-media.md#later-revision-last-blade-2-source-map).
+The importer uses all eight normalized roles: BIOS, program, fixed, audio
+program, samples, sprites, audio BIOS and Y-zoom. It verifies member identity
+by pinned content metadata, so verified renamed members are allowed. Safe flat
+extras and an unambiguous merged archive can be accepted only when the pinned
+members produce one complete target image. Competing complete images,
+conflicting aliases, incompatible role members, malformed ZIP structure and
+resource-limit overruns are rejected. The selected importer limits both ZIPs
+to 96 MiB each and 128 MiB combined, 64 entries per archive, 8 MiB per expanded
+entry, 134 MiB combined expanded input, 1,920 identity comparisons, and a
+70 MiB plus 112-byte normalized LB2 bundle. These are parser bounds, not an RSS
+cap or a claim about arbitrary archives.
+
+The ordinary player flow is **Load Content → select the intact Last Blade 2
+ZIP**. RetroArch looks for `neogeo.zip` in System/BIOS first and checks beside
+the selected game ZIP only if no system copy exists. These source and loader
+checks do not prove a current private-media route: Plan 09-01's earlier local
+route/audio evidence is historical for the implementation then tested, and
+current-source actual route/audio acceptance remains pending in Plan 09-05.
+They also do not establish general Neo Geo compatibility.
 
 ## Load content
 
@@ -83,10 +102,9 @@ supported suffix:
 | `.zip` | The selected MVS ZIP importer, with `neogeo.zip` found as described above. |
 
 The ZIP route needs the frontend to provide the selected file's full path. Use
-**Load Content** with the ZIP file itself; do not extract it first. The set,
-BIOS bytes, and acceptance status remain narrow and source-controlled. A
-content load can fail even though RetroArch lists `.zip` as a recognized
-extension.
+**Load Content** with the ZIP file itself; do not extract it first. The game
+and BIOS bytes remain user-supplied. A content load can fail even though
+RetroArch lists `.zip` as a recognized extension.
 
 ## Controls
 
@@ -105,27 +123,42 @@ The core reports these P1 controls through the Libretro input descriptors:
 | Select | Coin 1 |
 | Start | P1 Start |
 
-Frontend keyboard bindings depend on your RetroArch input configuration.
-Check **Settings → Input → Port 1 Controls** if you use a keyboard or want to
-change the pad mapping.
+For the bounded first-match route, use P1 coin, Start, direction and the
+configured action button, then release controls between the scheduled inputs.
+The actual current-source first-match acceptance is still pending Plan 09-05;
+the earlier route is retained as historical evidence only. This limited
+first-exchange route does not establish a full game, later stage, roster,
+opponent-two route, or hardware result. Frontend keyboard bindings depend on
+your RetroArch input configuration. Check **Settings → Input → Port 1
+Controls** if you use a keyboard or want to change the pad mapping.
 
 ## SRAM and save states
 
-RetroArch's SRAM file and a save-state file hold different things. SRAM is the
-game's battery-backed progress. A save state captures the machine and can also
-restore the older SRAM bytes from the moment the state was saved.
+RetroArch's raw `SAVE_RAM` view and a save-state file hold different things.
+Raw SRAM is the 65,536-byte battery-backed MVS region exposed by the adapter.
+A save state captures machine state and may restore the historical SRAM bytes
+from its capture point. These frontend files are separate from the native
+`GNSV` v1 durable-save envelope and receipt/acknowledgement API.
 
 | RetroArch setting | Loading an older state does this |
 | --- | --- |
 | `block_sram_overwrite = false` | Restores historical machine state and historical SRAM. |
 | `block_sram_overwrite = true` | Restores machine state but preserves current SRAM, creating a hybrid. This is not an exact historical continuation. |
 
-These are the two observed policies for the pinned local RetroArch route; the
-second also depends on the frontend's SRAM backup allocation. The core does
-not write or rename the frontend's save files. RetroArch may associate SRAM and
-state files with the selected archive path, so moving or renaming a ZIP can
-change which progress files it finds. Keep the content path stable, and back up
-your own SRAM and state files before reorganizing them.
+The second policy depends on the frontend's SRAM backup allocation. Current
+LB2 fresh-process restore and both policies have not been accepted in the
+current-source RetroArch route; Plan 09-05 owns that evidence. State capture is
+requested at a neutral completed-frame boundary. The continuation check uses a
+fresh process with the same pinned input and an independent reset-prefix
+witness. Periodic autosave is disabled during state operations so a background
+writer does not overlap restore. None of these state operations demonstrates
+crash durability or a native `GNSV` acknowledgement. Native GNST snapshot,
+replay, durable-save, public-ABI, profile and configuration compatibility
+identities remain separate; see [frontend continuation](frontend-continuation.md)
+and the [native save contract](native-save.md). The core does not write or
+rename RetroArch's files. RetroArch may associate SRAM and state files with the
+selected archive path, so keep that path stable and back up personal files
+before reorganizing them.
 
 ## If loading fails
 
