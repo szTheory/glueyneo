@@ -1509,12 +1509,36 @@ class ConsumerInputTest(DocumentationCopies, unittest.TestCase):
     def test_copied_documentation_includes_nested_manifest_sources(self) -> None:
         with tempfile.TemporaryDirectory(prefix="playable-docs-sources-") as temporary:
             root = Path(temporary)
+            manifest = json.loads((ROOT / playable.FIXTURE_RIGHTS_MANIFEST).read_text(encoding="utf-8"))
+            identities, _references, malformed = playable._fixture_source_records(manifest)
+            self.assertEqual(malformed, [])
+            guide_pointer = next(pointer for pointer, row in identities
+                                 if row.get("path") == playable.GUIDE.as_posix())
+            preset_pointer = next(pointer for pointer, row in identities
+                                  if row.get("path") == "CMakePresets.json")
+            self.assertEqual(playable.fixture_source_identity_errors(ROOT, ROOT, "HEAD"), [])
+            source_guide = (ROOT / playable.GUIDE).read_text(encoding="utf-8")
+            summary = (self.frontend_summary() if (ROOT / playable.FRONTEND_EVIDENCE).is_file()
+                       else None)
             self.copy_documentation(root)
-            self.assertEqual(playable.fixture_source_identity_errors(root, ROOT, "HEAD"), [])
+            if summary is not None:
+                expected_guide = source_guide.replace(
+                    playable.frontend_status_block(summary), playable.frontend_status_block(None))
+            else:
+                expected_guide, replacements = re.subn(
+                    re.escape(playable.STATUS_BEGIN) + r".*?" + re.escape(playable.STATUS_END),
+                    playable.frontend_status_block(None), source_guide, count=1, flags=re.DOTALL)
+                self.assertEqual(replacements, 1)
+            self.assertEqual((root / playable.GUIDE).read_text(encoding="utf-8"), expected_guide)
+            guide_error = (f"fixture source identity {guide_pointer} does not match the checked-head "
+                           "path and bytes")
+            self.assertEqual(playable.fixture_source_identity_errors(root, ROOT, "HEAD"), [guide_error])
             # This source is nested in the manifest, outside the old outer-row copy.
             (root / "CMakePresets.json").unlink()
             errors = playable.fixture_source_identity_errors(root, ROOT, "HEAD")
-            self.assertTrue(any("/mvs_save_fixture/assertion_sources/1" in error for error in errors), errors)
+            preset_error = (f"fixture source identity {preset_pointer} does not match the checked-head "
+                            "path and bytes")
+            self.assertCountEqual(errors, [guide_error, preset_error])
 
     def test_synthetic_documentation_fixtures_work_without_git_metadata(self) -> None:
         with tempfile.TemporaryDirectory(prefix="playable-source-archive-") as archive_dir, \
