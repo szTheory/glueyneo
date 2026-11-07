@@ -5,9 +5,8 @@ published native SDK archives are not RetroArch cores, and there is no released
 Libretro core/info pair. The source supports selected MSX and later-revision
 Last Blade 2 ZIP profiles; this does not claim broad game compatibility. The
 current-source private Last Blade 2 route, callback-audio and restore receipts
-remain unverified for Phase 09 Plan 09-05. Private media acceptance remains
-pending until those current-source receipts are checked. No game or BIOS files
-are included.
+remain unverified; private media acceptance and these receipts remain pending
+until checked in Phase 09 Plan 09-05. No game or BIOS files are included.
 Use media only when you have the right to use it.
 
 ## Build the core and metadata
