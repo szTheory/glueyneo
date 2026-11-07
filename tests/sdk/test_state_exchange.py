@@ -760,7 +760,13 @@ def run_exchange(debug_runner: Path, release_runner: Path) -> int:
         for record in records:
             print("STATE_EXCHANGE_PAIR " + json.dumps(record, sort_keys=True))
         assertion_count = sum(report.passed_assertions for report in pair_reports)
-        require(len(pair_reports) == 8 and assertion_count > 0,
+        profile_pair_counts = {
+            profile: sum(report.profile == profile for report in pair_reports)
+            for profile in PROFILE_CASES
+        }
+        require(len(pair_reports) == 4 * len(PROFILE_CASES) and
+                profile_pair_counts == {profile: 4 for profile in PROFILE_CASES} and
+                all(report.passed_assertions > 0 for report in pair_reports),
                 "sdk.state.exchange.nonzero-pairs-and-assertions", summary)
         print("STATE_EXCHANGE_RESULT " + json.dumps({
             "schema_version": 1,

@@ -6284,6 +6284,17 @@ class LB2FrontendContractTests(unittest.TestCase):
         receipt_path, receipt = self.make_receipt(manifest)
         public = io.StringIO()
         diagnostic = io.StringIO()
+        process_listing_queries = []
+        real_run = route.subprocess.run
+
+        def run_without_host_process_listing(command, *args, **kwargs):
+            argv = [str(item) for item in command] if isinstance(command, (list, tuple)) else [str(command)]
+            if argv and (argv[0] in {"/bin/ps", "ps", "pgrep"} or
+                         Path(argv[0]).name in {"ps", "pgrep"}):
+                process_listing_queries.append(argv)
+                raise AssertionError("no-launch receipt validation queried host process state")
+            return real_run(command, *args, **kwargs)
+
         argv = ["--mode", "route", "--input-manifest", str(manifest_path),
                 "--output-dir", str(self.output), "--validate-receipt"]
         with mock.patch.object(route, "run_route",
@@ -6292,10 +6303,13 @@ class LB2FrontendContractTests(unittest.TestCase):
                                side_effect=AssertionError("validator launched audio")), \
              mock.patch.object(route, "run_fresh_state_qualification",
                                side_effect=AssertionError("validator launched state")), \
+             mock.patch.object(route.subprocess, "run",
+                               side_effect=run_without_host_process_listing), \
              mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
             self.assertEqual(route.main(argv), 0)
         self.assertEqual(public.getvalue(), 'LB2_LOCAL_ROUTE {"outcome":"pass"}\n')
         self.assertEqual(diagnostic.getvalue(), "")
+        self.assertEqual(process_listing_queries, [])
 
         duplicate = json.dumps(receipt, separators=(",", ":"))[:-1] + \
             ',"status":"pass"}'
