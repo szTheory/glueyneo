@@ -17,6 +17,13 @@ No keyboard event was posted and no RetroArch, route, audio, continuation, or
 policy command was run. The live input gate remains closed. No computer or
 terminal restart has been performed.
 
+The user chose to defer actual acceptance for approximately one or two weeks
+while busy; no requirement or acceptance criterion was waived. Phase 09-04
+remains a later wave depending on completion of Plan 09-03. One possible
+separate investigation is the existing host-contention seed at
+`.planning/seeds/SEED-261024-kuv-host-pacing-qos-and-contention.md`; it remains
+unstarted and would need its own bounded scope.
+
 There is no separate Phase 07 scene, sound, media-selector, or
 `GLUEYNEO_PRIVATE_SCENE_CONTRACT` input. The Phase 09 scene is built at runtime
 from the current LB2 manifest and strictly validated Task-01 route/audio
