@@ -107,7 +107,7 @@ Plans:
   3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
   4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
   5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
-**Plans**: 2/4 plans executed across 4 waves.
+**Plans**: 3/5 plans complete across 5 waves; 09-03 is complete for offline implementation only. FRONT-04 and Phase 09 remain incomplete.
 Plans:
 **Wave 1**
 - [x] 09-01-PLAN.md — Prove one genuine LB2 match route end to end.
@@ -115,11 +115,16 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 09-02-PLAN.md — Preserve state compatibility and independent-instance behavior.
 
-**Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 09-03-PLAN.md — Restore a match across a fresh RetroArch process under both SRAM policies.
+**Wave 3** *(complete; offline scope per D9-06)*
+- [x] 09-03-PLAN.md — Implement and verify continuation/policy tooling offline; actual FRONT-04 remains open.
 
-**Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 09-04-PLAN.md — Document the proven player route and close evidence/privacy checks.
+**Wave 4** *(ready; OFFLINE ONLY)*
+- [ ] 09-04-PLAN.md — Complete docs/privacy and source-bound validator implementation using generated clean/known-bad evidence only.
+
+**Wave 5** *(depends on 09-04; DEFERRED ACTUAL LIVE ACCEPTANCE)*
+- [ ] 09-05-PLAN.md — After explicit live resume and changed usable access, refresh current-source Task-01 route/audio and prove actual fresh-process continuation under both SRAM policies.
+
+**Current route:** `$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha` selects only offline work and stops after that wave. Do not retry unchanged access or select Wave 5 from offline completion. The approximate 1–2 week wait is a reminder, not an automatic timer. Phase 08 GUIHOLD and Phase 10's dependency on both phases remain unchanged.
 **UI hint**: no
 
 ### Phase 10: Downloaded player proof and Playstead handoff
@@ -211,7 +216,7 @@ and phase boundaries preserved. The original Phase 08 plan set has seven of eigh
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 08. ZIP and BIOS first play | v0.3 | 14/15 | Incomplete; Plan 06 remains under GUIHOLD; all non-GUI gaps are complete | - |
-| 09. Last Blade 2 and safe progress | v0.3 | 2/4 | In Progress | - |
+| 09. Last Blade 2 and safe progress | v0.3 | 3/5 | Offline Wave 4 ready; actual Wave 5 deferred; FRONT-04 pending | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
@@ -219,6 +224,10 @@ duplicates. Requirements and roadmap approval are complete; all delivery work
 remains pending.
 
 ## Approval and next action
+
+**Current routing override (2026-11-07):** Phase 09's completed offline 09-03 now has a summary, 09-04 is runnable offline, and actual 09-05 remains deferred. Next is `$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha`; stop after offline work without retrying unchanged access. Phase 09/FRONT-04 remain incomplete. Phase 10 still requires both Phases 08 and 09. The host-pacing seed is unstarted and outside this milestone. Earlier Phase 08 routing below is historical and cannot release GUIHOLD.
+
+### Historical Phase 08 routing
 
 The user approved the roadmap on 2026-10-30. Discussion/planning, original
 non-GUI execution/review, and gap plans 08-09 through 08-15 are saved. Plans

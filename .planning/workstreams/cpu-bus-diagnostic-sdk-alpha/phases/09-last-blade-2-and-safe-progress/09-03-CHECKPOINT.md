@@ -1,10 +1,13 @@
 # Phase 09 Plan 09-03 checkpoint — offline implementation complete
 
-**Plan 09-03 and Phase 09 remain incomplete.** The fresh-process continuation
-and two-policy SRAM flows, generated-data controls, public checks, and offline
-review are complete. Actual LB2 RetroArch continuation and policy acceptance
-have not run, so FRONT-04 remains pending. No normal Plan 09-03 summary is
-written.
+**Current route, 2026-11-07 (D9-06): Plan 09-03 is complete for offline
+implementation only**, as recorded in [09-03-SUMMARY.md](09-03-SUMMARY.md)
+from the existing evidence below. Actual continuation/policy acceptance has
+not run; FRONT-04 and Phase 09 remain incomplete. Next is
+`$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha` for offline
+09-04 only. Actual 09-05 is separately deferred. Do not retry the unchanged
+access preflight, request more permissions, restart the computer/terminal or
+launch a frontend. No user action is needed to preserve that stop.
 
 ## Current gate
 
@@ -18,8 +21,9 @@ policy command was run. The live input gate remains closed. No computer or
 terminal restart has been performed.
 
 The user chose to defer actual acceptance for approximately one or two weeks
-while busy; no requirement or acceptance criterion was waived. Phase 09-04
-remains a later wave depending on completion of Plan 09-03. One possible
+while busy; no requirement or acceptance criterion was waived. Revised Plan
+09-04 is ready for offline Wave 4; actual acceptance is isolated in Wave 5 /
+09-05. This delay is a reminder only, not a timer or recurring retry. One possible
 separate investigation is the existing host-contention seed at
 `.planning/seeds/SEED-261024-kuv-host-pacing-qos-and-contention.md`; it remains
 unstarted and would need its own bounded scope.
@@ -59,10 +63,12 @@ report comparison, with a generated stale-report regression. A separate
 generated control proves that any route row after the exact final-neutral
 capture boundary is rejected. These checks establish offline behavior only.
 
-## Remaining live acceptance
+## Deferred Plan 09-05 actual live acceptance
 
-Before live commands, the Python runner's keyboard-event preflight and actual
-RetroArch display/input access must pass. The Accessibility toggle alone
+Only after explicit user live resume and a changed access condition may the
+runner's keyboard-event preflight be checked once; it and actual RetroArch
+display/input access must pass before live commands. Elapsed time or offline
+completion never triggers that check. The Accessibility toggle alone
 does not satisfy the preflight. Source the ignored local runner settings
 without printing them, allocate fresh ignored output directories, and refresh
 current Task-01 route/audio
@@ -81,17 +87,19 @@ python3 tools/mvs/qualify_local_lb2.py --mode policies --input-manifest "$PHASE0
 
 Do not run this sequence until both live input preconditions pass. Preserve
 every failed receipt and use a fresh output directory for each retry. Synthetic
-results cannot substitute for these actual frontend outcomes. Phase 09-04
-remains behind Plan 09-03, and the Phase 08 safety stop is unchanged.
+results cannot substitute for these actual frontend outcomes. This sequence
+belongs only to deferred 09-05. Offline 09-04 uses generated evidence only;
+the Phase 08 safety stop is unchanged.
 
 ## Saved setup and next step
 
 Current manifests, ignored settings, the failed route receipt, this checkpoint,
 and the active workstream state are retained. Private media names, paths,
 hashes, captures, and receipt contents are not written here. It is safe to
-clear context; no computer or terminal restart has been needed. If a future
-fresh-process keyboard preflight and display/input check pass, the next GSD
-command is
-`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. The executor then
-refreshes route/audio receipts and performs actual continuation and policy
-acceptance.
+clear context; no computer or terminal restart has been needed. The next
+command is `$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha`.
+It performs only offline docs/privacy/validator work, then stops. No automatic
+Wave 5 selection or unchanged preflight retry follows. After the user
+explicitly resumes live acceptance with changed usable access, the later
+command is `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`,
+subject to 09-05's entry checkpoint and completed offline work.

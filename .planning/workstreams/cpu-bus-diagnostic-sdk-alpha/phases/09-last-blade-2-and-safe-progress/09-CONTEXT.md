@@ -78,6 +78,25 @@ verbatim user answers.
   snapshots and existing MSX/GNFX/GNMV routes under their current contracts;
   never relabel old state or disable serialization to conceal a gap.
 
+### Offline sequencing while actual frontend access is deferred
+
+- **D9-06 (2026-11-07):** Complete useful offline work without restarting the
+  computer or terminal or repeating the unchanged keyboard-event preflight.
+  Record Plan 09-03's already-finished implementation, generated controls,
+  builds/tests and review as offline plan completion only; FRONT-04 and Phase
+  09 remain incomplete. Execute Plan 09-04 as offline documentation, privacy
+  and source-bound receipt-validator work using generated clean/known-bad
+  evidence only. Put refreshed current-source Task-01 route/audio, actual
+  fresh-process continuation and both SRAM policies in separately named Plan
+  09-05 after the user explicitly resumes live acceptance and keyboard-event
+  plus display/input access are available. Preserve every actual criterion,
+  failed/stale receipt, Phase 08 GUIHOLD and Phase 10's dependency on both
+  phases. Use the executor's explicit offline wave filter; never fall through
+  to live checks from offline completion. The approximate 1–2 week wait is a
+  reminder, not a timer, polling loop, recurring retry or permission renewal.
+  Keep the host-pacing seed unstarted and outside the active milestone unless
+  separately scoped and approved.
+
 ### The agent's discretion
 
 - Research and planning choose the repeatable fighter/opponent, P1 actions,

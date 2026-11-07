@@ -1,6 +1,6 @@
 # Phase 09 source coverage, assumptions and planning decisions
 
-Planning artifact only, 2026-11-01. No build, runtime test, ROM/BIOS/private capture inspection, RetroArch session or Phase 08 campaign was run. All requirements and actual gameplay/continuation acceptance remain pending. Plan structure/schema validation is administrative evidence only.
+Initial planning artifact, 2026-11-01; sequencing revised 2026-11-07 per D9-06. Planning-time status below is historical; current summaries and STATE own completed execution evidence. No build, runtime test, ROM/BIOS/private capture inspection, RetroArch session or Phase 08 campaign was run. All requirements and actual gameplay/continuation acceptance remain pending. Plan structure/schema validation is administrative evidence only.
 
 ## Execution dependency and ownership map
 
@@ -8,14 +8,15 @@ Planning artifact only, 2026-11-01. No build, runtime test, ROM/BIOS/private cap
 |---|---:|---|---|---|
 | 09-01 | 1 | Existing ZIP/BIOS loader, privately supplied selected inputs at execution | Genuine LB2 route, profile/sample/media contract, strict local harness, archive/audio controls | None; missing external input/access blocks actual evidence |
 | 09-02 | 2 | 09-01 genuine profile, exact sample extent and baseline identity | Canonical LB2 state/save identity, old snapshot/atomicity and independent native process/isolation evidence | None; a demonstrated new breaking format decision must be escalated before implementation |
-| 09-03 | 3 | 09-01 frozen route/PCM contract; 09-02 state codec and native witness | Actual distinct-process restore, historical/hybrid SRAM witnesses and owned lifecycle | None; missing actual frontend access remains blocked |
-| 09-04 | 4 | All executable outcomes and source identities | Player docs, raw-evidence validator, current rights/source gates and review | None; verification/shipping retain named boundaries |
+| 09-03 | 3 | 09-01/02 implementation and native witness | Completed offline continuation/policy implementation, generated controls/build/review and accurate summary | Complete offline only; actual scope moved intact to 09-05 |
+| 09-04 | 4 | Completed 09-01/02/03 public implementation evidence, no live receipts/access | Offline player docs, complete mode-dispatched validator, generated clean/known-bad controls, rights/source gates and review | Stop after explicit --wave 4; no live preflight |
+| 09-05 | 5 | Completed 09-04 plus explicit live resume and changed usable keyboard/display/input access | Fresh actual route/audio parents, distinct-process continuation/both SRAM policies and all raw mode validations | Blocking deferred-live entry; no unchanged retry or timer |
 
 Shared source/harness/docs/CMake mutations require sequential waves; no same-wave file overlap exists. Tasks list exact files/read-first/contracts. No phase dependency on Phase 08 is introduced. Phase 08 GUI/campaigns remain owner-stopped and its failed/incomplete/older receipts cannot satisfy Phase 09. LOAD-02's existing MSX archive-layout/native regression checks do not run an MSX gameplay campaign or admit PLAY-01.
 
-The leading tracer spans eleven files because a second genuine cartridge profile crosses six current C/header seams plus CTest, generated regression and actual frontend orchestration. Splitting it into independent header/import/runtime/frontend tasks would violate the required genuine end-to-end tracer before expansion. This is an explicit **task file-count sizing exception for checker review**, not hidden scope reduction; all expansion tasks touch at most five files. Plan 01's projected 62,000 execution tokens include bounded current seam reads, tests, actual route and fix loop; later plans are 34,000 / 33,000 / 16,000. `estimate-calibration` returned factor 1, sample_count 0, confidence low. Estimates are projections, not measured runtime or an execution budget. If the checker requires a smaller decomposition, preserve the real slice and revise the executable grouping; do not replace actual route proof with horizontal setup or silently remove a requirement.
+The leading tracer spans eleven files because a second genuine cartridge profile crosses six current C/header seams plus CTest, generated regression and actual frontend orchestration. Splitting it into independent header/import/runtime/frontend tasks would violate the required genuine end-to-end tracer before expansion. This is an explicit **task file-count sizing exception for checker review**, not hidden scope reduction; all expansion tasks touch at most five files. Plan 01's projected 62,000 execution tokens include bounded current seam reads, tests, actual route and fix loop; original later estimates were 34,000 / 33,000 / 16,000. Revised 09-04 projects 20,000 and 09-05 24,000 tokens (factor 1, sample_count 0, confidence low). `estimate-calibration` returned factor 1, sample_count 0, confidence low. Estimates are projections, not measured runtime or an execution budget. If the checker requires a smaller decomposition, preserve the real slice and revise the executable grouping; do not replace actual route proof with horizontal setup or silently remove a requirement.
 
-Plan 02's eleven-file aggregate is justified by three separate additive concerns in ordered tasks: native identity/atomic restore (five files), old snapshot/save policy (four), and independent-instance/process witness (four). Shared instance/test files make the union eleven; no task exceeds five files. The 34,000-token estimate remains low-confidence and below budget. This preserves clear ownership and the four-plan sequence without concurrent edits to shared state code.
+Plan 02's eleven-file aggregate is justified by three separate additive concerns in ordered tasks: native identity/atomic restore (five files), old snapshot/save policy (four), and independent-instance/process witness (four). Shared instance/test files make the union eleven; no task exceeds five files. The 34,000-token estimate remains low-confidence and below budget. This preserves clear ownership and the ordered sequence without concurrent edits to shared state code.
 
 No newly unapproved one-way change is planned. Existing schemas/API/ABI preservation and privacy are locked decisions. Adding profile/config meaning is rated costly, internal resolver/observer work reversible. A newly demonstrated state-format/public-ABI break requires an immediate decision checkpoint before implementation, with evidence and migration alternatives; it is not preapproved here. No package installation is planned; existing audited pins remain fixed.
 
@@ -25,19 +26,19 @@ Every row is planned coverage, not completed implementation.
 
 | SOURCE | Item | Plan / task | Status |
 |---|---|---|---|
-| GOAL | Ordinary selected LB2 ZIP→genuine machine→bounded P1 match→fresh RetroArch restore while existing profiles remain usable | 09-01-01; 09-02-01..03; 09-03-01..02 | COVERED |
+| GOAL | Ordinary selected LB2 ZIP→genuine machine→bounded P1 match→fresh RetroArch restore while existing profiles remain usable | 09-01-01; 09-02-01..03; 09-03 offline; 09-05-02..03 actual | COVERED |
 | GOAL | Both selected layouts, verified renames/unambiguous extra revisions; explicit ambiguous/incompatible rejection | 09-01-02 | COVERED |
 | GOAL | Title/start→selection→active match, movement/attack, coherent video and representative sound | 09-01-01, 09-01-03 | COVERED |
-| GOAL | Fresh-process guest/video/PCM/time and both declared SRAM policies | 09-03-01..02 | COVERED |
+| GOAL | Fresh-process guest/video/PCM/time and both declared SRAM policies | 09-03 offline harness; 09-05-03 actual | COVERED |
 | GOAL | Separate identities, wrong-game atomic rejection, valid older snapshots | 09-02-01..02 | COVERED |
 | GOAL | MSX/GNFX/GNMV loading/progress and per-instance isolation | 09-01-02; 09-02-02..03; 09-04-02 | COVERED |
 | REQ | LOAD-02 | 09-01; 09-04 | COVERED |
-| REQ | PLAY-02 | 09-01; 09-03; 09-04 | COVERED |
-| REQ | FRONT-04 | 09-02; 09-03; 09-04 | COVERED |
+| REQ | PLAY-02 | 09-01; 09-03/04 offline; 09-05-02 actual refresh | COVERED |
+| REQ | FRONT-04 | 09-02 native; 09-03/04 offline; 09-05-03 actual final owner | COVERED |
 | REQ | STATE-05 | 09-01; 09-02; 09-03; 09-04 | COVERED |
 | CONTEXT | D9-01 selected P1 Kaede vs P2 Moriya; RIGHT 8 / neutral 1 / A 1 / neutral 30 guest frames; fixed 3600-guest-frame ceiling; ordinary stage/default recorded privately; semantic first-exchange proof remains execution-gated | 09-01-01; 09-03-01 | COVERED |
 | CONTEXT | D9-02 match music + P1 sound, matched omitted action, callback-only claim | 09-01-03; 09-04-01 | COVERED |
-| CONTEXT | D9-03 neutral completed-frame capture, same pinned inputs fresh process, fixed suffix/independent witness, both SRAM modes/autosave off | 09-02-03; 09-03-01..02 | COVERED |
+| CONTEXT | D9-03 neutral completed-frame capture, same pinned inputs fresh process, fixed suffix/independent witness, both SRAM modes/autosave off | 09-02-03; 09-03 offline; 09-05-03 actual | COVERED |
 | CONTEXT | D9-04 selected later revision, full pinned identity, aliases/unambiguous merge, competing images/roles reject, no order/basename choice or catalogue | 09-01-01..02 | COVERED |
 | CONTEXT | D9-05 separate identity domains, atomic incompatible restore, old snapshots/routes and serialization retained | 09-02-01..03; 09-04-01..02 | COVERED |
 | RESEARCH | Pinned MAME/FBNeo 14-member later lastbld2 map, transforms and shared board roles | 09-01-01 | COVERED |
@@ -51,8 +52,9 @@ Every row is planned coverage, not completed implementation.
 | RESEARCH | Sustained active-match PCM, matched action omission, explicit sample/frame/encoding/prefix evidence | 09-01-03 | COVERED |
 | RESEARCH | Full GNST capture/validation/staged commit, cached capacity, separate state/save/replay/ABI, old bytes | 09-02-01..02 | COVERED |
 | RESEARCH | Independent instance/process witness, future guest/video/PCM/time and native save ownership | 09-02-01..03; 09-03-01..02 | COVERED |
-| RESEARCH | Actual fresh RetroArch process differs from native replay/same-process state analog | 09-03-01 | COVERED |
+| RESEARCH | Actual fresh RetroArch process differs from native replay/same-process state analog | 09-03 offline harness; 09-05-03 actual | COVERED |
 | RESEARCH | Strict private receipt/path/current-source boundary, synthetic public fixtures and preserved failures | 09-01-01; 09-03-01..02; 09-04-02 | COVERED |
+| CONTEXT | D9-06 completed offline 09-03, runnable offline 09-04, deferred actual 09-05, no unchanged access retry/timer, unchanged Phase 08/10 gates and unstarted seed | 09-03 SUMMARY; 09-04; 09-05-01..03; STATE/ROADMAP/checkpoint | COVERED |
 | RESEARCH | Existing C17/CMake/CTest/zlib/YMFM/Unity, no new packages or framework | Every plan | COVERED |
 | RESEARCH | Validation Wave 0 gaps, registration, --no-tests=error and measured feedback cost | 09-01-01..02; 09-02-01; 09-03-01; 09-04-02; 09-VALIDATION.md | COVERED |
 | RESEARCH | ASVS 5.0.0 L1 hostile archive/state/private-output threats and high-threat blocking | All per-plan threat registers | COVERED |
@@ -135,10 +137,15 @@ No-silent-drop equality: 40 recalled = 8 kept + 12 canon referrals + 20 routine 
 
 The 22 tracked analogs in 09-PATTERNS.md are reused by ownership, candidate/commit, endian state, private input, callback and CMake test patterns. `src/host/mvs_archive.h` and `tools/mvs/mvs_import.c` remain read-first consumers because the existing buffer/status API and CLI can carry the new selected profile without a required interface change. If a tested bound actually requires an edit, record its exact consumer impact as an execution deviation.
 
-Two new source paths are justified: `tools/mvs/qualify_local_lb2.py` keeps LB2's profile/schedule/receipt ownership independent from stopped MSX campaign constants, and `tests/libretro/test_lb2_frontend.py` gives the new route/state/evidence cases a narrow public recurring suite. Both compose existing helpers; neither creates a second emulator/archive framework or infers frontend proof from native replay. Existing SDK fresh-process analog remains native-only; Plan 03 supplies the missing actual frontend process boundary. `src/sdk_private.h` is an additional grounded seam because explicit profile-owned sample extents cross the private sound creation interface. No external library choice, dependency install or pin change is needed.
+Two new source paths are justified: `tools/mvs/qualify_local_lb2.py` keeps LB2's profile/schedule/receipt ownership independent from stopped MSX campaign constants, and `tests/libretro/test_lb2_frontend.py` gives the new route/state/evidence cases a narrow public recurring suite. Both compose existing helpers; neither creates a second emulator/archive framework or infers frontend proof from native replay. Existing SDK fresh-process analog remains native-only; Plan 03 implements the frontend process boundary offline and Plan 05 supplies its actual evidence. `src/sdk_private.h` is an additional grounded seam because explicit profile-owned sample extents cross the private sound creation interface. No external library choice, dependency install or pin change is needed.
 
 ## Administrative validation and handoff
 
-Validate all four files with installed `frontmatter.validate --schema plan` and `verify.plan-structure`, inspect closing output tags, run `git diff --check`, then let the separate checker assess scope, source fidelity and runnable commands. The orchestrator owns ROADMAP/STATE and the single scoped planning commit. Planning does not build or execute any listed verify command.
+Validate all five files with installed `frontmatter.validate --schema plan` and `verify.plan-structure`, inspect closing output tags, run `git diff --check`, then let the separate checker assess scope, source fidelity and runnable commands. The revised ROADMAP/STATE/checkpoint preserve routing; this replan is explicitly uncommitted. The orchestrator owns independent review and any later authorized scoped commit. Planning does not build or execute any listed verify command.
 
-After accepted planning, the next named step is `$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. It starts implementation and authorized local evidence work; this planning task does not start it. Preserve the separate user/model boundary and Phase 08 stop.
+After accepted planning, the next named step is `$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha`. It selects only offline 09-04 and excludes actual 09-05; no implementation test or access preflight runs in this planning task. Preserve the separate user/model boundary and Phase 08 stop.
+
+
+## Revised evidence ownership (2026-11-07)
+
+Every original in-scope row remains COVERED; scheduling changes no acceptance criterion. Earlier 09-03 references to implementation/generated controls remain valid. Every actual fresh-process/policy evidence owner formerly in 09-03 is now 09-05-03, with fresh actual route/audio parents in 09-05-02. Plan 09-04 proves production-validator correctness using generated clean/known-bad inputs only and cannot promote actual outcomes. Its live-dependent P09-03/05/06 dispositions remain unresolved until matching 09-05 raw evidence; generated negative controls alone never close actual acceptance. Historical 09-01/02 summaries retain original admissions/identities. No deferred idea or host-pacing work is added; Phase 08 GUIHOLD and Phase 10 dependencies remain intact.

@@ -1,4 +1,63 @@
-## VERIFICATION PASSED
+## Revised offline/live planning status — 2026-11-07
+
+The initial independent review below applies to the superseded four-plan set. The revised split preserves all actual criteria and adds D9-06 scheduling.
+
+| Plan | Wave | Current scope | Dispatch |
+|---|---:|---|---|
+| 09-01 | 1 | Existing genuine profile/layout/route/audio execution | Complete; history unchanged |
+| 09-02 | 2 | Existing native/adapter compatibility/process/isolation | Complete; history unchanged |
+| 09-03 | 3 | Completed offline continuation/policy implementation and generated checks/review | Complete offline only; FRONT-04 open |
+| 09-04 | 4 | Docs/privacy/complete source-bound validator with generated clean/known-bad controls | Only next offline selection |
+| 09-05 | 5 | Refreshed actual route/audio, fresh-process continuation and both SRAM policies | Deferred blocking entry after explicit live resume and changed access |
+
+Next execute command: `$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha`. It excludes live 09-05; no preflight, automatic timer or unfiltered fallthrough is permitted. Phase 09/FRONT-04 remain incomplete, Phase 08 GUIHOLD remains intact and Phase 10 still requires both phases. Goal, requirements and D9-01..05 criteria remain unchanged. Validator correctness and actual acceptance have separate evidence owners.
+
+## Historical independent review — VERIFICATION PASSED
+
+### Replan administrative checks (2026-11-07)
+
+- Installed `frontmatter.validate --schema plan` and `verify.plan-structure`
+  return valid for all five plans. The newly added human-action checkpoint's
+  required `<verification>` field was added after the first structure check
+  rejected it; the corrected check passes. No unresolved structure finding
+  remains.
+- `phase-plan-index 09 --ws cpu-bus-diagnostic-sdk-alpha` recognizes completed
+  09-01/02/03 summaries, reports only 09-04 ready, and leaves 09-05 not ready
+  on 09-04. Wave ownership is unique and sequential with no same-wave overlap.
+- `init.execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha` recognizes
+  the intended Phase 09/workstream and five plans. The installed executor's
+  wave filter selects only Wave 4; its partial-wave handler stops before phase
+  verification whenever any incomplete plan remains, including deferred 09-05.
+  Project D9-06 additionally forbids offering an unfiltered automatic resume.
+- Revised PLAN files end at `</output>` without continuation sentinels;
+  `git diff --check` passes. Saved ignored runner settings, build evidence
+  directory and optional seed exist; no private values or raw receipts were
+  printed or read for acceptance.
+- No implementation, builds/tests, access probe, frontend, commit or Phase 08
+  campaign ran. Existing unrelated dirty files remain outside this replan.
+
+The old index warning classifies `09-PLAN-CHECK.md` as a noncanonical
+plan-shaped report and skips it; the five canonical execution plans are
+correctly found. Do not rename this review report into an executable plan.
+### Independent checker — revised split passed
+
+The installed `gsd-plan-checker` independently reviewed all five plans on
+2026-11-07 and returned `VERIFICATION PASSED`, with no blockers, warnings, or
+advisories. It confirmed:
+
+- LOAD-02, PLAY-02, FRONT-04, and STATE-05 remain covered; actual FRONT-04
+  acceptance remains pending.
+- 09-04 uses generated validator controls only, and these cannot satisfy the
+  real RetroArch route, continuation, or SRAM-policy criteria.
+- The 09-04 offline wave filter selects no live work and the executor stops
+  before phase verification while 09-05 remains incomplete.
+- Phase 08 GUIHOLD, Phase 10's dependencies, and the unstarted host-pacing
+  candidate remain unchanged.
+
+This verdict applies to the revised five-plan set; it does not execute the
+plans or claim phase completion.
+
+The historical `issues: []` below belongs only to the initial four-plan review.
 
 **Phase:** 09 — Last Blade 2 and safe progress  
 **Plans verified:** 4  

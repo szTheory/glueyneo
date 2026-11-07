@@ -158,7 +158,10 @@ implementation. Phase 08 has thirteen allocated plans, eight complete. Revised 0
 08-13 pass independent planning review; 08-06 actual acceptance is held and
 the remaining four gap plans are uncompleted. STATE-05 is complete on the native
 compatibility, safe-restore, and retained-profile evidence in Phase 09 Plan 09-02;
-FRONT-04 remains pending actual RetroArch fresh-process acceptance in Plan 09-03.
+FRONT-04 remains pending actual RetroArch fresh-process acceptance and both SRAM
+policies in Plan 09-05. Plan 09-03 is complete for offline implementation only;
+09-04's offline docs/validator work cannot fulfill actual acceptance. This
+sequencing clarification changes no requirement wording or status.
 
 Phase 08 includes the working Metal Slug X archive layout, useful installable
 artifacts and player instructions immediately. Phase 09 owns final acceptance

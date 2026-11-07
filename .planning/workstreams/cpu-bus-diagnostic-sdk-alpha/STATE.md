@@ -4,18 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
-current_plan: 3
+current_plan: 4
 status: executing
-stopped_at: Plan 09-03 offline work complete; user defers live acceptance about 1–2 weeks; Core Graphics keyboard preflight remains denied after Python Accessibility was enabled
-last_updated: "2026-11-07T14:23:56Z"
+stopped_at: Phase 09 replan independently checked; next execute only offline Wave 4; actual 09-05 deferred without repeated access preflight
+last_updated: "2026-11-07T15:03:57Z"
 last_activity: 2026-11-07
-last_activity_desc: User deferred live frontend acceptance about 1–2 weeks; Python Accessibility grant did not satisfy Core Graphics keyboard preflight; no live frontend command was run
+last_activity_desc: Independent checker passed the five-plan replan; 09-04 is the only next wave and 09-05 actual acceptance remains deferred
 state_head: e93ddb3293e9a3a23c850bea55e973ced07b7e93
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 19
-  completed_plans: 16
+  total_plans: 20
+  completed_plans: 17
   percent: 0
 ---
 
@@ -32,18 +32,18 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
-Current Plan: 3
-Total Plans in Phase: 4
-Last finished plan: Phase 09 Plan 09-02; Phase 08 Task 08-06-02 remains incomplete pending its separate stopped acceptance path
-Status: Plan 09-03 offline implementation, checks, and review are complete; user defers actual frontend acceptance about 1–2 weeks while the keyboard-event preflight remains blocked
-Last activity: 2026-11-07 — Python Accessibility was enabled, but a fresh process still failed the keyboard-event preflight; no live frontend command was run
-Requirement tracking: LOAD-02, PLAY-02, and STATE-05 complete; FRONT-04 remains pending actual RetroArch fresh-process acceptance in Plan 09-03.
+Current Plan: 4
+Total Plans in Phase: 5
+Last finished plan: Phase 09 Plan 09-03 (offline implementation only); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
+Status: Offline 09-03 is summarized; 09-04 is ready in offline-only Wave 4. Actual 09-05 is deferred until explicit live resume and changed usable access
+Last activity: 2026-11-07 — Replan and independent plan check completed; no implementation, build, test, access preflight or frontend command ran
+Requirement tracking: LOAD-02, PLAY-02, and STATE-05 retain existing completion records; FRONT-04 remains pending actual fresh-process continuation and both SRAM policies in 09-05. Offline completion cannot close it.
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 19 plans are allocated across Phases 08 and 09. Phase 08 Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence. Phase 09 has four plans; Phase 10 planning remains TBD.
+Current milestone: 20 plans are allocated across Phases 08 and 09. Phase 08 Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence. Phase 09 has five plans, three complete (09-03 offline only); Phase 10 stays blocked by Phases 08 and 09 and its planning remains TBD.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09 estimates remain low-confidence and Phase 10 has no plan count yet; plan allocations are not measured velocity.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -499,7 +499,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-11-06T17:21:02Z
-**Stopped at:** Plan 09-03 offline implementation and review checkpoint saved; live acceptance awaits keyboard/display-input access and refreshed current Task-01 route/audio evidence
+**Stopped at:** Offline/live replan saved; 09-03 offline summary complete; next execute selects only Wave 4 / 09-04; actual 09-05 deferred without unchanged access retries
 **Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
@@ -649,12 +649,41 @@ fixed a stale importer identity gap, with a generated report-rejection
 regression. A separate generated control rejects any route row after the exact
 final-neutral capture boundary. These results establish offline behavior only.
 
-Current Task-01 route/audio receipts must be refreshed after current source
-identity changes. When keyboard-event and display/input access pass, use fresh
-ignored outputs for route, binding prepare, audio pair, and binding finalize;
-then run actual continuation and policies modes. Preserve failed receipts and
-never replace them with synthetic evidence. `FRONT-04` and Plan 09-03 remain
-incomplete; Plan 09-04 remains gated and Phase 08's safety stop is unchanged.
-The next actor is the phase executor. Context can be cleared; resume with
-`$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. No computer or
-terminal restart is needed.
+This execution history is superseded for routing by the offline/live replan
+below. The saved checks establish offline behavior only; actual FRONT-04
+remains open in 09-05.
+
+## Current Handoff (2026-11-07): Offline Wave 4 Only
+
+The user asked to route around unavailable keyboard access and defer actual
+acceptance approximately 1–2 weeks. D9-06 preserves every actual criterion:
+09-03's existing offline implementation/checks/review now has a summary;
+09-04 implements docs/privacy and the complete source-bound validator using
+generated clean/known-bad data only; 09-05 owns current-source Task-01
+route/audio refresh, real fresh-process continuation and both SRAM policies.
+This planning reconciliation ran no implementation or test and promoted no
+requirement status.
+
+**Next command:**
+`$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha`.
+The user starts that named execute step; the executor then acts within
+offline 09-04 and stops after Wave 4. The explicit filter excludes live
+Wave 5. Do not use an unfiltered execute command, retry the unchanged keyboard
+preflight, request more permissions, restart the computer/terminal, launch
+RetroArch or advance to phase verification/UAT from offline completion. The
+delay is a reminder only, not a timer or recurring attempt. No user action is
+needed to keep live acceptance stopped.
+
+Actual current-source receipt validation and FRONT-04 stay open until the
+user explicitly resumes 09-05 after access conditions change and keyboard-event
+plus display/input access pass. Then fresh route/audio parents must use new
+ignored outputs while preserving failed/stale receipts and original evidence
+identities. Phase 08 GUIHOLD is unchanged; Phase 10 stays blocked by both phases.
+The optional `.planning/seeds/SEED-261024-kuv-host-pacing-qos-and-contention.md`
+remains unstarted and outside the milestone pending separate scope approval.
+
+Context can be cleared after the planning checks recorded in 09-PLAN-CHECK.md.
+Keep this checkout, ignored `local/qualification/phase09/execution.env`,
+manifests, private media/receipts and existing `build/` evidence. Fresh-chat
+entry: this handoff, 09-03-SUMMARY.md, 09-03-CHECKPOINT.md and revised
+09-04/09-05 plans. No conversation-only setup is required.
