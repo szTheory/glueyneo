@@ -403,9 +403,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "1e6085db3f3cf2668dc82d745b11072b65fb98f071d87c58299914f87c528bce",
-        "bytes": 214530,
-        "source_revision": "b78bd6f33bf85fb3ebd6f8241885f9db99d616e6",
+        "sha256": "e54fad822e986682f601057f60bcc948a148d6d6158ed35d7e4ae4e56493bbcf",
+        "bytes": 214823,
+        "source_revision": "cb37a0fd0eda8d02067a5956d83a50b29bf61695",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -1172,12 +1172,12 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 214530,
-        "sha256": "1e6085db3f3cf2668dc82d745b11072b65fb98f071d87c58299914f87c528bce",
+        "bytes": 214823,
+        "sha256": "e54fad822e986682f601057f60bcc948a148d6d6158ed35d7e4ae4e56493bbcf",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "b78bd6f33bf85fb3ebd6f8241885f9db99d616e6"
+        "source_revision": "cb37a0fd0eda8d02067a5956d83a50b29bf61695"
       },
       {
         "path": "tools/workflow/ci_policy.py",
