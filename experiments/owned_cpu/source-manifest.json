@@ -20,7 +20,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "CMakeLists.txt",
-      "sha256": "1c8dedad3a4fbdebd1cf2a6e489038492aa692e80f170a624e6f45a8dd254f56",
+      "sha256": "6c402e2b367d0105189924e6ebc2b7f89578773906eb2bdfedeae08f5a24668c",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
@@ -368,7 +368,7 @@
       "notice": "LICENSE",
       "origin": "authored",
       "path": "tests/owned_cpu/test_timing.c",
-      "sha256": "5772e36ecd029b17bc5e2c6e1ab8c24f0991e28c08c73f2bda40c1e92a789579",
+      "sha256": "9b5f0c1907b025899f317ab037e99b409aca4529c510e10ae465eadc33e7dee3",
       "source": "Glueyneo original; exact bytes identified by SHA-256",
       "update_owner": "Glueyneo maintainers"
     },
