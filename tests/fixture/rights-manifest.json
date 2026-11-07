@@ -596,12 +596,12 @@
       },
       {
         "path": "README.md",
-        "bytes": 1447,
-        "sha256": "083b39b1ae7e00026a18b79a36a37c60931731191c1ce64d277cd12276fe4e1a",
+        "bytes": 1495,
+        "sha256": "52f3917eb80d8e1608b4fd2e9ed6e5013037ffa58a6ed92ca0d73f2002d98eab",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "bb0ecb8ef5547c9b469dacde7d11a433ea6327d5"
+        "source_revision": "476bb8c054dc78cf584bf6a8ffe8834525f00759"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -641,12 +641,12 @@
       },
       {
         "path": "docs/first-play.md",
-        "bytes": 9366,
-        "sha256": "d2b9accc9c305dfc3c629e353c6a45ca501342d80d58d3703529584106c8a5c6",
+        "bytes": 9540,
+        "sha256": "4805c9a56481ee45bc8d6982fc28fbbf8d29db350c2ed0ef1e8ca4e84b5a0c59",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "95e9544b867f113cf0c24789e7181a5e39cb0840"
+        "source_revision": "12e3a24d2057cc9787f3232bd79d55d4838e4dc5"
       },
       {
         "path": "docs/first-playable-build.md",
