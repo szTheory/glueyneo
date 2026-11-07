@@ -8,10 +8,14 @@ written.
 
 ## Current gate
 
-The last keyboard-event preflight returned false for
-`CGPreflightPostEventAccess`, and display/input control is unavailable in this
-session. No RetroArch, route, audio, continuation, or policy command was run.
-The user does not need to restart the computer or terminal.
+Codex UI can inspect and navigate System Settings, so display and mouse control
+are available in this session. Terminal.app was already enabled under
+Accessibility; after the user authorized it, Python.app was enabled there too.
+However, a fresh Python 3.13 process still fails
+`CGPreflightPostEventAccess`, and `CGRequestPostEventAccess()` returned false.
+No keyboard event was posted and no RetroArch, route, audio, continuation, or
+policy command was run. The live input gate remains closed. No computer or
+terminal restart has been performed.
 
 There is no separate Phase 07 scene, sound, media-selector, or
 `GLUEYNEO_PRIVATE_SCENE_CONTRACT` input. The Phase 09 scene is built at runtime
@@ -50,9 +54,11 @@ capture boundary is rejected. These checks establish offline behavior only.
 
 ## Remaining live acceptance
 
-Before live commands, keyboard-event permission and display/input access must
-pass. Source the ignored local runner settings without printing them, allocate
-fresh ignored output directories, and refresh current Task-01 route/audio
+Before live commands, the Python runner's keyboard-event preflight and actual
+RetroArch display/input access must pass. The Accessibility toggle alone
+does not satisfy the preflight. Source the ignored local runner settings
+without printing them, allocate fresh ignored output directories, and refresh
+current Task-01 route/audio
 evidence. Then run actual continuation and both policies. The concrete command
 sequence is:
 
@@ -76,8 +82,9 @@ remains behind Plan 09-03, and the Phase 08 safety stop is unchanged.
 Current manifests, ignored settings, the failed route receipt, this checkpoint,
 and the active workstream state are retained. Private media names, paths,
 hashes, captures, and receipt contents are not written here. It is safe to
-clear context; no computer or terminal restart is needed. When keyboard and
-display/input access pass, the next GSD command is
+clear context; no computer or terminal restart has been needed. If a future
+fresh-process keyboard preflight and display/input check pass, the next GSD
+command is
 `$gsd-execute-phase 09 --ws cpu-bus-diagnostic-sdk-alpha`. The executor then
 refreshes route/audio receipts and performs actual continuation and policy
 acceptance.

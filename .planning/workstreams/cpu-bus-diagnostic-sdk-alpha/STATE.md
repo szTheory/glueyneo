@@ -626,11 +626,16 @@ commands remain a hard live-evidence gate.
 
 The ignored runner settings remain in
 `local/qualification/phase09/execution.env`. The first route attempt remains
-preserved as `blocked_or_unknown` before frontend launch because
-`CGPreflightPostEventAccess` was false and display/input control was
-unavailable. No RetroArch process was launched and no synthetic result was
-promoted to actual acceptance. The Phase 09 scene no longer depends on a
-Phase 07 scene/sound contract or a separate private-scene environment value:
+preserved as `blocked_or_unknown` before frontend launch. Codex UI can inspect
+and navigate System Settings, so display and mouse control are available in
+this session. Terminal.app was enabled under
+Accessibility and, with user authorization, Python.app was enabled as well.
+Despite that change, a fresh Python 3.13 process still fails
+`CGPreflightPostEventAccess`, and `CGRequestPostEventAccess()` returned false.
+No keyboard event was posted, no RetroArch process was launched, and no
+synthetic result was promoted to actual acceptance. The Phase 09 scene no
+longer depends on a Phase 07 scene/sound contract or a separate
+private-scene environment value:
 it is derived from the current manifest and validated Task-01 route/audio
 receipts. It requires exact equality with the observed 40-row active route,
 captures at its final neutral frame, and binds an explicit RIGHT, neutral, A,
