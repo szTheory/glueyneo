@@ -97,7 +97,7 @@ The current documentation gate passed after the native-save identity correction.
 
 ## Independent review
 
-The plan requires an independent implementation review. It is pending the execute:post review hook; this summary does not substitute self-review for that gate.
+The standard execute:post review examined all 21 scoped files and found no issues. See [09-REVIEW.md](09-REVIEW.md). This clears the independent review gate; the final public-suite gate remains open because `qualification_runner` timed out with `/bin/ps: Operation not permitted`.
 
 ## Task commits
 
@@ -163,13 +163,13 @@ These repairs changed documentation, validators, test expectations, source ident
 ## Issues and remaining blockers
 
 - The final required full public CTest command is nonzero because qualification_runner timed out. Its failure remains open and must not be called green.
-- Independent implementation review remains pending.
+- The independent implementation review is clear with no findings.
 - Actual LB2 receipt acceptance, current route/audio refresh, fresh-process continuation, both SRAM policies and FRONT-04 remain owned by 09-05. This plan used only generated evidence and no live frontend or private receipt.
 - Phase 09 and FRONT-04 remain incomplete. Phase 08's GUIHOLD and Phase 10's dependencies are unchanged. No requirement completion flags were changed; the host-pacing seed remains a future candidate.
 
 ## Handoff
 
-Context can be cleared while preserving this checkout and ignored local evidence/settings. Keep the checkout and ignored settings in place. The next useful action is to resolve the qualification_runner timeout attribution and obtain the independent review, then rerun the remaining Wave 4 acceptance. Do not start 09-05 until Plan 09-04 is cleared. When resuming this halted plan, run only:
+Context can be cleared while preserving this checkout and ignored local evidence/settings. Keep the checkout and ignored settings in place. The remaining action is to resolve the qualification_runner timeout without weakening its checks, then rerun the required Wave 4 acceptance. Do not start 09-05 until Plan 09-04 is cleared. When resuming this halted plan, run only:
 
     $gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha
 
