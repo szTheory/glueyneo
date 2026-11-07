@@ -1365,7 +1365,7 @@ class DocumentationCopies:
     def copy_documentation(self, source_root: Path) -> Path:
         """Copy the docs as they read without tracked frontend evidence."""
         for path in (playable.GUIDE, playable.VALIDATION, Path("docs/first-play.md"),
-                     Path("docs/audio-contract.md"),
+                     Path("docs/audio-contract.md"), Path("docs/sdk-examples.md"),
                      Path("tests/consumers/test_playable_install.py"), Path("tests/consumers/sound_consumer.c"),
                      Path("examples/diagnostic.c")):
             if (ROOT / path).is_file():
@@ -1410,7 +1410,8 @@ class DocumentationCopies:
 
     def copy_documentation_with_evidence(self, source_root: Path) -> dict[str, object]:
         for path in (playable.GUIDE, playable.VALIDATION, Path("docs/first-play.md"),
-                     Path("docs/audio-contract.md"), Path("tests/consumers/test_playable_install.py"),
+                     Path("docs/audio-contract.md"), Path("docs/sdk-examples.md"),
+                     Path("tests/consumers/test_playable_install.py"),
                      Path("tests/consumers/sound_consumer.c"), Path("examples/diagnostic.c")):
             if (ROOT / path).is_file():
                 (source_root / path).parent.mkdir(parents=True, exist_ok=True)
