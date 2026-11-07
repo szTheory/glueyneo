@@ -678,11 +678,11 @@
       {
         "path": "docs/native-save.md",
         "bytes": 28520,
-        "sha256": "3b6eecc8e5904026b472ac9b071c9a8f3530d5909e0943e54185887cc38b4bd2",
+        "sha256": "09b17c47445ef83cb3fefa13d1a8d8c5f586ab3bf3985567f16ce4270d7c9a4d",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "22323946a12d0ec4b1c339442cf5f8c5d912df45"
+        "source_revision": "ff5a4665550f523802cabd59f64850da92e94fca"
       },
       {
         "path": "docs/native-state.md",
