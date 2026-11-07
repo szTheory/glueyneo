@@ -4,18 +4,18 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
 current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
-current_plan: 4
+current_plan: 5
 status: executing
-stopped_at: "Plan 09-04 halted: qualification_runner timeout; independent review clear"
-last_updated: "2026-11-07T20:28:20Z"
+stopped_at: "Plan 09-04 complete offline; stopped at Wave 4 handoff before deferred Wave 5"
+last_updated: "2026-11-07T22:23:00Z"
 last_activity: 2026-11-07
-last_activity_desc: Phase 09 Wave 4 executed; full-suite gate halted on qualification_runner timeout; independent review clear
-state_head: dd026936a5dda3f9ac9ee5d658935b9bb0433d15
+last_activity_desc: Phase 09 Wave 4 Plan 09-04 complete; all 140 CTests pass and independent review is clear; actual Wave 5 remains deferred
+state_head: 54b03806e0f84ac9546b6c2bd72bdc94efb12074
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 20
-  completed_plans: 17
+  completed_plans: 18
   percent: 0
 ---
 
@@ -32,18 +32,18 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
-Current Plan: 4
+Current Plan: 5 (09-05 deferred; not running)
 Total Plans in Phase: 5
-Last finished plan: Phase 09 Plan 09-03 (offline implementation only); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
+Last finished plan: Phase 09 Plan 09-04 (offline docs/validator complete); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
 Status: Executing Phase 09
-Last activity: 2026-11-07 — Plan 09-04 offline work and clean independent review committed; plan remains halted on full-suite timeout
+Last activity: 2026-11-07 — Plan 09-04 completed offline with a passing full CTest suite and clean independent review; Wave 5 remains deferred
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 retain existing completion records; FRONT-04 remains pending actual fresh-process continuation and both SRAM policies in 09-05. Offline completion cannot close it.
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 20 plans are allocated across Phases 08 and 09. Phase 08 Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence. Phase 09 has five plans, three complete (09-03 offline only); Phase 10 stays blocked by Phases 08 and 09 and its planning remains TBD.
+Current milestone: 20 plans are allocated across Phases 08 and 09. Phase 08 Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence. Phase 09 has five plans, four complete (09-03 offline only; 09-04 docs/validator only); Phase 10 stays blocked by Phases 08 and 09 and its planning remains TBD.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09 estimates remain low-confidence and Phase 10 has no plan count yet; plan allocations are not measured velocity.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -67,7 +67,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P15 | 14m | 2 tasks | 3 files |
 | Phase 09 P01 | multi-session, about 23h15m elapsed from first task commit; active time unmeasured | 3 tasks | 34 files |
 | Phase 09 P02 | 30m | 3 tasks | 14 files |
-| Phase 09 P04 | 260min | 2 tasks | 21 files |
+| Phase 09 P04 | 395min | 2 tasks | 22 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -332,12 +332,12 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 09]: LB2 uses checked SRAM through existing GNSV v1 identity 1 with profile and media gates.
 - [Phase 09]: Native process evidence does not close actual RetroArch fresh-process acceptance; Plan 09-03 owns that proof.
 - [Phase 09]: Generated offline evidence does not close live route, receipt or FRONT-04 acceptance.
-- [Phase 09]: Keep Plan 09-04 halted until the public suite and independent implementation review are clear.
+- [Phase 09]: Plan 09-04 is offline-only; clear its public suite and independent implementation review before completing Wave 4. Actual receipt acceptance remains owned by 09-05.
 
 ### Blockers
 
 - Plan 08-06 actual ZIP acceptance remains incomplete at 1/2 tasks. The preserved report has a stale core identity, and no Phase08 receipt exists. The current Terminal launcher refreshes the observation core and checks keyboard event access. The assistant's CUA surface cannot drive Terminal; the user must run the bounded campaign. Until then, new scene, sound, notification, retry/sentinel, recovery and memory outcomes remain unaccepted.
-- Plan 09-04 full public CTest gate remains failed: qualification_runner timed out at 300 seconds and emitted /bin/ps: Operation not permitted; caller attribution is unresolved. Independent review is complete with no findings.
+- Plan 09-04 offline execution is complete: all 140 public CTests pass after the measured timeout adjustment and current-source runner rebuilds; independent review is clear. Plan 09-05 remains deferred until explicit live resume and changed usable access, and owns actual current-source route/audio and continuation/policy acceptance. Phase 09 and FRONT-04 remain incomplete.
 
 ## Current Pause After Replay Optimization (2026-11-01)
 
@@ -502,8 +502,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-07T20:13:10.930Z
-**Stopped at:** Plan 09-04 halted: qualification_runner timeout; independent review clear
+**Last session:** 2026-11-07T22:23:00Z
+**Stopped at:** Plan 09-04 complete offline; workflow handoff before deferred Wave 5
 **Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-04-SUMMARY.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
@@ -657,37 +657,25 @@ This execution history is superseded for routing by the offline/live replan
 below. The saved checks establish offline behavior only; actual FRONT-04
 remains open in 09-05.
 
-## Current Handoff (2026-11-07): Offline Wave 4 Only
+## Current Handoff (2026-11-07): Wave 4 Complete; Wave 5 Deferred
 
-The user asked to route around unavailable keyboard access and defer actual
-acceptance approximately 1–2 weeks. D9-06 preserves every actual criterion:
-09-03's existing offline implementation/checks/review now has a summary;
-09-04 implements docs/privacy and the complete source-bound validator using
-generated clean/known-bad data only; 09-05 owns current-source Task-01
-route/audio refresh, real fresh-process continuation and both SRAM policies.
-This planning reconciliation ran no implementation or test and promoted no
-requirement status.
+Plan 09-04 is complete for offline documentation, validator controls, rights
+provenance, full public CTest and independent review. The final suite passed
+140/140; the earlier timeout and stale executable identities remain recorded
+as resolved failures in `09-04-SUMMARY.md`. No live RetroArch run, private
+receipt review, keyboard preflight or phase verification occurred.
 
-**Next command:**
-`$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha`.
-The user starts that named execute step; the executor then acts within
-offline 09-04 and stops after Wave 4. The explicit filter excludes live
-Wave 5. Do not use an unfiltered execute command, retry the unchanged keyboard
-preflight, request more permissions, restart the computer/terminal, launch
-RetroArch or advance to phase verification/UAT from offline completion. The
-delay is a reminder only, not a timer or recurring attempt. No user action is
-needed to keep live acceptance stopped.
+The next work is actual acceptance owned by 09-05: refresh current-source
+route/audio evidence, then prove fresh-process continuation under both SRAM
+policies. The user acts next only when ready to explicitly resume live
+acceptance after access conditions change and usable keyboard/display/input
+access is available. At that point run only:
 
-Actual current-source receipt validation and FRONT-04 stay open until the
-user explicitly resumes 09-05 after access conditions change and keyboard-event
-plus display/input access pass. Then fresh route/audio parents must use new
-ignored outputs while preserving failed/stale receipts and original evidence
-identities. Phase 08 GUIHOLD is unchanged; Phase 10 stays blocked by both phases.
-The optional `.planning/seeds/SEED-261024-kuv-host-pacing-qos-and-contention.md`
-remains unstarted and outside the milestone pending separate scope approval.
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`.
 
-Context can be cleared after the planning checks recorded in 09-PLAN-CHECK.md.
-Keep this checkout, ignored `local/qualification/phase09/execution.env`,
-manifests, private media/receipts and existing `build/` evidence. Fresh-chat
-entry: this handoff, 09-03-SUMMARY.md, 09-03-CHECKPOINT.md and revised
-09-04/09-05 plans. No conversation-only setup is required.
+Do not retry unchanged access, launch RetroArch or start phase verification/UAT
+from this handoff. Phase 09 and FRONT-04 remain incomplete; Phase 08 GUIHOLD
+and Phase 10's dependencies are unchanged. The optional host-pacing seed
+remains unstarted and outside this milestone. Context can be cleared while
+preserving this checkout, ignored settings, private evidence and existing
+build evidence. No user action is needed now beyond keeping them in place.

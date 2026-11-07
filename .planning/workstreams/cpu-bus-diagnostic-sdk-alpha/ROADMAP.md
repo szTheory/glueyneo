@@ -107,7 +107,7 @@ Plans:
   3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
   4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
   5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
-**Plans**: 3/5 plans complete across 5 waves; Plan 09-04 is halted after its full public-suite gate returned 139/140. Independent review is clear; the qualification_runner failure remains open. FRONT-04 and Phase 09 remain incomplete.
+**Plans**: 4/5 plans complete across 5 waves; Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete (140/140). Wave 5 actual acceptance remains deferred; FRONT-04 and Phase 09 remain incomplete.
 Plans:
 **Wave 1**
 - [x] 09-01-PLAN.md — Prove one genuine LB2 match route end to end.
@@ -118,13 +118,13 @@ Plans:
 **Wave 3** *(complete; offline scope per D9-06)*
 - [x] 09-03-PLAN.md — Implement and verify continuation/policy tooling offline; actual FRONT-04 remains open.
 
-**Wave 4** *(halted; OFFLINE ONLY)*
-- [ ] 09-04-PLAN.md — Offline docs/privacy and source-bound validator implementation committed; full-suite gate remains open; independent review is clear.
+**Wave 4** *(complete; OFFLINE ONLY)*
+- [x] 09-04-PLAN.md — Offline docs/privacy and source-bound validator implementation, independent review, and full public CTest gate complete (140/140).
 
 **Wave 5** *(depends on 09-04; DEFERRED ACTUAL LIVE ACCEPTANCE)*
 - [ ] 09-05-PLAN.md — After explicit live resume and changed usable access, refresh current-source Task-01 route/audio and prove actual fresh-process continuation under both SRAM policies.
 
-**Current route:** Resume only `$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha` after resolving the qualification_runner timeout and completing independent review. It selects offline work only. Do not retry unchanged access or start Wave 5 from offline evidence. The approximate 1–2 week wait is a reminder, not an automatic timer. Phase 08 GUIHOLD and Phase 10's dependency on both phases remain unchanged.
+**Current route:** Wave 4 is complete. When the user explicitly resumes actual acceptance after access conditions change, run only `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`. Do not retry unchanged access or start phase verification from offline evidence. Phase 08 GUIHOLD and Phase 10's dependency on both phases remain unchanged.
 **UI hint**: no
 
 ### Phase 10: Downloaded player proof and Playstead handoff
@@ -216,7 +216,7 @@ and phase boundaries preserved. The original Phase 08 plan set has seven of eigh
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 08. ZIP and BIOS first play | v0.3 | 14/15 | Incomplete; Plan 06 remains under GUIHOLD; all non-GUI gaps are complete | - |
-| 09. Last Blade 2 and safe progress | v0.3 | 3/5 | Plan 09-04 halted after one full-suite timeout; review clear; actual Wave 5 deferred; FRONT-04 pending | - |
+| 09. Last Blade 2 and safe progress | v0.3 | 4/5 | Wave 4 offline acceptance complete (140/140; review clear); actual Wave 5 deferred; FRONT-04 pending | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
@@ -225,7 +225,7 @@ remains pending.
 
 ## Approval and next action
 
-**Current routing override (2026-11-07):** Phase 09 Plan 09-03 remains complete for offline implementation only. Plan 09-04 has committed offline work and its independent review is clear, but the required full suite timed out in qualification_runner. Resume only `$gsd-execute-phase 09 --wave 4 --ws cpu-bus-diagnostic-sdk-alpha` after resolving that failure; actual 09-05 remains deferred. Phase 09/FRONT-04 remain incomplete. Phase 10 still requires both Phases 08 and 09. The host-pacing seed is unstarted and outside this milestone. Earlier Phase 08 routing below is historical and cannot release GUIHOLD.
+**Current routing override (2026-11-07):** Phase 09 Plan 09-03 remains complete for offline implementation only. Plan 09-04 is complete for offline docs/validator work; the full CTest suite passed 140/140 and the independent review is clear. Wave 5 actual acceptance is deferred until explicit user resume after access conditions change. Phase 09/FRONT-04 remain incomplete. Phase 10 still requires both Phases 08 and 09. The host-pacing seed is unstarted and outside this milestone. Earlier Phase 08 routing below is historical and cannot release GUIHOLD.
 
 ### Historical Phase 08 routing
 
