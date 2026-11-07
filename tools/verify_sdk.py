@@ -346,6 +346,7 @@ RETROARCH_PINNED_EXECUTABLE_SHA256 = "ed90b54434a2899de0ddbfed59f335255fb462c869
 FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
     ".github/workflows/release.yml", "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
+    "docs/audio-contract.md", "docs/evidence-schema.md",
     "docs/first-play.md", "docs/first-playable-build.md", "docs/frontend-continuation.md",
     "docs/mvs-media.md", "docs/native-save.md", "docs/native-state.md",
     "docs/ownership-and-errors.md", "docs/releasing.md", "docs/testing.md",
@@ -358,6 +359,7 @@ FRONTEND_SOURCE_PATHS = (
     "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
     "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
     "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
+    "tests/libretro/test_lb2_frontend.py",
     "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
     "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
     "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
@@ -374,7 +376,8 @@ FRONTEND_SOURCE_PATHS = (
     "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
     "tests/workflow/test_release_recovery.py",
     "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
-    "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
+    "tools/mvs/qualify_local_boot.py", "tools/mvs/qualify_local_lb2.py",
+    "tools/public_content.py",
     "tools/release_manifest.py", "tools/release_state.py", "tools/verify_playable.py",
     "tools/sdk_evidence.py", "tools/verify_sdk.py",
     "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
@@ -1481,6 +1484,7 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
         public_provenance = {
             "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
             "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
+            "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
             "Original Glueyneo host-side test portability helper used by frontend contract harnesses.",
             "Original Glueyneo first-party source; semantically equivalent fixed-width status masks preserve the current contract while removing strict MSVC narrowing warnings.",
             "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
