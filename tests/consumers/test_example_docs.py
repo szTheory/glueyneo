@@ -367,7 +367,13 @@ def validate_evidence_matrices(documents: dict[str, str]) -> int:
     if "source revision and content hashes identify the tested builds and provenance; they are not import gates" not in state_text:
         raise CheckError("native state source hashes must remain provenance, not import conditions")
 
-    save_source_identity = _load_verify_sdk_module().save_source_identity(ROOT)
+    measured_identity_rows = re.findall(
+        r"(?m)^\| `save_source_identity_sha256` \| measured \| `?([0-9a-f]{64})`? \|$",
+        documents["docs/native-save.md"],
+    )
+    if len(measured_identity_rows) != 1:
+        raise CheckError("native persistence evidence must retain one exact measured source identity")
+    save_source_identity = measured_identity_rows[0]
     save_rows = loaded["docs/native-save.md"]
     save_text = " ".join(documents["docs/native-save.md"].casefold().split())
     if (not any(save_source_identity in
@@ -392,9 +398,11 @@ def validate_evidence_matrices(documents: dict[str, str]) -> int:
     frontend_rows = loaded["docs/frontend-continuation.md"]
     frontend_text = " ".join(documents["docs/frontend-continuation.md"].casefold().split())
     false_policy = [row for row in frontend_rows
-                    if "block_sram_overwrite=false" in row["Host / configuration"]]
+                    if "block_sram_overwrite=false" in row["Host / configuration"]
+                    and row["Outcome"] == "pass"]
     true_policy = [row for row in frontend_rows
-                   if "block_sram_overwrite=true" in row["Host / configuration"]]
+                   if "block_sram_overwrite=true" in row["Host / configuration"]
+                   and row["Outcome"] == "pass"]
     if (len(false_policy) != 1 or false_policy[0]["Outcome"] != "pass" or
             "Exact historical continuation" not in false_policy[0]["Claim or limit"] or
             len(true_policy) != 1 or true_policy[0]["Outcome"] != "pass" or

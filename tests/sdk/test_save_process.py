@@ -1161,7 +1161,9 @@ def _check_api_docs(
     compatibility_body = _c_function_body(
         source, "gn_state_compatibility_v1", "save.docs-api")
     query_body = _c_function_body(source, "gn_mvs_save_query_v1", "save.docs-api")
-    _docs_require("image->profile == GN_MVS_PROFILE_MSX" in compatibility_body and
+    _docs_require("image->profile != GN_PROFILE_DIAGNOSTIC" in compatibility_body and
+                  "!gn_mvs_profile_supported(image->profile)" in compatibility_body and
+                  "gn_mvs_profile_supported(image->profile)" in compatibility_body and
                   "? GN_MVS_SAVE_ID_V1 : 0u" in compatibility_body and
                   "memset(out_info, 0, sizeof(*out_info))" in query_body and
                   "out_info->supported = 1u" in query_body and
@@ -1173,9 +1175,11 @@ def _check_api_docs(
         native_state, "save.docs-api")
     profile_rows = { _clean_cell(row["Loaded profile"]): row
                      for row in compatibility_rows }
-    _docs_require(len(profile_rows) == len(compatibility_rows) == 3 and
+    _docs_require(len(profile_rows) == len(compatibility_rows) == 4 and
                   profile_rows.get("GN_MVS_PROFILE_MSX") is not None and
                   profile_rows["GN_MVS_PROFILE_MSX"]["durable_save_id"] == "1" and
+                  profile_rows.get("GN_MVS_PROFILE_LB2") is not None and
+                  profile_rows["GN_MVS_PROFILE_LB2"]["durable_save_id"] == "1" and
                   profile_rows.get("GN_PROFILE_DIAGNOSTIC") is not None and
                   profile_rows["GN_PROFILE_DIAGNOSTIC"]["durable_save_id"] == "0" and
                   profile_rows.get("Unsupported profile") is not None and
@@ -1256,8 +1260,9 @@ def _check_envelope_docs(
                       f"{path} row {field}: expected value {expected!r}, observed {row_value!r}")
     _docs_require("no terminating NUL" in by_field["Digest domain"]["Value"],
                   "save.docs-envelope", f"{path}: digest domain must exclude a terminating NUL")
-    _docs_require("GN_MVS_PROFILE_MSX" in by_field["Profile"]["Value"],
-                  "save.docs-envelope", f"{path}: MVS profile ID macro is missing")
+    _docs_require("GN_MVS_PROFILE_MSX" in by_field["Profile"]["Value"] and
+                  "GN_MVS_PROFILE_LB2" in by_field["Profile"]["Value"],
+                  "save.docs-envelope", f"{path}: supported MVS profile ID macros are missing")
 
     envelope = observations["envelopes"][0]
     _docs_require(isinstance(envelope, bytes) and len(envelope) == envelope_bytes,
@@ -1660,7 +1665,7 @@ def check_save_contract_docs(
         "gn_load_mvs_v3": "Successful image replacement discards the previous save lineage",
         "gn_unload": "Unload ends the current image and save lineage",
         "gn_destroy": "Destruction ends the instance and save lineage",
-        "durable_save_id": "1 for supported MVS MSX; 0 for diagnostic; unsupported profiles are rejected",
+        "durable_save_id": "1 for supported MVS MSX and LB2; 0 for diagnostic; unsupported profiles are rejected",
     }
     api_headers, api_rows = _read_table(documents[native], "Public records and operations",
                                        native, "save.docs-api")
@@ -1719,7 +1724,7 @@ def check_save_contract_docs(
         {"Offset": "12", "Length": "4", "Field": "Total length", "Value": f"`GN_MVS_SAVE_ENVELOPE_V1_BYTES` ({total_bytes:,})"},
         {"Offset": "16", "Length": "4", "Field": "SRAM payload length", "Value": f"`GN_MVS_SAVE_PAYLOAD_V1_BYTES` ({payload_bytes:,})"},
         {"Offset": "20", "Length": "4", "Field": "Durable save identity", "Value": f"`GN_MVS_SAVE_ID_V1` ({save_id})"},
-        {"Offset": "24", "Length": "4", "Field": "Profile", "Value": "`GN_MVS_PROFILE_MSX`"},
+        {"Offset": "24", "Length": "4", "Field": "Profile", "Value": "`GN_MVS_PROFILE_MSX` or `GN_MVS_PROFILE_LB2`"},
         {"Offset": "28", "Length": "4", "Field": "Reserved", "Value": "Zero"},
         {"Offset": "32", "Length": "32", "Field": "Normalized media identity", "Value": "SHA-256 identity cached for the loaded MVS image"},
         {"Offset": "64", "Length": "32", "Field": "Envelope digest", "Value": "SHA-256 of domain bytes, header bytes `[0,64)`, and payload bytes `[96,65632)"},
@@ -1825,6 +1830,7 @@ def check_save_contract_docs(
     native_state_rows = [
         {"Loaded profile": "`GN_PROFILE_DIAGNOSTIC`", "durable_save_id": "0", "Meaning": "No durable-save transfer for the diagnostic profile"},
         {"Loaded profile": "`GN_MVS_PROFILE_MSX`", "durable_save_id": "1", "Meaning": "`GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available"},
+        {"Loaded profile": "`GN_MVS_PROFILE_LB2`", "durable_save_id": "1", "Meaning": "`GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available"},
         {"Loaded profile": "Unsupported profile", "durable_save_id": "—", "Meaning": "Compatibility query rejects the profile; no save identity is issued"},
     ]
     counts["docs/native-state.md"] += _check_exact_doc_rows(
@@ -1902,7 +1908,8 @@ def check_portable_save_contract_docs(
                   "save.docs-ownership", f"{native_state}: compatibility table headings changed")
     by_profile = {_clean_cell(row["Loaded profile"]): row for row in rows}
     expected_profiles = {
-        "GN_PROFILE_DIAGNOSTIC", "GN_MVS_PROFILE_MSX", "Unsupported profile",
+        "GN_PROFILE_DIAGNOSTIC", "GN_MVS_PROFILE_MSX", "GN_MVS_PROFILE_LB2",
+        "Unsupported profile",
     }
     _docs_require(set(by_profile) == expected_profiles and len(rows) == len(expected_profiles),
                   "save.docs-ownership",
@@ -1910,6 +1917,7 @@ def check_portable_save_contract_docs(
     compatibility = {
         "GN_PROFILE_DIAGNOSTIC": ("0", "No durable-save transfer for the diagnostic profile"),
         "GN_MVS_PROFILE_MSX": ("1", "GN_MVS_SAVE_ID_V1; the bounded MVS backup-RAM transfer is available"),
+        "GN_MVS_PROFILE_LB2": ("1", "GN_MVS_SAVE_ID_V1; the bounded MVS backup-RAM transfer is available"),
         "Unsupported profile": ("—", "Compatibility query rejects the profile; no save identity is issued"),
     }
     for profile, (save_id, expected_meaning) in compatibility.items():

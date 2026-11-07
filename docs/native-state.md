@@ -287,6 +287,7 @@ of this GNST continuation schema.
 |---|---:|---|
 | `GN_PROFILE_DIAGNOSTIC` | 0 | No durable-save transfer for the diagnostic profile |
 | `GN_MVS_PROFILE_MSX` | 1 | `GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available |
+| `GN_MVS_PROFILE_LB2` | 1 | `GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available |
 | Unsupported profile | — | Compatibility query rejects the profile; no save identity is issued |
 
 No network-security claim follows from either continuation or save identity.

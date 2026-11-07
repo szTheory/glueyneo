@@ -340,8 +340,8 @@ static void illegal_eori_byte_reserved_ea_enters_vector_four(void) {
     TEST_ASSERT_EQUAL_UINT8(4u, observation.last_exception_vector);
     TEST_ASSERT_EQUAL_UINT64(34u, observation.exception_cycles);
 
-    /* EORI.W #imm,D0 remains a distinct unsupported size control. */
-    const uint8_t valid_but_unimplemented[] = {0x0au, 0x40u, 0x00u, 0x12u};
+    /* EORI.L #imm,D0 remains outside the reached Phase 09 subset. */
+    const uint8_t valid_but_unimplemented[] = {0x0au, 0x80u, 0x00u, 0x00u, 0x00u, 0x12u};
     install_program(valid_but_unimplemented, sizeof(valid_but_unimplemented));
     run_reset_event();
     result = owned_cpu_run(cpu, 1u);

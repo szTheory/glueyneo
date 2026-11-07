@@ -9,10 +9,14 @@ cannot be installed as RetroArch cores. Build the adapter from source with the
 The adapter recognizes `.bin`, `.gnmv`, and `.zip` content. The source includes
 selected MSX and later-revision Last Blade 2 ZIP profiles, each requiring its
 matching game set and complete Europe MVS BIOS, SM1 audio BIOS, and zoom data.
-This is bounded importer support, not general game compatibility. Current-source
-private Last Blade 2 route, audio, and restore receipts remain unverified in
-Phase 09 Plan 09-05. Private media acceptance remains pending there. No game or
-BIOS files are included.
+Selected ZIP profiles provide bounded loader routes, not general game
+compatibility. Current-source private Last Blade 2 route, audio, and restore
+receipts remain unverified in Phase 09 Plan 09-05. Private media acceptance and
+package publication remain pending there. No game or BIOS files are included.
+
+The owned CPU candidate documents a bounded subset: `MOVEQ #imm8,Dn`,
+`ADDQ.L #1..8,Dn`, `MOVE.L Dn,(abs.L)`, `NOP`, `RESET`, `RTE`, `TRAP #0`,
+`MOVE.W #imm16,SR`, `MOVE.W (abs.L),Dn`, and `STOP #imm16`.
 
 ## Start here
 
@@ -27,6 +31,52 @@ BIOS files are included.
 - [Native state format](docs/native-state.md)
 - [Native durable-save contract](docs/native-save.md)
 - [Build and test instructions](docs/testing.md)
+
+The commands below build and install separate static and shared packages, then
+compile and run installed C and C++ consumers with the generated diagnostic
+fixture.
+
+<!-- docs:installed-commands:start -->
+```sh
+# Static package and out-of-tree C/C++ consumers
+cmake -S . -B build/sdk-static \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_SHARED_LIBS=OFF \
+  -DGLUEYNEO_BUILD_TESTS=OFF \
+  -DBUILD_TESTING=OFF \
+  -DCMAKE_INSTALL_PREFIX="$PWD/build/install-static"
+cmake --build build/sdk-static --parallel 2
+cmake --install build/sdk-static
+cmake -S tests/consumers -B build/consumer-static \
+  -DGlueyneo_DIR="$PWD/build/install-static/lib/cmake/Glueyneo" \
+  -DGLUEYNEO_CONSUMER_C_SOURCE="$PWD/examples/diagnostic.c"
+cmake --build build/consumer-static --parallel 2
+./build/consumer-static/glueyneo-installed-c \
+  build/install-static/share/glueyneo/diagnostic-original-a.bin
+./build/consumer-static/glueyneo-installed-cxx
+./build/consumer-static/glueyneo-installed-c \
+  build/install-static/share/glueyneo/diagnostic-original-a.bin --recovery
+
+# Shared package and out-of-tree C/C++ consumers
+cmake -S . -B build/sdk-shared \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_SHARED_LIBS=ON \
+  -DGLUEYNEO_BUILD_TESTS=OFF \
+  -DBUILD_TESTING=OFF \
+  -DCMAKE_INSTALL_PREFIX="$PWD/build/install-shared"
+cmake --build build/sdk-shared --parallel 2
+cmake --install build/sdk-shared
+cmake -S tests/consumers -B build/consumer-shared \
+  -DGlueyneo_DIR="$PWD/build/install-shared/lib/cmake/Glueyneo" \
+  -DGLUEYNEO_CONSUMER_C_SOURCE="$PWD/examples/diagnostic.c"
+cmake --build build/consumer-shared --parallel 2
+./build/consumer-shared/glueyneo-installed-c \
+  build/install-shared/share/glueyneo/diagnostic-original-a.bin
+./build/consumer-shared/glueyneo-installed-cxx
+./build/consumer-shared/glueyneo-installed-c \
+  build/install-shared/share/glueyneo/diagnostic-original-a.bin --recovery
+```
+<!-- docs:installed-commands:end -->
 
 ## Releases
 

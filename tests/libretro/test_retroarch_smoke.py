@@ -823,8 +823,7 @@ class PrivateStateContinuationTests(unittest.TestCase):
             argv = ["retroarch_smoke.py", "--retroarch", "synthetic-app",
                     "--core", "synthetic-core", "--content", "synthetic-content",
                     "--observed-core", "synthetic-observed", "--witness", "synthetic-witness",
-                    "--continuation-route", "private-state",
-                    "--private-contract", "synthetic-contract", "--report", str(report)]
+                    "--continuation-route", "private-state", "--report", str(report)]
             with (mock.patch.object(sys, "argv", argv),
                   mock.patch.dict(os.environ, {"GLUEYNEO_FRONTEND_WORK": str(root)}),
                   mock.patch.object(smoke, "install_signal_cleanup"),
@@ -921,13 +920,19 @@ class PrivateStateContinuationTests(unittest.TestCase):
         validator = getattr(smoke, "validate_private_state_identity", None)
         self.assertTrue(callable(validator),
                         "private continuation must bind current source, scene, and content identities")
-        expected = {key: "a" * 64 for key in (
-            "scene_contract_sha256", "sound_contract_sha256", "schedule_identity",
-            "media_identity_sha256", "importer_sha256", "content_sha256",
-            "production_core_sha256", "observed_core_sha256", "witness_sha256",
-            "retroarch_sha256")}
+        identity_fields = {
+            "phase09_scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+            "task01_manifest_sha256", "task01_receipt_sha256", "audio_manifest_sha256",
+            "task01_route_log_sha256", "audio_receipt_sha256", "action_receipt_sha256",
+            "omission_receipt_sha256", "audio_binding_start_sha256",
+            "audio_binding_result_sha256", "media_identity_sha256", "importer_sha256",
+            "content_sha256", "production_core_sha256", "observed_core_sha256",
+            "witness_sha256", "retroarch_sha256",
+        }
+        self.assertEqual(smoke.PRIVATE_STATE_IDENTITY_FIELDS, identity_fields)
+        expected = {key: "a" * 64 for key in identity_fields}
         self.assertTrue(validator(expected, dict(expected)))
-        stale_scene = dict(expected, scene_contract_sha256="b" * 64)
+        stale_scene = dict(expected, phase09_scene_sha256="b" * 64)
         self.assertFalse(validator(expected, stale_scene), "a different selected scene must fail closed")
         missing_media = dict(expected)
         del missing_media["media_identity_sha256"]
@@ -1676,9 +1681,13 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
             owner.quit.side_effect = lambda _timeout: events.append("quit") or 0
             startup = {"first_video_sequence": 1, "observation_epoch": 1}
             owner.ready.side_effect = lambda _invocation: events.append("startup") or startup
-            state = {"sram_outcome": "A", "container_sha256": "a" * 64}
-            persisted = {"status": "persisted", "bytes": 65536,
-                         "sha256": "b" * 64, "sram_outcome": "A"}
+            state_mem = RetroArchStateContainerTests._mvs_state(
+                (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC),
+                (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+            state_sram = smoke.extract_mvs_save_ram(state_mem)
+            state = {"mem": state_mem, "sram_outcome": "A", "container_sha256": "a" * 64}
+            persisted = {"status": "persisted", "bytes": len(state_sram),
+                         "sha256": hashlib.sha256(state_sram).hexdigest(), "sram_outcome": "A"}
 
             def work_tree(work_dir, save_root, **kwargs):
                 options.update(kwargs)

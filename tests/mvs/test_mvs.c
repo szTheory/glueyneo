@@ -3928,7 +3928,7 @@ static void check_mvs_p1_control_boundaries(const uint8_t *bundle, size_t size) 
     };
     assert(GN_MVS_INPUT_COIN1 == UINT32_C(0x00000001));
     assert(GN_MVS_INPUT_P1_START == UINT32_C(0x00000002));
-    assert(GN_MVS_INPUT_SUPPORTED_MASK == UINT32_C(0x000003ff));
+    assert(GN_MVS_INPUT_SUPPORTED_MASK == UINT32_C(0x000fffff));
     for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index)
         check_mvs_p1_guest_held_case(bundle, size, cases[index].mask,
                                      cases[index].control);

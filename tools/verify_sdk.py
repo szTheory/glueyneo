@@ -1211,7 +1211,7 @@ def validate_frontend_source_contract(cmake_source: str, smoke_source: str,
         "def run_private_state(args:", "PRIVATE_STATE_IDENTITY_FIELDS", "validate_private_state_identity",
         "require_matching_frontend_mem(restored_mem, saved_mem)", "continuation_alignment(",
         "nonzero_audio_samples", "nonzero_video_bytes", "private_paths.scan_public_value",
-        "failure_frames", "--private-contract", "args.timeout > 120",
+        "failure_frames", "_phase09_scene_report(context)", "args.timeout > 120",
         "validate_continuation_operation_matrix(",
     )
     required_observer = (
@@ -1436,7 +1436,7 @@ def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT
             for key, fields in metadata_fields.items())):
         raise VerificationError("frontend continuation metadata schema changed")
     required = {
-        "scope": "Phase 06 frontend continuation tooling plus Phase 08 ZIP/BIOS public source contracts",
+        "scope": "Phase 06 frontend continuation tooling, Phase 08 ZIP/BIOS source contracts, and Phase 09 LB2 validator/docs",
         "license": "MIT", "notice": "LICENSE",
     }
     if any(section.get(key) != value for key, value in required.items()):
