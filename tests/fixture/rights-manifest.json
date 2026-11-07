@@ -259,9 +259,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "997261695fbc13c379430adf69fd275a45e3c0885bb311f0a5d02fbfb15befa2",
-        "bytes": 91340,
-        "source_revision": "037f3693dfb3388062c4f9784a1c44a64ee4f308",
+        "sha256": "6c402e2b367d0105189924e6ebc2b7f89578773906eb2bdfedeae08f5a24668c",
+        "bytes": 92917,
+        "source_revision": "9b4cf325a8ccdc8f1a947ee905ccf5e68bc0634c",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -283,17 +283,17 @@
       },
       {
         "path": "include/glueyneo/glueyneo.h",
-        "sha256": "67a0e3ade482a7d39dd210b3c04ff2c51b3393d90e26d464fe0250518d3970d1",
-        "bytes": 24172,
-        "source_revision": "b9bc13641bd232888188030dcc64b20e80f378ad",
+        "sha256": "c9df3bc2091d37bdc5fe3c0b26e9b563b8cb55595f1c0d91e118fcc1ce88f051",
+        "bytes": 25113,
+        "source_revision": "0c6473aecff198b17fc46d30d755a5c9884587f6",
         "license": "MIT",
         "role": "Public save API declarations and ABI record identities."
       },
       {
         "path": "src/instance.c",
-        "sha256": "a3b3be1f7fdd85d1c801e57c0f7d7ca3a45ba255433504167fe5883187262ef1",
-        "bytes": 311486,
-        "source_revision": "6894ed759be74c96e1323a29e5cf11adc923fde0",
+        "sha256": "d13e30cb1079467bb5fa36421dbe289d748526e3693f0b4fc4b5dd166e839287",
+        "bytes": 315403,
+        "source_revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444",
         "license": "MIT",
         "role": "Owned save implementation and lifecycle semantics."
       },
@@ -301,9 +301,9 @@
         "license": "MIT",
         "role": "Private owner and save state type definitions consumed by the native save implementation and tests.",
         "path": "src/sdk_private.h",
-        "sha256": "a827a090eac61d9c0818dcf8f8752a64c8bc586ff251b770c787108315446ee9",
-        "bytes": 27582,
-        "source_revision": "986ffaa35c756170883bc8087bdbcfbef00ebc3a"
+        "sha256": "ea40baffda985d7d9a3d6156c637914a349439cba36bacda5d9d457bfc159c12",
+        "bytes": 27930,
+        "source_revision": "0c6473aecff198b17fc46d30d755a5c9884587f6"
       },
       {
         "path": "tests/fixture/ORACLE.md",
@@ -587,12 +587,12 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 91340,
-        "sha256": "997261695fbc13c379430adf69fd275a45e3c0885bb311f0a5d02fbfb15befa2",
+        "bytes": 92917,
+        "sha256": "6c402e2b367d0105189924e6ebc2b7f89578773906eb2bdfedeae08f5a24668c",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "037f3693dfb3388062c4f9784a1c44a64ee4f308"
+        "source_revision": "9b4cf325a8ccdc8f1a947ee905ccf5e68bc0634c"
       },
       {
         "path": "README.md",
@@ -659,12 +659,12 @@
       },
       {
         "path": "docs/frontend-continuation.md",
-        "bytes": 13967,
-        "sha256": "fe47f9a8b4a2d91d9c392320af8f7a8bffc0dcc14cf39fdd3067b1228caf8fbb",
+        "bytes": 15570,
+        "sha256": "d6e13a72092f352a9391fac73006fd65b308914a8188f7f7eed35c1a6433cee1",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "8882bf0a35d29225a02790573027540162fddbf0"
+        "source_revision": "b8d6c1973fda3e1807276f55155e59d56e3762d8"
       },
       {
         "path": "docs/mvs-media.md",
@@ -677,30 +677,30 @@
       },
       {
         "path": "docs/native-save.md",
-        "bytes": 28333,
-        "sha256": "57c76a6942d389d9640eeffdace25dcde0c43d1d9441597d305926005b8a198e",
+        "bytes": 28520,
+        "sha256": "4c398681905225be2affe3dfcc911dd7d1d7fc4658f321df15297cc3ebec35cb",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "2352f75f792abc137a1da4bf08281b55000beeda"
+        "source_revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
       },
       {
         "path": "docs/native-state.md",
-        "bytes": 37491,
-        "sha256": "e46a8eb725c4a030d867af366b230dfc4e5b6e2ebb4c25cf98639612c46a116d",
+        "bytes": 40910,
+        "sha256": "dcf742198c3026d6f940e2e8873c015050ad96db141c18b5fff282946b7479d8",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "75fe018fc4c5dc93db8aa7c161f7b669097963f4"
+        "source_revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
       },
       {
         "path": "docs/ownership-and-errors.md",
-        "bytes": 20274,
-        "sha256": "47a2e21260d98e80d4abc368d1d4e39cc6bcb74b6715159e2cb0dc2e37bb6d63",
+        "bytes": 20786,
+        "sha256": "404767f6f13eafabdf6136a0ac87a4cb8b2d67fa955f78504883026d706e2fc0",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "8882bf0a35d29225a02790573027540162fddbf0"
+        "source_revision": "28384ca10d49ed0a04e2177e67928f725bcb88e1"
       },
       {
         "path": "docs/releasing.md",
@@ -722,12 +722,12 @@
       },
       {
         "path": "src/host/mvs_archive.c",
-        "bytes": 54581,
-        "sha256": "81be7c7655a93364f440d1aeabec2a9a8e3db385e9b1828d621ae1a550c84e57",
+        "bytes": 72439,
+        "sha256": "d10f612b12fb21fab6aaefb88eee6b9b96cb50b3b13a20a2c21a486ba2ec7b01",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "62e50dc89774e4e3270a8b440b2d4de4ef81a67a"
+        "source_revision": "28384ca10d49ed0a04e2177e67928f725bcb88e1"
       },
       {
         "path": "src/host/mvs_archive.h",
@@ -740,12 +740,12 @@
       },
       {
         "path": "src/instance.c",
-        "bytes": 311486,
-        "sha256": "a3b3be1f7fdd85d1c801e57c0f7d7ca3a45ba255433504167fe5883187262ef1",
+        "bytes": 315403,
+        "sha256": "d13e30cb1079467bb5fa36421dbe289d748526e3693f0b4fc4b5dd166e839287",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; semantically equivalent fixed-width status masks preserve the current contract while removing strict MSVC narrowing warnings.",
-        "source_revision": "6894ed759be74c96e1323a29e5cf11adc923fde0"
+        "source_revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
       },
       {
         "path": "src/libretro/glueyneo_libretro.info",
@@ -758,21 +758,21 @@
       },
       {
         "path": "src/libretro/libretro_core.c",
-        "bytes": 64296,
-        "sha256": "5a915940abeb1b9623968fe9bfa60975a4dfb1add604dfd91a2d6db2a3f676f1",
+        "bytes": 68244,
+        "sha256": "aaa365d0ba0062eebd4a60a023c337af23e43cdcf438ef84c18859ded5a91bd3",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "09fb6c32440a284a80e78cc92cf490067fc25218"
+        "source_revision": "0c6473aecff198b17fc46d30d755a5c9884587f6"
       },
       {
         "path": "src/sdk_private.h",
-        "bytes": 27582,
-        "sha256": "a827a090eac61d9c0818dcf8f8752a64c8bc586ff251b770c787108315446ee9",
+        "bytes": 27930,
+        "sha256": "ea40baffda985d7d9a3d6156c637914a349439cba36bacda5d9d457bfc159c12",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "986ffaa35c756170883bc8087bdbcfbef00ebc3a"
+        "source_revision": "0c6473aecff198b17fc46d30d755a5c9884587f6"
       },
       {
         "path": "tests/consumers/check_package.py",
@@ -839,12 +839,12 @@
       },
       {
         "path": "tests/libretro/callback_harness.c",
-        "bytes": 134438,
-        "sha256": "815d400848e7940ac3d70652b6748ecbba69078684c4a4a2688e1df234c52123",
+        "bytes": 134970,
+        "sha256": "2bbdc3c50338de9341676f38b62b4ea33fca6ea8f0c1910fd67a8a73f8631c0a",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "387f3512e7e9268a59b11c98efb92b546bed8e73"
+        "source_revision": "03f89137815d1b70f1a255f43b17cb0033d0c170"
       },
       {
         "path": "tests/libretro/frontend_observer_test.py",
@@ -857,21 +857,21 @@
       },
       {
         "path": "tests/libretro/retroarch_smoke.py",
-        "bytes": 463196,
-        "sha256": "804e015cd02f24a2cbccf4f601c0de9e2668d5ec5788a42674def62fe9183107",
+        "bytes": 532806,
+        "sha256": "8302e4fe5d6a40786ebb3f37e84feddea96af0848a6d1606a1564ec8dd186c0e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "637d8ae2439d983da26dcb696867e3c355392625"
+        "source_revision": "e15e44adc83e35cb7842f94bba810a3908dbedf8"
       },
       {
         "path": "tests/libretro/state_safety.c",
-        "bytes": 86144,
-        "sha256": "ad3076fd6ebba3f5334f0716c9de13d5b913bacbc22f78329eb75db47ae101e8",
+        "bytes": 112216,
+        "sha256": "6d5a96ce44a39f9d0d80c7fe5a7a1a0f3d2a15ef44c7c67a36371c0664009495",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "8882bf0a35d29225a02790573027540162fddbf0"
+        "source_revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
       },
       {
         "path": "tests/libretro/test_frontend_registration.py",
@@ -884,12 +884,12 @@
       },
       {
         "path": "tests/libretro/test_frontend_replay.py",
-        "bytes": 29530,
-        "sha256": "54105df8d6a0a7745738cf58ca5fefcd09f6723337fb7a8766b643c66094ab06",
+        "bytes": 37463,
+        "sha256": "b3e91a82666c99595e69f873415826a46f38594d5e597278620db86b4dffb970",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "d7a017a6d888ce9c658e761f884fd36b34a1da77"
+        "source_revision": "7b1350c1f8ee5319e6527274dd50c41e7eaaa825"
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
@@ -902,12 +902,12 @@
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
-        "bytes": 322805,
-        "sha256": "e6d5b3fd5c9bee2a1713fc9574d6dc02fdaa4469de9322f01a42b75be38c8b19",
+        "bytes": 336077,
+        "sha256": "72c43d7684a17d1beed53e7ab58b364871b5121240df639fa71bf4fb127419dc",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "2db5ab0a47ed1c8395c7fd4dfebefe73e705d9cb"
+        "source_revision": "fa6800b1b8bd22e81f4ba95be4ae9b09f07ff562"
       },
       {
         "path": "tests/mvs/fuzz_import.c",
@@ -920,30 +920,30 @@
       },
       {
         "path": "tests/mvs/test_mvs.c",
-        "bytes": 357027,
-        "sha256": "a2458960b4d7a48c400bbdc29a26a65e031c29d1aa01c250f2d975f79f9016c5",
+        "bytes": 382223,
+        "sha256": "03546c8b4e89d985b257fd5ee65efbe232d90ca72eff6c067a47a1d7c61c2745",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "8882bf0a35d29225a02790573027540162fddbf0"
+        "source_revision": "06d29cef4d3628cf8ff0fc044231ee976f03ebe0"
       },
       {
         "path": "tests/mvs/test_mvs_qualification.py",
-        "bytes": 504089,
-        "sha256": "9ef0790dbfae306cc879815ee519ab151ae44a5c93dd44924b97fa06b66dcbff",
+        "bytes": 551794,
+        "sha256": "adbb2a1c85da3fe34d7bb2c011fadfc2c75179e120fe581849dad5443a62e1e1",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "637d8ae2439d983da26dcb696867e3c355392625"
+        "source_revision": "28384ca10d49ed0a04e2177e67928f725bcb88e1"
       },
       {
         "path": "tests/sdk/state_process.c",
-        "bytes": 64952,
-        "sha256": "9607539482a24ff62eefc7944de8a47359b4aa0bfe8693eeb28208a5415d1d4e",
+        "bytes": 67255,
+        "sha256": "a7e99a16ed8b99c3238db17a922ff8d9f371d25bd8f331bdf86d88492744a59a",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "008384aeaf1aa3cd921f4ad36a448e732323c46b"
+        "source_revision": "06d29cef4d3628cf8ff0fc044231ee976f03ebe0"
       },
       {
         "path": "tests/sdk/test_matrix_evidence.py",
@@ -1091,12 +1091,12 @@
       },
       {
         "path": "tools/mvs/frontend_replay.py",
-        "bytes": 32780,
-        "sha256": "9f0d352ee52ae0921c0a948d719ea67890748b1ce4ff79b7616f3b0a89b18685",
+        "bytes": 52716,
+        "sha256": "84de892232a0cde399dab6f45d9b47b72d4d55c9f5d3af61fb180196495d1d58",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "aaf214a5765cc80f374d78acfc48fde8edc180fe"
+        "source_revision": "7b1350c1f8ee5319e6527274dd50c41e7eaaa825"
       },
       {
         "path": "tools/mvs/mvs_import.c",
@@ -1109,12 +1109,12 @@
       },
       {
         "path": "tools/mvs/qualify_local_boot.py",
-        "bytes": 422771,
-        "sha256": "525f86cd345a624b25566b4f837e177268f88260267c257ef05f31c3f190a82c",
+        "bytes": 470182,
+        "sha256": "14cfceb5302e1e92bfd6cfbe829dc24388a93ebc6edf947b928b42ee60575f78",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "637d8ae2439d983da26dcb696867e3c355392625"
+        "source_revision": "ed86ed022c0ac1263e30309861919b71d5424dfd"
       },
       {
         "path": "tools/mvs/qualify_local_lb2.py",
