@@ -403,9 +403,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "2f34265c21e269300056889767703071010af5e491a2f50214a37c24a2d2e898",
-        "bytes": 214392,
-        "source_revision": "ebf4658e44b3e3687a41d768a57bf37388119042",
+        "sha256": "1e6085db3f3cf2668dc82d745b11072b65fb98f071d87c58299914f87c528bce",
+        "bytes": 214530,
+        "source_revision": "b78bd6f33bf85fb3ebd6f8241885f9db99d616e6",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -596,12 +596,12 @@
       },
       {
         "path": "README.md",
-        "bytes": 3660,
-        "sha256": "27bedac86fb91b529b41cf342a44b5b8cc7164124d5e70c6c4c1821718f6e38c",
+        "bytes": 3928,
+        "sha256": "8ab6ebcd9f94d32544c8eb55b67aa5896620894f58fc8c90ca3c24f1f52578ac",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "ebf4658e44b3e3687a41d768a57bf37388119042"
+        "source_revision": "cf3a74fdc6565b690cb603a026ee3778c9b4041d"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -893,12 +893,12 @@
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
-        "bytes": 381210,
-        "sha256": "40a70975263f1bcec3d17e71b075bf9bbe94dafc98c65f7454608da0e7c68985",
+        "bytes": 381994,
+        "sha256": "603ac31797778d6cc2c116772317ce90d29147e353e0741d247374996a2e1bd7",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
-        "source_revision": "2658bf6973606f2e75688046ccad6680e751066d"
+        "source_revision": "b78bd6f33bf85fb3ebd6f8241885f9db99d616e6"
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
@@ -1172,12 +1172,12 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 214392,
-        "sha256": "2f34265c21e269300056889767703071010af5e491a2f50214a37c24a2d2e898",
+        "bytes": 214530,
+        "sha256": "1e6085db3f3cf2668dc82d745b11072b65fb98f071d87c58299914f87c528bce",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "ebf4658e44b3e3687a41d768a57bf37388119042"
+        "source_revision": "b78bd6f33bf85fb3ebd6f8241885f9db99d616e6"
       },
       {
         "path": "tools/workflow/ci_policy.py",
