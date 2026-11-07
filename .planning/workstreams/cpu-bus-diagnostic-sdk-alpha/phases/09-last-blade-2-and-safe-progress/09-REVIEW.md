@@ -1,9 +1,10 @@
 ---
 phase: 09-last-blade-2-and-safe-progress
-reviewed: 2026-11-07T20:26:44Z
+reviewed: 2026-11-07T20:38:40Z
 depth: standard
-files_reviewed: 21
+files_reviewed: 22
 files_reviewed_list:
+  - CMakeLists.txt
   - README.md
   - docs/audio-contract.md
   - docs/evidence-schema.md
@@ -28,29 +29,33 @@ files_reviewed_list:
 findings:
   critical: 0
   warning: 0
-  info: 0
-  total: 0
+  info: 1
+  total: 1
   necessity: 0
-status: clean
+status: issues_found
 ---
 
 # Phase 09: Code Review Report
 
-**Reviewed:** 2026-11-07T20:26:44Z  
-**Depth:** standard  
-**Files Reviewed:** 21  
-**Status:** clean
+**Reviewed:** 2026-11-07T20:38:40Z
+**Depth:** standard
+**Files Reviewed:** 22
+**Status:** issues_found
 
 ## Summary
 
-Reviewed the Wave 4 documentation, generated-only LB2 receipt validator, source and rights identities, and associated regression updates. The no-launch path uses bounded strict JSON reads, validates private path ownership and permissions, avoids writing failure receipts during validation, and emits fixed public outcomes. The documentation keeps current private acceptance pending and limits its compatibility claims. No defects were found in the scoped changes. The recorded qualification_runner timeout remains a separate open execution-environment failure and does not alter this code review.
+The 21 files from the prior standard review remain unchanged and retain that review result. The CMake follow-up correctly gives only `qualification_runner` a 420-second wall-clock ceiling while preserving its `qualification-tools` label; the other qualification-test timeout remains 300 seconds. The timeout does not skip or weaken assertions. One Info finding notes that the new explanatory comment overstates the suite as entirely Git-backed. No live RetroArch, keyboard, or private receipt path is in this review scope.
 
 ## Narrative Findings (AI reviewer)
 
-All reviewed files meet quality standards. No issues found.
+### IN-01: Timeout rationale overstates Git-backed coverage
+
+**File:** `CMakeLists.txt:2001-2002`
+**Issue:** The comment says all 199 test cases are Git-backed, but the suite also contains process-group, documentation-copy, and error-path cases that do not each require a Git fixture. This makes the reason for the timeout change more specific than the suite actually is.
+**Fix:** Describe this as the 199-case verifier suite, noting that it includes Git-backed cases.
 
 ---
 
-_Reviewed: 2026-11-07T20:26:44Z_  
-_Reviewer: the agent (gsd-code-reviewer)_  
+_Reviewed: 2026-11-07T20:38:40Z_
+_Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
