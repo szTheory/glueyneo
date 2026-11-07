@@ -518,7 +518,7 @@
     }
   },
   "frontend_continuation": {
-    "scope": "Phase 06 frontend continuation tooling plus Phase 08 ZIP/BIOS public source contracts",
+    "scope": "Phase 06 frontend continuation tooling, Phase 08 ZIP/BIOS source contracts, and Phase 09 LB2 validator/docs",
     "license": "MIT",
     "notice": "LICENSE",
     "rights": {
@@ -596,12 +596,12 @@
       },
       {
         "path": "README.md",
-        "bytes": 1358,
-        "sha256": "45ec32965a9f42315d174bd1fc758b6a7988216e66d66a8ee5fc727383f9374e",
+        "bytes": 1447,
+        "sha256": "083b39b1ae7e00026a18b79a36a37c60931731191c1ce64d277cd12276fe4e1a",
         "license": "MIT",
         "notice": "LICENSE",
-        "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "22db6bce4834ba57e87e5f805cc7e2abca4d13e6"
+        "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
+        "source_revision": "bb0ecb8ef5547c9b469dacde7d11a433ea6327d5"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -622,13 +622,31 @@
         "source_revision": "ea962409be2668b92fcdfe4ef63c57ffe0e0172c"
       },
       {
-        "path": "docs/first-play.md",
-        "bytes": 6853,
-        "sha256": "320f777c57731909c1c0aec9a09d69191231ccba9487b1a26bd154e6a2e95724",
+        "path": "docs/audio-contract.md",
+        "bytes": 28136,
+        "sha256": "e37a598268c72e5a188d30c1e9ae4c272b20ee4600df78d374b560b96d9ecde8",
         "license": "MIT",
         "notice": "LICENSE",
-        "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "60e3e254af4f10b864ae342f44d69c1e8cea2940"
+        "provenance": "Original Glueyneo audio contract documenting the bounded callback-PCM contract and current LB2 acceptance boundary; no private media, captures, or PCM bytes.",
+        "source_revision": "bb0ecb8ef5547c9b469dacde7d11a433ea6327d5"
+      },
+      {
+        "path": "docs/evidence-schema.md",
+        "bytes": 13677,
+        "sha256": "b4cd8b21dc14f8fea5484ab5a3f0ef6033d1002c4b6ecae5ebda8b63fa895baf",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo public SDK evidence schema with separate owner-only LB2 receipt boundaries; no private identities or local results.",
+        "source_revision": "bb0ecb8ef5547c9b469dacde7d11a433ea6327d5"
+      },
+      {
+        "path": "docs/first-play.md",
+        "bytes": 9366,
+        "sha256": "d2b9accc9c305dfc3c629e353c6a45ca501342d80d58d3703529584106c8a5c6",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
+        "source_revision": "95e9544b867f113cf0c24789e7181a5e39cb0840"
       },
       {
         "path": "docs/first-playable-build.md",
@@ -650,12 +668,12 @@
       },
       {
         "path": "docs/mvs-media.md",
-        "bytes": 240755,
-        "sha256": "a3545831c0334709b10413e4351c2b3e0b5f24a54da40ce87f869d711b0555b0",
+        "bytes": 254423,
+        "sha256": "6b99f0925ffed773e3a957b6559b541a01b0cf50c4cb06d22d788c1d8b9706c7",
         "license": "MIT",
         "notice": "LICENSE",
-        "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "60e3e254af4f10b864ae342f44d69c1e8cea2940"
+        "provenance": "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
+        "source_revision": "bb0ecb8ef5547c9b469dacde7d11a433ea6327d5"
       },
       {
         "path": "docs/native-save.md",
@@ -874,6 +892,15 @@
         "source_revision": "d7a017a6d888ce9c658e761f884fd36b34a1da77"
       },
       {
+        "path": "tests/libretro/test_lb2_frontend.py",
+        "bytes": 381210,
+        "sha256": "40a70975263f1bcec3d17e71b075bf9bbe94dafc98c65f7454608da0e7c68985",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
+        "source_revision": "2658bf6973606f2e75688046ccad6680e751066d"
+      },
+      {
         "path": "tests/libretro/test_retroarch_smoke.py",
         "bytes": 322805,
         "sha256": "e6d5b3fd5c9bee2a1713fc9574d6dc02fdaa4469de9322f01a42b75be38c8b19",
@@ -1088,6 +1115,15 @@
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
         "source_revision": "637d8ae2439d983da26dcb696867e3c355392625"
+      },
+      {
+        "path": "tools/mvs/qualify_local_lb2.py",
+        "bytes": 481413,
+        "sha256": "875d8c7890b7cd35876ac99402c301fbf198e12ea57506daef5cdfd15c2a4205",
+        "license": "MIT",
+        "notice": "LICENSE",
+        "provenance": "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
+        "source_revision": "2658bf6973606f2e75688046ccad6680e751066d"
       },
       {
         "path": "tools/public_content.py",
