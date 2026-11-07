@@ -6269,6 +6269,92 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(route.public_outcome("anything-else"),
                          'LB2_LOCAL_ROUTE {"outcome":"fail"}')
 
+    def test_no_launch_route_receipt_cli_revalidates_generated_evidence_read_only(self):
+        manifest_path = self.write_manifest()
+        manifest = route.load_manifest(manifest_path, self.output)
+        receipt_path, receipt = self.make_receipt(manifest)
+        public = io.StringIO()
+        diagnostic = io.StringIO()
+        argv = ["--mode", "route", "--input-manifest", str(manifest_path),
+                "--output-dir", str(self.output), "--validate-receipt"]
+        with mock.patch.object(route, "run_route",
+                               side_effect=AssertionError("validator launched route")), \
+             mock.patch.object(route, "run_audio_qualification",
+                               side_effect=AssertionError("validator launched audio")), \
+             mock.patch.object(route, "run_fresh_state_qualification",
+                               side_effect=AssertionError("validator launched state")), \
+             mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+            self.assertEqual(route.main(argv), 0)
+        self.assertEqual(public.getvalue(), 'LB2_LOCAL_ROUTE {"outcome":"pass"}\n')
+        self.assertEqual(diagnostic.getvalue(), "")
+
+        duplicate = json.dumps(receipt, separators=(",", ":"))[:-1] + \
+            ',"status":"pass"}'
+        receipt_path.write_text(duplicate, encoding="utf-8")
+        receipt_path.chmod(0o600)
+        public = io.StringIO()
+        with mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+            self.assertEqual(route.main(argv), 1)
+        self.assertEqual(public.getvalue(), 'LB2_LOCAL_ROUTE {"outcome":"fail"}\n')
+        self.assertEqual(diagnostic.getvalue(), "")
+        self.assertNotIn(str(self.game), public.getvalue() + diagnostic.getvalue())
+
+        receipt_path.unlink()
+        public = io.StringIO()
+        with mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+            self.assertEqual(route.main(argv), 1)
+        self.assertEqual(public.getvalue(), 'LB2_LOCAL_ROUTE {"outcome":"fail"}\n')
+        self.assertFalse(receipt_path.exists(), "validation must not create failure receipts")
+
+    def test_validate_receipt_cli_dispatches_each_required_channel_without_running(self):
+        manifest_path = self.repo_root / "local" / "generated manifest.json"
+        modes = (
+            ("route", "validate_receipt"),
+            ("audio", "validate_audio_receipt"),
+            ("continuation", "validate_fresh_state_receipt"),
+            ("policies", "validate_fresh_state_receipt"),
+        )
+        for mode, validator_name in modes:
+            with self.subTest(mode=mode):
+                public = io.StringIO()
+                diagnostic = io.StringIO()
+                manifest = {"synthetic": "generated-only"}
+                validators = ["validate_receipt", "validate_audio_receipt",
+                              "validate_fresh_state_receipt"]
+                patches = [mock.patch.object(route, name, return_value={"status": "pass"})
+                           for name in validators]
+                with mock.patch.object(route, "require_private_output",
+                                       return_value=self.output), \
+                     mock.patch.object(route, "load_manifest", return_value=manifest), \
+                     mock.patch.object(route, "load_smoke", return_value=object()) as smoke, \
+                     mock.patch.object(route, "run_route",
+                                       side_effect=AssertionError("receipt check ran route")), \
+                     mock.patch.object(route, "run_audio_qualification",
+                                       side_effect=AssertionError("receipt check ran audio")), \
+                     mock.patch.object(route, "run_fresh_state_qualification",
+                                       side_effect=AssertionError("receipt check ran state")), \
+                     mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+                    with patches[0] as route_validator, patches[1] as audio_validator, \
+                         patches[2] as state_validator:
+                        result = route.main(["--mode", mode, "--input-manifest",
+                                             str(manifest_path), "--output-dir",
+                                             str(self.output), "--validate-receipt"])
+                self.assertEqual(result, 0)
+                self.assertEqual(diagnostic.getvalue(), "")
+                expected_label = {"route": "LB2_LOCAL_ROUTE", "audio": "LB2_LOCAL_AUDIO",
+                                  "continuation": "LB2_LOCAL_CONTINUATION",
+                                  "policies": "LB2_LOCAL_POLICIES"}[mode]
+                self.assertEqual(public.getvalue(),
+                                 f'{expected_label} {{"outcome":"pass"}}\n')
+                called = {"validate_receipt": route_validator,
+                          "validate_audio_receipt": audio_validator,
+                          "validate_fresh_state_receipt": state_validator}
+                self.assertEqual([name for name, validator in called.items()
+                                  if validator.called], [validator_name])
+                if mode in {"continuation", "policies"}:
+                    state_validator.assert_called_once_with(
+                        manifest, self.output, mode, smoke.return_value)
+
     def test_cli_rejects_empty_paths_and_preserves_paths_with_spaces(self):
         for option in ("--input-manifest", "--output-dir"):
             argv = ["--input-manifest", str(self.repo_root / "manifest.json"),
