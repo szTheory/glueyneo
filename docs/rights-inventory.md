@@ -53,13 +53,14 @@ public-content check is required before merge. Descendant revisions, unpinned
 or changed outer rows, and mismatching blobs still fail.
 
 The current frontend source rows bind the Phase 08 ZIP/BIOS loading path,
-first-party host/archive sources, public release inputs, and the owning
-verification tools and consumers, including the original MIT CMake build-identity
-helper and its original MIT build regression tests. Their exact size, digest,
-and committed ancestor blobs are recorded under the affirmative first-party
-frontend source section of `tests/fixture/rights-manifest.json`. Phase 04/05 historical results, pinned
-frontend identity, public fixture ancestry, and third-party source records
-retain their original entries.
+Phase 09 LB2 no-launch validator and player/evidence contracts, first-party
+host/archive sources, public release inputs, and owning verification tools and
+consumers, including the original MIT CMake build-identity helper and its
+original MIT build regression tests. Their exact size, digest, and committed
+ancestor blobs are recorded under the affirmative first-party frontend source
+section of `tests/fixture/rights-manifest.json`. Phase 04/05 historical results,
+pinned frontend identity, public fixture ancestry, and third-party source
+records retain their original entries.
 
 The two `sample_owned_helper.origin_sources` records are immutable derivation
 identities for `tests/sdk/save_host.c` and `.h`, as documented in the fixture
@@ -127,6 +128,7 @@ file, in addition to fixture recipes with separate provenance.
     {"path":"tests/libretro/state_safety.c","sha256":"ad3076fd6ebba3f5334f0716c9de13d5b913bacbc22f78329eb75db47ae101e8","kind":"test-source","license":"MIT","rights":"affirmative","source_revision":"8882bf0a35d29225a02790573027540162fddbf0","provenance":"Original Glueyneo Libretro callback, registration, and state-safety test source; no private media or captured output.","notice":"LICENSE"},
     {"path":"tests/libretro/test_frontend_registration.py","sha256":"cbd146a7b769c71fa0bdf5caf71285146062075eafe056190f910bd80fddcc76","kind":"test-tool","license":"MIT","rights":"affirmative","source_revision":"a0a30f004dc2f4e7466e95c9a12a5d0d12213d74","provenance":"Original Glueyneo Libretro callback, registration, and state-safety test source; no private media or captured output.","notice":"LICENSE"},
     {"path":"tests/libretro/test_frontend_replay.py","sha256":"54105df8d6a0a7745738cf58ca5fefcd09f6723337fb7a8766b643c66094ab06","kind":"test-source","license":"MIT","rights":"affirmative","source_revision":"d7a017a6d888ce9c658e761f884fd36b34a1da77","provenance":"Original Glueyneo authored public synthetic test/consumer source and assertions; no commercial media, BIOS payload or private capture-derived input bytes.","notice":"LICENSE"},
+    {"path":"tests/libretro/test_lb2_frontend.py","sha256":"40a70975263f1bcec3d17e71b075bf9bbe94dafc98c65f7454608da0e7c68985","kind":"test-source","license":"MIT","rights":"affirmative","source_revision":"2658bf6973606f2e75688046ccad6680e751066d","provenance":"Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.","notice":"LICENSE"},
     {"path":"tests/libretro/test_manual_gameplay.py","sha256":"c014203fdaded6a11f9d76d877ae66303e5708a8618fe4365322d9e70c3bf5cb","kind":"test-source","license":"MIT","rights":"affirmative","source_revision":"48d431b3571a93186b7026191e7d57310db7d598","provenance":"Original Glueyneo authored public synthetic test/consumer source and assertions; no commercial media, BIOS payload or private capture-derived input bytes.","notice":"LICENSE"},
     {"path":"tests/libretro/test_retroarch_smoke.py","sha256":"e6d5b3fd5c9bee2a1713fc9574d6dc02fdaa4469de9322f01a42b75be38c8b19","kind":"test-source","license":"MIT","rights":"affirmative","source_revision":"2db5ab0a47ed1c8395c7fd4dfebefe73e705d9cb","provenance":"Original Glueyneo structural Libretro smoke tests; they do not include private media or assert actual frontend behavior.","notice":"LICENSE"},
     {"path":"tests/mvs/fuzz_import.c","sha256":"0a0b3f4da524b69bcda2362c9870f1aa2357659aaaf93a38b7549828a39f25fe","kind":"test-source","license":"MIT","rights":"affirmative","source_revision":"62e50dc89774e4e3270a8b440b2d4de4ef81a67a","provenance":"Original Glueyneo bounded MVS importer fuzz harness and synthetic inputs.","notice":"LICENSE"},
