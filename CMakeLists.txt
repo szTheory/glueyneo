@@ -1992,12 +1992,17 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME runtime_writable_storage_audit
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_check_runtime_storage.py")
   set_tests_properties(runtime_writable_storage PROPERTIES SKIP_RETURN_CODE 77)
-  set_tests_properties(qualification_private_paths qualification_runner qualification_check_package
+  set_tests_properties(qualification_private_paths qualification_check_package
     qualification_independent_review
     qualification_frontend_smoke
     planning_security_register_mutations runtime_writable_storage runtime_writable_storage_audit
     runtime_host_source_audit
     PROPERTIES LABELS "qualification-tools" TIMEOUT 300)
+  # The 199-case verifier suite includes Git-backed cases and needs more room
+  # than the other qualification checks; keep its functional assertions and
+  # raise only its wall-clock ceiling.
+  set_tests_properties(qualification_runner
+    PROPERTIES LABELS "qualification-tools" TIMEOUT 420)
 
   # CI builds tests only against a static libglueyneo, where hidden private
   # symbols still link. Reject at configure time any executable that includes
