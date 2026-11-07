@@ -7,7 +7,7 @@ current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
 stopped_at: "Plan 09-04 complete offline; stopped at Wave 4 handoff before deferred Wave 5"
-last_updated: "2026-11-07T22:23:00Z"
+last_updated: "2026-11-07T22:24:42Z"
 last_activity: 2026-11-07
 last_activity_desc: Phase 09 Wave 4 Plan 09-04 complete; all 140 CTests pass and independent review is clear; actual Wave 5 remains deferred
 state_head: 54b03806e0f84ac9546b6c2bd72bdc94efb12074
@@ -502,7 +502,7 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-07T22:23:00Z
+**Last session:** 2026-11-07T22:24:42Z
 **Stopped at:** Plan 09-04 complete offline; workflow handoff before deferred Wave 5
 **Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-04-SUMMARY.md
 
@@ -672,6 +672,14 @@ acceptance after access conditions change and usable keyboard/display/input
 access is available. At that point run only:
 
 `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`.
+
+The read-only GSD status query confirms 09-05 is the only incomplete runnable
+plan. It also reports that the pre-existing `.planning/config.json` changed
+after Codex agent files were last baked; the current static-frontmatter runtime
+ignores its new `model_overrides` until `gsd install --codex` runs. That config
+edit was not changed or rebaked in this Wave 4 step. If those model overrides
+are intended for Wave 5, the user should run `gsd install --codex` before the
+Wave 5 execute command.
 
 Do not retry unchanged access, launch RetroArch or start phase verification/UAT
 from this handoff. Phase 09 and FRONT-04 remain incomplete; Phase 08 GUIHOLD
