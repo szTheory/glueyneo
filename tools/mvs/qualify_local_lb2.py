@@ -1960,15 +1960,8 @@ def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, objec
     if not ignored_path(path):
         raise QualificationError("preflight", "input-manifest-must-be-ignored")
     try:
-        info = path.lstat()
-        if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or
-                (hasattr(os, "getuid") and info.st_uid != os.getuid()) or
-                info.st_size > 64 * 1024):
-            raise QualificationError("preflight", "input-manifest-permissions-rejected")
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except QualificationError:
-        raise
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        value = _read_private_json(path, 64 * 1024)
+    except QualificationError as error:
         raise QualificationError("preflight", "input-manifest-invalid") from error
     if (not isinstance(value, dict) or
             set(value) != {"schema", "selected_media", "game_zip", "bios_zip",
@@ -2307,7 +2300,7 @@ def load_selector_parent_reference(current_manifest: dict[str, object]
         manifest_bytes = read_private_owned_bytes(manifest_path, 64 * 1024)
         if hashlib.sha256(manifest_bytes).hexdigest() != reference["manifest_sha256"]:
             raise QualificationError("identity", "selector-parent-manifest-identity-mismatch")
-        parent_manifest = json.loads(manifest_bytes.decode("utf-8"))
+        parent_manifest = _strict_private_json(manifest_bytes, 64 * 1024)
         if not isinstance(parent_manifest, dict):
             raise QualificationError("preflight", "selector-parent-manifest-invalid")
         output_value = parent_manifest.get("output_dir")
@@ -2329,7 +2322,7 @@ def load_selector_parent_reference(current_manifest: dict[str, object]
         receipt_bytes = read_private_owned_bytes(receipt_path, 2 * 1024 * 1024)
         if hashlib.sha256(receipt_bytes).hexdigest() != reference["receipt_sha256"]:
             raise QualificationError("identity", "selector-parent-receipt-identity-mismatch")
-        receipt = json.loads(receipt_bytes.decode("utf-8"))
+        receipt = _strict_private_json(receipt_bytes, 2 * 1024 * 1024)
     except QualificationError:
         raise
     except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as error:
@@ -2469,7 +2462,7 @@ def selector_parent_capture_records_valid(captures: object,
         PARENT_SELECTOR_CAPTURE_STAGES)
 
 
-def require_private_output(path: Path) -> Path:
+def require_private_output(path: Path, *, create: bool = True) -> Path:
     reject_symlink_components(path)
     absolute = path.resolve(strict=False)
     require_private_directory_chain(absolute)
@@ -2479,8 +2472,12 @@ def require_private_output(path: Path) -> Path:
         raise QualificationError("preflight", "output-directory-outside-private-workspace") from error
     if not ignored_path(absolute):
         raise QualificationError("preflight", "output-directory-must-be-ignored")
-    absolute.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = absolute.lstat()
+    if create:
+        absolute.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        info = absolute.lstat()
+    except OSError as error:
+        raise QualificationError("preflight", "output-directory-unavailable") from error
     if (not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or
             (hasattr(os, "getuid") and info.st_uid != os.getuid())):
         raise QualificationError("preflight", "output-directory-permissions-rejected")
@@ -2492,8 +2489,8 @@ def task01_audio_start_binding(manifest: dict[str, object], output: Path
     """Reload the private Task-01 receipt and validate the audio binding to it."""
     path = output / BINDING_START_NAME
     try:
-        record = json.loads(read_private_owned_bytes(path, 64 * 1024))
-    except (QualificationError, UnicodeError, json.JSONDecodeError) as error:
+        record = _read_private_json(path, 64 * 1024)
+    except QualificationError as error:
         raise QualificationError("preflight", "task01-audio-start-binding-unavailable") from error
     identity = record.get("identity") if isinstance(record, dict) else None
     if not isinstance(identity, dict):
@@ -7002,15 +6999,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
 
 def validate_receipt(manifest: dict[str, object], output: Path) -> dict[str, object]:
     path = output / RECEIPT_NAME
-    try:
-        info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or info.st_mode & 0o077:
-            raise QualificationError("receipt", "private-receipt-permissions-rejected")
-        receipt = json.loads(path.read_text(encoding="utf-8"))
-    except QualificationError:
-        raise
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
-        raise QualificationError("receipt", "private-receipt-unavailable-or-invalid") from error
+    receipt = _read_private_json(path, 2 * 1024 * 1024)
     return validate_receipt_record(manifest, output, receipt)
 
 
@@ -7798,16 +7787,7 @@ def validate_audio_receipt_record(manifest: dict[str, object], output: Path,
     action, omission = runs["action"], runs["omission"]
     for label, child in (("action", action), ("omission", omission)):
         route_path = output / label / RECEIPT_NAME
-        try:
-            route_info = route_path.lstat()
-            if (not stat.S_ISREG(route_info.st_mode) or stat.S_ISLNK(route_info.st_mode) or
-                    route_info.st_mode & 0o077 or route_info.st_size > 2 * 1024 * 1024):
-                raise QualificationError("receipt", "private-route-receipt-permissions-rejected")
-            saved_child = json.loads(route_path.read_text(encoding="utf-8"))
-        except QualificationError:
-            raise
-        except (OSError, UnicodeError, json.JSONDecodeError) as error:
-            raise QualificationError("receipt", "private-route-receipt-unavailable-or-invalid") from error
+        saved_child = _read_private_json(route_path, 2 * 1024 * 1024)
         if saved_child != child:
             raise QualificationError("receipt", "paired-child-receipt-mismatch")
     action = validate_receipt_record(manifest, output / "action", action,
@@ -7891,15 +7871,7 @@ def validate_audio_receipt_record(manifest: dict[str, object], output: Path,
 def validate_audio_receipt(manifest: dict[str, object], output: Path,
                            smoke=None) -> dict[str, object]:
     path = output / AUDIO_RECEIPT_NAME
-    try:
-        info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or info.st_mode & 0o077:
-            raise QualificationError("receipt", "private-receipt-permissions-rejected")
-        receipt = json.loads(path.read_text(encoding="utf-8"))
-    except QualificationError:
-        raise
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
-        raise QualificationError("receipt", "private-receipt-unavailable-or-invalid") from error
+    receipt = _read_private_json(path, 2 * 1024 * 1024)
     return validate_audio_receipt_record(
         manifest, output, receipt, load_smoke() if smoke is None else smoke)
 
@@ -8078,6 +8050,12 @@ def _read_fresh_private_file(path: Path, maximum: int, *, exact_size: int | None
     finally:
         if descriptor >= 0:
             os.close(descriptor)
+
+
+def _read_private_json(path: Path, maximum: int) -> object:
+    """Read strict JSON from a stable, owner-only file under the private root."""
+    require_private_directory_chain(path.parent)
+    return _strict_private_json(_read_fresh_private_file(path, maximum), maximum)
 
 
 FRESH_OUTPUT_CHANNELS = {"guest_state", "video_bytes", "pcm_bytes", "emulated_cycles"}
@@ -8774,7 +8752,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.mode == "policies":
         receipt_path_name = FRESH_POLICIES_RECEIPT_NAME
     try:
-        output = require_private_output(args.output_dir)
+        output = require_private_output(args.output_dir, create=not args.validate_receipt)
         manifest = load_manifest(args.input_manifest, output)
         if args.validate_receipt:
             if args.mode == "audio":
@@ -8797,54 +8775,55 @@ def main(argv: list[str] | None = None) -> int:
     except QualificationError as error:
         status = "blocked_or_unknown" if error.stage in {
             "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail"
-        # Keep failure detail in the private receipt when possible; stdout is
-        # deliberately only the fixed three-valued public outcome.
-        try:
-            output = require_private_output(args.output_dir)
-            path = output / receipt_path_name
-            if not path.exists() and not path.is_symlink():
-                write_receipt(path, {
-                    "schema": (DISCOVERY_RECEIPT_SCHEMA if args.mode == "selector-discovery" else
-                               AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
-                               FRESH_STATE_RECEIPT_SCHEMA if args.mode in {"continuation", "policies"}
-                               else RECEIPT_SCHEMA),
-                    "mode": args.mode, "status": status,
-                    "failure": {"stage": error.stage, "reason": error.reason},
-                    "fixed_target": {"player1": "Kaede", "opponent": "Moriya",
-                                     "stage_policy": "ordinary-default",
-                                     "guest_frame_ceiling": MAX_GUEST_FRAMES,
-                                     "frontend_frame_ceiling": MAX_FRONTEND_FRAMES,
-                                     "startup_ready_policy": STARTUP_READY_POLICY,
-                                     "selector_sample_ack_policy": SELECTOR_SAMPLE_ACK_POLICY,
-                                     "first_match_capture_policy": FIRST_MATCH_CAPTURE_POLICY,
-                                     "active_round_readiness_policy":
-                                         ACTIVE_ROUND_READINESS_POLICY,
-                                     "selector_inputs": list(SELECTOR_MASKS),
-                                     "active_inputs": list(ROUTE_MASKS)},
-                    "identity": {"game_sha256": manifest.get("game_zip", {}).get("sha256"),
-                                 "bios_sha256": manifest.get("bios_zip", {}).get("sha256")},
-                    "completed_at_ns": time.time_ns()})
-        except (QualificationError, OSError):
-            pass
+        if not args.validate_receipt:
+            # Execution failures are retained privately; no-launch validation is read-only.
+            try:
+                output = require_private_output(args.output_dir)
+                path = output / receipt_path_name
+                if not path.exists() and not path.is_symlink():
+                    write_receipt(path, {
+                        "schema": (DISCOVERY_RECEIPT_SCHEMA if args.mode == "selector-discovery" else
+                                   AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
+                                   FRESH_STATE_RECEIPT_SCHEMA if args.mode in {"continuation", "policies"}
+                                   else RECEIPT_SCHEMA),
+                        "mode": args.mode, "status": status,
+                        "failure": {"stage": error.stage, "reason": error.reason},
+                        "fixed_target": {"player1": "Kaede", "opponent": "Moriya",
+                                         "stage_policy": "ordinary-default",
+                                         "guest_frame_ceiling": MAX_GUEST_FRAMES,
+                                         "frontend_frame_ceiling": MAX_FRONTEND_FRAMES,
+                                         "startup_ready_policy": STARTUP_READY_POLICY,
+                                         "selector_sample_ack_policy": SELECTOR_SAMPLE_ACK_POLICY,
+                                         "first_match_capture_policy": FIRST_MATCH_CAPTURE_POLICY,
+                                         "active_round_readiness_policy":
+                                             ACTIVE_ROUND_READINESS_POLICY,
+                                         "selector_inputs": list(SELECTOR_MASKS),
+                                         "active_inputs": list(ROUTE_MASKS)},
+                        "identity": {"game_sha256": manifest.get("game_zip", {}).get("sha256"),
+                                     "bios_sha256": manifest.get("bios_zip", {}).get("sha256")},
+                        "completed_at_ns": time.time_ns()})
+            except (QualificationError, OSError):
+                pass
     except Exception as error:
         status = "fail"
-        try:
-            output = require_private_output(args.output_dir)
-            path = output / receipt_path_name
-            if not path.exists() and not path.is_symlink():
-                write_receipt(path, {"schema": (DISCOVERY_RECEIPT_SCHEMA
-                                                  if args.mode == "selector-discovery" else
-                                                  AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
-                                                  FRESH_STATE_RECEIPT_SCHEMA
-                                                  if args.mode in {"continuation", "policies"} else
-                                                  RECEIPT_SCHEMA),
-                                     "mode": args.mode,
-                                     "status": status,
-                                     "failure": {"stage": "internal",
-                                                 "reason": "route-entry-error-" + type(error).__name__},
-                                     "completed_at_ns": time.time_ns()})
-        except (QualificationError, OSError):
-            pass
+        if not args.validate_receipt:
+            try:
+                output = require_private_output(args.output_dir)
+                path = output / receipt_path_name
+                if not path.exists() and not path.is_symlink():
+                    write_receipt(path, {"schema": (DISCOVERY_RECEIPT_SCHEMA
+                                                      if args.mode == "selector-discovery" else
+                                                      AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
+                                                      FRESH_STATE_RECEIPT_SCHEMA
+                                                      if args.mode in {"continuation", "policies"} else
+                                                      RECEIPT_SCHEMA),
+                                         "mode": args.mode,
+                                         "status": status,
+                                         "failure": {"stage": "internal",
+                                                     "reason": "route-entry-error-" + type(error).__name__},
+                                         "completed_at_ns": time.time_ns()})
+            except (QualificationError, OSError):
+                pass
     print(public_discovery_outcome(status) if args.mode == "selector-discovery" else
           public_audio_outcome(status) if args.mode == "audio" else
           public_fresh_state_outcome(args.mode, status)

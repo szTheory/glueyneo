@@ -2009,6 +2009,15 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.load_manifest(self.write_manifest(value), self.output)
 
+    def test_prohibition_p09_01_manifest_has_no_download_or_distribution_input(self):
+        clean_path = self.write_manifest()
+        self.assertEqual(route.load_manifest(clean_path, self.output)["selected_media"],
+                         route.MEDIA_ID)
+        forbidden = self.make_manifest_value()
+        forbidden["download_url"] = "https://example.invalid/game.zip"
+        with self.assertRaises(route.QualificationError):
+            route.load_manifest(self.write_manifest(forbidden), self.output)
+
     def test_selector_parent_binding_accepts_only_current_accepted_selector_evidence(self):
         value = self.make_manifest_value()
         parent_manifest, parent_receipt, _reference = self.write_selector_parent(value)
@@ -6372,8 +6381,9 @@ class LB2FrontendContractTests(unittest.TestCase):
             "receipts with spaces"
         observed = {}
 
-        def accept_output(path):
+        def accept_output(path, *, create=True):
             observed["output"] = path
+            observed["create_output"] = create
             return self.output
 
         def accept_manifest(path, output):
@@ -6392,6 +6402,7 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(observed["manifest"], manifest_path)
         self.assertEqual(observed["output"], output_path)
+        self.assertTrue(observed["create_output"])
         self.assertEqual(observed["loaded_output"], self.output)
 
     def test_audio_mode_dispatches_to_pair_runner_and_emits_fixed_outcome(self):
