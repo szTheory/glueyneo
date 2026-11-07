@@ -123,8 +123,9 @@ The core reports these P1 controls through the Libretro input descriptors:
 | Select | Coin 1 |
 | Start | P1 Start |
 
-For the bounded first-match route, use P1 coin, Start, direction and the
-configured action button, then release controls between the scheduled inputs.
+For the bounded first-match route, use **Select** for P1 coin, **Start**,
+direction and **B** for P1 Button A, then release each control between the
+scheduled inputs.
 The actual current-source first-match acceptance is still pending Plan 09-05;
 the earlier route is retained as historical evidence only. This limited
 first-exchange route does not establish a full game, later stage, roster,
