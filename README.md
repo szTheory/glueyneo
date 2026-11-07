@@ -17,6 +17,10 @@ package publication remain pending there. No game or BIOS files are included.
 The owned CPU candidate documents a bounded subset: `MOVEQ #imm8,Dn`,
 `ADDQ.L #1..8,Dn`, `MOVE.L Dn,(abs.L)`, `NOP`, `RESET`, `RTE`, `TRAP #0`,
 `MOVE.W #imm16,SR`, `MOVE.W (abs.L),Dn`, and `STOP #imm16`.
+This instruction subset does not establish physical pin behavior, general
+board behavior, commercial game or BIOS compatibility beyond the selected
+profiles, broad video or audio coverage, public
+snapshots, replay, durable saves, CPU plugins, or gameplay performance.
 
 ## Start here
 
