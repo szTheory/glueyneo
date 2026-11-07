@@ -1446,6 +1446,95 @@ class DocumentationCopies:
         validation.write_text(row, encoding="utf-8")
         return summary
 
+    def bind_sanitized_guide_to_test_repository(self, source_root: Path, temporary: Path) -> Path:
+        """Commit a generated guide copy and its exact source identities in a temp-only Git repo."""
+        manifest_path = source_root / playable.FIXTURE_RIGHTS_MANIFEST
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        identities, _references, malformed = playable._fixture_source_records(manifest)
+        self.assertEqual(malformed, [])
+        guide_path = playable.GUIDE.as_posix()
+        guide_pointer = next(pointer for pointer, row in identities if row.get("path") == guide_path)
+        guide_error = (f"fixture source identity {guide_pointer} does not match the checked-head "
+                       "path and bytes")
+        self.assertEqual(playable.fixture_source_identity_errors(source_root, ROOT, "HEAD"), [guide_error])
+
+        repository = temporary / "repository"
+        subprocess.run(["git", "clone", "--shared", "--no-checkout", str(ROOT), str(repository)],
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        subprocess.run(["git", "-C", str(repository), "read-tree", "HEAD"],
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+        def write_repository_file(relative: str) -> None:
+            source = source_root / relative
+            target = repository / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+
+        def commit_file(relative: str, message: str) -> str:
+            subprocess.run(["git", "-C", str(repository), "add", relative],
+                           check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            subprocess.run(["git", "-C", str(repository), "-c", "user.name=GSD Test",
+                            "-c", "user.email=test@example.invalid", "commit", "-q", "-m", message],
+                           check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            return subprocess.run(["git", "-C", str(repository), "rev-parse", "HEAD"],
+                                  check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True).stdout.strip()
+
+        write_repository_file(guide_path)
+        guide_revision = commit_file(guide_path, "bind generated documentation fixture")
+        guide_bytes = (source_root / guide_path).read_bytes()
+        guide_row = next(row for row in manifest["frontend_continuation"]["source_files"]
+                         if row.get("path") == guide_path)
+        guide_row["bytes"] = len(guide_bytes)
+        guide_row["sha256"] = hashlib.sha256(guide_bytes).hexdigest()
+        guide_row["source_revision"] = guide_revision
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                                 encoding="utf-8")
+        write_repository_file(playable.FIXTURE_RIGHTS_MANIFEST.as_posix())
+        manifest_revision = commit_file(playable.FIXTURE_RIGHTS_MANIFEST.as_posix(),
+                                        "bind generated fixture rights manifest")
+
+        inventory_path = source_root / playable.RIGHTS_INVENTORY
+        inventory_lines = inventory_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        inventory_updates = {
+            playable.FIXTURE_RIGHTS_MANIFEST.as_posix(): (
+                hashlib.sha256(manifest_path.read_bytes()).hexdigest(), manifest_revision),
+        }
+        guide_outer_rows = [row for row in json.loads(
+            re.search(r"```json\s*(.*?)\s*```", inventory_path.read_text(encoding="utf-8"), re.DOTALL).group(1)
+        )["items"] if row.get("path") == guide_path]
+        if guide_outer_rows:
+            inventory_updates[guide_path] = (guide_row["sha256"], guide_revision)
+        in_json = False
+        updated = []
+        for index, line in enumerate(inventory_lines):
+            if line.strip() == "```json":
+                in_json = True
+                continue
+            if in_json and line.strip() == "```":
+                in_json = False
+                continue
+            if not in_json or '"path"' not in line:
+                continue
+            comma = line.strip().endswith(",")
+            row = json.loads(line.strip()[:-1] if comma else line.strip())
+            relative = row.get("path")
+            if relative in inventory_updates:
+                row["sha256"], row["source_revision"] = inventory_updates[relative]
+                indent = line[:len(line) - len(line.lstrip())]
+                newline = "\n" if line.endswith("\n") else ""
+                inventory_lines[index] = (indent + json.dumps(row, separators=(",", ":"),
+                                                               ensure_ascii=False) +
+                                          ("," if comma else "") + newline)
+                updated.append(relative)
+        if set(updated) != set(inventory_updates):
+            raise AssertionError(f"synthetic rights rows mismatch: {updated}")
+        inventory_path.write_text("".join(inventory_lines), encoding="utf-8")
+        inventory_relative = playable.RIGHTS_INVENTORY.as_posix()
+        write_repository_file(inventory_relative)
+        commit_file(inventory_relative, "bind generated docs rights inventory")
+        return repository
+
 
 class InstalledSoundRecipeTest(unittest.TestCase):
     def validate(self, root: Path) -> None:
@@ -2187,14 +2276,16 @@ class ReviewProvenanceTest(DocumentationCopies, unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="playable-provenance-docs-") as temporary:
             root = Path(temporary)
             self.copy_documentation(root)
-            playable.check_docs(root, repository=ROOT)
-            record = root / playable.DISPOSITION
-            text = record.read_text(encoding="utf-8")
-            stripped = re.sub(r"(?m)^(\| WR-10 \|[^|]*\|[^|]*\|)[^|]*(\|)$", r"\1 resolved by hand \2", text, count=1)
-            self.assertNotEqual(stripped, text)
-            record.write_text(stripped, encoding="utf-8")
-            with self.assertRaisesRegex(RuntimeError, "review finding WR-10 disposition cites no review revision"):
-                playable.check_docs(root, repository=ROOT)
+            with tempfile.TemporaryDirectory(prefix="playable-provenance-history-") as history:
+                repository = self.bind_sanitized_guide_to_test_repository(root, Path(history))
+                playable.check_docs(root, repository=repository)
+                record = root / playable.DISPOSITION
+                text = record.read_text(encoding="utf-8")
+                stripped = re.sub(r"(?m)^(\| WR-10 \|[^|]*\|[^|]*\|)[^|]*(\|)$", r"\1 resolved by hand \2", text, count=1)
+                self.assertNotEqual(stripped, text)
+                record.write_text(stripped, encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "review finding WR-10 disposition cites no review revision"):
+                    playable.check_docs(root, repository=repository)
 
 
 class RightsRevisionTest(DocumentationCopies, unittest.TestCase):
@@ -2388,7 +2479,9 @@ class GuideClaimTest(DocumentationCopies, unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="playable-claim-ok-") as temporary:
             source_root = Path(temporary)
             self.guide_with(source_root, extra)
-            playable.check_docs(source_root, repository=ROOT)
+            with tempfile.TemporaryDirectory(prefix="playable-claim-history-") as history:
+                repository = self.bind_sanitized_guide_to_test_repository(source_root, Path(history))
+                playable.check_docs(source_root, repository=repository)
 
     def test_live_guide_has_no_outside_block_claims(self) -> None:
         guide = (ROOT / playable.GUIDE).read_text(encoding="utf-8")
