@@ -160,8 +160,8 @@ identities remain separate; see [frontend continuation](frontend-continuation.md
 and the [native save contract](native-save.md). The core does not write or
 rename RetroArch's files. RetroArch may associate SRAM and state files with the
 selected archive path, so keep that path stable and back up personal files
-before reorganizing them. Renaming a ZIP can change which SRAM and state files
-RetroArch associates with it.
+before reorganizing them. Keep in mind that renaming a ZIP can change which
+SRAM and state files RetroArch associates with it.
 
 ## If loading fails
 
