@@ -11,7 +11,8 @@ selected MSX and later-revision Last Blade 2 ZIP profiles, each requiring its
 matching game set and complete Europe MVS BIOS, SM1 audio BIOS, and zoom data.
 This is bounded importer support, not general game compatibility. Current-source
 private Last Blade 2 route, audio, and restore receipts remain unverified in
-Phase 09 Plan 09-05. No game or BIOS files are included.
+Phase 09 Plan 09-05. Private media acceptance remains pending there. No game or
+BIOS files are included.
 
 ## Start here
 
