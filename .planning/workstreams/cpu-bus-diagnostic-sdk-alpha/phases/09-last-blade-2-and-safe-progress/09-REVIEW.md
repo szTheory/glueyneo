@@ -1,6 +1,6 @@
 ---
 phase: 09-last-blade-2-and-safe-progress
-reviewed: 2026-11-07T20:41:33Z
+reviewed: 2026-11-07T21:26:47Z
 depth: standard
 files_reviewed: 22
 files_reviewed_list:
@@ -37,14 +37,14 @@ status: clean
 
 # Phase 09: Code Review Report
 
-**Reviewed:** 2026-11-07T20:41:33Z
+**Reviewed:** 2026-11-07T21:26:47Z
 **Depth:** standard
 **Files Reviewed:** 22
 **Status:** clean
 
 ## Summary
 
-The 21 files from the prior standard review remain unchanged and retain that review result. The CMake follow-up gives only `qualification_runner` a 420-second wall-clock ceiling while preserving its `qualification-tools` label; the other qualification-test timeout remains 300 seconds. Its comment accurately describes the 199-case suite as including Git-backed cases, without claiming every case uses Git. The timeout does not skip or weaken assertions. No live RetroArch, keyboard, or private receipt path is in this review scope.
+The four post-review identity updates were re-reviewed. The current save identity appears in both native-save evidence rows; both fixture CMake rows and the owned-CPU source manifest match the committed CMake SHA-256 and byte count, and the cited CMake revision resolves to those same bytes. The native-save guide row and outer rights-manifest row also bind to their committed bytes and cited revisions. The owned-CPU inventory checker reports its generated inventory matches. The other 18 files in the 22-file scope are unchanged since the prior standard review. The CMake follow-up gives only `qualification_runner` a 420-second wall-clock ceiling while preserving its `qualification-tools` label; the other qualification-test timeout remains 300 seconds. Its comment accurately describes the 199-case suite as including Git-backed cases, without claiming every case uses Git. The timeout does not skip or weaken assertions. No tests were rerun for this update, and no live RetroArch, keyboard, or private receipt path is in this review scope.
 
 ## Narrative Findings (AI reviewer)
 
@@ -52,6 +52,6 @@ All reviewed files meet quality standards. No issues found.
 
 ---
 
-_Reviewed: 2026-11-07T20:41:33Z_
+_Reviewed: 2026-11-07T21:26:47Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
