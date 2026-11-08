@@ -688,34 +688,37 @@ remains unstarted and outside this milestone. Context can be cleared while
 preserving this checkout, ignored settings, private evidence and existing
 build evidence. No user action is needed now beyond keeping them in place.
 
-## Current Handoff (2026-11-08): Wave 5 Input Strategy Review
+## Current Handoff (2026-11-08): Phase 09 Input Strategy Discussed
 
-The owner resumed Wave 5 and reported that access changed since the last
-failure. No runner preflight or RetroArch launch has occurred. The owner asked
-to minimize operating-system Accessibility use and foreground control, and to
-prefer simulated input where it preserves the behavior under test. This
-preference is recorded in `AGENTS.md`.
+The owner asked for simulated controls wherever they preserve the tested
+behavior, and to avoid recurring OS Accessibility changes and computer
+foreground takeover. The decision is recorded as D9-07 in
+`phases/09-last-blade-2-and-safe-progress/09-CONTEXT.md`; the same preference
+was added to `AGENTS.md`. The current continuation route still uses macOS
+CoreGraphics for gameplay controls, while RetroArch state commands already use
+a private stdin pipe. Existing core-side replay is not proof that the pinned
+RetroArch process received those controls.
 
-Plan 09-05 is still incomplete and `FRONT-04` is pending. Its live purpose is
-to verify Last Blade 2 state save/restore through actual RetroArch across a
-fresh process, with both historical-SRAM and preserve-current-SRAM policies.
-Current route code posts game-button events through macOS CoreGraphics and
-focuses RetroArch; the continuation harness already uses a private RetroArch
-stdin pipe for state commands. A deterministic replay input path may avoid
-Accessibility while retaining the actual frontend state path, but it has not
-been proven against the pinned local frontend. A manual Metal Slug X session
-would provide player feedback, not satisfy the Last Blade 2 continuation
-requirement.
+The value of FRONT-04 remains a supported Last Blade 2 match continuing after
+a real RetroArch state-file restore in a distinct new process, with guest,
+video, audio-callback PCM, emulated-time, and both SRAM-policy witnesses
+matching independent runs. FRONT-04 and Phase 09 remain incomplete. The user
+reported that access changed, but no preflight or RetroArch launch has occurred
+since then; the new OS permission state and an actual-frontend simulated input
+path are both unverified.
 
-Before live execution, reconcile the stale section in
-`docs/frontend-continuation.md` that says a private scene-contract setting is
-required; the current 09-05 plan and runner derive the scene from validated
-Task-01 route/audio evidence. Do not treat the old prose as a new input
-prerequisite.
+Plan 09-05 is still incomplete and retains its old keyboard-event/access gate.
+Do not execute it or run its old preflight before the plan is revised. Reconcile
+the stale private-scene-contract wording in `docs/frontend-continuation.md`
+against Plan 09-05 as part of that revision.
 
-Recommended next command: `$gsd-discuss-phase 09 --ws
-cpu-bus-diagnostic-sdk-alpha`. It starts a focused review of whether to retain
-the current GUI input route or revise it to deterministic replay while keeping
-the actual RetroArch state/SRAM claim. The owner acts next by choosing the
-input strategy. No tests or live commands were run in this review. Context can
-be cleared after preserving this checkout and its ignored private evidence.
+Next command:
+
+`$gsd-plan-phase 09 --research --ws cpu-bus-diagnostic-sdk-alpha`
+
+This planning step should research a deterministic input route through the
+pinned RetroArch/core path, revise the pending Wave 5 plan, and preserve the
+actual frontend state-file and SRAM acceptance criteria. The user acts next by
+running that command. No tests, preflight, or frontend launch were run in this
+discussion. Context can be cleared while preserving this checkout, its
+unrelated working-tree edits, and ignored private evidence.
