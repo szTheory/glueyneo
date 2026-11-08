@@ -1,7 +1,7 @@
 # Phase 09: Last Blade 2 and safe progress - Context
 
-**Gathered:** 2026-11-01
-**Status:** Ready for planning
+**Gathered:** 2026-11-08
+**Status:** Ready to replan Plan 09-05 for lower-friction input
 
 <domain>
 ## Phase Boundary
@@ -97,6 +97,26 @@ verbatim user answers.
   Keep the host-pacing seed unstarted and outside the active milestone unless
   separately scoped and approved.
 
+- **D9-07 (2026-11-08):** For the remaining frontend qualification, prefer
+  deterministic simulated game controls and process-local commands wherever
+  they preserve the behavior being claimed. Keep the actual pinned RetroArch
+  process, content/BIOS route, state-file save/load across distinct processes,
+  both SRAM policies, independent continuation witness, and guest/video/audio
+  callback/emulated-time comparisons. Do not replace `FRONT-04` with a native
+  core-only run, generated receipt, or optional Metal Slug X feedback.
+  Research and prove a simulated input path through the actual RetroArch/core
+  route before choosing its mechanism; existing core-side sampled replay does
+  not by itself prove that RetroArch received the same controls. Reuse
+  process-local RetroArch stdin commands for supported state operations. Do
+  not make OS Accessibility permission changes or foreground focus part of
+  the routine route when a simulated path preserves the claim. If no
+  equivalent input path can be established, state the exact evidence that
+  needs one bounded manual action and ask before requiring it. This supersedes
+  D9-06 and Plan 09-05's keyboard-event/display-access prerequisite only where
+  that prerequisite exists to inject gameplay controls; D9-06's no-retry and
+  phase-boundary rules remain. This decision does not itself pass the input
+  route or authorize a new phase.
+
 ### The agent's discretion
 
 - Research and planning choose the repeatable fighter/opponent, P1 actions,
@@ -141,6 +161,8 @@ verbatim user answers.
   that Phase 09 must preserve.
 - `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-SUMMARY.md`
   — current-source ZIP/BIOS attempt and the explicit Phase 08 pause.
+- `AGENTS.md` — project-wide preference for deterministic simulated input and
+  avoiding recurring Accessibility and foreground-control requirements.
 
 ### Research provenance and decision history
 
@@ -161,6 +183,12 @@ verbatim user answers.
   evidence versus physical audio playback.
 - `docs/frontend-continuation.md` — RetroArch state capture/restore and the
   distinct historical-SRAM and preserve-current-SRAM outcomes.
+- `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-05-PLAN.md`
+  — current actual-acceptance criteria and the input prerequisite that must be
+  revised before execution.
+- `.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-03-CHECKPOINT.md`
+  — previous access failure, current input-strategy review, and the stale
+  scene-contract documentation discrepancy.
 - `docs/native-state.md` — native state identity, validation, and atomic restore
   contract.
 - `docs/state-inventory.md` — guest versus host/rebuild/observation state
@@ -183,6 +211,10 @@ verbatim user answers.
 - `tests/libretro/retroarch_smoke.py` and `tools/mvs/frontend_replay.py` —
   actual-frontend and bounded replay evidence tools; neither alone proves a
   fresh-process Last Blade 2 route.
+- `https://docs.libretro.com/development/retroarch/network-control-interface/`
+  — primary RetroArch control-interface documentation; a candidate reference
+  for research, not proof that the pinned local frontend supports a suitable
+  deterministic input path.
 
 </canonical_refs>
 
@@ -200,6 +232,14 @@ verbatim user answers.
 - The Libretro adapter already negotiates whole ZIP handoff, locates BIOS
   candidates, exposes raw SAVE_RAM, and maps RetroArch state APIs to native
   continuation. The exact Phase 08 route remains unaccepted.
+- `tests/libretro/retroarch_smoke.py` currently preflights macOS keyboard-event
+  posting, uses `HeldMVSKeys`/CoreGraphics to drive the frontend, and focuses
+  RetroArch for gameplay input. Its private stdin pipe already sends supported
+  RetroArch state commands. The preflight checks existing access; it does not
+  request or change OS permissions.
+- `tools/mvs/frontend_replay.py` replays deterministic input against the core
+  for a witness. That is useful evidence but is not yet a demonstrated way to
+  send controls through the pinned RetroArch input path.
 - Existing MVS tests, Libretro state-safety tests, RetroArch smoke tooling, and
   bounded replay tooling can be extended rather than replaced.
 
@@ -234,6 +274,12 @@ verbatim user answers.
 - Current STATE and Phase 08 SUMMARY report an unresolved current-source MVS
   guest fault before Phase 08 scene cases. It is not evidence of a Last Blade 2
   defect, and the Phase 08 owner stop remains in force.
+- Plan 09-05's human gate currently couples gameplay controls to keyboard-event
+  access and display/focus ownership. Replan that gate so the actual frontend
+  save/load and continuation claims stay intact while the input transport is
+  investigated separately. `docs/frontend-continuation.md` also contains a
+  stale private-scene-contract prerequisite that the current Plan 09-05 says
+  is unnecessary; reconcile that documentation before acceptance.
 
 </code_context>
 
@@ -247,6 +293,15 @@ verbatim user answers.
 - Save during the active match after input release, then restore through a
   fresh RetroArch process with the same exact content, firmware, core, and
   configuration.
+- The test's value is user-progress safety: the saved match must continue
+  correctly after a frontend restart under each documented SRAM policy. It is
+  not a general playability survey or a reason to repeatedly change computer
+  Accessibility settings. A one-time manual action is a fallback only after
+  the specific evidence it adds and the absence of an equivalent simulated
+  path are established.
+- No keyboard preflight or RetroArch launch has been run since the owner said
+  access changed. The new state of that permission and the deterministic
+  RetroArch input route are both currently unverified.
 - No Last Blade 2 runtime, game/BIOS inspection, tests, or frontend session was
   performed during this discussion.
 </specifics>
@@ -260,10 +315,12 @@ verbatim user answers.
 - Physical-audibility claims, original-silicon fidelity, broad platform
   qualification, a new durable-save system, and generalized save migration
   remain outside this phase.
+- Optional Metal Slug X manual feedback remains separate from Last Blade 2
+  `FRONT-04`; it cannot substitute for the Last Blade 2 fresh-process evidence.
 
 </deferred>
 
 ---
 
 *Phase: 09-last-blade-2-and-safe-progress*
-*Context gathered: 2026-11-01*
+*Context gathered: 2026-11-08*

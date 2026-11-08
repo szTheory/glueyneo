@@ -91,3 +91,16 @@ or choose by ZIP order or basename.
   and a broad revision catalogue.
 - Physical-audibility, original-silicon, broad platform, new durable-save, and
   generalized save-migration claims.
+
+---
+
+## Frontend controls and computer ownership (2026-11-08)
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Keep current OS input route | Continue using macOS CoreGraphics keyboard posting and foreground focus for game controls. | |
+| Simulated input through the actual frontend | Research a deterministic input path through pinned RetroArch while retaining its real save/load, fresh-process, and SRAM-policy evidence. | ✓ |
+
+**User's choice:** The owner asked to use simulated controls wherever possible, avoid recurring changes to OS Accessibility settings and computer takeover, and accepted the recommendation to revise the input strategy before continuing the live route.
+
+**Notes:** No formal option prompt was shown; this choice was already clear from the owner's free-form direction and assent to the recommendation. The current saved continuation criteria remain valuable because they check user-progress safety after a frontend restart under both SRAM policies. Existing core-side replay is not yet proof of input through actual RetroArch. A one-time manual action is conditional on research showing no equivalent simulated path and a concrete explanation of the evidence it adds. Optional Metal Slug X feedback cannot satisfy Last Blade 2 FRONT-04.
