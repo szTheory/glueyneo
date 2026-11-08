@@ -1,7 +1,7 @@
 # Phase 09: Last Blade 2 and Safe Progress - Research
 
-**Researched:** 2026-11-01  
-**Domain:** Neo Geo profile admission, deterministic gameplay, RetroArch continuation  
+**Researched:** 2026-11-08
+**Domain:** Neo Geo profile admission, deterministic gameplay, RetroArch continuation
 **Confidence:** MEDIUM
 
 <user_constraints>
@@ -11,20 +11,28 @@
 
 The user selected all proposed discussion areas and explicitly requested specialist fan-out, adversarial comparison, and application of a coherent recommendation. The decisions below are delegated recommendations, not verbatim user answers.
 
-#### D9-01 — Bounded match route
-Use a deterministic route through title/start, character selection, and the first active match. Exercise P1 movement, at least one attack, and clean input release; stop after a controlled first exchange. A KO, round result, or full-game completion is not required. Pick a fixed P1 character, opponent, and input sequence during research/planning for repeatability; do not imply roster or stage coverage.
+#### Bounded P1 match route
 
-#### D9-02 — Observable audio
-The bounded actual-RetroArch route should capture sustained in-match music plus at least one P1-triggered action or impact sound. A matched route that omits the action should help distinguish the action sound from the evolving music bed. Treat PCM delivered to RetroArch's audio callback as evidence of generated/submitted core audio; it does not prove physical playback, listener perception, all effects, or full sample-bank coverage.
+- **D9-01:** Use a deterministic route through title/start, character selection, and the first active match. Exercise P1 movement, at least one attack, and clean input release; stop after a controlled first exchange. A KO, round result, or full-game completion is not required. Pick a fixed P1 character, opponent, and input sequence during research/planning for repeatability; do not imply roster or stage coverage.
 
-#### D9-03 — Fresh-process continuation
-Capture one state in the first active match after a short controlled P1 sequence, with input neutral and a completed-frame boundary. Exit and relaunch the same pinned RetroArch/core with the same content, firmware, and configuration; restore through RetroArch and replay a fixed input suffix. Compare the restored guest and subsequent guest, video, audio callback PCM, and emulated-time behavior against an independent witness. Preserve the existing historical-SRAM and preserve-current-SRAM policies as separate outcomes; disable periodic autosave during state operations. This is continuation evidence, not crash durability or the game's own save-game feature.
+#### Representative match sound
 
-#### D9-04 — Exact media and archive behavior
-Keep the supported Last Blade 2 target to the selected, explicitly identified revision. Accept verified renamed members and unambiguous extra revisions as required by LOAD-02. A merged archive is unambiguous only when pinned member identity yields one complete normalized target image; reject competing complete images and conflicting role candidates explicitly. Do not choose by ZIP order or archive basename, and do not add a general revision catalogue or selection UI.
+- **D9-02:** The bounded actual-RetroArch route should capture sustained in-match music plus at least one P1-triggered action or impact sound. A matched route that omits the action should help distinguish the action sound from the evolving music bed. Treat PCM delivered to RetroArch's audio callback as evidence of generated/submitted core audio; it does not prove physical playback, listener perception, all effects, or full sample-bank coverage.
 
-#### D9-05 — Identity and compatibility
-Keep title/board, normalized media, configuration, state, replay, durable-save, and public ABI identities distinct. Reject a wrong-game or incompatible restore without mutating the live machine. Preserve valid older snapshots and existing MSX/GNFX/GNMV routes under their current contracts; never relabel old state or disable serialization to conceal a gap.
+#### Fresh-process progress
+
+- **D9-03:** Capture one state in the first active match after a short controlled P1 sequence, with input neutral and a completed-frame boundary. Exit and relaunch the same pinned RetroArch/core with the same content, firmware, and configuration; restore through RetroArch and replay a fixed input suffix. Compare the restored guest and subsequent guest, video, audio callback PCM, and emulated-time behavior against an independent witness. Preserve the existing historical-SRAM and preserve-current-SRAM policies as separate outcomes; disable periodic autosave during state operations. This is continuation evidence, not crash durability or the game's own save-game feature.
+
+#### Media identity and compatibility
+
+- **D9-04:** Keep the supported Last Blade 2 target to the selected, explicitly identified revision. Accept verified renamed members and unambiguous extra revisions as required by LOAD-02. A merged archive is unambiguous only when pinned member identity yields one complete normalized target image; reject competing complete images and conflicting role candidates explicitly. Do not choose by ZIP order or archive basename, and do not add a general revision catalogue or selection UI.
+- **D9-05:** Keep title/board, normalized media, configuration, state, replay, durable-save, and public ABI identities distinct. Reject a wrong-game or incompatible restore without mutating the live machine. Preserve valid older snapshots and existing MSX/GNFX/GNMV routes under their current contracts; never relabel old state or disable serialization to conceal a gap.
+
+#### Offline sequencing while actual frontend access is deferred
+
+- **D9-06 (2026-11-07):** Complete useful offline work without restarting the computer or terminal or repeating the unchanged keyboard-event preflight. Record Plan 09-03's already-finished implementation, generated controls, builds/tests and review as offline plan completion only; FRONT-04 and Phase 09 remain incomplete. Execute Plan 09-04 as offline documentation, privacy and source-bound receipt-validator work using generated clean/known-bad evidence only. Put refreshed current-source Task-01 route/audio, actual fresh-process continuation and both SRAM policies in separately named Plan 09-05 after the user explicitly resumes live acceptance and keyboard-event plus display/input access are available. Preserve every actual criterion, failed/stale receipt, Phase 08 GUIHOLD and Phase 10's dependency on both phases. Use the executor's explicit offline wave filter; never fall through to live checks from offline completion. The approximate 1–2 week wait is a reminder, not a timer, polling loop, recurring retry or permission renewal. Keep the host-pacing seed unstarted and outside the active milestone unless separately scoped and approved.
+
+- **D9-07 (2026-11-08):** For the remaining frontend qualification, prefer deterministic simulated game controls and process-local commands wherever they preserve the behavior being claimed. Keep the actual pinned RetroArch process, content/BIOS route, state-file save/load across distinct processes, both SRAM policies, independent continuation witness, and guest/video/audio callback/emulated-time comparisons. Do not replace `FRONT-04` with a native core-only run, generated receipt, or optional Metal Slug X feedback. Research and prove a simulated input path through the actual RetroArch/core route before choosing its mechanism; existing core-side sampled replay does not by itself prove that RetroArch received the same controls. Reuse process-local RetroArch stdin commands for supported state operations. Do not make OS Accessibility permission changes or foreground focus part of the routine route when a simulated path preserves the claim. If no equivalent input path can be established, state the exact evidence that needs one bounded manual action and ask before requiring it. This supersedes D9-06 and Plan 09-05's keyboard-event/display-access prerequisite only where that prerequisite exists to inject gameplay controls; D9-06's no-retry and phase-boundary rules remain. This decision does not itself pass the input route or authorize a new phase.
 
 ### the agent's Discretion
 
@@ -37,6 +45,7 @@ Keep title/board, normalized media, configuration, state, replay, durable-save, 
 
 - A KO/round-result requirement, full-game completion, every fighter or stage, P2 play, and a general multi-revision game catalogue remain outside this bounded route.
 - Physical-audibility claims, original-silicon fidelity, broad platform qualification, a new durable-save system, and generalized save migration remain outside this phase.
+- Optional Metal Slug X manual feedback remains separate from Last Blade 2 `FRONT-04`; it cannot substitute for the Last Blade 2 fresh-process evidence.
 </user_constraints>
 
 <phase_requirements>
@@ -60,6 +69,8 @@ The current reference metadata supports normal Neo Geo banking and YM2610 sound;
 
 **Primary recommendation:** Add a separate, bounded LB2 media/profile path driven by the pinned role manifest; prove the first controlled match, callback PCM with a matched action-free control, and restore continuation in independent RetroArch processes while keeping all private media outside Git/public CI.
 
+For D9-07, use an input-only BSV replay through the real RetroArch process and its Libretro input-state callback. Extend the existing producer to represent both RetroPad user ports; the current active-scene helper is P1-only and the LB2 selector schedule uses coin 2 and P2 character confirmation (P2 match play remains out of scope). Verify each sampled input against the replay schedule and retain the title, selector, active-match, audio, state-file, witness, and both SRAM-policy checks. Keep `SAVE_STATE`/`LOAD_STATE` on the existing per-process stdin command pipe. Stop gameplay replay at the neutral state boundary; after the fresh importer loads the state, start a separate fixed BSV suffix through RetroArch's replay command path so replay transport stays a separate identity from the saved machine state. RetroArch's source indicates that state loading can stop a replay if no replay block is present, so do not assume a replay continues across state load. The source route and command path are supported upstream, but this checkout's actual pinned binary and foreground-free progression remain unproved until authorized execution.
+
 ## Architectural Responsibility Map
 
 | Capability | Primary Tier | Secondary Tier | Rationale |
@@ -69,6 +80,41 @@ The current reference metadata supports normal Neo Geo banking and YM2610 sound;
 | Video/audio submission | Libretro frontend | Native core | Core generates deterministic output; frontend submits frames and PCM to RetroArch. |
 | State and compatibility identity | Native core | Libretro state transport | Core encodes game/config/state identities; frontend transports bytes to/from a caller. |
 | Fresh-process route oracle | Test/qualification harness | RetroArch | Independent run orchestration and output comparison are outside the emulated core. |
+
+## D9-07: Simulated Input Through Actual RetroArch
+
+**Recommendation:** Drive game controls with RetroArch's BSV playback, not the native-only `frontend_replay` witness. RetroArch's pinned source accepts a replay file at launch and routes replayed port/device/button queries through its input driver before the core's `retro_input_state` callback. This preserves the required actual frontend/core/content/BIOS path and gives the observer a direct sample point for checking that the scheduled inputs reached the core. [CITED: RetroArch v1.22.2 `retroarch.c`, `input/input_driver.c`, and `input/bsv/bsvmovie.c`](https://github.com/libretro/RetroArch/tree/v1.22.2)
+
+The repository already has the key building block: `mvs_input_replay_bytes()` creates an input-only BSV1 stream and the actual active-scene launcher passes it with `--play-replay`, then compares all observed callback masks with the requested replay masks. Source quotes: `struct.pack("<10I", 0x42535632, 1, 0, 0, 0, 0, 0, 0, 0, 0)`, `any(type(mask) is not int or not 0 <= mask <= 1023 for mask in masks)`, and `struct.pack("<BBBBHh", 0, 1, 0, 0, identifier, value)`; launch uses `command.extend(("--play-replay", str(replay_path)))`. [VERIFIED: `tests/libretro/retroarch_smoke.py:5765-5814,6143-6178,6328-6336`]
+
+That helper is currently single-port. The LB2 selector schedule requires port-1 input as well as P1, and the helper only encodes port 0. Source quotes: `SELECTOR_MASKS = (1, 0, 2, 0, 0x40, 0, 0x400, 0, 0x800, 0,` / `                  0x10000, 0, 0x40, 0)`; and the input contract defines `#define GN_MVS_INPUT_COIN2 UINT32_C(0x00000400)`, `#define GN_MVS_INPUT_P2_START UINT32_C(0x00000800)`, and `#define GN_MVS_INPUT_P2_A UINT32_C(0x00010000)`. [VERIFIED: `tools/mvs/qualify_local_lb2.py:75-81`; `include/glueyneo/glueyneo.h:42-51`]
+
+### Narrow implementation and evidence route
+
+1. Extend the generated BSV schedule to encode port 0 and port 1 separately, preserving the existing P1 mapping, neutral bootstrap, and finite replay horizon. Include the fixed title/credit/start, opponent selection, P1 movement/action/release route, and neutral capture boundary; reject any run where actual sampled callbacks differ from the schedule. Do not pass game controls through `frontend_replay` alone.
+2. Run that schedule in the ordinary pinned RetroArch launch with the selected content and BIOS. Keep semantic route checks, actual frontend video/audio callbacks, active-match audio action/omission comparison, and source-bound private receipts. The BSV file is only an input transport; it does not stand in for actual loading, visible route progression, or frontend output.
+3. Use the existing private stdin command pipe for frontend state operations. The route already enables `stdin_cmd_enable` while disabling `network_cmd_enable`, and the command sender writes newline-terminated messages to the owned process. Source quotes: `'stdin_cmd_enable = "true"'`, `'network_cmd_enable = "false"'`, and `"SAVE_STATE", "LOAD_STATE"`. [VERIFIED: `tests/libretro/retroarch_smoke.py:119-123,1887-1913,5281-5285`]
+4. At the completed-frame, neutral capture checkpoint, stop input replay with `HALT_REPLAY` before saving. In the fresh importer, load the actual state file first, then start a separate bounded suffix with `PLAY_REPLAY_SLOT` and verify its sampled masks. Extend the explicit command allowlist only for these replay lifecycle commands. This avoids assuming replay continues after loading a state file without replay metadata. RetroArch documents `HALT_REPLAY`/`PLAY_REPLAY_SLOT` and says BSV support is required; its pinned save/load source captures replay state only when replay is active and can stop playback when a state has no replay block. [CITED: [Network Control Interface](https://docs.libretro.com/development/retroarch/network-control-interface/); RetroArch v1.22.2 [`task_save.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/tasks/task_save.c)]
+5. Keep both separate fresh-process SRAM-policy runs with `autosave_interval=0`; compare restored guest, raw callback video, callback PCM/audio counts and emulated time to the independent reset-prefix witness. The input replay does not reduce or replace any D9-03/FRONT-04 comparison.
+
+### Process-local control alternatives
+
+| Mechanism | Evidence and limitation | Recommendation |
+|---|---|---|
+| RetroArch BSV playback (`--play-replay` / replay command) | Pinned source sends replayed controller state through RetroArch's own input driver and core input callback. BSV support is compile-time gated; the local executable's feature and compatibility are unknown until execution. [CITED: RetroArch v1.22.2 `retroarch.c`, `input_driver.c`, `bsvmovie.c`](https://github.com/libretro/RetroArch/tree/v1.22.2) | **Use.** Extend the existing producer for both user ports and verify every actual sampled mask. |
+| Existing stdin command pipe | Pinned RetroArch source has a `HAVE_STDIN_CMD` backend that consumes newline commands; the repo's isolated frontend config enables it and already allows `SAVE_STATE`, `LOAD_STATE`, `FRAMEADVANCE`, and other fixed commands. It controls frontend actions, not arbitrary frame-indexed RetroPad states. [CITED: RetroArch v1.22.2 `command.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/command.c) | **Use** for state save/load and bounded frame control; extend the explicit command allowlist only for `HALT_REPLAY` and `PLAY_REPLAY_SLOT` lifecycle operations. |
+| Network Control Interface (NCI) | Official docs describe UDP commands for frontend hotkeys/state/replay actions. Its state/button commands map named hotkeys; the inference is that this documented command surface does not express a frame-indexed two-port game-input schedule. It also adds a network listener/configuration. [CITED: [NCI docs](https://docs.libretro.com/development/retroarch/network-control-interface/)] | Do not enable it; stdin already provides the narrower process-local channel. |
+| Remote RetroPad core | Official docs describe controlling another RetroArch instance over a network; it requires networking and a second instance and is not a deterministic frame schedule by itself. [CITED: [Remote RetroPad](https://docs.libretro.com/library/remote_retropad/)] | Do not add this second frontend or network path. |
+
+### Local compatibility and foreground gate
+
+This is **source-supported but not yet locally proven**. No RetroArch process, content, BIOS, private media, test, or preflight was run in this research. The BSV player and stdin command handlers are conditional on build features, so upstream tag `v1.22.2` does not prove that the installed pinned binary accepts the generated file or replay-slot command. [CITED: RetroArch v1.22.2 `retroarch.c`, `command.c`, `input/input_driver.c`, and `input/bsv/bsvmovie.c`](https://github.com/libretro/RetroArch/tree/v1.22.2)
+
+The current full LB2 route still makes keyboard preflight and foreground activation mandatory: `smoke.preflight_keyboard_posting()` / `smoke.focus_owned_frontend(process)` are called before route actions; its active-scene replay branch also enters `HeldMVSKeys` and focuses the frontend. The source comment says, `A background RetroArch process can emit one video callback, then stop advancing before the game reaches readiness.` [VERIFIED: `tools/mvs/qualify_local_lb2.py:5940-5946,6048-6054`; `tests/libretro/retroarch_smoke.py:6245-6250`]
+
+Therefore the revised 09-05 must first prove, on the exact pinned binary/core/content route and without changing Accessibility permissions or forcing foreground focus, that BSV reaches all expected core input samples and that process-local frame control advances real video/audio/guest callbacks. If no-focus progression stalls even though the input file is accepted, preserve that failure and request one bounded manual window-activation action only after recording the exact failure and confirming that no process-local frame-control path preserves the claim. A manual keyboard-input fallback is not currently established or authorized by this research.
+
+**What remains execution-gated:** exact local `HAVE_BSV_MOVIE`/`HAVE_STDIN_CMD` support; startup replay alignment on the pinned macOS binary; two-port key semantics through Glueyneo's actual callback; replay-slot command behavior after fresh-process state load; foreground-free callback progression; and all existing actual route, action/omission audio, state-file, independent-witness, guest/video/audio/time, and both SRAM-policy evidence.
 
 ## Code Examples
 
@@ -96,6 +142,7 @@ Candidate replacement already commits only after candidate construction and iden
 | MSX hard-coded 64 MiB max media and 10 MiB sample map | Keep MSX limits/identity unchanged; define checked LB2 profile extents including 70 MiB normalized role total and 16 MiB sample bank | Prevent profile assumptions from crossing old compatibility contracts. |
 | Special MSLUGX protection decode reached for every native MVS read in its address window | Scope any special handler by profile after comparing pinned LB2 registration/maps | Pinned MAME sets LB2 on standard base configuration, not MSLUGX configuration. |
 | Existing state header distinguishes MSX/config/media | Preserve old accepted bytes and extend identity for LB2 without merging state/replay/save/ABI identities | STATE-05 requires cross-game rejection and no mutation while old routes survive. |
+| Keyboard posting and native-only replay as input proof | RetroArch BSV replay observed at the core input callback | The actual frontend must receive the controls; a core-only replay cannot establish that. The generated BSV feature remains local-binary gated. |
 
 These are source-contract comparisons, not claims that LB2 support has already been implemented. The missing LB2 profile and actual RetroArch evidence remain phase work.
 
@@ -110,6 +157,7 @@ These are source-contract comparisons, not claims that LB2 support has already b
 - Pair each behavior change with automated evidence and documentation; preserve failed outcomes, avoid altering goldens or weakening acceptance to get a green result, and keep test cost proportional to fault value. [VERIFIED: `AGENTS.md`, Evidence and documentation]
 - Prefer concrete modules, explicit byte order and checked resource limits; preserve imported notices and document ownership/update plans. Do not add speculative optimization or a dependency without measured/evidenced need. [VERIFIED: `AGENTS.md`, Engineering; Public repository hygiene]
 - Keep unsupported/skipped/unknown outcomes explicit; bind any release/performance claim to exact code, dependencies, configuration and inputs. [VERIFIED: `AGENTS.md`, Evidence and documentation]
+- For automated frontend qualification, prefer deterministic simulated input and process-local commands when they preserve the claim; use OS Accessibility and foreground input only when no equivalent path is established. [VERIFIED: `AGENTS.md`, Engineering]
 - Keep external research repositories read-only; preserve the existing narrow profile compatibility boundary rather than broad platform claims. [VERIFIED: `AGENTS.md`, Public repository hygiene; Glueyneo working rules]
 - For this phase, Phase 08's deferred owner stop remains binding. Do not treat its receipts as this phase's acceptance or launch its campaign; actual RetroArch proof belongs in the phase's authorized implementation step. [VERIFIED: Phase 09 `09-CONTEXT.md` and Phase 08 `08-06-SUMMARY.md`]
 
@@ -131,16 +179,26 @@ These are source-contract comparisons, not claims that LB2 support has already b
 - `src/libretro/libretro_core.c`, `docs/audio-contract.md`, `docs/frontend-continuation.md`, `docs/native-state.md`: frontend, callback PCM, state and SRAM policy.
 - Phase 09 `09-CONTEXT.md`; Phase 08 `08-CONTEXT.md`, `08-06-SUMMARY.md`; preparation decision and scope records listed in phase context. These provide project decisions/status, not emulator/hardware evidence.
 
+### RetroArch frontend input and command sources
+
+- [RetroArch v1.22.2 `retroarch.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/retroarch.c) — command-line replay startup option; compile-time BSV feature boundary.
+- [RetroArch v1.22.2 `input_driver.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/input/input_driver.c) and [`input/bsv/bsvmovie.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/input/bsv/bsvmovie.c) — replayed controller reads and BSV frame/input decoding.
+- [RetroArch v1.22.2 `command.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/command.c) — `HAVE_STDIN_CMD` input command backend and command parsing; the compile guard means source availability is not proof of local binary support.
+- [RetroArch v1.22.2 `task_save.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/tasks/task_save.c) — frontend replay metadata capture/restore and replay-cancellation behavior when a state lacks replay metadata.
+- [RetroArch Network Control Interface](https://docs.libretro.com/development/retroarch/network-control-interface/) — official command inventory and UDP startup/configuration requirements; commands are frontend actions rather than frame-indexed controller values.
+- [Remote RetroPad](https://docs.libretro.com/library/remote_retropad/) — official second-instance/network control design; considered and not recommended for this route.
+
 ## Metadata
 
 **Confidence breakdown:**
 - Standard stack: HIGH — based on current repository files and pinned dependency metadata.
 - Media manifest/layout: MEDIUM — cross-checked pinned MAME and FBNeo source; does not establish private-media identity or rights.
 - Architecture and importer seams: HIGH — directly inspected current implementation and contracts.
+- Simulated frontend input path: MEDIUM — pinned upstream BSV and command sources plus the existing in-repo producer support the design; the installed binary, full two-port route and foreground-free progression have not been executed.
 - Game-specific route effects, audio thresholds and actual continuation: LOW — no media/process/runtime was inspected or launched; the pair/action/ceiling targets are fixed planning choices whose reachability and effects remain assumptions.
 - Board behavior: MEDIUM — pinned MAME/FBNeo reference behavior; no original-silicon claim.
 
-**Research date:** 2026-11-01  
+**Research date:** 2026-11-08
 **Valid until:** 2026-12-01 for codebase contracts; re-check pinned external manifests if source revisions change.
 
 ## Assumptions Log
@@ -155,10 +213,11 @@ These are source-contract comparisons, not claims that LB2 support has already b
 | A6 | Callback PCM metrics can distinguish action-correlated sound in the selected short window. | Audio oracle | The action may be silent/inaudible in PCM at the chosen window; use a new bounded window, not a physical-audibility claim. |
 | A7 | A fixed 120-guest-frame music interval and 30-frame action interval with nonzero callback samples and matched bytewise PCM comparison are sufficient bounded audio thresholds. | Bounded audio oracle | The selected game may need different windows; keep thresholds tied to guest frames and adjust only with authorized evidence. |
 | A8 | The fixed active-match sequence RIGHT 8 / neutral 1 / A 1 / neutral 30 guest frames produces visible P1 movement/attack and release. | Bounded gameplay route | Effects remain unknown; preserve any failure and halt for a decision checkpoint before changing the selected schedule. |
+| A9 | The exact pinned macOS RetroArch executable includes the BSV and stdin command features and can advance actual core callbacks without forcing foreground focus. | D9-07 input route | A missing feature, bad replay alignment, or no-focus stall keeps the route blocked/unknown; preserve the result and request only the bounded manual action justified by that exact failure. |
 
 ## Research Resolution and Execution-Gated Evidence
 
-These six planning dispositions are assigned; no planning decision is left unowned. Empirical unknowns remain explicit and no row claims implementation, supplied-media, gameplay, audio or hardware success.
+These six profile/workstream dispositions and the added D9-07 input decision are assigned; no planning decision is left unowned. Empirical unknowns remain explicit and no row claims implementation, supplied-media, gameplay, audio or hardware success.
 
 | Topic | Planning disposition | Exact plan/task owner | Evidence required during authorized execution | Still unknown |
 |---|---|---|---|---|
@@ -168,6 +227,14 @@ These six planning dispositions are assigned; no planning decision is left unown
 | Protection/banking | Use the standard LB2 profile/bank assumptions from pinned reference metadata, bank-zero invalid-page fallback and MSX-only protection dispatch. | 09-01-01 | Generated bank/protection edge assertions plus bounded actual guest traces and focused regressions for reached faults. | Original-hardware correctness and actual supplied-game behavior remain unverified; metadata is a reference-emulator oracle. |
 | PCM thresholds | Choose A7's candidate acceptance thresholds: 120 active-match music frames, a nonzero callback sample in each 30-frame block, and a 30-frame post-action window with identical-prefix and differing action/control PCM. Calibrate/freeze before acceptance using matched action-omission evidence; preserve failures. | 09-01-03 | Exact guest-frame/sample/encoding/count identities, nonzero/peak/RMS metrics, matched-prefix and omitted-action raw callback PCM comparisons. | Stability/sufficiency for this content remain unverified; callback evidence cannot establish physical audibility. |
 | Older MSX snapshots | Preserve prior accepted MSX identity/codec meanings and future continuation using byte-preserved parent-revision state or an independently pinned canonical old-writer fixture. | 09-02-02 | Provenance-bound generated old-writer bytes restored by the new reader, expected future guest/video/PCM/time and atomic cross-profile rejection. | Compatibility of the changed implementation remains unproved until those regressions run. |
+| D9-07 frontend input | Use input-only RetroArch BSV replay for the actual route, extend the producer to P1/P2 and compare each sampled callback; use the existing stdin pipe for state operations and a separate suffix replay after state load. | 09-05 input-path task, then route/audio and continuation/policy tasks | Exact pinned executable/core/content/BIOS/config identities; replay input samples match all requested frames; route predicates, callback video/PCM/time and independent witness pass; both SRAM policies remain separate; no keyboard preflight or forced focus in the successful path. | Local BSV/stdin feature support, launch offset, two-port callback mapping, replay-slot start after restore and no-focus progression have not been proven. |
+
+## Open Questions
+
+1. **Does the installed pinned RetroArch build accept the generated BSV and process-local replay commands while the owned window is not foreground?**
+   - What we know: upstream v1.22.2 source has compile-time-gated BSV playback and stdin command handling; the repository already has a P1-only producer and process-local state commands.
+   - What's unclear: the exact installed build flags, the full two-port input mapping, how the replay command starts a suffix after a fresh-process state load, and whether `FRAMEADVANCE` keeps callbacks progressing without focus.
+   - Recommendation: add an initial bounded actual-frontend compatibility task to 09-05 before the route/state acceptance tasks. Record exact command/config/core identity and every sampled mask. If it fails, keep the failed result and ask for one manual activation only if that is the sole remaining way to preserve the required frontend claim.
 
 ## Environment Availability
 
@@ -176,11 +243,11 @@ These six planning dispositions are assigned; no planning decision is left unown
 | CMake | build/test workflow | ✓ | 4.4.3 | None needed for current local profile; target platform support remains separately qualified. |
 | Apple Clang | local native build | ✓ | 21.0.1 | Project-supported compiler matrix, not established by this probe. |
 | Python 3 | host tooling and frontend observers | ✓ | 3.14.4 | None identified; project scripts must confirm actual version support affirmatively. |
-| RetroArch executable | planned actual frontend proof | ✓ | Version not verified (not launched) | No equivalent for the actual-RetroArch requirement. |
+| RetroArch executable | planned actual frontend proof | Unknown (not checked in this research) | — | No equivalent for the actual-RetroArch requirement. |
 | Selected LB2 archive, BIOS and firmware | profile loading/gameplay | Unknown by design | — | Authorized private implementation setup must verify availability; no public fixture substitute establishes the commercial route. |
 | Pinned MAME/FBNeo checkout | manifest/research comparison | Source files retrieved at pins | `31e52312c59e4d60d70235118bcbccd220f5232e`; `14b0051398ff173f73ba0dba304c55db68f17582` | Cited pinned source links in this report. |
 
-No external tool was launched. The executable's presence does not establish version, correct core loading, content availability, or successful route behavior.
+No RetroArch executable or game was launched. Its path, version, conditional BSV/stdin feature support, correct core loading, content availability and route behavior were not checked in this research.
 
 ## Validation Architecture
 
@@ -202,7 +269,7 @@ The filtered command is a planning candidate assembled from current CMake test r
 | Req ID | Behavior | Test Type | Automated Command | File Exists? |
 |---|---|---|---|---|
 | LOAD-02 | selected members, renamed-member identity, merged archive unique complete target, ambiguity rejection, finite expansion/candidate limits, old formats unchanged | native/importer unit + mutation | `ctest --preset owned-debug -R 'mvs_(media_contract|import_contract|import_mutation)'` | Existing tests exist; add LB2-specific fixtures/tests without real commercial bytes. |
-| PLAY-02 | first-match bounded route with coherent video, P1 move/action, music plus action callback PCM and matched control | synthetic native tests + actual RetroArch integration | `ctest --preset owned-debug -R 'mvs_(boot_checkpoint|callback_contract|board_video|board_sound)|qualification_frontend_smoke'` | Existing harness exists; LB2 route/receipt coverage must be added in authorized phase. |
+| PLAY-02 | first-match bounded route with coherent video, P1 move/action, music plus action callback PCM and matched control; confirm both ports' scheduled game controls in actual RetroArch input callbacks | synthetic native tests + actual RetroArch integration | `ctest --preset owned-debug -R 'mvs_(boot_checkpoint|callback_contract|board_video|board_sound)|qualification_frontend_smoke'`, followed by the authorized actual RetroArch route | Encoder tests exist for the current P1-only BSV helper; extend for P1/P2 and prove the exact pinned frontend path in the authorized phase. |
 | FRONT-04 | fresh-process state restore, suffix continuity across guest/video/audio/time and two SRAM policies | native process tests + actual RetroArch frontend | `ctest --preset owned-debug -R 'libretro_mvs_state_(contract|rejection)|libretro_mvs_retention|sdk_state_(continuation|process)'` | Existing tests exist for MSX; LB2 coverage and actual frontend route are new. |
 | STATE-05 | media/profile/config identity separation, cross-profile restore reject without mutation, prior profile/save/snapshot contracts retained | unit/negative regression | `ctest --preset owned-debug -R 'mvs_media_contract|libretro_mvs_state_rejection|libretro_mvs_retention|sdk_state_identity|sdk_state_hostile'` | Existing coverage exists; LB2 identity and atomic rejection are new. |
 
@@ -212,6 +279,9 @@ The filtered command is a planning candidate assembled from current CMake test r
 - [ ] Importer fixture matrix for verified renames, unambiguous merged archives, conflicting role candidates, competing complete images, expansion/candidate boundaries and allocation failures.
 - [ ] Native trace coverage for bank edge/fallback, profile-gated MSLUGX handler, YM2610 16 MiB sample bounds, and deterministic active-match checkpoints.
 - [ ] New private-media-excluding actual RetroArch receipt schema for route and fresh-process state comparisons; receipts must redact/private-path-check and stay out of Git/public CI when they contain private-derived data.
+- [ ] Extend input-only BSV generation from port 0 to both RetroPad ports, cover coin 2/P2 selection in generated controls, and verify actual callback masks.
+- [ ] Add a separate BSV suffix start after fresh-process state load, with actual process-local replay command acknowledgements and the same continuation output witness.
+- [ ] Prove actual RetroArch video/audio/guest callback progression without keyboard-event preflight or foreground activation before making no-Accessibility/no-focus the accepted routine route. Never infer this from the BSV codec unit tests.
 - [ ] Existing MSX/GNFX/GNMV and accepted state/save compatibility regressions remain required; do not rewrite their golden identities as part of LB2 admission.
 
 ## Security Domain
@@ -297,6 +367,7 @@ The independent witness should be generated from a fresh process that executes t
 | Public identity compatibility | reinterpret MSX state or rename its ABI/state IDs | explicit profile/config/media domains in the existing state identity scheme | Durable save, state, replay and ABI are distinct compatibility surfaces. |
 | Physical-audio claims | infer speaker audibility from a callback file | existing raw callback observer and matched deterministic route | The callback precedes device processing and physical playback. |
 | “Working game” from metadata | declare success from ROM names/CRC/source emulator | actual bounded RetroArch route plus independent state witness | Reference manifests establish layout; behavior still needs runtime evidence. |
+| Frontend game-input routing | use CoreGraphics key posting or native-only replay as the acceptance input path | actual RetroArch BSV replay plus exact sampled-input callback checks | This drives and observes the pinned frontend's own input route; add only the missing second-port encoding. |
 
 **Key insight:** The most failure-prone work is the profile contract crossing archive, native memory, board/protection, audio extents, frontend and state identity. Preserve those boundaries and avoid a generalized catalogue or frontend abstraction for one explicitly selected game.
 
@@ -317,7 +388,41 @@ The independent witness should be generated from a fresh process that executes t
 ### Pitfall 5: Making the route unbounded or semantically vague
 **What goes wrong:** Progress means “ran for a while,” a fight may never start, or sound is only title music. **How to avoid:** Fixed action schedule, explicit title/selection/match checkpoints, hard frame/cycle cap, input release, active music interval, action/control PCM pair. **Warning sign:** route can complete via attract mode or no action-correlated audio is recorded.
 
+### Pitfall 6: Treating BSV source support as local frontend proof or replay state as core state
+**What goes wrong:** A build missing the conditional BSV feature is assumed to accept the generated replay, P2 selector controls are left neutral, or an input replay is assumed to survive a fresh-process state load. **Why:** The existing helper writes port 0 only; RetroArch's feature is build-gated, and its state loader can cancel a replay when the state has no replay block. **How to avoid:** Check each actual sampled port/button, stop the first replay at the neutral checkpoint, save/load the frontend state through the owned process stdin channel, then start a separate bounded suffix replay after load. Verify foreground-free callback progression on the exact installed build. **Warning signs:** replay launch silently does nothing, sampled masks diverge, or state restore resets/stops the replay before suffix input.
+
 ## Architecture Patterns
+
+### System Architecture Diagram
+
+```mermaid
+flowchart LR
+  schedule[Fixed two-port BSV input schedule] --> ra[Owned pinned RetroArch process<br/>selected content and BIOS]
+  ra --> bsv[RetroArch BSV playback and input driver]
+  bsv --> callback[Libretro input-state callback]
+  callback --> core[Glueyneo LB2 core]
+  core --> output[Guest, video callback, audio callback PCM, emulated time]
+  callback --> sampled[Observed sampled input masks]
+  stdin[Owned process stdin<br/>state, frame and replay commands] --> ra
+  ra -->|SAVE_STATE| state[Actual RetroArch state file]
+  state -->|fresh-process LOAD_STATE| importer[Fresh pinned RetroArch process]
+  suffix[Separate bounded BSV suffix] -->|replay command after restore| importer
+  importer --> suffixCore[Restored core and callbacks]
+  witness[Independent reset-prefix witness] --> compare[Compare restored continuation per policy]
+  output --> compare
+  sampled --> compare
+  suffixCore --> compare
+```
+
+The BSV route exercises real RetroArch input handling and the loaded core. The state file is still written/read by actual RetroArch; the input replay is a separate control artifact. The separate suffix starts only after state load so the test does not rely on hidden frontend replay metadata to preserve its input stream. [CITED: RetroArch v1.22.2 `input_driver.c`, `bsvmovie.c`, and `task_save.c`](https://github.com/libretro/RetroArch/tree/v1.22.2)
+
+### Pattern 3: Replay through the frontend, observe at the core boundary
+
+**What:** Build a bounded, input-only BSV schedule from the approved guest-frame controls, pass it to the actual RetroArch process, and compare every observed MVS input sample against the intended P1/P2 mask schedule. Use process-local stdin for frontend state commands and frame control. Keep the replay hash/identity separate from state/media/configuration/ABI identity.
+
+**When:** An acceptance claim requires actual frontend input delivery but keyboard/Accessibility input is not necessary to preserve the behavior being tested.
+
+**Evidence boundary:** The mask callback proves what the loaded core received through RetroArch; route predicates and video/audio/time callbacks still prove actual frontend progression. A generated BSV file or a native-only replay alone does not pass PLAY-02 or FRONT-04.
 
 ### Recommended project structure
 
