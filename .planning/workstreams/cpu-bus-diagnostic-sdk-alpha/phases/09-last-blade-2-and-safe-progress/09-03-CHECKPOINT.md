@@ -103,3 +103,34 @@ Wave 5 selection or unchanged preflight retry follows. After the user
 explicitly resumes live acceptance with changed usable access, the later
 command is `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`,
 subject to 09-05's entry checkpoint and completed offline work.
+
+## Owner update (2026-11-08): Wave 5 input strategy
+
+The owner resumed Wave 5 and stated that access changed since the previous
+failure. No fresh preflight or RetroArch launch has occurred. The owner prefers
+simulated controls wherever they preserve the frontend behavior being tested,
+and wants to avoid repeated macOS Accessibility setup and foreground takeover.
+
+The current `run_route` path calls `preflight_keyboard_posting`, then uses
+`HeldMVSKeys` and CoreGraphics events to drive the game. Fresh continuation
+state save/load operations already use the owned RetroArch stdin command pipe;
+the separate guest-input sequence still uses OS keyboard injection. A
+RetroArch replay could drive that sequence while keeping the real frontend
+state/SRAM paths, but compatibility with the pinned local frontend and the
+current observation contract remains unverified. The official RetroArch
+Network Control Interface also exposes menu/state/replay commands over UDP;
+the existing private stdin path is the preferred control boundary if it can
+support the replay flow. No replay implementation or qualification has been
+attempted.
+
+This is a strategy pause, not an access denial. Before resuming 09-05, the
+owner should choose between the current GUI-controlled acceptance, a focused
+replan to prove a replay-driven path, or a separate optional Metal Slug X
+player-feedback session. Manual MSX feedback cannot close Last Blade 2
+`FRONT-04`. The docs at `docs/frontend-continuation.md` also retain an older
+claim that a private scene-contract setting is required; reconcile it against
+the current plan/runner before relying on that setup instruction.
+
+Recommended next command: `$gsd-discuss-phase 09 --ws
+cpu-bus-diagnostic-sdk-alpha`. No live command, build, or test was run for this
+review. Private local configuration and evidence remain untouched.

@@ -6,11 +6,11 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Plan 09-04 complete offline; stopped at Wave 4 handoff before deferred Wave 5"
-last_updated: "2026-11-07T22:24:42Z"
-last_activity: 2026-11-07
-last_activity_desc: Phase 09 Wave 4 Plan 09-04 complete; all 140 CTests pass and independent review is clear; actual Wave 5 remains deferred
-state_head: 54b03806e0f84ac9546b6c2bd72bdc94efb12074
+stopped_at: Wave 5 paused to review a lower-friction frontend input path
+last_updated: "2026-11-08T15:50:12.751Z"
+last_activity: 2026-11-08
+last_activity_desc: Phase 09 Wave 5 execution paused to review deterministic input options; no live preflight or RetroArch launch occurred
+state_head: 9213e9a3584c1c8e3f1e84e40d72673c1a6d021d
 progress:
   total_phases: 3
   completed_phases: 0
@@ -502,9 +502,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-07T22:24:42Z
-**Stopped at:** Plan 09-04 complete offline; workflow handoff before deferred Wave 5
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-04-SUMMARY.md
+**Last session:** 2026-11-08T15:50:12.705Z
+**Stopped at:** Wave 5 paused to review a lower-friction frontend input path
+**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-05-PLAN.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
@@ -687,3 +687,35 @@ and Phase 10's dependencies are unchanged. The optional host-pacing seed
 remains unstarted and outside this milestone. Context can be cleared while
 preserving this checkout, ignored settings, private evidence and existing
 build evidence. No user action is needed now beyond keeping them in place.
+
+## Current Handoff (2026-11-08): Wave 5 Input Strategy Review
+
+The owner resumed Wave 5 and reported that access changed since the last
+failure. No runner preflight or RetroArch launch has occurred. The owner asked
+to minimize operating-system Accessibility use and foreground control, and to
+prefer simulated input where it preserves the behavior under test. This
+preference is recorded in `AGENTS.md`.
+
+Plan 09-05 is still incomplete and `FRONT-04` is pending. Its live purpose is
+to verify Last Blade 2 state save/restore through actual RetroArch across a
+fresh process, with both historical-SRAM and preserve-current-SRAM policies.
+Current route code posts game-button events through macOS CoreGraphics and
+focuses RetroArch; the continuation harness already uses a private RetroArch
+stdin pipe for state commands. A deterministic replay input path may avoid
+Accessibility while retaining the actual frontend state path, but it has not
+been proven against the pinned local frontend. A manual Metal Slug X session
+would provide player feedback, not satisfy the Last Blade 2 continuation
+requirement.
+
+Before live execution, reconcile the stale section in
+`docs/frontend-continuation.md` that says a private scene-contract setting is
+required; the current 09-05 plan and runner derive the scene from validated
+Task-01 route/audio evidence. Do not treat the old prose as a new input
+prerequisite.
+
+Recommended next command: `$gsd-discuss-phase 09 --ws
+cpu-bus-diagnostic-sdk-alpha`. It starts a focused review of whether to retain
+the current GUI input route or revise it to deterministic replay while keeping
+the actual RetroArch state/SRAM claim. The owner acts next by choosing the
+input strategy. No tests or live commands were run in this review. Context can
+be cleared after preserving this checkout and its ignored private evidence.
