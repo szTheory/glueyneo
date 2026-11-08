@@ -6,11 +6,11 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: Phase 09 context gathered; Plan 09-05 requires input-strategy replan
-last_updated: "2026-11-08T16:12:24.238Z"
+stopped_at: Phase 09 planning complete; ready for user-controlled Wave 5 execution
+last_updated: "2026-11-08T17:32:55.385Z"
 last_activity: 2026-11-08
-last_activity_desc: Phase 09 Wave 5 execution paused to review deterministic input options; no live preflight or RetroArch launch occurred
-state_head: 2029572813547a23fbec76a5fa27c81afa852a81
+last_activity_desc: Phase 09 Plan 09-05 revised for D9-07 and passed review; no tests, preflight, or frontend launch occurred
+state_head: c9cd3ad476bbc5dff24d6811077121a3804f28c6
 progress:
   total_phases: 3
   completed_phases: 0
@@ -31,13 +31,14 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
-Current Plan: 5 (09-05 deferred; not running)
+Phase: 09 (Last Blade 2 and safe progress) — READY TO EXECUTE
+Current Plan: 5 (09-05 planned; not running)
 Total Plans in Phase: 5
 Last finished plan: Phase 09 Plan 09-04 (offline docs/validator complete); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
-Status: Executing Phase 09
-Last activity: 2026-11-07 — Plan 09-04 completed offline with a passing full CTest suite and clean independent review; Wave 5 remains deferred
+Status: Ready to execute
+Last activity: 2026-11-08 — Plan 09-05 revised for D9-07, independently reviewed, and ready; no test, preflight, or frontend launch occurred
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 retain existing completion records; FRONT-04 remains pending actual fresh-process continuation and both SRAM policies in 09-05. Offline completion cannot close it.
+Next command: `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`
 
 Progress: [░░░░░░░░░░] 0%
 

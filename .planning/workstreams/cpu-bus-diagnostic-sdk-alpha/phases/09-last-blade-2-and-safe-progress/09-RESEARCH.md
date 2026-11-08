@@ -229,12 +229,11 @@ These six profile/workstream dispositions and the added D9-07 input decision are
 | Older MSX snapshots | Preserve prior accepted MSX identity/codec meanings and future continuation using byte-preserved parent-revision state or an independently pinned canonical old-writer fixture. | 09-02-02 | Provenance-bound generated old-writer bytes restored by the new reader, expected future guest/video/PCM/time and atomic cross-profile rejection. | Compatibility of the changed implementation remains unproved until those regressions run. |
 | D9-07 frontend input | Use input-only RetroArch BSV replay for the actual route, extend the producer to P1/P2 and compare each sampled callback; use the existing stdin pipe for state operations and a separate suffix replay after state load. | 09-05 input-path task, then route/audio and continuation/policy tasks | Exact pinned executable/core/content/BIOS/config identities; replay input samples match all requested frames; route predicates, callback video/PCM/time and independent witness pass; both SRAM policies remain separate; no keyboard preflight or forced focus in the successful path. | Local BSV/stdin feature support, launch offset, two-port callback mapping, replay-slot start after restore and no-focus progression have not been proven. |
 
-## Open Questions
+## Planning Resolution
 
-1. **Does the installed pinned RetroArch build accept the generated BSV and process-local replay commands while the owned window is not foreground?**
-   - What we know: upstream v1.22.2 source has compile-time-gated BSV playback and stdin command handling; the repository already has a P1-only producer and process-local state commands.
-   - What's unclear: the exact installed build flags, the full two-port input mapping, how the replay command starts a suffix after a fresh-process state load, and whether `FRAMEADVANCE` keeps callbacks progressing without focus.
-   - Recommendation: add an initial bounded actual-frontend compatibility task to 09-05 before the route/state acceptance tasks. Record exact command/config/core identity and every sampled mask. If it fails, keep the failed result and ask for one manual activation only if that is the sole remaining way to preserve the required frontend claim.
+There is no unresolved planning choice for this research item. Plan 09-05 Task 01 owns a bounded check of whether the installed pinned RetroArch build accepts the generated BSV and process-local replay commands, delivers both ports' inputs, starts a suffix after fresh-process state load, and advances callbacks without forced foreground focus. It records exact build/command/config/core identity and every sampled mask before Tasks 02 and 03 can proceed.
+
+**Local support remains unknown until Task 01 executes.** Upstream v1.22.2 source demonstrates only that the relevant BSV and stdin command paths exist behind build features; it does not establish this installation's features or behavior. A nonpass, missing evidence or progression stall remains a retained failure and stops subsequent route/state acceptance. Any bounded manual activation would require separate user approval after evidence shows it is necessary; no such action is authorized by this plan.
 
 ## Environment Availability
 
