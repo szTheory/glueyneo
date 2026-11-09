@@ -7,10 +7,10 @@ current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
 stopped_at: Blocked at Phase 09 Plan 09-05 Task 01 before frontend launch
-last_updated: "2026-11-09T04:14:53.509Z"
-last_activity: 2026-11-08
-last_activity_desc: Phase 09 execution started
-state_head: c829f6c6738b730a2d4093411af3f63e04071388
+last_updated: "2026-11-09T14:46:04.000Z"
+last_activity: 2026-11-09
+last_activity_desc: Phase 09 Wave 5 Task 01 stopped at pinned-core identity gate; cause recorded and isolated-build/preflight prevention added
+state_head: 5557fc1a1a78cc4969a4f90f88896bb49ae50df5
 progress:
   total_phases: 3
   completed_phases: 0
@@ -36,9 +36,9 @@ Current Plan: 5
 Total Plans in Phase: 5
 Last finished plan: Phase 09 Plan 09-04 (offline docs/validator complete); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
 Status: Executing Phase 09
-Last activity: 2026-11-08 — Phase 09 execution started
+Last activity: 2026-11-09 — Wave 5 Task 01 stopped at the pinned-core identity gate; prevention is in place, but the original pair is absent from this checkout
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 retain existing completion records; FRONT-04 remains pending actual fresh-process continuation and both SRAM policies in 09-05. Offline completion cannot close it.
-Next command: `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`
+Next action: Restore the exact ordinary and observed core binaries pinned by the private Task-01 manifest. After restoration, run `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -724,3 +724,34 @@ actual frontend state-file and SRAM acceptance criteria. The user acts next by
 running that command. No tests, preflight, or frontend launch were run in this
 discussion. Context can be cleared while preserving this checkout, its
 unrelated working-tree edits, and ignored private evidence.
+
+## Current Handoff (2026-11-09): Wave 5 Stopped at Pinned Core Identity
+
+Plan 09-05 Task 01's source and generated checks passed, then the actual input
+compatibility tracer stopped during manifest validation before launching
+RetroArch. The cause and evidence are in
+`phases/09-last-blade-2-and-safe-progress/09-05-CHECKPOINT.md`: the plan built
+in `build/owned-debug`, which contains the two core files pinned by the private
+manifest. CMake embeds the current Git revision, so the test-only commit
+changed the rebuilt core identities and the strict manifest check rejected
+them. The manifest was preserved.
+
+No exact copies of the original core pair were found in this checkout. The
+workflow now uses `owned-debug-isolated`, plus a no-output identity preflight
+before and after builds. The preflight's current failure is preserved; no
+frontend, build, or Task 02/03 run followed it. The 186-test frontend contract
+suite and preset parsing passed, and independent review found no remaining
+writer to the pinned build directory.
+
+The user acts next by restoring the exact manifest-pinned ordinary and
+observed cores from an external copy. Only after that restoration should the
+user run:
+
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`
+
+If those exact files cannot be recovered, stop for a separate decision about
+changing the evidence identity; that requires matching source and independent
+witness evidence. Do not edit the manifest or substitute a newly built core.
+Phase 09 and FRONT-04 remain incomplete, and phase verification must not run.
+Context can be cleared while preserving this checkout, the ignored execution
+settings, the failed receipt, and the prior private evidence.
