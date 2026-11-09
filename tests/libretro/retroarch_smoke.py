@@ -120,6 +120,7 @@ FRONTEND_STDIN_COMMANDS = frozenset({
     "VERSION", "GET_STATUS", "RESET", "SAVE_STATE", "LOAD_STATE",
     "QUIT", "PAUSE_TOGGLE", "FRAMEADVANCE", "SCREENSHOT", "MENU_TOGGLE", "MENU_DOWN",
     "MENU_A", "MENU_B", "STATE_SLOT_PLUS", "STATE_SLOT_MINUS",
+    "HALT_REPLAY", "PLAY_REPLAY_SLOT 0",
 })
 RESET_PENDING_SAMPLE_DELAY_SECONDS = 0.75
 RESET_PENDING_SAMPLE_SECONDS = 1
@@ -1917,7 +1918,8 @@ def wait_for_frontend_stdin_reply(process_log: Path, *, command: str,
                                   previous_size: int, process,
                                   deadline: float) -> str:
     """Read one bounded stdout response emitted by a pinned stdin query."""
-    if (command not in {"VERSION", "GET_STATUS"} or type(previous_size) is not int or
+    if (command not in {"VERSION", "GET_STATUS", "PLAY_REPLAY_SLOT 0"} or
+            type(previous_size) is not int or
             previous_size < 0):
         raise SmokeBlocked("input", "invalid RetroArch stdin reply request")
     while time.monotonic() < deadline:
@@ -1950,6 +1952,11 @@ def wait_for_frontend_stdin_reply(process_log: Path, *, command: str,
                     line == b"GET_STATUS CONTENTLESS" or re.fullmatch(
                         rb"GET_STATUS (?:PAUSED|PLAYING) [^\r\n]+,crc32=[0-9a-f]+", line)):
                 return line.decode("ascii")
+            if command == "PLAY_REPLAY_SLOT 0":
+                if re.fullmatch(rb"PLAY_REPLAY_SLOT [0-9]+", line):
+                    return line.decode("ascii")
+                if line == b'[Command] Command "0" failed.':
+                    raise SmokeBlocked("input", "pinned frontend rejected replay slot 0")
         time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
     raise SmokeBlocked("input", "RetroArch stdin command reply timed out")
 
@@ -5765,7 +5772,9 @@ def sampled_mvs_masks(actual: dict, frame_count: int) -> list[int]:
 def mvs_input_replay_bytes(masks: list[int], *,
                            dense_from: int | None = None,
                            dense_until: int | None = None,
-                           dense_ranges: list[tuple[int, int]] | None = None) -> bytes:
+                           dense_ranges: list[tuple[int, int]] | None = None,
+                           include_first_frame: bool = False,
+                           force_two_ports: bool = False) -> bytes:
     """Independently authored input-only BSV1 producer for pinned RA1.22.2.
 
     Format facts: upstream input/bsv/bsvmovie.h, input/input_driver.h and
@@ -5779,8 +5788,10 @@ def mvs_input_replay_bytes(masks: list[int], *,
     Explicit keyed queries cover all joypad IDs, including observation-only L3.
     """
     if (not isinstance(masks, list) or not 2 <= len(masks) <= 8192 or
-            any(type(mask) is not int or not 0 <= mask <= 1023 for mask in masks) or
-            masks[0] != 0):
+            any(type(mask) is not int or not 0 <= mask <= 0xFFFFF for mask in masks) or
+            (masks[0] != 0 and not include_first_frame) or
+            type(include_first_frame) is not bool or
+            type(force_two_ports) is not bool):
         raise SmokeBlocked("input-replay", "invalid bounded replay masks")
     if dense_ranges is None:
         if (type(dense_from) is not int or type(dense_until) is not int or
@@ -5803,13 +5814,19 @@ def mvs_input_replay_bytes(masks: list[int], *,
     # Neo Geo bits map to libretro SELECT, START, UP, DOWN, LEFT, RIGHT,
     # B, A, Y, X. Other IDs remain explicitly neutral; L3 only enables logs.
     bits = {2: 1, 3: 2, 4: 4, 5: 8, 6: 16, 7: 32, 0: 64, 8: 128, 1: 256, 9: 512}
+    two_ports = force_two_ports or any(mask > 1023 for mask in masks)
+    port_count = 2 if two_ports else 1
     output = bytearray(struct.pack("<10I", 0x42535632, 1, 0, 0, 0, 0, 0, 0, 0, 0))
-    for sequence, mask in enumerate(masks[1:], 2):
-        output.extend(struct.pack("<BH", 0, 16))  # no keyboard; 16 keyed joypad events
-        for identifier in range(16):
-            value = int(any(first <= sequence <= last for first, last in ranges)) \
-                if identifier == 14 else int(bool(mask & bits.get(identifier, 0)))
-            output.extend(struct.pack("<BBBBHh", 0, 1, 0, 0, identifier, value))
+    source_masks = masks if include_first_frame else masks[1:]
+    first_sequence = 1 if include_first_frame else 2
+    for sequence, mask in enumerate(source_masks, first_sequence):
+        output.extend(struct.pack("<BH", 0, port_count * 16))  # no keyboard; keyed joypad events
+        for port in range(port_count):
+            port_mask = (mask >> (10 * port)) & 0x3FF
+            for identifier in range(16):
+                value = int(any(first <= sequence <= last for first, last in ranges)) \
+                    if identifier == 14 and port == 0 else int(bool(port_mask & bits.get(identifier, 0)))
+                output.extend(struct.pack("<BBBBHh", port, 1, 0, 0, identifier, value))
         output.append(ord("f"))
     return bytes(output)
 
@@ -7065,13 +7082,28 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
                                  log: Path, process_log: Path,
                                  observed_digest: str, witness: Path,
                                  witness_digest: str, content_digest: str,
-                                 core: Path) -> tuple[subprocess.Popen[bytes], float, str]:
+                                 core: Path, process_local: bool = False,
+                                 replay_file: Path | None = None,
+                                 frame_limit: int | None = None
+                                 ) -> tuple[subprocess.Popen[bytes], float, str]:
     deadline = time.monotonic() + args.timeout
     config_digest = sha256(config)
     process: subprocess.Popen[bytes] | None = None
     try:
         refuse_stacked_launch()
-        preflight_keyboard_posting()
+        if type(process_local) is not bool or (replay_file is not None and not process_local):
+            raise SmokeBlocked("input", "invalid process-local replay launch policy")
+        if (frame_limit is not None and
+                (type(frame_limit) is not int or not 1 <= frame_limit <= 8192)):
+            raise SmokeBlocked("input", "invalid frontend frame limit")
+        if not process_local:
+            preflight_keyboard_posting()
+        if replay_file is not None:
+            replay_path = Path(replay_file)
+            replay_bytes = read_private_regular_file(replay_path, 2 * 1024 * 1024)
+            if (len(replay_bytes) < 40 or replay_bytes[:4] != b"2VSB" or
+                    replay_path.is_symlink()):
+                raise SmokeBlocked("input", "owned BSV replay file is invalid")
         executable_now, core_now, content_now, identity_now = validate_inputs(args)
         if (executable_now != executable or core_now != core or content_now != content or
                 identity_now["retroarch_executable_sha256"] != identity["retroarch_executable_sha256"] or
@@ -7082,6 +7114,10 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
         with process_log.open("wb") as output:
             command = [str(executable), "--verbose", "--config", str(config),
                        "-L", str(observed_core), str(content)]
+            if frame_limit is not None:
+                command.append(f"--max-frames={frame_limit}")
+            if replay_file is not None:
+                command.extend(("--play-replay", str(replay_path)))
             with launch_window():
                 process = subprocess.Popen(command, stdout=output,
                                            stderr=subprocess.STDOUT,
@@ -7094,16 +7130,26 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
                                   process, deadline, "launch")
         if running_retroarch_pids() != {process.pid}:
             raise SmokeBlocked("pre-launch", "owned RetroArch process set changed after launch")
-        preflight_keyboard_posting(process=process)
-        focus_owned_frontend(process)
+        if not process_local:
+            preflight_keyboard_posting(process=process)
+            focus_owned_frontend(process)
         return process, deadline, config_digest
     except BaseException:
         if process is not None:
             try:
                 if getattr(process, "returncode", None) is None:
-                    request_frontend_quit(identity["bundle_id"], process, 2.0)
+                    if process_local:
+                        process._glueyneo_cleanup_command_allowed = True
+                        try:
+                            send_frontend_stdin_command(process, "QUIT")
+                            reap_frontend(process, 2.0)
+                        except SmokeBlocked:
+                            pass
+                    else:
+                        request_frontend_quit(identity["bundle_id"], process, 2.0)
             finally:
-                kill_launched_group(process)
+                if not frontend_exited(process):
+                    kill_launched_group(process)
         raise
 
 
@@ -7114,7 +7160,11 @@ class OwnedContinuationFrontend:
                  content: Path, observed_core: Path, identity: dict[str, str],
                  config: Path, log: Path, process_log: Path, observed_digest: str,
                  witness: Path, witness_digest: str, content_digest: str,
-                 core: Path, failure_root: Path):
+                 core: Path, failure_root: Path,
+                 process_local: bool = False,
+                 replay_file: Path | None = None,
+                 require_guest_ready: bool = True,
+                 frame_limit: int | None = None):
         self.args = args
         self.executable = executable
         self.content = content
@@ -7129,6 +7179,10 @@ class OwnedContinuationFrontend:
         self.content_digest = content_digest
         self.core = core
         self.failure_root = failure_root
+        self.process_local = process_local
+        self.replay_file = replay_file
+        self.require_guest_ready = require_guest_ready
+        self.frame_limit = frame_limit
         self.process: subprocess.Popen[bytes] | None = None
         self.deadline = 0.0
         self.config_digest = ""
@@ -7147,9 +7201,10 @@ class OwnedContinuationFrontend:
             config=self.config, log=self.log, process_log=self.process_log,
             observed_digest=self.observed_digest, witness=self.witness,
             witness_digest=self.witness_digest, content_digest=self.content_digest,
-            core=self.core)
+            core=self.core, process_local=self.process_local,
+            replay_file=self.replay_file, frame_limit=self.frame_limit)
         self.command_trace = self.process._glueyneo_command_trace
-        self.process._glueyneo_require_guest_ready = True
+        self.process._glueyneo_require_guest_ready = self.require_guest_ready
         self.process._glueyneo_guest_ready = False
         self.process._glueyneo_cleanup_command_allowed = False
         try:
@@ -7223,11 +7278,21 @@ class OwnedContinuationFrontend:
             preserve_continuation_failure_log(self.failure_root, self.log)
         try:
             if not frontend_exited(process):
-                try:
-                    request_frontend_quit(
-                        self.identity["bundle_id"], process, 2.0)
-                finally:
-                    kill_launched_group(process)
+                if self.process_local:
+                    process._glueyneo_cleanup_command_allowed = True
+                    try:
+                        send_frontend_stdin_command(process, "QUIT")
+                        reap_frontend(process, 2.0)
+                    except SmokeBlocked:
+                        pass
+                    if not frontend_exited(process):
+                        kill_launched_group(process)
+                else:
+                    try:
+                        request_frontend_quit(
+                            self.identity["bundle_id"], process, 2.0)
+                    finally:
+                        kill_launched_group(process)
         finally:
             self.close_stdin()
             if self.exit_code is None:

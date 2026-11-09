@@ -177,16 +177,15 @@ It uses public fixtures only. The separate actual selected-scene command is
 local-only and uses existing authorized environment inputs:
 
 The Phase 09 `qualify_local_lb2.py --mode continuation` and `--mode policies`
-wrapper uses the manifest/output settings, then creates its owner-only private
-workspace beneath that run's output directory. It still requires
-`GLUEYNEO_PRIVATE_SCENE_CONTRACT` to identify the selected scene and schedule.
-The Plan 09-01 route/audio binding validates route and audio receipts but does
-not produce that contract or bind its scene schedule, so this is a separate
-local precondition. If it is absent, the wrapper records
-`fresh-state-private-scene-contract-unavailable` and does not launch RetroArch.
-The lower-level `retroarch_smoke.py --continuation-route private-state` command
-also uses `GLUEYNEO_FRONTEND_WORK`; the Phase 09 wrapper no longer needs that
-additional workspace setting.
+wrapper uses the manifest and output settings, then derives its owner-only
+scene workspace from the current Task 01 route and audio bindings. It does not
+require `GLUEYNEO_PRIVATE_SCENE_CONTRACT`. The new
+`qualify_local_lb2.py --mode input-compatibility` tracer separately checks
+two-port BSV playback, process-local state save/load, replay-slot selection,
+and the exact four-frame suffix. These transport claims remain unknown until a
+fresh typed receipt passes against the installed pinned build. The lower-level
+`retroarch_smoke.py --continuation-route private-state` command retains its
+standalone contract and `GLUEYNEO_FRONTEND_WORK` requirements.
 
 ```sh
 # Enable the local observation target (production defaults keep it off), then

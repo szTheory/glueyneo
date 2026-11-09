@@ -155,6 +155,8 @@ DISCOVERY_RECEIPT_NAME = "lb2-selector-discovery.json"
 AUDIO_RECEIPT_NAME = "lb2-audio.json"
 FRESH_CONTINUATION_RECEIPT_NAME = "lb2-fresh-continuation.json"
 FRESH_POLICIES_RECEIPT_NAME = "lb2-fresh-policies.json"
+INPUT_COMPAT_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-input-compatibility-receipt.v1"
+INPUT_COMPAT_RECEIPT_NAME = "lb2-input-compatibility.json"
 EXPECTED_FRONTEND_ID = "com.libretro.dist.RetroArch"
 EXPECTED_FRONTEND_VERSION = "1.22.2"
 CONFIGURATION_POLICY = "lb2-system-first-stdin-frame-step-v2"
@@ -1954,7 +1956,8 @@ def require_private_directory_chain(path: Path) -> None:
         current = current.parent
 
 
-def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, object]:
+def load_manifest(path: Path, output_dir: Path | None = None, *,
+                  allow_current_code: bool = False) -> dict[str, object]:
     reject_symlink_components(path)
     require_private_directory_chain(path.parent)
     if not ignored_path(path):
@@ -2002,6 +2005,7 @@ def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, objec
         if size != record["size_bytes"] or digest != record["sha256"]:
             raise QualificationError("identity", "private-input-identity-mismatch")
         record["resolved_path"] = candidate.resolve(strict=True)
+    current_code_hashes: dict[str, str] = {}
     for key in ("core", "observed_core", "witness", "route_tool"):
         record = value.get(key)
         if (not isinstance(record, dict) or
@@ -2015,8 +2019,11 @@ def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, objec
             candidate = ROOT / candidate
         reject_symlink_components(candidate)
         digest, _size = sha256_file(candidate, 128 * 1024 * 1024)
-        if digest != record["sha256"]:
+        if digest != record["sha256"] and not (
+                allow_current_code and key in {"witness", "route_tool"}):
             raise QualificationError("identity", "build-identity-mismatch")
+        if key in {"witness", "route_tool"}:
+            current_code_hashes[key] = digest
         record["resolved_path"] = candidate.resolve(strict=True)
         if key in {"core", "observed_core"}:
             try:
@@ -2113,6 +2120,7 @@ def load_manifest(path: Path, output_dir: Path | None = None) -> dict[str, objec
     value["resolved_shared_screenshot_directory"] = screenshot_path.resolve(strict=False)
     value["_manifest_path"] = path.resolve(strict=True)
     value["_manifest_sha256"] = sha256_file(path, 64 * 1024)[0]
+    value["_current_code_hashes"] = current_code_hashes
     value["_selector_parent_binding"] = load_selector_parent_reference(value)
     return value
 
@@ -2816,7 +2824,8 @@ def find_retroarch_bundle() -> Path:
 
 
 def prepare_invocation(manifest: dict[str, object], output: Path,
-                       smoke, *, audio_recording: bool = False) -> dict[str, object]:
+                       smoke, *, audio_recording: bool = False,
+                       allow_current_code: bool = False) -> dict[str, object]:
     invocation = uuid.uuid4().hex
     work = output / ("work-" + invocation)
     captures = work / "captures"
@@ -2830,17 +2839,22 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
     source_core = Path(manifest["observed_core"]["resolved_path"])
     source_info = ROOT / "build/owned-debug/generated/glueyneo_libretro.info"
     importer = ROOT / "build/owned-debug/mvs_importer"
+    witness_path = ROOT / "tests/libretro/retroarch_smoke.py"
+    current_witness_digest = sha256_file(witness_path, 4 * 1024 * 1024)[0]
+    current_route_tool_digest = sha256_file(
+        Path(manifest["route_tool"]["resolved_path"]), 4 * 1024 * 1024)[0]
     if not source_core.is_file() or not source_info.is_file() or not importer.is_file():
         raise QualificationError("preflight", "current-observed-core-or-importer-unavailable")
     if sha256_file(ordinary_core, 128 * 1024 * 1024)[0] != manifest["core"]["sha256"]:
         raise QualificationError("identity", "ordinary-core-identity-mismatch")
     if sha256_file(source_core, 128 * 1024 * 1024)[0] != manifest["observed_core"]["sha256"]:
         raise QualificationError("identity", "observed-core-identity-mismatch")
-    witness_path = ROOT / "tests/libretro/retroarch_smoke.py"
     if (Path(manifest["witness"]["resolved_path"]) != witness_path.resolve(strict=True) or
-            sha256_file(witness_path, 4 * 1024 * 1024)[0] != manifest["witness"]["sha256"] or
-            sha256_file(Path(manifest["route_tool"]["resolved_path"]), 4 * 1024 * 1024)[0] !=
-            manifest["route_tool"]["sha256"]):
+            Path(manifest["route_tool"]["resolved_path"]) !=
+            (ROOT / "tools/mvs/qualify_local_lb2.py").resolve(strict=True) or
+            (not allow_current_code and
+             (current_witness_digest != manifest["witness"]["sha256"] or
+              current_route_tool_digest != manifest["route_tool"]["sha256"]))):
         raise QualificationError("identity", "qualification-code-identity-mismatch")
     if (sha256_file(Path(manifest["resolved_visual_reference"]), MAX_CAPTURE_BYTES)[0] !=
             manifest["_visual_reference_sha256"]):
@@ -2947,8 +2961,8 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
         "core_sha256": sha256_file(core, 128 * 1024 * 1024)[0],
         "info_sha256": sha256_file(info_path, 16 * 1024)[0],
         "comparison_sha256": sha256_file(comparison, 80 * 1024 * 1024)[0],
-        "witness_sha256": manifest["witness"]["sha256"],
-        "route_tool_sha256": manifest["route_tool"]["sha256"],
+        "witness_sha256": current_witness_digest,
+        "route_tool_sha256": current_route_tool_digest,
         "visual_reference_sha256": manifest["_visual_reference_sha256"],
         "ordinary_core_sha256": manifest["core"]["sha256"],
     }
@@ -7746,6 +7760,46 @@ def selector_input_frame_map(events: object) -> dict[str, int] | None:
     return result
 
 
+def input_compatibility_schedule(selector_inputs: object) -> dict[str, object]:
+    """Expand frozen selector timing into a dual-port prefix and exact suffix."""
+    targets = selector_input_frame_map(selector_inputs)
+    if targets is None:
+        raise QualificationError("schedule", "input-compatibility-selector-timeline-invalid")
+    last_selector = max(targets.values())
+    capture_frame = last_selector + 1
+    if capture_frame > MAX_GUEST_FRAMES or min(targets.values()) < 2:
+        raise QualificationError("schedule", "input-compatibility-selector-boundary-invalid")
+    prefix = [0] * capture_frame
+    for phase, mask in zip(SELECTOR_PHASES, SELECTOR_MASKS):
+        target = targets.get(phase)
+        if (type(target) is not int or not 1 <= target <= last_selector or
+                type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK):
+            raise QualificationError("schedule", "input-compatibility-selector-boundary-invalid")
+        prefix[target - 1] = mask
+    if prefix[-1] != 0:
+        raise QualificationError("schedule", "input-compatibility-capture-not-neutral")
+    suffix = list(FRESH_STATE_SUFFIX_MASKS)
+    masks = [0, *prefix, *suffix]
+    if len(masks) != capture_frame + 1 + len(suffix):
+        raise QualificationError("schedule", "input-compatibility-schedule-length-invalid")
+    return {
+        "selector_inputs": json.loads(json.dumps(selector_inputs)),
+        "selector_frame_targets": targets,
+        "prefix_masks": prefix,
+        "capture_frame": capture_frame,
+        "capture_mask": prefix[-1],
+        "suffix_masks": suffix,
+        "masks": masks,
+        "schedule_sha256": _canonical_private_digest({
+            "schema": "glueyneo.phase09.lb2-input-compatibility-schedule.v1",
+            "selector_inputs": selector_inputs,
+            "prefix_masks": prefix,
+            "capture_frame": capture_frame,
+            "suffix_masks": suffix,
+        }),
+    }
+
+
 def paired_selector_input_timelines_match(action: dict[str, object],
                                           omission: dict[str, object]) -> bool:
     """Require both cold runs to sample each selector event on identical rows."""
@@ -8729,6 +8783,586 @@ def public_fresh_state_outcome(mode: str, status: str) -> str:
     return f'{label} {{"outcome":"fail"}}'
 
 
+def input_compatibility_source_identity(manifest: dict[str, object]) -> dict[str, str]:
+    """Bind the compatibility report to current code and admitted inputs."""
+    current = manifest.get("_current_code_hashes")
+    if not isinstance(current, dict):
+        current = {}
+    witness = sha256_file(ROOT / "tests/libretro/retroarch_smoke.py", 4 * 1024 * 1024)[0]
+    route_tool = sha256_file(ROOT / "tools/mvs/qualify_local_lb2.py", 4 * 1024 * 1024)[0]
+    if (current.get("witness") != witness or current.get("route_tool") != route_tool):
+        raise QualificationError("identity", "input-compatibility-current-code-identity-invalid")
+    return {
+        "manifest_sha256": str(manifest.get("_manifest_sha256", "")),
+        "route_tool_sha256": route_tool,
+        "witness_sha256": witness,
+        "frontend_sha256": str(manifest["frontend"]["executable_sha256"]),
+        "ordinary_core_sha256": str(manifest["core"]["sha256"]),
+        "observed_core_sha256": str(manifest["observed_core"]["sha256"]),
+        "game_sha256": str(manifest["game_zip"]["sha256"]),
+        "bios_sha256": str(manifest["bios_zip"]["sha256"]),
+        "configuration_sha256": FRAME_CONTROL_CONFIG_SHA256,
+    }
+
+
+def validate_input_compatibility_receipt(
+        manifest: dict[str, object], output: Path, smoke,
+        receipt_value: object | None = None) -> dict[str, object]:
+    """Reopen a private typed compatibility report without launching RetroArch."""
+    if receipt_value is None:
+        receipt_value = _read_private_json(output / INPUT_COMPAT_RECEIPT_NAME, 64 * 1024)
+    fields = {
+        "schema", "mode", "status", "invocation_id", "source_identity",
+        "selector_provenance", "schedule", "frontend_build", "production_control",
+        "prefix", "exporter", "importer", "suffix", "raw_report_path",
+        "raw_report_bytes", "raw_report_sha256", "raw_files", "failure",
+        "completed_at_ns",
+    }
+    if (not isinstance(receipt_value, dict) or set(receipt_value) != fields or
+            receipt_value.get("schema") != INPUT_COMPAT_RECEIPT_SCHEMA or
+            receipt_value.get("mode") != "input-compatibility" or
+            receipt_value.get("status") not in {"pass", "fail", "blocked_or_unknown"} or
+            not isinstance(receipt_value.get("invocation_id"), str) or
+            re.fullmatch(r"[0-9a-f]{32}", receipt_value["invocation_id"]) is None or
+            type(receipt_value.get("completed_at_ns")) is not int or
+            receipt_value["completed_at_ns"] <= 0 or
+            receipt_value.get("source_identity") != input_compatibility_source_identity(manifest)):
+        raise QualificationError("receipt", "input-compatibility-receipt-contract-invalid")
+    selector_binding = manifest.get("_selector_parent_binding")
+    selector_receipt = (selector_binding.get("receipt")
+                        if isinstance(selector_binding, dict) else None)
+    selector_provenance = receipt_value.get("selector_provenance")
+    schedule_value = receipt_value.get("schedule")
+    if (not isinstance(selector_receipt, dict) or
+            not isinstance(selector_provenance, dict) or
+            selector_provenance.get("parent_receipt_sha256") !=
+            _canonical_private_digest(selector_receipt) or
+            selector_provenance.get("selector_inputs") !=
+            selector_receipt.get("selector_inputs") or
+            not isinstance(schedule_value, dict) or
+            schedule_value != input_compatibility_schedule(
+                selector_receipt.get("selector_inputs"))):
+        raise QualificationError("receipt", "input-compatibility-selector-schedule-invalid")
+    path_text = receipt_value.get("raw_report_path")
+    if path_text is None:
+        if (receipt_value.get("raw_report_bytes") is not None or
+                receipt_value.get("raw_report_sha256") is not None or
+                receipt_value.get("status") == "pass"):
+            raise QualificationError("receipt", "input-compatibility-report-reference-invalid")
+    else:
+        if (path_text != "input-compatibility-report.json" or
+                type(receipt_value.get("raw_report_bytes")) is not int or
+                not 1 <= receipt_value["raw_report_bytes"] <= 2 * 1024 * 1024 or
+                not re_full_sha256(receipt_value.get("raw_report_sha256"))):
+            raise QualificationError("receipt", "input-compatibility-report-reference-invalid")
+        report_bytes = _read_fresh_private_file(
+            output / path_text, 2 * 1024 * 1024,
+            exact_size=receipt_value["raw_report_bytes"])
+        if hashlib.sha256(report_bytes).hexdigest() != receipt_value["raw_report_sha256"]:
+            raise QualificationError("identity", "input-compatibility-report-identity-mismatch")
+        report = _strict_private_json(report_bytes, 2 * 1024 * 1024)
+        if (not isinstance(report, dict) or
+                report.get("schema") != INPUT_COMPAT_RECEIPT_SCHEMA or
+                report.get("mode") != "input-compatibility-report" or
+                report.get("status") != receipt_value["status"] or
+                report.get("invocation_id") != receipt_value["invocation_id"] or
+                report.get("source_identity") != receipt_value["source_identity"] or
+                report.get("selector_provenance") != receipt_value["selector_provenance"] or
+                report.get("schedule") != receipt_value["schedule"] or
+                report.get("frontend_build") != receipt_value["frontend_build"] or
+                report.get("production_control") != receipt_value["production_control"] or
+                report.get("prefix") != receipt_value["prefix"] or
+                report.get("exporter") != receipt_value["exporter"] or
+                report.get("importer") != receipt_value["importer"] or
+                report.get("suffix") != receipt_value["suffix"] or
+                report.get("raw_files") != receipt_value["raw_files"] or
+                report.get("failure") != receipt_value["failure"]):
+            raise QualificationError("receipt", "input-compatibility-private-report-invalid")
+    if receipt_value.get("status") == "pass":
+        records = {name: receipt_value.get(name) for name in (
+            "frontend_build", "production_control", "prefix", "exporter",
+            "importer", "suffix")}
+        if (not isinstance(receipt_value.get("selector_provenance"), dict) or
+                not isinstance(receipt_value.get("schedule"), dict) or
+                any(not isinstance(record, dict) for record in records.values()) or
+                records["frontend_build"].get("version") != EXPECTED_FRONTEND_VERSION or
+                records["frontend_build"].get("executable_sha256") !=
+                receipt_value["source_identity"].get("frontend_sha256") or
+                records["frontend_build"].get("bsv_playback_proven") is not True or
+                records["frontend_build"].get("slot_command_proven") is not True or
+                records["production_control"].get("unloaded") is not True or
+                records["production_control"].get("ordinary_core_sha256") !=
+                receipt_value["source_identity"].get("ordinary_core_sha256") or
+                records["prefix"].get("all_samples_match") is not True or
+                records["prefix"].get("actual_masks") !=
+                [0, *schedule_value["prefix_masks"]] or
+                records["prefix"].get("sample_count") !=
+                len(schedule_value["prefix_masks"]) + 1 or
+                records["exporter"].get("reaped") is not True or
+                records["exporter"].get("halted_before_save") is not True or
+                records["exporter"].get("halt_sentinel_sampled_neutral") is not True or
+                records["importer"].get("fresh_process") is not True or
+                records["importer"].get("state_load_completed") is not True or
+                records["importer"].get("restore_state_sha256") !=
+                records["exporter"].get("native_state_sha256") or
+                records["suffix"].get("all_samples_match") is not True or
+                records["suffix"].get("actual_masks") != schedule_value["suffix_masks"] or
+                records["suffix"].get("independent_outputs_match") is not True or
+                records["suffix"].get("state_sha256") !=
+                records["exporter"].get("native_state_sha256") or
+                records["suffix"].get("native_trace_sha256") !=
+                records["suffix"].get("reset_prefix_trace_sha256")):
+            raise QualificationError("receipt", "input-compatibility-pass-predicates-invalid")
+    elif not isinstance(receipt_value.get("failure"), dict):
+        raise QualificationError("receipt", "input-compatibility-failure-not-retained")
+    raw_files = receipt_value.get("raw_files")
+    if not isinstance(raw_files, list) or len(raw_files) > 8:
+        raise QualificationError("receipt", "input-compatibility-raw-file-list-invalid")
+    for item in raw_files:
+        if (not isinstance(item, dict) or set(item) != {"path", "bytes", "sha256"} or
+                not isinstance(item.get("path"), str) or Path(item["path"]).is_absolute() or
+                ".." in Path(item["path"]).parts or type(item.get("bytes")) is not int or
+                not 0 <= item["bytes"] <= 16 * 1024 * 1024 or
+                not re_full_sha256(item.get("sha256"))):
+            raise QualificationError("receipt", "input-compatibility-raw-file-reference-invalid")
+        raw_path = output / item["path"]
+        raw_bytes = _read_fresh_private_file(raw_path, 16 * 1024 * 1024,
+                                             exact_size=item["bytes"])
+        if hashlib.sha256(raw_bytes).hexdigest() != item["sha256"]:
+            raise QualificationError("identity", "input-compatibility-raw-file-identity-mismatch")
+    if receipt_value.get("status") == "pass":
+        raw_by_path = {item["path"]: _read_fresh_private_file(
+            output / item["path"], 16 * 1024 * 1024,
+            exact_size=item["bytes"]) for item in raw_files}
+        prefix_path = next((path for path in raw_by_path
+                            if path.endswith("/exporter/retroarch.log")), None)
+        importer_path = next((path for path in raw_by_path
+                              if path.endswith("/importer/retroarch.log")), None)
+        if prefix_path is None or importer_path is None:
+            raise QualificationError("receipt", "input-compatibility-raw-log-missing")
+        prefix_id = receipt_value["prefix"].get("invocation_id")
+        try:
+            prefix_records = smoke.parse_latest_mvs_input_epoch(
+                raw_by_path[prefix_path].decode("utf-8", errors="replace"),
+                invocation_id=prefix_id)
+            sampled_prefix = smoke.sampled_mvs_masks(
+                {"observations": prefix_records, "invocation_id": prefix_id},
+                len(schedule_value["prefix_masks"]) + 1)
+            suffix_observed = smoke.parse_continuation_observations(
+                raw_by_path[importer_path])
+        except smoke.SmokeBlocked as error:
+            raise QualificationError("receipt", "input-compatibility-raw-observation-invalid") from error
+        if (sampled_prefix != receipt_value["prefix"].get("actual_masks") or
+                [frame.get("input_mask") for frame in suffix_observed["frames"]] !=
+                schedule_value["suffix_masks"]):
+            raise QualificationError("receipt", "input-compatibility-raw-input-mismatch")
+    return receipt_value
+
+
+def run_input_compatibility(manifest: dict[str, object], output: Path,
+                            smoke) -> dict[str, object]:
+    """Prove process-local dual-port BSV, state transport, and a fresh suffix."""
+    receipt_path = output / INPUT_COMPAT_RECEIPT_NAME
+    report_path = output / "input-compatibility-report.json"
+    if any(path.exists() or path.is_symlink() for path in (receipt_path, report_path)):
+        raise QualificationError("receipt", "input-compatibility-output-already-exists")
+
+    invocation_id = uuid.uuid4().hex[:32]
+    selector_binding = manifest.get("_selector_parent_binding")
+    selector_receipt = (selector_binding.get("receipt")
+                        if isinstance(selector_binding, dict) else None)
+    selector_inputs = (selector_receipt.get("selector_inputs")
+                       if isinstance(selector_receipt, dict) else None)
+    schedule = input_compatibility_schedule(selector_inputs)
+    source_identity = input_compatibility_source_identity(manifest)
+    prepared = prepare_invocation(manifest, output, smoke, allow_current_code=True)
+    route_args = argparse.Namespace(
+        retroarch=prepared["frontend_identity"].get("bundle_path") or find_retroarch_bundle(),
+        core=Path(prepared["core"]), content=Path(prepared["game"]),
+        observed_core=Path(prepared["core"]), system_bios=Path(prepared["bios"]),
+        comparison_bundle=Path(prepared["comparison"]), content_route="zip",
+        timeout=120, child_pid_file=None, report=report_path,
+        continuation_route="private-state", phase09_fresh_state_scene=schedule,
+    )
+    if not route_args.retroarch.is_dir():
+        route_args.retroarch = find_retroarch_bundle()
+
+    def create_owner(work: Path, *, core: Path, invocation: str,
+                     replay_file: Path | None = None,
+                     require_guest_ready: bool = True):
+        if work.exists() or work.is_symlink():
+            raise QualificationError("preflight", "input-compatibility-process-work-not-fresh")
+        work.mkdir(mode=0o700)
+        savefiles = work / "savefiles"
+        savefiles.mkdir(mode=0o700)
+        system, _bios_copy, bios_digest = smoke.prepare_zip_frontend_inputs(
+            work, Path(prepared["game"]), Path(prepared["bios"]))
+        if bios_digest != manifest["bios_zip"]["sha256"]:
+            raise QualificationError("identity", "input-compatibility-bios-copy-mismatch")
+        config, _captures = smoke._continuation_work_tree(
+            work, savefiles, state_route=True, autosave_interval=0,
+            system_directory=system)
+        process_args = argparse.Namespace(
+            retroarch=route_args.retroarch, core=core,
+            content=Path(prepared["game"]), observed_core=core,
+            system_bios=Path(prepared["bios"]),
+            comparison_bundle=Path(prepared["comparison"]), content_route="zip",
+            timeout=120, child_pid_file=None,
+        )
+        executable, checked_core, checked_game, identity = smoke.validate_inputs(process_args)
+        if checked_core != core.resolve(strict=True) or checked_game != Path(prepared["game"]).resolve(strict=True):
+            raise QualificationError("identity", "input-compatibility-frontend-input-mismatch")
+        digest = sha256_file(core, 128 * 1024 * 1024)[0]
+        owner = smoke.OwnedContinuationFrontend(
+            process_args, executable=executable, content=checked_game,
+            observed_core=core, identity=identity, config=config,
+            log=work / "retroarch.log", process_log=work / "process-output.log",
+            observed_digest=digest, witness=Path(manifest["witness"]["resolved_path"]),
+            witness_digest=sha256_file(Path(manifest["witness"]["resolved_path"]),
+                                       4 * 1024 * 1024)[0],
+            content_digest=sha256_file(checked_game, 80 * 1024 * 1024)[0],
+            core=core, failure_root=work, process_local=True,
+            replay_file=replay_file, require_guest_ready=require_guest_ready,
+            frame_limit=MAX_FRONTEND_FRAMES,
+        )
+        collector = smoke.MVSObservationCollector(None, work / "retroarch.log", invocation)
+        return owner, collector, identity, work
+
+    def latest_video(collector) -> dict[str, object]:
+        videos = [row for row in collector.drain() if row.get("event_kind") == "V"]
+        if not videos:
+            raise smoke.SmokeBlocked("observations", "input-compatibility video callback is missing")
+        return videos[-1]
+
+    def wait_video(collector, target: int, deadline: float) -> dict[str, object]:
+        while time.monotonic() < deadline:
+            current = latest_video(collector)
+            if int(current["successful_video_sequence"]) >= target:
+                return current
+            time.sleep(min(0.002, max(0.0, deadline - time.monotonic())))
+        raise smoke.SmokeBlocked("observations", "input-compatibility guest progression timed out")
+
+    report: dict[str, object] = {
+        "schema": INPUT_COMPAT_RECEIPT_SCHEMA,
+        "mode": "input-compatibility-report", "status": "running",
+        "invocation_id": invocation_id, "source_identity": source_identity,
+        "selector_provenance": {
+            "parent_receipt_sha256": _canonical_private_digest(selector_receipt),
+            "selector_inputs": selector_inputs,
+        },
+        "schedule": schedule,
+        "frontend_build": {"version": None, "version_probe": "stdin VERSION",
+                           "expected_version": EXPECTED_FRONTEND_VERSION,
+                           "bsv_playback_proven": False, "slot_command_proven": False,
+                           "frame_limit": MAX_FRONTEND_FRAMES},
+        "production_control": {"unloaded": False, "process_local": True},
+        "prefix": {"all_samples_match": False, "expected_sample_count": len(schedule["prefix_masks"]) + 1},
+        "exporter": {"reaped": False, "halted_before_save": False},
+        "importer": {"fresh_process": False, "state_load_completed": False},
+        "suffix": {"all_samples_match": False, "independent_outputs_match": False},
+        "raw_files": [], "failure": None,
+    }
+    owners = []
+    child_pids: list[int] = []
+    final_receipt: dict[str, object] | None = None
+    try:
+        if not isinstance(selector_receipt, dict):
+            raise QualificationError("preflight", "input-compatibility-selector-parent-unavailable")
+        if not isinstance(schedule.get("masks"), list):
+            raise QualificationError("schedule", "input-compatibility-schedule-unavailable")
+        root = Path(prepared["work"])
+        ordinary_core = Path(manifest["core"]["resolved_path"])
+        control_work = root / "production-control"
+        control_owner, control_collector, control_identity, _ = create_owner(
+            control_work, core=ordinary_core, invocation=invocation_id + "-control",
+            require_guest_ready=False)
+        owners.append(control_owner)
+        control_owner.start()
+        if control_owner.version != EXPECTED_FRONTEND_VERSION:
+            raise smoke.SmokeBlocked("identity", "pinned frontend VERSION did not match")
+        report["frontend_build"]["version"] = control_owner.version
+        report["frontend_build"]["executable_sha256"] = control_identity.get(
+            "retroarch_executable_sha256")
+        if control_owner.quit(8.0) != 0:
+            raise smoke.SmokeBlocked("unload", "ordinary-core process-local control did not exit cleanly")
+        report["production_control"].update(
+            unloaded=True, process_local=True,
+            command_trace=list(control_owner.command_trace),
+            ordinary_core_sha256=control_identity.get("core_sha256"),
+        )
+
+        expected_prefix = list(schedule["masks"][:int(schedule["capture_frame"]) + 1])
+        if len(expected_prefix) != len(schedule["prefix_masks"]) + 1:
+            raise QualificationError("schedule", "input-compatibility-prefix-length-invalid")
+        prefix_replay = root / "input-prefix.bsv"
+        playback_masks = expected_prefix + [32]
+        prefix_bytes = smoke.mvs_input_replay_bytes(
+            playback_masks, dense_from=1, dense_until=len(playback_masks),
+            force_two_ports=True)
+        smoke.write_private_bytes(prefix_replay, prefix_bytes, 2 * 1024 * 1024)
+        export_work = root / "exporter"
+        export_owner, export_collector, export_identity, _ = create_owner(
+            export_work, core=Path(prepared["core"]),
+            invocation=invocation_id + "-exporter", replay_file=prefix_replay)
+        owners.append(export_owner)
+        export_owner.start()
+        if export_owner.version != EXPECTED_FRONTEND_VERSION:
+            raise smoke.SmokeBlocked("identity", "pinned exporter VERSION did not match")
+        if (export_identity.get("retroarch_executable_sha256") !=
+                manifest["frontend"]["executable_sha256"] or
+                export_identity.get("core_sha256") != manifest["observed_core"]["sha256"]):
+            raise QualificationError("identity", "input-compatibility-exporter-identity-mismatch")
+        export_owner.ready(invocation_id + "-exporter")
+        if export_owner.process is None:
+            raise smoke.SmokeBlocked("launch", "input-compatibility exporter did not start")
+        export_collector.process = export_owner.process
+        export_process = export_owner.process
+        child_pids.append(export_process.pid)
+        prefix_video = wait_video(export_collector, len(expected_prefix), export_owner.deadline)
+        actual_prefix = smoke.sampled_mvs_masks(
+            {"observations": export_collector.drain(),
+             "invocation_id": export_collector.invocation_id}, len(expected_prefix))
+        if actual_prefix != expected_prefix:
+            report["prefix"].update(
+                sample_count=len(actual_prefix), actual_masks=actual_prefix,
+                requested_masks=expected_prefix,
+                final_video_sequence=prefix_video["successful_video_sequence"])
+            raise smoke.SmokeBlocked("input", "two-port BSV samples differ from the fixed selector schedule")
+        report["frontend_build"]["bsv_playback_proven"] = True
+        report["prefix"].update(all_samples_match=True, sample_count=len(actual_prefix),
+                                 invocation_id=export_collector.invocation_id,
+                                 actual_masks=actual_prefix,
+                                 final_video_sequence=prefix_video["successful_video_sequence"],
+                                 dual_port=True, exact_order=True)
+
+        # Freeze the exact neutral capture row, stop the still-owned BSV, then save.
+        export_owner.send("PAUSE_TOGGLE")
+        paused_at = smoke._wait_for_paused_mvs_frontend(
+            export_collector, export_process, export_owner.deadline)
+        if paused_at != len(expected_prefix):
+            raise smoke.SmokeBlocked("input", "process-local pause missed the fixed neutral capture row")
+        export_owner.send("HALT_REPLAY")
+        report["exporter"]["halted_before_save"] = True
+        capture_started_ns = time.time_ns()
+        export_owner.send("SAVE_STATE")
+        smoke._wait_continuation_event_count(
+            export_owner.log, "S", 1, export_process, export_owner.deadline)
+        state_path = export_work / "savestates" / f"{Path(prepared['game']).stem}.state"
+        captured = smoke._wait_for_private_rastate(
+            state_path, export_process, capture_started_ns, export_owner.deadline)
+        state_container = captured["container"]
+        saved_mem = captured["mem"]
+        if not isinstance(state_container, bytes) or not isinstance(saved_mem, bytes):
+            raise smoke.SmokeBlocked("state-container", "exporter state file is incomplete")
+        save_records = [record for record in smoke.continuation_marker_records(
+            smoke.read_frontend_log(export_owner.log)) if record[0] == "S"]
+        if len(save_records) != 1 or save_records[0][1][1] != len(expected_prefix):
+            raise smoke.SmokeBlocked("state-container", "exported state missed the exact neutral capture frame")
+        export_owner.send("PAUSE_TOGGLE")
+        halted_video = wait_video(export_collector, len(expected_prefix) + 1,
+                                  export_owner.deadline)
+        after_halt = smoke.sampled_mvs_masks(
+            {"observations": export_collector.drain(),
+             "invocation_id": export_collector.invocation_id},
+            len(expected_prefix) + 1)
+        if (after_halt[:-1] != expected_prefix or after_halt[-1] != 0 or
+                halted_video.get("sampled_mask") != 0):
+            raise smoke.SmokeBlocked("input", "HALT_REPLAY did not stop the next scheduled input")
+        export_owner.send("PAUSE_TOGGLE")
+        exporter_pid = export_process.pid
+        exporter_exit = export_owner.quit(8.0)
+        if exporter_exit != 0 or not smoke.frontend_exited(export_process):
+            raise smoke.SmokeBlocked("unload", "input-compatibility exporter was not reaped")
+        report["exporter"].update(
+            reaped=True, halted_before_save=True, process_id=exporter_pid,
+            state_container_sha256=hashlib.sha256(state_container).hexdigest(),
+            native_state_sha256=hashlib.sha256(saved_mem).hexdigest(),
+            capture_video_sequence=paused_at, halt_sentinel_sampled_neutral=True,
+            halt_sentinel_video_sequence=halted_video["successful_video_sequence"],
+            exit_code=exporter_exit,
+        )
+
+        reset_prefix = smoke.invoke_independent_reset_prefix_state(
+            Path(manifest["witness"]["resolved_path"]), Path(prepared["comparison"]),
+            schedule, root / "independent")
+        if reset_prefix.get("state_sha256") != hashlib.sha256(saved_mem).hexdigest():
+            raise smoke.SmokeBlocked(
+                "continuation-witness", "fresh BSV prefix state differs from the independent reset-prefix state")
+
+        import_work = root / "importer"
+        import_owner, import_collector, import_identity, _ = create_owner(
+            import_work, core=Path(prepared["core"]),
+            invocation=invocation_id + "-importer")
+        owners.append(import_owner)
+        import_state = import_work / "savestates" / f"{Path(prepared['game']).stem}.state"
+        smoke.write_private_bytes(import_state, state_container, smoke.RASTATE_MAX_BYTES)
+        if smoke.read_private_regular_file(import_state, smoke.RASTATE_MAX_BYTES) != state_container:
+            raise smoke.SmokeBlocked("state-container", "fresh importer state copy changed")
+        import_owner.start()
+        if import_owner.version != EXPECTED_FRONTEND_VERSION:
+            raise smoke.SmokeBlocked("identity", "pinned importer VERSION did not match")
+        if (import_identity != export_identity or
+                import_identity.get("retroarch_executable_sha256") !=
+                manifest["frontend"]["executable_sha256"] or
+                import_identity.get("core_sha256") != manifest["observed_core"]["sha256"]):
+            raise QualificationError("identity", "input-compatibility-importer-identity-mismatch")
+        import_owner.ready(invocation_id + "-importer")
+        if import_owner.process is None:
+            raise smoke.SmokeBlocked("launch", "fresh process-local importer did not start")
+        import_process = import_owner.process
+        import_collector.process = import_process
+        child_pids.append(import_process.pid)
+        if importer_pid := import_process.pid:
+            if importer_pid == exporter_pid or not smoke.frontend_exited(export_process):
+                raise smoke.SmokeBlocked("unload", "importer did not follow a distinct reaped exporter")
+        import_owner.send("PAUSE_TOGGLE")
+        smoke._wait_for_paused_mvs_frontend(
+            import_collector, import_process, import_owner.deadline)
+        import_owner.send("LOAD_STATE")
+        smoke._wait_continuation_event_count(
+            import_owner.log, "R", 1, import_process, import_owner.deadline,
+            poll_interval=0.001)
+        restored_states = smoke.wait_for_continuation_restore_states(
+            import_owner.log, 1, import_process, import_owner.deadline)
+        restored_mem = restored_states[0]
+        smoke.require_matching_frontend_mem(restored_mem, saved_mem)
+        suffix_replay = import_work / "savestates" / f"{Path(prepared['game']).stem}.replay0"
+        suffix_masks = list(schedule["suffix_masks"])
+        suffix_replay_bytes = smoke.mvs_input_replay_bytes(
+            [0, *suffix_masks], dense_from=2, dense_until=len(suffix_masks) + 1,
+            force_two_ports=True)
+        smoke.write_private_bytes(suffix_replay, suffix_replay_bytes, 2 * 1024 * 1024)
+        play_offset = len(smoke.read_frontend_log(import_owner.process_log))
+        import_owner.send("PLAY_REPLAY_SLOT 0")
+        reply = smoke.wait_for_frontend_stdin_reply(
+            import_owner.process_log, command="PLAY_REPLAY_SLOT 0",
+            previous_size=play_offset, process=import_process,
+            deadline=import_owner.deadline)
+        if not re.fullmatch(r"PLAY_REPLAY_SLOT [0-9]+", reply):
+            raise smoke.SmokeBlocked("input", "pinned frontend did not acknowledge replay slot zero")
+        report["frontend_build"]["slot_command_proven"] = True
+        import_owner.send("PAUSE_TOGGLE")
+        smoke.wait_for_continuation_frame(
+            import_owner.log, len(suffix_masks), import_process, import_owner.deadline)
+        observed = smoke.parse_continuation_observations(
+            smoke.read_frontend_log(import_owner.log))
+        observed_masks = [frame["input_mask"] for frame in observed["frames"]]
+        if observed_masks != suffix_masks:
+            report["suffix"].update(
+                actual_masks=observed_masks, requested_masks=suffix_masks,
+                sample_count=len(observed_masks), replay_slot_reply=reply)
+            raise smoke.SmokeBlocked("input", "fresh replay-slot suffix samples differ from the fixed schedule")
+        suffix_witness = smoke.invoke_frontend_native_witness(
+            Path(manifest["witness"]["resolved_path"]), Path(prepared["comparison"]),
+            restored_mem, observed, import_work, "input-compatibility")
+        suffix_comparison = suffix_witness.get("comparison")
+        independent_trace_matches = (
+            suffix_witness.get("trace_sha256") == reset_prefix.get("trace_sha256") and
+            isinstance(suffix_comparison, dict) and
+            suffix_comparison.get("nonzero_audio_samples", 0) > 0 and
+            suffix_comparison.get("nonzero_video_bytes", 0) > 0)
+        if not independent_trace_matches:
+            raise smoke.SmokeBlocked(
+                "continuation-witness", "actual fresh suffix outputs differ from independent reset-prefix outputs")
+        report["importer"].update(
+            fresh_process=True, state_load_completed=True,
+            process_id=import_process.pid, replay_slot_reply=reply,
+            restore_state_sha256=hashlib.sha256(restored_mem).hexdigest(),
+            command_trace=list(import_owner.command_trace),
+        )
+        report["suffix"].update(
+            all_samples_match=True, independent_outputs_match=True,
+            actual_masks=observed_masks, requested_masks=suffix_masks,
+            replay_slot_reply=reply,
+            callback_comparison=suffix_comparison,
+            native_trace_sha256=suffix_witness["trace_sha256"],
+            reset_prefix_trace_sha256=reset_prefix["trace_sha256"],
+            state_sha256=hashlib.sha256(restored_mem).hexdigest(),
+        )
+        import_exit = import_owner.quit(8.0)
+        if import_exit != 0:
+            raise smoke.SmokeBlocked("unload", "fresh importer did not exit cleanly")
+        report["status"] = "pass"
+    except QualificationError as error:
+        report.update(status="blocked_or_unknown" if error.stage in {
+            "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail",
+                      failure={"stage": error.stage, "reason": error.reason})
+    except smoke.SmokeBlocked as error:
+        report.update(status="blocked_or_unknown" if error.stage in {
+            "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail",
+                      failure={"stage": error.stage,
+                               "reason": "input-compatibility-route-" + error.stage})
+    except Exception as error:
+        report.update(status="fail", failure={
+            "stage": "internal", "reason": "input-compatibility-route-error-" + type(error).__name__})
+    finally:
+        for owner in reversed(owners):
+            try:
+                owner.cleanup(preserve=True)
+            except Exception:
+                pass
+        raw_files = []
+        for relative in (
+                "work-" + str(prepared["invocation"]) + "/production-control/process-output.log",
+                "work-" + str(prepared["invocation"]) + "/exporter/process-output.log",
+                "work-" + str(prepared["invocation"]) + "/exporter/retroarch.log",
+                "work-" + str(prepared["invocation"]) + "/input-prefix.bsv",
+                "work-" + str(prepared["invocation"]) + "/exporter/savestates/" +
+                Path(prepared["game"]).stem + ".state",
+                "work-" + str(prepared["invocation"]) + "/importer/savestates/" +
+                Path(prepared["game"]).stem + ".replay0",
+                "work-" + str(prepared["invocation"]) + "/importer/process-output.log",
+                "work-" + str(prepared["invocation"]) + "/importer/retroarch.log",
+        ):
+            path = output / relative
+            if path.exists() and not path.is_symlink():
+                try:
+                    payload = smoke.read_private_regular_file(path, 16 * 1024 * 1024)
+                except smoke.SmokeBlocked:
+                    continue
+                raw_files.append({"path": relative, "bytes": len(payload),
+                                  "sha256": hashlib.sha256(payload).hexdigest()})
+        report["raw_files"] = raw_files
+        report["completed_at_ns"] = time.time_ns()
+        try:
+            encoded_report = (json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n").encode()
+            smoke.write_private_bytes(report_path, encoded_report, 2 * 1024 * 1024)
+            report_digest = hashlib.sha256(encoded_report).hexdigest()
+            receipt = {
+                "schema": INPUT_COMPAT_RECEIPT_SCHEMA, "mode": "input-compatibility",
+                "status": report.get("status", "fail"), "invocation_id": invocation_id,
+                "source_identity": source_identity,
+                "selector_provenance": report["selector_provenance"],
+                "schedule": schedule, "frontend_build": report["frontend_build"],
+                "production_control": report["production_control"],
+                "prefix": report["prefix"], "exporter": report["exporter"],
+                "importer": report["importer"], "suffix": report["suffix"],
+                "raw_report_path": "input-compatibility-report.json",
+                "raw_report_bytes": len(encoded_report), "raw_report_sha256": report_digest,
+                "raw_files": raw_files, "failure": report.get("failure"),
+                "completed_at_ns": report["completed_at_ns"],
+            }
+            write_receipt(receipt_path, receipt)
+            validate_input_compatibility_receipt(manifest, output, smoke,
+                                                  receipt_value=receipt)
+            final_receipt = receipt
+        except (QualificationError, OSError, smoke.SmokeBlocked) as error:
+            if isinstance(error, QualificationError):
+                raise
+            raise QualificationError("receipt", "input-compatibility-receipt-retention-failed") from error
+    if final_receipt is None:
+        raise QualificationError("receipt", "input-compatibility-receipt-unavailable")
+    return final_receipt
+
+
+def public_input_compatibility_outcome(status: str) -> str:
+    if status == "pass":
+        return 'LB2_INPUT_COMPATIBILITY {"outcome":"pass"}'
+    if status == "blocked_or_unknown":
+        return 'LB2_INPUT_COMPATIBILITY {"outcome":"blocked_or_unknown"}'
+    return 'LB2_INPUT_COMPATIBILITY {"outcome":"fail"}'
+
+
 def nonempty_path_argument(value: str) -> Path:
     if not value:
         raise argparse.ArgumentTypeError("path must not be empty")
@@ -8738,7 +9372,8 @@ def nonempty_path_argument(value: str) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("route", "selector-discovery", "audio",
-                                           "continuation", "policies"), default="route")
+                                           "continuation", "policies",
+                                           "input-compatibility"), default="route")
     parser.add_argument("--input-manifest", type=nonempty_path_argument, required=True)
     parser.add_argument("--output-dir", type=nonempty_path_argument, required=True)
     parser.add_argument("--validate-receipt", action="store_true")
@@ -8751,15 +9386,24 @@ def main(argv: list[str] | None = None) -> int:
         receipt_path_name = FRESH_CONTINUATION_RECEIPT_NAME
     elif args.mode == "policies":
         receipt_path_name = FRESH_POLICIES_RECEIPT_NAME
+    elif args.mode == "input-compatibility":
+        receipt_path_name = INPUT_COMPAT_RECEIPT_NAME
+    manifest: dict[str, object] = {}
     try:
         output = require_private_output(args.output_dir, create=not args.validate_receipt)
-        manifest = load_manifest(args.input_manifest, output)
+        if args.mode == "input-compatibility":
+            manifest = load_manifest(args.input_manifest, None, allow_current_code=True)
+        else:
+            manifest = load_manifest(args.input_manifest, output)
         if args.validate_receipt:
             if args.mode == "audio":
                 receipt = validate_audio_receipt(manifest, output)
             elif args.mode in {"continuation", "policies"}:
                 receipt = validate_fresh_state_receipt(manifest, output,
                                                        args.mode, load_smoke())
+            elif args.mode == "input-compatibility":
+                receipt = validate_input_compatibility_receipt(
+                    manifest, output, load_smoke())
             else:
                 receipt = validate_receipt(manifest, output)
         elif args.mode == "selector-discovery":
@@ -8769,6 +9413,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.mode in {"continuation", "policies"}:
             receipt = run_fresh_state_qualification(
                 manifest, output, load_smoke(), args.mode)
+        elif args.mode == "input-compatibility":
+            receipt = run_input_compatibility(manifest, output, load_smoke())
         else:
             receipt = run_route(manifest, output, load_smoke())
         status = str(receipt.get("status", "fail"))
@@ -8782,7 +9428,8 @@ def main(argv: list[str] | None = None) -> int:
                 path = output / receipt_path_name
                 if not path.exists() and not path.is_symlink():
                     write_receipt(path, {
-                        "schema": (DISCOVERY_RECEIPT_SCHEMA if args.mode == "selector-discovery" else
+                        "schema": (INPUT_COMPAT_RECEIPT_SCHEMA if args.mode == "input-compatibility" else
+                                   DISCOVERY_RECEIPT_SCHEMA if args.mode == "selector-discovery" else
                                    AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
                                    FRESH_STATE_RECEIPT_SCHEMA if args.mode in {"continuation", "policies"}
                                    else RECEIPT_SCHEMA),
@@ -8811,7 +9458,9 @@ def main(argv: list[str] | None = None) -> int:
                 output = require_private_output(args.output_dir)
                 path = output / receipt_path_name
                 if not path.exists() and not path.is_symlink():
-                    write_receipt(path, {"schema": (DISCOVERY_RECEIPT_SCHEMA
+                    write_receipt(path, {"schema": (INPUT_COMPAT_RECEIPT_SCHEMA
+                                                      if args.mode == "input-compatibility" else
+                                                      DISCOVERY_RECEIPT_SCHEMA
                                                       if args.mode == "selector-discovery" else
                                                       AUDIO_RECEIPT_SCHEMA if args.mode == "audio" else
                                                       FRESH_STATE_RECEIPT_SCHEMA
@@ -8824,7 +9473,9 @@ def main(argv: list[str] | None = None) -> int:
                                          "completed_at_ns": time.time_ns()})
             except (QualificationError, OSError):
                 pass
-    print(public_discovery_outcome(status) if args.mode == "selector-discovery" else
+    print(public_input_compatibility_outcome(status)
+          if args.mode == "input-compatibility" else
+          public_discovery_outcome(status) if args.mode == "selector-discovery" else
           public_audio_outcome(status) if args.mode == "audio" else
           public_fresh_state_outcome(args.mode, status)
           if args.mode in {"continuation", "policies"} else public_outcome(status))

@@ -36,6 +36,65 @@ class LB2FrontendContractTests(unittest.TestCase):
                 for phase, mask, frame in zip(
                     route.SELECTOR_PHASES, route.SELECTOR_MASKS, frames)]
 
+    def test_input_compatibility_schedule_uses_selector_rows_and_neutral_capture(self):
+        build = getattr(route, "input_compatibility_schedule", None)
+        self.assertTrue(callable(build), "compatibility needs a source-bound selector schedule")
+        events = self.selector_fixture_inputs()
+        schedule = build(events)
+        self.assertEqual(schedule["capture_frame"], 674)
+        self.assertEqual(schedule["prefix_masks"][8], 1)
+        self.assertEqual(schedule["prefix_masks"][400], 0x400)
+        self.assertEqual(schedule["prefix_masks"][671], 0x40)
+        self.assertEqual(schedule["prefix_masks"][673], 0)
+        self.assertEqual(schedule["suffix_masks"], [0x20, 0, 0x40, 0])
+        self.assertEqual(schedule["masks"],
+                         [0, *schedule["prefix_masks"], 0x20, 0, 0x40, 0])
+        broken = copy.deepcopy(events)
+        broken[6]["mask"] = 0x200
+        with self.assertRaises(route.QualificationError):
+            build(broken)
+
+    def test_input_compatibility_pass_rejects_missing_receipt_records(self):
+        selector_inputs = self.selector_fixture_inputs()
+        parent = {"selector_inputs": selector_inputs}
+        manifest = {"_selector_parent_binding": {"receipt": parent}}
+        schedule = route.input_compatibility_schedule(selector_inputs)
+        source_identity = {"frontend_sha256": "e" * 64}
+        selector_provenance = {
+            "parent_receipt_sha256": route._canonical_private_digest(parent),
+            "selector_inputs": selector_inputs,
+        }
+        details = {
+            "frontend_build": {}, "production_control": {}, "prefix": None,
+            "exporter": {}, "importer": {}, "suffix": {}, "failure": None,
+        }
+        report = {
+            "schema": route.INPUT_COMPAT_RECEIPT_SCHEMA,
+            "mode": "input-compatibility-report", "status": "pass",
+            "invocation_id": "1" * 32, "source_identity": source_identity,
+            "selector_provenance": selector_provenance, "schedule": schedule,
+            **details, "raw_files": [],
+        }
+        encoded = json.dumps(report, sort_keys=True, separators=(",", ":")).encode()
+        receipt = {
+            "schema": route.INPUT_COMPAT_RECEIPT_SCHEMA,
+            "mode": "input-compatibility", "status": "pass",
+            "invocation_id": "1" * 32, "source_identity": source_identity,
+            "selector_provenance": selector_provenance, "schedule": schedule,
+            **details, "raw_files": [],
+            "raw_report_path": "input-compatibility-report.json",
+            "raw_report_bytes": len(encoded),
+            "raw_report_sha256": hashlib.sha256(encoded).hexdigest(),
+            "completed_at_ns": 1,
+        }
+        with mock.patch.object(route, "input_compatibility_source_identity",
+                               return_value=source_identity), \
+                mock.patch.object(route, "_read_fresh_private_file", return_value=encoded), \
+                mock.patch.object(route, "_strict_private_json", return_value=report):
+            with self.assertRaises(route.QualificationError):
+                route.validate_input_compatibility_receipt(
+                    manifest, self.output, object(), receipt)
+
     def setUp(self):
         temp_parent = Path(tempfile.gettempdir()).resolve(strict=True)
         self.temporary = tempfile.TemporaryDirectory(
@@ -6336,6 +6395,7 @@ class LB2FrontendContractTests(unittest.TestCase):
             ("audio", "validate_audio_receipt"),
             ("continuation", "validate_fresh_state_receipt"),
             ("policies", "validate_fresh_state_receipt"),
+            ("input-compatibility", "validate_input_compatibility_receipt"),
         )
         for mode, validator_name in modes:
             with self.subTest(mode=mode):
@@ -6343,7 +6403,8 @@ class LB2FrontendContractTests(unittest.TestCase):
                 diagnostic = io.StringIO()
                 manifest = {"synthetic": "generated-only"}
                 validators = ["validate_receipt", "validate_audio_receipt",
-                              "validate_fresh_state_receipt"]
+                              "validate_fresh_state_receipt",
+                              "validate_input_compatibility_receipt"]
                 patches = [mock.patch.object(route, name, return_value={"status": "pass"})
                            for name in validators]
                 with mock.patch.object(route, "require_private_output",
@@ -6356,9 +6417,11 @@ class LB2FrontendContractTests(unittest.TestCase):
                                        side_effect=AssertionError("receipt check ran audio")), \
                      mock.patch.object(route, "run_fresh_state_qualification",
                                        side_effect=AssertionError("receipt check ran state")), \
+                     mock.patch.object(route, "run_input_compatibility",
+                                       side_effect=AssertionError("receipt check ran tracer")), \
                      mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
                     with patches[0] as route_validator, patches[1] as audio_validator, \
-                         patches[2] as state_validator:
+                         patches[2] as state_validator, patches[3] as input_compat_validator:
                         result = route.main(["--mode", mode, "--input-manifest",
                                              str(manifest_path), "--output-dir",
                                              str(self.output), "--validate-receipt"])
@@ -6366,17 +6429,51 @@ class LB2FrontendContractTests(unittest.TestCase):
                 self.assertEqual(diagnostic.getvalue(), "")
                 expected_label = {"route": "LB2_LOCAL_ROUTE", "audio": "LB2_LOCAL_AUDIO",
                                   "continuation": "LB2_LOCAL_CONTINUATION",
-                                  "policies": "LB2_LOCAL_POLICIES"}[mode]
+                                  "policies": "LB2_LOCAL_POLICIES",
+                                  "input-compatibility": "LB2_INPUT_COMPATIBILITY"}[mode]
                 self.assertEqual(public.getvalue(),
                                  f'{expected_label} {{"outcome":"pass"}}\n')
                 called = {"validate_receipt": route_validator,
                           "validate_audio_receipt": audio_validator,
-                          "validate_fresh_state_receipt": state_validator}
+                          "validate_fresh_state_receipt": state_validator,
+                          "validate_input_compatibility_receipt": input_compat_validator}
                 self.assertEqual([name for name, validator in called.items()
                                   if validator.called], [validator_name])
                 if mode in {"continuation", "policies"}:
                     state_validator.assert_called_once_with(
                         manifest, self.output, mode, smoke.return_value)
+                if mode == "input-compatibility":
+                    input_compat_validator.assert_called_once_with(
+                        manifest, self.output, smoke.return_value)
+
+    def test_input_compatibility_identity_failure_writes_typed_receipt(self):
+        manifest_path = self.repo_root / "local" / "stale compatibility manifest.json"
+        public = io.StringIO()
+        diagnostic = io.StringIO()
+        with mock.patch.object(route, "require_private_output",
+                               return_value=self.output), \
+             mock.patch.object(route, "load_manifest",
+                               side_effect=route.QualificationError(
+                                   "identity", "build-identity-mismatch")) as load_manifest, \
+             mock.patch.object(route, "run_input_compatibility",
+                               side_effect=AssertionError("identity failure launched tracer")), \
+             mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+            result = route.main(["--mode", "input-compatibility", "--input-manifest",
+                                 str(manifest_path), "--output-dir", str(self.output)])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(public.getvalue(),
+                         'LB2_INPUT_COMPATIBILITY {"outcome":"fail"}\n')
+        self.assertEqual(diagnostic.getvalue(), "")
+        load_manifest.assert_called_once_with(manifest_path, None, allow_current_code=True)
+        receipt_path = self.output / route.INPUT_COMPAT_RECEIPT_NAME
+        receipt = route._strict_private_json(receipt_path.read_bytes(), 64 * 1024)
+        self.assertEqual(receipt["schema"], route.INPUT_COMPAT_RECEIPT_SCHEMA)
+        self.assertEqual(receipt["mode"], "input-compatibility")
+        self.assertEqual(receipt["status"], "fail")
+        self.assertEqual(receipt["failure"], {
+            "stage": "identity", "reason": "build-identity-mismatch"})
+        self.assertEqual(receipt["identity"], {"game_sha256": None, "bios_sha256": None})
 
     def test_cli_rejects_empty_paths_and_preserves_paths_with_spaces(self):
         for option in ("--input-manifest", "--output-dir"):

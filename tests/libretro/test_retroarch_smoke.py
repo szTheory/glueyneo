@@ -2596,12 +2596,64 @@ class ActiveSceneObservationTests(unittest.TestCase):
     def test_frontend_stdin_command_rejects_batching_and_closed_process(self):
         process = mock.Mock(returncode=None, stdin=io.BytesIO())
         process.poll.return_value = None
-        for invalid in ("RESET\nSAVE_STATE", "QUIT;RESET", "GET_STATUS path"):
+        for invalid in ("RESET\nSAVE_STATE", "QUIT;RESET", "GET_STATUS path",
+                        "PLAY_REPLAY_SLOT 1"):
             with self.subTest(command=invalid), self.assertRaises(smoke.SmokeBlocked):
                 smoke.send_frontend_stdin_command(process, invalid)
         process.returncode = 0
         with self.assertRaises(smoke.SmokeBlocked):
             smoke.send_frontend_stdin_command(process, "QUIT")
+
+    def test_input_compatibility_commands_are_exact_process_local_lines(self):
+        process = mock.Mock(returncode=None, stdin=io.BytesIO())
+        process.poll.return_value = None
+        for command in ("HALT_REPLAY", "PLAY_REPLAY_SLOT 0"):
+            result = smoke.send_frontend_stdin_command(process, command)
+            self.assertEqual(result["command"], command)
+        self.assertEqual(process.stdin.getvalue(),
+                         b"HALT_REPLAY\nPLAY_REPLAY_SLOT 0\n")
+
+    def test_process_local_replay_launch_skips_keyboard_preflight_and_focus(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable, core, content = (root / name for name in
+                                         ("retroarch", "core.dylib", "game.zip"))
+            witness, config, log, process_log = (root / name for name in
+                                                   ("witness.py", "config.cfg",
+                                                    "retroarch.log", "process.log"))
+            replay = root / "input.bsv"
+            for path in (executable, core, content, witness, config):
+                path.write_bytes(b"input")
+            replay.write_bytes(b"2VSB" + bytes(36))
+            identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                        "core_sha256": smoke.sha256(core),
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4324)
+            process.poll.return_value = None
+            with mock.patch.object(smoke, "validate_inputs",
+                                   return_value=(executable, core, content, identity)), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting") as preflight, \
+                 mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+                 mock.patch.object(smoke, "_wait_frontend_log_marker"), \
+                 mock.patch.object(smoke, "running_retroarch_pids", return_value={process.pid}), \
+                 mock.patch.object(smoke, "record_child_pid"), \
+                 mock.patch.object(smoke.subprocess, "Popen", return_value=process) as popen, \
+                 mock.patch.object(smoke, "launch_window", return_value=mock.MagicMock()):
+                started, _deadline, _digest = smoke._start_continuation_frontend(
+                    mock.Mock(timeout=5), executable=executable, content=content,
+                    observed_core=core, identity=identity, config=config, log=log,
+                    process_log=process_log, observed_digest=smoke.sha256(core),
+                    witness=witness, witness_digest=smoke.sha256(witness),
+                    content_digest=smoke.sha256(content), core=core,
+                    process_local=True, replay_file=replay, frame_limit=3660)
+            command = popen.call_args.args[0]
+            self.assertIn("--play-replay", command)
+            self.assertEqual(command[command.index("--play-replay") + 1], str(replay))
+            self.assertIn("--max-frames=3660", command)
+            self.assertIs(started, process)
+            preflight.assert_not_called()
+            focus.assert_not_called()
 
     def test_owned_frontend_guest_commands_wait_for_shared_startup_readiness(self):
         process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4321)
@@ -2727,6 +2779,16 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 previous_size=len(b"prefix\n"), process=object(),
                 deadline=time.monotonic() + 1)
         self.assertEqual(result, "GET_STATUS CONTENTLESS")
+
+    def test_stdin_replay_slot_reply_requires_the_pinned_success_shape(self):
+        output = b'prefix\nPLAY_REPLAY_SLOT 42\n'
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "read_frontend_log", return_value=output):
+            result = smoke.wait_for_frontend_stdin_reply(
+                Path("private-process.log"), command="PLAY_REPLAY_SLOT 0",
+                previous_size=len(b"prefix\n"), process=object(),
+                deadline=time.monotonic() + 1)
+        self.assertEqual(result, "PLAY_REPLAY_SLOT 42")
 
     def test_focused_reset_state_requires_a_sram_but_allows_no_prior_save_read(self):
         validate = getattr(smoke, "validate_focused_reset_state", None)
@@ -5662,6 +5724,27 @@ class InputOnlyReplayTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(smoke.SmokeBlocked):
                 smoke.mvs_input_replay_bytes(
                     [0, invalid], dense_from=1, dense_until=1)
+
+    def test_bsv1_slot_replay_consumes_exact_suffix_and_releases_both_ports(self):
+        masks = [0x20, 0, 0x40, 0]
+        encoded = smoke.mvs_input_replay_bytes(
+            masks, dense_from=1, dense_until=len(masks),
+            include_first_frame=True, force_two_ports=True)
+        self.assertEqual(len(encoded), 40 + 260 * 4)
+        for frame, mask in enumerate(masks, 1):
+            block = encoded[40 + (frame - 1) * 260:40 + frame * 260]
+            self.assertEqual(block[:3], b'\0\x20\0')
+            for port in range(2):
+                for identifier in range(16):
+                    event = struct.unpack_from(
+                        '<BBBBHh', block, 3 + (port * 16 + identifier) * 8)
+                    self.assertEqual(event[:4], (port, 1, 0, 0))
+                    expected = int(bool(((mask >> (10 * port)) & 0x3ff) &
+                                        {0:64, 1:256, 2:1, 3:2, 4:4, 5:8,
+                                         6:16, 7:32, 8:128, 9:512}.get(identifier, 0)))
+                    if identifier == 14 and port == 0:
+                        expected = 1
+                    self.assertEqual(event[-1], expected, (frame, port, identifier))
 
     def test_bsv1_zero_state_keyed_masks_cover_all_queries_and_bounds(self):
         masks = [0, *[1 << bit for bit in range(10)], 1023, 0]
