@@ -228,6 +228,12 @@ source identity, applicable tests and an update strategy.
   diagnose them or verify changed code, but cannot erase them or relax the
   acceptance contract. Follow installed GSD deviation/debug rules for genuine
   scope, architecture or security decisions and repeated failed fixes.
+- Treat files named by private or ignored qualification manifests as immutable
+  evidence inputs. Before configuring or compiling, check their identities and
+  keep build outputs in a separate binary directory; verify the identities
+  again afterward. Never rebuild over a pinned artifact or change its manifest
+  digest to make the run pass. An identity mismatch is a stop until the exact
+  input is restored or a separately authorized evidence change is made.
 - Reserve room inside the approved budget for independent review, targeted
   fixes, regression tests and re-review. A reproducible finding triggers repair
   when it fits the agreed scope and budget. If a resource threshold prevents a

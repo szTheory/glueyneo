@@ -33,17 +33,55 @@ Accessibility change, or Task 02/03 execution occurred.
 - `git diff --check` passed.
 - The initial combined command `python3 -m unittest tests.libretro.test_lb2_frontend tests.libretro.test_retroarch_smoke` failed to import `retroarch_smoke` because that suite is configured for direct script execution. The supported separate invocations above passed; the failed invocation is retained here.
 
+## Root cause and prevention
+
+The failure came from the planned build command, not from a new input result.
+The private Task-01 manifest pins both cores at
+`build/owned-debug/glueyneo_libretro.dylib` and
+`build/owned-debug/glueyneo_libretro_observed.dylib`. Plan 09-05 instructed
+`cmake --build --preset owned-debug`, whose binary directory is that same
+location. CMake resolves the source revision from Git when the cache pin is
+empty and embeds it in each core's build identity. After test-only commit
+`9a7883f5`, the generated identity header recorded that revision; both pinned
+core files were rewritten immediately afterward. The strict manifest check
+then correctly rejected the changed bytes before RetroArch launched. Since
+the test commit changed no C runtime source, this strongly points to embedded
+revision metadata as the cause rather than changed emulation sources. The
+overwritten originals' exact embedded revision is not recorded in the
+manifest, so it cannot be reconstructed from these files alone.
+
+No exact digest-matching copy of either pinned core was found among the build
+artifacts, repo-local qualification backups, or same-size files in the
+workspace. The original pair is not currently recoverable from this checkout.
+No manifest digest or input identity was changed.
+
+Prevention is now encoded in the workflow:
+
+- `owned-debug-isolated` builds and runs CTest from
+  `build/owned-debug-isolated`, separate from manifest-pinned cores.
+- `--preflight-only` checks the original manifest without creating output or
+  launching a frontend. Plan 09-05 runs it before and after isolated builds.
+- The plan and `.planning/METHODOLOGY.md` now require qualification artifacts
+  named by manifests to remain immutable and treat any identity mismatch as a
+  stop.
+
+The new preflight returned its fixed failure outcome against the current
+manifest and did not launch RetroArch. The updated frontend contract suite
+passed 186 tests; CMake listed the isolated preset successfully and
+`git diff --check` passed. No build or CTest run was started in this follow-up.
+
 ## Resume condition
 
 Under the current authorization, resume Task 01 only after the original
 pinned ordinary and observed core binaries are re-established and match the
-preserved manifest. Do not refresh pinned core or content identities. If the
-original binaries cannot be re-established, the evidence owner must obtain
-separate user authorization for any new identity and provide matching source
-and independent witness evidence before a revised Task 01 run. Once the
-identity gate is satisfied, rerun Task 01; Tasks 02/03 remain blocked until
-the actual compatibility tracer passes. Phase 09 and FRONT-04 remain
-incomplete.
+preserved manifest. Do not refresh pinned core or content identities. The
+checkout contains no exact originals, so recovery requires an external exact
+copy. If one cannot be supplied, the evidence owner must obtain separate user
+authorization for a new identity and provide matching source and independent
+witness evidence before revising Task 01. Once the identity gate is satisfied,
+rerun the task with the preflight and isolated preset; Tasks 02/03 remain
+blocked until the actual compatibility tracer passes. Phase 09 and FRONT-04
+remain incomplete.
 
 ## Saved evidence
 

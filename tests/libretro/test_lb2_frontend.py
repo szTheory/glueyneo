@@ -6475,6 +6475,72 @@ class LB2FrontendContractTests(unittest.TestCase):
             "stage": "identity", "reason": "build-identity-mismatch"})
         self.assertEqual(receipt["identity"], {"game_sha256": None, "bios_sha256": None})
 
+    def test_input_compatibility_preflight_is_read_only_and_reports_identity_failure(self):
+        manifest_path = self.repo_root / "local" / "stale compatibility manifest.json"
+        public = io.StringIO()
+        diagnostic = io.StringIO()
+        with mock.patch.object(route, "require_private_output",
+                               side_effect=AssertionError("preflight touched output")), \
+             mock.patch.object(route, "load_manifest",
+                               side_effect=route.QualificationError(
+                                   "identity", "build-identity-mismatch")) as load_manifest, \
+             mock.patch.object(route, "run_input_compatibility",
+                               side_effect=AssertionError("preflight launched tracer")), \
+             mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+            result = route.main(["--mode", "input-compatibility", "--input-manifest",
+                                 str(manifest_path), "--preflight-only"])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(public.getvalue(),
+                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"fail"}\n')
+        self.assertEqual(diagnostic.getvalue(), "")
+        load_manifest.assert_called_once_with(manifest_path, None, allow_current_code=True)
+        self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
+
+    def test_input_compatibility_preflight_passes_without_creating_outputs(self):
+        manifest_path = self.repo_root / "local" / "compatibility manifest.json"
+        public = io.StringIO()
+        with mock.patch.object(route, "require_private_output",
+                               side_effect=AssertionError("preflight touched output")), \
+             mock.patch.object(route, "load_manifest", return_value={}) as load_manifest, \
+             mock.patch.object(route, "run_input_compatibility",
+                               side_effect=AssertionError("preflight launched tracer")), \
+             mock.patch("sys.stdout", public):
+            result = route.main(["--mode", "input-compatibility", "--input-manifest",
+                                 str(manifest_path), "--preflight-only"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(public.getvalue(),
+                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"pass"}\n')
+        load_manifest.assert_called_once_with(manifest_path, None, allow_current_code=True)
+        self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
+
+    def test_input_compatibility_preflight_suppresses_unexpected_error_details(self):
+        manifest_path = self.repo_root / "local" / "compatibility manifest.json"
+        public = io.StringIO()
+        diagnostic = io.StringIO()
+        with mock.patch.object(route, "require_private_output",
+                               side_effect=AssertionError("preflight touched output")), \
+             mock.patch.object(route, "load_manifest",
+                               side_effect=OSError("unexpected private path detail")), \
+             mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
+            result = route.main(["--mode", "input-compatibility", "--input-manifest",
+                                 str(manifest_path), "--preflight-only"])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(public.getvalue(),
+                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"fail"}\n')
+        self.assertEqual(diagnostic.getvalue(), "")
+        self.assertNotIn("unexpected private path detail", public.getvalue())
+        self.assertNotIn("unexpected private path detail", diagnostic.getvalue())
+        self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
+
+    def test_cli_requires_output_dir_for_non_preflight_execution(self):
+        with self.assertRaises(SystemExit) as raised:
+            route.main(["--mode", "input-compatibility", "--input-manifest",
+                        str(self.repo_root / "local" / "manifest.json")])
+        self.assertEqual(raised.exception.code, 2)
+
     def test_cli_rejects_empty_paths_and_preserves_paths_with_spaces(self):
         for option in ("--input-manifest", "--output-dir"):
             argv = ["--input-manifest", str(self.repo_root / "manifest.json"),

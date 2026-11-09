@@ -9375,9 +9375,22 @@ def main(argv: list[str] | None = None) -> int:
                                            "continuation", "policies",
                                            "input-compatibility"), default="route")
     parser.add_argument("--input-manifest", type=nonempty_path_argument, required=True)
-    parser.add_argument("--output-dir", type=nonempty_path_argument, required=True)
+    parser.add_argument("--output-dir", type=nonempty_path_argument)
     parser.add_argument("--validate-receipt", action="store_true")
+    parser.add_argument("--preflight-only", action="store_true")
     args = parser.parse_args(argv)
+    if args.preflight_only:
+        if args.mode != "input-compatibility" or args.validate_receipt:
+            parser.error("--preflight-only requires input-compatibility without --validate-receipt")
+        try:
+            load_manifest(args.input_manifest, None, allow_current_code=True)
+        except Exception:
+            print('LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"fail"}')
+            return 1
+        print('LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"pass"}')
+        return 0
+    if args.output_dir is None:
+        parser.error("--output-dir is required unless --preflight-only is used")
     if args.validate_receipt and args.mode == "selector-discovery":
         parser.error("--validate-receipt does not apply to selector discovery")
     receipt_path_name = (DISCOVERY_RECEIPT_NAME if args.mode == "selector-discovery" else
