@@ -7,10 +7,10 @@ current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
 stopped_at: Blocked at Phase 09 Plan 09-05 Task 01 before frontend launch
-last_updated: "2026-11-09T14:46:04.000Z"
+last_updated: "2026-11-09T15:37:41.000Z"
 last_activity: 2026-11-09
-last_activity_desc: Phase 09 Wave 5 Task 01 stopped at pinned-core identity gate; cause recorded and isolated-build/preflight prevention added
-state_head: 5557fc1a1a78cc4969a4f90f88896bb49ae50df5
+last_activity_desc: Phase 09 Wave 5 Task 01 remains stopped at the saved-core identity gate; isolated build preflight and inherited CMake output redirection checks are committed
+state_head: 4322101059bb66ff5ded365592c504a010ab2c9d
 progress:
   total_phases: 3
   completed_phases: 0
@@ -737,15 +737,19 @@ changed the rebuilt core identities and the strict manifest check rejected
 them. The manifest was preserved.
 
 No exact copies of the original core pair were found in this checkout. The
-workflow now uses `owned-debug-isolated`, plus a no-output identity preflight
-before and after builds. The preflight's current failure is preserved; no
-frontend, build, or Task 02/03 run followed it. The 186-test frontend contract
-suite and preset parsing passed, and independent review found no remaining
-writer to the pinned build directory.
+workflow now uses `owned-debug-isolated`, plus a no-output preflight that
+checks both core identities, the selected preset's output directory, and
+inherited output overrides or CMake code hooks before and after builds. Candidate
+rebuilds did not reproduce the saved digests. The bytes currently at the
+manifest-pinned paths were unchanged during those attempts and still fail the
+manifest identity check. The preflight's current failure is preserved; no
+frontend or Task 02/03 run followed it. The 189-test frontend contract suite
+and preset parsing passed, and independent review found no writer to the
+pinned build directory.
 
-The user acts next by restoring the exact manifest-pinned ordinary and
-observed cores from an external copy. Only after that restoration should the
-user run:
+The user acts next by making an exact external copy of the standard and
+instrumented core files available. I will restore them to their manifest
+paths, verify their identities, and run:
 
 `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`
 
