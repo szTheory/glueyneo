@@ -9369,6 +9369,88 @@ def nonempty_path_argument(value: str) -> Path:
     return Path(value)
 
 
+def isolated_build_directory_for_preset(preset_name: str,
+                                        manifest: dict[str, object]) -> Path:
+    """Resolve a CMake build preset and reject output dirs containing pinned cores."""
+    try:
+        presets = json.loads((ROOT / "CMakePresets.json").read_text(encoding="utf-8"))
+        if presets.get("include"):
+            raise ValueError("included presets are not resolved by the preflight")
+        build_preset = next(
+            item for item in presets["buildPresets"]
+            if item.get("name") == preset_name)
+        configure_name = build_preset["configurePreset"]
+        configure_presets = {
+            item.get("name"): item for item in presets["configurePresets"]
+            if isinstance(item, dict) and isinstance(item.get("name"), str)
+        }
+
+        def inherited_presets(name: str, visiting: frozenset[str] = frozenset()
+                              ) -> list[dict[str, object]]:
+            if name in visiting:
+                raise ValueError("cyclic configure preset inheritance")
+            preset = configure_presets[name]
+            parents = preset.get("inherits", [])
+            if isinstance(parents, str):
+                parents = [parents]
+            if not isinstance(parents, list) or not all(
+                    isinstance(parent, str) for parent in parents):
+                raise TypeError("invalid configure preset inheritance")
+            chain: list[dict[str, object]] = []
+            for parent in parents:
+                chain.extend(inherited_presets(parent, visiting | {name}))
+            chain.append(preset)
+            return chain
+
+        configure_chain = inherited_presets(configure_name)
+        for configure_preset in configure_chain:
+            if configure_preset.get("toolchainFile"):
+                raise QualificationError(
+                    "preflight", "build-directory-overlaps-pinned-core")
+            cache_variables = configure_preset.get("cacheVariables", {})
+            environment = configure_preset.get("environment", {})
+            if not isinstance(cache_variables, dict) or not isinstance(environment, dict):
+                raise TypeError("invalid configure preset variables")
+            for variable in (*cache_variables, *environment):
+                if not isinstance(variable, str):
+                    raise TypeError("invalid configure preset variable")
+                upper_variable = variable.upper()
+                if ("OUTPUT_DIRECTORY" in upper_variable or
+                        upper_variable.endswith("_OUTPUT_PATH") or
+                        upper_variable == "CMAKE_TOOLCHAIN_FILE" or
+                        upper_variable.startswith("CMAKE_USER_MAKE_RULES_OVERRIDE") or
+                        (upper_variable.startswith("CMAKE_PROJECT_") and
+                         "_INCLUDE" in upper_variable)):
+                    raise QualificationError(
+                        "preflight", "build-directory-overlaps-pinned-core")
+
+        configure_preset = configure_chain[-1]
+        binary_dir = configure_preset["binaryDir"]
+        if not isinstance(binary_dir, str):
+            raise TypeError("binaryDir must be a string")
+        binary_dir = binary_dir.replace("${sourceDir}", str(ROOT))
+        if "$" in binary_dir:
+            raise ValueError("unresolved CMake preset variable")
+        candidate = Path(binary_dir)
+        if not candidate.is_absolute():
+            candidate = ROOT / candidate
+        candidate = candidate.resolve(strict=False)
+        build_root = (ROOT / "build").resolve(strict=False)
+        candidate.relative_to(build_root)
+    except (OSError, KeyError, StopIteration, TypeError, ValueError) as error:
+        raise QualificationError("preflight", "isolated-build-preset-invalid") from error
+
+    for key in ("core", "observed_core"):
+        record = manifest.get(key)
+        if not isinstance(record, dict) or not isinstance(record.get("resolved_path"), Path):
+            raise QualificationError("preflight", "pinned-core-path-unavailable")
+        core_directory = record["resolved_path"].resolve(strict=False).parent
+        if (candidate == core_directory or candidate in core_directory.parents or
+                core_directory in candidate.parents):
+            raise QualificationError("preflight", "build-directory-overlaps-pinned-core")
+    return candidate
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("route", "selector-discovery", "audio",
@@ -9378,17 +9460,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=nonempty_path_argument)
     parser.add_argument("--validate-receipt", action="store_true")
     parser.add_argument("--preflight-only", action="store_true")
+    parser.add_argument("--build-preset", type=nonempty_path_argument)
     args = parser.parse_args(argv)
     if args.preflight_only:
-        if args.mode != "input-compatibility" or args.validate_receipt:
-            parser.error("--preflight-only requires input-compatibility without --validate-receipt")
+        if (args.mode != "input-compatibility" or args.validate_receipt or
+                args.build_preset is None):
+            parser.error("--preflight-only requires input-compatibility and --build-preset without --validate-receipt")
         try:
-            load_manifest(args.input_manifest, None, allow_current_code=True)
+            manifest = load_manifest(args.input_manifest, None, allow_current_code=True)
+            isolated_build_directory_for_preset(str(args.build_preset), manifest)
+        except QualificationError as error:
+            safe_reason = {
+                "build-identity-mismatch": "core-identity-mismatch",
+                "build-directory-overlaps-pinned-core": "unsafe-build-directory",
+                "isolated-build-preset-invalid": "invalid-build-preset",
+            }.get(error.reason, "manifest-preflight-failed")
+            print('LB2_INPUT_COMPATIBILITY_PREFLIGHT ' + json.dumps(
+                {"outcome": "fail", "reason": safe_reason}, separators=(",", ":")))
+            return 1
         except Exception:
-            print('LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"fail"}')
+            print('LB2_INPUT_COMPATIBILITY_PREFLIGHT '
+                  '{"outcome":"fail","reason":"unexpected-preflight-error"}')
             return 1
         print('LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"pass"}')
         return 0
+    if args.build_preset is not None:
+        parser.error("--build-preset applies only with --preflight-only")
     if args.output_dir is None:
         parser.error("--output-dir is required unless --preflight-only is used")
     if args.validate_receipt and args.mode == "selector-discovery":

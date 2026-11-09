@@ -128,6 +128,17 @@ class LB2FrontendContractTests(unittest.TestCase):
             directory.chmod(0o700)
         self.build = self.repo_root / "build" / "owned-debug"
         self.build.mkdir(parents=True)
+        self.preflight_manifest = {
+            "core": {"resolved_path": self.build / "glueyneo_libretro.dylib"},
+            "observed_core": {
+                "resolved_path": self.build / "glueyneo_libretro_observed.dylib"},
+        }
+        (self.repo_root / "CMakePresets.json").write_text(json.dumps({
+            "configurePresets": [{"name": "owned-debug-isolated",
+                                  "binaryDir": "${sourceDir}/build/owned-debug-isolated"}],
+            "buildPresets": [{"name": "owned-debug-isolated",
+                              "configurePreset": "owned-debug-isolated"}],
+        }), encoding="utf-8")
         self.witness = self.repo_root / "tests" / "libretro" / "retroarch_smoke.py"
         self.witness.parent.mkdir(parents=True)
         self.witness.write_text(
@@ -6488,11 +6499,13 @@ class LB2FrontendContractTests(unittest.TestCase):
                                side_effect=AssertionError("preflight launched tracer")), \
              mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
             result = route.main(["--mode", "input-compatibility", "--input-manifest",
-                                 str(manifest_path), "--preflight-only"])
+                                 str(manifest_path), "--preflight-only", "--build-preset",
+                                 "owned-debug-isolated"])
 
         self.assertEqual(result, 1)
         self.assertEqual(public.getvalue(),
-                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"fail"}\n')
+                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT '
+                         '{"outcome":"fail","reason":"core-identity-mismatch"}\n')
         self.assertEqual(diagnostic.getvalue(), "")
         load_manifest.assert_called_once_with(manifest_path, None, allow_current_code=True)
         self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
@@ -6502,17 +6515,120 @@ class LB2FrontendContractTests(unittest.TestCase):
         public = io.StringIO()
         with mock.patch.object(route, "require_private_output",
                                side_effect=AssertionError("preflight touched output")), \
-             mock.patch.object(route, "load_manifest", return_value={}) as load_manifest, \
+             mock.patch.object(route, "load_manifest",
+                               return_value=self.preflight_manifest) as load_manifest, \
              mock.patch.object(route, "run_input_compatibility",
                                side_effect=AssertionError("preflight launched tracer")), \
              mock.patch("sys.stdout", public):
             result = route.main(["--mode", "input-compatibility", "--input-manifest",
-                                 str(manifest_path), "--preflight-only"])
+                                 str(manifest_path), "--preflight-only", "--build-preset",
+                                 "owned-debug-isolated"])
 
         self.assertEqual(result, 0)
         self.assertEqual(public.getvalue(),
                          'LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"pass"}\n')
         load_manifest.assert_called_once_with(manifest_path, None, allow_current_code=True)
+        self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
+
+    def test_input_compatibility_preflight_rejects_build_preset_over_pinned_cores(self):
+        manifest_path = self.repo_root / "local" / "compatibility manifest.json"
+        presets = self.repo_root / "CMakePresets.json"
+        public = io.StringIO()
+        unsafe_directories = ("${sourceDir}/build/owned-debug",
+                              "${sourceDir}/build/owned-debug/nested")
+        for binary_dir in unsafe_directories:
+            with self.subTest(binary_dir=binary_dir):
+                presets.write_text(json.dumps({
+                    "configurePresets": [{"name": "owned-debug-isolated",
+                                          "binaryDir": binary_dir}],
+                    "buildPresets": [{"name": "owned-debug-isolated",
+                                      "configurePreset": "owned-debug-isolated"}],
+                }), encoding="utf-8")
+                public.seek(0)
+                public.truncate(0)
+                with mock.patch.object(route, "require_private_output",
+                                       side_effect=AssertionError("preflight touched output")), \
+                     mock.patch.object(route, "load_manifest",
+                                       return_value=self.preflight_manifest), \
+                     mock.patch.object(route, "run_input_compatibility",
+                                       side_effect=AssertionError("preflight launched tracer")), \
+                     mock.patch("sys.stdout", public):
+                    result = route.main(["--mode", "input-compatibility", "--input-manifest",
+                                         str(manifest_path), "--preflight-only", "--build-preset",
+                                         "owned-debug-isolated"])
+
+                self.assertEqual(result, 1)
+                self.assertEqual(public.getvalue(),
+                                 'LB2_INPUT_COMPATIBILITY_PREFLIGHT '
+                                 '{"outcome":"fail","reason":"unsafe-build-directory"}\n')
+                self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
+
+    def test_input_compatibility_preflight_rejects_inherited_output_redirect(self):
+        manifest_path = self.repo_root / "local" / "compatibility manifest.json"
+        public = io.StringIO()
+        redirects = (
+            ("cacheVariables", "CMAKE_LIBRARY_OUTPUT_DIRECTORY"),
+            ("cacheVariables", "CMAKE_PROJECT_TOP_LEVEL_INCLUDES"),
+            ("cacheVariables", "CMAKE_USER_MAKE_RULES_OVERRIDE_C"),
+            ("environment", "CMAKE_PROJECT_GLUEYNEO_INCLUDE"),
+        )
+        for section, variable in redirects:
+            with self.subTest(section=section, variable=variable):
+                (self.repo_root / "CMakePresets.json").write_text(json.dumps({
+                    "configurePresets": [
+                        {"name": "owned-debug",
+                         "binaryDir": "${sourceDir}/build/owned-debug",
+                         section: {variable: "${sourceDir}/build/owned-debug"}},
+                        {"name": "owned-debug-isolated", "inherits": "owned-debug",
+                         "binaryDir": "${sourceDir}/build/owned-debug-isolated"},
+                    ],
+                    "buildPresets": [{"name": "owned-debug-isolated",
+                                      "configurePreset": "owned-debug-isolated"}],
+                }), encoding="utf-8")
+                public.seek(0)
+                public.truncate(0)
+                with mock.patch.object(route, "require_private_output",
+                                       side_effect=AssertionError("preflight touched output")), \
+                     mock.patch.object(route, "load_manifest",
+                                       return_value=self.preflight_manifest), \
+                     mock.patch.object(route, "run_input_compatibility",
+                                       side_effect=AssertionError("preflight launched tracer")), \
+                     mock.patch("sys.stdout", public):
+                    result = route.main(["--mode", "input-compatibility", "--input-manifest",
+                                         str(manifest_path), "--preflight-only", "--build-preset",
+                                         "owned-debug-isolated"])
+
+                self.assertEqual(result, 1)
+                self.assertEqual(
+                    public.getvalue(),
+                    'LB2_INPUT_COMPATIBILITY_PREFLIGHT '
+                    '{"outcome":"fail","reason":"unsafe-build-directory"}\n')
+                self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
+
+    def test_input_compatibility_preflight_rejects_unresolved_cmake_environment_path(self):
+        manifest_path = self.repo_root / "local" / "compatibility manifest.json"
+        (self.repo_root / "CMakePresets.json").write_text(json.dumps({
+            "configurePresets": [{"name": "owned-debug-isolated",
+                                  "binaryDir": "${sourceDir}/build/$env{SUBDIR}"}],
+            "buildPresets": [{"name": "owned-debug-isolated",
+                              "configurePreset": "owned-debug-isolated"}],
+        }), encoding="utf-8")
+        public = io.StringIO()
+        with mock.patch.object(route, "require_private_output",
+                               side_effect=AssertionError("preflight touched output")), \
+             mock.patch.object(route, "load_manifest",
+                               return_value=self.preflight_manifest), \
+             mock.patch.object(route, "run_input_compatibility",
+                               side_effect=AssertionError("preflight launched tracer")), \
+             mock.patch("sys.stdout", public):
+            result = route.main(["--mode", "input-compatibility", "--input-manifest",
+                                 str(manifest_path), "--preflight-only", "--build-preset",
+                                 "owned-debug-isolated"])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(public.getvalue(),
+                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT '
+                         '{"outcome":"fail","reason":"invalid-build-preset"}\n')
         self.assertFalse((self.output / route.INPUT_COMPAT_RECEIPT_NAME).exists())
 
     def test_input_compatibility_preflight_suppresses_unexpected_error_details(self):
@@ -6525,11 +6641,13 @@ class LB2FrontendContractTests(unittest.TestCase):
                                side_effect=OSError("unexpected private path detail")), \
              mock.patch("sys.stdout", public), mock.patch("sys.stderr", diagnostic):
             result = route.main(["--mode", "input-compatibility", "--input-manifest",
-                                 str(manifest_path), "--preflight-only"])
+                                 str(manifest_path), "--preflight-only", "--build-preset",
+                                 "owned-debug-isolated"])
 
         self.assertEqual(result, 1)
         self.assertEqual(public.getvalue(),
-                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT {"outcome":"fail"}\n')
+                         'LB2_INPUT_COMPATIBILITY_PREFLIGHT '
+                         '{"outcome":"fail","reason":"unexpected-preflight-error"}\n')
         self.assertEqual(diagnostic.getvalue(), "")
         self.assertNotIn("unexpected private path detail", public.getvalue())
         self.assertNotIn("unexpected private path detail", diagnostic.getvalue())

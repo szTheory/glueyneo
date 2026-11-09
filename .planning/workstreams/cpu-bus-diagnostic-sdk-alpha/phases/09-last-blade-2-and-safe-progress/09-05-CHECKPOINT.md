@@ -25,6 +25,11 @@ opening the game. No input mapping, callback progression, state transport, or
 suffix playback has been proven. No manual activation, keyboard injection,
 Accessibility change, or Task 02/03 execution occurred.
 
+The manifest names exact bytes for two macOS shared libraries (`.dylib` files):
+the standard emulator core and an instrumented copy used to observe callbacks.
+"Pinned" means those exact files are the accepted test inputs; a checksum can
+detect a change but cannot reconstruct overwritten bytes.
+
 ## Focused regression and verification
 
 - `python3 -m unittest tests.libretro.test_lb2_frontend.LB2FrontendContractTests.test_input_compatibility_identity_failure_writes_typed_receipt` failed with the prior `UnboundLocalError` when the manifest-initialization fix was temporarily absent, then passed after restoring the fix.
@@ -50,38 +55,47 @@ revision metadata as the cause rather than changed emulation sources. The
 overwritten originals' exact embedded revision is not recorded in the
 manifest, so it cannot be reconstructed from these files alone.
 
-No exact digest-matching copy of either pinned core was found among the build
-artifacts, repo-local qualification backups, or same-size files in the
-workspace. The original pair is not currently recoverable from this checkout.
-No manifest digest or input identity was changed.
+No exact digest-matching copy of either core was found among the build
+artifacts, repo-local qualification backups, same-size workspace files, or Git
+objects. Local snapshots and Time Machine backups were unavailable. The
+original pair is not currently recoverable from this checkout. No manifest
+digest or input identity was changed.
 
 Prevention is now encoded in the workflow:
 
 - `owned-debug-isolated` builds and runs CTest from
   `build/owned-debug-isolated`, separate from manifest-pinned cores.
-- `--preflight-only` checks the original manifest without creating output or
-  launching a frontend. Plan 09-05 runs it before and after isolated builds.
+- `--preflight-only --build-preset owned-debug-isolated` checks the original
+  manifest and resolves that preset's actual binary directory. It refuses a
+  directory that contains either core and rejects inherited output overrides
+  or CMake code hooks that could redirect artifacts, without creating output
+  or launching a frontend. Plan 09-05 runs it before and after isolated builds.
 - The plan and `.planning/METHODOLOGY.md` now require qualification artifacts
   named by manifests to remain immutable and treat any identity mismatch as a
   stop.
 
-The new preflight returned its fixed failure outcome against the current
+Reconstruction attempts used source revisions `78975cf7`, `5a5b41db`, and
+`09fb6c32`, nearest the manifest and earlier CMake-cache timestamp. None
+produced both expected digests. The bytes currently at the manifest-pinned
+paths were checked unchanged during those attempts; they still fail the
+original manifest identity check.
+
+The new preflight reports `core-identity-mismatch` against the current
 manifest and did not launch RetroArch. The updated frontend contract suite
-passed 186 tests; CMake listed the isolated preset successfully and
-`git diff --check` passed. No build or CTest run was started in this follow-up.
+passed 189 tests; CMake listed the isolated configure/build/test presets and
+`git diff --check` passed. No build ran in the pinned or project build
+directory, and no CTest run was started in this follow-up.
 
 ## Resume condition
 
-Under the current authorization, resume Task 01 only after the original
-pinned ordinary and observed core binaries are re-established and match the
-preserved manifest. Do not refresh pinned core or content identities. The
-checkout contains no exact originals, so recovery requires an external exact
-copy. If one cannot be supplied, the evidence owner must obtain separate user
-authorization for a new identity and provide matching source and independent
-witness evidence before revising Task 01. Once the identity gate is satisfied,
-rerun the task with the preflight and isolated preset; Tasks 02/03 remain
-blocked until the actual compatibility tracer passes. Phase 09 and FRONT-04
-remain incomplete.
+Under the current authorization, resume Task 01 only after the exact standard
+core and instrumented core files are restored from an external copy and match
+the preserved manifest. Do not refresh core or content identities. If the
+exact files cannot be recovered, a new identity requires separate user
+authorization plus matching source and independent witness evidence. Once the
+identity gate is satisfied, rerun the task with the preflight and isolated
+preset; Tasks 02/03 remain blocked until the actual compatibility tracer
+passes. Phase 09 and FRONT-04 remain incomplete.
 
 ## Saved evidence
 
