@@ -1,6 +1,6 @@
 # Product roadmap — Glueyneo
 
-**Updated:** 2026-10-30 during v0.3 initialization.
+**Updated:** 2026-11-09 during Phase 09 Wave 5 execution.
 **Authority:** This file owns rolling product direction for this workstream.
 [ROADMAP.md](ROADMAP.md) owns execution phases; [REQUIREMENTS.md](REQUIREMENTS.md)
 owns the approved current deliverable. Planning milestones are not package
@@ -83,6 +83,11 @@ memory cards or another actual frontend platform when user need warrants it.
 Keep exact profiles, meaningful progress and unknown outcomes visible instead
 of manufacturing a whole-library percentage.
 
+The C-first language preference remains in force. Keep the C++14 `ymfm`
+YM2610 dependency isolated behind its private C interface. A gradual C
+replacement is a long-term option only if a concrete portability or maintenance
+issue makes its correctness cost worthwhile; see [backlog Phase 999.1](phases/999.1-long-term-c-path-for-ym2610-sound-dependency/).
+
 Profile representative quiet/loaded native and frontend workloads if stutter,
 underruns or resource pressure recur. The
 [host-contention seed](../../seeds/SEED-261024-kuv-host-pacing-qos-and-contention.md)
@@ -106,6 +111,7 @@ needs rather than delaying the immediate gaming path.
 | 2026-10-30 | Scope ZIP/BIOS personal gaming before Playstead, using Last Blade 2 explicitly | Direct owner prioritization after failed ordinary ZIP loading; high confidence in value, gameplay feasibility still unproven. |
 | 2026-10-30 | Ship useful player slices through existing machinery | Public v0.2.3 CI/CD and download exist; remaining work is user-facing loading/install/actual-host proof, not a new release framework. |
 | 2026-10-30 | Retain separate provider/consumer boundaries and trigger-based horizons | Source inspection and Muhtari lessons support ownership separation; current Playstead source is mutable and unqualified for Neo Geo. |
+| 2026-11-09 | Keep C the default and defer any `ymfm` C port | The user prefers straight C and does not want C++ spreading through owned runtime code, but accepts this one isolated best-in-class sound dependency behind a private C interface. Revisit a gradual C replacement only if a concrete portability or maintenance issue makes the work worthwhile; backlog Phase 999.1 captures the option. |
 
 Primary evidence and tradeoffs:
 [ZIP/profile discovery](../../preparation/2026-10-30-zip-profile-discovery.md),

@@ -268,3 +268,33 @@ alternatives and promotion triggers; no later milestone is allocated.
 ## Revisable longer horizon
 
 Expand board/game/BIOS profiles and protection/raster/audio/peripheral coverage from evidence; demonstrate a real shared-host consumer; optimize measured representative workloads. Preserve hardware slowdown, private media boundaries and distinct ABI/state/replay/save identities. Broad compatibility and performance remain unqualified.
+
+## Backlog
+
+### Phase 999.1: Long-term C path for the YM2610 sound dependency (BACKLOG)
+
+**Goal:** Keep C as the user's preferred language for owned runtime code while
+retaining the one approved, isolated C++14 `ymfm` sound dependency behind its
+private C interface. Do not port it now. At a future milestone, reconsider an
+incremental C replacement only if a concrete portability or maintenance issue
+appears and evidence justifies the correctness and maintenance cost. The user
+considers C++ compiler support broadly mature and does not view this exception
+as an urgent problem or a reason to expand C++ use elsewhere.
+The original C candidate was not admitted because its shared mutable state,
+global callbacks and state coupling made isolated instances and state handling
+hard to establish. A future replacement must show that it improves a concrete
+portability or maintenance problem enough to justify re-proving behavior.
+Preserve the current private C boundary and do not silently change YMFM-bound
+save-state meaning.
+**Requirements:** Only the YM2610 dependency is in scope. Compare maintained
+options and a local C implementation against the actual issue that triggered
+reconsideration. Any replacement must cover FM/SSG/ADPCM register and audio
+behavior, timing, reset/IRQ behavior, independent instances, error paths,
+consumer builds, and compatible state continuation; retain license and source
+provenance. Prefer a gradual replacement behind the private C interface when
+that provides a safe migration path. Porting remains optional unless the
+identified issue cannot be addressed while keeping the dependency isolated.
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with $gsd-review-backlog when ready)
