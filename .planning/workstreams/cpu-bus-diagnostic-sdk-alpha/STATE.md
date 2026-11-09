@@ -6,11 +6,11 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: Phase 09 planning complete; ready for user-controlled Wave 5 execution
-last_updated: "2026-11-08T17:32:55.385Z"
+stopped_at: Blocked at Phase 09 Plan 09-05 Task 01 before frontend launch
+last_updated: "2026-11-09T04:14:53.509Z"
 last_activity: 2026-11-08
-last_activity_desc: Phase 09 Plan 09-05 revised for D9-07 and passed review; no tests, preflight, or frontend launch occurred
-state_head: c9cd3ad476bbc5dff24d6811077121a3804f28c6
+last_activity_desc: Phase 09 execution started
+state_head: c829f6c6738b730a2d4093411af3f63e04071388
 progress:
   total_phases: 3
   completed_phases: 0
@@ -31,12 +31,12 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 09 (Last Blade 2 and safe progress) — READY TO EXECUTE
-Current Plan: 5 (09-05 planned; not running)
+Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
+Current Plan: 5
 Total Plans in Phase: 5
 Last finished plan: Phase 09 Plan 09-04 (offline docs/validator complete); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
-Status: Ready to execute
-Last activity: 2026-11-08 — Plan 09-05 revised for D9-07, independently reviewed, and ready; no test, preflight, or frontend launch occurred
+Status: Executing Phase 09
+Last activity: 2026-11-08 — Phase 09 execution started
 Requirement tracking: LOAD-02, PLAY-02, and STATE-05 retain existing completion records; FRONT-04 remains pending actual fresh-process continuation and both SRAM policies in 09-05. Offline completion cannot close it.
 Next command: `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`
 
@@ -339,6 +339,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 
 - Plan 08-06 actual ZIP acceptance remains incomplete at 1/2 tasks. The preserved report has a stale core identity, and no Phase08 receipt exists. The current Terminal launcher refreshes the observation core and checks keyboard event access. The assistant's CUA surface cannot drive Terminal; the user must run the bounded campaign. Until then, new scene, sound, notification, retry/sentinel, recovery and memory outcomes remain unaccepted.
 - Plan 09-04 offline execution is complete: all 140 public CTests pass after the measured timeout adjustment and current-source runner rebuilds; independent review is clear. Plan 09-05 remains deferred until explicit live resume and changed usable access, and owns actual current-source route/audio and continuation/policy acceptance. Phase 09 and FRONT-04 remain incomplete.
+- Phase 09 Plan 09-05 Task 01 stopped before frontend launch: input-compatibility manifest validation failed at identity/build-identity-mismatch because rebuilt ordinary and observed core binaries do not match the preserved pinned manifest. Do not proceed to Tasks 02/03 or refresh pinned identities; resume only after the original binaries match the manifest, or after separate user authorization supplies new evidence.
 
 ## Current Pause After Replay Optimization (2026-11-01)
 
@@ -503,9 +504,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-08T16:12:23.407Z
-**Stopped at:** Phase 09 context gathered; Plan 09-05 requires input-strategy replan
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-CONTEXT.md
+**Last session:** 2026-11-09T04:14:53.485Z
+**Stopped at:** Blocked at Phase 09 Plan 09-05 Task 01 before frontend launch
+**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-05-CHECKPOINT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
