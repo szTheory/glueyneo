@@ -5631,6 +5631,38 @@ class LeaderSweepTest(unittest.TestCase):
 
 
 class InputOnlyReplayTests(unittest.TestCase):
+    def test_bsv1_encodes_full_twenty_bit_mvs_masks_on_both_ports(self):
+        masks = [0, (1 << 5) | (1 << 10) | (1 << 16), 1 << 11, 0]
+        try:
+            encoded = smoke.mvs_input_replay_bytes(
+                masks, dense_from=1, dense_until=4)
+        except smoke.SmokeBlocked as error:
+            self.fail(f"the input-only replay must encode both MVS ports: {error}")
+
+        self.assertEqual(struct.unpack('<10I', encoded[:40]), (0x42535632,1,0,0,0,0,0,0,0,0))
+        self.assertEqual(len(encoded), 40 + 260 * (len(masks) - 1))
+        mapping = {0:64, 1:256, 2:1, 3:2, 4:4, 5:8, 6:16, 7:32, 8:128, 9:512}
+        for frame, mask in enumerate(masks[1:], 2):
+            block = encoded[40 + (frame-2)*260:40+(frame-1)*260]
+            self.assertEqual(block[:3], b'\0\x20\0')
+            self.assertEqual(block[-1:], b'f')
+            for port in range(2):
+                port_mask = (mask >> (10 * port)) & 0x3ff
+                for identifier in range(16):
+                    event = struct.unpack_from(
+                        '<BBBBHh', block, 3 + (port * 16 + identifier) * 8)
+                    event_port, device, index, padding, key, value = event
+                    self.assertEqual((event_port, device, index, padding, key),
+                                     (port, 1, 0, 0, identifier))
+                    expected = (int(1 <= frame <= 4) if key == 14 and port == 0
+                                else int(bool(port_mask & mapping.get(key, 0))))
+                    self.assertEqual(value, expected, (frame, port, key))
+
+        for invalid in ((1 << 20), -1, True):
+            with self.subTest(invalid=invalid), self.assertRaises(smoke.SmokeBlocked):
+                smoke.mvs_input_replay_bytes(
+                    [0, invalid], dense_from=1, dense_until=1)
+
     def test_bsv1_zero_state_keyed_masks_cover_all_queries_and_bounds(self):
         masks = [0, *[1 << bit for bit in range(10)], 1023, 0]
         encoded = smoke.mvs_input_replay_bytes(masks, dense_from=3, dense_until=8)
