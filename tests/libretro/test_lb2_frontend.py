@@ -2038,6 +2038,113 @@ class LB2FrontendContractTests(unittest.TestCase):
                          "selector-pause-requires-neutral-boundary")
         send.assert_not_called()
 
+    def test_bsv_startup_pauses_with_headroom_and_steps_to_first_input(self):
+        first_target = route.ROUTE_STARTUP_PAUSE_LEAD_ROWS + 20
+        safe_target = first_target - route.ROUTE_STARTUP_PAUSE_LEAD_ROWS
+        rows = []
+        trace = []
+
+        class Collector:
+            invocation_id = "startup-bsv-test"
+            records = []
+
+        collector = Collector()
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+        def wait_before_pause(_smoke, _log, _process, _collector, target,
+                              _deadline, _reader):
+            self.assertEqual(target, safe_target)
+            rows.extend({"sequence": sequence, "sampled_mask": 0}
+                        for sequence in range(1, target + 1))
+            trace.append(("wait", len(rows)))
+            return list(rows)
+
+        def pause_ack(_smoke, _collector, _log, _process, _deadline,
+                      initial_video, initial_rows, _reader):
+            self.assertEqual(initial_rows, safe_target)
+            trace.append(("pause", initial_rows))
+            rows.extend(({"sequence": len(rows) + 1, "sampled_mask": 0},
+                         {"sequence": len(rows) + 2, "sampled_mask": 0}))
+            return initial_video + 1, list(rows)
+
+        def step(_smoke, _keys, _collector, _log, _process, mask,
+                 _deadline, _reader):
+            self.assertEqual(mask, 0)
+            rows.append({"sequence": len(rows) + 1, "sampled_mask": 0})
+            trace.append(("step", len(rows)))
+            if len(rows) == first_target - 3:
+                collector.records.append({
+                    "event_kind": "R", "sample_sequence": len(rows),
+                    "sampled_mask": 0,
+                    "successful_video_sequence": len(rows),
+                    "executed_cycles": len(rows) * 100,
+                    "invocation_id": collector.invocation_id,
+                })
+            return list(rows)
+
+        with mock.patch.object(route, "wait_rows", side_effect=wait_before_pause), \
+             mock.patch.object(route, "latest_successful_video_sequence",
+                               return_value=100), \
+             mock.patch.object(route, "send_frame_control_command",
+                               side_effect=lambda *_args: trace.append(("pause-command",))), \
+             mock.patch.object(route, "wait_for_route_capture_pause",
+                               side_effect=pause_ack), \
+             mock.patch.object(route, "frame_step_mask_for_one_guest_frame",
+                               side_effect=step):
+            ready, paused_rows = route.pause_bsv_selector_replay_before_startup_input(
+                Smoke, object(), collector, Path("private-route-log"), object(),
+                first_target, route.time.monotonic() + 30)
+
+        self.assertEqual(ready["sample_sequence"], first_target - 3)
+        self.assertEqual(paused_rows[-1], {
+            "sequence": first_target - 1, "sampled_mask": 0})
+        self.assertEqual(trace[:3], [("wait", safe_target),
+                                     ("pause-command",),
+                                     ("pause", safe_target)])
+        self.assertTrue(all(row["sampled_mask"] == 0 for row in paused_rows))
+
+    def test_bsv_startup_pause_refuses_insufficient_first_input_headroom(self):
+        with mock.patch.object(route, "wait_rows") as wait:
+            with self.assertRaises(route.QualificationError) as raised:
+                route.pause_bsv_selector_replay_before_startup_input(
+                    object(), object(), object(), Path("private-route-log"), object(),
+                    route.ROUTE_STARTUP_PAUSE_LEAD_ROWS + 1,
+                    route.time.monotonic() + 5)
+        self.assertEqual(raised.exception.reason,
+                         "startup-selector-pause-headroom-unavailable")
+        wait.assert_not_called()
+
+    def test_bsv_startup_pause_refuses_non_neutral_prefix_before_command(self):
+        first_target = route.ROUTE_STARTUP_PAUSE_LEAD_ROWS + 20
+        safe_target = first_target - route.ROUTE_STARTUP_PAUSE_LEAD_ROWS
+        rows = []
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+        def non_neutral_prefix(_smoke, _log, _process, _collector, target,
+                               _deadline, _reader):
+            rows.extend({"sequence": sequence, "sampled_mask": 0}
+                        for sequence in range(1, target + 1))
+            rows[-1]["sampled_mask"] = route.SELECTOR_MASKS[0]
+            return list(rows)
+
+        with mock.patch.object(route, "wait_rows",
+                               side_effect=non_neutral_prefix), \
+             mock.patch.object(route, "send_frame_control_command") as command:
+            with self.assertRaises(route.QualificationError) as raised:
+                route.pause_bsv_selector_replay_before_startup_input(
+                    Smoke, object(), object(), Path("private-route-log"), object(),
+                    first_target, route.time.monotonic() + 5)
+
+        self.assertEqual(raised.exception.reason,
+                         "startup-selector-neutral-prefix-invalid")
+        command.assert_not_called()
+
     def test_audio_selector_replay_pauses_immediately_at_startup_ready(self):
         log = Path("private-route-log")
         rows = [{"sequence": sequence, "sampled_mask": 0}
@@ -5822,7 +5929,8 @@ class LB2FrontendContractTests(unittest.TestCase):
                  "schema": route.INPUT_REPLAY_TRANSPORT_SCHEMA}), \
              mock.patch.object(route, "materialize_selector_parent_captures",
                                return_value=[]), \
-             mock.patch.object(route, "wait_for_mvs_startup_ready",
+             mock.patch.object(route,
+                               "pause_bsv_selector_replay_before_startup_input",
                                side_effect=startup_failure), \
              mock.patch.object(route, "read_route_rows", return_value=[]), \
              mock.patch.object(route.subprocess, "Popen", popen):

@@ -92,6 +92,10 @@ DISCOVERY_SELECTOR_MASKS = SELECTOR_MASKS[:10]
 MAX_SELECTOR_NEUTRAL_LAG_FRAMES = 8
 MAX_ROUTE_CAPTURE_PAUSE_TRANSITION_ROWS = MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1
 MAX_ROUTE_CAPTURE_MINIMUM_HEADROOM = MAX_ROUTE_CAPTURE_PAUSE_TRANSITION_ROWS + 1
+# Pause a BSV route well before its first scheduled input. Startup readiness can
+# be only a few guest rows before that input, which leaves too little time for
+# the process-local pause command to settle under host scheduling load.
+ROUTE_STARTUP_PAUSE_LEAD_ROWS = 48
 MAX_LOG_BYTES = 16 * 1024 * 1024
 MAX_ROUTE_INTERNAL_TRACEBACK_BYTES = 64 * 1024
 ROUTE_INTERNAL_TRACEBACK_SCHEMA = "glueyneo.phase09.route-internal-traceback.v1"
@@ -4814,6 +4818,64 @@ def wait_for_mvs_startup_ready(smoke, log: Path, process, collector,
         time.sleep(0.002)
 
 
+def pause_bsv_selector_replay_before_startup_input(
+        smoke, keys, collector, log: Path, process, first_selector_target: int,
+        deadline: float,
+        audio_frame_log: RouteAudioFrameLog | None = None
+        ) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """Pause early, then frame-step startup to the bound first selector row."""
+    if (type(first_selector_target) is not int or
+            first_selector_target <= ROUTE_STARTUP_PAUSE_LEAD_ROWS + 1 or
+            first_selector_target > MAX_GUEST_FRAMES):
+        raise QualificationError(
+            "schedule", "startup-selector-pause-headroom-unavailable")
+    safe_pause_target = first_selector_target - ROUTE_STARTUP_PAUSE_LEAD_ROWS
+    rows = wait_rows(smoke, log, process, collector, safe_pause_target,
+                     deadline, audio_frame_log)
+    if (len(rows) < safe_pause_target or
+            rows[-1].get("sequence") != len(rows) or
+            len(rows) >= first_selector_target or
+            any(row.get("sampled_mask") != 0 for row in rows)):
+        raise QualificationError(
+            "schedule", "startup-selector-neutral-prefix-invalid")
+
+    initial_video = latest_successful_video_sequence(collector)
+    send_frame_control_command(smoke, process, "PAUSE_TOGGLE")
+    try:
+        _paused_video, rows = wait_for_route_capture_pause(
+            smoke, collector, log, process, deadline, initial_video, len(rows),
+            audio_frame_log)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(
+            error.stage, "startup-selector-pause-not-confirmed") from error
+    if (not rows or rows[-1].get("sequence") != len(rows) or
+            len(rows) >= first_selector_target or
+            any(row.get("sampled_mask") != 0 for row in rows)):
+        raise QualificationError(
+            "schedule", "startup-selector-pause-target-missed")
+
+    ready = None
+    while len(rows) < first_selector_target - 1:
+        rows = frame_step_mask_for_one_guest_frame(
+            smoke, keys, collector, log, process, 0, deadline, audio_frame_log)
+        ready = mvs_startup_ready(
+            getattr(collector, "records", None), collector.invocation_id)
+        if (not rows or rows[-1].get("sequence") != len(rows) or
+                rows[-1].get("sampled_mask") != 0):
+            raise QualificationError(
+                "schedule", "startup-selector-neutral-step-invalid")
+    if ready is None:
+        ready = mvs_startup_ready(
+            getattr(collector, "records", None), collector.invocation_id)
+    if (not isinstance(ready, dict) or
+            type(ready.get("sample_sequence")) is not int or
+            ready["sample_sequence"] >= first_selector_target or
+            rows[-1].get("sequence") != first_selector_target - 1):
+        raise QualificationError(
+            "selector", "startup-ready-state-not-reached-before-first-input")
+    return ready, rows
+
+
 def wait_rows(smoke, log: Path, process, collector, target: int,
               deadline: float, audio_frame_log: RouteAudioFrameLog | None = None
               ) -> list[dict[str, object]]:
@@ -6940,8 +7002,16 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                                 "schedule", "task01-selector-input-row-drifted")
                     return updated
 
-                ready, rows = wait_for_mvs_startup_ready(
-                    smoke, log, process, collector, deadline, audio_frame_log)
+                if selector_parent_replay and audio_variant is None:
+                    first_selector_target = task01_selector_frame_targets.get(
+                        SELECTOR_PHASES[0])
+                    ready, rows = pause_bsv_selector_replay_before_startup_input(
+                        smoke, keys, collector, log, process,
+                        first_selector_target, deadline, audio_frame_log)
+                    selector_route_paused = True
+                else:
+                    ready, rows = wait_for_mvs_startup_ready(
+                        smoke, log, process, collector, deadline, audio_frame_log)
                 if uses_bsv_inputs or audio_variant is not None:
                     route_state_target = route_frontend_savestate_target(
                         smoke, log, prepared)
@@ -6952,7 +7022,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                             "resolved_savestate_relative_path"] = state_relative
                     if audio_variant is not None:
                         attempt["audio_savestate_runtime_path"] = state_relative
-                if audio_variant is not None or selector_parent_replay:
+                if audio_variant is not None:
                     first_selector_target = task01_selector_frame_targets.get(
                         SELECTOR_PHASES[0])
                     if first_selector_target is None:

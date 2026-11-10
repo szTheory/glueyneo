@@ -701,6 +701,20 @@ checkpoint before unload. Keep the sanitized startup diagnostics with private
 failure reports so a frontend exit is distinguishable from a gate or input
 failure without repeating upstream runs.
 
+The first fresh route after that repair exposed a startup race: the first BSV
+selector input was scheduled at guest row 536, only three rows after the BIOS
+startup-ready witness at row 533. A process-local pause issued at that point
+could miss the input before its stable-pause acknowledgement. For BSV routes,
+pause with a bounded neutral lead, verify startup readiness while paused, then
+frame-step to the original selector row; the current route uses a 48-row lead
+and keeps all selector masks and absolute rows unchanged. When generating local
+route/audio manifests, set each
+`shared_screenshot_directory` to that manifest's own
+`output_dir/shared-screenshots`, create the private directory, and strict-load
+both manifests before publishing their paths in `execution.env` or launching a
+frontend. Preserve failed preflight receipts and allocate new output roots for
+retries.
+
 ## CI/CD efficiency review
 
 Reaffirmed 2026-10-31: apply this review by default whenever observing an
