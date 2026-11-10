@@ -5375,6 +5375,45 @@ def active_input_event_evidence(start_frame: int, *, masks: tuple[int, ...] = RO
     return events
 
 
+def active_input_control_evidence(*, pause_guest_frame: int,
+                                  pause_video_sequence: int,
+                                  frame_count: int,
+                                  capture_guest_frame: int,
+                                  after_capture: dict[str, object],
+                                  audio_variant: str | None) -> dict[str, object]:
+    """Bind the control receipt to the video callback proven by its capture."""
+    capture_video_sequence = pause_video_sequence
+    if audio_variant is None:
+        binding = after_capture.get("binding")
+        sample_interval = (binding.get("sample_sequence_interval")
+                           if isinstance(binding, dict) else None)
+        video_interval = (binding.get("successful_video_interval")
+                          if isinstance(binding, dict) else None)
+        if (after_capture.get("stage") != "active-match-after-exchange" or
+                after_capture.get("token") != "active_match" or
+                not isinstance(binding, dict) or
+                binding.get("exact_frame") != "paused-after-fixed-active-input" or
+                binding.get("guest_frame_sequence") != capture_guest_frame or
+                sample_interval != [capture_guest_frame, capture_guest_frame] or
+                not isinstance(video_interval, list) or len(video_interval) != 2 or
+                any(type(value) is not int or value <= 0 for value in video_interval) or
+                video_interval[0] != video_interval[1] or
+                video_interval[1] < pause_video_sequence):
+            raise QualificationError("video", "active-capture-binding-invalid")
+        capture_video_sequence = video_interval[1]
+    return {
+        "transport": "private-stdin", "pause_command": "PAUSE_TOGGLE",
+        "pause_confirmed_guest_frame": pause_guest_frame,
+        "frame_advance_command": "FRAMEADVANCE",
+        "frame_advance_count": frame_count,
+        "capture_command": ("SCREENSHOT" if audio_variant is None else
+                            "TASK01_REFERENCE"),
+        "paused_capture_video_sequence": capture_video_sequence,
+        "paused_capture_guest_frame_sequence": capture_guest_frame,
+        "network_control_enabled": False,
+    }
+
+
 def validate_input_replay_transport(manifest: dict[str, object], output: Path,
                                     receipt: dict[str, object], *,
                                     audio_variant: str | None) -> bool:
@@ -7579,20 +7618,10 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                         "active_replay_reply_log_sha256"] = sha256_file(
                             stdout_reply_log,
                             smoke.FRONTEND_STDOUT_REPLY_LIMIT)[0]
-                attempt["active_input_control"] = {
-                    "transport": "private-stdin", "pause_command": "PAUSE_TOGGLE",
-                    "pause_confirmed_guest_frame": paused_guest_frame,
-                    "frame_advance_command": "FRAMEADVANCE",
-                    "frame_advance_count": len(active_masks),
-                    "capture_command": ("SCREENSHOT" if audio_variant is None else
-                                        "TASK01_REFERENCE"),
-                    "paused_capture_video_sequence": paused_video_sequence,
-                    "paused_capture_guest_frame_sequence": int(
-                        matched_rows[active_origin + len(active_masks) - 1]["sequence"]),
-                    "network_control_enabled": False,
-                }
                 if attempt["active_input_rows"] != list(active_masks):
                     raise QualificationError("schedule", "fixed-active-sequence-did-not-match")
+                capture_guest_frame = int(
+                    matched_rows[active_origin + len(active_masks) - 1]["sequence"])
                 if audio_variant is None:
                     after = take_capture(
                         smoke, collector, keys, captures, 0,
@@ -7600,12 +7629,17 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                         active_observer=active_observer,
                         screenshot_directory=prepared["screenshot_directory"],
                         paused_frame_video_sequence=paused_video_sequence,
-                        paused_frame_guest_sequence=int(
-                            matched_rows[active_origin + len(active_masks) - 1][
-                                "sequence"]),
+                        paused_frame_guest_sequence=capture_guest_frame,
                         audio_frame_log=audio_frame_log)
                 else:
                     after = reused_task01_after_capture
+                attempt["active_input_control"] = active_input_control_evidence(
+                    pause_guest_frame=paused_guest_frame,
+                    pause_video_sequence=paused_video_sequence,
+                    frame_count=len(active_masks),
+                    capture_guest_frame=capture_guest_frame,
+                    after_capture=after,
+                    audio_variant=audio_variant)
                 attempt["captures"].append(after)
                 if audio_variant is None:
                     after_view = capture_with_private_path(after, captures.parent)

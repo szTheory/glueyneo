@@ -4338,6 +4338,43 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.validate_receipt(manifest, self.output)
 
+    def test_active_input_control_uses_reconciled_capture_video_sequence(self):
+        after_capture = {
+            "stage": "active-match-after-exchange", "token": "active_match",
+            "binding": {
+                "exact_frame": "paused-after-fixed-active-input",
+                "guest_frame_sequence": 3432,
+                "sample_sequence_interval": [3432, 3432],
+                "successful_video_interval": [3432, 3432],
+            },
+        }
+
+        evidence = route.active_input_control_evidence(
+            pause_guest_frame=3392,
+            pause_video_sequence=3430,
+            frame_count=40,
+            capture_guest_frame=3432,
+            after_capture=after_capture,
+            audio_variant=None,
+        )
+
+        self.assertEqual(evidence["paused_capture_video_sequence"], 3432)
+        self.assertEqual(evidence["paused_capture_guest_frame_sequence"], 3432)
+        self.assertEqual(evidence["capture_command"], "SCREENSHOT")
+
+        after_capture["binding"]["successful_video_interval"] = [3431, 3432]
+        with self.assertRaises(route.QualificationError) as raised:
+            route.active_input_control_evidence(
+                pause_guest_frame=3392,
+                pause_video_sequence=3430,
+                frame_count=40,
+                capture_guest_frame=3432,
+                after_capture=after_capture,
+                audio_variant=None,
+            )
+        self.assertEqual(raised.exception.reason,
+                         "active-capture-binding-invalid")
+
     def test_route_receipt_keeps_guest_sample_and_video_sequence_domains_separate(self):
         manifest = route.load_manifest(self.write_manifest(), self.output)
         receipt_path, receipt = self.make_receipt(manifest)
