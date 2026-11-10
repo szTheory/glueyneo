@@ -5005,6 +5005,41 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             set_move_flags(cpu, cpu->data_registers[reg]);
         }
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4a90)) {
+        /* TST.L (An), reached by the bounded ordinary guest path. PRM §4
+         * TST pp. 4-192 to 4-193 defines N/Z from the long operand, clears
+         * V/C and preserves X. UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0);
+         * Table 8-1 p. 8-2 adds 8(2/0) for long (An), totaling 12 clocks. */
+        const uint32_t source = cpu->address_registers[*opcode & 7u];
+        if ((source & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value_high = 0u;
+        uint16_t value_low = 0u;
+        status = read_word(cpu, source, &value_high);
+        if (status == OWNED_CPU_OK)
+            status = read_word(cpu, source + UINT32_C(2), &value_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_flags(cpu, ((uint32_t)value_high << 16) |
+                             (uint32_t)value_low);
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x4aa8)) {
         /* TST.L d16(An), reached by the bounded ordinary guest path. PRM §4
          * TST pp. 4-192 to 4-193 defines N/Z from the operand, clears V/C and
@@ -5348,6 +5383,44 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             return status;
         }
         set_move_byte_flags(cpu, value);
+        *cycles = UINT64_C(12);
+    } else if (*opcode == UINT16_C(0x4a78)) {
+        /* TST.W (xxx).W: the absolute-short extension is sign extended.
+         * PRM TST pp. 4-192 to 4-193 defines N/Z from the word, clears V/C
+         * and preserves X. UM Rev. 9.1 Table 8-6's 4(1/0) plus Table 8-1's
+         * absolute-short word EA 8(2/0) gives 12 clocks. */
+        uint16_t extension = 0u;
+        status = fetch_word(cpu, &cursor, &extension);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t source = sign_extend_word(extension);
+        if ((source & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint16_t value = 0u;
+        status = read_word(cpu, source, &value);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        set_move_word_flags(cpu, value);
         *cycles = UINT64_C(12);
     } else if (*opcode == UINT16_C(0x4a79)) {
         /* TST.W (xxx).L is the observed absolute-long word probe. Both
@@ -7215,7 +7288,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * modified. PRM §4 BTST, pp. 4-60 to 4-63; MC68000 User's Manual
          * Rev. 9.1 Table 8-8 (printed p. 8-7): dynamic long BTST to Dn is
          * 6(1/0). Dynamic data-alterable memory bit operations are handled
-         * below; unlisted addressing forms stay unsupported. */
+         * below; the other register-direct forms have separate decodes. */
         const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
         const unsigned destination_register = (unsigned)(*opcode & 7u);
         const unsigned bit_number =
@@ -7228,6 +7301,25 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if ((destination & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
         cpu->sr = flags;
         *cycles = UINT64_C(6);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x0140)) {
+        /* BCHG Dm,Dn uses a long data-register destination and modulo-32 bit
+         * numbering. Z reports the old selected bit; X/N/V/C are preserved.
+         * UM Rev. 9.1 Table 8-8 marks 8(1/0)* as a maximum, used here as the
+         * fixed owned-model bound. Sample both registers before modifying Dn
+         * so the Dm==Dn alias uses the original bit number. */
+        const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint32_t source = cpu->data_registers[bit_register];
+        const uint32_t destination = cpu->data_registers[destination_register];
+        const unsigned bit_number = (unsigned)(source & UINT32_C(0x1f));
+        const uint32_t bit_mask = UINT32_C(1) << bit_number;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        cpu->data_registers[destination_register] = destination ^ bit_mask;
+        uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_Z);
+        if ((destination & bit_mask) == 0u) flags = (uint16_t)(flags | SR_Z);
+        cpu->sr = flags;
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x01c0)) {
         /* BSET Dm,Dn uses a long data-register destination and modulo-32 bit
          * numbering. Z reflects the old selected bit; X/N/V/C are preserved.
@@ -7253,9 +7345,9 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
          * reports that bit's old value; X/N/V/C are preserved. PRM §4 BCLR,
          * pp. 4-30 to 4-31, specifies operation and flags. UM Rev. 9.1
          * Table 8-8, printed p. 8-7, marks register BCLR 10(1/0)* as a
-         * maximum; this bounded core uses that 10-clock upper bound. Other
-         * register-destination bit modifiers and unlisted memory EAs remain
-         * outside this exact decode. */
+         * maximum; this bounded core uses that 10-clock upper bound. Unlisted
+         * register operations and unlisted memory EAs remain outside this
+         * exact decode. */
         const unsigned bit_register = (unsigned)((*opcode >> 9) & 7u);
         const unsigned destination_register = (unsigned)(*opcode & 7u);
         const uint32_t source = cpu->data_registers[bit_register];
@@ -7329,8 +7421,8 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         /* BTST #<data>,Dn (guest demanded, plan 05-27). This admits the
          * static-bit, data-register destination form; dynamic BTST data-
          * alterable memory is handled separately, while unlisted destinations
-         * and dynamic BCHG register-destination remains unsupported. Dynamic
-         * BSET/BCLR Dm,Dn have exact register-direct decodes above. PRM BTST
+         * remain unsupported. Dynamic BCHG/BSET/BCLR Dm,Dn have exact
+         * register-direct decodes above. PRM BTST
          * p. 4-60: Dn is long, the immediate bit number is modulo 32, and only
          * Z changes. User's Manual Rev. 9.1 Table 8-4 (p. 8-4): static BTST
          * long to Dn is 10(2/0). The core fetches opcode plus extension word. */
@@ -7817,10 +7909,76 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             set_move_flags(cpu, result);
         }
         *cycles = total_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc108)) {
+        /* ABCD.B -(Ay),-(Ax): predecrement source then destination, reading
+         * each byte before writing the corrected destination. The PRM §4
+         * ABCD, pp. 4-2 to 4-3, defines packed-BCD
+         * destination + source + X, decimal C/X carry and sticky Z; N/V are
+         * undefined. As for the register form below, preserve those undefined
+         * incoming bits deterministically without claiming hardware values.
+         * UM Rev. 9.1 Chapter 8 Table 8-11 (printed p. 8-9) gives the memory
+         * form as 18(3/1). */
+        const unsigned source_register = (unsigned)(*opcode & UINT16_C(7));
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & UINT16_C(7));
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(18), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+
+        const uint32_t source_step = source_register == 7u
+            ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t source_address =
+            cpu->address_registers[source_register] - source_step;
+        write_address_register(cpu, source_register, source_address);
+        uint8_t source = 0u;
+        status = read_byte(cpu, source_address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+
+        const uint32_t destination_step = destination_register == 7u
+            ? UINT32_C(2) : UINT32_C(1);
+        const uint32_t destination_address =
+            cpu->address_registers[destination_register] - destination_step;
+        write_address_register(cpu, destination_register, destination_address);
+        uint8_t destination = 0u;
+        status = read_byte(cpu, destination_address, &destination);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+
+        const int extend_in = (cpu->sr & SR_X) != 0u ? 1 : 0;
+        const int low_sum = (int)(destination & UINT8_C(0x0f)) +
+            (int)(source & UINT8_C(0x0f)) + extend_in;
+        const int low_carry = low_sum > 9 ? 1 : 0;
+        const int corrected_low = low_sum + (low_carry != 0 ? 6 : 0);
+        const int high_sum = (int)(destination >> 4) + (int)(source >> 4) +
+            low_carry;
+        const int decimal_carry = high_sum > 9 ? 1 : 0;
+        const int corrected_high = high_sum + (decimal_carry != 0 ? 6 : 0);
+        const uint8_t result = (uint8_t)(
+            ((unsigned)corrected_high & 15u) << 4 |
+            ((unsigned)corrected_low & 15u));
+        status = write_byte(cpu, destination_address, result);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        uint16_t new_sr = (uint16_t)(cpu->sr &
+            (uint16_t)~(SR_X | SR_Z | SR_C));
+        if (decimal_carry != 0) new_sr = (uint16_t)(new_sr | SR_X | SR_C);
+        if ((cpu->sr & SR_Z) != 0u && result == 0u)
+            new_sr = (uint16_t)(new_sr | SR_Z);
+        cpu->sr = new_sr;
+        *cycles = UINT64_C(18);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc100)) {
         /* ABCD.B Dm,Dn (guest observed, plan 06-02). The exact register-direct
-         * mask leaves the overlapping predecrement-memory form unsupported.
-         * The M68000 Family PRM §4 ABCD, pp. 4-2 to 4-3, defines packed-BCD
+         * mask keeps the separate predecrement-memory form above. The M68000
+         * Family PRM §4 ABCD, pp. 4-2 to 4-3, defines packed-BCD
          * destination + source + X, decimal C/X carry and sticky Z; N/V are
          * undefined. This deterministic subset preserves those undefined
          * incoming bits without claiming their hardware values, and qualifies
