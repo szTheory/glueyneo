@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**Two earlier Terminal campaigns passed the ten scene/sound cases at their covered source. The current autonomous run repaired the reached CPU forms and process-local replay handoff; its latest trace reached all frozen input transitions and the full horizon but lacked requested odd-frame video observations. The reviewed observation-only repair is committed and awaiting actual retest. Current-source scene, memory and recovery acceptance remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**Two earlier Terminal campaigns passed the ten scene/sound cases at their covered source. The current autonomous run repaired the reached CPU forms, process-local replay handoff and requested video logging. Its latest actual frontend run completes with all frozen input transitions, and its separate replay failure was traced to a stale player-two query guard. The reviewed harness repair passes exact retained native PCM comparison; fresh source-bound full qualification is next. Current-source scene, memory and recovery acceptance remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 

@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 import io
+import traceback
 import wave
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,12 +31,18 @@ AUDIO_POLICY = "sampled_input_rgb_pcm_replay_v1"
 MAX_FRAMES = 8192
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024
+MAX_PRIVATE_CHILD_STDERR_BYTES = 16 * 1024
+MAX_PRIVATE_WORKER_TRACEBACK_BYTES = 8 * 1024
 MAX_CHECKPOINT_STATE_BYTES = 64 * 1024 * 1024
 TIMEOUT_SECONDS = 180
 
 
 class ReplayError(ValueError):
     """Finite failure token; never include private paths or native diagnostics."""
+
+    def __init__(self, token):
+        super().__init__(token)
+        self.diagnostic = None
 
 
 class ReplayCheckpointRejected(ReplayError):
@@ -398,7 +405,7 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None,
                     ("persistent_data", c.c_bool)]
 
     state = dict(sequence=0, mask=0, polls=0, videos=0, format=False)
-    errors, frames = [], {}
+    errors, callback_failures, frames = [], [], {}
     if audio_pcm is not None:
         _require(isinstance(audio_pcm, bytes) and 0 < len(audio_pcm) <= smoke.AUDIO_CAPTURE_MAX_BYTES
                  and len(audio_pcm) % 4 == 0, "invalid replay PCM")
@@ -422,10 +429,30 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None,
         def call(*args):
             try:
                 return function(*args)
-            except Exception:
+            except Exception as error:
+                if not callback_failures:
+                    failure = {
+                        "callback": getattr(function, "__name__", "callback")[:64],
+                        "exception_type": type(error).__name__[:128],
+                        "sequence": state["sequence"],
+                        "input_polls": state["polls"],
+                        "video_callbacks": state["videos"],
+                        "audio_offset_bytes": audio_offset,
+                    }
+                    if isinstance(error, ReplayError):
+                        failure["replay_error_token"] = str(error)[:256]
+                    callback_failures.append(failure)
                 errors.append("native callback failure")
                 return fallback
         return call
+
+    def require_callback_condition(condition, token):
+        if condition:
+            return
+        error = ReplayError(token)
+        if callback_failures:
+            error.diagnostic = {"native_callback_failure": callback_failures[0]}
+        raise error from None
 
     def environment(command, data):
         if command == 65:  # RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE
@@ -459,8 +486,10 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None,
     keys = {2: 1, 3: 2, 4: 4, 5: 8, 6: 16, 7: 32, 0: 64, 8: 128, 1: 256, 9: 512}
     def inputs(port, device, index, key):
         _require(state["polls"] == 1 and state["videos"] == 0)
-        _require(port == 0 and device == 1 and index == 0 and key in (*keys, 14))
-        return int(bool(state["mask"] & keys.get(key, 0)))
+        _require(port in (0, 1) and device == 1 and index == 0 and key in (*keys, 14))
+        # This evidence lane carries P1 masks only. The adapter also polls P2;
+        # answer those valid queries neutrally, without mirroring P1 controls.
+        return int(port == 0 and bool(state["mask"] & keys.get(key, 0)))
 
     def log(level, message):
         # Ignore variadic payloads: only the fixed ABI prefix is inspected.
@@ -502,7 +531,7 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None,
         loaded = False
         try:
             loaded = bool(core.retro_load_game(c.byref(game)))
-            _require(loaded and not errors, "native load failure")
+            require_callback_condition(loaded and not errors, "native load failure")
             start_sequence = 0
             if checkpoint_state is not None:
                 size_fn = getattr(core, "retro_serialize_size", None)
@@ -526,7 +555,9 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None,
             for sequence in range(start_sequence + 1, maximum + 1):
                 state.update(sequence=sequence, mask=changes.get(sequence, state["mask"]), polls=0, videos=0)
                 core.retro_run()
-                _require(not errors and state["polls"] == state["videos"] == 1, "native replay failure")
+                require_callback_condition(
+                    not errors and state["polls"] == state["videos"] == 1,
+                    "native replay failure")
                 if checkpoint_frame == sequence and checkpoint_state is None:
                     size_fn = getattr(core, "retro_serialize_size", None)
                     save_fn = getattr(core, "retro_serialize", None)
@@ -561,7 +592,7 @@ def _replay_frames(core_path, bundle, changes, candidates, *, audio_pcm=None,
     finally:
         if content_context is not None:
             content_context.cleanup()
-    _require(not errors, "native cleanup failure")
+    require_callback_condition(not errors, "native cleanup failure")
     if audio_pcm is not None:
         return frames, dict(status="pass", stage="frontend_libretro_audio_callback_pre_flush",
                             format="pcm_s16le_interleaved_stereo", sample_rate_hz=48000,
@@ -735,6 +766,35 @@ def _worker(request):
     return result
 
 
+def _append_bounded_tail(tail: bytearray, block: bytes, limit: int) -> None:
+    if len(block) >= limit:
+        tail[:] = block[-limit:]
+        return
+    overflow = len(tail) + len(block) - limit
+    if overflow > 0:
+        del tail[:overflow]
+    tail.extend(block)
+
+
+def _raise_child_failure(reason: str, return_code: int | None, output_bytes: int,
+                         stderr_bytes: int, stderr_digest: str,
+                         stderr_tail: bytearray) -> None:
+    error = ReplayError("replay child failure")
+    error.diagnostic = {
+        "kind": "private_child_process",
+        "termination_reason": reason,
+        "exit_code": return_code if return_code is not None and return_code >= 0 else None,
+        "signal": -return_code if return_code is not None and return_code < 0 else None,
+        "output_bytes_seen": output_bytes,
+        "stderr_bytes_seen": stderr_bytes,
+        "stderr_bytes_retained": len(stderr_tail),
+        "stderr_truncated": stderr_bytes > len(stderr_tail),
+        "stderr_sha256": stderr_digest,
+        "stderr_tail": bytes(stderr_tail).decode("utf-8", "replace"),
+    }
+    raise error from None
+
+
 def _child(request):
     data = _canonical(request)
     _require(len(data) <= MAX_REQUEST_BYTES, "replay request budget exceeded")
@@ -747,33 +807,67 @@ def _child(request):
         process = subprocess.Popen([sys.executable, "-B", str(Path(__file__).resolve()), "--worker"],
                                    stdin=source, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         output = bytearray()
+        stderr_tail = bytearray()
+        stderr_digest = hashlib.sha256()
         selector = selectors.DefaultSelector()
         for stream in (process.stdout, process.stderr):
             selector.register(stream, selectors.EVENT_READ)
-        deadline, count = time.monotonic() + TIMEOUT_SECONDS, 0
+        deadline, count, stderr_bytes = time.monotonic() + TIMEOUT_SECONDS, 0, 0
+        failure_reason = None
+        result = None
+        return_code = None
         try:
             while selector.get_map():
-                _require(time.monotonic() < deadline, "replay timeout")
+                if time.monotonic() >= deadline:
+                    failure_reason = "timeout"
+                    break
                 for key, _ in selector.select(min(0.1, max(0, deadline - time.monotonic()))):
                     block = os.read(key.fileobj.fileno(), 65536)
                     if not block:
                         selector.unregister(key.fileobj)
                         continue
                     count += len(block)
-                    _require(count <= MAX_OUTPUT_BYTES, "replay output budget exceeded")
-                    if key.fileobj is process.stdout:
+                    is_stderr = key.fileobj is process.stderr
+                    if is_stderr:
+                        stderr_bytes += len(block)
+                        stderr_digest.update(block)
+                        _append_bounded_tail(
+                            stderr_tail, block, MAX_PRIVATE_CHILD_STDERR_BYTES)
+                    if count > MAX_OUTPUT_BYTES:
+                        failure_reason = "output_budget"
+                        break
+                    if not is_stderr:
                         output.extend(block)
-            _require(process.wait(timeout=max(0.01, deadline - time.monotonic())) == 0, "replay child failure")
-            return json.loads(output)
-        except (ValueError, subprocess.SubprocessError):
-            raise ReplayError("replay child failure") from None
+                if failure_reason is not None:
+                    break
+            if failure_reason is None:
+                try:
+                    return_code = process.wait(
+                        timeout=max(0.01, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    failure_reason = "timeout"
+                else:
+                    if return_code != 0:
+                        failure_reason = "worker_exit"
+                    else:
+                        try:
+                            result = json.loads(output)
+                        except (TypeError, ValueError):
+                            failure_reason = "invalid_worker_output"
+        except (OSError, subprocess.SubprocessError):
+            failure_reason = "supervisor_error"
         finally:
             if process.poll() is None:
                 process.kill()
-            process.wait()
+            return_code = process.wait()
             selector.close()
             process.stdout.close()
             process.stderr.close()
+        if failure_reason is not None:
+            _raise_child_failure(
+                failure_reason, return_code, count, stderr_bytes,
+                stderr_digest.hexdigest(), stderr_tail)
+        return result
 
 
 def _run_replay_request(core, bundle, invocation, configuration_identity, *,
@@ -1016,6 +1110,22 @@ if __name__ == "__main__":
         _require(len(request) <= MAX_REQUEST_BYTES)
         result = _worker(json.loads(request))
         print(json.dumps(result, sort_keys=True))
-    except Exception:
+    except Exception as error:
+        diagnostic = {"exception_type": type(error).__name__}
+        if isinstance(error, ReplayError):
+            diagnostic["replay_error_token"] = str(error)[:256]
+        private_failure = getattr(error, "diagnostic", None)
+        if isinstance(private_failure, dict):
+            diagnostic["private_failure"] = private_failure
+        traceback_bytes = "".join(traceback.format_exception(
+            type(error), error, error.__traceback__)).encode("utf-8", "replace")
+        traceback_tail = traceback_bytes[-MAX_PRIVATE_WORKER_TRACEBACK_BYTES:]
+        diagnostic.update(
+            traceback_bytes=len(traceback_bytes),
+            traceback_truncated=len(traceback_bytes) > len(traceback_tail),
+            traceback_tail=traceback_tail.decode("utf-8", "replace"),
+        )
+        print("GLUEYNEO_REPLAY_WORKER_FAILURE " + json.dumps(
+            diagnostic, sort_keys=True), file=sys.stderr)
         print('{"status":"fail","error":"replay failed"}')
         sys.exit(1)

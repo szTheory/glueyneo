@@ -139,3 +139,46 @@ Task 02 remains incomplete. The fresh observation core must be committed and
 rebuilt with current metadata, pass the exact no-launch Phase 09 pin preflight,
 and then pass a fresh bounded ZIP audio-only run plus strict receipt
 validation before the authorized visual/control/recovery campaign proceeds.
+
+## Fifth attempt: frontend complete, replay comparison failed
+
+At source `d7e70f06`, exact Phase 09 pin preflight passed before and after
+isolated observation-core configure/build. The actual ZIP frontend completed
+successfully with exit 0, all four frozen event transitions and 201 bounded
+observations. It reached the full horizon without either prior video wait.
+The subsequent isolated native replay child failed, leaving the overall
+receipt incomplete at binding. Audio and RSS remain unknown in that receipt;
+the frontend sampler's local measurement alone cannot promote them.
+
+- Outer incomplete report: `local/qualification/phase08-zip-6ca7543ba88c4e0aacc43138bacfe40e.json`
+- Inner trace: `local/qualification/phase06/run-b1e11beba4c04f848f7577e4a4d0a4fe/frontend-audio-trace.json`
+
+The replay wrapper previously discarded stderr, process termination details
+and the worker's Python exception. Bounded private diagnostics now distinguish
+worker exit, signal, timeout, invalid output and output-budget failure. They
+retain a capped stderr tail and the first native callback failure; public
+error strings stay finite. The existing 180-second replay, 8,192-frame,
+256 KiB combined-output and 1 MiB request limits remain unchanged. Independent
+review found no substantive issue in that diagnostic patch.
+
+After a server restart, read-only process checks found no surviving RetroArch
+or replay worker, and no completed result for the planned replay. A fresh
+diagnostic reused the retained actual invocation, matching read-only preserved
+core and hash-checked normalized bundle, without opening RetroArch. It failed
+at the first input callback: the replay host rejects valid player-two queries,
+while the current adapter polls both pads. The detailed failure stays private:
+`local/qualification/phase08-retained-replay-fa26c497cee24f33bb2c068670f43f6b/diagnostic.json`.
+
+The repair answers valid player-two queries neutrally in this P1-only evidence
+lane, independently of P1 controls. Unsupported ports/devices/indices/keys
+remain rejected, and the diagnostic L3 input remains neutral. The original C
+consumer fixture now queries all player-two game keys plus L3. Before the
+repair its isolated subprocess failed as expected; after the repair the full
+`test_frontend_replay.py` suite passed 19 tests in 1.313 seconds. No core or
+frozen schedule changed. A second retained native replay is saved at
+`local/qualification/phase08-retained-replay-ffef78898e234a6fb42974db41cad775/`;
+the native replay passed in 82.122 seconds, including complete callback PCM
+and frame sample counts. Focused independent review found the P2-neutral fix
+correct and the compiled consumer regression meaningful. This diagnostic does
+not rewrite or accept the earlier failed receipt. Next, commit the settled
+harness, safely refresh core metadata and run fresh source-bound qualification.

@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Autonomous v0.3 run active: Phase 08 observation-only repair committed and reviewed; preparing fresh bounded actual ZIP diagnostic with unchanged inputs and limits"
-last_updated: "2026-11-10T21:46:27Z"
+stopped_at: "Autonomous v0.3 run active: actual frontend completes; retained native PCM replay passes after reviewed P2-neutral harness repair; preparing fresh full qualification"
+last_updated: "2026-11-10T22:00:15Z"
 last_activity: 2026-11-10
-last_activity_desc: Compiled observer and full Python regressions plus independent review pass; odd-frame and terminal observation repair committed; actual receipt remains incomplete pending bounded retest
-state_head: 9e5ab6ad
+last_activity_desc: Replay failure traced to stale P1-only callback rejecting valid P2 polls; compiled regression and exact retained native PCM replay pass after repair
+state_head: d7e70f06
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 live qualification and repair active
-Last activity: The CPU diagnostic slice completes 3,600 callbacks without fault. Reviewed process-local ZIP input and cleanup, bounded replay sizing and paused-origin handoff are committed. The latest actual trace at 2c439374 reached all four frozen transitions and the full frame horizon, but the runner waited for an old-mask V row at an odd endpoint that the sparse observer never emits. The observation-only repair is committed as 9e5ab6ad after compiled observer, full Python and independent review checks. It changes only the existing L3-requested logging cadence and terminal observation request. Host contention was measured but does not explain the deterministic wait. Every failed attempt and its core remain preserved. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Last activity: The latest actual ZIP frontend run at d7e70f06 completes with exit 0 and all frozen events. Bounded private diagnostics identified the post-run replay failure: its P1-only input callback rejected valid P2 queries from the current adapter. The repaired replay host answers P2 neutrally; the original compiled C consumer regression, full replay test module and focused independent review pass. An exact retained native replay then passed complete callback PCM comparison in 82.122 seconds. Earlier failed receipts remain incomplete and unchanged. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
 Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
-Next action: Finish scoped source/report bookkeeping, refresh core metadata safely and run a new bounded one-boot trace. Then continue the full frozen cold-case/audio/recovery campaign and named phase gates when evidence permits. Root owns global state/roadmap and commits; the live-qualification executor owns the in-scope repair and actual attempts. No user action is needed.
+Next action: Commit settled replay diagnostics/P2-neutral repair, refresh observation-core metadata with exact pin preflight before/after isolated build, then run fresh full frozen qualification. Its initial normal audio trace remains fail-closed before controls and all ten cold visual cases. Preserve all per-boot limits, final actual recovery/notification/sentinel/RSS gates and independent phase review. Root owns execution and bookkeeping after the server restart; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 

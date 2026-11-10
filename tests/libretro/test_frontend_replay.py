@@ -205,8 +205,47 @@ class ReplayTests(unittest.TestCase):
                 replay._worker(request)
 
     def test_subprocess_invalid_request_exits_with_finite_failure(self):
-        with self.assertRaisesRegex(replay.ReplayError, "replay child failure"):
+        with self.assertRaisesRegex(replay.ReplayError, "replay child failure") as caught:
             replay._child({"private_path": "do-not-emit"})
+        error = caught.exception
+        self.assertEqual(str(error), "replay child failure")
+        self.assertNotIn("do-not-emit", str(error))
+        diagnostic = error.diagnostic
+        self.assertEqual(diagnostic["kind"], "private_child_process")
+        self.assertEqual(diagnostic["termination_reason"], "worker_exit")
+        self.assertEqual(diagnostic["exit_code"], 1)
+        self.assertIsNone(diagnostic["signal"])
+        self.assertIn("GLUEYNEO_REPLAY_WORKER_FAILURE", diagnostic["stderr_tail"])
+        self.assertIn("KeyError", diagnostic["stderr_tail"])
+        self.assertLessEqual(diagnostic["stderr_bytes_retained"],
+                             replay.MAX_PRIVATE_CHILD_STDERR_BYTES)
+
+    def test_child_failure_retains_bounded_private_stderr_and_exit_status(self):
+        import subprocess
+        original = subprocess.Popen
+        diagnostic = "private-native-message:" + "x" * 1024 + ":tail"
+        script = ("import sys; sys.stderr.write(" + repr(diagnostic) + "); "
+                  "sys.exit(23)")
+
+        def child(*args, **kwargs):
+            return original([sys.executable, "-c", script], **kwargs)
+
+        with mock.patch.object(replay.subprocess, "Popen", side_effect=child), \
+                mock.patch.object(replay, "MAX_PRIVATE_CHILD_STDERR_BYTES", 64):
+            with self.assertRaisesRegex(replay.ReplayError, "replay child failure") as caught:
+                replay._child({})
+
+        error = caught.exception
+        private = error.diagnostic
+        self.assertEqual(str(error), "replay child failure")
+        self.assertEqual(private["termination_reason"], "worker_exit")
+        self.assertEqual(private["exit_code"], 23)
+        self.assertIsNone(private["signal"])
+        self.assertEqual(private["stderr_bytes_seen"], len(diagnostic.encode()))
+        self.assertEqual(private["stderr_bytes_retained"], 64)
+        self.assertTrue(private["stderr_truncated"])
+        self.assertTrue(private["stderr_tail"].endswith(":tail"))
+        self.assertNotIn("private-native-message", str(error))
 
     def test_native_callback_contract_and_exception_latching(self):
         import ctypes as c
@@ -272,6 +311,23 @@ class ReplayTests(unittest.TestCase):
             with self.subTest(mode=mode), mock.patch.object(replay.c, "CDLL", return_value=core_for(mode)):
                 with self.assertRaises(replay.ReplayError):
                     replay._replay_frames("core", b"bundle", {1: 0}, {1})
+
+        with mock.patch.object(replay.c, "CDLL", return_value=core_for("invalid_input")):
+            with self.assertRaisesRegex(
+                    replay.ReplayError, "native replay failure") as caught:
+                replay._replay_frames("core", b"bundle", {1: 0}, {1})
+        self.assertEqual(str(caught.exception), "native replay failure")
+        self.assertEqual(caught.exception.diagnostic, {
+            "native_callback_failure": {
+                "callback": "inputs",
+                "exception_type": "ReplayError",
+                "replay_error_token": "invalid replay evidence",
+                "sequence": 1,
+                "input_polls": 1,
+                "video_callbacks": 0,
+                "audio_offset_bytes": 0,
+            },
+        })
 
         candidates = {3, 4, 5}
         changed_at_three = {1: 0, 3: 1}
@@ -410,16 +466,22 @@ class ReplayTests(unittest.TestCase):
     def test_child_timeout_output_overflow_and_crash_are_failures(self):
         import subprocess
         original = subprocess.Popen
-        for script, settings in (
-                ("import time; time.sleep(1)", {"TIMEOUT_SECONDS": 0.01}),
-                ("print('x'*10000)", {"MAX_OUTPUT_BYTES": 100}),
-                ("import os, signal; os.kill(os.getpid(), signal.SIGKILL)", {"TIMEOUT_SECONDS": 1})):
+        for script, settings, expected_reason in (
+                ("import time; time.sleep(1)", {"TIMEOUT_SECONDS": 0.01}, "timeout"),
+                ("print('x'*10000)", {"MAX_OUTPUT_BYTES": 100}, "output_budget"),
+                ("import os, signal; os.kill(os.getpid(), signal.SIGKILL)",
+                 {"TIMEOUT_SECONDS": 1}, "worker_exit")):
             def child(*args, **kwargs):
                 return original([sys.executable, "-c", script], **kwargs)
             with self.subTest(script=script), mock.patch.object(replay.subprocess, "Popen", side_effect=child), \
                     mock.patch.multiple(replay, **settings):
-                with self.assertRaises(replay.ReplayError):
+                with self.assertRaises(replay.ReplayError) as caught:
                     replay._child({})
+                self.assertEqual(str(caught.exception), "replay child failure")
+                self.assertEqual(caught.exception.diagnostic["termination_reason"],
+                                 expected_reason)
+                if expected_reason == "worker_exit":
+                    self.assertEqual(caught.exception.diagnostic["signal"], 9)
 
     def test_compiled_original_core_exercises_ctypes_callbacks_in_child(self):
         compiler = shutil.which("cc")
@@ -460,6 +522,11 @@ bool retro_load_game(const struct retro_game_info *game) {
 }
 void retro_run(void) {
   poll(); uint32_t rgb=input(0,1,0,2) ? 0x00010203 : 0x00040506;
+  /* The current core polls both pads even for a P1-only replay. P2 must
+   * remain neutral independently of P1; L3 is a host-only observation key. */
+  for(unsigned key=0;key<10;key++)
+    if(input(1,1,0,key)!=0) rgb=0x00ff00ff;
+  if(input(0,1,0,14)!=0) rgb=0x00ff00ff;
   for(unsigned i=0;i<320*224;i++) pixels[i]=rgb;
   static const int16_t samples[4]={17,-19,23,-29};
   video(pixels,320,224,1280); audio(samples,2);
