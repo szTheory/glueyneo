@@ -6127,10 +6127,12 @@ def frontend_returncode(process: subprocess.Popen[bytes]) -> int | None:
 
 
 def kill_launched_group(process: subprocess.Popen[bytes]) -> None:
-    """Kill the frontend's own session group while the leader is unreaped (pgid == pid).
+    """Kill the isolated frontend process group while its leader is unreaped.
 
-    The leader may be alive or an exited zombie; either pins the PID, so the group cannot
-    be a recycled one. After reaping nothing is signalled.
+    The leader's alive or zombie state pins its PID (pgid == pid), so the group
+    cannot be recycled. Process-local Cocoa launches keep the caller's session
+    and isolate only the process group; other launches use a new session. After
+    reaping, nothing is signalled.
     """
     pid = getattr(process, "pid", None)
     if not isinstance(pid, int) or pid <= 1 or getattr(process, "returncode", None) is not None:
@@ -7845,11 +7847,16 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
                 command.extend(("--play-replay", str(replay_path)))
             prior_crash_reports = crash_report_snapshot()
             started_at = time.time()
+            # Cocoa needs the caller's login session to register the GUI app.
+            # Keep process-local launches in that session, but give each child
+            # a private process group so targeted cleanup remains isolated.
+            launch_options = ({"start_new_session": False, "process_group": 0}
+                              if process_local else {"start_new_session": True})
             with launch_window():
                 process = subprocess.Popen(command, stdout=output,
                                            stderr=subprocess.STDOUT,
                                            stdin=subprocess.PIPE,
-                                           start_new_session=True)
+                                           **launch_options)
                 process._glueyneo_stdin_commands = True
                 process._glueyneo_command_trace = []
                 record_child_pid(getattr(args, "child_pid_file", None), process)

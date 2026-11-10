@@ -2882,12 +2882,53 @@ class ActiveSceneObservationTests(unittest.TestCase):
                     content_digest=smoke.sha256(content), core=core,
                     process_local=True, replay_file=replay, frame_limit=3660)
             command = popen.call_args.args[0]
+            launch_options = popen.call_args.kwargs
             self.assertIn("--play-replay", command)
             self.assertEqual(command[command.index("--play-replay") + 1], str(replay))
             self.assertIn("--max-frames=3660", command)
             self.assertIs(started, process)
+            self.assertIs(launch_options["start_new_session"], False)
+            self.assertEqual(launch_options["process_group"], 0)
             preflight.assert_not_called()
             focus.assert_not_called()
+
+    def test_legacy_continuation_launch_keeps_a_separate_session(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable, core, content = (root / name for name in
+                                         ("retroarch", "core.dylib", "game.zip"))
+            witness, config, log, process_log = (root / name for name in
+                                                  ("witness.py", "config.cfg",
+                                                   "retroarch.log", "process.log"))
+            for path in (executable, core, content, witness, config):
+                path.write_bytes(b"input")
+            identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                        "core_sha256": smoke.sha256(core),
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4326)
+            process.poll.return_value = None
+            with mock.patch.object(smoke, "validate_inputs",
+                                   return_value=(executable, core, content, identity)), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting") as preflight, \
+                 mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+                 mock.patch.object(smoke, "_wait_frontend_log_marker"), \
+                 mock.patch.object(smoke, "running_retroarch_pids", return_value={process.pid}), \
+                 mock.patch.object(smoke, "record_child_pid"), \
+                 mock.patch.object(smoke.subprocess, "Popen", return_value=process) as popen, \
+                 mock.patch.object(smoke, "launch_window", return_value=mock.MagicMock()):
+                started, _deadline, _digest = smoke._start_continuation_frontend(
+                    mock.Mock(timeout=5), executable=executable, content=content,
+                    observed_core=core, identity=identity, config=config, log=log,
+                    process_log=process_log, observed_digest=smoke.sha256(core),
+                    witness=witness, witness_digest=smoke.sha256(witness),
+                    content_digest=smoke.sha256(content), core=core)
+            self.assertIs(started, process)
+            self.assertIs(popen.call_args.kwargs["start_new_session"], True)
+            self.assertNotIn("process_group", popen.call_args.kwargs)
+            self.assertEqual(preflight.call_args_list,
+                             [mock.call(), mock.call(process=process)])
+            focus.assert_called_once_with(process)
 
     def test_continuation_launch_failure_retains_exit_code_and_log_sizes(self):
         with tempfile.TemporaryDirectory() as temporary:
