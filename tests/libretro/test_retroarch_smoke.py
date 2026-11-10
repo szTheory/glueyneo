@@ -5204,6 +5204,139 @@ class SingleInstanceTest(unittest.TestCase):
         self.assertTrue(process.terminated)
 
 
+class OwnedPIDActivationTests(unittest.TestCase):
+    """Visible activation must stay bound to one live, exact frontend PID."""
+
+    class Running:
+        def __init__(self, pid: object = 4321) -> None:
+            self.pid = pid
+            self.alive = True
+
+        def poll(self):
+            return None if self.alive else 1
+
+    def test_invalid_or_dead_owned_pid_refuses_before_enumerating(self) -> None:
+        for pid in (None, True, 0, -1, "4321"):
+            with self.subTest(pid=pid):
+                process = self.Running(pid)
+                with (mock.patch.object(smoke, "running_retroarch_pids") as pids,
+                      mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate):
+                    self.assertFalse(smoke.activate_owned_frontend_pid(process))
+                pids.assert_not_called()
+                activate.assert_not_called()
+
+        process = self.Running()
+        process.alive = False
+        with (mock.patch.object(smoke, "running_retroarch_pids") as pids,
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate):
+            self.assertFalse(smoke.activate_owned_frontend_pid(process))
+        pids.assert_not_called()
+        activate.assert_not_called()
+
+    def test_activation_requires_the_owned_pid_to_be_the_sole_preexisting_frontend(self) -> None:
+        for pids_before in (set(), {9999}, {4321, 9999}):
+            with self.subTest(pids_before=pids_before), \
+                    mock.patch.object(smoke, "running_retroarch_pids", return_value=pids_before), \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate:
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+            activate.assert_not_called()
+
+    def test_unavailable_pre_activation_process_readback_fails_closed(self) -> None:
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=smoke.SmokeBlocked("pre-launch", "unavailable")),
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate):
+            self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+        activate.assert_not_called()
+
+    def test_activation_requires_the_same_sole_frontend_afterward(self) -> None:
+        for pids_after in (set(), {9999}, {4321, 9999}):
+            with self.subTest(pids_after=pids_after), \
+                    mock.patch.object(smoke, "running_retroarch_pids",
+                                      side_effect=({4321}, pids_after)), \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                      return_value=True) as activate:
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+            activate.assert_called_once_with(4321)
+
+    def test_activation_requires_owned_process_to_remain_alive(self) -> None:
+        process = self.Running()
+
+        def activate(_pid):
+            process.alive = False
+            return True
+
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=({4321}, {4321})),
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                side_effect=activate)):
+            self.assertFalse(smoke.activate_owned_frontend_pid(process))
+
+    def test_activation_timeout_or_dispatch_exception_fails_closed(self) -> None:
+        for failure in (subprocess.TimeoutExpired(["/usr/bin/swift"], 8),
+                        OSError("Swift unavailable")):
+            with self.subTest(failure=type(failure).__name__), \
+                    mock.patch.object(smoke, "running_retroarch_pids", return_value={4321}), \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                      side_effect=failure):
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+
+    def test_post_activation_process_snapshot_runs_after_false_or_raised_dispatch(self) -> None:
+        for failure in (False, OSError("AppKit dispatch failed")):
+            with self.subTest(failure=failure), \
+                    mock.patch.object(smoke, "running_retroarch_pids",
+                                      side_effect=({4321}, {4321})) as pids, \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                      return_value=False,
+                                      side_effect=failure if isinstance(failure, Exception) else None):
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+            self.assertEqual(pids.call_count, 2)
+
+    def test_post_activation_snapshot_detects_extra_pid_even_when_dispatch_fails(self) -> None:
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=({4321}, {4321, 9999})) as pids,
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                return_value=False)):
+            self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+        self.assertEqual(pids.call_count, 2)
+
+    def test_appkit_activation_requires_successful_dispatch_and_frontmost_pid_readback(self) -> None:
+        for returncode in (4, 5):
+            with self.subTest(returncode=returncode), \
+                    mock.patch.object(smoke.sys, "platform", "darwin"), \
+                    mock.patch.object(smoke.subprocess, "run",
+                                      return_value=subprocess.CompletedProcess([], returncode)) as run:
+                self.assertFalse(smoke._activate_owned_pid_with_appkit(4321))
+
+            command = run.call_args.args[0]
+            self.assertEqual(command[:2], ["/usr/bin/swift", "-e"])
+            source = command[2]
+            self.assertIn("NSRunningApplication(processIdentifier: pid)", source)
+            self.assertIn("app.activate(options: [.activateIgnoringOtherApps])", source)
+            self.assertIn("NSWorkspace.shared.frontmostApplication?.processIdentifier == pid", source)
+            self.assertIn("RunLoop.current.run(until:", source)
+            self.assertEqual(run.call_args.kwargs["env"]["GLUEYNEO_TARGET_PID"], "4321")
+            self.assertEqual(run.call_args.kwargs["timeout"],
+                             smoke.OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS)
+
+    def test_appkit_activation_timeout_fails_closed_without_running_ui_code_in_test(self) -> None:
+        with (mock.patch.object(smoke.sys, "platform", "darwin"),
+              mock.patch.object(smoke.subprocess, "run",
+                                side_effect=subprocess.TimeoutExpired(["/usr/bin/swift"], 8)) as run):
+            self.assertFalse(smoke._activate_owned_pid_with_appkit(4321))
+        self.assertEqual(run.call_args.args[0][:2], ["/usr/bin/swift", "-e"])
+        self.assertEqual(run.call_args.kwargs["timeout"],
+                         smoke.OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS)
+
+    def test_success_requires_exact_before_and_after_snapshots_and_appkit_confirmation(self) -> None:
+        process = self.Running()
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=({4321}, {4321})) as pids,
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                return_value=True) as activate):
+            self.assertTrue(smoke.activate_owned_frontend_pid(process))
+        self.assertEqual(pids.call_count, 2)
+        activate.assert_called_once_with(4321)
+
 class OuterTimeoutTest(unittest.TestCase):
     """E6: an outer runner timeout must not orphan the launched frontend (uses a fake executable)."""
 

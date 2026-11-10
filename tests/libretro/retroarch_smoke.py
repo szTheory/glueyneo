@@ -5483,7 +5483,14 @@ def _activate_owned_pid_with_appkit(pid: int) -> bool:
         "import Foundation\n"
         'guard let pid = Int32(ProcessInfo.processInfo.environment["GLUEYNEO_TARGET_PID"] ?? "") else { exit(2) }\n'
         "guard let app = NSRunningApplication(processIdentifier: pid) else { exit(3) }\n"
-        "exit(app.activate(options: [.activateIgnoringOtherApps]) ? 0 : 4)\n"
+        "guard app.activate(options: [.activateIgnoringOtherApps]) else { exit(4) }\n"
+        f"let deadline = Date().addingTimeInterval({OWNED_PID_ACTIVATION_READBACK_TIMEOUT_SECONDS})\n"
+        "while Date() < deadline {\n"
+        "    if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { exit(0) }\n"
+        f"    let nextPoll = Date().addingTimeInterval({OWNED_PID_ACTIVATION_READBACK_POLL_SECONDS})\n"
+        "    RunLoop.current.run(until: min(nextPoll, deadline))\n"
+        "}\n"
+        "exit(5)\n"
     )
     environment = os.environ.copy()
     environment["GLUEYNEO_TARGET_PID"] = str(pid)
@@ -5491,11 +5498,47 @@ def _activate_owned_pid_with_appkit(pid: int) -> bool:
         result = subprocess.run(
             ["/usr/bin/swift", "-e", source], check=False,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=8, env=environment,
+            timeout=OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS, env=environment,
         )
     except (OSError, subprocess.SubprocessError):
         return False
     return result.returncode == 0
+
+
+OWNED_PID_ACTIVATION_READBACK_TIMEOUT_SECONDS = 2.0
+OWNED_PID_ACTIVATION_READBACK_POLL_SECONDS = 0.01
+OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS = 8.0
+
+
+def activate_owned_frontend_pid(process) -> bool:
+    """Opt in to activating one live owned RetroArch PID with native readback.
+
+    Both process-list snapshots must contain exactly the direct child PID, and
+    AppKit must report that same PID as frontmost after activation. Any missing
+    native service, ambiguous process set, activation error, or dead child fails
+    closed. Existing keyboard/focus flows do not call this helper implicitly.
+    """
+    try:
+        pid = getattr(process, "pid", None)
+        if type(pid) is not int or pid <= 0 or frontend_exited(process):
+            return False
+        if running_retroarch_pids() != {pid}:
+            return False
+        if frontend_exited(process):
+            return False
+        try:
+            activation_confirmed = _activate_owned_pid_with_appkit(pid)
+        except Exception:
+            activation_confirmed = False
+        # Always take the second process snapshot after dispatch was attempted:
+        # a failed UI binding can still have created another frontend process.
+        if running_retroarch_pids() != {pid}:
+            return False
+        return activation_confirmed is True and not frontend_exited(process)
+    except Exception:
+        # PID enumeration, process readback and native activation are evidence
+        # gates: inability to establish any one of them cannot authorize use.
+        return False
 
 
 def focus_owned_frontend(process) -> None:
