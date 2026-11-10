@@ -666,6 +666,41 @@ and full-path checks where they establish a distinct claim. Record the measured
 baseline, the in-scope reduction, and any remaining user-visible time before a
 shared-machine run.
 
+Phase 09 local qualification lesson (2026-11-09): after changing the
+qualification tool, allocate new no-replace manifests and outputs and refresh
+the tool digest. The input-compatibility preflight intentionally accepts the
+current tool digest, so also load route/audio manifests through the strict route
+path before launching the frontend. The saved `execution.env` values must be
+exported to child processes (`set -a; source ...; set +a`, or explicit
+`export`); a plain zsh `source` does not make them visible through
+`os.environ`. Bind screenshot video identity from the callback verified by the
+capture itself, then require strict receipt validation before reporting a live
+route pass or starting dependent audio. On this macOS host, the pinned Cocoa
+RetroArch/core Mach-O binaries cannot run in Docker Desktop's Linux VM; when a
+launch is blocked in AppKit by the sandbox, use a scoped command escalation for
+that bounded process and keep its pinned inputs/configuration/caps unchanged.
+
+Phase 09 continuation lesson (2026-11-10): before comparing identities across
+helpers, name the artifact domain each path represents. The selected game ZIP
+is RetroArch's launch content; the normalized GNMV bundle is an independent
+comparison input for state witnesses. Keep their paths and digests separate,
+revalidate each against its own captured identity, and add a regression where
+the valid files are intentionally distinct plus stale-path/byte rejection.
+When a private run stops before process launch, classify its earliest stage
+and validate the relevant contract before rebuilding or repeating upstream
+frontend evidence. For native acceptance binaries, choose the host-compatible
+process environment first; a container that cannot execute the pinned binary
+cannot make the same acceptance claim.
+
+The first fresh continuation then exposed a separate wiring gap: its production
+control called the legacy desktop screenshot smoke, which did not configure the
+copied Neo Geo system BIOS used by the current ZIP lane. Use the same owned
+stdin-controlled frontend path as input compatibility, prepare the isolated
+BIOS directory for ZIP content, and require the existing 720-frame video
+checkpoint before unload. Keep the sanitized startup diagnostics with private
+failure reports so a frontend exit is distinguishable from a gate or input
+failure without repeating upstream runs.
+
 ## CI/CD efficiency review
 
 Reaffirmed 2026-10-31: apply this review by default whenever observing an

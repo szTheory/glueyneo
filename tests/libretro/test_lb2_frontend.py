@@ -8584,6 +8584,8 @@ class PrivateStateContentBindingTests(unittest.TestCase):
             args = argparse.Namespace(
                 comparison_bundle=bundle, witness=Path("native-witness"), timeout=1.0)
             attempt = {"invocation_id": "a" * 24}
+            production_control_gate = smoke.SmokeBlocked(
+                "test", "reached process-local production-control helper")
 
             with mock.patch.object(smoke, "_private_state_scene", return_value=context), \
                     mock.patch.object(smoke, "_continuation_identity",
@@ -8591,14 +8593,23 @@ class PrivateStateContentBindingTests(unittest.TestCase):
                     mock.patch.object(smoke, "is_normalized_mvs_bundle",
                                       return_value=True), \
                     mock.patch.object(smoke, "validate_continuation_operation_matrix"), \
-                    mock.patch.object(smoke, "refuse_stacked_launch",
-                                      side_effect=smoke.SmokeBlocked(
-                                          "test", "reached launch safety gate")) as launch_gate:
-                with self.assertRaisesRegex(smoke.SmokeBlocked,
-                                            "reached launch safety gate"):
+                    mock.patch.object(smoke, "refuse_stacked_launch"), \
+                    mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                    mock.patch.object(
+                        smoke, "_run_private_state_production_control",
+                        side_effect=production_control_gate) as production_control, \
+                    mock.patch.object(smoke, "run_smoke") as legacy_smoke:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked,
+                        "reached process-local production-control helper"):
                     smoke._run_private_state_transaction(args, root, attempt)
 
-            launch_gate.assert_called_once_with()
+            production_control.assert_called_once_with(
+                args, root, executable=Path("retroarch"), core=Path("production-core"),
+                content=game.resolve(), identity=identity,
+                content_digest=hashlib.sha256(game.read_bytes()).hexdigest(),
+                attempt=attempt)
+            legacy_smoke.assert_not_called()
 
     def test_content_binding_rejects_changed_bundle_path_or_bytes(self):
         smoke = route.load_smoke()
@@ -8628,6 +8639,106 @@ class PrivateStateContentBindingTests(unittest.TestCase):
             with mock.patch.object(smoke, "is_normalized_mvs_bundle", return_value=True):
                 with self.assertRaises(smoke.SmokeBlocked):
                     validator(args, context)
+
+
+class PrivateStateProductionControlTests(unittest.TestCase):
+    def test_production_control_uses_process_local_frontend_and_copied_bios(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory(prefix="private-production-control-") as temporary:
+            root = Path(temporary)
+            content = root / "selected-game.zip"
+            content.write_bytes(b"selected game archive")
+            core = root / "production-core.dylib"
+            core.write_bytes(b"pinned production core")
+            witness = root / "retroarch-smoke.py"
+            witness.write_bytes(b"current witness")
+            bios = root / "neogeo.zip"
+            bios.write_bytes(b"pinned system BIOS")
+            system = root / "system"
+            system.mkdir(mode=0o700)
+            bios_copy = system / "neogeo.zip"
+            bios_copy.write_bytes(b"pinned system BIOS")
+            config = root / "control.cfg"
+            config.write_text("isolated production-control config\n")
+            captures = root / "captures"
+            identity = {
+                "core_sha256": hashlib.sha256(core.read_bytes()).hexdigest(),
+                "witness_sha256": hashlib.sha256(witness.read_bytes()).hexdigest(),
+                "retroarch_executable_sha256": "a" * 64,
+                "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+            }
+            executable = Path("RetroArch")
+            args = argparse.Namespace(content_route="zip", system_bios=bios,
+                                      witness=witness, timeout=30.0)
+            owner = mock.MagicMock()
+            owner.__enter__.return_value = owner
+            owner.process = object()
+            owner.log = root / "retroarch.log"
+            owner.deadline = time.monotonic() + 5.0
+            owner.exit_code = 0
+
+            with mock.patch.object(smoke, "prepare_zip_frontend_inputs",
+                                   return_value=(system, bios_copy,
+                                                 hashlib.sha256(bios.read_bytes()).hexdigest())) as prepare_bios, \
+                    mock.patch.object(smoke, "_continuation_work_tree",
+                                      return_value=(config, captures)) as make_tree, \
+                    mock.patch.object(smoke, "validate_inputs",
+                                      return_value=(executable, core.resolve(),
+                                                    content.resolve(), identity)), \
+                    mock.patch.object(smoke, "OwnedContinuationFrontend",
+                                      return_value=owner) as owner_factory, \
+                    mock.patch.object(smoke, "wait_for_mvs_video_checkpoint") as checkpoint, \
+                    mock.patch.object(smoke, "preflight_keyboard_posting") as keyboard_preflight:
+                result = smoke._run_private_state_production_control(
+                    args, root, executable=executable, core=core, content=content,
+                    identity=identity, content_digest=hashlib.sha256(
+                        content.read_bytes()).hexdigest(),
+                    attempt={"invocation_id": "b" * 24})
+
+            prepare_bios.assert_called_once()
+            self.assertEqual(make_tree.call_args.kwargs["system_directory"], system)
+            self.assertTrue(owner_factory.call_args.kwargs["process_local"])
+            self.assertFalse(owner_factory.call_args.kwargs["require_guest_ready"])
+            checkpoint.assert_called_once_with(
+                owner.process, owner_factory.call_args.kwargs["log"], mock.ANY)
+            self.assertGreater(checkpoint.call_args.args[2], 0)
+            keyboard_preflight.assert_not_called()
+            self.assertTrue(result["frontend_unloaded"])
+            self.assertEqual(result["identity"], identity)
+
+
+class PrivateStateFailureDiagnosticTests(unittest.TestCase):
+    def test_private_state_failure_report_keeps_safe_launch_diagnostics(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory(prefix="private-state-error-report-") as temporary:
+            root = Path(temporary)
+            report_path = root / "result.json"
+            diagnostic = {
+                "schema": "glueyneo.frontend.continuation-launch-diagnostic.v1",
+                "frontend_exit_code": 0,
+                "frontend_log_bytes": 128,
+                "process_output_bytes": 256,
+                "output": f"core load failed at {ROOT / 'local/private/game.zip'}",
+                "private_log_path": str(ROOT / "local/private/frontend.log"),
+            }
+            failure = smoke.SmokeBlocked(
+                "first-screenshot", "frontend exited before its first screenshot",
+                diagnostic=diagnostic)
+            args = argparse.Namespace(report=report_path)
+
+            with mock.patch.object(smoke, "validate_continuation_operation_matrix"), \
+                    mock.patch.object(smoke, "private_public_state_workspace",
+                                      return_value=(root, report_path)), \
+                    mock.patch.object(smoke, "_run_private_state_transaction",
+                                      side_effect=failure):
+                with self.assertRaises(smoke.SmokeBlocked):
+                    smoke.run_private_state(args)
+
+            stored = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(stored["diagnostic"]["frontend_exit_code"], 0)
+            self.assertEqual(stored["diagnostic"]["frontend_log_bytes"], 128)
+            self.assertNotIn("private_log_path", stored["diagnostic"])
+            self.assertNotIn(str(ROOT), stored["diagnostic"]["output"])
 
 
 class FreshSramPolicyTests(unittest.TestCase):
@@ -8689,7 +8800,9 @@ class FreshSramPolicyTests(unittest.TestCase):
                 mock.patch.object(smoke, "_continuation_identity", return_value=common), \
                 mock.patch.object(smoke, "refuse_stacked_launch"), \
                 mock.patch.object(smoke, "preflight_keyboard_posting"), \
-                mock.patch.object(smoke, "run_smoke", return_value=production), \
+                mock.patch.object(smoke, "_run_private_state_production_control",
+                                  return_value=production) as production_control, \
+                mock.patch.object(smoke, "run_smoke") as legacy_smoke, \
                 mock.patch.object(smoke, "_run_sram_policy_case",
                                   return_value=legacy) as legacy_case, \
                 mock.patch.object(smoke, "_run_fresh_sram_policy_case",
@@ -8703,6 +8816,8 @@ class FreshSramPolicyTests(unittest.TestCase):
                          ["restore-history", "preserve-current"])
         self.assertNotIn("legacy-same-process",
                          [item["policy"] for item in result["policies"]])
+        production_control.assert_called_once()
+        legacy_smoke.assert_not_called()
         legacy_case.assert_not_called()
 
     def test_policy_case_requires_a_fresh_lifecycle_result(self):

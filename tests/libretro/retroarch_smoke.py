@@ -8618,7 +8618,9 @@ def run_sram_policies(args: argparse.Namespace) -> dict[str, object]:
         # observed core performs its frontend state operations.
         refuse_stacked_launch()
         preflight_keyboard_posting()
-        production = run_smoke(args)
+        production = _run_private_state_production_control(
+            args, base, executable=executable, core=core, content=content,
+            identity=identity, content_digest=content_digest, attempt=attempt)
         if (production.get("frontend_unloaded") is not True or
                 not isinstance(production.get("identity"), dict) or
                 production["identity"].get("core_sha256") != identity["core_sha256"]):
@@ -8644,8 +8646,9 @@ def run_sram_policies(args: argparse.Namespace) -> dict[str, object]:
         attempt.update(status="fail", stage=error.stage,
                        reason=sanitize_diagnostic_text(str(error)),
                        identity=attempt.get("identity", {}))
-        if error.diagnostic is not None:
-            attempt["diagnostic"] = error.diagnostic
+        diagnostic = _private_state_diagnostic_record(error.diagnostic)
+        if diagnostic is not None:
+            attempt["diagnostic"] = diagnostic
         write_private_public_state_report(report_path, attempt)
         raise
     except Exception as error:
@@ -9594,6 +9597,81 @@ def _validate_private_state_content_binding(
         raise SmokeBlocked("identity", "private continuation content binding changed before launch")
 
 
+def _run_private_state_production_control(
+        args: argparse.Namespace, base: Path, *, executable: Path, core: Path,
+        content: Path, identity: dict[str, str], content_digest: str,
+        attempt: dict[str, object]) -> dict[str, object]:
+    """Prove the ordinary core loads through the bounded process-local path."""
+    invocation = attempt.get("invocation_id")
+    if not isinstance(invocation, str) or re.fullmatch(r"[0-9a-f]{24}", invocation) is None:
+        raise SmokeBlocked("identity", "production-control invocation identity is invalid")
+    work = base / f"production-control-{invocation}"
+    if work.exists() or work.is_symlink():
+        raise SmokeBlocked("launch", "production-control workspace already exists")
+    work.mkdir(mode=0o700)
+    savefiles = work / "savefiles"
+    savefiles.mkdir(mode=0o700)
+    system_directory = None
+    if getattr(args, "content_route", "gnmv") == "zip":
+        system_directory, _bios_copy, bios_digest = prepare_zip_frontend_inputs(
+            work, content, args.system_bios)
+        if bios_digest != sha256(args.system_bios):
+            raise SmokeBlocked("identity", "production-control BIOS copy differs from its pinned input")
+    config, _captures = _continuation_work_tree(
+        work, savefiles, state_route=True, autosave_interval=0,
+        system_directory=system_directory)
+    log, process_log = work / "retroarch.log", work / "process-output.log"
+    witness = args.witness.resolve()
+    witness_digest = sha256(witness)
+    if (sha256(core) != identity.get("core_sha256") or
+            sha256(content) != content_digest or
+            witness_digest != identity.get("witness_sha256")):
+        raise SmokeBlocked("identity", "production-control inputs changed before launch")
+    executable_now, core_now, content_now, production_identity = validate_inputs(args)
+    if (executable_now != executable or core_now != core.resolve() or
+            content_now != content.resolve() or
+            production_identity.get("retroarch_executable_sha256") !=
+                identity.get("retroarch_executable_sha256") or
+            production_identity.get("core_sha256") != identity.get("core_sha256")):
+        raise SmokeBlocked("identity", "production-control inputs changed before launch")
+    with OwnedContinuationFrontend(
+            args, executable=executable, content=content, observed_core=core,
+            identity=production_identity, config=config, log=log,
+            process_log=process_log, observed_digest=sha256(core),
+            witness=witness, witness_digest=witness_digest,
+            content_digest=content_digest, core=core, failure_root=base,
+            process_local=True, require_guest_ready=False) as owner:
+        process = owner.process
+        if process is None:
+            raise SmokeBlocked("launch", "production-control frontend did not start")
+        wait_for_mvs_video_checkpoint(
+            process, log, max(0.0, owner.deadline - time.monotonic()))
+    if owner.exit_code != 0:
+        raise SmokeBlocked("unload", "production-control frontend did not unload cleanly")
+    return {"status": "pass", "frontend_unloaded": True,
+            "identity": production_identity}
+
+
+def _private_state_diagnostic_record(diagnostic: object) -> dict[str, object] | None:
+    """Keep bounded launch facts while excluding paths and unrelated private fields."""
+    if not isinstance(diagnostic, dict):
+        return None
+    allowed = {
+        "schema", "stage", "return_code", "survived_before_screenshot",
+        "output_available", "output", "macos_crash_reason_available",
+        "macos_crash_reason", "frontend_exit_code", "frontend_log_bytes",
+        "process_output_bytes",
+    }
+    record: dict[str, object] = {}
+    for key in allowed & diagnostic.keys():
+        value = diagnostic[key]
+        if isinstance(value, str):
+            record[key] = sanitize_diagnostic_text(value)[:DIAGNOSTIC_OUTPUT_LIMIT]
+        elif value is None or type(value) in (bool, int):
+            record[key] = value
+    return record or None
+
+
 def _private_state_identity(context: dict[str, object], identity: dict[str, str],
                             observed_digest: str, witness_digest: str) -> dict[str, str]:
     scene = context["scene"]
@@ -9961,7 +10039,11 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         external_sram_write=False)
     refuse_stacked_launch()
     preflight_keyboard_posting()
-    production = production_control if production_control is not None else run_smoke(args)
+    production = (production_control if production_control is not None else
+                  _run_private_state_production_control(
+                      args, base, executable=executable, core=core, content=content,
+                      identity=identity, content_digest=content_digest,
+                      attempt=attempt))
     if (not isinstance(production, dict) or
             production.get("frontend_unloaded") is not True or
             not isinstance(production.get("identity"), dict) or
@@ -10544,6 +10626,9 @@ def run_private_state(args: argparse.Namespace) -> dict[str, object]:
                        failure_frames=[{"function": frame.name, "line": frame.lineno}
                                        for frame in trace[-6:]],
                        identity=attempt.get("identity", {}))
+        diagnostic = _private_state_diagnostic_record(error.diagnostic)
+        if diagnostic is not None:
+            attempt["diagnostic"] = diagnostic
         write_private_public_state_report(report_path, attempt)
         raise
     except Exception as error:
