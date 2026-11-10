@@ -58,10 +58,12 @@ class LB2FrontendContractTests(unittest.TestCase):
             SmokeBlocked = BlockedError
 
             def __init__(self):
+                self.clock = clock
                 self.wait_results = ["timeout", "pass"]
                 self.wait_calls = []
                 self.events = []
                 self.read_count = 0
+                self.marker_visible = False
 
             @staticmethod
             def frontend_exited(_process):
@@ -69,7 +71,7 @@ class LB2FrontendContractTests(unittest.TestCase):
 
             def read_frontend_log(self, _log):
                 self.read_count += 1
-                if checkpoint is None:
+                if checkpoint is None or not self.marker_visible:
                     return b""
                 return (
                     f"glueyneo: MVS video checkpoint: {checkpoint} frames\n"
@@ -80,6 +82,8 @@ class LB2FrontendContractTests(unittest.TestCase):
                 self.events.append("checkpoint-wait")
                 outcome = self.wait_results.pop(0)
                 if outcome == "timeout":
+                    self.clock.sleep(timeout)
+                    self.marker_visible = True
                     raise self.SmokeBlocked(
                         "video", "MVS video checkpoint timed out")
 
@@ -485,6 +489,26 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(smoke.read_count, 0)
         self.assertEqual(owner.command_trace, ["VERSION"])
         self.assertNotIn("recovery", production_control)
+
+    def test_production_video_720_marker_is_confirmed_without_frame_steps(self):
+        clock, smoke, owner = self.production_checkpoint_fixture(checkpoint=720)
+        production_control = {}
+        with mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            route.wait_for_input_compatibility_production_checkpoint(
+                owner, smoke, production_control)
+            owner.quit()
+
+        recovery = production_control["recovery"]
+        self.assertEqual(recovery["status"], "confirmed")
+        self.assertEqual(recovery["checkpoint_before_guest_frame"], 720)
+        self.assertEqual(recovery["checkpoint_after_guest_frame"], 720)
+        self.assertEqual(recovery["frame_advance_count"], 0)
+        self.assertEqual(recovery["command_order"], [])
+        self.assertEqual(smoke.wait_calls, [74.0, 38.0])
+        self.assertLessEqual(clock.now + smoke.wait_calls[1], owner.deadline - 8.0)
+        self.assertEqual(owner.command_trace, ["VERSION", "QUIT"])
+        self.assertEqual(smoke.events, ["checkpoint-wait", "checkpoint-wait", "QUIT"])
 
     def test_production_video_recovery_ignores_other_failures_and_exited_processes(self):
         for case in ("other-failure", "exited-process"):

@@ -10273,6 +10273,35 @@ def wait_for_input_compatibility_production_checkpoint(
 
     checkpoint = latest_input_compatibility_video_checkpoint(smoke, owner.log)
     recovery["checkpoint_before_guest_frame"] = checkpoint
+    if (checkpoint == INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET and
+            frame_limit >= INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET):
+        confirmation_timeout = (
+            owner.deadline - time.monotonic() -
+            INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
+        recovery["confirmation_timeout_seconds"] = round(
+            max(0.0, confirmation_timeout), 3)
+        if confirmation_timeout <= 0:
+            recovery["refusal_reason"] = (
+                "fixed-120-second-deadline-has-no-time-for-checkpoint-confirmation")
+            production_control["command_trace"] = list(owner.command_trace)
+            raise initial_error
+        try:
+            smoke.wait_for_mvs_video_checkpoint(
+                owner.process, owner.log, confirmation_timeout)
+        except smoke.SmokeBlocked as confirmation_error:
+            recovery.update(
+                status="failed", confirmation_failure={
+                    "stage": confirmation_error.stage,
+                    "detail": str(confirmation_error).splitlines()[0][:256],
+                })
+            production_control["command_trace"] = list(owner.command_trace)
+            raise confirmation_error from initial_error
+        recovery.update(
+            status="confirmed", frame_advance_count=0,
+            checkpoint_after_guest_frame=INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET,
+            command_order=[])
+        production_control["command_trace"] = list(owner.command_trace)
+        return
     steps = input_compatibility_recovery_frame_count(checkpoint, frame_limit)
     if steps is None:
         recovery["refusal_reason"] = (
