@@ -6615,6 +6615,22 @@ def capture_with_private_path(capture: object, captures_root: Path
     return {**capture, "_path": str(captures_root / relative)}
 
 
+def self_validate_route_attempt(manifest: dict[str, object], output: Path,
+                                attempt: dict[str, object]) -> None:
+    """Fail a live route before reporting success if its retained receipt is invalid."""
+    if attempt.get("status") != "pass":
+        return
+    try:
+        validate_receipt_record(manifest, output, attempt)
+    except QualificationError as error:
+        attempt.update(status="fail", failure={
+            "stage": "receipt", "reason": error.reason})
+    except Exception as error:
+        attempt.update(status="fail", failure={
+            "stage": "internal",
+            "reason": "route-receipt-self-validation-error-" + type(error).__name__})
+
+
 def run_route(manifest: dict[str, object], output: Path, smoke, *,
               selector_discovery: bool = False,
               audio_variant: str | None = None,
@@ -7833,6 +7849,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
     record_private_main_cpu_fault(attempt, log)
     if selector_discovery and attempt.get("status") == "discovered":
         validate_selector_discovery_contract(attempt)
+    elif audio_variant is None:
+        self_validate_route_attempt(manifest, output, attempt)
     attempt["completed_at_ns"] = time.time_ns()
     write_receipt(receipt_path, attempt)
     return attempt

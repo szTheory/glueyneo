@@ -4375,6 +4375,28 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(raised.exception.reason,
                          "active-capture-binding-invalid")
 
+    def test_live_route_downgrades_invalid_receipt_before_reporting_success(self):
+        attempt = {"status": "pass"}
+        validator_error = route.QualificationError(
+            "receipt", "private-route-receipt-did-not-pass-contract")
+        with mock.patch.object(route, "validate_receipt_record",
+                               side_effect=validator_error) as validate:
+            route.self_validate_route_attempt({}, self.output, attempt)
+
+        validate.assert_called_once_with({}, self.output, attempt)
+        self.assertEqual(attempt, {
+            "status": "fail",
+            "failure": {
+                "stage": "receipt",
+                "reason": "private-route-receipt-did-not-pass-contract",
+            },
+        })
+
+        failed_attempt = {"status": "fail"}
+        with mock.patch.object(route, "validate_receipt_record") as validate:
+            route.self_validate_route_attempt({}, self.output, failed_attempt)
+        validate.assert_not_called()
+
     def test_route_receipt_keeps_guest_sample_and_video_sequence_domains_separate(self):
         manifest = route.load_manifest(self.write_manifest(), self.output)
         receipt_path, receipt = self.make_receipt(manifest)
