@@ -6620,6 +6620,7 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     input_identity=input_identity, sources=sources,
                     importer_identity=importer_identity,
                     failure_stage=audio_trace.get("failure_stage"),
+                    process_local_input=content_route == "zip",
                     report_path=phase08_report_path)
             return {**failure, "audio_evidence": {key: audio_trace.get(key) for key in
                     ("status", "capture_status", "route_status", "audibility",
@@ -8324,9 +8325,22 @@ def _phase08_zip_memory_measurement_is_valid(value: object,
              "process-level resident-set snapshot, not allocator-stage accounting."))
 
 
+def _phase08_zip_frontend_failure_reason(stage: str, *,
+                                        process_local_input: bool) -> str:
+    """Keep process-local transport faults distinct from host input authority."""
+    if type(process_local_input) is not bool:
+        return "frontend_audio_trace_incomplete"
+    if stage == "input" and process_local_input is True:
+        return "frontend_process_local_input_incomplete"
+    if stage == "input":
+        return "frontend_input_authority_unavailable"
+    return "frontend_audio_trace_incomplete"
+
+
 def _record_phase08_zip_frontend_block(*, input_identity: object,
                                        sources: object, importer_identity: object,
                                        failure_stage: object,
+                                       process_local_input: bool = False,
                                        report_path: Path = PHASE08_ZIP_REPORT_PATH) -> bool:
     """Persist a ZIP frontend prelaunch/trace block without promoting claims."""
     unknown_predicates = {name: "unknown" for name in
@@ -8336,8 +8350,8 @@ def _record_phase08_zip_frontend_block(*, input_identity: object,
     unknown_memory, _ = _phase08_zip_memory_measurement()
     stage = (failure_stage if isinstance(failure_stage, str) and
              re.fullmatch(r"[A-Za-z0-9._-]{1,64}", failure_stage) else "unknown")
-    reason = ("frontend_input_authority_unavailable" if stage == "input" else
-              "frontend_audio_trace_incomplete")
+    reason = _phase08_zip_frontend_failure_reason(
+        stage, process_local_input=process_local_input)
     return write_phase08_zip_report({
         "status": "incomplete", "content_route": "zip",
         "input_identity": input_identity,

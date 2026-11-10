@@ -102,6 +102,20 @@ class Phase08ZipRouteTests(unittest.TestCase):
         self.assertEqual(report["unverified_roles"],
                          ["memory_high_water", "notification", "scene", "sound"])
 
+    def test_process_local_zip_input_fault_is_not_misreported_as_host_authority(self) -> None:
+        from tools.mvs import qualify_local_boot as q
+        with mock.patch.object(q, "write_phase08_zip_report", return_value=True) as write:
+            self.assertTrue(q._record_phase08_zip_frontend_block(
+                input_identity=[{"sha256": "a" * 64}],
+                sources={"core_sha256": "b" * 64},
+                importer_identity={"scope": "production", "path": "/current/importer",
+                                   "sha256": "c" * 64},
+                failure_stage="input", process_local_input=True))
+        report = write.call_args.args[0]
+        self.assertEqual(report["blocked_reason"],
+                         "frontend_process_local_input_incomplete")
+        self.assertEqual(report["blocked_stage"], "input")
+
     def test_zip_report_requires_notification_and_memory_evidence_for_completion(self) -> None:
         from tools.mvs import qualify_local_boot as q
         shared = dict(report_written=True, identities_ok=True, temporal_ok=True,

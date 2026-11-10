@@ -6940,6 +6940,55 @@ class LeaderSweepTest(unittest.TestCase):
 
 
 class InputOnlyReplayTests(unittest.TestCase):
+    def test_process_local_startup_and_frozen_active_replays_fit_private_byte_limit(self):
+        startup_masks = getattr(smoke, "compile_process_local_startup_hold_masks", None)
+        self.assertTrue(
+            callable(startup_masks),
+            "the process-local boot needs bounded held Coin/Start programs",
+        )
+
+        coin = startup_masks(1, 3600)
+        start = startup_masks(2, 3600)
+        self.assertEqual(coin, [0, *([1] * 3600)])
+        self.assertEqual(start, [0, *([2] * 3600)])
+
+        events = [(3001, 0x40), (3011, 0)]
+        active = smoke.compile_active_scene_callback_masks(events, 3600)
+        self.assertEqual(active, [0] * 3002 + [0x40] * 10 + [0] * 589)
+        active_ranges = smoke._process_local_active_dense_ranges(events, [], 3600)
+
+        schedules = (
+            ("coin", coin, [(2, 12)]),
+            ("start", start, [(2, 2)]),
+            ("active", active, active_ranges),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name, masks, dense_ranges in schedules:
+                with self.subTest(name=name):
+                    path = root / f"{name}.bsv"
+                    result = smoke.write_private_bsv_replay(
+                        path, masks, dense_ranges=dense_ranges)
+                    encoded = smoke.read_private_regular_file(
+                        path, smoke.PROCESS_LOCAL_REPLAY_MAX_BYTES)
+                    self.assertLessEqual(len(encoded), smoke.PROCESS_LOCAL_REPLAY_MAX_BYTES)
+                    self.assertEqual(result["bytes"], len(encoded))
+                    self.assertEqual(result["callback_sample_count"], len(masks) - 1)
+                    self.assertEqual(
+                        encoded,
+                        smoke.mvs_input_replay_bytes(
+                            masks, dense_ranges=dense_ranges, force_two_ports=True),
+                    )
+
+            active_bytes = (root / "active.bsv").read_bytes()
+
+            def l3(sequence):
+                offset = 40 + (sequence - 2) * 260 + 3 + 14 * 8
+                return struct.unpack_from("<BBBBHh", active_bytes, offset)[-1]
+
+            self.assertEqual([l3(sequence) for sequence in (3000, 3001, 3003, 3005, 3006)],
+                             [0, 1, 1, 1, 0])
+
     def test_sample_history_can_be_complete_while_video_callback_is_sparse(self):
         invocation = "b" * 32
         text = (

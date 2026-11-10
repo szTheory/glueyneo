@@ -2959,6 +2959,15 @@ def compile_active_scene_callback_masks(events: list[tuple[int, int]],
     return masks
 
 
+def compile_process_local_startup_hold_masks(mask: int,
+                                             active_frames: int) -> list[int]:
+    """Compile a bounded held Coin/Start replay from the existing scene horizon."""
+    if (type(mask) is not int or mask not in (1, 2) or
+            type(active_frames) is not int or not 1 <= active_frames <= 3600):
+        raise SmokeBlocked("input", "invalid process-local startup hold bounds")
+    return [0, *([mask] * active_frames)]
+
+
 def active_scene_expected_mask_changes(origin_sample_sequence: int,
                                        callback_masks: list[int]) -> dict[int, int]:
     """Return only the exact changed-mask rows within the replay horizon."""
@@ -7151,7 +7160,8 @@ def _run_process_local_startup(collector: MVSObservationCollector,
     """Apply the observed R/Coin/R+600/Start/P boot contract over owned stdin."""
     ready_video = ready["successful_video_sequence"]
     ready_sample = ready["sample_sequence"]
-    coin_masks = [0, *([1] * (8192 - 1))]
+    coin_masks = compile_process_local_startup_hold_masks(
+        1, schedule["active_frames"])
     collector.expect_mask(1)
     owner.play(coin_masks, dense_ranges=[(2, 12)])
     coin_sample = _wait_for_input_sample(collector, 1, ready_sample, remaining)
@@ -7176,7 +7186,8 @@ def _run_process_local_startup(collector: MVSObservationCollector,
     collector.wait_for_video(ready_video + 600, 0, remaining(),
                              accept_historical_match=True)
 
-    start_masks = [0, *([2] * (8192 - 1))]
+    start_masks = compile_process_local_startup_hold_masks(
+        2, schedule["active_frames"])
     collector.expect_mask(2)
     owner.play(start_masks, dense_ranges=[(2, 2)])
     start = None
