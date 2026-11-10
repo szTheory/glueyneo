@@ -8561,6 +8561,75 @@ class FreshProcessContractTests(unittest.TestCase):
             smoke.extract_mvs_memory(self.synthetic_gnst(0x12345678))
 
 
+class PrivateStateContentBindingTests(unittest.TestCase):
+    def test_transaction_keeps_game_zip_and_normalized_comparison_bundle_distinct(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory(prefix="private-content-binding-") as temporary:
+            root = Path(temporary)
+            bundle = root / "normalized.gnmv"
+            bundle.write_bytes(b"normalized comparison bundle")
+            game = root / "selected-game.zip"
+            game.write_bytes(b"selected game archive")
+            context = {
+                "content": bundle.resolve(),
+                "content_digest": hashlib.sha256(bundle.read_bytes()).hexdigest(),
+                "capture_frame": 1,
+                "masks": [0, 0, 0x20, 0, 0x40, 0],
+            }
+            identity = {"core_sha256": "c" * 64}
+            continuation_identity = (
+                Path("retroarch"), Path("production-core"), game.resolve(),
+                Path("observed-core"), identity, "d" * 64, "e" * 64,
+                hashlib.sha256(game.read_bytes()).hexdigest())
+            args = argparse.Namespace(
+                comparison_bundle=bundle, witness=Path("native-witness"), timeout=1.0)
+            attempt = {"invocation_id": "a" * 24}
+
+            with mock.patch.object(smoke, "_private_state_scene", return_value=context), \
+                    mock.patch.object(smoke, "_continuation_identity",
+                                      return_value=continuation_identity), \
+                    mock.patch.object(smoke, "is_normalized_mvs_bundle",
+                                      return_value=True), \
+                    mock.patch.object(smoke, "validate_continuation_operation_matrix"), \
+                    mock.patch.object(smoke, "refuse_stacked_launch",
+                                      side_effect=smoke.SmokeBlocked(
+                                          "test", "reached launch safety gate")) as launch_gate:
+                with self.assertRaisesRegex(smoke.SmokeBlocked,
+                                            "reached launch safety gate"):
+                    smoke._run_private_state_transaction(args, root, attempt)
+
+            launch_gate.assert_called_once_with()
+
+    def test_content_binding_rejects_changed_bundle_path_or_bytes(self):
+        smoke = route.load_smoke()
+        validator = getattr(smoke, "_validate_private_state_content_binding", None)
+        self.assertTrue(callable(validator),
+                        "fresh continuation must revalidate its normalized bundle binding")
+        with tempfile.TemporaryDirectory(prefix="private-content-binding-stale-") as temporary:
+            root = Path(temporary)
+            bundle = root / "normalized.gnmv"
+            bundle.write_bytes(b"normalized comparison bundle")
+            args = argparse.Namespace(comparison_bundle=bundle)
+            context = {"content": bundle.resolve(),
+                       "content_digest": hashlib.sha256(bundle.read_bytes()).hexdigest()}
+
+            with mock.patch.object(smoke, "is_normalized_mvs_bundle", return_value=True):
+                validator(args, context)
+
+            alternate = root / "same-bytes-different-path.gnmv"
+            alternate.write_bytes(bundle.read_bytes())
+            args.comparison_bundle = alternate
+            with mock.patch.object(smoke, "is_normalized_mvs_bundle", return_value=True):
+                with self.assertRaises(smoke.SmokeBlocked):
+                    validator(args, context)
+
+            args.comparison_bundle = bundle
+            bundle.write_bytes(b"changed normalized bundle")
+            with mock.patch.object(smoke, "is_normalized_mvs_bundle", return_value=True):
+                with self.assertRaises(smoke.SmokeBlocked):
+                    validator(args, context)
+
+
 class FreshSramPolicyTests(unittest.TestCase):
     def policy_states(self):
         smoke = route.load_smoke()

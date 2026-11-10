@@ -9574,6 +9574,26 @@ def _private_state_scene(args: argparse.Namespace, base: Path) -> dict[str, obje
     }
 
 
+def _validate_private_state_content_binding(
+        args: argparse.Namespace, context: dict[str, object]) -> None:
+    """Recheck the normalized comparison bundle independently of the game ZIP."""
+    supplied = getattr(args, "comparison_bundle", None)
+    bound_path = context.get("content")
+    bound_digest = context.get("content_digest")
+    if (not isinstance(supplied, Path) or not isinstance(bound_path, Path) or
+            not isinstance(bound_digest, str)):
+        raise SmokeBlocked("identity", "private continuation content binding changed before launch")
+    try:
+        bundle = read_private_regular_file(supplied, GNMV_LB2_MAX_BYTES)
+        supplied_path = supplied.resolve(strict=True)
+    except (OSError, SmokeBlocked) as error:
+        raise SmokeBlocked("identity", "private continuation content binding changed before launch") from error
+    if (supplied_path != bound_path or
+            hashlib.sha256(bundle).hexdigest() != bound_digest or
+            not is_normalized_mvs_bundle(bundle)):
+        raise SmokeBlocked("identity", "private continuation content binding changed before launch")
+
+
 def _private_state_identity(context: dict[str, object], identity: dict[str, str],
                             observed_digest: str, witness_digest: str) -> dict[str, str]:
     scene = context["scene"]
@@ -9709,8 +9729,7 @@ def _run_private_state_transaction_same_process_legacy(
     context = _private_state_scene(args, base)
     executable, core, content, observed_core, identity, observed_digest, \
         witness_digest, content_digest = _continuation_identity(args, attempt)
-    if content != context["content"] or content_digest != context["content_digest"]:
-        raise SmokeBlocked("identity", "private continuation content binding changed before launch")
+    _validate_private_state_content_binding(args, context)
     capture_frame = context["capture_frame"]
     masks = context["masks"]
     future_masks = masks[capture_frame + 1:capture_frame + 5]
@@ -9929,8 +9948,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     context = _private_state_scene(args, base)
     executable, core, content, observed_core, identity, observed_digest, \
         witness_digest, content_digest = _continuation_identity(args, attempt)
-    if content != context["content"] or content_digest != context["content_digest"]:
-        raise SmokeBlocked("identity", "private continuation content binding changed before launch")
+    _validate_private_state_content_binding(args, context)
     capture_frame = context["capture_frame"]
     masks = context["masks"]
     future_masks = masks[capture_frame + 1:capture_frame + 5]
