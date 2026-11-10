@@ -315,6 +315,35 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 historical, current, text, work_directory=work,
                 capture_directory=captures, system_directory=system,
                 process_local_input=True))
+            # The accepted older P1 baseline predates explicit P2 keyboard
+            # bindings. Keep its identity intact and allow only the known map.
+            p2_keys = {
+                "input_player2_up", "input_player2_down", "input_player2_left",
+                "input_player2_right", "input_player2_select", "input_player2_start",
+                "input_player2_b", "input_player2_a", "input_player2_y", "input_player2_x",
+            }
+            legacy_text = "\n".join(line for line in historical_lines
+                                    if line.partition("=")[0].strip() not in p2_keys)
+            legacy = q._frontend_configuration_identity(
+                legacy_text, work_directory=work, capture_directory=captures,
+                system_directory=system)
+            self.assertIsNotNone(legacy)
+            self.assertNotEqual(legacy, historical)
+            self.assertTrue(q._active_frontend_configuration_matches_historical(
+                legacy, current, text, work_directory=work,
+                capture_directory=captures, system_directory=system,
+                process_local_input=True))
+            for old, new in (('input_player2_up = "i"', 'input_player2_up = "u"'),
+                             ('input_player2_up = "i"\n', ''),
+                             ('video_scale = "2"', 'video_scale = "3"')):
+                changed = text.replace(old, new)
+                changed_identity = q._frontend_configuration_identity(
+                    changed, work_directory=work, capture_directory=captures,
+                    system_directory=system, process_local_input=True)
+                self.assertFalse(q._active_frontend_configuration_matches_historical(
+                    legacy, changed_identity, changed, work_directory=work,
+                    capture_directory=captures, system_directory=system,
+                    process_local_input=True))
             self.assertFalse(smoke.validate_active_config_destinations(
                 text.replace('network_cmd_enable = "false"',
                              'network_cmd_enable = "true"'),

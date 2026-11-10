@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**Two earlier Terminal campaigns passed the ten scene/sound cases at their covered source. The current autonomous run repaired the reached CPU forms, process-local replay handoff and requested video logging. Its latest actual frontend run completes with all frozen input transitions, and its separate replay failure was traced to a stale player-two query guard. The reviewed harness repair passes exact retained native PCM comparison; fresh source-bound full qualification is next. Current-source scene, memory and recovery acceptance remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**Earlier Terminal campaigns retain their covered-source results. The current run passed all audio traces and controls, and the first visual case passed native RGB comparison. A historical-config check rejected the later P2 keyboard map; its narrow compatibility repair now passes regression, offline capture checks and independent review. Fresh full qualification remains necessary, with current scene, memory and recovery acceptance incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 

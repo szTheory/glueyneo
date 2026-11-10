@@ -182,3 +182,38 @@ and frame sample counts. Focused independent review found the P2-neutral fix
 correct and the compiled consumer regression meaningful. This diagnostic does
 not rewrite or accept the earlier failed receipt. Next, commit the settled
 harness, safely refresh core metadata and run fresh source-bound qualification.
+
+## Full campaign at 27df7ffe: audio passes, historical config gap
+
+The fresh serial production campaign passed all four audio traces (normal
+action, omitted-fire control, muted action and disabled action) and their
+paired control checks. The first cold visual case completed its frontend run
+and all six captures passed native RGB replay. Its later historical-config
+gate rejected the receipt, so the remaining nine visual cases and recovery
+did not run. The command ended after 710.44 seconds; the frontend process set
+was empty. This remains an incomplete attempt, not Phase 08 acceptance.
+
+- Invocation/preparation/logs: `build/phase08-06/full-campaign-d3402dda102a4927b98d1b4672749c5b/`
+- Outer report: `local/qualification/phase08-zip-868bc675103c44afa44752eda07380f8.json`
+- Rejected visual record: `local/qualification/phase06/run-2fa583925469495c9ab86fecd0e70d95/frontend-case.json`
+
+Read-only comparison against the hash-verified frozen calibration report
+isolated the difference: today's config includes ten exact P2 keyboard
+bindings, while the accepted older P1 baseline predates them. Other additions
+were already covered by the explicit save-safety/process-local policy. The
+compatibility checker now retains its existing comparison and permits one
+additional process-local comparison only after verifying every value in that
+fixed P2 map. It removes only those ten fields for the legacy comparison;
+the complete current configuration identity remains recorded and bound.
+Sampled input history, neutral P2 native replay, video, network settings and
+every capture predicate retain their checks. No frozen contract was edited.
+
+The regression fails on the legacy config shape before the repair and passes
+after it, including changed/missing P2 fields and changed-video rejection.
+The first test invocation named the wrong existing class and failed discovery;
+that is diagnostic setup, not RED evidence. The corrected test failed its
+intended assertion before the implementation change. All 21 affected
+config/ZIP/recovery tests then passed, and the retained real visual config
+and exact input gates passed read-only reevaluation. Focused independent
+review found no unintended acceptance widening. The earlier failed record
+was not rewritten or promoted. A new current-source campaign is still needed.

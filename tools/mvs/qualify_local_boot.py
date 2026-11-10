@@ -5277,7 +5277,29 @@ def _active_frontend_configuration_matches_historical(
     compatible_identity = _frontend_configuration_identity(
         historical_text, work_directory=work_directory,
         capture_directory=capture_directory, system_directory=system_directory)
-    return compatible_identity == historical_identity
+    if compatible_identity == historical_identity:
+        return True
+    if not process_local_input:
+        return False
+    # The original P1 baseline predates the adapter's explicit P2 keyboard map.
+    # Process-local replay supplies both pads; P2 stays neutral, and the caller
+    # separately checks the complete sampled input history. Permit only this
+    # exact later map, while retaining the full current configuration identity.
+    player2_settings = {
+        "input_player2_up": '"i"', "input_player2_down": '"k"',
+        "input_player2_left": '"j"', "input_player2_right": '"l"',
+        "input_player2_select": '"num3"', "input_player2_start": '"num4"',
+        "input_player2_b": '"b"', "input_player2_a": '"n"',
+        "input_player2_y": '"m"', "input_player2_x": '"o"',
+    }
+    if any(settings.get(key) != value for key, value in player2_settings.items()):
+        return False
+    legacy_text = "\n".join(line for line in historical_lines
+                            if line.partition("=")[0].strip() not in player2_settings)
+    return _frontend_configuration_identity(
+        legacy_text, work_directory=work_directory,
+        capture_directory=capture_directory,
+        system_directory=system_directory) == historical_identity
 
 
 def _active_frontend_route_valid(actual: object, media_pair: tuple[Path, Path],
