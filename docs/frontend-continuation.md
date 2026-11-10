@@ -187,6 +187,11 @@ fresh typed receipt passes against the installed pinned build. The lower-level
 `retroarch_smoke.py --continuation-route private-state` command retains its
 standalone contract and `GLUEYNEO_FRONTEND_WORK` requirements.
 
+The Phase 09 macOS actual-frontend qualification path requires Python 3.11 or
+newer for process-local launches. This narrow harness requirement allows Cocoa
+to stay in the login session while the child uses an isolated process group; it
+does not establish a project-wide Python version floor.
+
 ```sh
 # Enable the local observation target (production defaults keep it off), then
 # build it and the independent native witness before running the route:

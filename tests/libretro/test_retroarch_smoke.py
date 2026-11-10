@@ -2930,6 +2930,35 @@ class ActiveSceneObservationTests(unittest.TestCase):
                              [mock.call(), mock.call(process=process)])
             focus.assert_called_once_with(process)
 
+    def test_process_local_launch_requires_python_311_before_frontend_side_effects(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable, core, content = (root / name for name in
+                                         ("retroarch", "core.dylib", "game.zip"))
+            witness, config, log, process_log = (root / name for name in
+                                                  ("witness.py", "config.cfg",
+                                                   "retroarch.log", "process.log"))
+            for path in (executable, core, content, witness, config):
+                path.write_bytes(b"input")
+            identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                        "core_sha256": smoke.sha256(core),
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            with mock.patch.object(smoke.sys, "version_info", (3, 10)), \
+                 mock.patch.object(smoke, "refuse_stacked_launch") as refuse, \
+                 mock.patch.object(smoke.subprocess, "Popen") as popen, \
+                 self.assertRaisesRegex(
+                     smoke.SmokeBlocked,
+                     "process-local RetroArch launch requires Python 3.11 or newer"):
+                smoke._start_continuation_frontend(
+                    mock.Mock(timeout=5), executable=executable, content=content,
+                    observed_core=core, identity=identity, config=config, log=log,
+                    process_log=process_log, observed_digest=smoke.sha256(core),
+                    witness=witness, witness_digest=smoke.sha256(witness),
+                    content_digest=smoke.sha256(content), core=core,
+                    process_local=True)
+            refuse.assert_not_called()
+            popen.assert_not_called()
+
     def test_continuation_launch_failure_retains_exit_code_and_log_sizes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -7817,9 +7817,14 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
     config_digest = sha256(config)
     process: subprocess.Popen[bytes] | None = None
     try:
-        refuse_stacked_launch()
         if type(process_local) is not bool or (replay_file is not None and not process_local):
             raise SmokeBlocked("input", "invalid process-local replay launch policy")
+        if process_local and sys.version_info < (3, 11):
+            raise SmokeBlocked(
+                "launch",
+                "process-local RetroArch launch requires Python 3.11 or newer "
+                "for isolated process-group startup")
+        refuse_stacked_launch()
         if (frame_limit is not None and
                 (type(frame_limit) is not int or not 1 <= frame_limit <= 8192)):
             raise SmokeBlocked("input", "invalid frontend frame limit")
