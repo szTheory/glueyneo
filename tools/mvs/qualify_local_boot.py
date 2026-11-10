@@ -5190,15 +5190,20 @@ def active_scene_frontend_capture_is_valid(
 
 def _frontend_configuration_identity(text: object, *, work_directory: Path | None = None,
                                      capture_directory: Path | None = None,
-                                     system_directory: Path | None = None) -> str | None:
+                                     system_directory: Path | None = None,
+                                     process_local_input: bool = False) -> str | None:
     """Bind settings while canonicalizing only host-owned temporary destinations."""
-    if not isinstance(text, str) or len(text.encode("utf-8")) > 12 * 1024:
+    if (type(process_local_input) is not bool or not isinstance(text, str) or
+            len(text.encode("utf-8")) > 12 * 1024):
         return None
     if (not isinstance(work_directory, Path) or not work_directory.is_absolute()
             or not isinstance(capture_directory, Path) or not capture_directory.is_absolute()
             or not _load_retroarch_smoke().validate_active_config_destinations(
                 text, work_directory, capture_directory,
-                system_directory=system_directory)):
+                savestates=(work_directory / "savestates"
+                            if process_local_input else None),
+                system_directory=system_directory,
+                process_local_input=process_local_input)):
         return None
     destinations = {"content_history_path", "savefile_directory", "savestate_directory",
                     "system_directory", "cache_directory", "screenshot_directory", "log_dir",
@@ -5215,7 +5220,8 @@ def _frontend_configuration_identity(text: object, *, work_directory: Path | Non
 def _active_frontend_configuration_matches_historical(
         historical_identity: object, current_identity: object, text: object, *,
         work_directory: Path | None, capture_directory: Path,
-        system_directory: Path | None = None) -> bool:
+        system_directory: Path | None = None,
+        process_local_input: bool = False) -> bool:
     """Bind the current config while allowing the later private-save safety policy.
 
     Phase 06 froze a frontend config before the active-scene runner explicitly
@@ -5225,7 +5231,7 @@ def _active_frontend_configuration_matches_historical(
     """
     validated_current = _frontend_configuration_identity(
         text, work_directory=work_directory, capture_directory=capture_directory,
-        system_directory=system_directory)
+        system_directory=system_directory, process_local_input=process_local_input)
     if (not isinstance(historical_identity, str) or
             not isinstance(current_identity, str) or
             validated_current != current_identity):
@@ -5241,11 +5247,33 @@ def _active_frontend_configuration_matches_historical(
             settings[key.strip()] = value.strip()
     safety_settings = {"autosave_interval": '"0"',
                        "save_file_compression": '"false"'}
+    process_local_settings = {
+        "stdin_cmd_enable": '"true"', "network_cmd_enable": '"false"',
+        "quit_press_twice": '"false"', "threaded_data_runloop_enable": '"false"',
+        "sort_savestates_enable": '"false"', "sort_savefiles_enable": '"false"',
+        "sort_savestates_by_content_enable": '"false"',
+        "sort_savefiles_by_content_enable": '"false"',
+    }
+    if process_local_input and any(settings.get(key) != value
+                                    for key, value in process_local_settings.items()):
+        return False
     if any(settings.get(key) != value for key, value in safety_settings.items()):
         return False
-    historical_text = "\n".join(
-        line for line in text.splitlines()
-        if line.partition("=")[0].strip() not in safety_settings)
+    ignored_identity_settings = set(safety_settings)
+    if process_local_input:
+        ignored_identity_settings.update(process_local_settings)
+    historical_lines = []
+    for line in text.splitlines():
+        key = line.partition("=")[0].strip()
+        if key in ignored_identity_settings:
+            continue
+        if process_local_input and key == "savestate_directory":
+            if not isinstance(work_directory, Path):
+                return False
+            historical_lines.append(f'savestate_directory = "{work_directory}"')
+        else:
+            historical_lines.append(line)
+    historical_text = "\n".join(historical_lines)
     compatible_identity = _frontend_configuration_identity(
         historical_text, work_directory=work_directory,
         capture_directory=capture_directory, system_directory=system_directory)
@@ -5295,7 +5323,8 @@ def _active_scene_frontend_args(core: dict[str, object], capture_directory: Path
         configuration_work_directory=(capture_directory.parent / "work").resolve(),
         content_route=content_route,
         system_bios=media_pair[1] if is_zip else None,
-        comparison_bundle=normalized)
+        comparison_bundle=normalized,
+        process_local_input=is_zip)
 
 
 def _active_frontend_events_valid(actual, events, invocation_id) -> bool:
@@ -5979,7 +6008,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
                 capture_directory=(directory / "captures").resolve(),
                 system_directory=(Path(work) / "system" if
                                   actual.get("content_route") == "zip" and
-                                  isinstance(work, str) else None))
+                                  isinstance(work, str) else None),
+                process_local_input=actual.get("process_local_input") is True)
             if replay_configuration is None:
                 raise ValueError("audio-configuration")
             chip_log = directory / "captures" / "frontend-process-private.log"
@@ -6017,7 +6047,8 @@ def _run_active_scene_audio_trace(input_root: Path, importer, contract: dict[str
             capture_directory=(directory / "captures").resolve(),
             system_directory=(Path(work) / "system" if
                               actual.get("content_route") == "zip" and
-                              isinstance(work, str) else None))
+                              isinstance(work, str) else None),
+            process_local_input=actual.get("process_local_input") is True)
         audio = actual.get("audio_evidence")
         capture = audio.get("capture") if isinstance(audio, dict) else None
         route = audio.get("route") if isinstance(audio, dict) else None
@@ -6682,7 +6713,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                         capture_directory=(directory / "captures").resolve(),
                         system_directory=(Path(work) / "system" if
                                           actual.get("content_route") == "zip" and
-                                          isinstance(work, str) else None))
+                                          isinstance(work, str) else None),
+                        process_local_input=actual.get("process_local_input") is True)
                     if replay_configuration is None:
                         raise ValueError("configuration")
                     replay_runner = (replay_module.run_replay if replay_cache is None else
@@ -6708,7 +6740,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                     capture_directory=(directory / "captures").resolve(),
                     system_directory=(Path(work_directory) / "system"
                                       if content_route == "zip" and
-                                      isinstance(work_directory, str) else None))
+                                      isinstance(work_directory, str) else None),
+                    process_local_input=actual.get("process_local_input") is True)
                 if app_identity is None:
                     app_identity = stable_identity
                 if configuration_identity is None:
@@ -6733,7 +6766,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                         capture_directory=(directory / "captures").resolve(),
                         system_directory=(Path(work_directory) / "system"
                                           if content_route == "zip" and
-                                          isinstance(work_directory, str) else None)))
+                                          isinstance(work_directory, str) else None),
+                        process_local_input=actual.get("process_local_input") is True))
                 if (stable_identity != app_identity or config_identity is None or
                         config_identity != configuration_identity or
                         (not calibrate and (not frozen_identity_matches or
@@ -7128,7 +7162,8 @@ def _phase08_saved_frontend_report_identity_is_current(
         if not _active_frontend_configuration_matches_historical(
                 frontend.get("configuration_identity"), configuration_identity,
                 invocation["configuration_text"], work_directory=work_directory,
-                capture_directory=captures_root, system_directory=system_root):
+                capture_directory=captures_root, system_directory=system_root,
+                process_local_input=invocation.get("process_local_input") is True):
             return False
         seen.add(pair_role)
         identifiers.add(identifier)

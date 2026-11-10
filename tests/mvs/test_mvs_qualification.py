@@ -252,6 +252,61 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 work_directory=work, capture_directory=captures,
                 system_directory=system))
 
+    def test_process_local_audio_configuration_preserves_historical_identity_and_no_network(self):
+        from tools.mvs import qualify_local_boot as q
+        smoke = q._load_retroarch_smoke()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures, system = root / "work", root / "captures", root / "system"
+            savestates = work / "savestates"
+            recordings = captures / "recordings"
+            for directory in (work, captures, system, savestates, recordings):
+                directory.mkdir(parents=True)
+            config = smoke.write_frontend_config(
+                work, captures, direct_log=True, system_directory=system,
+                savestates=savestates, process_local_input=True)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+                stream.write('input_exit_emulator = "escape"\n')
+                stream.write('record_driver = "wav"\n')
+                stream.write(f'recording_output_directory = "{recordings}"\n')
+                stream.write(f'recording_config_directory = "{work}"\n')
+                stream.write('audio_enable = "true"\n')
+                stream.write('audio_mute_enable = "false"\n')
+            text = config.read_text(encoding="utf-8")
+            current = q._frontend_configuration_identity(
+                text, work_directory=work, capture_directory=captures,
+                system_directory=system, process_local_input=True)
+            local_settings = {
+                "stdin_cmd_enable", "network_cmd_enable", "quit_press_twice",
+                "threaded_data_runloop_enable", "sort_savestates_enable",
+                "sort_savefiles_enable", "sort_savestates_by_content_enable",
+                "sort_savefiles_by_content_enable", "autosave_interval",
+                "save_file_compression",
+            }
+            historical_lines = []
+            for line in text.splitlines():
+                key = line.partition("=")[0].strip()
+                if key in local_settings:
+                    continue
+                if key == "savestate_directory":
+                    line = f'savestate_directory = "{work}"'
+                historical_lines.append(line)
+            historical = q._frontend_configuration_identity(
+                "\n".join(historical_lines), work_directory=work,
+                capture_directory=captures, system_directory=system)
+            self.assertIsNotNone(current)
+            self.assertIsNotNone(historical)
+            self.assertTrue(q._active_frontend_configuration_matches_historical(
+                historical, current, text, work_directory=work,
+                capture_directory=captures, system_directory=system,
+                process_local_input=True))
+            self.assertFalse(smoke.validate_active_config_destinations(
+                text.replace('network_cmd_enable = "false"',
+                             'network_cmd_enable = "true"'),
+                work, captures, savestates=savestates,
+                system_directory=system, process_local_input=True))
+
     @staticmethod
     def _report(root, *, full_recovery=False, notification_witness=None):
         from tools.mvs import qualify_local_boot as q

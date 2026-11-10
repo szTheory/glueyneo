@@ -1072,7 +1072,10 @@ class OwnedPhase08RecoveryFrontend:
                 return {"outcome": "unknown", "witness": None}
             foreground = self._host("frontmost_pid", frontmost_pid)()
             if foreground != process.pid:
-                self._host("focus_owned_frontend", focus_owned_frontend)(process)
+                activate = self._host(
+                    "activate_owned_frontend_pid", activate_owned_frontend_pid)
+                if activate(process) is not True:
+                    return {"outcome": "unknown", "witness": None}
             result = observe_missing_sm1_notification(
                 process=process, invocation=invocation,
                 capture_root=Path(invocation.get("capture_root", entry["captures"])),
@@ -2849,7 +2852,9 @@ def write_private_bytes(path: Path, data: bytes, maximum: int) -> None:
 
 def write_private_bsv_replay(path: Path, callback_masks: list[int], *,
                              retire_existing: bool = False,
-                             previous_sha256: str | None = None) -> dict[str, object]:
+                             previous_sha256: str | None = None,
+                             dense_ranges: list[tuple[int, int]] | None = None
+                             ) -> dict[str, object]:
     """Write a bounded input-only two-port BSV for one owned frontend process.
 
     ``callback_masks`` includes the neutral bootstrap row that exists before
@@ -2867,9 +2872,13 @@ def write_private_bsv_replay(path: Path, callback_masks: list[int], *,
               re.fullmatch(r"[0-9a-f]{64}", previous_sha256) is None))):
         raise SmokeBlocked("input", "invalid bounded process-local replay schedule")
     try:
-        encoded = mvs_input_replay_bytes(
-            callback_masks, dense_from=1, dense_until=len(callback_masks),
-            force_two_ports=True)
+        if dense_ranges is None:
+            encoded = mvs_input_replay_bytes(
+                callback_masks, dense_from=1, dense_until=len(callback_masks),
+                force_two_ports=True)
+        else:
+            encoded = mvs_input_replay_bytes(
+                callback_masks, dense_ranges=dense_ranges, force_two_ports=True)
     except SmokeBlocked as error:
         raise SmokeBlocked("input", "process-local replay encoding failed") from error
     if len(encoded) > PROCESS_LOCAL_REPLAY_MAX_BYTES:
@@ -2919,6 +2928,191 @@ def write_private_bsv_replay(path: Path, callback_masks: list[int], *,
             "callback_sample_count": len(callback_masks) - 1,
             "dual_port": True,
             "retired_previous_name": archived}
+
+
+def compile_active_scene_callback_masks(events: list[tuple[int, int]],
+                                        active_frames: int) -> list[int]:
+    """Compile frozen target-frame requests into post-target BSV sample rows.
+
+    The active origin is the observed neutral video callback after P.  The
+    bootstrap row represents that callback; requested target T changes the
+    mask at the following guest sample, relative row T+1, matching the
+    existing wait-for-video-then-transition protocol.  This function changes
+    only the transport encoding, never the requested events or horizon.
+    """
+    if (type(active_frames) is not int or not 1 <= active_frames <= 3600 or
+            not isinstance(events, list) or len(events) > 64):
+        raise SmokeBlocked("input", "invalid process-local active input bounds")
+    previous = -1
+    for event in events:
+        if (not isinstance(event, (tuple, list)) or len(event) != 2 or
+                type(event[0]) is not int or not previous < event[0] < active_frames or
+                type(event[1]) is not int or not 0 <= event[1] <= 1023):
+            raise SmokeBlocked("input", "invalid process-local active input event")
+        previous = event[0]
+    masks = [0] * (active_frames + 1)
+    mask = 0
+    by_sample = {target + 1: value for target, value in events}
+    for sample in range(1, active_frames + 1):
+        mask = by_sample.get(sample, mask)
+        masks[sample] = mask
+    return masks
+
+
+def active_scene_expected_mask_changes(origin_sample_sequence: int,
+                                       callback_masks: list[int]) -> dict[int, int]:
+    """Return only the exact changed-mask rows within the replay horizon."""
+    if (type(origin_sample_sequence) is not int or origin_sample_sequence < 1 or
+            not isinstance(callback_masks, list) or not 2 <= len(callback_masks) <= 3601 or
+            callback_masks[0] != 0 or
+            any(type(mask) is not int or not 0 <= mask <= 1023 for mask in callback_masks) or
+            origin_sample_sequence + len(callback_masks) - 1 > 8192):
+        raise SmokeBlocked("input", "invalid process-local active expected-mask horizon")
+    expected = {}
+    previous = callback_masks[0]
+    for offset, mask in enumerate(callback_masks[1:], 1):
+        if mask != previous:
+            expected[origin_sample_sequence + offset] = mask
+            previous = mask
+    if not expected or len(expected) > 64:
+        raise SmokeBlocked("input", "invalid process-local active expected transitions")
+    return expected
+
+
+class OwnedActiveSceneInput:
+    """Own process-local BSV/stdin requests separately from stdout replies."""
+
+    def __init__(self, process, process_log: Path, reply_log: Path, replay_path: Path,
+                 expected_state_path: Path, deadline: float):
+        if (process is None or getattr(process, "stdin", None) is None or
+                not isinstance(process_log, Path) or not isinstance(reply_log, Path) or
+                process_log.resolve(strict=False) == reply_log.resolve(strict=False) or
+                not isinstance(replay_path, Path) or
+                not isinstance(expected_state_path, Path) or
+                type(deadline) not in (int, float) or deadline <= 0):
+            raise SmokeBlocked("input", "owned active-scene stdin transport is unavailable")
+        self.process = process
+        self.process_log = process_log
+        self.reply_log = reply_log
+        self.replay_path = replay_path
+        self.expected_state_path = expected_state_path
+        self.deadline = float(deadline)
+        self.replay_sha256: str | None = None
+        self.requests: list[str] = []
+        self.replies: list[str] = []
+        self.halted = True
+        self.runtime_state_path: Path | None = None
+
+    def verify_runtime_state_path(self) -> Path:
+        if self.runtime_state_path is not None:
+            return self.runtime_state_path
+        runtime_path = frontend_savestate_redirect_path(
+            read_frontend_log(self.process_log))
+        if (runtime_path is None or
+                runtime_path.resolve(strict=False) !=
+                self.expected_state_path.resolve(strict=False)):
+            raise SmokeBlocked(
+                "identity",
+                "frontend replay slot runtime path differs from its private state directory")
+        self.runtime_state_path = runtime_path
+        return runtime_path
+
+    def send(self, command: str) -> dict[str, object]:
+        result = send_frontend_stdin_command(self.process, command)
+        self.requests.append(command)
+        return result
+
+    def play(self, masks: list[int], *,
+             dense_ranges: list[tuple[int, int]] | None = None) -> dict[str, object]:
+        if self.halted is False:
+            raise SmokeBlocked("input", "process-local replay must be halted before replacement")
+        if (self.replay_path.parent.is_symlink() or
+                not self.replay_path.parent.is_dir()):
+            raise SmokeBlocked("input", "private process-local replay directory is unavailable")
+        try:
+            directory_info = self.replay_path.parent.stat()
+        except OSError as error:
+            raise SmokeBlocked("input", "private process-local replay directory is unavailable") from error
+        if directory_info.st_mode & 0o077 or (
+                hasattr(os, "getuid") and directory_info.st_uid != os.getuid()):
+            raise SmokeBlocked("identity", "process-local replay directory is not owner-only")
+        self.verify_runtime_state_path()
+        replay = write_private_bsv_replay(
+            self.replay_path, masks, retire_existing=self.replay_sha256 is not None,
+            previous_sha256=self.replay_sha256, dense_ranges=dense_ranges)
+        before_size = len(read_frontend_log(self.reply_log))
+        self.send("PLAY_REPLAY_SLOT 0")
+        reply = wait_for_frontend_stdin_reply(
+            self.reply_log, command="PLAY_REPLAY_SLOT 0", previous_size=before_size,
+            process=self.process, deadline=min(self.deadline, time.monotonic() + 8.0))
+        if reply != "PLAY_REPLAY_SLOT 0":
+            raise SmokeBlocked("input", "process-local replay slot acknowledgement changed")
+        self.replies.append(reply)
+        self.replay_sha256 = str(replay["sha256"])
+        self.halted = False
+        replay["slot"] = 0
+        replay["command_reply"] = reply
+        return replay
+
+    def halt(self) -> None:
+        if self.halted:
+            return
+        self.send("HALT_REPLAY")
+        self.halted = True
+
+    def request_screenshot(self) -> None:
+        self.send("SCREENSHOT")
+
+    def quit(self, timeout: float) -> int:
+        if type(timeout) not in (int, float) or not 0 < timeout <= 8:
+            raise SmokeBlocked("unload", "invalid process-local frontend quit timeout")
+        self.send("QUIT")
+        code = reap_frontend(self.process, timeout)
+        if code is None or code != 0:
+            raise SmokeBlocked("unload", "process-local frontend did not exit cleanly after stdin QUIT")
+        self.close_stdin()
+        return int(code)
+
+    def close_stdin(self) -> None:
+        stream = getattr(self.process, "stdin", None)
+        if stream is not None and not getattr(stream, "closed", False):
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+    def cleanup(self) -> None:
+        try:
+            if (getattr(self.process, "returncode", None) is None and
+                    not frontend_exited(self.process)):
+                try:
+                    self.send("QUIT")
+                except SmokeBlocked:
+                    # A child may exit while QUIT is being written. Reaping
+                    # below still has to sweep its group while its PID is pinned.
+                    pass
+            if getattr(self.process, "returncode", None) is None:
+                # frontend_exited deliberately leaves an owned zombie unreaped.
+                # Always make the bounded reap attempt after QUIT, even when a
+                # write error or timeout raced with the child becoming a zombie.
+                code = reap_frontend(self.process, 2.0)
+                if code is None and getattr(self.process, "returncode", None) is None:
+                    # Do not gate this sweep on frontend_exited: that predicate
+                    # is true for a zombie, which is exactly when the process
+                    # group must be swept before its leader is reaped.
+                    kill_launched_group(self.process)
+                if getattr(self.process, "returncode", None) is None:
+                    # Retain a final bounded reap if the kill/sweep helper had
+                    # to return without observing the leader's exit.
+                    reap_frontend(self.process, 2.0)
+            if getattr(self.process, "returncode", None) is None:
+                raise SmokeBlocked(
+                    "unload",
+                    "owned process-local frontend remains unreaped after bounded cleanup")
+        finally:
+            # Cleanup attempts finish before closing the pipe, while the outer
+            # owner keeps its log pumps and RSS sampler alive through cleanup.
+            self.close_stdin()
 
 
 def start_private_bsv_replay(owner: "OwnedContinuationFrontend", path: Path,
@@ -4649,6 +4843,9 @@ class MVSObservationCollector:
         self.records: list[dict[str, object]] = []
         self.expected_mask: int | None = None
         self.expected_schedule: dict[int, int] | None = None
+        self.expected_schedule_exact_changes = False
+        self.expected_schedule_initial_mask = 0
+        self.expected_schedule_seen: set[int] = set()
         self.previous_mask: int | None = None
         self.transition_seen = False
 
@@ -4661,13 +4858,20 @@ class MVSObservationCollector:
         if type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK:
             raise SmokeBlocked("observations", "invalid expected input mask")
         self.expected_schedule = None
+        self.expected_schedule_exact_changes = False
+        self.expected_schedule_initial_mask = 0
+        self.expected_schedule_seen.clear()
         self.previous_mask = self.expected_mask
         self.expected_mask = mask
         self.transition_seen = self.previous_mask == mask
 
-    def expect_mask_schedule(self, schedule: dict[int, int]) -> None:
+    def expect_mask_schedule(self, schedule: dict[int, int], *,
+                             exact_changes: bool = False,
+                             initial_mask: int = 0) -> None:
         """Validate startup replay samples against their exact guest rows."""
-        if (not isinstance(schedule, dict) or not schedule or
+        if (type(exact_changes) is not bool or type(initial_mask) is not int or
+                not 0 <= initial_mask <= MVS_INPUT_SUPPORTED_MASK or
+                not isinstance(schedule, dict) or not schedule or
                 len(schedule) > MVS_OBSERVATION_LIMIT or
                 any(type(sequence) is not int or sequence < 1 or
                     type(mask) is not int or
@@ -4675,9 +4879,24 @@ class MVSObservationCollector:
                     for sequence, mask in schedule.items())):
             raise SmokeBlocked("observations", "invalid expected input schedule")
         self.expected_schedule = dict(schedule)
+        self.expected_schedule_exact_changes = exact_changes
+        self.expected_schedule_initial_mask = initial_mask
+        self.expected_schedule_seen.clear()
         self.previous_mask = None
-        self.expected_mask = 0
+        self.expected_mask = initial_mask
         self.transition_seen = True
+
+    def complete_mask_schedule(self, through_sequence: int) -> None:
+        """Require every exact transition in a bounded replay horizon to be observed."""
+        if (self.expected_schedule is None or
+                not self.expected_schedule_exact_changes or
+                type(through_sequence) is not int or through_sequence < 1):
+            raise SmokeBlocked("observations", "invalid expected input schedule completion")
+        missing = [sequence for sequence in self.expected_schedule
+                   if sequence <= through_sequence and
+                   sequence not in self.expected_schedule_seen]
+        if missing:
+            raise SmokeBlocked("observations", "missing expected sampled input transition")
 
     def drain(self) -> list[dict[str, object]]:
         """Drain all current backlog before readiness; later failures win."""
@@ -4735,7 +4954,27 @@ class MVSObservationCollector:
                     sequence = record.get("sample_sequence")
                     if type(sequence) is not int or sequence < 1:
                         raise SmokeBlocked("observations", "invalid scheduled input sequence")
-                    expected_mask = self.expected_schedule.get(sequence, 0)
+                    if self.expected_schedule_exact_changes:
+                        missed = [expected_sequence for expected_sequence in self.expected_schedule
+                                  if expected_sequence < sequence and
+                                  expected_sequence not in self.expected_schedule_seen]
+                        if missed:
+                            raise SmokeBlocked(
+                                "observations", "missing expected sampled input transition")
+                        if record["event_kind"] == "S":
+                            if sequence not in self.expected_schedule:
+                                raise SmokeBlocked(
+                                    "observations", "unexpected sampled input mask transition")
+                            if mask != self.expected_schedule[sequence]:
+                                raise SmokeBlocked("observations", "unexpected sampled input mask")
+                            self.expected_schedule_seen.add(sequence)
+                        expected_changes = [expected_sequence for expected_sequence in
+                                            self.expected_schedule if expected_sequence <= sequence]
+                        expected_mask = (self.expected_schedule[max(expected_changes)]
+                                         if expected_changes else
+                                         self.expected_schedule_initial_mask)
+                    else:
+                        expected_mask = self.expected_schedule.get(sequence, 0)
                     if mask != expected_mask:
                         raise SmokeBlocked("observations", "unexpected sampled input mask")
                     self.previous_mask = self.expected_mask
@@ -5710,10 +5949,18 @@ def select_active_scene_png(directory: Path, prior: dict[Path, int]) -> tuple[Pa
 
 
 def request_active_scene_screenshot(collector: MVSObservationCollector, directory: Path,
-                                    expected_mask: int, timeout: float = 10.0, *, post_transition=None):
-    """Pulse/retry F8 on observed callbacks and retain an immutable fresh PNG."""
+                                    expected_mask: int, timeout: float = 10.0, *,
+                                    post_transition=None, request_command=None):
+    """Request a screenshot and retain a fresh PNG bound to progressing callbacks.
+
+    Keyboard callers pulse F8. An owned process-local caller supplies a
+    whitelisted stdin SCREENSHOT request; it uses the same freshness and
+    callback-interval proof without touching host keyboard input.
+    """
     if not 0 < timeout <= 120:
         raise SmokeBlocked("video", "invalid screenshot timeout")
+    if request_command is not None and not callable(request_command):
+        raise SmokeBlocked("video", "invalid process-local screenshot request")
     prior = screenshot_snapshot(directory)
     post = post_key_transition if post_transition is None else post_transition
     before = collector.drain()
@@ -5732,20 +5979,14 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
         records = collector.drain()
         videos = [record for record in records if record["event_kind"] == "V"]
         attempt_start = videos[-1]["successful_video_sequence"] if videos else 0
-        post(SCREENSHOT_KEY_CODE, True)
-        try:
+        if request_command is not None:
+            request_command()
             progress()
-            # RA's screenshot hotkey queues a threaded write. Poll availability
-            # before spending callback progress on keyUp cleanup. Keep the same
-            # complete framing/CRC and stable-read snapshot, never narrow late PNGs.
-            # RA 69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576:
-            # retroarch.c:3386-3391; tasks/task_screenshot.c:385-410.
-            # Holding F8 does not enqueue another screenshot each callback:
-            # runloop.c:5916 uses the rising-edge HOTKEY_CHECK at5084-5092.
             while True:
                 collector.drain()
                 fresh = select_active_scene_png(directory, prior)
                 if fresh is not None:
+                    after = progress()
                     break
                 records = collector.drain()
                 videos = [record for record in records if record["event_kind"] == "V"]
@@ -5755,14 +5996,40 @@ def request_active_scene_screenshot(collector: MVSObservationCollector, director
                 if remaining <= 0:
                     raise SmokeBlocked("video", "active scene screenshot timed out")
                 time.sleep(min(0.005, remaining))
-            if fresh is not None:
-                # Bind the first fully drained callback after PNG completion,
-                # before unrelated keyUp cleanup callbacks widen the interval.
-                after = progress()
-        finally:
-            post(SCREENSHOT_KEY_CODE, False)
-            progress()
-            progress()
+            if fresh is None:
+                continue
+        else:
+            post(SCREENSHOT_KEY_CODE, True)
+            try:
+                progress()
+                # RA's screenshot hotkey queues a threaded write. Poll availability
+                # before spending callback progress on keyUp cleanup. Keep the same
+                # complete framing/CRC and stable-read snapshot, never narrow late PNGs.
+                # RA 69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576:
+                # retroarch.c:3386-3391; tasks/task_screenshot.c:385-410.
+                # Holding F8 does not enqueue another screenshot each callback:
+                # runloop.c:5916 uses the rising-edge HOTKEY_CHECK at5084-5092.
+                while True:
+                    collector.drain()
+                    fresh = select_active_scene_png(directory, prior)
+                    if fresh is not None:
+                        break
+                    records = collector.drain()
+                    videos = [record for record in records if record["event_kind"] == "V"]
+                    if videos and videos[-1]["successful_video_sequence"] - attempt_start >= 8:
+                        break
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise SmokeBlocked("video", "active scene screenshot timed out")
+                    time.sleep(min(0.005, remaining))
+                if fresh is not None:
+                    # Bind the first fully drained callback after PNG completion,
+                    # before unrelated keyUp cleanup callbacks widen the interval.
+                    after = progress()
+            finally:
+                post(SCREENSHOT_KEY_CODE, False)
+                progress()
+                progress()
         if fresh is None:
             fresh = select_active_scene_png(directory, prior)
         if fresh is None:
@@ -5807,6 +6074,7 @@ def validate_active_config_destinations(
     savestates: Path | None = None, public_state: bool = False,
     periodic_save: bool = False, block_sram_overwrite: bool = False,
     autosave_interval: int = 0, stdin_commands: bool = False,
+    process_local_input: bool = False,
     system_directory: Path | None = None,
 ) -> bool:
     """Validate requested destinations before any cross-run path projection.
@@ -5818,7 +6086,8 @@ def validate_active_config_destinations(
             type(public_state) is not bool or type(periodic_save) is not bool or
             (public_state and periodic_save) or type(block_sram_overwrite) is not bool or
             type(autosave_interval) is not int or autosave_interval < 0 or
-            type(stdin_commands) is not bool):
+            type(stdin_commands) is not bool or type(process_local_input) is not bool or
+            (process_local_input and stdin_commands)):
         return False
     settings = {}
     for line in text.splitlines():
@@ -5843,6 +6112,13 @@ def validate_active_config_destinations(
             return False
     if (settings.get("bundle_assets_extract_enable") != "false" or
             settings.get("config_save_on_exit") != "false"):
+        return False
+    if process_local_input and any(settings.get(key) != value for key, value in {
+            "stdin_cmd_enable": "true", "network_cmd_enable": "false",
+            "quit_press_twice": "false", "threaded_data_runloop_enable": "false",
+            "sort_savestates_enable": "false", "sort_savefiles_enable": "false",
+            "sort_savestates_by_content_enable": "false",
+            "sort_savefiles_by_content_enable": "false"}.items()):
         return False
     if public_state:
         required = {
@@ -5917,6 +6193,7 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                           public_state: bool = False,
                           periodic_save: bool = False,
                           stdin_commands: bool = False,
+                          process_local_input: bool = False,
                           block_sram_overwrite: bool = False,
                           autosave_interval: int = 0,
                           null_audio: bool = False) -> Path:
@@ -5983,6 +6260,18 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
         "\n".join(settings) + "\n",
         encoding="utf-8",
     )
+    if type(process_local_input) is not bool or (process_local_input and stdin_commands):
+        raise SmokeBlocked("operation-matrix", "invalid active process-local input configuration")
+    if process_local_input:
+        with config.open("a", encoding="utf-8") as stream:
+            stream.write('stdin_cmd_enable = "true"\n')
+            stream.write('network_cmd_enable = "false"\n')
+            stream.write('quit_press_twice = "false"\n')
+            stream.write('threaded_data_runloop_enable = "false"\n')
+            stream.write('sort_savestates_enable = "false"\n')
+            stream.write('sort_savefiles_enable = "false"\n')
+            stream.write('sort_savestates_by_content_enable = "false"\n')
+            stream.write('sort_savefiles_by_content_enable = "false"\n')
     if public_state or periodic_save:
         if (public_state and periodic_save) or type(block_sram_overwrite) is not bool or \
                 type(autosave_interval) is not int or autosave_interval < 0 or \
@@ -6821,6 +7110,124 @@ def _active_scene_observation_burst_start(capture_frames: list[int]) -> int | No
     return max(0, capture_frames[0] - 40)
 
 
+def _wait_for_input_sample(collector: MVSObservationCollector, mask: int,
+                           after_sequence: int, remaining) -> dict[str, object]:
+    while True:
+        records = collector.drain()
+        matches = [record for record in records if record["event_kind"] == "S" and
+                   record["sample_sequence"] > after_sequence and
+                   record["sampled_mask"] == mask]
+        if matches:
+            return matches[0]
+        time.sleep(min(0.005, remaining()))
+
+
+def _process_local_active_dense_ranges(events: list[tuple[int, int]],
+                                       capture_frames: list[int],
+                                       active_frames: int) -> list[tuple[int, int]]:
+    """Request dense observations only around frozen events and capture windows."""
+    ranges: list[tuple[int, int]] = []
+    for target, _mask in events:
+        center = target + 2  # BSV record index: bootstrap row plus target+1 sample.
+        ranges.append((max(2, center - 2), min(active_frames + 1, center + 2)))
+    for target in capture_frames:
+        center = target + 1  # BSV record index for the target callback.
+        ranges.append((max(2, center - 40), min(active_frames + 1, center + 32)))
+    merged: list[tuple[int, int]] = []
+    for first, last in sorted(ranges):
+        if first <= last:
+            if merged and first <= merged[-1][1] + 1:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], last))
+            else:
+                merged.append((first, last))
+    return merged or [(2, 2)]
+
+
+def _run_process_local_startup(collector: MVSObservationCollector,
+                               owner: OwnedActiveSceneInput,
+                               ready: dict[str, object],
+                               schedule: dict[str, object], events: list[tuple[int, int]],
+                               targets: list[int], remaining) -> tuple[int, int, list[int]]:
+    """Apply the observed R/Coin/R+600/Start/P boot contract over owned stdin."""
+    ready_video = ready["successful_video_sequence"]
+    ready_sample = ready["sample_sequence"]
+    coin_masks = [0, *([1] * (8192 - 1))]
+    collector.expect_mask(1)
+    owner.play(coin_masks, dense_ranges=[(2, 12)])
+    coin_sample = _wait_for_input_sample(collector, 1, ready_sample, remaining)
+    # Keep Coin held until the same observed +8-video threshold as the
+    # keyboard path. The first actual Coin sample is the transition origin.
+    coin_records = collector.wait_for_video(ready_video + 1, 1, remaining(),
+                                             accept_historical_match=True)
+    coin_videos = [record for record in coin_records if record["event_kind"] == "V" and
+                   record["successful_video_sequence"] >= ready_video + 1 and
+                   record["sampled_mask"] == 1]
+    if not coin_videos:
+        raise SmokeBlocked("observations", "process-local Coin sample lacks a post-R video")
+    coin_video = coin_videos[0]["successful_video_sequence"]
+    coin_end = coin_video + 8
+    collector.wait_for_video(coin_end, 1, remaining(),
+                             accept_historical_match=True)
+    collector.expect_mask(0)
+    owner.halt()
+    _wait_for_input_sample(collector, 0, coin_sample["sample_sequence"], remaining)
+    collector.wait_for_video(coin_end + 1, 0, remaining(),
+                             accept_historical_match=True)
+    collector.wait_for_video(ready_video + 600, 0, remaining(),
+                             accept_historical_match=True)
+
+    start_masks = [0, *([2] * (8192 - 1))]
+    collector.expect_mask(2)
+    owner.play(start_masks, dense_ranges=[(2, 2)])
+    start = None
+    while start is None:
+        records = collector.drain()
+        starts = [record for record in records if record["event_kind"] == "P"]
+        if starts:
+            start = starts[0]
+        else:
+            time.sleep(min(0.005, remaining()))
+    if start["sampled_mask"] != 2:
+        raise SmokeBlocked("observations", "process-local P1 start lacks sampled Start")
+    collector.expect_mask(0)
+    owner.halt()
+    release_records = collector.wait_for_video(
+        start["successful_video_sequence"] + 1, 0, remaining(),
+        accept_historical_match=True)
+    origins = [record for record in release_records if record["event_kind"] == "V" and
+               record["successful_video_sequence"] > start["successful_video_sequence"] and
+               record["sampled_mask"] == 0]
+    if not origins:
+        raise SmokeBlocked("observations", "process-local Start release lacks its neutral origin")
+    origin = origins[0]
+    active_masks = compile_active_scene_callback_masks(events, schedule["active_frames"])
+    expected = active_scene_expected_mask_changes(
+        origin["sample_sequence"], active_masks)
+    collector.expect_mask_schedule(expected, exact_changes=True)
+    active_replay = owner.play(
+        active_masks,
+        dense_ranges=_process_local_active_dense_ranges(
+            events, targets, schedule["active_frames"]))
+    return origin["successful_video_sequence"], origin["sample_sequence"], active_masks
+
+
+def _wait_for_active_event_video(collector: MVSObservationCollector, mask: int,
+                                 lower: int, upper: int, remaining) -> dict[str, object]:
+    if type(lower) is not int or type(upper) is not int or not 1 <= lower <= upper:
+        raise SmokeBlocked("observations", "invalid process-local event video bounds")
+    while True:
+        records = collector.drain()
+        matches = [record for record in records if record["event_kind"] == "V" and
+                   lower <= record["successful_video_sequence"] <= upper and
+                   record["sampled_mask"] == mask]
+        if matches:
+            return matches[0]
+        videos = [record for record in records if record["event_kind"] == "V"]
+        if videos and videos[-1]["successful_video_sequence"] > upper:
+            raise SmokeBlocked("observations", "process-local event missed its bounded video window")
+        time.sleep(min(0.005, remaining()))
+
+
 def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, object], *,
                                invocation_id: str, manual_handoff=None,
                                audio_control: str | None = None,
@@ -6842,6 +7249,14 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                          if content_route == "zip" else content)
     if identity.get("content_kind") != "selected-mvs":
         raise SmokeBlocked("input", "active scene requires selected MVS content")
+    process_local_input = getattr(args, "process_local_input", False)
+    if (type(process_local_input) is not bool or
+            (process_local_input and content_route != "zip")):
+        raise SmokeBlocked("input", "process-local active input requires the selected ZIP route")
+    if process_local_input and sys.version_info < (3, 11):
+        raise SmokeBlocked("launch", "process-local active frontend requires Python 3.11 or newer")
+    if process_local_input and manual_handoff is not None:
+        raise SmokeBlocked("input", "manual handoff cannot share the process-local input route")
     if not isinstance(schedule, dict) or set(schedule) != {"events", "capture_frames", "active_frames"}:
         raise SmokeBlocked("input", "invalid active scene schedule")
     total, events, targets = schedule["active_frames"], schedule["events"], schedule["capture_frames"]
@@ -6861,6 +7276,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 or type(event[1]) is not int or not 0 <= event[1] <= 1023):
             raise SmokeBlocked("input", "invalid active scene event")
         previous = event[0]
+    if process_local_input and any(frame >= total for frame, _mask in events):
+        raise SmokeBlocked("input", "process-local event has no post-target sample inside the frozen horizon")
     if type(args.timeout) not in (int, float) or not 0 < args.timeout <= 120:
         raise SmokeBlocked("input", "invalid frontend invocation timeout")
     if audio_control is not None and audio_control not in ("normal", "muted", "disabled"):
@@ -6878,6 +7295,12 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
     with _active_scene_workspace_scope(args, captures) as temporary:
         work = Path(temporary)
         system_directory = work
+        savestates = work / "savestates" if process_local_input else None
+        if savestates is not None:
+            try:
+                savestates.mkdir(mode=0o700)
+            except OSError as error:
+                raise SmokeBlocked("workspace", "private active-scene savestate directory is unavailable") from error
         system_bios_sha256 = None
         if content_route == "zip":
             system_directory, _bios_copy, copied_bios_sha256 = prepare_zip_frontend_inputs(
@@ -6886,13 +7309,17 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             if copied_bios_sha256 != sha256(Path(args.system_bios)):
                 raise SmokeBlocked("identity", "explicit system BIOS changed before frontend launch")
         config = write_frontend_config(work, captures, direct_log=True,
-                                       system_directory=system_directory)
+                                       system_directory=system_directory,
+                                       savestates=savestates,
+                                       process_local_input=process_local_input)
         # Bind the exact launch bytes; frontend exit must not replace this small
         # explicit contract with a serialized defaults/runtime configuration.
         with config.open("a", encoding="utf-8") as configuration:
             configuration.write('config_save_on_exit = "false"\n')
             if manual_handoff is not None or audio_control is not None:
-                configuration.write('quit_press_twice = "false"\nthreaded_data_runloop_enable = "false"\ninput_exit_emulator = "escape"\n')
+                if not process_local_input:
+                    configuration.write('quit_press_twice = "false"\nthreaded_data_runloop_enable = "false"\n')
+                configuration.write('input_exit_emulator = "escape"\n')
             if audio_control is not None:
                 configuration.write('record_driver = "wav"\n')
                 configuration.write(f'recording_output_directory = "{captures / "recordings"}"\n')
@@ -6905,7 +7332,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         launch_configuration = config.read_bytes()
         if not validate_active_config_destinations(
                 launch_configuration.decode("utf-8"), work, captures,
-                system_directory=system_directory):
+                savestates=savestates,
+                system_directory=system_directory,
+                process_local_input=process_local_input):
             raise SmokeBlocked("identity", "active scene configuration destinations invalid")
         launch_configuration_sha256 = hashlib.sha256(launch_configuration).hexdigest()
         log, process_log = work / "retroarch.log", work / "process-output.log"
@@ -6926,6 +7355,7 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         replay_masks = None
         replay_events: list[dict[str, int]] = []
         replay_events_by_target: dict[int, dict[str, int]] = {}
+        reply_log = work / "process-stdout-replies.log"
         if input_replay is not None:
             if manual_handoff is not None or audio_control is None:
                 raise SmokeBlocked("input-replay", "replay requires bounded automated audio control")
@@ -6964,17 +7394,30 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
             command.extend(("--play-replay", str(replay_path)))
         process = None
         memory_sampler = None
+        process_local_owner: OwnedActiveSceneInput | None = None
+        stdout_sink: BoundedFrontendStdout | None = None
         collector = MVSObservationCollector(None, process_log, invocation_id)
         if manual_handoff is None and replay_masks is None:
             collector.expect_mask(0)
         result: dict[str, object] = dict(status="incomplete", invocation_id=invocation_id,
                                          identity=identity, captures=[], observed_events=[],
-                                         frontend_log_source="owned-process-stderr")
-        preflight_keyboard_posting()
+                                         frontend_log_source="owned-process-stderr",
+                                         process_local_input=process_local_input)
+        if process_local_input:
+            result["identity"] = {**identity,
+                                   "input_mapping": "two-port RetroPad masks from pinned input-only BSV1",
+                                   "control": "owned stdin commands and process-local BSV; no OS keyboard or network command interface"}
+        if not process_local_input:
+            preflight_keyboard_posting()
         with process_log.open("wb") as stream, BoundedFrontendLog(stream) as log_sink:
             collector.log_guard = log_sink
             refuse_stacked_launch()
             primary_error = None
+            reply_stream = reply_log.open("wb") if process_local_input else None
+            if reply_stream is not None:
+                stdout_sink = BoundedFrontendStdout(reply_stream)
+                stdout_sink.__enter__()
+                collector.stdout_guard = stdout_sink
 
             def stop_memory_sampling() -> None:
                 if memory_sampler is None or "process_memory" in result:
@@ -6992,8 +7435,17 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         # replays protocol records when stdout's buffer flushes.
                         # https://github.com/libretro/RetroArch/blob/v1.22.2/verbosity.c#L287
                         audio_started_ns = time.time_ns() if audio_control is not None else None
-                        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log_sink.writer,
-                                                   start_new_session=True)
+                        if process_local_input:
+                            process = subprocess.Popen(
+                                command, stdin=subprocess.PIPE, stdout=stdout_sink.writer,
+                                stderr=log_sink.writer, start_new_session=False, process_group=0)
+                            process._glueyneo_stdin_commands = True
+                            process._glueyneo_command_trace = []
+                            stdout_sink.close_writer()
+                        else:
+                            process = subprocess.Popen(command, stdout=subprocess.DEVNULL,
+                                                       stderr=log_sink.writer,
+                                                       start_new_session=True)
                     except OSError as error:
                         raise SmokeBlocked("launch", "pinned active scene frontend could not be started") from error
                     finally:
@@ -7003,6 +7455,13 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     except OSError as error:
                         raise SmokeBlocked("pid-record", "active scene child PID could not be recorded") from error
                 collector.process = process
+                if process_local_input:
+                    if savestates is None:
+                        raise SmokeBlocked("workspace", "process-local savestate directory is unavailable")
+                    process_local_owner = OwnedActiveSceneInput(
+                        process, process_log, reply_log,
+                        savestates / f"{content.stem}.replay0",
+                        savestates / f"{content.stem}.state", deadline)
                 memory_sampler = OwnedProcessRssSampler(
                     process, invocation_id=invocation_id)
                 memory_sampler.start()
@@ -7018,7 +7477,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     if not videos:
                         raise SmokeBlocked("observations", "missing successful callback video")
                     return videos[-1]
-                with HeldMVSKeys(process) as keys:
+                key_context = contextlib.nullcontext(None) if process_local_input else HeldMVSKeys(process)
+                with key_context as keys:
                     if manual_handoff is not None:
                         focus_owned_frontend(process)
                         result.update(_manual_from_boot(collector, keys, captures,
@@ -7026,28 +7486,47 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                     else:
                         def transition(mask):
                             collector.drain()
-                            collector.expect_mask(mask)
-                            keys.set_mask(mask)
+                            if not (process_local_input and replay_masks is None):
+                                collector.expect_mask(mask)
+                                keys.set_mask(mask)
                         # A background RetroArch process can emit one video callback,
                         # then stop advancing before the game reaches readiness. Activate
                         # only this owned process as soon as its window has rendered.
                         wait_event("V")
-                        focus_owned_frontend(process)
-                        ready = wait_event("R")
-                        ready_video = ready["successful_video_sequence"]
+                        if process_local_input and replay_masks is not None:
+                            process_local_owner.verify_runtime_state_path()
                         if replay_masks is None:
-                            transition(1)
-                            coin = latest_video(collector.wait_for_video(ready_video + 1, 1, remaining()))
-                            collector.wait_for_video(coin["successful_video_sequence"] + 8, 1, remaining())
-                            transition(0)
-                            collector.wait_for_video(ready_video + 600, 0, remaining())
-                            transition(2)
-                            start = wait_event("P")
-                            if start["sampled_mask"] != 2:
-                                raise SmokeBlocked("observations", "P1 start lacks requested sampled input")
-                            transition(0)
-                            origin = latest_video(collector.wait_for_video(start["successful_video_sequence"] + 1,
-                                                                            0, remaining()))["successful_video_sequence"]
+                            if process_local_input:
+                                ready = wait_event("R")
+                                origin, origin_sample, process_local_masks = _run_process_local_startup(
+                                    collector, process_local_owner, ready,
+                                    {"active_frames": total}, events, targets, remaining)
+                                result["active_origin_sample_sequence"] = origin_sample
+                                result["process_local_active_schedule"] = {
+                                    "policy": "frozen_target_plus_one_sample_bsv1",
+                                    "callback_count": len(process_local_masks) - 1,
+                                    "masks_sha256": hashlib.sha256(
+                                        struct.pack("<" + "H" * len(process_local_masks),
+                                                    *process_local_masks)).hexdigest(),
+                                    "bsv_sha256": process_local_owner.replay_sha256,
+                                }
+                            else:
+                                focus_owned_frontend(process)
+                                ready = wait_event("R")
+                                ready_video = ready["successful_video_sequence"]
+                                transition(1)
+                                coin = latest_video(collector.wait_for_video(ready_video + 1, 1, remaining()))
+                                collector.wait_for_video(coin["successful_video_sequence"] + 8, 1, remaining())
+                                transition(0)
+                                collector.wait_for_video(ready_video + 600, 0, remaining())
+                                transition(2)
+                                start = wait_event("P")
+                                if start["sampled_mask"] != 2:
+                                    raise SmokeBlocked("observations", "P1 start lacks requested sampled input")
+                                transition(0)
+                                origin = latest_video(collector.wait_for_video(
+                                    start["successful_video_sequence"] + 1, 0, remaining()))[
+                                        "successful_video_sequence"]
                         else:
                             start = wait_event("P")
                             origin = replay_origin
@@ -7078,13 +7557,20 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                          if replay_masks is not None else mask)
                             records = collector.wait_for_video(
                                 wait_target, wait_mask, remaining(),
-                                accept_historical_match=replay_masks is not None)
+                                accept_historical_match=(replay_masks is not None or
+                                                         process_local_input))
                             if kind == -1:
-                                if replay_masks is None:
+                                if replay_masks is None and not process_local_input:
                                     keys.set_observation_burst(True)
                             elif kind == 0:
                                 before_video = latest_video(records)["successful_video_sequence"]
-                                if replay_masks is None:
+                                if process_local_input and replay_masks is None:
+                                    observed = _wait_for_active_event_video(
+                                        collector, value,
+                                        max(last_replay_event_video + 1, origin + frame),
+                                        origin + frame + 64, remaining)
+                                    last_replay_event_video = observed["successful_video_sequence"]
+                                elif replay_masks is None:
                                     transition(value)
                                     observed = latest_video(collector.wait_for_video(before_video + 1, value, remaining()))
                                 else:
@@ -7103,14 +7589,21 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                                     result["observed_events"][-1]["mask"] = observed["sampled_mask"]
                                 mask = value
                             else:
-                                path, binding = request_active_scene_screenshot(collector, captures, mask,
-                                                                                min(10.0, remaining()),
-                                                                                post_transition=keys.post_key)
+                                screenshot_kwargs = ({"request_command":
+                                                      process_local_owner.request_screenshot}
+                                                     if process_local_input else
+                                                     {"post_transition": keys.post_key})
+                                path, binding = request_active_scene_screenshot(
+                                    collector, captures, mask,
+                                    min(10.0, remaining()), **screenshot_kwargs)
                                 result["captures"].append(dict(target_frame=frame, path=path.as_posix(),
                                     sha256=binding["capture_sha256"], **binding))
-                                if frame == targets[-1] and replay_masks is None:
+                                if frame == targets[-1] and replay_masks is None and not process_local_input:
                                     keys.set_observation_burst(False)
-                        collector.wait_for_video(origin + total, mask, remaining())
+                        collector.wait_for_video(origin + total, mask, remaining(),
+                                                 accept_historical_match=process_local_input)
+                    if process_local_input and replay_masks is None:
+                        collector.complete_mask_schedule(origin_sample + total)
                     result["observations"] = collector.drain()
                     if replay_masks is not None:
                         if sampled_mvs_masks(result, len(replay_masks)) != replay_masks:
@@ -7121,17 +7614,30 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                             events=replay_events,
                             sampled_masks_sha256=hashlib.sha256(struct.pack("<" + "H" * len(replay_masks), *replay_masks)).hexdigest())
                     if audio_control is not None:
-                        keys.set_mask(0)
-                        stop_owned_frontend_recording(process, keys, min(8.0, remaining()))
-                # Stop RSS sampling while the owned child is still alive. A
-                # final `ps` during shutdown can report zero RSS and invalidate
-                # otherwise complete samples from the run.
-                stop_memory_sampling()
-                quit_ok = request_frontend_quit(identity["bundle_id"], process, min(8.0, remaining()))
-                code = frontend_returncode(process)
+                        if not process_local_input:
+                            keys.set_mask(0)
+                            stop_owned_frontend_recording(process, keys, min(8.0, remaining()))
+                if process_local_input:
+                    code = process_local_owner.quit(min(8.0, remaining()))
+                    quit_ok = code == 0
+                else:
+                    quit_ok = request_frontend_quit(identity["bundle_id"], process, min(8.0, remaining()))
+                    code = frontend_returncode(process)
                 result["frontend_exit_code"] = code
                 if not quit_ok or code != 0:
                     raise SmokeBlocked("unload", "active scene frontend did not exit cleanly")
+                if process_local_input:
+                    stdout_sink.finish()
+                    stdout_sink.check()
+                    reply_bytes = read_private_regular_file(
+                        reply_log, FRONTEND_STDOUT_REPLY_LIMIT)
+                    result["process_local_commands"] = {
+                        "requests": list(process_local_owner.requests),
+                        "stdout_acknowledgements": list(process_local_owner.replies),
+                        "stdout_reply_bytes": len(reply_bytes),
+                        "stdout_reply_sha256": hashlib.sha256(reply_bytes).hexdigest(),
+                        "runtime_state_path_confirmed": str(process_local_owner.verify_runtime_state_path().relative_to(work)),
+                    }
                 try:
                     with config.open("rb") as configuration:
                         unchanged = configuration.read(len(launch_configuration) + 1) == launch_configuration
@@ -7210,30 +7716,72 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 primary_error = error
                 raise
             finally:
+                cleanup_failure = None
                 try:
+                    if process is not None:
+                        try:
+                            if getattr(process, "returncode", None) is None:
+                                if process_local_owner is not None:
+                                    process_local_owner.cleanup()
+                                elif process_local_input:
+                                    try:
+                                        send_frontend_stdin_command(process, "QUIT")
+                                        reap_frontend(process, 2.0)
+                                    except SmokeBlocked:
+                                        pass
+                                else:
+                                    request_frontend_quit(identity["bundle_id"], process, 2.0)
+                        except Exception as error:
+                            cleanup_failure = error
+                        finally:
+                            if process_local_owner is None:
+                                kill_launched_group(process)
+                finally:
                     try:
                         stop_memory_sampling()
                     finally:
-                        if process is not None:
-                            try:
-                                if getattr(process, "returncode", None) is None:
-                                    request_frontend_quit(identity["bundle_id"], process, 2.0)
-                            finally:
-                                kill_launched_group(process)
-                finally:
-                    log_sink.finish()
-                    log_status, _, _ = retain_frontend_logs(log, process_log, stream, captures)
-                    try:
-                        log_sink.check()
-                        if log_status == "fail":
-                            raise SmokeBlocked("observations", "frontend log retention budget or runtime failure")
-                    except SmokeBlocked as output_error:
-                        if primary_error is None:
-                            raise
-                        # Keep the first fault and its process readbacks. Output
-                        # failure is still explicit, including after early exit.
-                        if isinstance(primary_error, SmokeBlocked):
-                            primary_error.diagnostic["secondary_output_failure"] = str(output_error)[:256]
+                        log_sink.finish()
+                        log_status, _, _ = retain_frontend_logs(log, process_log, stream, captures)
+                        if stdout_sink is not None:
+                            stdout_sink.finish()
+                            if (reply_stream is not None and not reply_stream.closed and
+                                    not stdout_sink.thread.is_alive()):
+                                reply_stream.flush()
+                                reply_stream.close()
+                        try:
+                            log_sink.check()
+                            if stdout_sink is not None:
+                                stdout_sink.check()
+                            if log_status == "fail":
+                                raise SmokeBlocked("observations", "frontend log retention budget or runtime failure")
+                        except SmokeBlocked as output_error:
+                            if primary_error is None and cleanup_failure is None:
+                                raise
+                            # Preserve the first fault, while retaining both
+                            # cleanup and output failures as secondary evidence.
+                            if cleanup_failure is not None and isinstance(cleanup_failure, SmokeBlocked):
+                                diagnostic = cleanup_failure.diagnostic
+                                if not isinstance(diagnostic, dict):
+                                    diagnostic = {}
+                                diagnostic["secondary_output_failure"] = str(output_error)[:256]
+                                cleanup_failure.diagnostic = diagnostic
+                            elif cleanup_failure is not None:
+                                cleanup_failure.add_note(
+                                    f"Secondary frontend output failure: {str(output_error)[:256]}")
+                            elif isinstance(primary_error, SmokeBlocked):
+                                primary_error.diagnostic["secondary_output_failure"] = str(output_error)[:256]
+                if cleanup_failure is not None:
+                    if primary_error is None:
+                        raise cleanup_failure
+                    detail = str(cleanup_failure)[:256]
+                    if isinstance(primary_error, SmokeBlocked):
+                        diagnostic = primary_error.diagnostic
+                        if not isinstance(diagnostic, dict):
+                            diagnostic = {}
+                        diagnostic["secondary_cleanup_failure"] = detail
+                        primary_error.diagnostic = diagnostic
+                    else:
+                        primary_error.add_note(f"Secondary frontend cleanup failure: {detail}")
         return result
 
 

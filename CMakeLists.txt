@@ -315,7 +315,8 @@ endif()
 add_library(glueyneo_libretro SHARED src/libretro/libretro_core.c)
 target_compile_features(glueyneo_libretro PRIVATE c_std_17)
 target_compile_definitions(glueyneo_libretro PRIVATE
-  $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>)
+  $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>
+  $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC>)
 set_target_properties(glueyneo_libretro PROPERTIES
   C_STANDARD 17
   C_STANDARD_REQUIRED YES
@@ -1901,6 +1902,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME qualification_frontend_smoke
     COMMAND ${Python3_EXECUTABLE} -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_retroarch_smoke.py)
+  set_tests_properties(qualification_frontend_smoke PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   set_property(TEST qualification_frontend_smoke APPEND PROPERTY ENVIRONMENT
     "GLUEYNEO_MVS_OBSERVATION_TEST=$<TARGET_FILE:mvs_observations_test>")
   add_test(NAME libretro_frontend_registration

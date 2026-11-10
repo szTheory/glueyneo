@@ -57,6 +57,22 @@ class ActivePNGSnapshotTests(unittest.TestCase):
             self.assertTrue(producer.exists())
 
 
+class PrivateFirstFaultDiagnosticBuildTests(unittest.TestCase):
+    def test_first_fault_logger_is_enabled_only_by_private_input_observations(self):
+        cmake = (REPOSITORY_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        target = cmake.split(
+            "add_library(glueyneo_libretro SHARED src/libretro/libretro_core.c)",
+            1,
+        )[1].split("set_target_properties(glueyneo_libretro PROPERTIES", 1)[0]
+
+        self.assertIn(
+            "$<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:"
+            "GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC>",
+            target,
+            "the Phase08 observation core must log its first guest fault",
+        )
+
+
 class Phase08RecoveryLifecycleTests(unittest.TestCase):
     @staticmethod
     def _fixture(root: Path, *, fault: str | None = None):
@@ -89,6 +105,7 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
         clock = [1_000_000]
         monotonic = [0.0]
         child_starts = {}
+        foreground_override = [fault == "foreground_mismatch"]
 
         class FakeProcess:
             def __init__(self, pid):
@@ -169,6 +186,14 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             events.append(("kill-owned", process.pid))
             process.kill()
 
+        def activate_owned(process):
+            events.append(("activate-pid", process.pid))
+            if fault == "activation_failed":
+                return False
+            current_pid[0] = process.pid
+            foreground_override[0] = False
+            return True
+
         host = {
             "popen": popen,
             "launch_window": nullcontext,
@@ -181,10 +206,11 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
                 (121.0 if fault == "timeout" and monotonic[0] > 0 else 0.001)) or monotonic[0],
             "sleep": lambda seconds: monotonic.__setitem__(0, monotonic[0] + seconds),
             "read_process_start": read_start,
-            "frontmost_pid": lambda: current_pid[0],
+            "frontmost_pid": lambda: (current_pid[0] + 999
+                                       if foreground_override[0] else current_pid[0]),
             "capture_window": capture,
             "recognize": recognize,
-            "focus_owned_frontend": lambda process: current_pid.__setitem__(0, process.pid),
+            "activate_owned_frontend_pid": activate_owned,
             "preflight_keyboard_posting": lambda **_kwargs: None,
             "post_key_transition": lambda *_args, **_kwargs: None,
             "release_neutral_input": release,
@@ -237,6 +263,14 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
                              ["spawn", "reap", "spawn", "reap"])
             scratch_snapshot = result["recovery_observation"]["sentinels"]["scratch_after_recovery"]
             self.assertFalse(any("retroarch" in row["name"].lower() for row in scratch_snapshot))
+
+    def test_recovery_notification_uses_guarded_native_pid_activation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, _processes, events = self._fixture(
+                Path(temporary), fault="foreground_mismatch")
+        self.assertEqual(outcome["notification_outcome"], "pass")
+        notification_pid = result["recovery_observation"]["notification"]["pid"]
+        self.assertIn(("activate-pid", notification_pid), events)
 
     def test_timeout_and_fault_reap_only_owned_children(self):
         self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
@@ -2769,6 +2803,191 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 work, captures, savefiles=savefiles, savestates=savestates,
                 public_state=True, stdin_commands=True))
 
+    def test_active_process_local_config_pins_private_state_and_no_network_listener(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures = root / "work", root / "captures"
+            savestates = work / "savestates"
+            for directory in (work, captures):
+                directory.mkdir(mode=0o700)
+            savestates.mkdir(mode=0o700)
+            config = smoke.write_frontend_config(
+                work, captures, savestates=savestates, process_local_input=True)
+            with config.open("a") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text()
+            self.assertIn('stdin_cmd_enable = "true"', text)
+            self.assertIn('network_cmd_enable = "false"', text)
+            self.assertIn('sort_savestates_by_content_enable = "false"', text)
+            self.assertTrue(smoke.validate_active_config_destinations(
+                text, work, captures, savestates=savestates,
+                process_local_input=True))
+            self.assertFalse(smoke.validate_active_config_destinations(
+                text.replace('network_cmd_enable = "false"',
+                             'network_cmd_enable = "true"'),
+                work, captures, savestates=savestates,
+                process_local_input=True))
+            self.assertFalse(smoke.validate_active_config_destinations(
+                text, work, captures, process_local_input=True),
+                "the BSV slot must use its explicitly validated runtime state directory")
+
+    def test_process_local_owner_reads_state_redirect_from_stderr_and_ack_from_stdout_reply_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            savestates = root / "savestates"
+            savestates.mkdir(mode=0o700)
+            stderr_log = root / "process-stderr.log"
+            stdout_replies = root / "process-stdout-replies.log"
+            expected_state = savestates / "game.state"
+            stderr_log.write_text(
+                f'[Override] Save state path: "{expected_state}"\n')
+            stdout_replies.write_bytes(b"")
+            process = mock.Mock(returncode=None, stdin=io.BytesIO())
+            process.poll.return_value = None
+            replay_path = savestates / "game.replay0"
+            owner = smoke.OwnedActiveSceneInput(
+                process, stderr_log, stdout_replies, replay_path,
+                expected_state, smoke.time.monotonic() + 5)
+
+            def send_and_ack(_process, command):
+                self.assertEqual(command, "PLAY_REPLAY_SLOT 0")
+                with stdout_replies.open("ab") as stream:
+                    stream.write(b"PLAY_REPLAY_SLOT 0\n")
+                return {"command": command, "bytes_written": len(command) + 1}
+
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke, "send_frontend_stdin_command", side_effect=send_and_ack):
+                self.assertEqual(owner.verify_runtime_state_path(), expected_state)
+                replay = owner.play([0, 0, 0])
+            self.assertEqual(replay["command_reply"], "PLAY_REPLAY_SLOT 0")
+            self.assertEqual(owner.requests, ["PLAY_REPLAY_SLOT 0"])
+            self.assertEqual(owner.replies, ["PLAY_REPLAY_SLOT 0"])
+
+            swapped = smoke.OwnedActiveSceneInput(
+                process, stdout_replies, stderr_log, replay_path,
+                expected_state, smoke.time.monotonic() + 5)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "runtime path differs"):
+                swapped.verify_runtime_state_path()
+
+    def test_process_local_owner_reaps_an_already_exited_child_before_closing_stdin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            process_log, reply_log = root / "stderr.log", root / "stdout.log"
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin)
+            owner = smoke.OwnedActiveSceneInput(
+                process, process_log, reply_log, root / "game.replay0",
+                root / "game.state", smoke.time.monotonic() + 5)
+            def reap_exited(actual_process, timeout):
+                self.assertIs(actual_process, process)
+                self.assertEqual(timeout, 2.0)
+                process.returncode = 0
+                return 0
+
+            with mock.patch.object(smoke, "frontend_exited", return_value=True), \
+                    mock.patch.object(smoke, "reap_frontend",
+                                      side_effect=reap_exited) as reap:
+                owner.cleanup()
+            reap.assert_called_once_with(process, 2.0)
+            self.assertTrue(stdin.closed)
+
+    def test_process_local_owner_reaps_child_that_exits_during_quit_write(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin)
+            owner = smoke.OwnedActiveSceneInput(
+                process, root / "stderr.log", root / "stdout.log",
+                root / "game.replay0", root / "game.state",
+                smoke.time.monotonic() + 5)
+
+            def reap_after_broken_pipe(actual_process, timeout):
+                self.assertIs(actual_process, process)
+                self.assertEqual(timeout, 2.0)
+                self.assertFalse(stdin.closed, "stdin closed before the exited child was reaped")
+                process.returncode = 0
+                return 0
+
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(owner, "send", side_effect=smoke.SmokeBlocked(
+                        "input", "stdin broke while the child exited")) as send, \
+                    mock.patch.object(smoke, "reap_frontend",
+                                      side_effect=reap_after_broken_pipe) as reap, \
+                    mock.patch.object(smoke, "kill_launched_group") as kill_group:
+                owner.cleanup()
+
+            send.assert_called_once_with("QUIT")
+            reap.assert_called_once_with(process, 2.0)
+            kill_group.assert_not_called()
+            self.assertTrue(stdin.closed)
+
+    def test_process_local_owner_sweeps_then_reaps_child_that_exits_after_timeout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin)
+            owner = smoke.OwnedActiveSceneInput(
+                process, root / "stderr.log", root / "stdout.log",
+                root / "game.replay0", root / "game.state",
+                smoke.time.monotonic() + 5)
+            reap_calls = 0
+
+            def reap_after_timeout(actual_process, timeout):
+                nonlocal reap_calls
+                self.assertIs(actual_process, process)
+                self.assertEqual(timeout, 2.0)
+                self.assertFalse(stdin.closed, "stdin closed before the final reap")
+                reap_calls += 1
+                if reap_calls == 1:
+                    return None
+                process.returncode = 0
+                return 0
+
+            def sweep_zombie(actual_process):
+                self.assertIs(actual_process, process)
+                self.assertFalse(stdin.closed, "stdin closed before the group sweep")
+                # The child exits between the timed wait and group sweep. Its
+                # PID remains pinned until the sweep/reap finishes.
+                process.zombie = True
+
+            with mock.patch.object(smoke, "frontend_exited", side_effect=[False]), \
+                    mock.patch.object(owner, "send", return_value={"command": "QUIT"}) as send, \
+                    mock.patch.object(smoke, "reap_frontend",
+                                      side_effect=reap_after_timeout) as reap, \
+                    mock.patch.object(smoke, "kill_launched_group",
+                                      side_effect=sweep_zombie) as kill_group:
+                owner.cleanup()
+
+            send.assert_called_once_with("QUIT")
+            self.assertEqual(reap.call_count, 2)
+            kill_group.assert_called_once_with(process)
+            self.assertTrue(process.zombie)
+            self.assertTrue(stdin.closed)
+
+    def test_process_local_owner_reports_unreaped_child_when_group_sweep_is_denied(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin, pid=4329)
+            owner = smoke.OwnedActiveSceneInput(
+                process, root / "stderr.log", root / "stdout.log",
+                root / "game.replay0", root / "game.state",
+                smoke.time.monotonic() + 5)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(owner, "send", return_value={"command": "QUIT"}), \
+                    mock.patch.object(smoke, "reap_frontend", return_value=None) as reap, \
+                    mock.patch.object(smoke.os, "killpg",
+                                      side_effect=PermissionError("denied")) as killpg:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked,
+                        "remains unreaped after bounded cleanup") as raised:
+                    owner.cleanup()
+
+            self.assertEqual(raised.exception.stage, "unload")
+            reap.assert_has_calls([mock.call(process, 2.0), mock.call(process, 2.0)])
+            killpg.assert_called_once_with(process.pid, smoke.signal.SIGKILL)
+            self.assertTrue(stdin.closed)
+
     def test_continuation_work_tree_validates_explicit_system_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -3300,6 +3519,29 @@ class ActiveSceneObservationTests(unittest.TestCase):
         decode.assert_not_called()
         self.assertEqual(post.call_args_list, [mock.call(100, True), mock.call(100, False)])
 
+    def test_process_local_active_capture_requests_screenshot_without_keyboard_input(self):
+        before = self.parse()
+        after = self.parse(self.CHAIN + "glueyneo: mvs V 44 32 44 8921088\n")
+        collector = mock.Mock(invocation_id="fresh", records=before)
+        collector.drain.return_value = before
+        collector.wait_for_video.return_value = after
+        commands = []
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            capture = directory / "fresh.png"
+            capture.write_bytes(active_png_fixture(b"process-local screenshot"))
+            with mock.patch.object(smoke, "screenshot_snapshot", return_value={}), \
+                    mock.patch.object(smoke, "select_active_scene_png",
+                                      side_effect=lambda *_args: smoke.snapshot_active_scene_png(capture, {})), \
+                    mock.patch.object(smoke, "post_key_transition",
+                                      side_effect=AssertionError("process-local screenshot posted a key")):
+                path, binding = smoke.request_active_scene_screenshot(
+                    collector, directory, 32,
+                    request_command=lambda: commands.append("SCREENSHOT"))
+            self.assertEqual(path.read_bytes(), active_png_fixture(b"process-local screenshot"))
+        self.assertEqual(commands, ["SCREENSHOT"])
+        self.assertEqual(binding["successful_video_interval"], [40, 44])
+
     def test_repeated_active_captures_are_immutable_and_release_crosses_a_poll(self):
         test = self
         transitions = []
@@ -3442,6 +3684,177 @@ class ActiveSceneObservationTests(unittest.TestCase):
                                            "unexpected sampled input mask"):
                 collector.drain()
 
+    def test_collector_validates_compact_exact_transitions_across_frozen_3600_frames(self):
+        origin = 99
+        masks = smoke.compile_active_scene_callback_masks(
+            [(3001, 0x40), (3011, 0), (3471, 0x60), (3501, 0), (3590, 0x20)],
+            3600)
+        expected = smoke.active_scene_expected_mask_changes(origin, masks)
+        self.assertLessEqual(len(expected), 64)
+        self.assertEqual(max(expected), origin + 3591)
+
+        def prepare(log, *, schedule=expected):
+            collector = smoke.MVSObservationCollector(object(), log, "frozen")
+            log.write_text("glueyneo: mvs B 0 0 0 0\n"
+                           "glueyneo: mvs S 1 0 0 0\n"
+                           "glueyneo: mvs V 1 0 1 202752\n"
+                           f"glueyneo: mvs V {origin} 0 {origin} {origin * 202752}\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                collector.drain()
+            collector.expect_mask_schedule(schedule, exact_changes=True)
+            return collector
+
+        def append_transitions(log, changes, *, omit=None, extra=None,
+                               wrong_post_change_video=False):
+            rows = [(sequence, mask) for sequence, mask in sorted(changes.items())
+                    if sequence != omit]
+            if extra is not None:
+                rows.append(extra)
+                rows.sort()
+            output = []
+            last_video = origin
+            for sequence, mask in rows:
+                cycles_before = (sequence - 1) * 202752
+                output.append(f"glueyneo: mvs S {sequence} {mask} {last_video} {cycles_before}\n")
+                if wrong_post_change_video and sequence == rows[0][0]:
+                    output.append(f"glueyneo: mvs V {sequence + 1} 0 {sequence + 1} "
+                                  f"{(sequence + 1) * 202752}\n")
+                    break
+                output.append(f"glueyneo: mvs V {sequence} {mask} {sequence} "
+                              f"{sequence * 202752}\n")
+                last_video = sequence
+            with log.open("a") as stream:
+                stream.writelines(output)
+
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False):
+            log = Path(temporary) / "valid.log"
+            collector = prepare(log)
+            append_transitions(log, expected)
+            collector.drain()
+            collector.complete_mask_schedule(origin + 3600)
+            self.assertEqual(collector.expected_schedule_seen, set(expected))
+
+            oversized = Path(temporary) / "oversized.log"
+            excess_collector = smoke.MVSObservationCollector(object(), oversized, "frozen")
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "invalid expected input schedule"):
+                excess_collector.expect_mask_schedule(
+                    {sequence: 0 for sequence in range(1, smoke.MVS_OBSERVATION_LIMIT + 2)},
+                    exact_changes=True)
+
+            missing_log = Path(temporary) / "missing.log"
+            missing = prepare(missing_log)
+            append_transitions(missing_log, expected, omit=max(expected))
+            missing.drain()
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "missing expected sampled input transition"):
+                missing.complete_mask_schedule(origin + 3600)
+
+            shifted_log = Path(temporary) / "shifted.log"
+            shifted_schedule = dict(expected)
+            first_change = min(shifted_schedule)
+            shifted_schedule[first_change + 1] = shifted_schedule.pop(first_change)
+            shifted = prepare(shifted_log, schedule=shifted_schedule)
+            append_transitions(shifted_log, expected)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "missing expected sampled input transition|unexpected sampled input mask transition"):
+                shifted.drain()
+
+            wrong_log = Path(temporary) / "wrong-mask.log"
+            wrong = prepare(wrong_log)
+            altered = dict(expected)
+            altered[min(altered)] ^= 0x20
+            wrong.expect_mask_schedule(altered, exact_changes=True)
+            append_transitions(wrong_log, expected)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "unexpected sampled input mask"):
+                wrong.drain()
+
+            extra_log = Path(temporary) / "extra.log"
+            extra = prepare(extra_log)
+            append_transitions(extra_log, expected, extra=(origin + 1, 4))
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "unexpected sampled input mask transition"):
+                extra.drain()
+
+            post_video_log = Path(temporary) / "post-video.log"
+            post_video = prepare(post_video_log)
+            append_transitions(post_video_log, expected, wrong_post_change_video=True)
+            with self.assertRaises(smoke.SmokeBlocked):
+                post_video.drain()
+
+    def test_process_local_coin_holds_through_sparse_odd_video_endpoint_before_halt(self):
+        order = []
+
+        def record(kind, sequence, mask, video, cycles):
+            return {"event_kind": kind, "sample_sequence": sequence,
+                    "sampled_mask": mask, "successful_video_sequence": video,
+                    "executed_cycles": cycles}
+
+        class Collector:
+            def __init__(self):
+                self.pending = [record("S", 11, 1, 10, 10 * 202752)]
+
+            def expect_mask(self, mask):
+                order.append(("expect", mask))
+
+            def expect_mask_schedule(self, schedule, *, exact_changes=False):
+                order.append(("expect-schedule", schedule, exact_changes))
+
+            def drain(self):
+                pending, self.pending = self.pending, []
+                return pending
+
+            def wait_for_video(self, target, mask, _timeout, *,
+                               accept_historical_match=False):
+                order.append(("wait-video", target, mask, accept_historical_match))
+                if target == 11:
+                    return [record("V", 11, 1, 11, 11 * 202752)]
+                if target == 19:
+                    # Sparse collector cadence can skip odd global sequence 19.
+                    return [record("V", 20, 1, 20, 20 * 202752)]
+                if target in (20, 610):
+                    return [record("V", target + 2, 0, target + 2,
+                                   (target + 2) * 202752)]
+                if target == 621:
+                    return [record("V", 621, 0, 621, 621 * 202752)]
+                return []
+
+        class Owner:
+            def __init__(self, collector):
+                self.collector = collector
+                self.played = []
+
+            def play(self, masks, *, dense_ranges=None):
+                self.played.append((list(masks), dense_ranges))
+                order.append(("play", len(self.played)))
+                if len(self.played) == 1:
+                    self.collector.pending = [record("S", 11, 1, 10, 10 * 202752),
+                                              record("V", 11, 1, 11, 11 * 202752)]
+                elif len(self.played) == 2:
+                    self.collector.pending = [record("P", 620, 2, 620,
+                                                     620 * 202752)]
+                return {"sha256": "a" * 64}
+
+            def halt(self):
+                order.append(("halt", len(self.played)))
+                if len(self.played) == 1:
+                    self.collector.pending = [record("S", 20, 0, 20,
+                                                     19 * 202752)]
+
+        collector = Collector()
+        owner = Owner(collector)
+        with mock.patch.object(smoke, "time") as fake_time:
+            fake_time.sleep.side_effect = lambda _seconds: None
+            origin, origin_sample, active_masks = smoke._run_process_local_startup(
+                collector, owner,
+                {"successful_video_sequence": 10, "sample_sequence": 10},
+                {"active_frames": 3}, [(1, 0x20)], [], lambda: 10.0)
+        self.assertEqual((origin, origin_sample), (621, 621))
+        self.assertEqual(len(active_masks), 4)
+        self.assertEqual(owner.played[0][0][0], 0)
+        self.assertTrue(all(mask == 1 for mask in owner.played[0][0][1:]),
+                        "Coin remains held until the observed legacy +8-video threshold")
+        self.assertLess(order.index(("expect", 1)), order.index(("play", 1)))
+        self.assertLess(order.index(("expect", 0)), order.index(("halt", 1)))
+        self.assertIn(("wait-video", 19, 1, True), order)
+
     def test_replay_wait_can_accept_target_video_after_later_neutral_frames(self):
         with tempfile.TemporaryDirectory() as temporary:
             log = Path(temporary) / "fresh.log"
@@ -3557,8 +3970,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
         collector.drain.return_value=records
         collector.wait_for_video.return_value=records
         def quit_frontend(*args):
-            self.assertTrue(self.sampler.stop.called,
-                            "RSS sampling must stop before expected frontend shutdown")
+            self.assertFalse(self.sampler.stop.called,
+                             "RSS sampling must continue until the owned child is reaped")
             order.append("quit")
             process.returncode=0
             return True
@@ -3568,7 +3981,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             raise smoke.SmokeBlocked("video","synthetic invalid pixel stream")
         with tempfile.TemporaryDirectory() as temporary:
             directory=Path(temporary)/"captures"
-            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None,
+                           process_local_input=False)
             def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"plausible header but invalid pixel stream")
@@ -3590,6 +4004,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"invalid pixel stream"):
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
         self.assertEqual(order,["quit","full-decode"])
+        self.sampler.stop.assert_called_once()
 
     def test_async_png_is_polled_while_hotkey_held_before_release_cleanup(self):
         test=self
@@ -3649,7 +4064,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             directory=Path(temporary)/"captures"
             content=Path(temporary)/"content"
             content.write_bytes(b"original synthetic media identity")
-            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None,
+                           process_local_input=False)
             def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"synthetic pixels")
@@ -3682,7 +4098,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             content = root / "content.gnmv"
             content.write_bytes(b"synthetic selected content")
             args = mock.Mock(timeout=1, capture_dir=captures, child_pid_file=None,
-                             configuration_work_directory=work_directory)
+                             configuration_work_directory=work_directory,
+                             process_local_input=False)
             with mock.patch.object(smoke, "validate_inputs", return_value=(
                     Path("app"), Path("core"), content,
                     {"content_kind": "selected-mvs",
@@ -3726,7 +4143,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
     def test_active_preflight_failure_retains_private_diagnostic(self):
         failure=smoke.SmokeBlocked("input","synthetic invalid selected content")
         with tempfile.TemporaryDirectory() as temporary:
-            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                           process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",side_effect=failure):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic invalid selected content") as caught:
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
@@ -3780,7 +4198,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             process.returncode=0
             return True
         with tempfile.TemporaryDirectory() as temporary:
-            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                           process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -3848,7 +4267,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             process.returncode=0
             return True
         with tempfile.TemporaryDirectory() as temporary:
-            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                           process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -3882,7 +4302,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
-            args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                             process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"preflight_keyboard_posting"), \
@@ -3906,8 +4327,146 @@ class ActiveSceneObservationTests(unittest.TestCase):
                              {"events": [[-1,32]], "capture_frames": [1], "active_frames": 10},
                              {"events": [], "capture_frames": [2,1], "active_frames": 10}):
                 with self.assertRaises(smoke.SmokeBlocked):
-                    smoke.run_mvs_active_scene(mock.Mock(timeout=1), schedule, invocation_id="a" * 32)
+                    smoke.run_mvs_active_scene(
+                        mock.Mock(timeout=1, process_local_input=False), schedule,
+                        invocation_id="a" * 32)
         launch.assert_not_called()
+
+    def test_process_local_schedule_rejects_final_frame_event_before_launch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            content, bios = root / "game.zip", root / "bios.zip"
+            args = mock.Mock(timeout=1, capture_dir=root / "captures",
+                             child_pid_file=None, content=content,
+                             comparison_bundle=content, system_bios=bios,
+                             process_local_input=True)
+            identity = {"content_kind": "selected-mvs", "content_route": "zip",
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            with mock.patch.object(smoke, "validate_inputs",
+                                   return_value=(Path("app"), Path("core"), content, identity)), \
+                    mock.patch.object(smoke.subprocess, "Popen") as launch:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "no post-target sample inside the frozen horizon"):
+                    smoke.run_mvs_active_scene(
+                        args, {"events": [[3600, 0x20]], "capture_frames": [1],
+                               "active_frames": 3600}, invocation_id="d" * 32)
+            launch.assert_not_called()
+
+    def test_process_local_bsv_compiles_all_ten_frozen_pairs_at_target_plus_one(self):
+        compile_masks = getattr(smoke, "compile_active_scene_callback_masks", None)
+        self.assertTrue(callable(compile_masks))
+        entry = [(3001, 0x40), (3011, 0)]
+        pairs = {
+            "right": ([(3471, 0x20), (3501, 0)], [(3471, 0), (3501, 0)]),
+            "left": ([(3471, 0x10), (3501, 0)], [(3471, 0), (3501, 0)]),
+            "fire": ([(3471, 0x40), (3496, 0)], [(3471, 0), (3496, 0)]),
+            "combined": ([(3471, 0x60), (3501, 0)], [(3471, 0x20), (3501, 0)]),
+            "scroll": ([(3471, 0x20), (3590, 0)], [(3471, 0), (3590, 0)]),
+        }
+        compiled = {}
+        for pair, roles in pairs.items():
+            for role, active in zip(("action", "control"), roles):
+                events = sorted(entry + active)
+                masks = compile_masks(events, 3600)
+                compiled[(pair, role)] = masks
+                self.assertEqual(len(masks), 3601)
+                self.assertEqual(masks[0], 0)  # observed neutral origin/bootstrap
+                self.assertEqual(masks[3001], 0)
+                self.assertEqual(masks[3002], 0x40)
+                self.assertEqual(masks[3011], 0x40)
+                self.assertEqual(masks[3012], 0)
+                self.assertEqual(masks[3471], 0)
+                self.assertEqual(masks[3472], active[0][1])
+                self.assertEqual(masks[active[-1][0] + 1], 0)
+        self.assertEqual(len(compiled), 10, "all five action/control pairs remain separate cold schedules")
+        expected = compiled[("combined", "action")]
+        changed_mask = compile_masks(sorted(entry + [(3471, 0x20), (3501, 0)]), 3600)
+        self.assertNotEqual(changed_mask, expected, "a changed selector mask must change the replay bytes")
+        with self.assertRaises(smoke.SmokeBlocked):
+            compile_masks([(3011, 0), (3001, 0x40), (3471, 0x20), (3501, 0)], 3600)
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "invalid process-local active input event"):
+            compile_masks([(3600, 0x20)], 3600)
+
+    def test_process_local_zip_owner_skips_keyboard_preflight_for_action_and_audio_replay(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game, bios = root / "game.zip", root / "bios.zip"
+            for path, member, data in ((game, "roms/p1.bin", b"synthetic game"),
+                                       (bios, "neogeo.bin", b"synthetic BIOS")):
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr(member, data)
+            identity = {"content_kind": "selected-mvs", "content_route": "zip",
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4327)
+            process.poll.return_value = None
+            stop = smoke.SmokeBlocked("synthetic", "stop after process-local owner entry")
+            collector = mock.Mock()
+            collector.drain.side_effect = stop
+            replay = {"origin": 3, "masks": [0, 0, 0, 0x40, 0, 0],
+                      "events": [
+                          {"target_frame": 1, "mask": 0x40, "sample_sequence": 4,
+                           "successful_video_sequence": 4},
+                          {"target_frame": 2, "mask": 0, "sample_sequence": 5,
+                           "successful_video_sequence": 5}]}
+            cases = (
+                ({"events": [[1, 0x40], [2, 0]], "capture_frames": [1],
+                  "active_frames": 3}, None, None),
+                ({"events": [[1, 0x40], [2, 0]], "capture_frames": [],
+                  "active_frames": 3}, "muted", replay),
+            )
+            for schedule, audio_control, input_replay in cases:
+                with self.subTest(process_local_replay=input_replay is not None):
+                    order = []
+                    self.sampler.stop.reset_mock()
+                    self.sampler.stop.side_effect = lambda: (
+                        order.append("rss-sampler-stop") or
+                        {"status": "measured", "sample_count": 1,
+                         "max_rss_bytes": 1024})
+                    args = mock.Mock(timeout=1, capture_dir=root / str(uuid.uuid4()),
+                                     child_pid_file=None, content=game,
+                                     comparison_bundle=game, system_bios=bios,
+                                     process_local_input=True)
+                    launch_process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4327)
+                    launch_process.poll.return_value = None
+                    def cleanup_with_failure(_owner):
+                        order.append("owner-reap")
+                        raise smoke.SmokeBlocked(
+                            "unload", "synthetic owned-child cleanup failure")
+
+                    with mock.patch.object(smoke, "validate_inputs", return_value=(
+                            Path("app"), Path("core"), game, identity)), \
+                         mock.patch.object(smoke, "MVSObservationCollector", return_value=collector), \
+                         mock.patch.object(smoke, "preflight_keyboard_posting",
+                                           side_effect=AssertionError("process-local path used keyboard preflight")) as preflight, \
+                         mock.patch.object(smoke, "HeldMVSKeys",
+                                           side_effect=AssertionError("process-local path created keyboard owner")) as held_keys, \
+                         mock.patch.object(smoke.OwnedActiveSceneInput, "cleanup",
+                                           autospec=True,
+                                           side_effect=cleanup_with_failure) as cleanup, \
+                         mock.patch.object(smoke, "refuse_stacked_launch"), \
+                         mock.patch.object(smoke, "launch_window", return_value=contextlib.nullcontext()), \
+                         mock.patch.object(smoke, "record_child_pid"), \
+                         mock.patch.object(smoke, "retain_frontend_logs", return_value=("unknown", [], [])), \
+                         mock.patch.object(smoke.subprocess, "Popen", return_value=launch_process) as launch:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked,
+                                                    "stop after process-local owner entry") as raised:
+                            smoke.run_mvs_active_scene(
+                                args, schedule, invocation_id="c" * 32,
+                                audio_control=audio_control, input_replay=input_replay)
+                    preflight.assert_not_called()
+                    held_keys.assert_not_called()
+                    cleanup.assert_called_once()
+                    self.assertEqual(order, ["owner-reap", "rss-sampler-stop"],
+                                     "RSS sampling must continue through owned-child cleanup")
+                    self.assertEqual(raised.exception.stage, "synthetic",
+                                     "cleanup failure must not replace the primary failure")
+                    self.assertEqual(
+                        raised.exception.diagnostic["secondary_cleanup_failure"],
+                        "synthetic owned-child cleanup failure")
+                    kwargs = launch.call_args.kwargs
+                    self.assertIs(kwargs["stdin"], subprocess.PIPE)
+                    self.assertIsNot(kwargs["stdout"], kwargs["stderr"])
+                    self.assertIsNot(kwargs["stderr"], subprocess.STDOUT)
 
 
     def test_zip_audio_run_without_replay_can_omit_visual_capture_frames(self):
@@ -3919,7 +4478,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             with zipfile.ZipFile(bios,"w") as archive:
                 archive.writestr("neogeo.bin",b"synthetic BIOS")
             args=mock.Mock(timeout=1,capture_dir=root/"captures",child_pid_file=None,
-                           content=game,comparison_bundle=game,system_bios=bios)
+                           content=game,comparison_bundle=game,system_bios=bios,
+                           process_local_input=False)
             identity={"content_kind":"selected-mvs","content_route":"zip",
                       "bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER}
             with mock.patch.object(smoke,"validate_inputs",
@@ -4163,7 +4723,8 @@ class FrontendLogBoundTests(unittest.TestCase):
         collector.drain.side_effect = smoke.SmokeBlocked("observations", "synthetic primary observation failure")
         readbacks = {"owned_process_exited": True, "foreground_is_owned": False}
         with tempfile.TemporaryDirectory() as temporary:
-            args = mock.Mock(timeout=2, capture_dir=Path(temporary) / "captures", child_pid_file=None)
+            args = mock.Mock(timeout=2, capture_dir=Path(temporary) / "captures", child_pid_file=None,
+                             process_local_input=False)
             with mock.patch.object(smoke, "validate_inputs", return_value=(Path("app"), Path("core"), Path("content"),
                          {"content_kind": "selected-mvs", "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke, "MVS_FRONTEND_LOG_LIMIT", 4096), \
@@ -4198,7 +4759,8 @@ class FrontendLogBoundTests(unittest.TestCase):
             return process
         with tempfile.TemporaryDirectory() as temporary:
             captures = Path(temporary) / "captures"
-            args = mock.Mock(timeout=2, capture_dir=captures, child_pid_file=None)
+            args = mock.Mock(timeout=2, capture_dir=captures, child_pid_file=None,
+                             process_local_input=False)
             with mock.patch.object(smoke, "validate_inputs", return_value=(Path("app"), Path("core"), Path("content"),
                          {"content_kind": "selected-mvs", "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke, "MVS_FRONTEND_LOG_LIMIT", 4096), \
