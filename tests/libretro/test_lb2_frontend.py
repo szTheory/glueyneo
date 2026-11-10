@@ -36,6 +36,74 @@ class LB2FrontendContractTests(unittest.TestCase):
                 for phase, mask, frame in zip(
                     route.SELECTOR_PHASES, route.SELECTOR_MASKS, frames)]
 
+    @staticmethod
+    def production_checkpoint_fixture(*, checkpoint=480, seconds=120):
+        class FakeClock:
+            now = 100.0
+
+            def monotonic(self):
+                return self.now
+
+            def sleep(self, duration):
+                self.now += duration
+
+        clock = FakeClock()
+
+        class BlockedError(RuntimeError):
+            def __init__(self, stage, detail):
+                super().__init__(detail)
+                self.stage = stage
+
+        class FakeSmoke:
+            SmokeBlocked = BlockedError
+
+            def __init__(self):
+                self.wait_results = ["timeout", "pass"]
+                self.wait_calls = []
+                self.events = []
+                self.read_count = 0
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+            def read_frontend_log(self, _log):
+                self.read_count += 1
+                if checkpoint is None:
+                    return b""
+                return (
+                    f"glueyneo: MVS video checkpoint: {checkpoint} frames\n"
+                ).encode()
+
+            def wait_for_mvs_video_checkpoint(self, _process, _log, timeout):
+                self.wait_calls.append(timeout)
+                self.events.append("checkpoint-wait")
+                outcome = self.wait_results.pop(0)
+                if outcome == "timeout":
+                    raise self.SmokeBlocked(
+                        "video", "MVS video checkpoint timed out")
+
+        class FakeOwner:
+            process = object()
+            log = Path("ordinary-core.log")
+
+            def __init__(self, smoke):
+                self.deadline = clock.now + seconds
+                self.command_trace = ["VERSION"]
+                self.events = smoke.events
+
+            def send(self, command):
+                self.command_trace.append(command)
+                self.events.append(command)
+
+            def quit(self):
+                self.command_trace.append("QUIT")
+                self.events.append("QUIT")
+                return 0
+
+        smoke = FakeSmoke()
+        return clock, smoke, FakeOwner(smoke)
+
     def test_route_config_disables_savestate_path_sorting(self):
         with tempfile.TemporaryDirectory() as temporary:
             savestates = Path(temporary) / "savestates"
@@ -403,6 +471,96 @@ class LB2FrontendContractTests(unittest.TestCase):
                 route.wait_for_input_compatibility_pause(
                     smoke, object(), FakeCollector(), self.temp_root / "frontend.log",
                     audio_log, deadline=clock.now + 1.0)
+
+    def test_production_video_checkpoint_normal_pass_bypasses_recovery(self):
+        clock, smoke, owner = self.production_checkpoint_fixture()
+        smoke.wait_results = ["pass"]
+        production_control = {}
+        with mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            route.wait_for_input_compatibility_production_checkpoint(
+                owner, smoke, production_control)
+
+        self.assertEqual(smoke.wait_calls, [74.0])
+        self.assertEqual(smoke.read_count, 0)
+        self.assertEqual(owner.command_trace, ["VERSION"])
+        self.assertNotIn("recovery", production_control)
+
+    def test_production_video_recovery_ignores_other_failures_and_exited_processes(self):
+        for case in ("other-failure", "exited-process"):
+            with self.subTest(case=case):
+                clock, smoke, owner = self.production_checkpoint_fixture()
+                if case == "other-failure":
+                    original = smoke.SmokeBlocked(
+                        "video", "MVS runtime failed before video checkpoint")
+
+                    def fail_for_other_reason(_process, _log, _timeout):
+                        raise original
+
+                    smoke.wait_for_mvs_video_checkpoint = fail_for_other_reason
+                else:
+                    smoke.frontend_exited = lambda _process: True
+                production_control = {}
+                with mock.patch.object(route.time, "monotonic",
+                                       side_effect=clock.monotonic), \
+                        mock.patch.object(route.time, "sleep",
+                                          side_effect=clock.sleep):
+                    with self.assertRaises(smoke.SmokeBlocked) as raised:
+                        route.wait_for_input_compatibility_production_checkpoint(
+                            owner, smoke, production_control)
+                if case == "other-failure":
+                    self.assertIs(raised.exception, original)
+                self.assertEqual(smoke.read_count, 0)
+                self.assertEqual(owner.command_trace, ["VERSION"])
+                self.assertNotIn("recovery", production_control)
+
+    def test_production_video_timeout_frame_advances_then_resumes_before_quit(self):
+        clock, smoke, owner = self.production_checkpoint_fixture(checkpoint=480)
+        production_control = {}
+        with mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            route.wait_for_input_compatibility_production_checkpoint(
+                owner, smoke, production_control)
+            owner.quit()
+
+        recovery = production_control["recovery"]
+        self.assertEqual(recovery["status"], "recovered")
+        self.assertEqual(recovery["checkpoint_before_guest_frame"], 480)
+        self.assertEqual(recovery["checkpoint_after_guest_frame"], 720)
+        self.assertEqual(recovery["frame_advance_count"], 240)
+        self.assertEqual(recovery["initial_progression_failure"]["detail"],
+                         "MVS video checkpoint timed out")
+        commands = owner.command_trace[1:]
+        self.assertEqual(commands[0], "PAUSE_TOGGLE")
+        self.assertEqual(commands[1:-2], ["FRAMEADVANCE"] * 240)
+        self.assertEqual(commands[-2:], ["PAUSE_TOGGLE", "QUIT"])
+        self.assertEqual(smoke.events[-4:], [
+            "FRAMEADVANCE", "checkpoint-wait", "PAUSE_TOGGLE", "QUIT"])
+        self.assertNotIn("GET_STATUS", commands)
+
+    def test_production_video_timeout_refuses_frame_limit_or_deadline_overrun(self):
+        for reason, options, expected_refusal in (
+                ("frame-limit", {"frame_limit": 600},
+                 "no-valid-progress-checkpoint-or-target-already-reached-frame-ceiling"),
+                ("deadline", {"seconds": 10},
+                 "fixed-120-second-deadline-has-insufficient-time")):
+            with self.subTest(reason=reason):
+                clock, smoke, owner = self.production_checkpoint_fixture(
+                    checkpoint=480, seconds=options.get("seconds", 120))
+                production_control = {}
+                with mock.patch.object(route.time, "monotonic",
+                                       side_effect=clock.monotonic), \
+                        mock.patch.object(route.time, "sleep",
+                                          side_effect=clock.sleep):
+                    with self.assertRaisesRegex(
+                            smoke.SmokeBlocked, "MVS video checkpoint timed out"):
+                        route.wait_for_input_compatibility_production_checkpoint(
+                            owner, smoke, production_control,
+                            frame_limit=options.get("frame_limit", route.MAX_FRONTEND_FRAMES))
+                self.assertEqual(production_control["recovery"]["status"], "refused")
+                self.assertEqual(production_control["recovery"]["refusal_reason"],
+                                 expected_refusal)
+                self.assertEqual(owner.command_trace, ["VERSION"])
 
     def test_input_compatibility_pass_rejects_missing_receipt_records(self):
         selector_inputs = self.selector_fixture_inputs()
