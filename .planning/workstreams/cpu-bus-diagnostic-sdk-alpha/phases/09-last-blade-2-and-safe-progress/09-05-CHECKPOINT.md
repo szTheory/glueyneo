@@ -142,3 +142,45 @@ route.
 
 - Input compatibility: `local/qualification/phase09/phase09-final-433079937c92-compat/`
 - Timed-out route: `local/qualification/phase09/phase09-final-433079937c92-route/lb2-route.json`
+
+## Task 09-05 process-local transport repair and current stop (2026-11-10)
+
+The earlier keyboard/focus failure came from an incomplete transport migration:
+the input-compatibility and production-control smokes used owned stdin/BSV, but
+the fresh-state exporter/importer and SRAM seed nested calls still reached
+keyboard preflight or `HeldMVSKeys`. Removing only the preflight would have
+exposed the next host-key call. Docker is not a runtime substitute here: the
+pinned RetroArch and core are Cocoa/Mach-O binaries and the same acceptance
+requires the host's macOS runtime.
+
+The pending process-local flows now use one owned stdin/BSV path. Exporter BSV
+replays the exact route prefix and neutral capture row before atomic
+pause/halt/save; a fresh importer changes slots and loads through stdin, then
+plays a separate sampled suffix. SRAM seeding pauses before starting its BSV,
+frame-steps and observes the held mask before reset, waits for the reset epoch,
+then frame-steps the held mask again. The reset counter restarts at 1, so the
+reset-frame wait uses a fresh-epoch baseline instead of the pre-reset video
+counter. It confirms the paused status before retiring/replacing BSV. The seed
+regression fails if keyboard preflight or `HeldMVSKeys` returns and checks the
+frame, reset, pause-query, retirement, and neutral-replay order.
+
+The independent read-only transport audit first found the seed replay could
+outrun reset and then found the reset counter restart and missing pause-order
+assertions. Both were fixed; the final follow-up audit found no remaining timing
+or API issue. Current focused evidence passes: the smoke suite (282 tests, one
+pre-existing skip), frontend contract suite (225 tests), Python compilation,
+and `git diff --check`.
+
+Source hashes were frozen after review and tests in fresh retry11 route/audio
+manifests. Both strict manifest loads and the no-launch pinned-build preflight
+pass. The first current-source compatibility launch is preserved under
+`local/qualification/phase09/phase09-final-433079937c92-retry11-compat/`; its
+strict receipt validation passes as a well-formed failure. The production core
+reached 480 of the required 720 guest frames before the fixed 120-second
+deadline. No keyboard/focus failure occurred. During the run, host load was
+about 15.8 on 18 logical CPUs; process inspection found two unrelated
+CPU-bound test jobs and macOS XProtect activity. Those processes were left
+alone. Do not raise the time limit, run route/audio from this failed
+compatibility parent, or stop unrelated work. Once load settles, allocate new
+no-replace outputs/manifests and rerun only current-source compatibility.
+Route/audio and Task 03 remain gated on that pass; Phase 09 remains incomplete.

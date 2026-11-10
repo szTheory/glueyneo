@@ -8702,7 +8702,12 @@ class PrivateStateContentBindingTests(unittest.TestCase):
                                       return_value=True), \
                     mock.patch.object(smoke, "validate_continuation_operation_matrix"), \
                     mock.patch.object(smoke, "refuse_stacked_launch"), \
-                    mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                    mock.patch.object(
+                        smoke, "preflight_keyboard_posting",
+                        side_effect=AssertionError("private transaction must be process-local")) as keyboard_preflight, \
+                    mock.patch.object(
+                        smoke, "HeldMVSKeys",
+                        side_effect=AssertionError("private transaction must not post host keys")), \
                     mock.patch.object(
                         smoke, "_run_private_state_production_control",
                         side_effect=production_control_gate) as production_control, \
@@ -8717,6 +8722,7 @@ class PrivateStateContentBindingTests(unittest.TestCase):
                 content=game.resolve(), identity=identity,
                 content_digest=hashlib.sha256(game.read_bytes()).hexdigest(),
                 attempt=attempt)
+            keyboard_preflight.assert_not_called()
             legacy_smoke.assert_not_called()
 
     def test_content_binding_rejects_changed_bundle_path_or_bytes(self):
@@ -8907,7 +8913,9 @@ class FreshSramPolicyTests(unittest.TestCase):
                                   return_value=(base, base / "report.json")), \
                 mock.patch.object(smoke, "_continuation_identity", return_value=common), \
                 mock.patch.object(smoke, "refuse_stacked_launch"), \
-                mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                mock.patch.object(
+                    smoke, "preflight_keyboard_posting",
+                    side_effect=AssertionError("SRAM policies must be process-local")) as keyboard_preflight, \
                 mock.patch.object(smoke, "_run_private_state_production_control",
                                   return_value=production) as production_control, \
                 mock.patch.object(smoke, "run_smoke") as legacy_smoke, \
@@ -8925,6 +8933,7 @@ class FreshSramPolicyTests(unittest.TestCase):
         self.assertNotIn("legacy-same-process",
                          [item["policy"] for item in result["policies"]])
         production_control.assert_called_once()
+        keyboard_preflight.assert_not_called()
         legacy_smoke.assert_not_called()
         legacy_case.assert_not_called()
 

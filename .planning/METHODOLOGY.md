@@ -692,6 +692,22 @@ frontend evidence. For native acceptance binaries, choose the host-compatible
 process environment first; a container that cannot execute the pinned binary
 cannot make the same acceptance claim.
 
+Phase 09 process-local input lesson (2026-11-10): a host-input restriction can
+remain even after one smoke or compatibility path is converted. Trace the
+input transport through every nested frontend flow before calling the migration
+complete: route controls, state export, importer slot changes and load, suffix
+replay, SRAM seeding, pause/resume, and cleanup. Keep these paths on one owned
+stdin/BSV contract and add regressions that make keyboard preflight or
+`HeldMVSKeys` fail immediately in each process-local owner. A preflight failure
+before launch is a workflow wiring defect when the selected path is already
+authorized process-local input; removing the preflight alone only exposes the
+next host-input call. Selective automation-path coverage is cheaper than a
+live retry and prevents spending a full frontend campaign to discover a nested
+legacy call. Finish focused tests and independent review before freezing
+manifest source hashes; then create fresh no-replace manifests and outputs once
+for that settled source. A later accepted source fix invalidates those hashes,
+so doing identity refreshes before code review repeats manifest work.
+
 The first fresh continuation then exposed a separate wiring gap: its production
 control called the legacy desktop screenshot smoke, which did not configure the
 copied Neo Geo system BIOS used by the current ZIP lane. Use the same owned
