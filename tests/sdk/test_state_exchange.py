@@ -71,6 +71,7 @@ class ChildResult:
     output_bytes: int
     timed_out: bool = False
     output_overflow: bool = False
+    raw_output: bytes = b""
 
 
 @dataclass
@@ -426,10 +427,11 @@ def run_child(command: list[str], *, timeout: float = MAX_CHILD_SECONDS,
         )
     except OSError as error:
         finished_ns = time.time_ns()
-        return ChildResult(command, 127, started_ns, finished_ns,
-                           f"could not start child: {error.__class__.__name__}",
+        message = f"could not start child: {error.__class__.__name__}"
+        raw_message = message.encode("utf-8")
+        return ChildResult(command, 127, started_ns, finished_ns, message,
                            None, (finished_ns - started_ns) / 1_000_000_000,
-                           0)
+                           len(raw_message), raw_output=raw_message)
 
     def read_output() -> None:
         assert child.stdout is not None
@@ -465,7 +467,7 @@ def run_child(command: list[str], *, timeout: float = MAX_CHILD_SECONDS,
         decoded += "\noutput-reader-error=" + read_error[0].__class__.__name__
     return ChildResult(command, returncode, started_ns, finished_ns, decoded,
                        child.pid, (finished_ns - started_ns) / 1_000_000_000,
-                       len(output), timed_out, overflow.is_set())
+                       len(output), timed_out, overflow.is_set(), bytes(output))
 
 
 def parse_child_metadata(child: ChildResult) -> dict[str, object]:
@@ -685,6 +687,31 @@ def run_profile_pair(export_runner: Path, profile: str,
     return report
 
 
+def verify_lb2_local_bundle_admission(runner: Path) -> int:
+    """Exercise the reset-prefix loader's LB2 profile gate before state pairs."""
+    child = run_child(
+        [str(runner), "local-lb2-profile-admission"],
+        timeout=10, cpu_seconds=5)
+    records = [line for line in child.output.splitlines()
+               if line.startswith("STATE_LOCAL_PROFILE_RESULT ")]
+    require(not child.output_overflow and not child.timed_out and
+            child.returncode == 0,
+            "sdk.state.local.lb2-profile-admission-process", {})
+    require(len(records) == 1,
+            "sdk.state.local.lb2-profile-admission-result", {})
+    try:
+        result = json.loads(records[0][len("STATE_LOCAL_PROFILE_RESULT "):])
+    except json.JSONDecodeError:
+        fail("sdk.state.local.lb2-profile-admission-json", {})
+    require(result.get("schema_version") == 1 and
+            result.get("profile") == "LB2" and
+            result.get("regions") == 8 and
+            result.get("outcome") == "pass" and
+            result.get("assertions") == 7,
+            "sdk.state.local.lb2-profile-admission-contract", {})
+    return 7
+
+
 def save_failure_evidence(report: dict[str, object], stem: str) -> None:
     destination = ROOT / "build" / "sdk-debug" / "state-exchange-failures"
     try:
@@ -822,6 +849,58 @@ def bounded_file_bytes(path: Path, maximum: int, assertion: str,
     return path.read_bytes()
 
 
+def write_private_child_output(path: Path, child: ChildResult) -> None:
+    if len(child.raw_output) > MAX_CHILD_OUTPUT_BYTES:
+        raise ValueError("native child output exceeded its retained bound")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(child.raw_output)
+    except BaseException:
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+        raise
+
+
+def verify_private_child_output_writer() -> int:
+    raw = b"bounded child evidence\n"
+    with tempfile.TemporaryDirectory(prefix="glueyneo-state-child-log-") as root:
+        path = Path(root) / "child.log"
+        child = ChildResult([], 0, 0, 0, raw.decode("ascii"), None, 0.0,
+                            len(raw), raw_output=raw)
+        write_private_child_output(path, child)
+        require(path.read_bytes() == raw and path.is_file() and
+                not path.is_symlink() and
+                (os.name != "posix" or path.stat().st_mode & 0o077 == 0),
+                "sdk.state.local.child-output-private-exact-bytes", {})
+        try:
+            write_private_child_output(path, child)
+        except FileExistsError:
+            pass
+        else:
+            fail("sdk.state.local.child-output-no-replace", {})
+        require(path.read_bytes() == raw,
+                "sdk.state.local.child-output-no-replace-preserves-existing", {})
+        oversized = ChildResult([], 0, 0, 0, "", None, 0.0,
+                                MAX_CHILD_OUTPUT_BYTES + 1,
+                                raw_output=b"x" * (MAX_CHILD_OUTPUT_BYTES + 1))
+        oversized_path = Path(root) / "oversized.log"
+        try:
+            write_private_child_output(oversized_path, oversized)
+        except ValueError:
+            pass
+        else:
+            fail("sdk.state.local.child-output-limit-enforced", {})
+        require(not oversized_path.exists(),
+                "sdk.state.local.child-output-limit-no-partial-file", {})
+    return 4
+
+
 def run_local_state(runner: Path, bundle: Path, schedule: Path,
                     output_dir: Path) -> int:
     report: dict[str, object] = {"mode": "local"}
@@ -836,7 +915,10 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
         witness = output_dir / "uninterrupted.trace"
         saved_sram = output_dir / "historical-sram.bin"
         resumed = output_dir / "resumed.trace"
-        local_paths = (state, witness, saved_sram, resumed)
+        exporter_log = output_dir / "native-exporter.log"
+        importer_log = output_dir / "native-importer.log"
+        local_paths = (state, witness, saved_sram, resumed,
+                       exporter_log, importer_log)
         require(not any(path.exists() or path.is_symlink() for path in local_paths),
                 "sdk.state.local.output-names-unused", report)
         source_revision = subprocess.run(
@@ -848,6 +930,7 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
              str(state), str(witness), str(saved_sram)],
             timeout=MAX_LOCAL_CHILD_SECONDS,
             cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        write_private_child_output(exporter_log, exporter)
         export_metadata = parse_local_metadata(exporter)
         if exporter.returncode != 0:
             child_assertion = local_child_assertion(exporter)
@@ -892,6 +975,7 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
              str(state), str(saved_sram), str(resumed)],
             timeout=MAX_LOCAL_CHILD_SECONDS,
             cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        write_private_child_output(importer_log, importer)
         import_metadata = parse_local_metadata(importer)
         if importer.returncode != 0:
             child_assertion = local_child_assertion(importer)
@@ -905,6 +989,13 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
                 importer.wall_seconds <= MAX_LOCAL_CHILD_SECONDS and
                 importer.output_bytes <= MAX_CHILD_OUTPUT_BYTES,
                 "sdk.state.local.independent-importer-process-bounds", report)
+        require(exporter_log.is_file() and importer_log.is_file() and
+                not exporter_log.is_symlink() and not importer_log.is_symlink() and
+                exporter_log.stat().st_size == exporter.output_bytes and
+                importer_log.stat().st_size == importer.output_bytes and
+                exporter_log.stat().st_mode & 0o077 == 0 and
+                importer_log.stat().st_mode & 0o077 == 0,
+                "sdk.state.local.native-child-output-retained-privately", report)
         require(import_metadata.get("mode") == "local-import" and
                 import_metadata.get("outcome") == "pass" and
                 isinstance(import_metadata.get("assertions"), int) and
@@ -936,6 +1027,7 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
             "independent_processes": True,
             "historical_sram_restored": True,
             "invalid_import_atomic": True,
+            "native_child_output_preserved": True,
             "full_trace_equal": True,
         }, sort_keys=True))
         return 0
@@ -984,11 +1076,14 @@ def main() -> int:
         return 2
     runner = args.runner.resolve()
     try:
+        log_assertions = verify_private_child_output_writer()
+        profile_admission_assertions = verify_lb2_local_bundle_admission(runner)
         reports = [run_profile_pair(runner, profile) for profile in PROFILE_CASES]
     except ExchangeFailure as error:
         print(f"ASSERTION FAILED {error.assertion}", file=sys.stderr)
         return 1
-    assertion_count = sum(item.passed_assertions for item in reports)
+    assertion_count = log_assertions + profile_admission_assertions + sum(
+        item.passed_assertions for item in reports)
     case_count = len(reports)
     if case_count == 0 or assertion_count == 0:
         print("ASSERTION FAILED sdk.state.process.nonzero-cases-and-assertions",

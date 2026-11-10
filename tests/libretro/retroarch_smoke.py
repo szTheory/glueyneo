@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import ctypes
+import errno
 import hashlib
 import importlib
 import io
@@ -47,6 +48,7 @@ RASTATE_BLOCK_ALIGNMENT = 8
 CONTINUATION_LOG_MAX_BYTES = 16 * 1024 * 1024
 CONTINUATION_RAW_MAX_BYTES = 8 * 1024 * 1024
 CONTINUATION_WINDOW_FRAMES = 4
+RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT = 256 * 1024
 CONTINUATION_CHUNK_BYTES = 192
 CONTINUATION_AUDIO_MAX_FRAMES = 812
 GNMV_PROFILE_MSX = 0x4D53584D
@@ -121,6 +123,9 @@ FRONTEND_STDIN_COMMANDS = frozenset({
     "QUIT", "PAUSE_TOGGLE", "FRAMEADVANCE", "SCREENSHOT", "MENU_TOGGLE", "MENU_DOWN",
     "MENU_A", "MENU_B", "STATE_SLOT_PLUS", "STATE_SLOT_MINUS",
     "HALT_REPLAY", "PLAY_REPLAY_SLOT 0",
+})
+FRONTEND_STDIN_COMMAND_SEQUENCES = frozenset({
+    ("PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"),
 })
 RESET_PENDING_SAMPLE_DELAY_SECONDS = 0.75
 RESET_PENDING_SAMPLE_SECONDS = 1
@@ -1800,6 +1805,49 @@ def parse_frontend_save_ram_queries(log: bytes) -> dict[str, object]:
             "size_bytes": size_bytes}
 
 
+def _is_private_ignored_phase09_workspace(candidate: Path,
+                                          repository: Path) -> bool:
+    """Allow Phase 09's owner-only ignored output area, and no other checkout path."""
+    private_root = repository / "local" / "qualification" / "phase09"
+    absolute = Path(os.path.abspath(candidate))
+    try:
+        absolute.relative_to(private_root)
+    except ValueError:
+        return False
+    try:
+        ignored = subprocess.run(
+            ["git", "check-ignore", "--quiet", "--",
+             absolute.relative_to(repository).as_posix()],
+            cwd=repository, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=False, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if ignored.returncode != 0:
+        return False
+    current = absolute
+    private_prefix = repository / "local"
+    while current != repository:
+        try:
+            info = current.lstat()
+        except OSError:
+            return False
+        if (not stat_module.S_ISDIR(info.st_mode) or
+                stat_module.S_ISLNK(info.st_mode)):
+            return False
+        if current == private_prefix or current.is_relative_to(private_prefix):
+            if (info.st_mode & 0o077 or
+                    (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+                return False
+        current = current.parent
+    try:
+        repository_info = repository.lstat()
+    except OSError:
+        return False
+    return (stat_module.S_ISDIR(repository_info.st_mode) and
+            not stat_module.S_ISLNK(repository_info.st_mode))
+
+
 def private_public_state_workspace(report_value: Path | None) -> tuple[Path, Path]:
     raw_root = os.environ.get("GLUEYNEO_FRONTEND_WORK")
     if not raw_root or report_value is None:
@@ -1811,10 +1859,14 @@ def private_public_state_workspace(report_value: Path | None) -> tuple[Path, Pat
     except OSError as error:
         raise SmokeBlocked("preflight", "private frontend workspace is unavailable") from error
     repository = Path(__file__).resolve().parents[2]
+    inside_repository = root == repository or root.is_relative_to(repository)
+    approved_private_output = _is_private_ignored_phase09_workspace(
+        root_candidate, repository)
     if (stat_module.S_ISLNK(root_stat.st_mode) or not root.is_dir() or
-            root == repository or root.is_relative_to(repository) or
+            (inside_repository and not approved_private_output) or
             root_stat.st_mode & 0o077 or not os.access(root, os.W_OK)):
-        raise SmokeBlocked("preflight", "private frontend workspace is not isolated outside Git")
+        raise SmokeBlocked(
+            "preflight", "private frontend workspace must be outside Git or inside the owner-only ignored Phase 09 output area")
     report = report_value if report_value.is_absolute() else (Path.cwd() / report_value)
     try:
         parent = report.parent.resolve(strict=True)
@@ -1914,6 +1966,41 @@ def send_frontend_stdin_command(process, command: str) -> dict[str, object]:
     return {"command": command, "bytes_written": written}
 
 
+def send_frontend_stdin_sequence(process, commands: tuple[str, ...]) -> dict[str, object]:
+    """Write the one source-ordered frame-advance recovery sequence atomically.
+
+    RetroArch 1.22.2 returns early from its special FRAMEADVANCE pause before
+    save/replay hotkeys are checked. PAUSE_TOGGLE clears that mode; keeping the
+    halt and save keys in the same stdin poll lets RetroArch process both before
+    the next guest frame. The caller still verifies the save marker and neutral
+    post-halt sample; a successful pipe write is not completion evidence.
+    """
+    if (not isinstance(commands, tuple) or
+            commands not in FRONTEND_STDIN_COMMAND_SEQUENCES):
+        raise SmokeBlocked("input", "unsupported or unbatched RetroArch command sequence")
+    requires_ready = bool(getattr(process, "_glueyneo_require_guest_ready", False))
+    guest_ready = bool(getattr(process, "_glueyneo_guest_ready", False))
+    if requires_ready and not guest_ready:
+        raise SmokeBlocked("input", "owned frontend guest startup readiness was not established")
+    if frontend_exited(process):
+        raise SmokeBlocked("input", "RetroArch exited before the stdin command sequence")
+    stream = getattr(process, "stdin", None)
+    if stream is None or getattr(stream, "closed", False):
+        raise SmokeBlocked("input", "owned RetroArch stdin command pipe is unavailable")
+    payload = ("\n".join(commands) + "\n").encode("ascii")
+    try:
+        written = stream.write(payload)
+        stream.flush()
+    except (BrokenPipeError, OSError, ValueError) as error:
+        raise SmokeBlocked("input", "owned RetroArch stdin command sequence failed") from error
+    if written != len(payload):
+        raise SmokeBlocked("input", "owned RetroArch stdin command sequence was not fully written")
+    trace = getattr(process, "_glueyneo_command_trace", None)
+    if isinstance(trace, list):
+        trace.extend(commands)
+    return {"commands": list(commands), "bytes_written": written}
+
+
 def wait_for_frontend_stdin_reply(process_log: Path, *, command: str,
                                   previous_size: int, process,
                                   deadline: float) -> str:
@@ -1959,6 +2046,91 @@ def wait_for_frontend_stdin_reply(process_log: Path, *, command: str,
                     raise SmokeBlocked("input", "pinned frontend rejected replay slot 0")
         time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
     raise SmokeBlocked("input", "RetroArch stdin command reply timed out")
+
+
+def frontend_replay_eof_evidence(log: bytes) -> dict[str, object] | None:
+    """Recognize one natural BSV EOF and its completion marker in RA output."""
+    if not isinstance(log, bytes) or len(log) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("observations", "frontend replay log exceeds its byte bound")
+    eof_marker = b"[Replay] EOF after buttons"
+    completion_marker = "[Replay] La relecture des touches pressées est terminée.".encode(
+        "utf-8")
+    lines = log.splitlines()
+    eof_positions = [index for index, line in enumerate(lines) if eof_marker in line]
+    completion_positions = [index for index, line in enumerate(lines)
+                            if completion_marker in line]
+    if len(eof_positions) > 1 or len(completion_positions) > 1:
+        raise SmokeBlocked("observations", "frontend replay EOF marker repeated")
+    if not eof_positions or not completion_positions:
+        return None
+    if eof_positions[0] >= completion_positions[0]:
+        return None
+    return {
+        "status": "observed",
+        "eof_marker_count": 1,
+        "completion_marker_count": 1,
+        "eof_line": eof_positions[0],
+        "completion_line": completion_positions[0],
+    }
+
+
+def frontend_route_replay_eof_evidence(
+        log: bytes, *, active_start_frame: int) -> dict[str, object] | None:
+    """Validate selector EOF while allowing one later active-replay completion."""
+    if (not isinstance(log, bytes) or len(log) > MVS_FRONTEND_LOG_LIMIT or
+            type(active_start_frame) is not int or active_start_frame < 2):
+        return None
+    lines = log.splitlines()
+    eof_marker = b"[Replay] EOF after buttons"
+    completion_marker = "[Replay] La relecture des touches pressées est terminée.".encode(
+        "utf-8")
+    eof_positions = [index for index, line in enumerate(lines)
+                      if eof_marker in line]
+    completion_positions = [index for index, line in enumerate(lines)
+                            if completion_marker in line]
+    if (len(eof_positions) != 1 or not 1 <= len(completion_positions) <= 2 or
+            eof_positions[0] >= completion_positions[0]):
+        return None
+    if len(completion_positions) == 2:
+        active_sample = re.compile(rb"glueyneo: mvs S ([0-9]+) ")
+        if not any(
+                (match := active_sample.search(lines[index])) is not None and
+                int(match.group(1)) >= active_start_frame
+                for index in range(completion_positions[0] + 1,
+                                   completion_positions[1])):
+            return None
+    return {
+        "status": "observed",
+        "eof_marker_count": 1,
+        "completion_marker_count": 1,
+        "extra_completion_marker_count": len(completion_positions) - 1,
+        "eof_line": eof_positions[0],
+        "completion_line": completion_positions[0],
+    }
+
+
+def frontend_savestate_redirect_path(log: bytes) -> Path | None:
+    """Return RetroArch's one logged runtime savestate target when unambiguous."""
+    if not isinstance(log, bytes) or len(log) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("observations", "frontend savestate log exceeds its byte bound")
+    text = log.decode("utf-8", errors="replace")
+    paths = re.findall(r'\[Override\][^\r\n]*?"([^"\r\n]+\.state)"', text)
+    if len(paths) != 1 or not Path(paths[0]).is_absolute():
+        return None
+    return Path(paths[0])
+
+
+def wait_for_frontend_replay_eof(process_log: Path, process,
+                                 deadline: float) -> dict[str, object]:
+    """Wait for RetroArch to release its current BSV after its final record."""
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked("input", "RetroArch exited before selector replay EOF")
+        evidence = frontend_replay_eof_evidence(read_frontend_log(process_log))
+        if evidence is not None:
+            return evidence
+        time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked("input", "pinned frontend selector replay EOF was not observed")
 
 
 def query_frontend_stdin(process, process_log: Path, command: str,
@@ -2672,12 +2844,16 @@ def write_private_bytes(path: Path, data: bytes, maximum: int) -> None:
             os.close(descriptor)
 
 
-def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
+def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
                                           context: dict[str, object],
                                           work: Path, *,
                                           expected_future_frames: int =
                                           CONTINUATION_WINDOW_FRAMES) -> dict[str, object]:
-    """Start from reset, replay the selected private prefix, and capture GNST."""
+    """Start from reset, replay the selected private prefix, and capture GNST.
+
+    ``work`` must be an existing owned directory; this helper creates its
+    exclusive ``independent-reset-prefix`` child without creating parents.
+    """
     capture_frame = context.get("capture_frame")
     masks = context.get("masks")
     if (type(capture_frame) is not int or
@@ -2689,10 +2865,14 @@ def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
     root = work / "independent-reset-prefix"
     output = root / "process-output"
     try:
+        if not work.is_dir() or work.is_symlink():
+            raise NotADirectoryError("reset-prefix work parent is unavailable")
         root.mkdir(mode=0o700)
         output.mkdir(mode=0o700)
     except OSError as error:
-        raise SmokeBlocked("continuation-witness", "independent reset-prefix workspace is not fresh") from error
+        raise SmokeBlocked(
+            "continuation-witness",
+            f"independent reset-prefix workspace is not fresh (errno {error.errno})") from error
     schedule_path = root / "schedule.bin"
     state_path = output / "continuation.bin"
     trace_path = output / "uninterrupted.trace"
@@ -2706,7 +2886,7 @@ def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
         if future_frames != expected_future_frames:
             raise ValueError("Phase 09 reset-prefix suffix length differs")
         schedule_bytes = (b"GNSL" + struct.pack(
-            ">5I", 1, capture_frame, future_frames, 0, len(masks)) +
+            ">5I", 1, capture_frame, future_frames, 2, len(masks)) +
             b"".join(struct.pack(">I", mask) for mask in masks))
     except (TypeError, ValueError, struct.error) as error:
         raise SmokeBlocked("continuation-witness", "independent reset-prefix schedule is invalid") from error
@@ -2715,14 +2895,25 @@ def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
     try:
         child = subprocess.run(
             [sys.executable, str(supervisor), "--mode", "local", "--runner",
-             str(witness.resolve()), "--bundle", str(bundle.resolve()),
+             str(runner.resolve()), "--bundle", str(bundle.resolve()),
              "--schedule", str(schedule_path), "--output-dir", str(output)],
             cwd=Path(__file__).resolve().parents[2], stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, check=False, timeout=180)
     except (OSError, subprocess.SubprocessError) as error:
         raise SmokeBlocked("continuation-witness", "independent reset-prefix process could not complete") from error
-    if len(child.stdout) > 256 * 1024 or len(child.stderr) > 256 * 1024:
+    if (not isinstance(child.stdout, bytes) or not isinstance(child.stderr, bytes) or
+            len(child.stdout) > RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT or
+            len(child.stderr) > RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT):
         raise SmokeBlocked("continuation-witness", "independent reset-prefix output exceeded its bound")
+    try:
+        write_private_bytes(root / "native-state-supervisor.stdout",
+                            child.stdout, RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT)
+        write_private_bytes(root / "native-state-supervisor.stderr",
+                            child.stderr, RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT)
+    except (OSError, SmokeBlocked) as error:
+        raise SmokeBlocked(
+            "continuation-witness",
+            "independent reset-prefix supervisor output could not be retained") from error
     result_lines = [line for line in child.stdout.splitlines()
                     if line.startswith(b"STATE_LOCAL_RESULT ")]
     if len(result_lines) != 1:
@@ -2751,9 +2942,20 @@ def invoke_independent_reset_prefix_state(witness: Path, bundle: Path,
             "prefix_replayed": True}
 
 
-def invoke_frontend_native_witness(witness: Path, bundle: Path, mem: bytes,
+def invoke_frontend_native_witness(runner: Path, bundle: Path, mem: bytes,
                                    observations: dict[str, object], work: Path,
                                    stem: str) -> dict[str, object]:
+    try:
+        runner_info = runner.lstat()
+    except OSError as error:
+        raise SmokeBlocked(
+            "preflight", "native state witness executable is unavailable") from error
+    if (runner.name not in {"sdk_state_process", "sdk_state_process.exe"} or
+            not stat_module.S_ISREG(runner_info.st_mode) or
+            stat_module.S_ISLNK(runner_info.st_mode) or
+            not os.access(runner, os.X_OK)):
+        raise SmokeBlocked(
+            "preflight", "native state witness must be the executable SDK process runner")
     frames = observations.get("frames")
     if not isinstance(frames, list) or len(frames) != CONTINUATION_WINDOW_FRAMES:
         raise SmokeBlocked("continuation-witness", "observed future input window is incomplete")
@@ -2767,7 +2969,7 @@ def invoke_frontend_native_witness(witness: Path, bundle: Path, mem: bytes,
     write_private_bytes(inputs_path, bytes(inputs), 1024)
     try:
         child = subprocess.run(
-            [str(witness), "frontend-import", str(bundle), str(state_path),
+            [str(runner), "frontend-import", str(bundle), str(state_path),
              str(inputs_path), str(trace_path)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60,
         )
@@ -2810,6 +3012,16 @@ def invoke_frontend_native_witness(witness: Path, bundle: Path, mem: bytes,
     stats = compare_frontend_trace(trace, observations)
     return {"result": result, "trace_sha256": hashlib.sha256(trace).hexdigest(),
             "comparison": stats}
+
+
+def frontend_native_witness_runner(args: argparse.Namespace) -> Path:
+    """Resolve the native SDK runner, distinct from the Python tracer source."""
+    runner = getattr(args, "independent_state_runner", None)
+    if isinstance(runner, Path):
+        return runner.resolve()
+    # Legacy callers pass the native runner as ``witness``. Phase 09 supplies
+    # both paths explicitly and always takes the native executable above.
+    return args.witness.resolve()
 
 
 def sha256(path: Path) -> str:
@@ -3484,6 +3696,34 @@ def validate_private_state_identity(expected: object, actual: object) -> bool:
 
 def extract_crash_reason(report: str) -> str:
     selected: list[str] = []
+    decoder = json.JSONDecoder()
+    cursor = 0
+    while cursor < len(report):
+        start = report.find("{", cursor)
+        if start < 0:
+            break
+        try:
+            record, end = decoder.raw_decode(report, start)
+        except json.JSONDecodeError:
+            cursor = start + 1
+            continue
+        cursor = end
+        if not isinstance(record, dict):
+            continue
+        exception = record.get("exception")
+        termination = record.get("termination")
+        if isinstance(exception, dict):
+            fields = [str(exception.get(key, ""))
+                      for key in ("type", "signal", "subtype")]
+            value = " ".join(field for field in fields if field)
+            if value:
+                selected.append("Exception: " + value)
+        if isinstance(termination, dict):
+            fields = [str(termination.get(key, ""))
+                      for key in ("namespace", "code", "indicator")]
+            value = " ".join(field for field in fields if field)
+            if value:
+                selected.append("Termination: " + value)
     for line in report.splitlines():
         stripped = line.strip()
         if stripped.startswith("{"):
@@ -3768,8 +4008,12 @@ def mvs_frontend_log_outcome(log_text: object) -> str:
 
 
 MVS_OBSERVATION_PREFIX = "glueyneo: mvs "
-MVS_OBSERVATION_LIMIT = 256
+MVS_OBSERVATION_LIMIT = 1024
+MVS_OBSERVATION_LOG_LIMIT = 128 * 1024
 MVS_FRONTEND_LOG_LIMIT = 16 * 1024 * 1024
+FRONTEND_STDOUT_REPLY_LIMIT = 64 * 1024
+FRONTEND_STDOUT_MAX_LINE_BYTES = 4096
+FRONTEND_STDOUT_REPLY_IDLE_SECONDS = 0.025
 MVS_INPUT_SUPPORTED_MASK = 0x000FFFFF
 MVS_MASK_KEY_CODES = {1: 18, 2: 19, 4: 126, 8: 125,
                       16: 123, 32: 124, 64: 6, 128: 7, 256: 0, 512: 1,
@@ -3847,6 +4091,213 @@ class BoundedFrontendLog:
         self.finish()
 
 
+def _is_frontend_stdin_reply_line(line: bytes) -> bool:
+    """Recognize only the pinned command responses needed by supervisors."""
+    if (not isinstance(line, bytes) or
+            len(line) > FRONTEND_STDOUT_MAX_LINE_BYTES):
+        return False
+    if line == EXPECTED_VERSION.encode("ascii") or \
+            line == b'GET_STATUS CONTENTLESS' or \
+            line == b'[Command] Command "0" failed.':
+        return True
+    if re.fullmatch(
+            rb"GET_STATUS (?:PAUSED|PLAYING) [^\r\n]+,crc32=[0-9a-f]+", line):
+        return True
+    return re.fullmatch(rb"PLAY_REPLAY_SLOT [0-9]+", line) is not None
+
+
+class BoundedFrontendStdout:
+    """Drain mirrored stdout but retain only bounded stdin command replies."""
+
+    def __init__(self, stream, *, output_limit: int | None = None,
+                 reply_limit: int = FRONTEND_STDOUT_REPLY_LIMIT):
+        if (output_limit is not None and
+                (type(output_limit) is not int or output_limit <= 0)):
+            raise ValueError("invalid frontend stdout output limit")
+        if type(reply_limit) is not int or reply_limit <= 0:
+            raise ValueError("invalid frontend stdout reply limit")
+        self.stream = stream
+        self.output_limit = (MVS_FRONTEND_LOG_LIMIT if output_limit is None
+                             else output_limit)
+        self.reply_limit = reply_limit
+        self.reader, self.writer = os.pipe()
+        os.set_blocking(self.reader, False)
+        self.stop = threading.Event()
+        self.output_exceeded = threading.Event()
+        self.reply_exceeded = threading.Event()
+        self.failed = threading.Event()
+        self.total_bytes = 0
+        self.retained_bytes = 0
+        self.pending = bytearray()
+        self.discarding_line = False
+        self.candidate: bytes | None = None
+        self.candidate_since = 0.0
+        self.started = False
+        self.finished = False
+        self.thread = threading.Thread(
+            target=self._pump, name="frontend-stdout-pump")
+
+    def __enter__(self):
+        if self.started:
+            raise RuntimeError("frontend stdout pump already started")
+        self.started = True
+        self.thread.start()
+        return self
+
+    def close_writer(self):
+        if self.writer is not None:
+            os.close(self.writer)
+            self.writer = None
+
+    def _retain_line(self, line: bytes) -> None:
+        line = line.rstrip(b"\r")
+        if _is_frontend_stdin_reply_line(line):
+            self._write_reply(line)
+            return
+        for token in (EXPECTED_VERSION.encode("ascii"),
+                      b"GET_STATUS CONTENTLESS", b"PLAY_REPLAY_SLOT 0"):
+            if line.startswith(token) and len(line) > len(token):
+                following = line[len(token):len(token) + 1]
+                if token == b"PLAY_REPLAY_SLOT 0" and following.isdigit():
+                    continue
+                if following in (b"\r", b"\n", b"["):
+                    self._write_reply(token)
+                    return
+        status = re.match(
+            rb"GET_STATUS (?:PAUSED|PLAYING) [^\r\n]+,crc32=[0-9a-f]{8}", line)
+        if status is not None and line[status.end():status.end() + 1] in (
+                b"\r", b"\n", b"["):
+            self._write_reply(status.group(0))
+
+    def _write_reply(self, line: bytes) -> None:
+        record = line + b"\n"
+        if self.retained_bytes + len(record) > self.reply_limit:
+            self.reply_exceeded.set()
+            return
+        try:
+            written = self.stream.write(record)
+            if written != len(record):
+                self.failed.set()
+                return
+            self.stream.flush()
+            self.retained_bytes += written
+        except (OSError, ValueError, AttributeError):
+            self.failed.set()
+
+    def _consume(self, chunk: bytes) -> None:
+        data = bytes(self.pending) + chunk
+        self.pending.clear()
+        lines = data.split(b"\n")
+        trailing = lines.pop()
+        for line in lines:
+            if self.discarding_line:
+                self.discarding_line = False
+            else:
+                self._retain_line(line)
+        if len(trailing) > FRONTEND_STDOUT_MAX_LINE_BYTES:
+            self.discarding_line = True
+        elif self.discarding_line:
+            self.discarding_line = True
+        else:
+            self.pending.extend(trailing)
+            self._capture_unterminated_reply()
+
+    def _capture_unterminated_reply(self, *, eof: bool = False) -> None:
+        """Capture a flushed stdin reply even when RetroArch omits a newline."""
+        data = bytes(self.pending)
+        candidates = (EXPECTED_VERSION.encode("ascii"),
+                      b"GET_STATUS CONTENTLESS", b"PLAY_REPLAY_SLOT 0")
+        candidate = next((token for token in candidates if data == token), None)
+        boundary = False
+        if candidate is None:
+            for token in candidates:
+                if data.startswith(token) and len(data) > len(token):
+                    following = data[len(token):len(token) + 1]
+                    if token == b"PLAY_REPLAY_SLOT 0" and following.isdigit():
+                        continue
+                    if following in (b"\r", b"\n", b"["):
+                        candidate, boundary = token, True
+                        break
+        if candidate is None:
+            status = re.match(
+                rb"GET_STATUS (?:PAUSED|PLAYING) [^\r\n]+,crc32=[0-9a-f]{8}",
+                data)
+            if status is not None:
+                candidate = status.group(0)
+                following = data[status.end():status.end() + 1]
+                boundary = bool(following and following in (b"\r", b"\n", b"["))
+        if candidate is None:
+            self.candidate = None
+            self.candidate_since = 0.0
+            return
+        now = time.monotonic()
+        if boundary or eof or (self.candidate == candidate and
+                               now - self.candidate_since >=
+                               FRONTEND_STDOUT_REPLY_IDLE_SECONDS):
+            self._write_reply(candidate)
+            del self.pending[:len(candidate)]
+            self.candidate = None
+            self.candidate_since = 0.0
+            return
+        if self.candidate != candidate:
+            self.candidate = candidate
+            self.candidate_since = now
+
+    def _pump(self):
+        try:
+            while not self.stop.is_set():
+                try:
+                    chunk = os.read(self.reader, 64 * 1024)
+                except BlockingIOError:
+                    if self.pending and not self.discarding_line:
+                        self._capture_unterminated_reply()
+                    self.stop.wait(0.005)
+                    continue
+                if not chunk:
+                    break
+                self.total_bytes += len(chunk)
+                if self.total_bytes > self.output_limit:
+                    self.output_exceeded.set()
+                elif not self.output_exceeded.is_set():
+                    self._consume(chunk)
+            if self.pending and not self.discarding_line and not self.output_exceeded.is_set():
+                self._capture_unterminated_reply(eof=True)
+                if self.pending:
+                    self._retain_line(bytes(self.pending))
+        except (OSError, ValueError):
+            self.failed.set()
+        finally:
+            try:
+                os.close(self.reader)
+            except OSError:
+                pass
+
+    def finish(self):
+        if self.finished:
+            return
+        self.finished = True
+        self.close_writer()
+        if self.started:
+            self.thread.join(1.0)
+            if self.thread.is_alive():
+                self.failed.set()
+                self.stop.set()
+                self.thread.join(1.0)
+                if self.thread.is_alive():
+                    self.failed.set()
+
+    def check(self):
+        if self.output_exceeded.is_set():
+            raise SmokeBlocked("observations", "frontend stdout output budget exhausted")
+        if self.reply_exceeded.is_set():
+            raise SmokeBlocked("observations", "frontend stdout reply budget exhausted")
+        if self.failed.is_set():
+            raise SmokeBlocked("observations", "frontend stdout protocol pump failed")
+
+    def __exit__(self, *_exc):
+        self.finish()
+
+
 def parse_mvs_input_observations(log_text: str, *, invocation_id: str,
                                  expected_invocation_id: str | None = None,
                                  complete: bool = True) -> list[dict[str, object]]:
@@ -3877,7 +4328,7 @@ def parse_mvs_input_observations(log_text: str, *, invocation_id: str,
             continue
         payload = line[line.index(MVS_OBSERVATION_PREFIX):]
         observation_bytes += len(payload.encode("utf-8"))
-        if observation_bytes > DIAGNOSTIC_OUTPUT_LIMIT or len(records) >= MVS_OBSERVATION_LIMIT:
+        if observation_bytes > MVS_OBSERVATION_LOG_LIMIT or len(records) >= MVS_OBSERVATION_LIMIT:
             raise SmokeBlocked("observations", "observation collection budget exhausted")
         match = re.fullmatch(r"glueyneo: mvs ([BSVRPX]) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,6}) (0|[1-9][0-9]{0,19}) (0|[1-9][0-9]{0,19})\n", payload)
         if match is None:
@@ -3995,8 +4446,10 @@ class MVSObservationCollector:
         self.identity = None
         self.pending = b""
         self.protocol = ""
+        self.protocol_bytes = 0
         self.records: list[dict[str, object]] = []
         self.expected_mask: int | None = None
+        self.expected_schedule: dict[int, int] | None = None
         self.previous_mask: int | None = None
         self.transition_seen = False
 
@@ -4008,14 +4461,32 @@ class MVSObservationCollector:
         """
         if type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK:
             raise SmokeBlocked("observations", "invalid expected input mask")
+        self.expected_schedule = None
         self.previous_mask = self.expected_mask
         self.expected_mask = mask
         self.transition_seen = self.previous_mask == mask
+
+    def expect_mask_schedule(self, schedule: dict[int, int]) -> None:
+        """Validate startup replay samples against their exact guest rows."""
+        if (not isinstance(schedule, dict) or not schedule or
+                len(schedule) > MVS_OBSERVATION_LIMIT or
+                any(type(sequence) is not int or sequence < 1 or
+                    type(mask) is not int or
+                    not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK
+                    for sequence, mask in schedule.items())):
+            raise SmokeBlocked("observations", "invalid expected input schedule")
+        self.expected_schedule = dict(schedule)
+        self.previous_mask = None
+        self.expected_mask = 0
+        self.transition_seen = True
 
     def drain(self) -> list[dict[str, object]]:
         """Drain all current backlog before readiness; later failures win."""
         if self.log_guard is not None:
             self.log_guard.check()
+        stdout_guard = getattr(self, "stdout_guard", None)
+        if stdout_guard is not None:
+            stdout_guard.check()
         if frontend_exited(self.process):
             raise SmokeBlocked("observations", "frontend exited before capture evidence")
         try:
@@ -4042,9 +4513,11 @@ class MVSObservationCollector:
                         if mvs_frontend_log_outcome(text) == "fail":
                             raise SmokeBlocked("observations", "MVS runtime failed during observations")
                         if MVS_OBSERVATION_PREFIX in text:
-                            self.protocol += text[text.index(MVS_OBSERVATION_PREFIX):]
-                            if len(self.protocol.encode("utf-8")) > DIAGNOSTIC_OUTPUT_LIMIT:
+                            payload = text[text.index(MVS_OBSERVATION_PREFIX):]
+                            self.protocol_bytes += len(payload.encode("utf-8"))
+                            if self.protocol_bytes > MVS_OBSERVATION_LOG_LIMIT:
                                 raise SmokeBlocked("observations", "observation collection budget exhausted")
+                            self.protocol += payload
                     if len(chunk) < 64 * 1024:
                         break
         except FileNotFoundError:
@@ -4059,7 +4532,17 @@ class MVSObservationCollector:
                 if record["event_kind"] == "B":
                     continue
                 mask = record["sampled_mask"]
-                if mask == self.expected_mask:
+                if self.expected_schedule is not None:
+                    sequence = record.get("sample_sequence")
+                    if type(sequence) is not int or sequence < 1:
+                        raise SmokeBlocked("observations", "invalid scheduled input sequence")
+                    expected_mask = self.expected_schedule.get(sequence, 0)
+                    if mask != expected_mask:
+                        raise SmokeBlocked("observations", "unexpected sampled input mask")
+                    self.previous_mask = self.expected_mask
+                    self.expected_mask = expected_mask
+                    self.transition_seen = True
+                elif mask == self.expected_mask:
                     self.transition_seen = True
                 elif self.transition_seen or mask != self.previous_mask:
                     raise SmokeBlocked("observations", "unexpected sampled input mask")
@@ -5323,21 +5806,54 @@ def running_retroarch_pids() -> set[int]:
     The project allows at most one RetroArch instance, and key injection and the
     bundle-id quit act on any instance, so every launch and quit consults this.
     """
-    try:
-        result = subprocess.run(
-            ["/usr/bin/pgrep", "-x", "RetroArch"], stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, check=False, timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError) as error:
-        raise SmokeBlocked("pre-launch", "cannot enumerate running RetroArch instances") from error
-    if result.returncode == 1:
-        return set()
-    if result.returncode != 0:
+    if platform.system() != "Darwin":
         raise SmokeBlocked("pre-launch", "cannot enumerate running RetroArch instances")
     try:
-        return {int(token) for token in result.stdout.split()}
-    except ValueError as error:
-        raise SmokeBlocked("pre-launch", "cannot enumerate running RetroArch instances") from error
+        services = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+        list_pids = services.proc_listpids
+        list_pids.argtypes = (ctypes.c_uint32, ctypes.c_uint32,
+                              ctypes.c_void_p, ctypes.c_int)
+        list_pids.restype = ctypes.c_int
+        pid_path = services.proc_pidpath
+        pid_path.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+        pid_path.restype = ctypes.c_int
+        capacity = 1024 * 1024
+        maximum = 16 * 1024 * 1024
+        while True:
+            buffer = ctypes.create_string_buffer(capacity)
+            ctypes.set_errno(0)
+            size = list_pids(1, 0, buffer, capacity)  # PROC_ALL_PIDS
+            if size < 0:
+                raise OSError(ctypes.get_errno(), "proc_listpids failed")
+            if size >= capacity:
+                if capacity >= maximum:
+                    raise OSError("process list exceeds the bounded enumeration buffer")
+                capacity = min(capacity * 2, maximum)
+                continue
+            if size % ctypes.sizeof(ctypes.c_int):
+                raise OSError("proc_listpids returned a malformed PID list")
+            pids = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_int))
+            path_buffer = ctypes.create_string_buffer(4096)
+            result: set[int] = set()
+            for index in range(size // ctypes.sizeof(ctypes.c_int)):
+                pid = pids[index]
+                if pid <= 0:
+                    continue
+                ctypes.set_errno(0)
+                path_size = pid_path(pid, path_buffer, len(path_buffer))
+                if path_size <= 0:
+                    error_number = ctypes.get_errno()
+                    if error_number in {errno.ESRCH, errno.ENOENT}:
+                        # The process exited or lost its executable after the PID snapshot.
+                        continue
+                    raise OSError(error_number, "proc_pidpath failed")
+                executable = os.fsdecode(path_buffer.value)
+                if os.path.basename(executable).casefold() == "retroarch":
+                    result.add(pid)
+            return result
+    except (AttributeError, OSError, TypeError, ValueError) as error:
+        raise SmokeBlocked(
+            "pre-launch", "cannot enumerate running RetroArch instances") from error
 
 
 def record_child_pid(path: object, process: subprocess.Popen[bytes]) -> None:
@@ -5753,11 +6269,20 @@ def validate_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path, dict[st
     return executable, core, content, identity
 
 
-def sampled_mvs_masks(actual: dict, frame_count: int) -> list[int]:
-    """Expand the complete observed input chain, without fitting frame offsets."""
+def sampled_mvs_masks(actual: dict, frame_count: int, *,
+                      require_video_through_frame: bool = True) -> list[int]:
+    """Expand the observed input chain, without fitting frame offsets.
+
+    Most callers require a video callback at the requested boundary. The
+    process-local frame-step route can remain paused between sparse video
+    callbacks, so it opts out and proves the exact boundary from per-frame
+    input rows plus the serialized-frame marker instead.
+    """
     records = _validated_observation_records(actual.get("observations"), actual.get("invocation_id"))
     if (type(frame_count) is not int or not 1 <= frame_count <= 8192 or
-            max(row["successful_video_sequence"] for row in records) < frame_count):
+            type(require_video_through_frame) is not bool or
+            (require_video_through_frame and
+             max(row["successful_video_sequence"] for row in records) < frame_count)):
         raise SmokeBlocked("input-replay", "incomplete replay input history")
     changes = {row["sample_sequence"]: row["sampled_mask"] for row in records if row["event_kind"] == "S"}
     if 1 not in changes:
@@ -7071,7 +7596,8 @@ def _continuation_work_tree(work: Path, savefiles: Path, *,
             public_state=state_route, periodic_save=periodic_save,
             stdin_commands=True,
             block_sram_overwrite=block_sram_overwrite,
-            autosave_interval=autosave_interval):
+            autosave_interval=autosave_interval,
+            system_directory=system):
         raise SmokeBlocked("identity", "isolated SRAM policy configuration failed its contract")
     return config, captures
 
@@ -7118,6 +7644,8 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
                 command.append(f"--max-frames={frame_limit}")
             if replay_file is not None:
                 command.extend(("--play-replay", str(replay_path)))
+            prior_crash_reports = crash_report_snapshot()
+            started_at = time.time()
             with launch_window():
                 process = subprocess.Popen(command, stdout=output,
                                            stderr=subprocess.STDOUT,
@@ -7134,7 +7662,32 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
             preflight_keyboard_posting(process=process)
             focus_owned_frontend(process)
         return process, deadline, config_digest
-    except BaseException:
+    except BaseException as error:
+        if process is not None and isinstance(error, SmokeBlocked):
+            def bounded_log_size(path: Path) -> int | None:
+                try:
+                    info = path.lstat()
+                except OSError:
+                    return None
+                if (not stat_module.S_ISREG(info.st_mode) or
+                        info.st_size < 0 or info.st_size > MVS_FRONTEND_LOG_LIMIT):
+                    return None
+                return info.st_size
+
+            diagnostic = dict(error.diagnostic or {})
+            diagnostic.update({
+                "schema": "glueyneo.frontend.continuation-launch-diagnostic.v1",
+                "frontend_exit_code": frontend_returncode(process),
+                "frontend_log_bytes": bounded_log_size(log),
+                "process_output_bytes": bounded_log_size(process_log),
+            })
+            exit_code = diagnostic["frontend_exit_code"]
+            crash_reason = (
+                wait_for_recent_crash_reason(started_at, prior_crash_reports)
+                if isinstance(exit_code, int) and exit_code < 0 else None)
+            if crash_reason:
+                diagnostic["macos_crash_reason"] = crash_reason
+            error.diagnostic = diagnostic
         if process is not None:
             try:
                 if getattr(process, "returncode", None) is None:
@@ -9304,7 +9857,7 @@ def _run_private_state_transaction_same_process_legacy(
                 final_records, observed["frames"], invocation_id=invocation,
                 after_video_sequence=int(restore_boundary["successful_video_sequence"]))
             witness = invoke_frontend_native_witness(
-                args.witness.resolve(), content, restored_mem, observed, work,
+                frontend_native_witness_runner(args), content, restored_mem, observed, work,
                 "private-scene-continuation")
             comparison = witness.get("comparison")
             if (not isinstance(comparison, dict) or
@@ -9740,7 +10293,10 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 records, observed["frames"], invocation_id=import_invocation,
                 after_video_sequence=int(restore_boundary["successful_video_sequence"]))
             reset_prefix = invoke_independent_reset_prefix_state(
-                args.witness.resolve(), Path(context["content"]), context,
+                getattr(args, "independent_state_runner", None) or
+                (Path(__file__).resolve().parents[2] /
+                 "build/owned-debug/sdk_state_process"),
+                Path(context["content"]), context,
                 import_work)
             suffix_work = import_work / "suffix-state"
             suffix_work.mkdir(mode=0o700)
@@ -9749,7 +10305,10 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 capture_frame=capture_frame + CONTINUATION_WINDOW_FRAMES,
                 masks=list(masks[:capture_frame + CONTINUATION_WINDOW_FRAMES + 1]) + [0])
             reset_suffix = invoke_independent_reset_prefix_state(
-                args.witness.resolve(), Path(context["content"]), suffix_context,
+                getattr(args, "independent_state_runner", None) or
+                (Path(__file__).resolve().parents[2] /
+                 "build/owned-debug/sdk_state_process"),
+                Path(context["content"]), suffix_context,
                 suffix_work, expected_future_frames=1)
             witness_initial_state = reset_prefix["state"]
             expected_suffix_state = reset_suffix["state"]
@@ -9771,7 +10330,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 require_matching_frontend_mem(post_suffix_mem, expected_suffix_state)
                 witness_initial_state = effective_mem
             witness = invoke_frontend_native_witness(
-                args.witness.resolve(), Path(context["content"]), witness_initial_state,
+                frontend_native_witness_runner(args), Path(context["content"]), witness_initial_state,
                 observed, import_work,
                 "fresh-process-continuation" if sram_policy is None else
                 f"fresh-process-{sram_policy}")

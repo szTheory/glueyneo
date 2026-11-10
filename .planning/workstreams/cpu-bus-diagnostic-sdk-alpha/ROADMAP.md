@@ -107,7 +107,7 @@ Plans:
   3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
   4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
   5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
-**Plans**: 4/5 plans complete across 5 waves; Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete (140/140). Wave 5 actual acceptance remains deferred; FRONT-04 and Phase 09 remain incomplete.
+**Plans**: 4/5 plans complete across 5 waves. Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete (140/140). Wave 5 Task 01 passed on current source; Task 02 route timed out at its fixed deadline under elevated host load, and Task 03 did not start. FRONT-04 and Phase 09 remain incomplete.
 Plans:
 **Wave 1**
 - [x] 09-01-PLAN.md — Prove one genuine LB2 match route end to end.
@@ -121,10 +121,10 @@ Plans:
 **Wave 4** *(complete; OFFLINE ONLY)*
 - [x] 09-04-PLAN.md — Offline docs/privacy and source-bound validator implementation, independent review, and full public CTest gate complete (140/140).
 
-**Wave 5** *(depends on 09-04; DEFERRED ACTUAL LIVE ACCEPTANCE)*
-- [ ] 09-05-PLAN.md — After explicit live resume and changed usable access, refresh current-source Task-01 route/audio and prove actual fresh-process continuation under both SRAM policies.
+**Wave 5** *(depends on 09-04; actual acceptance in progress)*
+- [ ] 09-05-PLAN.md — Refresh current-source route/audio and prove actual fresh-process continuation under both SRAM policies.
 
-**Current route:** Wave 4 is complete. When the user explicitly resumes actual acceptance after access conditions change, run only `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`. Do not retry unchanged access or start phase verification from offline evidence. Phase 08 GUIHOLD and Phase 10's dependency on both phases remain unchanged.
+**Current route:** Wave 4 is complete. Wave 5 Task 01 passed on current source. Task 02's route failed at the frozen 180-second deadline after 2,290/3,660 guest rows; no audio binding or Task 03 followed. Wait for lower host load, preserve all receipts, and resume with `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`. Do not change the deadline or start phase verification from this incomplete evidence. Phase 08 GUIHOLD and Phase 10's dependency on both phases remain unchanged.
 **UI hint**: no
 
 ### Phase 10: Downloaded player proof and Playstead handoff
@@ -275,17 +275,17 @@ Expand board/game/BIOS profiles and protection/raster/audio/peripheral coverage 
 
 **Goal:** Keep C as the user's preferred language for owned runtime code while
 retaining the one approved, isolated C++14 `ymfm` sound dependency behind its
-private C interface. Do not port it now. At a future milestone, reconsider an
-incremental C replacement only if a concrete portability or maintenance issue
-appears and evidence justifies the correctness and maintenance cost. The user
-considers C++ compiler support broadly mature and does not view this exception
-as an urgent problem or a reason to expand C++ use elsewhere.
+private C interface. The user considers C++ compiler support broadly mature,
+accepts this isolated best-in-class sound dependency, and does not want C++ to
+spread through owned runtime code. Do not port it now: the work could be
+substantial. At a future milestone, reconsider a gradual strangler-style C
+replacement only if a concrete portability problem appears and evidence
+justifies its correctness and maintenance cost.
 The original C candidate was not admitted because its shared mutable state,
 global callbacks and state coupling made isolated instances and state handling
-hard to establish. A future replacement must show that it improves a concrete
-portability or maintenance problem enough to justify re-proving behavior.
-Preserve the current private C boundary and do not silently change YMFM-bound
-save-state meaning.
+hard to establish. A future replacement must show that it solves the concrete
+portability problem enough to justify re-proving behavior. Preserve the current
+private C boundary and do not silently change YMFM-bound save-state meaning.
 **Requirements:** Only the YM2610 dependency is in scope. Compare maintained
 options and a local C implementation against the actual issue that triggered
 reconsideration. Any replacement must cover FM/SSG/ADPCM register and audio

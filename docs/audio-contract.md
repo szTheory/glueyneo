@@ -399,6 +399,12 @@ contract for this workload is defined in [Phase 09 local LB2 route window](#phas
 The contract limits the measurement to callback PCM for the fixed first
 exchange. The earlier Plan 09-01 receipt and matched pair remain historical;
 the current-source route and audio receipts are still unverified in Plan 09-05.
+The action and omission runs use the same base frontend configuration and a
+per-run append-config containing only that child's owner-only savestate
+directory. The receipt binds that override by digest, and the observed
+frontend savestate path must resolve inside the matching child output. This
+keeps replay state private to each cold run without changing the paired route
+settings.
 Even an accepted pair would not establish device output, listener audibility,
 full-game audio, broader sound-effects coverage, or hardware behavior. A real
 matched pair requires separately validated identity-bound local receipts.

@@ -19,14 +19,16 @@ import stat
 import struct
 import subprocess
 import sys
+import traceback
 import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v13"
-RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v17"
+RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v23"
 DISCOVERY_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-selector-discovery-receipt.v1"
-AUDIO_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-audio-receipt.v6"
+AUDIO_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-audio-receipt.v10"
+INPUT_REPLAY_TRANSPORT_SCHEMA = "glueyneo.phase09.lb2-input-replay-transport.v5"
 BINDING_SCHEMA = "glueyneo.phase09.lb2-task01-audio-binding.v4"
 FRESH_STATE_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-fresh-state-receipt.v1"
 SELECTOR_PARENT_REFERENCE_SCHEMA = "glueyneo.phase09.lb2-selector-parent-reference.v1"
@@ -36,6 +38,11 @@ MEDIA_ID = "mame-lastbld2-id-0243"
 MAX_GUEST_FRAMES = 3600
 MAX_FRONTEND_FRAMES = 3660
 FRONTEND_FRAME_ALLOWANCE = 60
+INPUT_COMPATIBILITY_OBSERVATION_RECORD_LIMIT = 1024
+ROUTE_OBSERVATION_RECORD_LIMIT = 1024
+INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES = 180
+INPUT_COMPATIBILITY_PAUSE_TIMEOUT_SECONDS = 2.5
+INPUT_COMPATIBILITY_SAVE_MARKER_TIMEOUT_SECONDS = 3.0
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
 # The Phase 09 continuation boundary follows the complete accepted Task-01
 # active exchange. Replay one guest frame of each selected movement, release,
@@ -86,8 +93,13 @@ MAX_SELECTOR_NEUTRAL_LAG_FRAMES = 8
 MAX_ROUTE_CAPTURE_PAUSE_TRANSITION_ROWS = MAX_SELECTOR_NEUTRAL_LAG_FRAMES + 1
 MAX_ROUTE_CAPTURE_MINIMUM_HEADROOM = MAX_ROUTE_CAPTURE_PAUSE_TRANSITION_ROWS + 1
 MAX_LOG_BYTES = 16 * 1024 * 1024
+MAX_ROUTE_INTERNAL_TRACEBACK_BYTES = 64 * 1024
+ROUTE_INTERNAL_TRACEBACK_SCHEMA = "glueyneo.phase09.route-internal-traceback.v1"
+AUDIO_SAVESTATE_OVERRIDE_SCHEMA = "glueyneo.phase09.audio-savestate-override.v1"
 MAX_MAIN_CPU_FAULT_LINE_BYTES = 512
 MAX_ROUTE_SECONDS = 180.0
+MAX_ROUTE_REPLAY_BYTES = 2 * 1024 * 1024
+ROUTE_REPLAY_NEUTRAL_TAIL_FRAMES = 128
 MAX_ROUTE_CAPTURES = 32
 SELECTOR_CAPTURE_RETRY_SECONDS = 1.0
 STARTUP_TITLE_FIRST_CAPTURE_DELAY_GUEST_ROWS = 65
@@ -177,6 +189,58 @@ class QualificationError(RuntimeError):
         super().__init__(reason)
         self.stage = stage
         self.reason = reason
+
+
+def retain_route_internal_traceback(work: Path, output: Path,
+                                    error: Exception) -> dict[str, object] | None:
+    """Retain a bounded traceback privately for unexpected route failures."""
+    if not isinstance(work, Path) or not isinstance(output, Path):
+        return None
+    try:
+        if work.is_symlink() or output.is_symlink():
+            return None
+        output_path = output.resolve(strict=True)
+        work_path = work.resolve(strict=True)
+        if (not output_path.is_dir() or not work_path.is_dir() or
+                output_path not in work_path.parents):
+            return None
+        output_stat, work_stat = output_path.stat(), work_path.stat()
+        if (stat.S_IMODE(output_stat.st_mode) & 0o077 or
+                stat.S_IMODE(work_stat.st_mode) & 0o077):
+            return None
+        get_uid = getattr(os, "getuid", None)
+        if get_uid is not None and (output_stat.st_uid != get_uid() or
+                                    work_stat.st_uid != get_uid()):
+            return None
+        path = work_path / "route-internal-exception.log"
+        rendered = "".join(traceback.format_exception(
+            type(error), error, error.__traceback__, limit=12))
+        payload = rendered.encode("utf-8", "replace")
+        truncated = len(payload) > MAX_ROUTE_INTERNAL_TRACEBACK_BYTES
+        if truncated:
+            marker = b"\n[traceback truncated at 65536 bytes]\n"
+            payload = payload[:MAX_ROUTE_INTERNAL_TRACEBACK_BYTES - len(marker)] + marker
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags, 0o600)
+        try:
+            os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, "wb") as stream:
+                descriptor = -1
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+        return {
+            "schema": ROUTE_INTERNAL_TRACEBACK_SCHEMA,
+            "relative_path": path.relative_to(output_path).as_posix(),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "bytes": len(payload),
+            "truncated": truncated,
+        }
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def route_capture_poll_interval(stage: str) -> float:
@@ -1697,8 +1761,14 @@ def finalize_paused_audio_recording(smoke, keys, collector, log: Path, process,
     route_time_remaining(deadline)
     try:
         keys.set_mask(0)
-        smoke.stop_owned_frontend_recording(
-            process, keys, min(8.0, route_time_remaining(deadline)))
+        process._glueyneo_cleanup_command_allowed = True
+        result = smoke.send_frontend_stdin_command(process, "QUIT")
+        if result.get("bytes_written") != len(b"QUIT\n"):
+            raise QualificationError(
+                "audio-capture", "frontend-audio-recording-quit-command-invalid")
+        if smoke.reap_frontend(process, min(8.0, route_time_remaining(deadline))) != 0:
+            raise QualificationError(
+                "audio-capture", "frontend-audio-recording-finalization-failed")
     except smoke.SmokeBlocked as error:
         raise QualificationError("audio-capture", "frontend-audio-recording-finalization-failed") from error
     if not smoke.frontend_exited(process):
@@ -1712,7 +1782,7 @@ def finalize_paused_audio_recording(smoke, keys, collector, log: Path, process,
     return {
         "guest_frame_sequence": expected_guest_frame,
         "guest_row_count": len(after), "frontend_exit_code": exit_code,
-        "shutdown_command": "escape", "guest_rows_unchanged": True,
+        "shutdown_command": "QUIT", "guest_rows_unchanged": True,
     }
 
 
@@ -1779,6 +1849,20 @@ def frame_step_config_valid(text: str) -> bool:
             settings.get("network_cmd_enable") == "false")
 
 
+def route_savestate_config_valid(text: str, savestates: Path) -> bool:
+    """Keep replay slots in the explicit private directory, without RA subfolders."""
+    settings = parse_frontend_config_settings(text)
+    try:
+        expected = str(savestates.resolve(strict=True))
+    except OSError:
+        return False
+    return (settings is not None and savestates.is_dir() and
+            settings.get("savestate_directory") == expected and
+            settings.get("sort_savestates_enable") == "false" and
+            settings.get("sort_savestates_by_content_enable") == "false" and
+            settings.get("savestates_in_content_dir") == "false")
+
+
 def parse_frontend_config_settings(text: str) -> dict[str, str] | None:
     """Parse the generated settings-only config and reject malformed/duplicate keys."""
     if not isinstance(text, str) or len(text.encode("utf-8")) > 64 * 1024:
@@ -1832,6 +1916,98 @@ def audio_recording_config_valid(text: str, restart_directory: Path,
         "network_cmd_enable": "false",
     }
     return all(settings.get(key) == value for key, value in expected.items())
+
+
+def audio_savestate_override_valid(output: Path, invocation: object,
+                                   record: object) -> bool:
+    """Bind an audio child to its own private RetroArch savestate directory."""
+    if (not isinstance(invocation, str) or
+            re.fullmatch(r"[0-9a-f]{32}", invocation) is None or
+            not isinstance(record, dict) or set(record) != {
+                "schema", "config_relative_path", "config_sha256",
+                "savestate_directory_relative_path"} or
+            record.get("schema") != AUDIO_SAVESTATE_OVERRIDE_SCHEMA):
+        return False
+    prefix = f"work-{invocation}"
+    expected_config_relative = f"{prefix}/audio-savestate-override.cfg"
+    expected_savestate_relative = f"{prefix}/savestates"
+    if (record.get("config_relative_path") != expected_config_relative or
+            record.get("savestate_directory_relative_path") !=
+                expected_savestate_relative or
+            not re_full_sha256(record.get("config_sha256"))):
+        return False
+    config_path = output / expected_config_relative
+    savestate_directory = output / expected_savestate_relative
+    try:
+        reject_symlink_components(savestate_directory)
+        if not savestate_directory.is_dir():
+            return False
+        directory_info = savestate_directory.stat()
+        if (directory_info.st_mode & 0o077 or
+                (hasattr(os, "getuid") and directory_info.st_uid != os.getuid())):
+            return False
+        payload = read_private_owned_bytes(config_path, 4096)
+        if hashlib.sha256(payload).hexdigest() != record["config_sha256"]:
+            return False
+        settings = parse_frontend_config_settings(payload.decode("utf-8"))
+        return settings == {
+            "savestate_directory": str(savestate_directory.resolve(strict=True))}
+    except (QualificationError, OSError, UnicodeError, TypeError, ValueError):
+        return False
+
+
+def audio_savestate_runtime_path_valid(manifest: dict[str, object], output: Path,
+                                       receipt: dict[str, object],
+                                       audio_variant: str) -> bool:
+    """Require RetroArch's logged state path to land in this audio child."""
+    invocation = receipt.get("invocation_id")
+    game = manifest.get("game_zip")
+    resolved_game = game.get("resolved_path") if isinstance(game, dict) else None
+    if (audio_variant not in {"action", "omission"} or
+            not isinstance(invocation, str) or
+            re.fullmatch(r"[0-9a-f]{32}", invocation) is None or
+            not isinstance(resolved_game, Path) or
+            receipt.get("audio_savestate_runtime_path") !=
+                f"work-{invocation}/savestates/{resolved_game.stem}.state"):
+        return False
+    try:
+        smoke = load_smoke()
+        parser = getattr(smoke, "frontend_savestate_redirect_path", None)
+        if not callable(parser):
+            return False
+        log = read_private_owned_bytes(
+            output / f"work-{invocation}/process-output.log", MAX_LOG_BYTES)
+        actual = parser(log)
+        expected = (output / receipt["audio_savestate_runtime_path"]).resolve(strict=False)
+        return isinstance(actual, Path) and actual.resolve(strict=False) == expected
+    except (QualificationError, OSError, TypeError, ValueError):
+        return False
+
+
+def frontend_route_command(prepared: dict[str, object], output: Path, *,
+                           audio_variant: str | None,
+                           selector_replay_path: Path | None,
+                           audio_savestate_override: object = None) -> list[str]:
+    """Build the pinned frontend argv, including each audio child's private path."""
+    if audio_variant not in {None, "action", "omission"}:
+        raise QualificationError("audio", "matched-route-variant-invalid")
+    command = [str(prepared["executable"]), "--verbose",
+               frontend_max_frames_argument(), "--no-patch",
+               "--sram-mode=noload-nosave", "--config", str(prepared["config"])]
+    if audio_variant is not None:
+        invocation = prepared.get("invocation")
+        if not audio_savestate_override_valid(
+                output, invocation, audio_savestate_override):
+            raise QualificationError(
+                "preflight", "audio-route-savestate-override-invalid")
+        command.append("--appendconfig=" + str(
+            output / audio_savestate_override["config_relative_path"]))
+    elif audio_savestate_override is not None:
+        raise QualificationError("preflight", "unexpected-route-savestate-override")
+    command.extend(("-L", str(prepared["core"]), str(prepared["game"])))
+    if selector_replay_path is not None:
+        command.extend(("--play-replay", str(selector_replay_path)))
+    return command
 
 
 def sha256_file(path: Path, maximum: int) -> tuple[str, int]:
@@ -2006,6 +2182,7 @@ def load_manifest(path: Path, output_dir: Path | None = None, *,
             raise QualificationError("identity", "private-input-identity-mismatch")
         record["resolved_path"] = candidate.resolve(strict=True)
     current_code_hashes: dict[str, str] = {}
+    private_core_pin_dirs: dict[str, Path] = {}
     for key in ("core", "observed_core", "witness", "route_tool"):
         record = value.get(key)
         if (not isinstance(record, dict) or
@@ -2026,15 +2203,39 @@ def load_manifest(path: Path, output_dir: Path | None = None, *,
             current_code_hashes[key] = digest
         record["resolved_path"] = candidate.resolve(strict=True)
         if key in {"core", "observed_core"}:
-            try:
-                candidate.resolve(strict=True).relative_to(ROOT / "build" / "owned-debug")
-            except (OSError, ValueError) as error:
-                raise QualificationError("preflight", "build-artifact-path-rejected") from error
+            resolved_candidate = candidate.resolve(strict=True)
+            build_artifact_root = (ROOT / "build" / "owned-debug").resolve(strict=False)
+            private_pin_root = (
+                ROOT / "local" / "qualification" / "phase09" / "pinned-cores"
+            ).resolve(strict=False)
+            in_build_artifact_root = resolved_candidate.is_relative_to(build_artifact_root)
+            in_private_pin_root = resolved_candidate.is_relative_to(private_pin_root)
+            if in_private_pin_root:
+                require_private_directory_chain(candidate.parent)
+                if resolved_candidate.parent.parent != private_pin_root:
+                    raise QualificationError("preflight", "build-artifact-path-rejected")
+                directory_info = resolved_candidate.parent.lstat()
+                file_info = resolved_candidate.lstat()
+                if (directory_info.st_mode & 0o277 or file_info.st_mode & 0o277 or
+                        not stat.S_ISREG(file_info.st_mode) or file_info.st_nlink != 1 or
+                        (hasattr(os, "getuid") and
+                         (directory_info.st_uid != os.getuid() or
+                          file_info.st_uid != os.getuid()))):
+                    raise QualificationError(
+                        "preflight", "private-core-pin-permissions-rejected")
+                private_core_pin_dirs[key] = resolved_candidate.parent
+            if ((not in_build_artifact_root and not in_private_pin_root) or
+                    not ignored_path(candidate)):
+                raise QualificationError("preflight", "build-artifact-path-rejected")
         else:
             expected = (ROOT / ("tests/libretro/retroarch_smoke.py" if key == "witness"
                                 else "tools/mvs/qualify_local_lb2.py")).resolve(strict=True)
             if candidate.resolve(strict=True) != expected:
                 raise QualificationError("preflight", "qualification-code-path-rejected")
+    if private_core_pin_dirs and (
+            set(private_core_pin_dirs) != {"core", "observed_core"} or
+            len(set(private_core_pin_dirs.values())) != 1):
+        raise QualificationError("preflight", "build-artifact-path-rejected")
     frontend = value.get("frontend")
     if (not isinstance(frontend, dict) or
             set(frontend) != {"bundle_identifier", "version", "executable_sha256"} or
@@ -2132,11 +2333,14 @@ def re_full_sha256(value: object) -> bool:
 
 def selector_parent_manifest_compatible(parent: object,
                                        current: dict[str, object]) -> bool:
-    """Match immutable selector provenance to the current media/config target.
+    """Match historical selector schedule provenance to the current target.
 
-    The parent's route-tool digest is deliberately historical: the current
-    run uses the current tool, while the parent only supplies its already
-    accepted selector images and sampled input schedule.
+    A parent receipt validates against its own manifest and identities. It
+    supplies only the frozen selector rows to a replacement-core run, so the
+    parent core, observer, witness, and route-tool digests are intentionally
+    not identities for the current run. The current run binds and validates
+    those identities independently. Content, BIOS, frontend, configuration,
+    visual reference, route, and qualification-tool path must remain aligned.
     """
     if (not isinstance(parent, dict) or
             parent.get("schema") not in {
@@ -2147,8 +2351,7 @@ def selector_parent_manifest_compatible(parent: object,
             parent.get("configuration") != current.get("configuration") or
             parent.get("frontend") != current.get("frontend")):
         return False
-    for key in ("game_zip", "bios_zip", "core", "observed_core", "witness",
-                "visual_reference"):
+    for key in ("game_zip", "bios_zip", "visual_reference"):
         left, right = parent.get(key), current.get(key)
         if (not isinstance(left, dict) or not isinstance(right, dict) or
                 left.get("sha256") != right.get("sha256") or
@@ -2831,7 +3034,8 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
     captures = work / "captures"
     cores = work / "cores"
     info_dir = work / "info"
-    for directory in (work, captures, cores, info_dir):
+    savestates = work / "savestates"
+    for directory in (work, captures, cores, info_dir, savestates):
         directory.mkdir(mode=0o700)
     game = Path(manifest["game_zip"]["resolved_path"])
     bios = Path(manifest["bios_zip"]["resolved_path"])
@@ -2845,6 +3049,7 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
         Path(manifest["route_tool"]["resolved_path"]), 4 * 1024 * 1024)[0]
     if not source_core.is_file() or not source_info.is_file() or not importer.is_file():
         raise QualificationError("preflight", "current-observed-core-or-importer-unavailable")
+    importer_digest = sha256_file(importer, 64 * 1024 * 1024)[0]
     if sha256_file(ordinary_core, 128 * 1024 * 1024)[0] != manifest["core"]["sha256"]:
         raise QualificationError("identity", "ordinary-core-identity-mismatch")
     if sha256_file(source_core, 128 * 1024 * 1024)[0] != manifest["observed_core"]["sha256"]:
@@ -2883,6 +3088,8 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
         raise QualificationError("input", "private-selected-import-failed") from error
     if imported.returncode != 0 or not comparison.is_file():
         raise QualificationError("input", "private-selected-import-failed")
+    if sha256_file(importer, 64 * 1024 * 1024)[0] != importer_digest:
+        raise QualificationError("identity", "selected-importer-changed-during-preparation")
     args = argparse.Namespace(
         retroarch=find_retroarch_bundle(), core=core, content=game,
         content_route="zip", system_bios=bios, comparison_bundle=comparison)
@@ -2910,7 +3117,7 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
         screenshot_directory = captures
     config = smoke.write_frontend_config(
         work, screenshot_directory, direct_log=True, system_directory=system_directory,
-        null_audio=not audio_recording)
+        savestates=savestates, null_audio=not audio_recording)
     try:
         config_text = config.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
@@ -2920,7 +3127,10 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
         "libretro_directory": str(cores),
         "libretro_info_path": str(info_dir),
         "savefile_directory": str(work),
-        "savestate_directory": str(work),
+        "savestate_directory": str(savestates),
+        "sort_savestates_enable": "false",
+        "sort_savestates_by_content_enable": "false",
+        "savestates_in_content_dir": "false",
         "input_exit_emulator": "escape",
         "input_enable_hotkey": "nul",
         "quit_press_twice": "false",
@@ -2935,7 +3145,8 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
             "audio_enable": "true",
             "audio_mute_enable": "false",
         })
-    if updated_config is None:
+    if (updated_config is None or
+            not route_savestate_config_valid(updated_config, savestates)):
         raise QualificationError("preflight", "frame-step-configuration-invalid")
     try:
         config.write_text(updated_config, encoding="utf-8")
@@ -2948,6 +3159,8 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
     config_digest = sha256_file(config, 64 * 1024)[0]
     return {
         "invocation": invocation, "work": work, "captures": captures,
+        "savestates": savestates,
+        "output_root": output.resolve(strict=True),
         "game": game, "bios": bios, "bios_copy": bios_copy,
         "comparison": comparison, "core": core, "info": info_path,
         "executable": executable, "frontend_identity": frontend_identity,
@@ -2961,6 +3174,7 @@ def prepare_invocation(manifest: dict[str, object], output: Path,
         "core_sha256": sha256_file(core, 128 * 1024 * 1024)[0],
         "info_sha256": sha256_file(info_path, 16 * 1024)[0],
         "comparison_sha256": sha256_file(comparison, 80 * 1024 * 1024)[0],
+        "importer_sha256": importer_digest,
         "witness_sha256": current_witness_digest,
         "route_tool_sha256": current_route_tool_digest,
         "visual_reference_sha256": manifest["_visual_reference_sha256"],
@@ -4621,6 +4835,48 @@ def wait_rows(smoke, log: Path, process, collector, target: int,
         time.sleep(0.002)
 
 
+def wait_for_input_compatibility_pause(
+        smoke, process, collector, log: Path,
+        audio_frame_log: RouteAudioFrameLog, deadline: float
+        ) -> list[dict[str, object]]:
+    """Confirm pause from per-frame core records, not sparse video logs."""
+    pause_deadline = min(
+        deadline, time.monotonic() + INPUT_COMPATIBILITY_PAUSE_TIMEOUT_SECONDS)
+    rows = read_route_rows(smoke, log, audio_frame_log)
+    if not rows:
+        raise smoke.SmokeBlocked(
+            "input", "process-local pause has no completed-frame baseline")
+    completed = len(rows)
+    stable_since = time.monotonic()
+    while True:
+        if smoke.frontend_exited(process):
+            raise smoke.SmokeBlocked(
+                "input", "frontend exited while entering its paused runloop")
+        try:
+            collector.drain()
+        except smoke.SmokeBlocked as error:
+            raise smoke.SmokeBlocked(
+                error.stage, "frontend observation failed while pausing") from error
+        rows = read_route_rows(smoke, log, audio_frame_log)
+        now = time.monotonic()
+        if len(rows) < completed:
+            raise smoke.SmokeBlocked(
+                "input", "completed-frame log moved backward while pausing")
+        if len(rows) > completed:
+            completed = len(rows)
+            stable_since = now
+        if now - stable_since >= 0.25:
+            if audio_frame_log.pending:
+                raise smoke.SmokeBlocked(
+                    "observations", "paused frontend left a partial completed-frame record")
+            return rows
+        remaining = pause_deadline - now
+        if remaining <= 0:
+            raise smoke.SmokeBlocked(
+                "input", "process-local pause did not stop per-frame guest progress")
+        time.sleep(min(0.005, remaining))
+
+
 def set_mask_for_frames(smoke, keys, collector, log: Path, process,
                         mask: int, frames: int, deadline: float, *,
                         evidence: list[dict[str, object]] | None = None,
@@ -4831,6 +5087,19 @@ def latest_successful_video_sequence(collector) -> int:
     return int(videos[-1]["successful_video_sequence"])
 
 
+def latest_successful_video_observation(collector) -> dict[str, object]:
+    """Return the newest video observation with its guest input sample identity."""
+    records = getattr(collector, "records", None)
+    if not isinstance(records, list):
+        raise QualificationError("observations", "video-frame-observation-unavailable")
+    videos = [record for record in records if isinstance(record, dict) and
+              record.get("event_kind") == "V" and
+              type(record.get("successful_video_sequence")) is int]
+    if not videos:
+        raise QualificationError("observations", "video-frame-observation-unavailable")
+    return videos[-1]
+
+
 def paused_capture_video_sequence(collector, pause_video_sequence: int) -> int:
     """Bind the cached screenshot to the latest video observed after frame steps."""
     if type(pause_video_sequence) is not int or pause_video_sequence <= 0:
@@ -4857,6 +5126,177 @@ def active_schedule_pause_evidence_valid(evidence: object,
     return (command == "FRAMEADVANCE_HELD" and
             active_round_held_frame_step_matches_capture(
                 held_step, guest_sequence))
+
+
+class BSVRouteInputs:
+    """Input adapter for routes whose samples come only from a bounded BSV file."""
+
+    def __init__(self, smoke, process):
+        self.smoke = smoke
+        self.process = process
+
+    def __enter__(self):
+        if self.process is None or self.smoke.frontend_exited(self.process):
+            raise QualificationError("input", "frontend-exited-before-bsv-route-input")
+        return self
+
+    def __exit__(self, *_args):
+        return None
+
+    def set_mask(self, mask: int) -> None:
+        if type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK:
+            raise QualificationError("schedule", "invalid-bsv-route-input-mask")
+
+    def set_observation_burst(self, _enabled: bool) -> None:
+        # BSV records already request the observation-only L3 query for every
+        # scheduled row, including neutral rows.
+        return None
+
+    def post_key(self, *_args, **_kwargs) -> None:
+        raise QualificationError("input", "host-keyboard-forbidden-on-bsv-route")
+
+    def release_all(self) -> None:
+        return None
+
+
+def route_frontend_savestate_target(smoke, log: Path,
+                                    prepared: dict[str, object]) -> Path:
+    """Require RetroArch's logged savestate prefix to match the private route dir."""
+    savestates = prepared.get("savestates")
+    game = prepared.get("game")
+    if not isinstance(savestates, Path) or not isinstance(game, Path):
+        raise QualificationError("preflight", "active-route-replay-slot-path-invalid")
+    try:
+        actual = smoke.frontend_savestate_redirect_path(
+            smoke.read_frontend_log(log))
+        expected = (savestates / f"{game.stem}.state").resolve(strict=False)
+        if actual is None or actual.resolve(strict=False) != expected:
+            raise QualificationError(
+                "preflight", "frontend-replay-slot-directory-mismatch")
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-savestate-target-unavailable") from error
+    return expected
+
+
+def prepare_selector_route_replay(smoke, selector_inputs: object,
+                                  capture_frames: object, end_frame: int,
+                                  prepared: dict[str, object]) -> dict[str, object]:
+    """Retain an input-only two-port replay for all selectors and neutral rows."""
+    masks = route_selector_replay_masks(selector_inputs, end_frame=end_frame)
+    ranges = route_selector_replay_observation_ranges(
+        smoke, selector_inputs, capture_frames)
+    observation_upper_bound = route_selector_replay_observation_record_upper_bound(
+        masks, ranges)
+    observation_limit = getattr(smoke, "MVS_OBSERVATION_LIMIT", None)
+    if (observation_limit != ROUTE_OBSERVATION_RECORD_LIMIT or
+            observation_upper_bound is None or
+            observation_upper_bound > observation_limit):
+        raise QualificationError("preflight", "selector-replay-observation-budget-insufficient")
+    try:
+        replay_bytes = smoke.mvs_input_replay_bytes(
+            masks, dense_ranges=ranges, force_two_ports=True)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "selector-route-replay-encoding-failed") from error
+    if not isinstance(replay_bytes, bytes) or not 40 <= len(replay_bytes) <= MAX_ROUTE_REPLAY_BYTES:
+        raise QualificationError("schedule", "selector-route-replay-byte-bound-invalid")
+    work = prepared.get("work")
+    output_root = prepared.get("output_root")
+    if not isinstance(work, Path) or not isinstance(output_root, Path):
+        raise QualificationError("preflight", "selector-route-replay-path-invalid")
+    replay_path = work / "selector-prefix.bsv"
+    try:
+        smoke.write_private_bytes(replay_path, replay_bytes, MAX_ROUTE_REPLAY_BYTES)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "selector-route-replay-retention-failed") from error
+    return {
+        "schema": INPUT_REPLAY_TRANSPORT_SCHEMA,
+        "selector_schedule_sha256": route_input_replay_schedule_sha256(
+            kind="selector", masks=masks, observation_ranges=ranges),
+        "selector_replay_sha256": hashlib.sha256(replay_bytes).hexdigest(),
+        "selector_observation_ranges": [list(row) for row in ranges],
+        "selector_observation_record_upper_bound": observation_upper_bound,
+        "selector_observation_record_limit": observation_limit,
+        "selector_replay_end_guest_frame": end_frame,
+        "selector_replay_end_policy": "natural-eof-at-active-readiness",
+        "selector_replay_eof_observed": None,
+        "selector_replay_relative_path": replay_path.relative_to(output_root).as_posix(),
+        "selector_replay_sample_limit": len(masks),
+        "selector_replay_dual_port": True,
+        "resolved_savestate_relative_path": None,
+        "active_schedule_sha256": None, "active_replay_sha256": None,
+        "active_replay_relative_path": None,
+        "active_replay_start_guest_frame": None,
+        "active_replay_sample_count": None, "active_replay_slot": None,
+        "active_replay_command": None, "active_replay_halt_command": None,
+        "active_replay_reply": None,
+        "active_replay_reply_log_relative_path": None,
+        "active_replay_reply_log_sha256": None,
+        "active_replay_dual_port": None,
+    }
+
+
+def start_active_route_replay(smoke, process, log: Path, prepared: dict[str, object],
+                              masks: tuple[int, ...], start_frame: int, *,
+                              selector_replay_end_frame: int,
+                              variant: str | None, deadline: float,
+                              audio_frame_log: RouteAudioFrameLog | None = None
+                              ) -> tuple[dict[str, object], int]:
+    """Queue active BSV after selector EOF and return its stdout-reply boundary."""
+    if (not isinstance(masks, tuple) or not 1 <= len(masks) <= AUDIO_WINDOW_FRAMES or
+            any(type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK
+                for mask in masks) or type(start_frame) is not int or start_frame < 2 or
+            type(selector_replay_end_frame) is not int or
+            start_frame != selector_replay_end_frame + 1 or
+            variant not in {None, "action", "omission"}):
+        raise QualificationError("schedule", "active-route-replay-schedule-invalid")
+    rows = read_route_rows(smoke, log, audio_frame_log)
+    if (not rows or rows[-1].get("sequence") != start_frame - 1 or
+            rows[-1].get("sampled_mask") != 0):
+        raise QualificationError("schedule", "active-route-replay-start-boundary-invalid")
+    replay_masks = [0, *masks, *([0] * ROUTE_REPLAY_NEUTRAL_TAIL_FRAMES)]
+    try:
+        replay_bytes = smoke.mvs_input_replay_bytes(
+            replay_masks, dense_from=2, dense_until=len(replay_masks),
+            force_two_ports=True)
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "active-route-replay-encoding-failed") from error
+    if not isinstance(replay_bytes, bytes) or not 40 <= len(replay_bytes) <= MAX_ROUTE_REPLAY_BYTES:
+        raise QualificationError("schedule", "active-route-replay-byte-bound-invalid")
+    state_path = route_frontend_savestate_target(smoke, log, prepared)
+    stdout_reply_log = Path(prepared["stdout_reply_log"])
+    replay_path = state_path.with_suffix(".replay0")
+    try:
+        smoke.write_private_bytes(replay_path, replay_bytes, MAX_ROUTE_REPLAY_BYTES)
+        eof = smoke.wait_for_frontend_replay_eof(
+            log, process, min(deadline, time.monotonic() + 3.0))
+        previous_size = len(smoke.read_frontend_log(stdout_reply_log))
+        smoke.send_frontend_stdin_command(process, "PLAY_REPLAY_SLOT 0")
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "active-route-replay-command-failed") from error
+    return ({
+        "active_schedule_sha256": route_input_replay_schedule_sha256(
+            kind="active", masks=list(masks), start_frame=start_frame,
+            variant=variant or "route"),
+        "active_replay_sha256": hashlib.sha256(replay_bytes).hexdigest(),
+        "active_replay_relative_path": replay_path.relative_to(
+            Path(prepared["output_root"])).as_posix(),
+        "active_replay_start_guest_frame": start_frame,
+        "active_replay_sample_count": len(masks),
+        "active_replay_slot": 0,
+        "active_replay_command": "PLAY_REPLAY_SLOT 0",
+        "active_replay_halt_command": None,
+        "active_replay_reply": None,
+        "active_replay_reply_log_relative_path": stdout_reply_log.resolve(
+            strict=False).relative_to(Path(prepared["output_root"]).resolve(
+                strict=True)).as_posix(),
+        "active_replay_reply_log_sha256": None,
+        "active_replay_dual_port": True,
+        "selector_replay_eof_observed": eof["status"] == "observed",
+        "selector_replay_eof_marker_count": eof["eof_marker_count"],
+        "selector_replay_completion_marker_count": eof["completion_marker_count"],
+        "resolved_savestate_relative_path": state_path.relative_to(
+            Path(prepared["output_root"])).as_posix(),
+    }, previous_size)
 
 
 def run_frame_stepped_active_schedule(smoke, keys, collector, log: Path,
@@ -4933,6 +5373,148 @@ def active_input_event_evidence(start_frame: int, *, masks: tuple[int, ...] = RO
     if offset != len(masks):
         raise QualificationError("schedule", "fixed-active-input-events-inconsistent")
     return events
+
+
+def validate_input_replay_transport(manifest: dict[str, object], output: Path,
+                                    receipt: dict[str, object], *,
+                                    audio_variant: str | None) -> bool:
+    """Reopen and compare both raw BSV inputs against this route's observed masks."""
+    transport = receipt.get("input_replay_transport")
+    fields = {
+        "schema", "selector_schedule_sha256", "selector_replay_sha256",
+        "selector_replay_relative_path", "selector_replay_sample_limit",
+        "selector_replay_dual_port", "selector_observation_ranges",
+        "selector_observation_record_upper_bound",
+        "selector_observation_record_limit", "selector_replay_end_guest_frame",
+        "selector_replay_end_policy", "selector_replay_eof_observed",
+        "selector_replay_eof_marker_count", "selector_replay_completion_marker_count",
+        "resolved_savestate_relative_path",
+        "active_schedule_sha256",
+        "active_replay_sha256", "active_replay_relative_path",
+        "active_replay_start_guest_frame", "active_replay_sample_count",
+        "active_replay_slot", "active_replay_command", "active_replay_halt_command",
+        "active_replay_reply", "active_replay_reply_log_relative_path",
+        "active_replay_reply_log_sha256", "active_replay_dual_port",
+    }
+    invocation = receipt.get("invocation_id")
+    active_start = receipt.get("active_input_start_frame")
+    if (not isinstance(transport, dict) or set(transport) != fields or
+            transport.get("schema") != INPUT_REPLAY_TRANSPORT_SCHEMA or
+            not isinstance(invocation, str) or
+            not re.fullmatch(r"[0-9a-f]{32}", invocation) or
+            type(active_start) is not int or active_start < 2 or
+            transport.get("selector_replay_relative_path") !=
+                f"work-{invocation}/selector-prefix.bsv" or
+            transport.get("resolved_savestate_relative_path") !=
+                f"work-{invocation}/savestates/" +
+                f"{Path(manifest['game_zip']['resolved_path']).stem}.state" or
+            transport.get("active_replay_relative_path") !=
+                f"work-{invocation}/savestates/" +
+                f"{Path(manifest['game_zip']['resolved_path']).stem}.replay0" or
+            transport.get("active_replay_reply_log_relative_path") !=
+                f"work-{invocation}/frontend-stdout-protocol.log" or
+            not re_full_sha256(transport.get("active_replay_reply_log_sha256")) or
+            transport.get("active_replay_start_guest_frame") != active_start or
+            transport.get("selector_replay_sample_limit") !=
+                transport.get("selector_replay_end_guest_frame") or
+            transport.get("selector_replay_end_policy") !=
+                "natural-eof-at-active-readiness" or
+            transport.get("selector_replay_eof_observed") is not True or
+            transport.get("selector_replay_eof_marker_count") != 1 or
+            transport.get("selector_replay_completion_marker_count") != 1 or
+            transport.get("selector_replay_dual_port") is not True or
+            transport.get("active_replay_sample_count") !=
+                len(audio_active_input_masks(audio_variant)
+                    if audio_variant is not None else ROUTE_MASKS) or
+            transport.get("active_replay_slot") != 0 or
+            transport.get("active_replay_command") != "PLAY_REPLAY_SLOT 0" or
+            transport.get("active_replay_halt_command") is not None or
+            transport.get("active_replay_reply") != "PLAY_REPLAY_SLOT 0" or
+            transport.get("active_replay_dual_port") is not True):
+        return False
+    active_masks = list(audio_active_input_masks(audio_variant)
+                        if audio_variant is not None else ROUTE_MASKS)
+    try:
+        smoke = load_smoke()
+    except QualificationError:
+        return False
+    try:
+        parent_binding = manifest.get("_selector_parent_binding")
+        parent_receipt = (parent_binding.get("receipt")
+                          if isinstance(parent_binding, dict) else None)
+        end_frame = route_selector_replay_end_frame(
+            receipt.get("selector_inputs"),
+            parent_receipt.get("captures") if isinstance(parent_receipt, dict) else None)
+        if transport.get("selector_replay_end_guest_frame") != end_frame:
+            return False
+        capture_frames = route_selector_parent_capture_frames(
+            parent_receipt.get("captures")
+            if isinstance(parent_receipt, dict) else None)
+        capture_frames.append(end_frame)
+        if any(previous >= current for previous, current in
+               zip(capture_frames, capture_frames[1:])):
+            return False
+        selector_masks = route_selector_replay_masks(
+            receipt.get("selector_inputs"), end_frame=end_frame)
+        observation_ranges = route_selector_replay_observation_ranges(
+            smoke, receipt.get("selector_inputs"), capture_frames)
+        observation_upper_bound = route_selector_replay_observation_record_upper_bound(
+            selector_masks, observation_ranges)
+        observation_limit = getattr(smoke, "MVS_OBSERVATION_LIMIT", None)
+        if (observation_upper_bound is None or
+                observation_limit != ROUTE_OBSERVATION_RECORD_LIMIT or
+                observation_upper_bound > observation_limit):
+            return False
+        expected_selector = smoke.mvs_input_replay_bytes(
+            selector_masks, dense_ranges=observation_ranges,
+            force_two_ports=True)
+        active_schedule = [0, *active_masks,
+                           *([0] * ROUTE_REPLAY_NEUTRAL_TAIL_FRAMES)]
+        expected_active = smoke.mvs_input_replay_bytes(
+            active_schedule, dense_from=2, dense_until=len(active_schedule),
+            force_two_ports=True)
+        selector_path = output / transport["selector_replay_relative_path"]
+        active_path = output / transport["active_replay_relative_path"]
+        selector_bytes = read_private_owned_bytes(selector_path, MAX_ROUTE_REPLAY_BYTES)
+        active_bytes = read_private_owned_bytes(active_path, MAX_ROUTE_REPLAY_BYTES)
+        process_log = read_private_owned_bytes(
+            output / f"work-{invocation}/process-output.log", MAX_LOG_BYTES)
+        reply_log = read_private_owned_bytes(
+            output / transport["active_replay_reply_log_relative_path"],
+            smoke.FRONTEND_STDOUT_REPLY_LIMIT)
+        eof_evidence = smoke.frontend_route_replay_eof_evidence(
+            process_log, active_start_frame=active_start)
+        state_target = smoke.frontend_savestate_redirect_path(process_log)
+        expected_state_target = (output / transport[
+            "resolved_savestate_relative_path"]).resolve(strict=False)
+    except (QualificationError, smoke.SmokeBlocked, OSError, TypeError, ValueError):
+        return False
+    variant = audio_variant or "route"
+    return (
+        selector_bytes == expected_selector and active_bytes == expected_active and
+        reply_log == b"PLAY_REPLAY_SLOT 0\n" and
+        hashlib.sha256(reply_log).hexdigest() ==
+            transport.get("active_replay_reply_log_sha256") and
+        eof_evidence is not None and state_target is not None and
+        state_target.resolve(strict=False) == expected_state_target and
+        eof_evidence.get("eof_marker_count") ==
+            transport.get("selector_replay_eof_marker_count") and
+        eof_evidence.get("completion_marker_count") ==
+            transport.get("selector_replay_completion_marker_count") and
+        transport.get("selector_observation_ranges") ==
+            [list(row) for row in observation_ranges] and
+        transport.get("selector_observation_record_upper_bound") ==
+            observation_upper_bound and
+        transport.get("selector_observation_record_limit") == observation_limit and
+        transport.get("selector_schedule_sha256") ==
+            route_input_replay_schedule_sha256(
+                kind="selector", masks=selector_masks,
+                observation_ranges=observation_ranges) and
+        transport.get("selector_replay_sha256") == hashlib.sha256(selector_bytes).hexdigest() and
+        transport.get("active_schedule_sha256") == route_input_replay_schedule_sha256(
+            kind="active", masks=active_masks, start_frame=active_start,
+            variant=variant) and
+        transport.get("active_replay_sha256") == hashlib.sha256(active_bytes).hexdigest())
 
 
 def capture_file_identity(path: Path) -> tuple[int, int, int, int, int]:
@@ -5077,16 +5659,40 @@ def request_paused_frame_screenshot(smoke, collector, captures: Path, process,
                                 "paused-before-first-how-to-play-confirm",
                                 "paused-during-route-capture"}):
         raise QualificationError("video", "paused-frame-identity-unavailable")
+    try:
+        collector.drain()
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(error.stage, "frontend-observation-invalid") from error
     before_rows = read_route_rows(smoke, collector.log, audio_frame_log)
     if (not before_rows or before_rows[-1].get("sampled_mask") != 0 or
             before_rows[-1].get("sequence") != expected_guest_frame_sequence):
         raise QualificationError("schedule", "paused-frame-neutral-release-not-established")
-    if latest_successful_video_sequence(collector) != expected_video_sequence:
-        raise QualificationError("video", "paused-frame-identity-changed")
     screenshot_directory = captures if screenshot_directory is None else screenshot_directory
-    prior = smoke.screenshot_snapshot(screenshot_directory)
-    send_frame_control_command(smoke, process, "SCREENSHOT")
     capture_deadline = min(deadline, time.monotonic() + 8.0)
+    bound_video_sequence: int | None = None
+
+    def progress_error(current_rows: list[dict[str, object]],
+                       current_video_sequence: int) -> QualificationError:
+        error = QualificationError(
+            "schedule", "guest-frame-advanced-during-paused-screenshot")
+        error.diagnostic = {
+            "schema": "glueyneo.phase09.paused-screenshot-progress.v1",
+            "expected_guest_frame": expected_guest_frame_sequence,
+            "before_guest_frame": before_rows[-1].get("sequence"),
+            "observed_guest_frame": (
+                current_rows[-1].get("sequence") if current_rows else None),
+            "expected_video_sequence": expected_video_sequence,
+            "observed_video_sequence": current_video_sequence,
+            "guest_rows_changed": current_rows != before_rows,
+            "video_sequence_changed":
+                current_video_sequence != expected_video_sequence,
+        }
+        return error
+
+    # A V observation may be written after the matching guest input row. Wait
+    # for the callback tied to this frozen guest row before asking RetroArch
+    # to save its cached framebuffer. A later sample or changed input rows
+    # remains a hard failure.
     while time.monotonic() < capture_deadline:
         if smoke.frontend_exited(process):
             raise QualificationError("video", "frontend-exited-during-paused-screenshot")
@@ -5096,10 +5702,51 @@ def request_paused_frame_screenshot(smoke, collector, captures: Path, process,
         except smoke.SmokeBlocked as error:
             raise QualificationError(error.stage, "frontend-observation-invalid") from error
         current_rows = read_route_rows(smoke, collector.log, audio_frame_log)
-        current_video_sequence = latest_successful_video_sequence(collector)
+        try:
+            video = latest_successful_video_observation(collector)
+            current_video_sequence = int(video["successful_video_sequence"])
+        except (QualificationError, KeyError, TypeError, ValueError) as error:
+            raise QualificationError("observations",
+                                     "video-frame-observation-unavailable") from error
+        if current_rows != before_rows:
+            raise progress_error(current_rows, current_video_sequence)
+        sample_sequence = video.get("sample_sequence")
+        sampled_mask = video.get("sampled_mask")
+        if type(sample_sequence) is not int or sample_sequence > expected_guest_frame_sequence:
+            raise progress_error(current_rows, current_video_sequence)
+        if sample_sequence == expected_guest_frame_sequence:
+            if (sampled_mask != 0 or
+                    current_video_sequence < expected_video_sequence):
+                raise QualificationError("video", "paused-frame-identity-changed")
+            bound_video_sequence = current_video_sequence
+            break
+        time.sleep(min(0.005, max(0.0, capture_deadline - time.monotonic())))
+    if bound_video_sequence is None:
+        raise QualificationError("video", "paused-frame-video-callback-timeout")
+
+    # Diagnostics and the final binding use the video callback proven to
+    # correspond to the frozen guest row, which may be newer than the pause
+    # wait had observed.
+    expected_video_sequence = bound_video_sequence
+    prior = smoke.screenshot_snapshot(screenshot_directory)
+    send_frame_control_command(smoke, process, "SCREENSHOT")
+
+    while time.monotonic() < capture_deadline:
+        if smoke.frontend_exited(process):
+            raise QualificationError("video", "frontend-exited-during-paused-screenshot")
+        route_time_remaining(deadline)
+        try:
+            collector.drain()
+        except smoke.SmokeBlocked as error:
+            raise QualificationError(error.stage, "frontend-observation-invalid") from error
+        current_rows = read_route_rows(smoke, collector.log, audio_frame_log)
+        video = latest_successful_video_observation(collector)
+        current_video_sequence = int(video["successful_video_sequence"])
         if (current_rows != before_rows or
-                current_video_sequence != expected_video_sequence):
-            raise QualificationError("schedule", "guest-frame-advanced-during-paused-screenshot")
+                current_video_sequence != expected_video_sequence or
+                video.get("sample_sequence") != expected_guest_frame_sequence or
+                video.get("sampled_mask") != 0):
+            raise progress_error(current_rows, current_video_sequence)
         fresh = smoke.select_active_scene_png(screenshot_directory, prior)
         if fresh is not None:
             stored, digest = fresh
@@ -5109,9 +5756,14 @@ def request_paused_frame_screenshot(smoke, collector, captures: Path, process,
             except smoke.SmokeBlocked as error:
                 raise QualificationError(error.stage,
                                          "frontend-observation-invalid") from error
-            if (read_route_rows(smoke, collector.log, audio_frame_log) != before_rows or
-                    latest_successful_video_sequence(collector) != expected_video_sequence):
-                raise QualificationError("schedule", "guest-frame-advanced-during-paused-screenshot")
+            final_rows = read_route_rows(smoke, collector.log, audio_frame_log)
+            final_video = latest_successful_video_observation(collector)
+            final_video_sequence = int(final_video["successful_video_sequence"])
+            if (final_rows != before_rows or
+                    final_video_sequence != expected_video_sequence or
+                    final_video.get("sample_sequence") != expected_guest_frame_sequence or
+                    final_video.get("sampled_mask") != 0):
+                raise progress_error(final_rows, final_video_sequence)
             return stored, {
                 "capture_sha256": digest,
                 "invocation_id": collector.invocation_id,
@@ -5473,6 +6125,19 @@ def take_route_capture(smoke, collector, keys, log: Path, captures: Path,
         audio_frame_log=audio_frame_log,
         screenshot_directory=screenshot_directory,
         paused_frame_exact_frame="paused-during-route-capture")
+    capture_binding = capture.get("binding")
+    capture_video_interval = (capture_binding.get("successful_video_interval")
+                              if isinstance(capture_binding, dict) else None)
+    if (not isinstance(capture_video_interval, list) or
+            len(capture_video_interval) != 2 or
+            capture_video_interval[0] != capture_video_interval[1] or
+            type(capture_video_interval[1]) is not int or
+            capture_video_interval[1] < paused_video or
+            capture_binding.get("guest_frame_sequence") != pause_guest or
+            capture_binding.get("sample_sequence_interval") !=
+                [pause_guest, pause_guest]):
+        raise QualificationError("video", "paused-frame-identity-changed")
+    paused_video = capture_video_interval[1]
     try:
         collector.drain()
     except smoke.SmokeBlocked as error:
@@ -5926,6 +6591,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
         raise QualificationError("audio", "selector-discovery-audio-combination-invalid")
     if selector_discovery and selector_parent_replay:
         raise QualificationError("selector", "selector-discovery-parent-replay-invalid")
+    uses_bsv_inputs = selector_parent_replay and not selector_discovery
     use_bound_selector_timeline = selector_replay_uses_bound_timeline(
         audio_variant, selector_parent_replay)
     if ((audio_variant is None and task01_start_guest_frame is not None) or
@@ -5954,7 +6620,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
     try:
         if sys.platform != "darwin":
             raise QualificationError("preflight", "actual-route-requires-macos")
-        smoke.preflight_keyboard_posting()
+        if not uses_bsv_inputs:
+            smoke.preflight_keyboard_posting()
         smoke.refuse_stacked_launch()
     except smoke.SmokeBlocked as error:
         raise QualificationError(error.stage, "frontend-preflight-blocked") from error
@@ -5968,6 +6635,10 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
     work, captures = prepared["work"], prepared["captures"]
     log = work / "process-output.log"
     log.touch(mode=0o600)
+    stdout_reply_log = work / "frontend-stdout-protocol.log"
+    if stdout_reply_log.exists() or stdout_reply_log.is_symlink():
+        raise QualificationError("preflight", "frontend-stdout-protocol-log-not-fresh")
+    prepared["stdout_reply_log"] = stdout_reply_log
     audio_frame_log = RouteAudioFrameLog()
     invocation = prepared["invocation"]
     process = None
@@ -5995,6 +6666,7 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
         "selector_inputs": [], "active_input_rows": [],
         "active_input_start_frame": None, "active_input_frames": [],
         "active_input_events": [], "active_input_control": None,
+        "input_replay_transport": None,
         "task01_baseline_alignment": None,
     }
     reused_task01_after_capture = None
@@ -6010,6 +6682,27 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
         attempt["active_start_alignment"] = None
         attempt["identity"]["shared_screenshot_directory"] = str(
             prepared["screenshot_directory"].resolve(strict=True))
+        override_path = prepared.get("audio_savestate_override_config")
+        override_digest = prepared.get("audio_savestate_override_sha256")
+        child_savestates = output / f"work-{invocation}" / "savestates"
+        override_record = {
+            "schema": AUDIO_SAVESTATE_OVERRIDE_SCHEMA,
+            "config_relative_path":
+                f"work-{invocation}/audio-savestate-override.cfg",
+            "config_sha256": override_digest,
+            "savestate_directory_relative_path":
+                f"work-{invocation}/savestates",
+        }
+        if (not isinstance(override_path, Path) or
+                override_path.resolve(strict=False) !=
+                    (output / override_record["config_relative_path"]).resolve(strict=False) or
+                not isinstance(override_digest, str) or
+                prepared.get("savestates") != child_savestates or
+                not audio_savestate_override_valid(output, invocation,
+                                                   override_record)):
+            raise QualificationError(
+                "preflight", "audio-route-savestate-override-invalid")
+        attempt["audio_savestate_override"] = override_record
         attempt["task01_route_reference"] = task01_audio_route_reference(
             task01_binding)
         reused = materialize_task01_reused_captures(
@@ -6022,11 +6715,25 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
             None)
         if reused_task01_after_capture is None:
             raise QualificationError("receipt", "task01-post-exchange-evidence-unavailable")
+    selector_replay_path = None
+    if uses_bsv_inputs:
+        selector_parent_receipt = selector_parent_binding["receipt"]
+        selector_parent_inputs = selector_parent_receipt.get("selector_inputs")
+        selector_replay_end_frame = route_selector_replay_end_frame(
+            selector_parent_inputs, selector_parent_receipt.get("captures"))
+        selector_capture_frames = route_selector_parent_capture_frames(
+            selector_parent_receipt.get("captures"))
+        selector_capture_frames.append(selector_replay_end_frame)
+        selector_replay = prepare_selector_route_replay(
+            smoke, selector_parent_inputs, selector_capture_frames,
+            selector_replay_end_frame, prepared)
+        selector_replay_path = work / "selector-prefix.bsv"
+        attempt["input_replay_transport"] = selector_replay
     deadline = 0.0
-    command = [str(prepared["executable"]), "--verbose",
-               frontend_max_frames_argument(), "--no-patch",
-               "--sram-mode=noload-nosave", "--config", str(prepared["config"]),
-               "-L", str(prepared["core"]), str(prepared["game"])]
+    command = frontend_route_command(
+        prepared, output, audio_variant=audio_variant,
+        selector_replay_path=selector_replay_path,
+        audio_savestate_override=attempt.get("audio_savestate_override"))
     audio_recording_path = (captures / "frontend-audio-callback.wav"
                             if audio_variant is not None else None)
     if audio_recording_path is not None:
@@ -6036,10 +6743,20 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
     environment_root = prepared.get("environment_root", work)
     frontend_environment = isolated_frontend_environment(environment_root)
     audio_started_ns = None
-    with log.open("wb") as stream, smoke.BoundedFrontendLog(stream) as sink:
+    startup_selector_inputs = (
+        task01_selector_inputs if audio_variant is not None else
+        selector_parent_binding["receipt"].get("selector_inputs")
+        if selector_parent_replay else None)
+    with log.open("wb") as stream, smoke.BoundedFrontendLog(stream) as sink, \
+            stdout_reply_log.open("xb", buffering=0) as reply_stream, \
+            smoke.BoundedFrontendStdout(reply_stream) as stdout_sink:
+        os.fchmod(reply_stream.fileno(), 0o600)
         collector = smoke.MVSObservationCollector(None, log, invocation)
         collector.log_guard = sink
-        collector.expect_mask(0)
+        collector.stdout_guard = stdout_sink
+        configure_startup_input_expectation(
+            collector, uses_bsv_inputs=uses_bsv_inputs,
+            selector_inputs=startup_selector_inputs)
         keys = None
         try:
             smoke.refuse_stacked_launch()
@@ -6047,11 +6764,14 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                 audio_started_ns = time.time_ns()
             process = subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL, stderr=sink.writer,
+                # Keep stderr authoritative for observations. Drain stdout
+                # separately and retain only bounded stdin command replies.
+                stdout=stdout_sink.writer, stderr=sink.writer,
                 start_new_session=True, env=frontend_environment)
             process._glueyneo_stdin_commands = True
             process._glueyneo_command_trace = []
             sink.close_writer()
+            stdout_sink.close_writer()
             collector.process = process
             deadline = time.monotonic() + MAX_ROUTE_SECONDS
             if smoke.running_retroarch_pids() != {process.pid}:
@@ -6059,12 +6779,14 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
             prepared["process_start"] = smoke._read_owned_process_start(process.pid)
             if not prepared["process_start"]:
                 raise QualificationError("identity", "owned-frontend-process-start-unavailable")
-            try:
-                smoke.preflight_keyboard_posting(process=process)
-                smoke.focus_owned_frontend(process)
-            except smoke.SmokeBlocked as error:
-                raise QualificationError(error.stage, "frontend-activation-blocked") from error
-            keys = smoke.HeldMVSKeys(process)
+            if not uses_bsv_inputs:
+                try:
+                    smoke.preflight_keyboard_posting(process=process)
+                    smoke.focus_owned_frontend(process)
+                except smoke.SmokeBlocked as error:
+                    raise QualificationError(error.stage, "frontend-activation-blocked") from error
+            keys = (BSVRouteInputs(smoke, process) if uses_bsv_inputs else
+                    smoke.HeldMVSKeys(process))
             with keys:
                 selector_route_paused = False
                 initial_selector_targets: dict[str, int] = {}
@@ -6165,6 +6887,16 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
 
                 ready, rows = wait_for_mvs_startup_ready(
                     smoke, log, process, collector, deadline, audio_frame_log)
+                if uses_bsv_inputs or audio_variant is not None:
+                    route_state_target = route_frontend_savestate_target(
+                        smoke, log, prepared)
+                    state_relative = route_state_target.relative_to(
+                        Path(prepared["output_root"])).as_posix()
+                    if uses_bsv_inputs:
+                        attempt["input_replay_transport"][
+                            "resolved_savestate_relative_path"] = state_relative
+                    if audio_variant is not None:
+                        attempt["audio_savestate_runtime_path"] = state_relative
                 if audio_variant is not None or selector_parent_replay:
                     first_selector_target = task01_selector_frame_targets.get(
                         SELECTOR_PHASES[0])
@@ -6788,6 +7520,27 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                         smoke, keys, collector, log, process, deadline,
                         audio_frame_log, ready_capture, task01_start_guest_frame)
                     attempt["active_start_alignment"] = alignment
+                if uses_bsv_inputs:
+                    rows_before_active_replay = read_route_rows(
+                        smoke, log, audio_frame_log)
+                    if not rows_before_active_replay:
+                        raise QualificationError(
+                            "schedule", "active-route-replay-start-row-unavailable")
+                    active_start_frame = int(
+                        rows_before_active_replay[-1]["sequence"]) + 1
+                    full_active_replay_masks = (
+                        audio_active_input_masks(audio_variant)
+                        if audio_variant is not None else ROUTE_MASKS)
+                    active_replay_identity, active_replay_reply_log_offset = start_active_route_replay(
+                        smoke, process, log, prepared, full_active_replay_masks,
+                        active_start_frame,
+                        selector_replay_end_frame=int(
+                            attempt["input_replay_transport"][
+                                "selector_replay_end_guest_frame"]),
+                        variant=audio_variant, deadline=deadline,
+                        audio_frame_log=audio_frame_log)
+                    attempt["input_replay_transport"].update(
+                        active_replay_identity)
                 matched_rows, active_origin, paused_guest_frame, paused_video_sequence = (
                     run_frame_stepped_active_schedule(
                         smoke, keys, collector, log, process, deadline,
@@ -6810,6 +7563,22 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                 attempt["active_input_events"] = active_input_event_evidence(
                     attempt["active_input_start_frame"], masks=active_masks,
                     audio_variant=audio_variant)
+                if uses_bsv_inputs:
+                    try:
+                        active_replay_reply = smoke.wait_for_frontend_stdin_reply(
+                            stdout_reply_log, command="PLAY_REPLAY_SLOT 0",
+                            previous_size=active_replay_reply_log_offset,
+                            process=process,
+                            deadline=min(deadline, time.monotonic() + 3.0))
+                    except smoke.SmokeBlocked as error:
+                        raise QualificationError(
+                            error.stage, "active-route-replay-command-reply-failed") from error
+                    attempt["input_replay_transport"]["active_replay_reply"] = (
+                        active_replay_reply)
+                    attempt["input_replay_transport"][
+                        "active_replay_reply_log_sha256"] = sha256_file(
+                            stdout_reply_log,
+                            smoke.FRONTEND_STDOUT_REPLY_LIMIT)[0]
                 attempt["active_input_control"] = {
                     "transport": "private-stdin", "pause_command": "PAUSE_TOGGLE",
                     "pause_confirmed_guest_frame": paused_guest_frame,
@@ -6899,18 +7668,23 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                         exit_code = frontend_return_code(process)
                     else:
                         collector.drain()
-                        keys.set_mask(0)
-                        keys.post_key(53, True)
-                        try:
-                            time.sleep(0.05)
-                        finally:
-                            keys.post_key(53, False)
+                        if uses_bsv_inputs:
+                            process._glueyneo_cleanup_command_allowed = True
+                            smoke.send_frontend_stdin_command(process, "QUIT")
+                        else:
+                            keys.set_mask(0)
+                            keys.post_key(53, True)
+                            try:
+                                time.sleep(0.05)
+                            finally:
+                                keys.post_key(53, False)
                         exit_code = smoke.reap_frontend(process, 8.0)
                 except smoke.SmokeBlocked as error:
                     raise QualificationError(error.stage, "owned-frontend-unload-failed") from error
                 if exit_code != 0:
                     raise QualificationError("unload", "owned-frontend-exit-failed")
                 sink.check()
+                stdout_sink.check()
                 if (sha256_file(prepared["game"], 96 * 1024 * 1024)[0] != prepared["game_sha256"] or
                         sha256_file(prepared["bios"], 96 * 1024 * 1024)[0] != prepared["bios_sha256"] or
                         sha256_file(prepared["core"], 128 * 1024 * 1024)[0] != prepared["core_sha256"] or
@@ -6920,6 +7694,12 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                                     MAX_CAPTURE_BYTES)[0] !=
                             prepared["visual_reference_sha256"]):
                     raise QualificationError("identity", "route-input-identity-changed")
+                if (audio_variant is not None and
+                        not audio_savestate_override_valid(
+                            output, invocation,
+                            attempt.get("audio_savestate_override"))):
+                    raise QualificationError(
+                        "identity", "audio-route-savestate-override-changed")
                 attempt.update(status="pass", frontend_exit_code=exit_code,
                                process_start=prepared["process_start"],
                                elapsed_seconds=time.monotonic() - (deadline - MAX_ROUTE_SECONDS))
@@ -6940,11 +7720,15 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                         exit_code = smoke.reap_frontend(process, 3.0)
                     except Exception:
                         exit_code = None
+            failure = {"stage": error.stage, "reason": error.reason,
+                       "frontend_exit_code": exit_code}
+            diagnostic = getattr(error, "diagnostic", None)
+            if isinstance(diagnostic, dict):
+                failure["diagnostic"] = diagnostic
             attempt.update(status=("blocked_or_unknown" if error.stage in
                                   {"preflight", "pre-launch", "launch", "input", "interrupted"}
                                   else "fail"),
-                           failure={"stage": error.stage, "reason": error.reason,
-                                    "frontend_exit_code": exit_code})
+                           failure=failure)
         except smoke.SmokeBlocked as error:
             if process is not None:
                 if smoke.frontend_exited(process):
@@ -6960,12 +7744,16 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                         exit_code = smoke.reap_frontend(process, 3.0)
                     except Exception:
                         exit_code = None
+            failure = {"stage": error.stage,
+                       "reason": "frontend-route-observation-blocked",
+                       "frontend_exit_code": exit_code}
+            diagnostic = getattr(error, "diagnostic", None)
+            if isinstance(diagnostic, dict):
+                failure["diagnostic"] = diagnostic
             attempt.update(status=("blocked_or_unknown" if error.stage in
                                   {"preflight", "pre-launch", "launch", "input", "interrupted"}
                                   else "fail"),
-                           failure={"stage": error.stage,
-                                    "reason": "frontend-route-observation-blocked",
-                                    "frontend_exit_code": exit_code})
+                           failure=failure)
         except Exception as error:
             if process is not None:
                 if smoke.frontend_exited(process):
@@ -6976,9 +7764,14 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
                         exit_code = smoke.reap_frontend(process, 3.0)
                     except Exception:
                         exit_code = None
-            attempt.update(status="fail", failure={
+            failure = {
                 "stage": "internal", "reason": "route-execution-error-" + type(error).__name__,
-                "frontend_exit_code": exit_code})
+                "frontend_exit_code": exit_code}
+            traceback_diagnostic = retain_route_internal_traceback(
+                work, output, error)
+            if traceback_diagnostic is not None:
+                failure["diagnostic"] = traceback_diagnostic
+            attempt.update(status="fail", failure=failure)
         finally:
             observer_to_close = active_observer or observer_holder[0]
             if observer_to_close is not None:
@@ -7466,6 +8259,17 @@ def validate_receipt_record(manifest: dict[str, object], output: Path,
          isinstance(after_active_capture.get("task01_reused_capture")
                     if isinstance(after_active_capture, dict) else None, dict)))
     active_input_control_valid = active_input_control_valid and active_pause_matches
+    replay_transport = receipt.get("input_replay_transport")
+    if replay_transport is None:
+        # Task-01 owns the live selector capture that later routes replay.
+        # A route that has no selector-parent provenance must stay on its
+        # established live-input path. Audio child savestate overrides are
+        # checked independently against the frontend's observed runtime path.
+        input_replay_transport_valid = (
+            "selector_parent_provenance" not in receipt)
+    else:
+        input_replay_transport_valid = validate_input_replay_transport(
+            manifest, output, receipt, audio_variant=audio_variant)
     audio_evidence_valid = (audio_variant is None and
                             not any(key in receipt for key in (
                                 "audio_variant", "audio_window", "audio_recording",
@@ -7478,7 +8282,7 @@ def validate_receipt_record(manifest: dict[str, object], output: Path,
                 "guest_frame_sequence": frame_count,
                 "guest_row_count": frame_count,
                 "frontend_exit_code": 0,
-                "shutdown_command": "escape",
+                "shutdown_command": "QUIT",
                 "guest_rows_unchanged": True,
             } and
             receipt.get("frontend_exit_code") == 0 and
@@ -7599,10 +8403,15 @@ def validate_receipt_record(manifest: dict[str, object], output: Path,
         selection_target.get("capture_sha256") == selection_capture.get("sha256") and
         selector_cursor_evidence_valid(selection_capture))
     audio_variant_valid = (
-        receipt.get("audio_variant") == audio_variant
+        receipt.get("audio_variant") == audio_variant and
+        audio_savestate_override_valid(
+            output, invocation, receipt.get("audio_savestate_override")) and
+        audio_savestate_runtime_path_valid(
+            manifest, output, receipt, audio_variant)
         if audio_variant is not None else
         not any(key in receipt for key in (
-            "audio_variant", "audio_window", "audio_recording")))
+            "audio_variant", "audio_window", "audio_recording",
+            "audio_savestate_override", "audio_savestate_runtime_path")))
     if (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("mode") != "route" or
             receipt.get("status") != "pass" or not isinstance(target, dict) or
             target.get("player1") != "Kaede" or target.get("opponent") != "Moriya" or
@@ -7636,6 +8445,7 @@ def validate_receipt_record(manifest: dict[str, object], output: Path,
             not active_input_timeline_valid or
             not active_input_events_valid or
             not active_input_control_valid or
+            not input_replay_transport_valid or
             not active_round_readiness_valid or
             not task01_baseline_alignment_valid or
             not audio_evidence_valid or
@@ -7760,6 +8570,45 @@ def selector_input_frame_map(events: object) -> dict[str, int] | None:
     return result
 
 
+def selector_input_mask_schedule(events: object) -> dict[int, int] | None:
+    """Map the fixed Task-01 selector rows to their one-frame BSV masks."""
+    frame_map = selector_input_frame_map(events)
+    if frame_map is None:
+        return None
+    return {frame_map[phase]: mask
+            for phase, mask in zip(SELECTOR_PHASES, SELECTOR_MASKS)}
+
+
+def configure_startup_input_expectation(collector, *, uses_bsv_inputs: bool,
+                                        selector_inputs: object) -> None:
+    """Use exact scheduled masks for BSV startup; otherwise require neutral input."""
+    if type(uses_bsv_inputs) is not bool:
+        raise QualificationError("schedule", "startup-input-mode-invalid")
+    if not uses_bsv_inputs:
+        collector.expect_mask(0)
+        return
+    schedule = selector_input_mask_schedule(selector_inputs)
+    if schedule is None:
+        raise QualificationError("schedule", "startup-selector-input-schedule-invalid")
+    collector.expect_mask_schedule(schedule)
+
+
+def input_compatibility_observation_record_upper_bound(
+        frame_count: object, mask_change_count: object) -> int | None:
+    """Bound B/S/V/R/P rows for one dense-L3 compatibility replay.
+
+    L3 can emit one video row every two completed frames. Each input change
+    can add at most one sample row and eight nearby video rows; readiness adds
+    at most two more rows. Keep this estimate conservative and schedule-bound.
+    """
+    if (type(frame_count) is not int or not 1 <= frame_count <= MAX_GUEST_FRAMES or
+            type(mask_change_count) is not int or
+            not 0 <= mask_change_count < frame_count):
+        return None
+    return (1 + (1 + mask_change_count) + (frame_count + 1) // 2 +
+            8 * (mask_change_count + 1) + 2)
+
+
 def input_compatibility_schedule(selector_inputs: object) -> dict[str, object]:
     """Expand frozen selector timing into a dual-port prefix and exact suffix."""
     targets = selector_input_frame_map(selector_inputs)
@@ -7798,6 +8647,175 @@ def input_compatibility_schedule(selector_inputs: object) -> dict[str, object]:
             "suffix_masks": suffix,
         }),
     }
+
+
+def route_selector_replay_end_frame(selector_inputs: object, captures: object) -> int:
+    """Stop selector playback after the source-bound first-match readiness poll."""
+    schedule = input_compatibility_schedule(selector_inputs)
+    if not isinstance(captures, list):
+        raise QualificationError("schedule", "selector-parent-capture-timeline-invalid")
+    baselines = [capture for capture in captures
+                 if isinstance(capture, dict) and
+                 capture.get("stage") == "first-match" and
+                 capture.get("token") == "active_match"]
+    if len(baselines) != 1:
+        raise QualificationError("schedule", "selector-parent-match-baseline-invalid")
+    binding = baselines[0].get("binding")
+    baseline_frame = (binding.get("guest_frame_sequence")
+                      if isinstance(binding, dict) else None)
+    end_frame = (baseline_frame + ACTIVE_ROUND_READINESS_POLL_GUEST_ROWS
+                 if type(baseline_frame) is int else None)
+    if (type(end_frame) is not int or
+            end_frame < len(schedule["prefix_masks"]) or
+            end_frame > MAX_GUEST_FRAMES):
+        raise QualificationError("schedule", "selector-parent-readiness-end-frame-invalid")
+    return end_frame
+
+
+def route_selector_replay_masks(selector_inputs: object, *,
+                                end_frame: int | None = None) -> list[int]:
+    """Expand selectors and neutral readiness rows after the omitted BSV bootstrap row."""
+    schedule = input_compatibility_schedule(selector_inputs)
+    # mvs_input_replay_bytes omits mask[0] and numbers its first record as
+    # guest frame 2. The compatibility prefix stores target N at prefix[N-1],
+    # so use that prefix directly: a frozen event for guest frame N must be
+    # encoded at mask index N-1 to land on sampled guest frame N.
+    masks = list(schedule["prefix_masks"])
+    if end_frame is None:
+        end_frame = len(masks)
+    if (type(end_frame) is not int or end_frame < len(masks) or
+            end_frame > MAX_GUEST_FRAMES):
+        raise QualificationError("schedule", "route-selector-replay-exceeds-frame-cap")
+    masks.extend([0] * (end_frame - len(masks)))
+    if len(masks) != end_frame or not masks or masks[0] != 0:
+        raise QualificationError("schedule", "route-selector-replay-invalid")
+    return masks
+
+
+def route_selector_parent_capture_frames(captures: object) -> list[int]:
+    """Return the source-bound guest frames whose screenshots need dense video."""
+    if not isinstance(captures, list) or len(captures) < len(PARENT_SELECTOR_CAPTURE_STAGES):
+        raise QualificationError("schedule", "selector-parent-capture-timeline-invalid")
+    frames = []
+    for capture in captures:
+        binding = capture.get("binding") if isinstance(capture, dict) else None
+        frame = binding.get("guest_frame_sequence") if isinstance(binding, dict) else None
+        if type(frame) is not int or not 1 <= frame <= MAX_GUEST_FRAMES:
+            raise QualificationError("schedule", "selector-parent-capture-timeline-invalid")
+        frames.append(frame)
+    if any(previous >= current for previous, current in zip(frames, frames[1:])):
+        raise QualificationError("schedule", "selector-parent-capture-timeline-invalid")
+    return frames
+
+
+def route_selector_replay_observation_ranges(smoke, selector_inputs: object,
+                                             capture_frames: object
+                                             ) -> list[tuple[int, int]]:
+    """Request dense L3 video only around frozen selector events and captures."""
+    targets = selector_input_frame_map(selector_inputs)
+    if (targets is None or not isinstance(capture_frames, list) or
+            not capture_frames or
+            any(type(frame) is not int or not 1 <= frame <= MAX_GUEST_FRAMES
+                for frame in capture_frames)):
+        raise QualificationError("schedule", "selector-replay-observation-schedule-invalid")
+    masks = route_selector_replay_masks(
+        selector_inputs, end_frame=max(capture_frames))
+    events = [{"successful_video_sequence": targets[phase]}
+              for phase in SELECTOR_PHASES]
+    try:
+        ranges = smoke._bounded_replay_dense_ranges(
+            events, origin=1, replay_length=len(masks),
+            capture_frames=[frame - 1 for frame in capture_frames])
+    except smoke.SmokeBlocked as error:
+        raise QualificationError(
+            error.stage, "selector-replay-observation-schedule-invalid") from error
+    if (not isinstance(ranges, list) or not ranges or
+            any(not isinstance(row, (tuple, list)) or len(row) != 2 or
+                type(row[0]) is not int or type(row[1]) is not int or
+                not 2 <= row[0] <= row[1] <= len(masks)
+                for row in ranges)):
+        raise QualificationError("schedule", "selector-replay-observation-schedule-invalid")
+    return [(row[0], row[1]) for row in ranges]
+
+
+def route_selector_replay_observation_record_upper_bound(
+        masks: object, ranges: object) -> int | None:
+    """Bound selector plus the later active BSV against the fixed core log cap."""
+    if (not isinstance(masks, list) or not 2 <= len(masks) <= MAX_GUEST_FRAMES or
+            any(type(mask) is not int or not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK
+                for mask in masks) or not isinstance(ranges, list) or not ranges):
+        return None
+    previous_end = 1
+    dense_video_rows = 0
+    for row in ranges:
+        if (not isinstance(row, (tuple, list)) or len(row) != 2 or
+                type(row[0]) is not int or type(row[1]) is not int or
+                not previous_end < row[0] <= row[1] <= MAX_GUEST_FRAMES):
+            return None
+        dense_video_rows += row[1] // 2 - (row[0] - 1) // 2
+        previous_end = row[1]
+    sample_changes = 1 + sum(before != after
+                             for before, after in zip(masks, masks[1:]))
+    periodic_video_rows = (MAX_GUEST_FRAMES + 31) // 32
+    active_sample_changes = 5
+    active_dense_video_rows = (
+        AUDIO_WINDOW_FRAMES + ROUTE_REPLAY_NEUTRAL_TAIL_FRAMES + 1) // 2
+    # One pending V plus the two transition-context V rows per sampled-mask
+    # change, the periodic cadence, dense even-sequence rows, B, R/P markers,
+    # and the later active replay's maximum samples/transitions/dense tail.
+    return (1 + sample_changes + 3 * sample_changes + periodic_video_rows +
+            dense_video_rows + active_sample_changes +
+            3 * active_sample_changes + active_dense_video_rows + 4)
+
+
+def route_input_replay_schedule_sha256(*, kind: str, masks: object,
+                                       start_frame: int | None = None,
+                                       variant: str | None = None,
+                                       observation_ranges: object = None) -> str:
+    """Hash input schedules separately from emulated-state compatibility IDs."""
+    if (kind not in {"selector", "active"} or not isinstance(masks, list) or
+            not masks or any(type(mask) is not int or
+                             not 0 <= mask <= MVS_INPUT_SUPPORTED_MASK
+                             for mask in masks) or
+            (kind == "selector" and
+             (start_frame is not None or variant is not None or
+              not isinstance(observation_ranges, list) or not observation_ranges or
+              any(not isinstance(row, (tuple, list)) or len(row) != 2 or
+                  type(row[0]) is not int or type(row[1]) is not int or
+                  not 2 <= row[0] <= row[1] <= len(masks)
+                  for row in observation_ranges))) or
+            (kind == "active" and
+             (type(start_frame) is not int or start_frame < 1 or
+              variant not in {"route", "action", "omission"} or
+              observation_ranges is not None))):
+        raise QualificationError("schedule", "route-input-replay-schedule-invalid")
+    return _canonical_private_digest({
+        "schema": INPUT_REPLAY_TRANSPORT_SCHEMA, "kind": kind,
+        "masks": masks, "start_guest_frame": start_frame,
+        "variant": variant, "two_ports": True,
+        "observation_ranges": ([list(row) for row in observation_ranges]
+                               if kind == "selector" else None),
+    })
+
+
+def input_compatibility_native_witnesses_match(
+        suffix_witness: object, reset_prefix_witness: object) -> bool:
+    """Compare same-format GNFO outputs from the two independent native runs."""
+    if not isinstance(suffix_witness, dict) or not isinstance(reset_prefix_witness, dict):
+        return False
+    suffix_trace = suffix_witness.get("trace_sha256")
+    prefix_trace = reset_prefix_witness.get("trace_sha256")
+    if (not re_full_sha256(suffix_trace) or not re_full_sha256(prefix_trace) or
+            suffix_trace != prefix_trace):
+        return False
+    for witness in (suffix_witness, reset_prefix_witness):
+        comparison = witness.get("comparison")
+        if (not isinstance(comparison, dict) or
+                any(type(comparison.get(key)) is not int or comparison[key] <= 0
+                    for key in ("elapsed_cycles", "nonzero_audio_samples",
+                                "nonzero_video_bytes", "trace_bytes"))):
+            return False
+    return True
 
 
 def paired_selector_input_timelines_match(action: dict[str, object],
@@ -7963,12 +8981,32 @@ def run_audio_qualification(manifest: dict[str, object], output: Path,
             invocation = uuid.uuid4().hex
             run_work = run_output / ("work-" + invocation)
             run_captures = run_work / "captures"
-            run_captures.mkdir(mode=0o700, parents=True)
+            run_savestates = run_work / "savestates"
+            # Create each level explicitly: parents=True would create missing
+            # parents using the process umask (commonly 0o022), leaving private
+            # logs and replay state in world-searchable directories.
+            run_work.mkdir(mode=0o700)
+            run_captures.mkdir(mode=0o700)
+            run_savestates.mkdir(mode=0o700)
+            override_path = run_work / "audio-savestate-override.cfg"
+            override_text = (
+                f'savestate_directory = "{run_savestates.resolve(strict=True)}"\n')
+            write_private_bytes_noreplace(override_path,
+                                          override_text.encode("utf-8"))
+            override_digest = sha256_file(override_path, 4096)[0]
             run_prepared = {
                 **prepared,
                 "invocation": invocation,
                 "work": run_work,
                 "captures": run_captures,
+                "savestates": run_savestates,
+                "audio_savestate_override_config": override_path,
+                "audio_savestate_override_sha256": override_digest,
+                # Route-child receipts are reopened relative to run_output.
+                # Bind their serialized artifact paths to that same root,
+                # while shared recorder/configuration artifacts stay at the
+                # enclosing audio output root.
+                "output_root": run_output.resolve(strict=True),
                 "environment_root": prepared["work"],
                 "audio_output_root": output.resolve(strict=True),
             }
@@ -8517,6 +9555,20 @@ def _fresh_state_source_identity(manifest: dict[str, object], output: Path,
     }
 
 
+def phase09_independent_state_runner_path() -> Path:
+    """Return the isolated build's native local-state witness executable."""
+    candidate = ROOT / "build/owned-debug-isolated/sdk_state_process"
+    try:
+        info = candidate.lstat()
+        if (not stat.S_ISREG(info.st_mode) or candidate.is_symlink() or
+                not os.access(candidate, os.X_OK)):
+            raise OSError("isolated state runner is not a regular executable")
+        return candidate.resolve(strict=True)
+    except OSError as error:
+        raise QualificationError(
+            "preflight", "phase09-independent-state-runner-unavailable") from error
+
+
 def _fresh_state_scene_report(scene: dict[str, object]) -> dict[str, object]:
     capture_frame = scene["capture_frame"]
     masks = scene["masks"]
@@ -8696,6 +9748,7 @@ def run_fresh_state_qualification(manifest: dict[str, object], output: Path,
             content=Path(prepared["game"]),
             observed_core=Path(manifest["observed_core"]["resolved_path"]),
             witness=Path(manifest["witness"]["resolved_path"]),
+            independent_state_runner=phase09_independent_state_runner_path(),
             comparison_bundle=Path(prepared["comparison"]),
             system_bios=Path(prepared["bios"]),
             content_route="zip", diagnose=False, timeout=120,
@@ -8790,12 +9843,18 @@ def input_compatibility_source_identity(manifest: dict[str, object]) -> dict[str
         current = {}
     witness = sha256_file(ROOT / "tests/libretro/retroarch_smoke.py", 4 * 1024 * 1024)[0]
     route_tool = sha256_file(ROOT / "tools/mvs/qualify_local_lb2.py", 4 * 1024 * 1024)[0]
+    state_runner = phase09_independent_state_runner_path()
+    state_runner_digest = sha256_file(state_runner, 64 * 1024 * 1024)[0]
+    importer = ROOT / "build/owned-debug/mvs_importer"
+    importer_digest = sha256_file(importer, 64 * 1024 * 1024)[0]
     if (current.get("witness") != witness or current.get("route_tool") != route_tool):
         raise QualificationError("identity", "input-compatibility-current-code-identity-invalid")
     return {
         "manifest_sha256": str(manifest.get("_manifest_sha256", "")),
         "route_tool_sha256": route_tool,
         "witness_sha256": witness,
+        "independent_state_runner_sha256": state_runner_digest,
+        "importer_sha256": importer_digest,
         "frontend_sha256": str(manifest["frontend"]["executable_sha256"]),
         "ordinary_core_sha256": str(manifest["core"]["sha256"]),
         "observed_core_sha256": str(manifest["observed_core"]["sha256"]),
@@ -8899,8 +9958,13 @@ def validate_input_compatibility_receipt(
                 records["prefix"].get("sample_count") !=
                 len(schedule_value["prefix_masks"]) + 1 or
                 records["exporter"].get("reaped") is not True or
-                records["exporter"].get("halted_before_save") is not True or
+                records["exporter"].get("replay_halted_before_next_guest_frame") is not True or
+                type(records["exporter"].get("capture_frame_sequence")) is not int or
+                records["exporter"].get("save_completed_frame_sequence") !=
+                records["exporter"].get("capture_frame_sequence") or
                 records["exporter"].get("halt_sentinel_sampled_neutral") is not True or
+                records["exporter"].get("halt_sentinel_frame_sequence") !=
+                records["exporter"].get("capture_frame_sequence") + 1 or
                 records["importer"].get("fresh_process") is not True or
                 records["importer"].get("state_load_completed") is not True or
                 records["importer"].get("restore_state_sha256") !=
@@ -8910,8 +9974,15 @@ def validate_input_compatibility_receipt(
                 records["suffix"].get("independent_outputs_match") is not True or
                 records["suffix"].get("state_sha256") !=
                 records["exporter"].get("native_state_sha256") or
+                not re_full_sha256(records["suffix"].get("native_trace_sha256")) or
+                not re_full_sha256(records["suffix"].get("reset_prefix_trace_sha256")) or
                 records["suffix"].get("native_trace_sha256") !=
-                records["suffix"].get("reset_prefix_trace_sha256")):
+                records["suffix"].get("reset_prefix_trace_sha256") or
+                not re_full_sha256(
+                    records["suffix"].get("reset_prefix_state_trace_sha256")) or
+                records["suffix"].get("reset_prefix_state_runner_sha256") !=
+                receipt_value["source_identity"].get(
+                    "independent_state_runner_sha256")):
             raise QualificationError("receipt", "input-compatibility-pass-predicates-invalid")
     elif not isinstance(receipt_value.get("failure"), dict):
         raise QualificationError("receipt", "input-compatibility-failure-not-retained")
@@ -8947,16 +10018,57 @@ def validate_input_compatibility_receipt(
                 invocation_id=prefix_id)
             sampled_prefix = smoke.sampled_mvs_masks(
                 {"observations": prefix_records, "invocation_id": prefix_id},
-                len(schedule_value["prefix_masks"]) + 1)
+                len(schedule_value["prefix_masks"]) + 1,
+                require_video_through_frame=False)
             suffix_observed = smoke.parse_continuation_observations(
                 raw_by_path[importer_path])
+            exporter_log = raw_by_path[prefix_path]
+            exporter_rows = smoke.parse_frontend_audio_frame_records(
+                exporter_log, start_sequence=1)
+            save_markers = [values for kind, values in
+                            smoke.continuation_marker_records(exporter_log)
+                            if kind == "S"]
         except smoke.SmokeBlocked as error:
             raise QualificationError("receipt", "input-compatibility-raw-observation-invalid") from error
+        capture_sequence = receipt_value["exporter"].get("capture_frame_sequence")
+        if (type(capture_sequence) is not int or
+                len(exporter_rows) < capture_sequence + 1 or
+                [row["sampled_mask"] for row in exporter_rows[:capture_sequence]] !=
+                receipt_value["prefix"].get("actual_masks") or
+                any(row["sampled_mask"] != 0
+                    for row in exporter_rows[capture_sequence:]) or
+                len(save_markers) != 1 or save_markers[0][1] != capture_sequence or
+                receipt_value["exporter"].get("save_completed_frame_sequence") !=
+                save_markers[0][1]):
+            raise QualificationError("receipt", "input-compatibility-raw-capture-boundary-invalid")
         if (sampled_prefix != receipt_value["prefix"].get("actual_masks") or
                 [frame.get("input_mask") for frame in suffix_observed["frames"]] !=
                 schedule_value["suffix_masks"]):
             raise QualificationError("receipt", "input-compatibility-raw-input-mismatch")
     return receipt_value
+
+
+def secure_private_compatibility_artifact(path: Path) -> None:
+    """Restrict child-created retained files before hashing them into receipts."""
+    reject_symlink_components(path)
+    try:
+        info = path.lstat()
+    except OSError as error:
+        raise QualificationError(
+            "receipt", "input-compatibility-raw-file-unavailable") from error
+    if (not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or
+            (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+        raise QualificationError("receipt", "input-compatibility-raw-file-type-invalid")
+    if info.st_mode & 0o077:
+        try:
+            os.chmod(path, 0o600, follow_symlinks=False)
+        except OSError as error:
+            raise QualificationError(
+                "receipt", "input-compatibility-raw-file-private-mode-failed") from error
+    after = path.lstat()
+    if (not stat.S_ISREG(after.st_mode) or after.st_mode & 0o077 or
+            (hasattr(os, "getuid") and after.st_uid != os.getuid())):
+        raise QualificationError("receipt", "input-compatibility-raw-file-not-private")
 
 
 def run_input_compatibility(manifest: dict[str, object], output: Path,
@@ -8976,6 +10088,8 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
     schedule = input_compatibility_schedule(selector_inputs)
     source_identity = input_compatibility_source_identity(manifest)
     prepared = prepare_invocation(manifest, output, smoke, allow_current_code=True)
+    if prepared.get("importer_sha256") != source_identity["importer_sha256"]:
+        raise QualificationError("identity", "input-compatibility-importer-identity-invalid")
     route_args = argparse.Namespace(
         retroarch=prepared["frontend_identity"].get("bundle_path") or find_retroarch_bundle(),
         core=Path(prepared["core"]), content=Path(prepared["game"]),
@@ -9057,7 +10171,8 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
                            "frame_limit": MAX_FRONTEND_FRAMES},
         "production_control": {"unloaded": False, "process_local": True},
         "prefix": {"all_samples_match": False, "expected_sample_count": len(schedule["prefix_masks"]) + 1},
-        "exporter": {"reaped": False, "halted_before_save": False},
+        "exporter": {"reaped": False,
+                     "replay_halted_before_next_guest_frame": False},
         "importer": {"fresh_process": False, "state_load_completed": False},
         "suffix": {"all_samples_match": False, "independent_outputs_match": False},
         "raw_files": [], "failure": None,
@@ -9070,6 +10185,24 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
             raise QualificationError("preflight", "input-compatibility-selector-parent-unavailable")
         if not isinstance(schedule.get("masks"), list):
             raise QualificationError("schedule", "input-compatibility-schedule-unavailable")
+        expected_prefix = list(schedule["masks"][:int(schedule["capture_frame"]) + 1])
+        if len(expected_prefix) != len(schedule["prefix_masks"]) + 1:
+            raise QualificationError("schedule", "input-compatibility-prefix-length-invalid")
+        playback_masks = expected_prefix + [32]
+        mask_change_count = sum(
+            before != after for before, after in zip(playback_masks, playback_masks[1:]))
+        observation_record_upper_bound = input_compatibility_observation_record_upper_bound(
+            len(playback_masks), mask_change_count)
+        observation_record_limit = getattr(smoke, "MVS_OBSERVATION_LIMIT", None)
+        if (observation_record_limit != INPUT_COMPATIBILITY_OBSERVATION_RECORD_LIMIT or
+                observation_record_upper_bound is None or
+                observation_record_upper_bound > observation_record_limit):
+            raise QualificationError(
+                "preflight", "input-compatibility-observation-budget-insufficient")
+        report["exporter"].update(
+            observation_record_upper_bound=observation_record_upper_bound,
+            observation_record_limit=observation_record_limit,
+        )
         root = Path(prepared["work"])
         ordinary_core = Path(manifest["core"]["resolved_path"])
         control_work = root / "production-control"
@@ -9083,19 +10216,28 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         report["frontend_build"]["version"] = control_owner.version
         report["frontend_build"]["executable_sha256"] = control_identity.get(
             "retroarch_executable_sha256")
+        # The ordinary production core intentionally has no detailed observer
+        # wrapper. Its own 720-frame checkpoint proves the core reached its
+        # run loop before this input-free process-local unload control.
+        if control_owner.process is None:
+            raise smoke.SmokeBlocked(
+                "launch", "ordinary production core did not start")
+        smoke.wait_for_mvs_video_checkpoint(
+            control_owner.process, control_owner.log,
+            max(0.0, control_owner.deadline - time.monotonic()))
+        report["production_control"].update(
+            video_checkpoint_guest_frame=720,
+            command_trace=list(control_owner.command_trace),
+            ordinary_core_sha256=control_identity.get("core_sha256"),
+        )
         if control_owner.quit(8.0) != 0:
             raise smoke.SmokeBlocked("unload", "ordinary-core process-local control did not exit cleanly")
         report["production_control"].update(
             unloaded=True, process_local=True,
             command_trace=list(control_owner.command_trace),
-            ordinary_core_sha256=control_identity.get("core_sha256"),
         )
 
-        expected_prefix = list(schedule["masks"][:int(schedule["capture_frame"]) + 1])
-        if len(expected_prefix) != len(schedule["prefix_masks"]) + 1:
-            raise QualificationError("schedule", "input-compatibility-prefix-length-invalid")
         prefix_replay = root / "input-prefix.bsv"
-        playback_masks = expected_prefix + [32]
         prefix_bytes = smoke.mvs_input_replay_bytes(
             playback_masks, dense_from=1, dense_until=len(playback_masks),
             force_two_ports=True)
@@ -9118,38 +10260,100 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         export_collector.process = export_owner.process
         export_process = export_owner.process
         child_pids.append(export_process.pid)
-        prefix_video = wait_video(export_collector, len(expected_prefix), export_owner.deadline)
+        capture_sequence = len(expected_prefix)
+        pause_checkpoint = max(
+            1, capture_sequence - INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES)
+        wait_video(export_collector, pause_checkpoint, export_owner.deadline)
+        # Stop well before the capture row. The dense BSV prefix can otherwise
+        # consume the neutral row and its sentinel while Python sends PAUSE.
+        export_owner.send("PAUSE_TOGGLE")
+        export_audio_log = RouteAudioFrameLog()
+        paused_rows = wait_for_input_compatibility_pause(
+            smoke, export_process, export_collector, export_owner.log,
+            export_audio_log, export_owner.deadline)
+        paused_at = len(paused_rows)
+        if paused_at > capture_sequence:
+            raise smoke.SmokeBlocked(
+                "input", f"process-local pause stopped at frame {paused_at}, "
+                f"after capture frame {capture_sequence}")
+        if ([row["sampled_mask"] for row in paused_rows[:paused_at]] !=
+                expected_prefix[:paused_at]):
+            raise smoke.SmokeBlocked(
+                "input", "per-frame input diverged before the neutral capture row")
+        frame_advance_steps = 0
+        while paused_at < capture_sequence:
+            previous = paused_at
+            send_frame_control_command(smoke, export_process, "FRAMEADVANCE")
+            step_deadline = min(export_owner.deadline, time.monotonic() + 2.0)
+            advanced_rows = wait_rows(
+                smoke, export_owner.log, export_process, export_collector,
+                previous + 1, step_deadline, export_audio_log)
+            if (len(advanced_rows) != previous + 1 or
+                    advanced_rows[-1].get("sequence") != previous + 1 or
+                    advanced_rows[-1].get("sampled_mask") != expected_prefix[previous]):
+                raise smoke.SmokeBlocked(
+                    "input", "FRAMEADVANCE did not produce the next fixed prefix row")
+            paused_rows = advanced_rows
+            paused_at += 1
+            frame_advance_steps += 1
+        prefix_observations = list(export_collector.records)
+        prefix_videos = [record for record in prefix_observations
+                         if record.get("event_kind") == "V"]
         actual_prefix = smoke.sampled_mvs_masks(
-            {"observations": export_collector.drain(),
-             "invocation_id": export_collector.invocation_id}, len(expected_prefix))
-        if actual_prefix != expected_prefix:
+            {"observations": prefix_observations,
+             "invocation_id": export_collector.invocation_id}, capture_sequence,
+            require_video_through_frame=False)
+        frame_prefix = [row.get("sampled_mask") for row in paused_rows[:capture_sequence]]
+        if (actual_prefix != expected_prefix or frame_prefix != expected_prefix or
+                not prefix_videos):
             report["prefix"].update(
                 sample_count=len(actual_prefix), actual_masks=actual_prefix,
                 requested_masks=expected_prefix,
-                final_video_sequence=prefix_video["successful_video_sequence"])
+                per_frame_masks=frame_prefix,
+                latest_observed_video_sequence=(
+                    max(int(record["successful_video_sequence"])
+                        for record in prefix_videos) if prefix_videos else None))
             raise smoke.SmokeBlocked("input", "two-port BSV samples differ from the fixed selector schedule")
         report["frontend_build"]["bsv_playback_proven"] = True
         report["prefix"].update(all_samples_match=True, sample_count=len(actual_prefix),
                                  invocation_id=export_collector.invocation_id,
                                  actual_masks=actual_prefix,
-                                 final_video_sequence=prefix_video["successful_video_sequence"],
+                                 per_frame_masks=frame_prefix,
+                                 video_callback_count=len(prefix_videos),
+                                 latest_observed_video_sequence=max(
+                                     int(record["successful_video_sequence"])
+                                     for record in prefix_videos),
                                  dual_port=True, exact_order=True)
 
-        # Freeze the exact neutral capture row, stop the still-owned BSV, then save.
-        export_owner.send("PAUSE_TOGGLE")
-        paused_at = smoke._wait_for_paused_mvs_frontend(
-            export_collector, export_process, export_owner.deadline)
-        if paused_at != len(expected_prefix):
-            raise smoke.SmokeBlocked("input", "process-local pause missed the fixed neutral capture row")
-        export_owner.send("HALT_REPLAY")
-        report["exporter"]["halted_before_save"] = True
+        # FRAMEADVANCE leaves RetroArch in a special pause path that skips later
+        # hotkeys. Clear it and issue HALT/SAVE in one poll; the serializer marker
+        # and first post-halt row prove the actual frame and stop boundary.
+        report["exporter"].update(
+            pause_command="PAUSE_TOGGLE", frame_advance_command="FRAMEADVANCE",
+            paused_before_frame_advance=paused_at - frame_advance_steps,
+            capture_frame_sequence=capture_sequence,
+            frame_advance_steps=frame_advance_steps,
+            pause_confirmed_by="stable per-frame core records",
+            save_halt_command_sequence=[
+                "PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"],
+        )
         capture_started_ns = time.time_ns()
-        export_owner.send("SAVE_STATE")
+        command_sequence = smoke.send_frontend_stdin_sequence(
+            export_process, ("PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"))
+        if command_sequence.get("bytes_written") != len(
+                b"PAUSE_TOGGLE\nHALT_REPLAY\nSAVE_STATE\n"):
+            raise smoke.SmokeBlocked(
+                "input", "frame-step save/halt command sequence was not fully written")
+        save_deadline = min(
+            export_owner.deadline,
+            time.monotonic() + INPUT_COMPATIBILITY_SAVE_MARKER_TIMEOUT_SECONDS)
         smoke._wait_continuation_event_count(
-            export_owner.log, "S", 1, export_process, export_owner.deadline)
+            export_owner.log, "S", 1, export_process, save_deadline)
         state_path = export_work / "savestates" / f"{Path(prepared['game']).stem}.state"
         captured = smoke._wait_for_private_rastate(
-            state_path, export_process, capture_started_ns, export_owner.deadline)
+            state_path, export_process, capture_started_ns,
+            min(export_owner.deadline,
+                time.monotonic() + INPUT_COMPATIBILITY_SAVE_MARKER_TIMEOUT_SECONDS))
         state_container = captured["container"]
         saved_mem = captured["mem"]
         if not isinstance(state_container, bytes) or not isinstance(saved_mem, bytes):
@@ -9158,33 +10362,57 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
             smoke.read_frontend_log(export_owner.log)) if record[0] == "S"]
         if len(save_records) != 1 or save_records[0][1][1] != len(expected_prefix):
             raise smoke.SmokeBlocked("state-container", "exported state missed the exact neutral capture frame")
-        export_owner.send("PAUSE_TOGGLE")
-        halted_video = wait_video(export_collector, len(expected_prefix) + 1,
-                                  export_owner.deadline)
-        after_halt = smoke.sampled_mvs_masks(
-            {"observations": export_collector.drain(),
-             "invocation_id": export_collector.invocation_id},
-            len(expected_prefix) + 1)
-        if (after_halt[:-1] != expected_prefix or after_halt[-1] != 0 or
-                halted_video.get("sampled_mask") != 0):
+        post_halt_rows = wait_rows(
+            smoke, export_owner.log, export_process, export_collector,
+            capture_sequence + 1,
+            min(export_owner.deadline, time.monotonic() + 2.0),
+            export_audio_log)
+        sentinel_rows = post_halt_rows[capture_sequence:]
+        if (not sentinel_rows or sentinel_rows[0].get("sequence") != capture_sequence + 1 or
+                sentinel_rows[0].get("sampled_mask") != 0 or
+                any(row.get("sampled_mask") != 0 for row in sentinel_rows)):
             raise smoke.SmokeBlocked("input", "HALT_REPLAY did not stop the next scheduled input")
         export_owner.send("PAUSE_TOGGLE")
+        paused_after_halt = wait_for_input_compatibility_pause(
+            smoke, export_process, export_collector, export_owner.log,
+            export_audio_log, export_owner.deadline)
+        if any(row.get("sampled_mask") != 0
+               for row in paused_after_halt[capture_sequence:]):
+            raise smoke.SmokeBlocked(
+                "input", "input continued after replay halt sentinel")
+        observed_videos = [record for record in export_collector.records
+                           if record.get("event_kind") == "V"]
+        latest_observed_video_sequence = (
+            max(int(record["successful_video_sequence"])
+                for record in observed_videos) if observed_videos else None)
         exporter_pid = export_process.pid
         exporter_exit = export_owner.quit(8.0)
         if exporter_exit != 0 or not smoke.frontend_exited(export_process):
             raise smoke.SmokeBlocked("unload", "input-compatibility exporter was not reaped")
         report["exporter"].update(
-            reaped=True, halted_before_save=True, process_id=exporter_pid,
+            reaped=True, replay_halted_before_next_guest_frame=True,
+            save_completed_frame_sequence=save_records[0][1][1],
+            halt_sentinel_frame_sequence=capture_sequence + 1,
+            command_batch_bytes=command_sequence["bytes_written"],
+            process_id=exporter_pid,
             state_container_sha256=hashlib.sha256(state_container).hexdigest(),
             native_state_sha256=hashlib.sha256(saved_mem).hexdigest(),
-            capture_video_sequence=paused_at, halt_sentinel_sampled_neutral=True,
-            halt_sentinel_video_sequence=halted_video["successful_video_sequence"],
+            halt_sentinel_sampled_neutral=True,
+            latest_observed_video_sequence_at_exporter_shutdown=(
+                latest_observed_video_sequence),
             exit_code=exporter_exit,
         )
 
+        state_runner = phase09_independent_state_runner_path()
+        state_runner_digest = sha256_file(state_runner, 64 * 1024 * 1024)[0]
+        if state_runner_digest != source_identity["independent_state_runner_sha256"]:
+            raise QualificationError(
+                "identity", "input-compatibility-independent-state-runner-changed")
         reset_prefix = smoke.invoke_independent_reset_prefix_state(
-            Path(manifest["witness"]["resolved_path"]), Path(prepared["comparison"]),
-            schedule, root / "independent")
+            state_runner, Path(prepared["comparison"]), schedule, root)
+        if sha256_file(state_runner, 64 * 1024 * 1024)[0] != state_runner_digest:
+            raise QualificationError(
+                "identity", "input-compatibility-independent-state-runner-changed")
         if reset_prefix.get("state_sha256") != hashlib.sha256(saved_mem).hexdigest():
             raise smoke.SmokeBlocked(
                 "continuation-witness", "fresh BSV prefix state differs from the independent reset-prefix state")
@@ -9238,7 +10466,7 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
             import_owner.process_log, command="PLAY_REPLAY_SLOT 0",
             previous_size=play_offset, process=import_process,
             deadline=import_owner.deadline)
-        if not re.fullmatch(r"PLAY_REPLAY_SLOT [0-9]+", reply):
+        if reply != "PLAY_REPLAY_SLOT 0":
             raise smoke.SmokeBlocked("input", "pinned frontend did not acknowledge replay slot zero")
         report["frontend_build"]["slot_command_proven"] = True
         import_owner.send("PAUSE_TOGGLE")
@@ -9253,14 +10481,18 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
                 sample_count=len(observed_masks), replay_slot_reply=reply)
             raise smoke.SmokeBlocked("input", "fresh replay-slot suffix samples differ from the fixed schedule")
         suffix_witness = smoke.invoke_frontend_native_witness(
-            Path(manifest["witness"]["resolved_path"]), Path(prepared["comparison"]),
+            state_runner, Path(prepared["comparison"]),
             restored_mem, observed, import_work, "input-compatibility")
         suffix_comparison = suffix_witness.get("comparison")
-        independent_trace_matches = (
-            suffix_witness.get("trace_sha256") == reset_prefix.get("trace_sha256") and
-            isinstance(suffix_comparison, dict) and
-            suffix_comparison.get("nonzero_audio_samples", 0) > 0 and
-            suffix_comparison.get("nonzero_video_bytes", 0) > 0)
+        reset_prefix_output_witness = smoke.invoke_frontend_native_witness(
+            state_runner, Path(prepared["comparison"]), reset_prefix["state"],
+            observed, import_work, "input-compatibility-reset-prefix")
+        reset_prefix_comparison = reset_prefix_output_witness.get("comparison")
+        if sha256_file(state_runner, 64 * 1024 * 1024)[0] != state_runner_digest:
+            raise QualificationError(
+                "identity", "input-compatibility-independent-state-runner-changed")
+        independent_trace_matches = input_compatibility_native_witnesses_match(
+            suffix_witness, reset_prefix_output_witness)
         if not independent_trace_matches:
             raise smoke.SmokeBlocked(
                 "continuation-witness", "actual fresh suffix outputs differ from independent reset-prefix outputs")
@@ -9276,7 +10508,10 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
             replay_slot_reply=reply,
             callback_comparison=suffix_comparison,
             native_trace_sha256=suffix_witness["trace_sha256"],
-            reset_prefix_trace_sha256=reset_prefix["trace_sha256"],
+            reset_prefix_trace_sha256=reset_prefix_output_witness["trace_sha256"],
+            reset_prefix_state_trace_sha256=reset_prefix["trace_sha256"],
+            reset_prefix_callback_comparison=reset_prefix_comparison,
+            reset_prefix_state_runner_sha256=state_runner_digest,
             state_sha256=hashlib.sha256(restored_mem).hexdigest(),
         )
         import_exit = import_owner.quit(8.0)
@@ -9288,10 +10523,17 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
             "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail",
                       failure={"stage": error.stage, "reason": error.reason})
     except smoke.SmokeBlocked as error:
+        failure = {
+            "stage": error.stage,
+            "reason": "input-compatibility-route-" + error.stage,
+            "detail": str(error).splitlines()[0][:256],
+        }
+        diagnostic = getattr(error, "diagnostic", None)
+        if isinstance(diagnostic, dict):
+            failure["diagnostic"] = diagnostic
         report.update(status="blocked_or_unknown" if error.stage in {
             "preflight", "pre-launch", "launch", "input", "interrupted"} else "fail",
-                      failure={"stage": error.stage,
-                               "reason": "input-compatibility-route-" + error.stage})
+                      failure=failure)
     except Exception as error:
         report.update(status="fail", failure={
             "stage": "internal", "reason": "input-compatibility-route-error-" + type(error).__name__})
@@ -9315,10 +10557,16 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
                 "work-" + str(prepared["invocation"]) + "/importer/retroarch.log",
         ):
             path = output / relative
-            if path.exists() and not path.is_symlink():
+            if path.exists() or path.is_symlink():
                 try:
+                    secure_private_compatibility_artifact(path)
                     payload = smoke.read_private_regular_file(path, 16 * 1024 * 1024)
-                except smoke.SmokeBlocked:
+                except (smoke.SmokeBlocked, QualificationError, OSError):
+                    if report.get("status") == "pass":
+                        report.update(
+                            status="fail",
+                            failure={"stage": "receipt",
+                                     "reason": "input-compatibility-raw-file-not-private"})
                     continue
                 raw_files.append({"path": relative, "bytes": len(payload),
                                   "sha256": hashlib.sha256(payload).hexdigest()})

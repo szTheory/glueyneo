@@ -16,7 +16,7 @@ All paths below are copied from upstream `src/`; SHA-256 is over the exact track
 | `src/ymfm_fm.ipp` | `46a31435d24393d15f0a3c78a6c37e80e7b92f39c48f9f80b91f21f4ec86610c` |
 | `src/ymfm_opn.cpp` | `7ff2a907be4af34e3422f16569b591184f93d44e682d46b2f34e91be36a56af4` |
 | `src/ymfm_opn.h` | `8b5881221fa0f26712421d34454cba942a68b85e6e394c7b4cc71c8cbe09af84` |
-| `src/ymfm_ssg.cpp` | `bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196` |
+| `src/ymfm_ssg.cpp` | `65a6572eb7dde4ea77c1eacc9918b3993be964350343d506837f01a9d480d3b9` |
 | `src/ymfm_ssg.h` | `27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584` |
 
 The closure is determined by the YM2610 implementation's direct header includes and the linked object references from `ymfm_opn.cpp`: FM templates are included from `ymfm_fm.ipp`; YM2610 owns SSG and ADPCM-A/B engines implemented by the included SSG and ADPCM units. `ymfm_misc.cpp`, other chip families, examples, and the upstream repository build system are not needed. This was checked by compiling the four selected C++ units and inspecting undefined object references on Apple Clang 21.0.1; compiler/runtime support symbols are not additional ymfm source dependencies.
@@ -124,6 +124,20 @@ Immediately before this patch, the three changed files had these SHA-256 values:
 
 The callback edits are Glueyneo-owned test instrumentation under the
 BSD-3-Clause license. Reported object-byte totals exclude allocator metadata.
+
+## Continuing SSG envelope state range fix (2026-11-09)
+
+The checked SSG restore no longer limits `m_envelope_state` to 63. For
+continuing envelope shapes, `ssg_engine::clock()` increments this `uint32_t`
+counter and `output()` uses its low six bits without clamping the stored value.
+The old range check therefore rejected states produced by the same pinned
+YMFM implementation after a repeating envelope had run for more than 64 steps.
+The fix preserves the full serialized counter and does not change chip timing,
+register behavior, or the state layout. The native YM2610 regression runs a
+continuing envelope past 63, captures it, and stages that captured state.
+Immediately before this fix, `src/ymfm_ssg.cpp` had SHA-256
+`bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196`; the
+current source table records the fixed bytes.
 
 ## SSG resampler held-output range check (2026-10-26)
 

@@ -38,11 +38,15 @@
 #endif
 
 #define STATE_PROCESS_MAX_PAYLOAD ((size_t)1024u * 1024u)
-#define STATE_LOCAL_MAX_BUNDLE_BYTES ((size_t)64u * 1024u * 1024u + 512u)
+#define STATE_LOCAL_MAX_BUNDLE_BYTES \
+    (GN_MVS_LB2_MAX_MEDIA_BYTES + 16u + GN_MVS_V3_MAX_REGIONS * 12u)
 #define STATE_LOCAL_MAX_ACTIVE_FRAMES 3600u
 #define STATE_LOCAL_MAX_FUTURE_FRAMES 8u
 #define STATE_LOCAL_MAX_BOOT_FRAMES 1200u
 #define STATE_LOCAL_MAX_ATTRACT_CHUNKS 256u
+#define STATE_LOCAL_SCHEDULE_BOOT_TO_PLAYER_START 0u
+#define STATE_LOCAL_SCHEDULE_PUBLIC_FIXTURE 1u
+#define STATE_LOCAL_SCHEDULE_RESET_PREFIX 2u
 #define STATE_LOCAL_SAVE_RAM_BYTES ((size_t)0x10000u)
 #define DIAGNOSTIC_WARMUP_CYCLES UINT64_C(40)
 #define STATE_FRONTEND_WINDOW_FRAMES 4u
@@ -775,24 +779,32 @@ static int state_local_read_file(const char *path, size_t maximum,
     return 1;
 }
 
-static int state_local_load_bundle(const char *path, gn_instance **out_instance) {
+static int state_local_input_mask_supported(uint32_t input) {
+    return (input & ~GN_MVS_INPUT_SUPPORTED_MASK) == 0u;
+}
+
+static int state_local_instance_from_bundle(const uint8_t *bytes, size_t size,
+                                            gn_instance **out_instance) {
+    if (out_instance == NULL) return 0;
     *out_instance = NULL;
-    uint8_t *bytes = NULL;
-    size_t size = 0u;
-    int ok = state_local_read_file(path, STATE_LOCAL_MAX_BUNDLE_BYTES,
-                                   &bytes, &size) && size >= 16u &&
+    int ok = bytes != NULL && size >= 16u && size <= STATE_LOCAL_MAX_BUNDLE_BYTES &&
              memcmp(bytes, "GNMV", 4u) == 0 &&
              state_fixture_read_u32be(bytes + 4u) ==
-                 GN_MVS_MANIFEST_VERSION_ZOOM &&
-             state_fixture_read_u32be(bytes + 8u) == GN_MVS_PROFILE_MSX;
+                 GN_MVS_MANIFEST_VERSION_ZOOM;
+    const uint32_t profile = ok ? state_fixture_read_u32be(bytes + 8u) : 0u;
+    ok = ok && (profile == GN_MVS_PROFILE_MSX ||
+                profile == GN_MVS_PROFILE_LB2);
     gn_mvs_manifest_v3 manifest;
     memset(&manifest, 0, sizeof(manifest));
     const uint32_t count = ok ? state_fixture_read_u32be(bytes + 12u) : 0u;
-    if (ok && (count != GN_MVS_V3_MAX_REGIONS - 1u &&
-               count != GN_MVS_V3_MAX_REGIONS)) ok = 0;
+    if (ok && ((profile == GN_MVS_PROFILE_LB2 &&
+                count != GN_MVS_V3_MAX_REGIONS) ||
+               (profile == GN_MVS_PROFILE_MSX &&
+                count != GN_MVS_V3_MAX_REGIONS - 1u &&
+                count != GN_MVS_V3_MAX_REGIONS))) ok = 0;
     if (ok) {
         manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
-        manifest.profile = GN_MVS_PROFILE_MSX;
+        manifest.profile = profile;
         manifest.region_count = count;
         size_t cursor = 16u;
         for (size_t index = 0u; ok && index < count; ++index) {
@@ -821,16 +833,91 @@ static int state_local_load_bundle(const char *path, gn_instance **out_instance)
     gn_instance *instance = NULL;
     if (ok) ok = gn_create(&instance) == GN_STATUS_OK && instance != NULL &&
                   gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK;
-    if (bytes != NULL) {
-        memset(bytes, 0xa5, size);
-        free(bytes);
-    }
     if (!ok) {
         gn_destroy(instance);
         return 0;
     }
     *out_instance = instance;
     return 1;
+}
+
+static int state_local_start_mode_admitted(uint32_t flags, uint32_t profile) {
+    if (flags == STATE_LOCAL_SCHEDULE_BOOT_TO_PLAYER_START ||
+        flags == STATE_LOCAL_SCHEDULE_PUBLIC_FIXTURE) return 1;
+    return flags == STATE_LOCAL_SCHEDULE_RESET_PREFIX &&
+           profile == GN_MVS_PROFILE_LB2;
+}
+
+static int state_local_load_bundle(const char *path, gn_instance **out_instance,
+                                   uint32_t *out_profile) {
+    if (out_instance == NULL) return 0;
+    *out_instance = NULL;
+    if (out_profile != NULL) *out_profile = 0u;
+    uint8_t *bytes = NULL;
+    size_t size = 0u;
+    int ok = state_local_read_file(path, STATE_LOCAL_MAX_BUNDLE_BYTES,
+                                   &bytes, &size) &&
+             state_local_instance_from_bundle(bytes, size, out_instance);
+    if (ok && out_profile != NULL)
+        *out_profile = state_fixture_read_u32be(bytes + 8u);
+    if (bytes != NULL) {
+        memset(bytes, 0xa5, size);
+        free(bytes);
+    }
+    return ok;
+}
+
+static int state_local_lb2_profile_admission_test(uint32_t *out_assertions) {
+    if (out_assertions == NULL) return 0;
+    *out_assertions = 0u;
+    state_fixture_bundle fixture = {0};
+    gn_instance *instance = NULL;
+    if (!state_fixture_build(&fixture, 0u)) return 0;
+    int ok = state_local_instance_from_bundle(
+        fixture.bytes, fixture.size, &instance);
+    ++*out_assertions;
+    gn_destroy(instance);
+    instance = NULL;
+
+    const int lb2_prepared = state_fixture_bundle_prepare_profile(
+        &fixture, GN_MVS_PROFILE_LB2, 0);
+    const int lb2_accepted = lb2_prepared && state_local_instance_from_bundle(
+        fixture.bytes, fixture.size, &instance);
+    ++*out_assertions;
+    ok = ok && lb2_accepted;
+    gn_destroy(instance);
+    instance = NULL;
+
+    const int lb2_reset_prefix_admitted = state_local_start_mode_admitted(
+        STATE_LOCAL_SCHEDULE_RESET_PREFIX, GN_MVS_PROFILE_LB2);
+    ++*out_assertions;
+    ok = ok && lb2_reset_prefix_admitted;
+    const int msx_reset_prefix_rejected = !state_local_start_mode_admitted(
+        STATE_LOCAL_SCHEDULE_RESET_PREFIX, GN_MVS_PROFILE_MSX);
+    ++*out_assertions;
+    ok = ok && msx_reset_prefix_rejected;
+
+    int lb2_incomplete_rejected = 0;
+    if (lb2_prepared) {
+        state_fixture_write_u32be(fixture.bytes + 12u,
+                                  GN_MVS_V3_MAX_REGIONS - 1u);
+        lb2_incomplete_rejected = !state_local_instance_from_bundle(
+            fixture.bytes, fixture.size, &instance);
+        state_fixture_write_u32be(fixture.bytes + 12u,
+                                  GN_MVS_V3_MAX_REGIONS);
+    }
+    ++*out_assertions;
+    ok = ok && lb2_incomplete_rejected;
+    const int p2_mask_accepted = state_local_input_mask_supported(
+        GN_MVS_INPUT_P2_A | GN_MVS_INPUT_COIN2 | GN_MVS_INPUT_P2_START);
+    ++*out_assertions;
+    ok = ok && p2_mask_accepted;
+    const int unsupported_mask_rejected = !state_local_input_mask_supported(
+        UINT32_C(0x00100000));
+    ++*out_assertions;
+    ok = ok && unsupported_mask_rejected;
+    state_fixture_destroy(&fixture);
+    return ok;
 }
 
 static int state_local_read_schedule(const char *path,
@@ -850,7 +937,8 @@ static int state_local_read_schedule(const char *path,
     const uint32_t flags = state_fixture_read_u32be(bytes + 16u);
     const uint32_t declared_frames = state_fixture_read_u32be(bytes + 20u);
     const size_t frame_count = (size - 24u) / 4u;
-    if (flags > 1u || declared_frames != frame_count ||
+    if (flags > STATE_LOCAL_SCHEDULE_RESET_PREFIX ||
+        declared_frames != frame_count ||
         (size - 24u) % 4u != 0u || frame_count == 0u ||
         frame_count > STATE_LOCAL_MAX_ACTIVE_FRAMES ||
         capture >= frame_count || future == 0u ||
@@ -864,7 +952,7 @@ static int state_local_read_schedule(const char *path,
     int ok = inputs != NULL;
     for (size_t index = 0u; ok && index < frame_count; ++index) {
         inputs[index] = state_fixture_read_u32be(bytes + 24u + index * 4u);
-        if ((inputs[index] & ~UINT32_C(0x3ff)) != 0u) ok = 0;
+        if (!state_local_input_mask_supported(inputs[index])) ok = 0;
     }
     memset(bytes, 0xa5, size);
     free(bytes);
@@ -1132,7 +1220,7 @@ static int state_frontend_import(const char *bundle_path, const char *state_path
     uint8_t *state = NULL, *roundtrip = NULL;
     size_t state_size = 0u, capacity = 0u, captured = 0u;
     int ok = state_frontend_read_inputs(input_path, inputs, expected_cycles) &&
-             state_local_load_bundle(bundle_path, &instance) &&
+             state_local_load_bundle(bundle_path, &instance, NULL) &&
              state_local_read_file(state_path, STATE_PROCESS_MAX_PAYLOAD,
                                    &state, &state_size) &&
              state_size >= 72u && state_size <= STATE_PROCESS_MAX_PAYLOAD &&
@@ -1230,13 +1318,17 @@ static int state_local_export(const char *bundle_path,
     state_local_schedule schedule;
     memset(&schedule, 0, sizeof(schedule));
     gn_instance *instance = NULL;
+    uint32_t profile = 0u;
     uint8_t *state = NULL;
     size_t capacity = 0u, state_size = 0u;
     int ok = state_local_read_schedule(schedule_path, &schedule) &&
-             state_local_load_bundle(bundle_path, &instance) &&
-             (schedule.flags == 1u
-                  ? state_local_public_fixture_start(instance)
-                  : state_local_boot_to_player_start(instance));
+             state_local_load_bundle(bundle_path, &instance, &profile) &&
+             state_local_start_mode_admitted(schedule.flags, profile);
+    if (ok && schedule.flags == STATE_LOCAL_SCHEDULE_PUBLIC_FIXTURE)
+        ok = state_local_public_fixture_start(instance);
+    else if (ok && schedule.flags == STATE_LOCAL_SCHEDULE_BOOT_TO_PLAYER_START)
+        ok = state_local_boot_to_player_start(instance);
+    /* RESET_PREFIX deliberately begins at the freshly loaded BIOS state. */
     ok = process_check("sdk.state.local.selected-media-load-and-start", ok) && ok;
     uintptr_t save_ram = ok ? gn_test_mvs_save_ram_address(instance) : 0u;
     ok = process_check("sdk.state.local.save-ram-owner-present",
@@ -1324,7 +1416,7 @@ static int state_local_import(const char *bundle_path,
             *after = NULL, *invalid = NULL;
     size_t state_size = 0u, sram_size = 0u, capacity = 0u;
     int ok = state_local_read_schedule(schedule_path, &schedule) &&
-             state_local_load_bundle(bundle_path, &instance) &&
+             state_local_load_bundle(bundle_path, &instance, NULL) &&
              state_local_read_file(state_path, STATE_PROCESS_MAX_PAYLOAD,
                                    &state, &state_size) &&
              state_local_read_file(sram_path, STATE_LOCAL_SAVE_RAM_BYTES,
@@ -1367,9 +1459,11 @@ static int state_local_import(const char *bundle_path,
             instance, state, state_size, &detail, sizeof(detail));
         if (restore_status != GN_STATUS_OK) {
             (void)fprintf(stderr,
-                           "STATE_LOCAL_RESTORE status=%u reason=%u section=%u\n",
+                           "STATE_LOCAL_RESTORE status=%u reason=%u section=%u "
+                           "field=%u offset=%u\n",
                            (unsigned)restore_status, (unsigned)detail.reason,
-                           (unsigned)detail.section);
+                           (unsigned)detail.section, (unsigned)detail.field,
+                           (unsigned)detail.offset);
         }
         const int address_retained =
             gn_test_mvs_save_ram_address(instance) == save_ram;
@@ -1429,6 +1523,17 @@ static void print_local_result(const char *mode, int passed,
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "local-lb2-profile-admission") == 0) {
+        uint32_t assertions = 0u;
+        const int passed = state_local_lb2_profile_admission_test(&assertions);
+        (void)printf(
+            "STATE_LOCAL_PROFILE_RESULT {\"schema_version\":1,"
+            "\"profile\":\"LB2\",\"regions\":%u,\"outcome\":\"%s\","
+            "\"assertions\":%u}\n",
+            (unsigned)GN_MVS_V3_MAX_REGIONS, passed ? "pass" : "fail",
+            (unsigned)assertions);
+        return passed ? 0 : 1;
+    }
     if (argc == 6 && strcmp(argv[1], "frontend-import") == 0) {
         process_assertions = 0u;
         process_failures = 0u;

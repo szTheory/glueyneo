@@ -101,3 +101,44 @@ passes. Phase 09 and FRONT-04 remain incomplete.
 
 - This checkpoint: `09-05-CHECKPOINT.md`
 - Private failure receipt: `local/qualification/phase09/input-compatibility-wave5-20261109/`
+
+## Task 09-05-02 stopped at the fixed route deadline (2026-11-09)
+
+The isolated no-launch preflight and current-source input-compatibility receipt
+passed. The route then launched with the pinned frontend/core/content and
+retained five semantic captures through P2 character confirmation. The last
+capture was bound to guest frame 1208; the process continued producing guest
+frames until the fixed 180-second route deadline. Its receipt records
+`fixed-route-deadline-exceeded`, exit code -9, and 2,290 completed guest rows
+out of the 3,660-frame ceiling. The retained process log ends at guest frame
+2290. This is a timeout, not a passing route. No audio binding or Task 03
+continuation/SRAM run followed it.
+
+The most recent comparable route took 61.3 seconds to reach 3,432 guest rows,
+but its source/witness identity is stale and it is timing context only. During
+post-run inspection, the host reported 18 logical processors and one-minute
+load samples ranging from 17 to 39; five- and fifteen-minute averages were also
+above processor count in several samples. The five-minute window overlapped the
+route run, but there was no simultaneous sample. Host contention may explain
+the slowdown, but this does not establish the cause. Process listing, `top`,
+and `sysctl` were denied by the OS sandbox, so no competing process was
+identified or stopped. The failed receipt and all private outputs remain
+preserved.
+
+Do not run audio or continuation from this failed route, change the deadline,
+or repeat the full route while host load remains elevated. Resume with a fresh
+no-replace output root after load settles, then rerun only the route under the
+same frozen cap. If the route still falls behind, keep that result and seek
+attributable timing evidence before another full attempt. Tasks 02 and 03,
+Plan 09-05, FRONT-04, and Phase 09 remain incomplete.
+
+The code-side fixes have passing focused evidence: 216 frontend contract tests,
+281 smoke tests with one existing skip, and the four planned isolated CTest
+suites. Independent review found no remaining issue in the paused-frame or
+private-workspace handoffs. These checks do not override the failed actual
+route.
+
+## Current private receipts
+
+- Input compatibility: `local/qualification/phase09/phase09-final-433079937c92-compat/`
+- Timed-out route: `local/qualification/phase09/phase09-final-433079937c92-route/lb2-route.json`

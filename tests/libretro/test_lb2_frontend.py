@@ -36,6 +36,61 @@ class LB2FrontendContractTests(unittest.TestCase):
                 for phase, mask, frame in zip(
                     route.SELECTOR_PHASES, route.SELECTOR_MASKS, frames)]
 
+    def test_route_config_disables_savestate_path_sorting(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            savestates = Path(temporary) / "savestates"
+            savestates.mkdir()
+            config = "\n".join((
+                f'savestate_directory = "{savestates.resolve(strict=True)}"',
+                'sort_savestates_enable = "false"',
+                'sort_savestates_by_content_enable = "false"',
+                'savestates_in_content_dir = "false"',
+            ))
+            self.assertTrue(route.route_savestate_config_valid(config, savestates))
+            self.assertFalse(route.route_savestate_config_valid(
+                config.replace('sort_savestates_enable = "false"',
+                               'sort_savestates_enable = "true"'), savestates))
+            nested = savestates / "Glueyneo"
+            self.assertFalse(route.route_savestate_config_valid(
+                config.replace(
+                    f'savestate_directory = "{savestates.resolve(strict=True)}"',
+                    f'savestate_directory = "{nested}"'),
+                savestates))
+
+    def test_runtime_savestate_path_is_checked_before_route_replay(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve(strict=True)
+            work = root / ("work-" + "a" * 32)
+            savestates = work / "savestates"
+            savestates.mkdir(parents=True)
+            prepared = {"savestates": savestates,
+                        "game": root / "lastbld2.zip",
+                        "output_root": root}
+
+            class Smoke:
+                class SmokeBlocked(RuntimeError):
+                    stage = "observations"
+
+                @staticmethod
+                def read_frontend_log(_log):
+                    return b"runtime log"
+
+                @staticmethod
+                def frontend_savestate_redirect_path(_log):
+                    return savestates / "lastbld2.state"
+
+            expected = route.route_frontend_savestate_target(
+                Smoke, root / "process.log", prepared)
+            self.assertEqual(expected, savestates / "lastbld2.state")
+
+            Smoke.frontend_savestate_redirect_path = staticmethod(
+                lambda _log: savestates / "Glueyneo" / "lastbld2.state")
+            with self.assertRaises(route.QualificationError) as raised:
+                route.route_frontend_savestate_target(
+                    Smoke, root / "process.log", prepared)
+        self.assertEqual(raised.exception.reason,
+                         "frontend-replay-slot-directory-mismatch")
+
     def test_input_compatibility_schedule_uses_selector_rows_and_neutral_capture(self):
         build = getattr(route, "input_compatibility_schedule", None)
         self.assertTrue(callable(build), "compatibility needs a source-bound selector schedule")
@@ -53,6 +108,301 @@ class LB2FrontendContractTests(unittest.TestCase):
         broken[6]["mask"] = 0x200
         with self.assertRaises(route.QualificationError):
             build(broken)
+
+    def test_selector_route_replay_ends_at_parent_match_readiness(self):
+        events = self.selector_fixture_inputs()
+        captures = [
+            {"stage": "first-match", "token": "active_match",
+             "binding": {"guest_frame_sequence": 800}},
+            {"stage": "active-match-after-exchange", "token": "active_match",
+             "binding": {"guest_frame_sequence": 845}},
+        ]
+        end_frame = route.route_selector_replay_end_frame(events, captures)
+        masks = route.route_selector_replay_masks(events, end_frame=end_frame)
+        self.assertEqual(end_frame, 800 + route.ACTIVE_ROUND_READINESS_POLL_GUEST_ROWS)
+        self.assertEqual(len(masks), end_frame)
+        self.assertEqual(masks[0], 0)
+        for event in events:
+            start = event["guest_frame_start"]
+            self.assertEqual(event["guest_frame_end"], start)
+            self.assertEqual(masks[start - 1], event["mask"])
+        self.assertEqual(masks[8], route.SELECTOR_MASKS[0])
+        self.assertEqual(masks[9], route.SELECTOR_MASKS[1])
+        self.assertTrue(all(mask == 0 for mask in masks[674:]))
+
+    def test_selector_route_replay_rejects_end_before_last_frozen_event(self):
+        with self.assertRaises(route.QualificationError):
+            route.route_selector_replay_masks(
+                self.selector_fixture_inputs(), end_frame=673)
+
+    def test_selector_route_replay_bounds_dense_observations_to_events_and_captures(self):
+        spec = importlib.util.spec_from_file_location(
+            "lb2_dense_observation_test_smoke", ROOT / "tests/libretro/retroarch_smoke.py")
+        self.assertIsNotNone(spec)
+        smoke = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(smoke)
+        events = self.selector_fixture_inputs()
+        capture_frames = [300, 700, 1300, 3032, 3392]
+        ranges = route.route_selector_replay_observation_ranges(
+            smoke, events, capture_frames)
+        masks = route.route_selector_replay_masks(events, end_frame=max(capture_frames))
+        self.assertTrue(all(any(first <= event["guest_frame_start"] <= last
+                                for first, last in ranges) for event in events))
+        self.assertTrue(all(any(first <= frame <= last for first, last in ranges)
+                            for frame in capture_frames))
+        upper_bound = route.route_selector_replay_observation_record_upper_bound(
+            masks, ranges)
+        self.assertIsNotNone(upper_bound)
+        self.assertLessEqual(upper_bound, route.ROUTE_OBSERVATION_RECORD_LIMIT)
+        self.assertGreater(
+            route.route_selector_replay_observation_record_upper_bound(
+                masks, [(2, route.MAX_GUEST_FRAMES)]),
+            route.ROUTE_OBSERVATION_RECORD_LIMIT)
+        digest = route.route_input_replay_schedule_sha256(
+            kind="selector", masks=masks, observation_ranges=ranges)
+        changed_ranges = list(ranges)
+        changed_ranges[-1] = (changed_ranges[-1][0], changed_ranges[-1][1] - 1)
+        self.assertNotEqual(digest, route.route_input_replay_schedule_sha256(
+            kind="selector", masks=masks, observation_ranges=changed_ranges))
+
+    def test_active_route_slot_is_queued_while_paused_after_selector_eof(self):
+        trace = []
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def mvs_input_replay_bytes(*_args, **_kwargs):
+                return b"B" * 40
+
+            @staticmethod
+            def write_private_bytes(_path, _data, _limit):
+                trace.append("write-active-bsv")
+
+            @staticmethod
+            def wait_for_frontend_replay_eof(_log, _process, _deadline):
+                trace.append("selector-eof")
+                return {"status": "observed", "eof_marker_count": 1,
+                        "completion_marker_count": 1}
+
+            @staticmethod
+            def read_frontend_log(_log):
+                return b"prior output\n"
+
+            @staticmethod
+            def frontend_savestate_redirect_path(_log):
+                return savestates / "lastbld2.state"
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                trace.append(command)
+                return {"command": command}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work = root / ("work-" + "a" * 32)
+            savestates = work / "savestates"
+            savestates.mkdir(parents=True)
+            prepared = {"invocation": "a" * 32, "work": work,
+                        "savestates": savestates,
+                        "stdout_reply_log": work / "frontend-stdout-protocol.log",
+                        "game": root / "lastbld2.zip",
+                        "output_root": root.resolve(strict=True)}
+            with mock.patch.object(route, "read_route_rows", return_value=[
+                    {"sequence": 3392, "sampled_mask": 0}]), \
+                    mock.patch.object(route.time, "monotonic", return_value=1.0):
+                identity, reply_log_offset = route.start_active_route_replay(
+                    Smoke, object(), root / "process.log", prepared,
+                    route.ROUTE_MASKS, 3393, selector_replay_end_frame=3392,
+                    variant=None, deadline=10.0)
+        self.assertLess(trace.index("selector-eof"), trace.index("PLAY_REPLAY_SLOT 0"))
+        self.assertNotIn("slot-ack", trace)
+        self.assertNotIn("HALT_REPLAY", trace)
+        self.assertEqual(reply_log_offset, len(b"prior output\n"))
+        self.assertTrue(identity["selector_replay_eof_observed"])
+        self.assertIsNone(identity["active_replay_reply"])
+        self.assertEqual(identity["resolved_savestate_relative_path"],
+                         f"work-{'a' * 32}/savestates/lastbld2.state")
+        self.assertEqual(identity["active_replay_reply_log_relative_path"],
+                         f"work-{'a' * 32}/frontend-stdout-protocol.log")
+        self.assertIsNone(identity["active_replay_halt_command"])
+
+    def test_bsv_route_input_adapter_never_posts_host_keys(self):
+        class Smoke:
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+        process = object()
+        adapter = route.BSVRouteInputs(Smoke, process)
+        with adapter as keys:
+            keys.set_mask(0xFFFFF)
+            keys.set_observation_burst(True)
+            keys.set_observation_burst(False)
+            keys.release_all()
+            with self.assertRaises(route.QualificationError) as raised:
+                keys.post_key(53, True)
+        self.assertEqual(raised.exception.reason,
+                         "host-keyboard-forbidden-on-bsv-route")
+
+    def test_input_compatibility_compares_matching_native_trace_formats(self):
+        witness = {
+            "trace_sha256": "a" * 64,
+            "comparison": {"elapsed_cycles": 1000, "nonzero_audio_samples": 20,
+                           "nonzero_video_bytes": 40, "trace_bytes": 2000},
+        }
+        self.assertTrue(route.input_compatibility_native_witnesses_match(
+            witness, copy.deepcopy(witness)))
+        different_trace = copy.deepcopy(witness)
+        different_trace["trace_sha256"] = "b" * 64
+        self.assertFalse(route.input_compatibility_native_witnesses_match(
+            witness, different_trace))
+        missing_output = copy.deepcopy(witness)
+        missing_output["comparison"]["nonzero_audio_samples"] = 0
+        self.assertFalse(route.input_compatibility_native_witnesses_match(
+            witness, missing_output))
+
+    def test_input_compatibility_observation_budget_covers_frozen_selector_run(self):
+        bound = route.input_compatibility_observation_record_upper_bound(
+            frame_count=1215, mask_change_count=15)
+        self.assertEqual(bound, 755)
+        self.assertLessEqual(
+            bound, route.INPUT_COMPATIBILITY_OBSERVATION_RECORD_LIMIT)
+        self.assertIsNone(route.input_compatibility_observation_record_upper_bound(
+            frame_count=True, mask_change_count=15))
+        self.assertIsNone(route.input_compatibility_observation_record_upper_bound(
+            frame_count=route.MAX_GUEST_FRAMES + 1, mask_change_count=15))
+
+    def test_input_compatibility_child_artifacts_are_private_before_receipting(self):
+        path = self.repo_root / "local" / "child-created.log"
+        path.write_bytes(b"bounded child output")
+        path.chmod(0o644)
+        route.secure_private_compatibility_artifact(path)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+        link = self.repo_root / "local" / "child-created-link.log"
+        link.symlink_to(path)
+        with self.assertRaises(route.QualificationError):
+            route.secure_private_compatibility_artifact(link)
+        self.assertEqual(path.read_bytes(), b"bounded child output")
+
+    def test_phase09_reset_witness_uses_isolated_native_state_runner(self):
+        path = self.repo_root / "build" / "owned-debug-isolated" / "sdk_state_process"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"private test executable")
+        path.chmod(0o700)
+        self.assertEqual(route.phase09_independent_state_runner_path(), path.resolve())
+        path.unlink()
+        with self.assertRaisesRegex(
+                route.QualificationError,
+                "phase09-independent-state-runner-unavailable"):
+            route.phase09_independent_state_runner_path()
+
+    def test_input_compatibility_source_identity_binds_importer_and_native_runner(self):
+        witness = self.repo_root / "tests/libretro/retroarch_smoke.py"
+        route_tool = self.repo_root / "tools/mvs/qualify_local_lb2.py"
+        importer = self.repo_root / "build/owned-debug/mvs_importer"
+        runner = self.repo_root / "build/owned-debug-isolated/sdk_state_process"
+        for path in (witness, route_tool, importer, runner):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"synthetic pinned executable or source")
+        importer.chmod(0o700)
+        runner.chmod(0o700)
+        identity = route.input_compatibility_source_identity({
+            "_manifest_sha256": "f" * 64,
+            "_current_code_hashes": {
+                "witness": route.sha256_file(witness, 4 * 1024 * 1024)[0],
+                "route_tool": route.sha256_file(route_tool, 4 * 1024 * 1024)[0],
+            },
+            "frontend": {"executable_sha256": "a" * 64},
+            "core": {"sha256": "b" * 64},
+            "observed_core": {"sha256": "c" * 64},
+            "game_zip": {"sha256": "d" * 64},
+            "bios_zip": {"sha256": "e" * 64},
+        })
+        self.assertEqual(identity["importer_sha256"],
+                         route.sha256_file(importer, 64 * 1024 * 1024)[0])
+        self.assertEqual(identity["independent_state_runner_sha256"],
+                         route.sha256_file(runner, 64 * 1024 * 1024)[0])
+
+    def test_input_compatibility_pause_waits_for_stable_per_frame_rows(self):
+        class FakeClock:
+            now = 10.0
+
+            def monotonic(self):
+                return self.now
+
+            def sleep(self, duration):
+                self.now += duration
+
+        class FakeCollector:
+            @staticmethod
+            def drain():
+                return []
+
+        clock = FakeClock()
+        read_count = 0
+
+        def moving_rows(_smoke, _log, _reader):
+            nonlocal read_count
+            read_count += 1
+            # The count advances while PAUSE_TOGGLE takes effect, then settles.
+            return [{"sequence": sequence} for sequence in
+                    range(1, 2 if read_count <= 5 else 3)]
+
+        smoke = type("Smoke", (), {"frontend_exited": staticmethod(lambda _process: False)})
+        audio_log = type("AudioLog", (), {"pending": b""})()
+        with mock.patch.object(route, "read_route_rows", side_effect=moving_rows), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            rows = route.wait_for_input_compatibility_pause(
+                smoke, object(), FakeCollector(), self.temp_root / "frontend.log",
+                audio_log, deadline=clock.now + 3.0)
+
+        self.assertEqual(len(rows), 2)
+        self.assertGreaterEqual(read_count, 50)
+
+    def test_input_compatibility_pause_fails_when_guest_keeps_advancing(self):
+        class FakeClock:
+            now = 20.0
+
+            def monotonic(self):
+                return self.now
+
+            def sleep(self, duration):
+                self.now += duration
+
+        class FakeCollector:
+            @staticmethod
+            def drain():
+                return []
+
+        clock = FakeClock()
+        read_count = 0
+
+        def advancing_rows(_smoke, _log, _reader):
+            nonlocal read_count
+            read_count += 1
+            return [{"sequence": sequence} for sequence in range(1, read_count + 1)]
+
+        class SmokeBlocked(RuntimeError):
+            pass
+
+        smoke = type("Smoke", (), {
+            "SmokeBlocked": SmokeBlocked,
+            "frontend_exited": staticmethod(lambda _process: False),
+        })
+        audio_log = type("AudioLog", (), {"pending": b""})()
+        with mock.patch.object(route, "INPUT_COMPATIBILITY_PAUSE_TIMEOUT_SECONDS", 0.03), \
+                mock.patch.object(route, "read_route_rows", side_effect=advancing_rows), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            with self.assertRaisesRegex(
+                    SmokeBlocked,
+                    "process-local pause did not stop per-frame guest progress"):
+                route.wait_for_input_compatibility_pause(
+                    smoke, object(), FakeCollector(), self.temp_root / "frontend.log",
+                    audio_log, deadline=clock.now + 1.0)
 
     def test_input_compatibility_pass_rejects_missing_receipt_records(self):
         selector_inputs = self.selector_fixture_inputs()
@@ -154,7 +504,16 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.witness.write_text(
             self.witness.read_text(encoding="utf-8") +
             "def decode_png(path):\n"
-            "    return (64, 64, 3, bytes([40, 80, 120]) * (64 * 64))\n",
+            "    return (64, 64, 3, bytes([40, 80, 120]) * (64 * 64))\n"
+            "def frontend_savestate_redirect_path(log):\n"
+            "    marker = '[Override] Redirecting savestate to \\\"'\n"
+            "    found = []\n"
+            "    for line in log.decode('utf-8', errors='replace').splitlines():\n"
+            "        if marker in line:\n"
+            "            value = line.split(marker, 1)[1].split('\\\"', 1)[0]\n"
+            "            if value.endswith('.state') and Path(value).is_absolute():\n"
+            "                found.append(Path(value))\n"
+            "    return found[0] if len(found) == 1 else None\n",
             encoding="utf-8")
         self.route_tool = self.repo_root / "tools" / "mvs" / "qualify_local_lb2.py"
         self.route_tool.parent.mkdir(parents=True)
@@ -701,11 +1060,29 @@ class LB2FrontendContractTests(unittest.TestCase):
             child_output = self.output / variant
             child_output.mkdir(mode=0o700)
             child_work = child_output / ("work-" + invocation)
+            child_work.mkdir(mode=0o700)
             captures = child_work / "captures"
-            captures.mkdir(mode=0o700, parents=True)
+            captures.mkdir(mode=0o700)
+            child_savestates = child_work / "savestates"
+            child_savestates.mkdir(mode=0o700)
+            override_path = child_work / "audio-savestate-override.cfg"
+            override_bytes = (
+                f'savestate_directory = "{child_savestates.resolve()}"\n').encode()
+            override_path.write_bytes(override_bytes)
+            override_path.chmod(0o600)
+            state_name = Path(manifest["game_zip"]["resolved_path"]).stem + ".state"
             child = copy.deepcopy(base)
             child.update(invocation_id=invocation, collector_identity=invocation,
-                         audio_variant=variant)
+                         audio_variant=variant,
+                         audio_savestate_runtime_path=(
+                             f"work-{invocation}/savestates/{state_name}"),
+                         audio_savestate_override={
+                             "schema": route.AUDIO_SAVESTATE_OVERRIDE_SCHEMA,
+                             "config_relative_path":
+                                 f"work-{invocation}/audio-savestate-override.cfg",
+                             "config_sha256": hashlib.sha256(override_bytes).hexdigest(),
+                             "savestate_directory_relative_path":
+                                 f"work-{invocation}/savestates"})
             child["identity"]["shared_screenshot_directory"] = str(
                 manifest["resolved_shared_screenshot_directory"])
             child["startup_ready"]["invocation_id"] = invocation
@@ -851,7 +1228,7 @@ class LB2FrontendContractTests(unittest.TestCase):
             child["audio_recording_finalization"] = {
                 "guest_frame_sequence": child["guest_frames"],
                 "guest_row_count": child["guest_frames"],
-                "frontend_exit_code": 0, "shutdown_command": "escape",
+                "frontend_exit_code": 0, "shutdown_command": "QUIT",
                 "guest_rows_unchanged": True,
             }
             child["active_input_control"]["pause_confirmed_guest_frame"] = 2852
@@ -905,7 +1282,9 @@ class LB2FrontendContractTests(unittest.TestCase):
             selector_masks = {item["guest_frame_start"]: item["mask"]
                               for item in child["selector_inputs"]}
             active_start = start_frame
-            log_rows = []
+            log_rows = [
+                "[INFO] [Override] Redirecting savestate to "
+                f'"{child_savestates / state_name}".\n']
             for sequence in range(1, child["guest_frames"] + 1):
                 mask = (masks[sequence - active_start]
                         if active_start <= sequence < active_start + len(masks)
@@ -2079,6 +2458,71 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.load_manifest(self.write_manifest(value), self.output)
 
+    def test_manifest_accepts_cores_from_private_content_addressed_pin_store(self):
+        pin_directory = (self.repo_root / "local" / "qualification" / "phase09" /
+                         "pinned-cores" / "test-identity")
+        pin_directory.mkdir(parents=True, mode=0o700)
+        (self.repo_root / "local" / "qualification" / "phase09" /
+         "pinned-cores").chmod(0o700)
+        pinned_core = pin_directory / "glueyneo_libretro.dylib"
+        pinned_observed = pin_directory / "glueyneo_libretro_observed.dylib"
+        pinned_core.write_bytes(self.core.read_bytes())
+        pinned_observed.write_bytes(self.observed.read_bytes())
+        pinned_core.chmod(0o400)
+        pinned_observed.chmod(0o400)
+        value = self.make_manifest_value()
+        value["core"] = {"path": str(pinned_core), "sha256": self.digest(pinned_core)}
+        value["observed_core"] = {
+            "path": str(pinned_observed), "sha256": self.digest(pinned_observed)}
+
+        pin_directory.chmod(0o500)
+        try:
+            manifest = route.load_manifest(self.write_manifest(value), self.output)
+            self.assertEqual(manifest["core"]["resolved_path"], pinned_core)
+            self.assertEqual(manifest["observed_core"]["resolved_path"], pinned_observed)
+        finally:
+            pin_directory.chmod(0o700)
+
+        pin_directory.chmod(0o500)
+        other_pin_directory = (self.repo_root / "local" / "qualification" / "phase09" /
+                               "pinned-cores" / "other-identity")
+        other_pin_directory.mkdir(mode=0o700)
+        other_observed = other_pin_directory / "glueyneo_libretro_observed.dylib"
+        other_observed.write_bytes(pinned_observed.read_bytes())
+        other_observed.chmod(0o400)
+        other_pin_directory.chmod(0o500)
+        mixed_value = self.make_manifest_value()
+        mixed_value["core"] = {"path": str(pinned_core), "sha256": self.digest(pinned_core)}
+        mixed_value["observed_core"] = {
+            "path": str(other_observed), "sha256": self.digest(other_observed)}
+        try:
+            with self.assertRaises(route.QualificationError) as raised:
+                route.load_manifest(self.write_manifest(mixed_value), self.output)
+            self.assertEqual(raised.exception.reason, "build-artifact-path-rejected")
+        finally:
+            pin_directory.chmod(0o700)
+            other_pin_directory.chmod(0o700)
+
+        pin_directory.chmod(0o700)
+        try:
+            with self.assertRaises(route.QualificationError) as raised:
+                route.load_manifest(self.write_manifest(value), self.output)
+            self.assertEqual(raised.exception.reason, "private-core-pin-permissions-rejected")
+        finally:
+            pin_directory.chmod(0o700)
+
+    def test_manifest_rejects_core_from_unapproved_private_directory(self):
+        unapproved = self.output / "glueyneo_libretro.dylib"
+        unapproved.write_bytes(self.core.read_bytes())
+        unapproved.chmod(0o600)
+        value = self.make_manifest_value()
+        value["core"] = {"path": str(unapproved), "sha256": self.digest(unapproved)}
+
+        with self.assertRaises(route.QualificationError) as raised:
+            route.load_manifest(self.write_manifest(value), self.output)
+
+        self.assertEqual(raised.exception.reason, "build-artifact-path-rejected")
+
     def test_prohibition_p09_01_manifest_has_no_download_or_distribution_input(self):
         clean_path = self.write_manifest()
         self.assertEqual(route.load_manifest(clean_path, self.output)["selected_media"],
@@ -2088,7 +2532,7 @@ class LB2FrontendContractTests(unittest.TestCase):
         with self.assertRaises(route.QualificationError):
             route.load_manifest(self.write_manifest(forbidden), self.output)
 
-    def test_selector_parent_binding_accepts_only_current_accepted_selector_evidence(self):
+    def test_selector_parent_schedule_can_seed_replacement_core_qualification(self):
         value = self.make_manifest_value()
         parent_manifest, parent_receipt, _reference = self.write_selector_parent(value)
         manifest = route.load_manifest(self.write_manifest(value), self.output)
@@ -2116,6 +2560,34 @@ class LB2FrontendContractTests(unittest.TestCase):
             }
         self.assertTrue(route.selector_parent_capture_records_valid(
             layered_copies, binding))
+
+        # The accepted parent still validates against its own old core and
+        # witness identities. The current run separately records the
+        # replacement pair and source tools; only the frozen schedule crosses
+        # that identity boundary.
+        migrated = copy.deepcopy(manifest)
+        migrated["core"]["sha256"] = "1" * 64
+        migrated["observed_core"]["sha256"] = "2" * 64
+        migrated["witness"]["sha256"] = "3" * 64
+        migrated["route_tool"]["sha256"] = "4" * 64
+        self.assertTrue(route.selector_parent_manifest_compatible(
+            parent_manifest, migrated))
+        self.assertTrue(route.selector_parent_receipt_compatible(
+            parent_manifest, parent_receipt, migrated))
+
+        for key in ("game_zip", "bios_zip", "visual_reference"):
+            incompatible = copy.deepcopy(migrated)
+            incompatible[key]["sha256"] = "5" * 64
+            self.assertFalse(route.selector_parent_manifest_compatible(
+                parent_manifest, incompatible))
+        incompatible_frontend = copy.deepcopy(migrated)
+        incompatible_frontend["frontend"]["version"] += ".different"
+        self.assertFalse(route.selector_parent_manifest_compatible(
+            parent_manifest, incompatible_frontend))
+        incompatible_config = copy.deepcopy(migrated)
+        incompatible_config["configuration"]["policy"] += "-different"
+        self.assertFalse(route.selector_parent_manifest_compatible(
+            parent_manifest, incompatible_config))
 
     def test_selector_parent_can_precede_current_round_readiness_policy(self):
         value = self.make_manifest_value()
@@ -2573,9 +3045,9 @@ class LB2FrontendContractTests(unittest.TestCase):
             invocation_id = "d" * 32
             log = Path("unused")
             records = [{"event_kind": "V", "successful_video_sequence": 51,
-                        "sampled_mask": 0},
+                        "sample_sequence": 90, "sampled_mask": 0},
                        {"event_kind": "V", "successful_video_sequence": 52,
-                        "sampled_mask": 0}]
+                        "sample_sequence": 90, "sampled_mask": 0}]
 
             def drain(self):
                 return []
@@ -2621,7 +3093,7 @@ class LB2FrontendContractTests(unittest.TestCase):
             with self.assertRaises(route.QualificationError) as raised:
                 route.request_paused_frame_screenshot(
                     Smoke, Collector(), Path("captures"), Process(),
-                    route.time.monotonic() + 5.0, 51, 90)
+                    route.time.monotonic() + 5.0, 53, 90)
         self.assertEqual(raised.exception.reason, "paused-frame-identity-changed")
 
         with mock.patch.object(route, "read_route_rows",
@@ -2633,6 +3105,105 @@ class LB2FrontendContractTests(unittest.TestCase):
                     route.time.monotonic() + 5.0, expected_video, 90)
         self.assertEqual(raised.exception.reason,
                          "guest-frame-advanced-during-paused-screenshot")
+        self.assertEqual(raised.exception.diagnostic, {
+            "schema": "glueyneo.phase09.paused-screenshot-progress.v1",
+            "expected_guest_frame": 90, "before_guest_frame": 90,
+            "observed_guest_frame": 91, "expected_video_sequence": 52,
+            "observed_video_sequence": 52, "guest_rows_changed": True,
+            "video_sequence_changed": False,
+        })
+
+    def test_paused_capture_drains_delayed_video_and_binds_it_to_frozen_guest_row(self):
+        events = []
+
+        class Process:
+            _glueyneo_stdin_commands = True
+
+        class Collector:
+            invocation_id = "e" * 32
+            log = Path("unused")
+
+            def __init__(self):
+                self.records = [{"event_kind": "V", "successful_video_sequence": 51,
+                                 "sample_sequence": 89, "sampled_mask": 0}]
+                self.drains = 0
+
+            def drain(self):
+                self.drains += 1
+                events.append(("drain", self.drains))
+                if self.drains == 2:
+                    self.records.append({
+                        "event_kind": "V", "successful_video_sequence": 52,
+                        "sample_sequence": 90, "sampled_mask": 0})
+                return []
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                events.append(command)
+                self.assertEqual(command, "SCREENSHOT")
+                return {"command": command, "bytes_written": 11}
+
+            @staticmethod
+            def screenshot_snapshot(_captures):
+                return {}
+
+            @staticmethod
+            def select_active_scene_png(_captures, _prior):
+                return Path("delayed-video-capture.png"), "b" * 64
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+        collector = Collector()
+        rows = [{"sequence": 90, "sampled_mask": 0}]
+        with mock.patch.object(route, "read_route_rows", return_value=rows):
+            stored, binding = route.request_paused_frame_screenshot(
+                Smoke, collector, Path("captures"), Process(),
+                route.time.monotonic() + 5.0, 51, 90)
+        self.assertEqual(stored, Path("delayed-video-capture.png"))
+        self.assertLess(events.index(("drain", 2)), events.index("SCREENSHOT"))
+        self.assertEqual(binding["successful_video_interval"], [52, 52])
+
+    def test_paused_capture_rejects_video_observation_for_another_guest_sample(self):
+        class Process:
+            _glueyneo_stdin_commands = True
+
+        class Collector:
+            invocation_id = "f" * 32
+            log = Path("unused")
+            records = [{"event_kind": "V", "successful_video_sequence": 53,
+                        "sample_sequence": 91, "sampled_mask": 0}]
+
+            @staticmethod
+            def drain():
+                return []
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, _command):
+                self.fail("mismatched video observation must fail before screenshot")
+
+        with mock.patch.object(route, "read_route_rows",
+                                return_value=[{"sequence": 90, "sampled_mask": 0}]):
+            with self.assertRaises(route.QualificationError) as raised:
+                route.request_paused_frame_screenshot(
+                    Smoke, Collector(), Path("captures"), Process(),
+                    route.time.monotonic() + 5.0, 52, 90)
+        self.assertEqual(raised.exception.reason,
+                         "guest-frame-advanced-during-paused-screenshot")
+        self.assertTrue(raised.exception.diagnostic["video_sequence_changed"])
 
     def test_low_level_capture_refuses_unpaused_route_stage(self):
         captures = self.output / "low-level-route-capture"
@@ -3298,6 +3869,70 @@ class LB2FrontendContractTests(unittest.TestCase):
             "resume_ack_sampled_mask": 0,
             "resume_command": "PAUSE_TOGGLE",
         })
+
+    def test_route_capture_uses_reconciled_video_sequence_in_pause_evidence(self):
+        rows = [{"sequence": frame, "sampled_mask": 0}
+                for frame in range(1, 101)]
+
+        class Process:
+            _glueyneo_stdin_commands = True
+
+        class Collector:
+            log = Path("unused-log")
+            process = Process()
+
+            @staticmethod
+            def drain():
+                return []
+
+            @staticmethod
+            def expect_mask(_mask):
+                return None
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "input"
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+            @staticmethod
+            def send_frontend_stdin_command(_process, command):
+                return {"command": command,
+                        "bytes_written": len((command + "\n").encode("ascii"))}
+
+        class Keys:
+            @staticmethod
+            def set_mask(_mask):
+                return None
+
+        capture_binding = {
+            "sample_sequence_interval": [100, 100],
+            "successful_video_interval": [52, 52],
+            "sampled_mask": 0, "guest_frame_sequence": 100,
+            "exact_frame": "paused-during-route-capture",
+        }
+        with mock.patch.object(route, "read_route_rows", return_value=rows), \
+             mock.patch.object(route, "latest_successful_video_sequence",
+                               side_effect=[50, 52]), \
+             mock.patch.object(route, "wait_for_route_capture_pause",
+                               return_value=(50, rows)), \
+             mock.patch.object(route, "take_capture", return_value={
+                 "stage": "character-selection", "token": "unknown",
+                 "binding": capture_binding}), \
+             mock.patch.object(route, "frame_step_mask_for_one_guest_frame",
+                               return_value=rows + [{
+                                   "sequence": 101, "sampled_mask": 0}]) as step:
+            capture = route.take_route_capture(
+                Smoke, Collector(), Keys(), Path("unused-log"), Path("captures"),
+                Collector.process, 0, "character-selection",
+                route.time.monotonic() + 5.0)
+
+        self.assertEqual(capture["capture_pause"]["pause_video_sequence"], 52)
+        self.assertTrue(route.route_capture_pause_evidence_valid(
+            capture, required=True))
+        step.assert_called_once()
 
     def test_route_capture_can_ack_neutral_and_remain_paused_for_exact_input(self):
         events = []
@@ -4767,9 +5402,15 @@ class LB2FrontendContractTests(unittest.TestCase):
                 stage = "audio-capture"
 
             @staticmethod
-            def stop_owned_frontend_recording(child, keys, timeout):
-                trace.append(("finalize", timeout <= 8.0))
+            def send_frontend_stdin_command(child, command):
+                trace.append(("command", command))
                 child.returncode = 0
+                return {"bytes_written": len((command + "\n").encode("ascii"))}
+
+            @staticmethod
+            def reap_frontend(child, timeout):
+                trace.append(("reap", timeout <= 8.0))
+                return child.returncode
 
             @staticmethod
             def frontend_exited(child):
@@ -4779,10 +5420,11 @@ class LB2FrontendContractTests(unittest.TestCase):
             evidence = finalize(
                 Smoke, Keys(), Collector(), Path("private-log"), process,
                 None, 120, route.time.monotonic() + 20.0)
-        self.assertEqual(trace, [("mask", 0), ("finalize", True)])
+        self.assertEqual(trace, [("mask", 0), ("command", "QUIT"),
+                                 ("reap", True)])
         self.assertEqual(evidence, {
             "guest_frame_sequence": 120, "guest_row_count": 120,
-            "frontend_exit_code": 0, "shutdown_command": "escape",
+            "frontend_exit_code": 0, "shutdown_command": "QUIT",
             "guest_rows_unchanged": True,
         })
 
@@ -4851,11 +5493,13 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(raised.exception.stage, "timeout")
         collector.drain.assert_not_called()
 
-    def _run_startup_title_poll_failure(self, *, clock_values, frontend_exited):
+    def _run_startup_title_poll_failure(self, *, clock_values, frontend_exited,
+                                        startup_exception=None):
         manifest = route.load_manifest(self.write_manifest(), self.output)
         work = self.output / "work-startup-poll"
         captures = work / "captures"
         captures.mkdir(parents=True, mode=0o700)
+        work.chmod(0o700)
         prepared = {
             "invocation": "c" * 32, "work": work, "captures": captures,
             "executable": self.temp_root / "RetroArch",
@@ -4925,6 +5569,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                 stage = "preflight"
 
             BoundedFrontendLog = Sink
+            BoundedFrontendStdout = Sink
             MVSObservationCollector = Collector
             HeldMVSKeys = Keys
             preflight_keyboard_posting = staticmethod(lambda *_args, **_kwargs: None)
@@ -4942,7 +5587,13 @@ class LB2FrontendContractTests(unittest.TestCase):
         capture = mock.Mock(return_value={"token": "unknown"})
         sleep = mock.Mock(side_effect=AssertionError(
             "startup title loop did not check its bound before sleeping"))
-        with mock.patch.object(route, "prepare_invocation", return_value=prepared), \
+        startup_wait = (mock.patch.object(
+            route, "wait_for_mvs_startup_ready", side_effect=startup_exception)
+            if startup_exception is not None else mock.patch.object(
+                route, "wait_for_mvs_startup_ready",
+                wraps=route.wait_for_mvs_startup_ready))
+        with startup_wait, \
+             mock.patch.object(route, "prepare_invocation", return_value=prepared), \
              mock.patch.object(route.subprocess, "Popen", return_value=process), \
              mock.patch.object(route, "wait_rows", return_value=[{"sampled_mask": 0}]), \
              mock.patch.object(route, "take_capture", capture), \
@@ -4980,6 +5631,160 @@ class LB2FrontendContractTests(unittest.TestCase):
         capture.assert_not_called()
         sleep.assert_not_called()
         self.assertGreaterEqual(exit_check.call_count, 1)
+
+    def test_unexpected_route_exception_keeps_bounded_private_traceback(self):
+        unexpected = ValueError("synthetic-private-detail-" + "x" * 100_000)
+        outcome, receipt, _capture, _sleep, _exit_check = \
+            self._run_startup_title_poll_failure(
+                clock_values=[100.0], frontend_exited=True,
+                startup_exception=unexpected)
+
+        self.assertEqual(outcome["failure"]["reason"],
+                         "route-execution-error-ValueError")
+        diagnostic = receipt["failure"]["diagnostic"]
+        self.assertEqual(diagnostic["schema"],
+                         route.ROUTE_INTERNAL_TRACEBACK_SCHEMA)
+        self.assertEqual(diagnostic["bytes"],
+                         route.MAX_ROUTE_INTERNAL_TRACEBACK_BYTES)
+        self.assertTrue(diagnostic["truncated"])
+        traceback_path = self.output / diagnostic["relative_path"]
+        traceback_bytes = traceback_path.read_bytes()
+        self.assertEqual(len(traceback_bytes), diagnostic["bytes"])
+        self.assertEqual(hashlib.sha256(traceback_bytes).hexdigest(),
+                         diagnostic["sha256"])
+        self.assertIn(b"ValueError: synthetic-private-detail-", traceback_bytes)
+        self.assertTrue(traceback_bytes.endswith(
+            b"\n[traceback truncated at 65536 bytes]\n"))
+        self.assertEqual(os.stat(traceback_path).st_mode & 0o777, 0o600)
+
+        try:
+            raise ValueError("second write must not replace the retained traceback")
+        except ValueError as error:
+            duplicate = route.retain_route_internal_traceback(
+                self.output / "work-startup-poll", self.output, error)
+        self.assertIsNone(duplicate)
+        self.assertEqual(traceback_path.read_bytes(), traceback_bytes)
+
+    def test_parent_replay_route_skips_keyboard_preflight_and_foreground_activation(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        _parent_path, parent_receipt = self.make_receipt(manifest)
+        manifest["_selector_parent_binding"] = {
+            "receipt": parent_receipt,
+            "manifest": manifest,
+            "manifest_sha256": "a" * 64,
+            "receipt_sha256": "b" * 64,
+            "source_captures": [b"parent-capture"] * 5,
+        }
+        child_output = self.output / "bsv-route-child"
+        child_output.mkdir(mode=0o700)
+        work = child_output / ("work-" + "c" * 32)
+        captures = work / "captures"
+        captures.mkdir(mode=0o700, parents=True)
+        prepared = {
+            "invocation": "c" * 32, "work": work, "captures": captures,
+            "executable": self.temp_root / "RetroArch",
+            "core": self.core, "game": self.game,
+            "config": self.temp_root / "frontend.cfg",
+            "game_sha256": manifest["game_zip"]["sha256"],
+            "bios_sha256": manifest["bios_zip"]["sha256"],
+            "ordinary_core_sha256": manifest["core"]["sha256"],
+            "core_sha256": manifest["observed_core"]["sha256"],
+            "witness_sha256": manifest["witness"]["sha256"],
+            "route_tool_sha256": manifest["route_tool"]["sha256"],
+            "visual_reference_sha256": manifest["visual_reference"]["sha256"],
+            "info_sha256": "a" * 64, "comparison_sha256": "b" * 64,
+            "config_sha256": "c" * 64,
+        }
+
+        class Process:
+            pid = 4321
+            returncode = None
+            stdin = None
+
+        class Sink:
+            def __init__(self, _stream):
+                self.writer = object()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def close_writer(self):
+                return None
+
+            def check(self):
+                return None
+
+        collectors = []
+
+        class Collector:
+            def __init__(self, *_args):
+                self.log_guard = None
+                self.schedule = None
+                collectors.append(self)
+
+            def expect_mask(self, _mask):
+                return None
+
+            def expect_mask_schedule(self, schedule):
+                self.schedule = dict(schedule)
+
+        keyboard_preflight = mock.Mock(side_effect=AssertionError(
+            "input-only replay must not require Accessibility/key posting"))
+        focus_frontend = mock.Mock(side_effect=AssertionError(
+            "input-only replay must not activate the frontend UI"))
+        startup_failure = route.QualificationError(
+            "selector", "synthetic-stop-after-owned-launch")
+        startup_failure.diagnostic = {"sample_sequence": 536}
+
+        class Smoke:
+            class SmokeBlocked(RuntimeError):
+                stage = "preflight"
+
+            BoundedFrontendLog = Sink
+            BoundedFrontendStdout = Sink
+            MVSObservationCollector = Collector
+            preflight_keyboard_posting = staticmethod(keyboard_preflight)
+            refuse_stacked_launch = staticmethod(lambda: None)
+            running_retroarch_pids = staticmethod(lambda: {4321})
+            _read_owned_process_start = staticmethod(lambda _pid: "synthetic-start")
+            focus_owned_frontend = staticmethod(focus_frontend)
+            frontend_exited = staticmethod(lambda _process: False)
+            kill_launched_group = staticmethod(lambda _process: None)
+            reap_frontend = staticmethod(lambda _process, _timeout: 9)
+
+        process = Process()
+        popen = mock.Mock(return_value=process)
+        with mock.patch.object(route.sys, "platform", "darwin"), \
+             mock.patch.object(route, "prepare_invocation", return_value=prepared), \
+             mock.patch.object(route, "prepare_selector_route_replay", return_value={
+                 "schema": route.INPUT_REPLAY_TRANSPORT_SCHEMA}), \
+             mock.patch.object(route, "materialize_selector_parent_captures",
+                               return_value=[]), \
+             mock.patch.object(route, "wait_for_mvs_startup_ready",
+                               side_effect=startup_failure), \
+             mock.patch.object(route, "read_route_rows", return_value=[]), \
+             mock.patch.object(route.subprocess, "Popen", popen):
+            outcome = route.run_route(manifest, child_output, Smoke)
+
+        self.assertEqual(outcome["failure"]["reason"],
+                         "synthetic-stop-after-owned-launch")
+        self.assertEqual(outcome["failure"]["diagnostic"],
+                         {"sample_sequence": 536})
+        expected_schedule = route.selector_input_mask_schedule(
+            manifest["_selector_parent_binding"]["receipt"]["selector_inputs"])
+        self.assertEqual(collectors[0].schedule, expected_schedule)
+        keyboard_preflight.assert_not_called()
+        focus_frontend.assert_not_called()
+        command = popen.call_args.args[0]
+        replay_index = command.index("--play-replay")
+        self.assertEqual(command[replay_index + 1],
+                         str(work / "selector-prefix.bsv"))
+        self.assertIsNot(popen.call_args.kwargs["stdout"], route.subprocess.DEVNULL,
+                         "stdin command replies are sent on stdout and need a bounded reader")
+        self.assertIsNot(popen.call_args.kwargs["stderr"], route.subprocess.DEVNULL)
 
     def test_expired_capture_deadline_writes_terminal_no_replace_receipt(self):
         manifest = route.load_manifest(self.write_manifest(), self.output)
@@ -5047,6 +5852,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                 stage = "preflight"
 
             BoundedFrontendLog = Sink
+            BoundedFrontendStdout = Sink
             MVSObservationCollector = Collector
             HeldMVSKeys = Keys
             request_active_scene_screenshot = mock.Mock(
@@ -5321,6 +6127,30 @@ class LB2FrontendContractTests(unittest.TestCase):
             bad_classification_pause["captures"])
                             if item.get("stage") == "first-match")
         binding = route.task01_audio_start_binding(manifest, self.output)
+        no_parent_manifest = dict(manifest)
+        no_parent_manifest["_selector_parent_binding"] = None
+        missing_audio_transport = copy.deepcopy(children["action"])
+        missing_audio_transport["input_replay_transport"] = None
+        missing_audio_transport.pop("selector_parent_provenance", None)
+        action_work = self.output / "action" / (
+            "work-" + missing_audio_transport["invocation_id"])
+        action_log = action_work / "process-output.log"
+        original_log = action_log.read_bytes()
+        state_basename = Path(
+            missing_audio_transport["audio_savestate_runtime_path"]).name.encode()
+        action_log.write_bytes(original_log.replace(
+            state_basename, b"another.state", 1))
+        action_log.chmod(0o600)
+        try:
+            with self.assertRaises(route.QualificationError):
+                route.validate_receipt_record(
+                    no_parent_manifest, self.output / "action",
+                    missing_audio_transport, audio_variant="action",
+                    task01_binding=binding)
+        finally:
+            action_log.write_bytes(original_log)
+            action_log.chmod(0o600)
+
         bad_classification_pause["captures"][active_index]["classification_pause"][
             "guest_rows_stable_during_ocr"] = False
         with self.assertRaises(route.QualificationError):
@@ -5921,11 +6751,23 @@ class LB2FrontendContractTests(unittest.TestCase):
         def fake_run_route(got_manifest, run_output, smoke, *, audio_variant,
                            task01_start_guest_frame, task01_selector_inputs,
                            task01_binding, prepared_override):
+            self.assertEqual(prepared_override.get("output_root"),
+                             run_output.resolve())
             calls.append((audio_variant, task01_start_guest_frame,
                           task01_selector_inputs, task01_binding,
                           prepared_override))
             invocation = prepared_override["invocation"]
             work = prepared_override["work"]
+            savestates = prepared_override["savestates"]
+            override = prepared_override["audio_savestate_override_config"]
+            self.assertEqual(savestates, work / "savestates")
+            self.assertEqual(savestates.stat().st_mode & 0o077, 0)
+            self.assertEqual(override, work / "audio-savestate-override.cfg")
+            self.assertEqual(
+                override.read_text(encoding="utf-8"),
+                f'savestate_directory = "{savestates.resolve(strict=True)}"\n')
+            self.assertEqual(route.sha256_file(override, 4096)[0],
+                             prepared_override["audio_savestate_override_sha256"])
             masks = route.audio_active_input_masks(audio_variant)
             pcm_values = []
             for index in range(route.AUDIO_WINDOW_FRAMES * 2):
@@ -5985,9 +6827,85 @@ class LB2FrontendContractTests(unittest.TestCase):
                             item["audio_restart_dir"] == restart_dir and
                             item["screenshot_directory"] == screenshot_dir
                             for _variant, _start, _selectors, _binding, item in calls))
+        self.assertNotEqual(calls[0][4]["audio_savestate_override_config"],
+                            calls[1][4]["audio_savestate_override_config"])
         self.assertIs(calls[0][3], calls[1][3])
         self.assertNotEqual(calls[0][4]["work"], calls[1][4]["work"])
+        for _variant, _start, _selectors, _binding, child in calls:
+            self.assertEqual(child["work"].stat().st_mode & 0o077, 0)
+            self.assertEqual(child["captures"].stat().st_mode & 0o077, 0)
         self.assertTrue((self.output / route.AUDIO_RECEIPT_NAME).is_file())
+
+    def test_audio_savestate_override_receipt_binds_private_child_directory(self):
+        invocation = "a" * 32
+        work = self.output / f"work-{invocation}"
+        work.mkdir(mode=0o700)
+        savestates = work / "savestates"
+        savestates.mkdir(mode=0o700)
+        config = work / "audio-savestate-override.cfg"
+        payload = f'savestate_directory = "{savestates.resolve()}"\n'.encode()
+        config.write_bytes(payload)
+        config.chmod(0o600)
+        record = {
+            "schema": route.AUDIO_SAVESTATE_OVERRIDE_SCHEMA,
+            "config_relative_path": f"work-{invocation}/audio-savestate-override.cfg",
+            "config_sha256": hashlib.sha256(payload).hexdigest(),
+            "savestate_directory_relative_path": f"work-{invocation}/savestates",
+        }
+
+        self.assertTrue(route.audio_savestate_override_valid(
+            self.output, invocation, record))
+        config.write_text('savestate_directory = "/tmp/another-run"\n',
+                          encoding="utf-8")
+        config.chmod(0o600)
+        self.assertFalse(route.audio_savestate_override_valid(
+            self.output, invocation, record))
+
+    def test_audio_frontend_command_loads_the_child_append_config(self):
+        invocation = "b" * 32
+        work = self.output / f"work-{invocation}"
+        work.mkdir(mode=0o700)
+        savestates = work / "savestates"
+        savestates.mkdir(mode=0o700)
+        config = work / "audio-savestate-override.cfg"
+        payload = f'savestate_directory = "{savestates.resolve()}"\n'.encode()
+        config.write_bytes(payload)
+        config.chmod(0o600)
+        record = {
+            "schema": route.AUDIO_SAVESTATE_OVERRIDE_SCHEMA,
+            "config_relative_path": f"work-{invocation}/audio-savestate-override.cfg",
+            "config_sha256": hashlib.sha256(payload).hexdigest(),
+            "savestate_directory_relative_path": f"work-{invocation}/savestates",
+        }
+        prepared = {"invocation": invocation,
+                    "executable": Path("RetroArch"),
+                    "config": Path("base.cfg"), "core": Path("core"),
+                    "game": Path("game.zip")}
+        command = route.frontend_route_command(
+            prepared, self.output, audio_variant="action",
+            selector_replay_path=work / "selector-prefix.bsv",
+            audio_savestate_override=record)
+
+        self.assertIn("--appendconfig=" + str(config), command)
+        self.assertIn("--play-replay", command)
+        self.assertEqual(command[command.index("--config") + 1], "base.cfg")
+
+    def test_bsv_route_startup_validates_the_fixed_selector_mask_schedule(self):
+        selectors = self.selector_fixture_inputs()
+        expected = {event["guest_frame_start"]: event["mask"]
+                    for event in selectors}
+        collector = mock.Mock()
+
+        route.configure_startup_input_expectation(
+            collector, uses_bsv_inputs=True, selector_inputs=selectors)
+        collector.expect_mask_schedule.assert_called_once_with(expected)
+        collector.expect_mask.assert_not_called()
+
+        collector.reset_mock()
+        route.configure_startup_input_expectation(
+            collector, uses_bsv_inputs=False, selector_inputs=None)
+        collector.expect_mask.assert_called_once_with(0)
+        collector.expect_mask_schedule.assert_not_called()
 
     def test_task01_binding_reload_rejects_a_changed_baseline_before_child(self):
         manifest = self.make_manifest_value()
@@ -7209,6 +8127,51 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(result["status"], "blocked_or_unknown")
         self.assertFalse(ownership.exists())
 
+    def test_fresh_state_runner_workspace_passes_the_child_smoke_preflight(self):
+        phase_root = ROOT / "local" / "qualification" / "phase09"
+        smoke_spec = importlib.util.spec_from_file_location(
+            "lb2_workspace_handoff_smoke", ROOT / "tests/libretro/retroarch_smoke.py")
+        smoke = importlib.util.module_from_spec(smoke_spec)
+        smoke_spec.loader.exec_module(smoke)
+        observed = {}
+        with tempfile.TemporaryDirectory(
+                prefix="workspace-handoff-", dir=phase_root) as temporary:
+            output = Path(temporary)
+            output.chmod(0o700)
+            manifest = {
+                key: {"resolved_path": output / key}
+                for key in ("core", "game_zip", "observed_core", "witness")
+            }
+
+            def child_preflight(args):
+                root, report = smoke.private_public_state_workspace(args.report)
+                observed["root"] = root
+                observed["report"] = report
+                raise smoke.SmokeBlocked("pre-launch", "synthetic stop after handoff check")
+
+            with mock.patch.object(route, "ROOT", ROOT), \
+                 mock.patch.object(route, "phase09_fresh_state_scene",
+                                   return_value={"scene_sha256": "a" * 64}), \
+                 mock.patch.object(route, "_fresh_state_source_identity",
+                                   return_value={}), \
+                 mock.patch.object(route, "prepare_invocation", return_value={
+                     "game": output / "synthetic-game.zip",
+                     "bios": output / "synthetic-bios.zip",
+                     "comparison": output / "synthetic-comparison.gnmv"}), \
+                 mock.patch.object(route, "find_retroarch_bundle",
+                                   return_value=output / "synthetic-retroarch"), \
+                 mock.patch.object(route, "phase09_independent_state_runner_path",
+                                   return_value=output / "synthetic-runner"), \
+                 mock.patch.object(smoke, "run_private_state", side_effect=child_preflight):
+                result = route.run_fresh_state_qualification(
+                    manifest, output, smoke, "continuation")
+
+            self.assertEqual(result["status"], "blocked_or_unknown", result)
+            self.assertEqual(result["failure"]["stage"], "pre-launch")
+            self.assertEqual(observed["root"], output / "fresh-state-private" /
+                             observed["root"].name)
+            self.assertTrue(observed["report"].is_relative_to(observed["root"]))
+
     def test_fresh_state_workspace_is_derived_from_run_output(self):
         workspace = self.output / "fresh-state-private"
         with mock.patch.dict(os.environ, {}, clear=True), \
@@ -7366,11 +8329,14 @@ class FreshProcessContractTests(unittest.TestCase):
         trace = b"GNSL" + struct.pack(">II", 1, 4) + b"synthetic trace"
 
         def successful_child(command, **_kwargs):
+            self.assertEqual(
+                Path(command[command.index("--runner") + 1]),
+                Path("/synthetic/sdk_state_process"))
             output = Path(command[-1])
             schedule_path = Path(command[command.index("--schedule") + 1])
             schedule = schedule_path.read_bytes()
             self.assertEqual(schedule[:4], b"GNSL")
-            self.assertEqual(struct.unpack(">5I", schedule[4:24]), (1, 2, 4, 0, 7))
+            self.assertEqual(struct.unpack(">5I", schedule[4:24]), (1, 2, 4, 2, 7))
             self.assertEqual([struct.unpack(">I", schedule[offset:offset + 4])[0]
                               for offset in range(24, len(schedule), 4)],
                              context["masks"])
@@ -7394,6 +8360,11 @@ class FreshProcessContractTests(unittest.TestCase):
         self.assertTrue(evidence["prefix_replayed"])
         self.assertEqual(evidence["state"], state)
         self.assertEqual(evidence["trace_sha256"], hashlib.sha256(trace).hexdigest())
+        native_root = work / "independent-reset-prefix"
+        self.assertIn(b"STATE_LOCAL_RESULT",
+                      (native_root / "native-state-supervisor.stdout").read_bytes())
+        self.assertEqual((native_root / "native-state-supervisor.stderr").read_bytes(),
+                         b"")
 
     def test_reset_prefix_witness_rejects_incomplete_synthetic_process_result(self):
         smoke = route.load_smoke()
@@ -7415,13 +8386,63 @@ class FreshProcessContractTests(unittest.TestCase):
             return mock.Mock(returncode=1,
                              stdout=b"STATE_LOCAL_RESULT " +
                              json.dumps(result).encode("utf-8") + b"\n",
-                             stderr=b"")
+                             stderr=b"ASSERTION FAILED sdk.state.local.test\n")
 
         with mock.patch.object(smoke.subprocess, "run", side_effect=incomplete_child):
             with self.assertRaises(smoke.SmokeBlocked):
                 smoke.invoke_independent_reset_prefix_state(
                     Path("/synthetic/sdk_state_process"), Path("/synthetic/bundle.gnmv"),
                     context, work)
+        native_root = work / "independent-reset-prefix"
+        self.assertEqual((native_root / "native-state-supervisor.stderr").read_bytes(),
+                         b"ASSERTION FAILED sdk.state.local.test\n")
+
+    def test_reset_prefix_witness_requires_an_existing_work_parent(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory(prefix="fresh-reset-prefix-parent-") as temporary:
+            missing_parent = Path(temporary) / "not-created"
+            context = {"capture_frame": 2, "masks": [0, 64, 0, 128, 0, 0, 0]}
+            with self.assertRaisesRegex(
+                    smoke.SmokeBlocked, "independent reset-prefix workspace is not fresh"):
+                smoke.invoke_independent_reset_prefix_state(
+                    Path("/synthetic/sdk_state_process"),
+                    Path("/synthetic/bundle.gnmv"), context, missing_parent)
+
+    def test_frontend_native_witness_executes_native_runner_argument(self):
+        smoke = route.load_smoke()
+        with tempfile.TemporaryDirectory(prefix="fresh-native-witness-runner-") as temporary:
+            root = Path(temporary)
+            runner = root / "sdk_state_process"
+            runner.write_bytes(b"synthetic executable")
+            runner.chmod(0o700)
+            work = root / "work"
+            work.mkdir(mode=0o700)
+            observations = {"frames": [
+                {"input_mask": index, "cycle_delta": (index + 1) * 100}
+                for index in range(smoke.CONTINUATION_WINDOW_FRAMES)]}
+            child = mock.Mock(returncode=1, stdout=b"", stderr=b"")
+
+            with mock.patch.object(smoke.subprocess, "run", return_value=child) as run:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked,
+                        "fresh native witness rejected the actual frontend state"):
+                    smoke.invoke_frontend_native_witness(
+                        runner, Path("/synthetic/bundle.gnmv"), b"synthetic state",
+                        observations, work, "runner-argument")
+
+            command = run.call_args.args[0]
+            self.assertEqual(command[0], str(runner))
+            self.assertEqual(command[1], "frontend-import")
+
+            with mock.patch.object(smoke.subprocess, "run") as forbidden_run:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked,
+                        "native state witness must be the executable SDK process runner"):
+                    smoke.invoke_frontend_native_witness(
+                        Path(smoke.__file__),
+                        Path("/synthetic/bundle.gnmv"), b"synthetic state",
+                        observations, work, "wrong-artifact")
+            forbidden_run.assert_not_called()
 
     def test_continuation_log_requires_one_measured_post_suffix_state(self):
         smoke = route.load_smoke()

@@ -11,6 +11,7 @@ Glueyneo is a portable C Neo Geo MVS/AES emulation core. Phase 01 accepted the o
 - Prefer simple concrete modules, defined integer behavior, explicit byte order and checked resource limits. Hardware comments should explain evidence and timing. Avoid speculative frameworks and optimizations without representative profiles.
 - Distinguish emulated hardware time from host pacing. Preserve original hardware behavior, including slowdown, unless an option explicitly describes a deviation.
 - Keep durable saves, emulator snapshots, replay compatibility and public ABI versions separate. Test actual continuation and instance isolation before making those claims.
+- For automated frontend qualification, prefer deterministic simulated input and process-local commands when they preserve the claim being tested. Use OS Accessibility and foreground input only when no equivalent path is established; recurring permission changes are not a routine test prerequisite.
 - Before any command or test that may run for a meaningful time or occupy the shared computer, sanity-check its expected critical path, inspect existing timings/evidence, and look for safe repeated-work reductions first. Use a narrow timed slice when the dominant cost is unclear; label estimates separately from measurements. Keep fast development feedback distinct from full acceptance, and preserve the frozen inputs, thresholds, identities, and evidence requirements when optimizing.
 
 ## Evidence and documentation
@@ -49,5 +50,8 @@ Glueyneo is a portable C Neo Geo MVS/AES emulation core. Phase 01 accepted the o
 
 - Keep chat updates focused on outcomes, decisions, blockers, and the next action. Put workflow details, hashes, audit history, and exhaustive test counts in linked artifacts unless they affect a decision or action.
 - Surface only details the user needs to decide or act; keep routine GSD bookkeeping out of chat.
+- Answer the user's direct question first. When blocked, name the missing item and its effect in plain language; avoid workflow jargon, repeated status boilerplate, and long explanations. Give only the next action the user actually needs to take.
+- At workflow handoffs, state whether context can be cleared, what checkout or private evidence must be kept, the exact next command, what it starts, and who acts next. Give this as a direct recommendation, not a generic "would you like to resume?" question.
+- Treat continuation within the approved task as the default. If approval is required, name the exact scope or acceptance change, recommend one path, and explain why approval matters.
 
 These rules capture project preferences, not an assertion that the proposed tooling, tests or automation already exists. Respect applicable runtime permissions and higher-priority instructions.

@@ -229,13 +229,186 @@ source identity, applicable tests and an update strategy.
   acceptance contract. Follow installed GSD deviation/debug rules for genuine
   scope, architecture or security decisions and repeated failed fixes.
 - Treat files named by private or ignored qualification manifests as immutable
-  evidence inputs. Before configuring or compiling, check their identities and
-  verify the selected build preset resolves to a separate binary directory
-  and rejects inherited output or CMake code-hook overrides; check the
-  identities again afterward. Never rebuild over a pinned artifact or change
-  its manifest digest to make the run pass. An identity mismatch is a stop
-  until the exact input is restored or a separately authorized evidence change
-  is made.
+  evidence inputs. Before the first configure or build command, run the
+  manifest's no-launch build preflight against the exact preset and confirm
+  every input path is outside that preset's binary directory. If an input is
+  currently stored in a build directory, copy the complete required pair to a
+  new owner-only, read-only content-addressed directory outside every build
+  tree and create a new manifest before building. A checksum detects changed
+  bytes; it does not stop a build from replacing the file. Check identities
+  again after the build. Never build over a pinned artifact or change its
+  manifest digest to make the run pass. An identity mismatch is a stop until
+  the exact input is restored or a separately authorized evidence change is
+  made.
+- Before creating a route/audio manifest for a new attempt, reserve a fresh
+  owner-only output root with no-replace creation and bind that exact root in
+  both `output_dir` and `shared_screenshot_directory`. Keep the latter exactly
+  `<output_dir>/shared-screenshots`; audio runs must create that owner-only
+  directory before launch because their recorder requires it to exist. Updating
+  only an environment variable cannot move a manifest-bound output. Build an
+  audio manifest from the latest validated route identity and confirm its
+  route-tool and witness digests match before binding. For child receipts,
+  compute relative artifact paths from the same child output root that the
+  validator reopens; keep shared recorder/configuration artifacts at the
+  enclosing audio root.
+- Preflight cross-module filesystem handoffs with the exact workspace and
+  report paths the orchestrator will pass to the child library. Separate unit
+  checks can miss a deterministic contract mismatch, such as an orchestrator
+  creating an owner-only ignored Phase 09 workspace that the smoke helper
+  rejects solely because it is inside the checkout. Add a no-launch integration
+  regression that sends the real generated path through the child's actual
+  workspace validator; preserve its owner/mode/ignore checks and keep ordinary
+  checkout paths rejected.
+- Before a fixed-deadline guest route, estimate wall time from the required
+  guest rows and the latest comparable measured throughput; label results from
+  stale source identities as diagnostics, not acceptance evidence. Sample host
+  load against logical processors when available, treating it as context rather
+  than proof of cause. If a live run falls far below expected throughput while
+  the host is heavily loaded, preserve its failure and wait for materially
+  better conditions before another full run. Keep the frozen deadline; do not
+  raise it to make a slow run finish, and do not terminate processes that
+  cannot be attributed to this task.
+- For paired frontend children, do not let a shared base config direct their
+  savestate/replay slots into the enclosing audio work directory. Give each
+  cold child an owner-only savestate directory selected by a minimal
+  per-child `--appendconfig`; retain and validate its digest and confirm the
+  frontend log resolves that directory under the child's output root. Preserve
+  the shared base config identity across the pair.
+- `Path.mkdir(mode=0o700, parents=True)` does not apply that requested mode to
+  intermediate parents; they are created using the process umask. Create every
+  private directory level explicitly and add a mode regression for each
+  retained work/capture/state directory before another live run.
+- Before a bounded live qualification, compare the frozen schedule's maximum
+  sample and callback-record counts with the core, parser, log, and retained
+  receipt limits. The smallest applicable limit must fit the schedule with
+  headroom, or the run is not ready to launch. Size the bound to the measured
+  schedule plus margin, not an arbitrary oversized campaign. Keep each stream
+  bounded and preserve an explicit overflow failure.
+- When a supervisor relies on separate native child processes, save each
+  child's bounded merged output to an owner-only, no-replace log immediately
+  after it exits. A summarized failure should still retain the child's exact
+  assertion and field/offset diagnostics, so the next investigation does not
+  need to recreate a costly frontend capture merely to recover process output.
+  Cover the byte cap, private permissions, and no-replace behavior in a fast
+  generated test.
+- When a live route catches an unexpected internal exception, keep the public
+  failure reason generic but retain a bounded traceback in its owner-only work
+  directory and bind the path, size, truncation status and digest into the
+  failure receipt. Do not print the traceback to chat or ordinary logs. A
+  generated test should prove the cap, permissions, receipt binding and
+  no-replace behavior before another expensive route is launched.
+- On managed macOS, `/usr/bin/pgrep` may fail because its process-list service
+  is unavailable even while the native process table can be read. Keep the
+  single-instance guard, but enumerate with bounded `libproc` PID/path calls;
+  skip only processes that disappear during the scan and fail closed on
+  inaccessible identities or a truncated PID buffer. Cover those cases with
+  generated tests and exercise the native API before a live launch.
+- If RetroArch exits before its startup marker, bind its exit code and bounded
+  log sizes into the private failure receipt. A generic early-exit reason and
+  empty process log do not reveal whether the frontend crashed or simply
+  returned before initialization.
+- When process-start replay can deliver its first scheduled input near a
+  startup-readiness callback, do not require neutral input for the entire
+  readiness read. Bind the collector to the exact frozen sample-to-mask
+  schedule from the outset, then keep the later event/frame checks. This
+  accepts the scheduled sample that arrives in the same buffered read as
+  readiness while still rejecting any mask at the wrong sample.
+- If a paused screenshot guard detects progress, retain both before/after
+  guest-frame and video-callback sequence numbers in the private failure
+  receipt. The reason alone cannot distinguish a delayed callback from a guest
+  frame advancing, and repeating a full route without that distinction wastes
+  a complete frontend run.
+- For the pinned RetroArch macOS build, keep stderr as the authoritative runtime
+  and callback log. Its `verbosity.c` also mirrors logs to buffered stdout, so
+  merging whole streams duplicates observer records. When a process-local
+  command returns its acknowledgement on stdout, drain that stream separately,
+  discard mirrored log lines, and retain only the bounded recognized protocol
+  replies. Sending stdout to `DEVNULL` can make a real command succeed while
+  the supervisor waits forever for an acknowledgement it discarded. Keep
+  generated launch and stream-pump tests for this split contract.
+- The pinned RetroArch BSV reader omits the neutral bootstrap mask and consumes
+  its first stored row at guest frame 2. Map a frozen guest-frame target `N` to
+  mask index `N-1`; validate the sampled guest-frame sequence, not only the
+  generated array. Keep compatibility-prefix indexing and route replay indexing
+  distinct where their bootstrap conventions differ.
+- The diagnostic core has a fixed 1,024-record observation cap. A 3,600-frame
+  route must not enable dense L3 video observation for every row. Derive dense
+  windows from the frozen selector events and source-bound screenshot frames,
+  conservatively bound B/S/V/R/P records before launch, and retain the explicit
+  exhaustion marker as a failure.
+- When a child creates receipt inputs itself, reap it first, then check and
+  tighten each retained file to owner-only before hashing or reopening it.
+  A private parent directory does not satisfy a file-mode contract.
+- Before a long stateful frontend run, inspect the exact pinned version's
+  control flow and probe the risky command transition with a short bounded
+  route. A successful stdin write proves only delivery to a pipe. Require a
+  frontend/core acknowledgement tied to the intended frame and a following
+  sentinel that proves the control took effect. Record issued commands
+  separately from observed results; never set a completion field when the
+  command is merely written. Keep video-callback sequence separate from
+  per-frame input/audio rows when the frontend can pause between video calls.
+- RetroArch can sort savestates into a per-core subdirectory even when an
+  explicit `savestate_directory` is configured. On 2026-11-09 the LB2 route
+  wrote `lastbld2.replay0` at the configured directory root while RetroArch
+  resolved slot zero under a `Glueyneo` child directory. The selector replay
+  reached natural EOF, but that only proved the prior replay ended; it did not
+  prove the next slot file was discoverable. For process-local replay
+  replacement, explicitly disable per-core, per-content and content-directory
+  savestate sorting, validate those effective config values before launch, and
+  compare RetroArch's logged runtime `.state` target with the configured
+  private path as soon as startup is ready. Derive the `.replay0` location from
+  that observed target, require natural EOF before slot playback, and bind both
+  paths and markers in the raw receipt validator. A successful stdin write or
+  EOF marker alone is not slot-readiness evidence.
+- On 2026-11-09, a `PAUSE_TOGGLE` + `PLAY_REPLAY_SLOT 0` batch after the route's
+  final `FRAMEADVANCE` let RetroArch run 114 guest frames before the command
+  reply timed out; nine observed nonzero rows matched the active BSV schedule.
+  This shows the batch started playback but lost the intended paused boundary.
+  An earlier direct slot-command attempt stayed at the readiness frame, but it
+  timed out before a frame step could prove whether playback started. The next
+  bounded route attempt queues the direct slot command while paused, then uses
+  the existing frame-step witness to verify the actual BSV masks before waiting
+  for the reply. That direct attempt did observe the active BSV masks, but the
+  reply still timed out because its launcher sent stdout to `DEVNULL` while the
+  supervisor read stderr. The pinned `command_play_replay_slot` implementation
+  calls the stdin replier on stdout
+  ([pinned source](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/command.c#L771)).
+  The fix drains stdout separately, discards mirrored log lines, and retains
+  only recognized protocol replies in an owner-only bounded file. The strict
+  receipt reopens that file and checks its exact reply and digest. A successful
+  slot route also showed one later replay-completion marker after active input,
+  but still only one natural EOF for the selector replay. The validator allows
+  at most that one later completion and requires it to follow an observed active
+  input row. Preserve the explicit reply and exact sampled-frame alignment as
+  acceptance evidence; do not substitute a pipe write or EOF marker.
+- Before launching an expensive cross-component qualification, run the
+  independent native witness against a generated fixture for the selected
+  hardware profile. Check its accepted profile, region count and media-size
+  bound against the route's actual media contract. Keep that compatibility
+  check in the fast CTest path so a witness that only understands an older
+  profile fails before a frontend process starts.
+- Give the native witness executable and the Python file that orchestrates it
+  distinct names and identity fields in receipts. Before a frontend run, verify
+  the resolved native runner is an executable file and use a generated test to
+  assert that the subprocess receives that exact path; never pass the tracer
+  source path merely because both artifacts are called a witness.
+- Compare output hashes only for traces with the same documented format and
+  frame schema. For independent traces with different encodings, decode and
+  compare the shared input, time, video and audio fields instead of expecting
+  their raw file hashes to match.
+- For an explicitly authorized fail-forward identity migration, keep the old
+  manifest and failure receipt unchanged. Put the replacement core pair in a
+  new owner-only, read-only content-addressed directory outside every build
+  tree, write a new manifest, and record source revision plus toolchain
+  provenance. Do not treat the new identity as accepted until its actual
+  behavior passes the existing independent witness checks.
+- The isolated native state runner embeds `GLUEYNEO_SOURCE_REVISION` at build
+  time. After any commit that moves `HEAD`, including documentation-only
+  commits, reconfigure and rebuild `owned-debug-isolated` before using its
+  reset-prefix result for input-compatibility acceptance. Source-content
+  identity can match while the embedded revision is stale; keep the failed
+  witness output, rebuild after the commit, and execute a fresh no-replace
+  compatibility run instead of weakening its source-revision check.
 - Reserve room inside the approved budget for independent review, targeted
   fixes, regression tests and re-review. A reproducible finding triggers repair
   when it fits the agreed scope and budget. If a resource threshold prevents a

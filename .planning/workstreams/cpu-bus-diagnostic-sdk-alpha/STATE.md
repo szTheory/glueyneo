@@ -759,3 +759,30 @@ witness evidence. Do not edit the manifest or substitute a newly built core.
 Phase 09 and FRONT-04 remain incomplete, and phase verification must not run.
 Context can be cleared while preserving this checkout, the ignored execution
 settings, the failed receipt, and the prior private evidence.
+
+## Current Handoff (2026-11-09): Wave 5 Route Timed Out
+
+Plan 09-05 Task 01 passed its current-source actual input-compatibility run.
+Task 02 launched the pinned route and retained five captures through P2
+confirmation, but the run reached only 2,290 of 3,660 guest rows before its
+fixed 180-second deadline. The preserved receipt says
+`fixed-route-deadline-exceeded`; this is a failure. Details and the distinction
+from older, stale timing data are in
+`phases/09-last-blade-2-and-safe-progress/09-05-CHECKPOINT.md`.
+
+Post-run host samples reported 18 logical processors and one-minute load
+varying between 17 and 39. This may explain the slowdown but does not prove
+its cause. OS process inspection was denied, so no unrelated process was
+touched. Do not increase the deadline or run audio/Task 03 from this failed
+route. Wait until host load is materially lower, allocate a fresh private route
+output, and retry the same fixed route when conditions support its existing
+budget. No additional core, ROM, BIOS, or user action is needed.
+
+Plan 09-05, Phase 09, and FRONT-04 remain incomplete. After host load settles,
+resume with:
+
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`
+
+This resumes only Wave 5; Task 02 must pass before audio binding or Task 03
+starts. Keep this checkout, ignored settings, and all private route and
+compatibility evidence. Context can be cleared.

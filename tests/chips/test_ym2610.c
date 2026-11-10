@@ -77,6 +77,12 @@ static uint64_t load_be64(const uint8_t *source) {
     return value;
 }
 
+static uint32_t load_be32(const uint8_t *source) {
+    return ((uint32_t)source[0] << 24u) |
+           ((uint32_t)source[1] << 16u) |
+           ((uint32_t)source[2] << 8u) | (uint32_t)source[3];
+}
+
 static int create_candidate_at_clock(uint64_t now, uint8_t **state_bytes,
                                      size_t *state_size,
                                      ym2610_candidate **candidate,
@@ -226,6 +232,54 @@ static void timer_deadline_overflow_latches_limit_and_reset_recovers(void) {
     ym2610_candidate_destroy(overflow_candidate);
     free(boundary_bytes);
     free(overflow_bytes);
+}
+
+static void continuing_ssg_envelope_state_above_six_bits_restores(void) {
+    enum {
+        YM2610_SSG_STATE_OFFSET = 861,
+        YM2610_SSG_ENVELOPE_STATE_OFFSET = YM2610_SSG_STATE_OFFSET + 16 + 12 + 12 + 4
+    };
+    test_callbacks userdata = {0};
+    ym2610_candidate *candidate = NULL;
+    ym2610_candidate *staged = NULL;
+    ym2610_candidate_state_detail detail = {0};
+    int32_t samples[TEST_SAMPLES * 3] = {0};
+    uint8_t *state = NULL;
+    size_t state_size = 0u, written = 0u, produced = 0u;
+
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_create(&CALLBACKS, &userdata, &candidate));
+    write_register(candidate, 0x0bu, 0u);
+    write_register(candidate, 0x0cu, 0u);
+    write_register(candidate, 0x0du, 0x0eu);
+    write_register(candidate, 0x08u, 0x10u);
+    for (size_t chunk = 0u; chunk < 2u; ++chunk) {
+        produced = 0u;
+        TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+            ym2610_candidate_clock(candidate, 4096u, samples, TEST_SAMPLES,
+                                   &produced));
+        TEST_ASSERT_EQUAL_UINT(TEST_SAMPLES, produced);
+    }
+
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_size(candidate, &state_size));
+    state = malloc(state_size);
+    TEST_ASSERT_NOT_NULL(state);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK,
+        ym2610_candidate_state_capture(candidate, state, state_size, &written));
+    TEST_ASSERT_EQUAL_UINT(state_size, written);
+    TEST_ASSERT_EQUAL_UINT32(0x0eu, state[YM2610_SSG_STATE_OFFSET + 13]);
+    TEST_ASSERT_TRUE(load_be32(state + YM2610_SSG_ENVELOPE_STATE_OFFSET) > 63u);
+
+    const ym2610_candidate_status stage_status = ym2610_candidate_state_stage(
+        state, written, &staged, &detail);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_OK, stage_status);
+    TEST_ASSERT_NOT_NULL(staged);
+    TEST_ASSERT_EQUAL_INT(YM2610_CANDIDATE_STATE_REASON_NONE, detail.reason);
+
+    ym2610_candidate_destroy(staged);
+    ym2610_candidate_destroy(candidate);
+    free(state);
 }
 
 static void program_ssg_tone(ym2610_candidate *candidate) {
@@ -651,6 +705,7 @@ int main(int argc, char **argv) {
     RUN_TEST(callback_failure_latches_until_reset_and_exceptions_are_contained);
     RUN_TEST(capacities_and_clock_limits_fail_before_mutation);
     RUN_TEST(timer_deadline_overflow_latches_limit_and_reset_recovers);
+    RUN_TEST(continuing_ssg_envelope_state_above_six_bits_restores);
     RUN_TEST(state_validation_bypass_hook_is_active_and_single_use);
     return UNITY_END();
 }
