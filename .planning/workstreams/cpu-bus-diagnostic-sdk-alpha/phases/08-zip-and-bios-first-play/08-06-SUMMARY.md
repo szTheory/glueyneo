@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**Earlier Terminal campaigns retain their covered-source results. The current run passed all audio traces and controls, and the first visual case passed native RGB comparison. A historical-config check rejected the later P2 keyboard map; its narrow compatibility repair now passes regression, offline capture checks and independent review. Fresh full qualification remains necessary, with current scene, memory and recovery acceptance incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**Earlier campaigns retain their covered-source results. Current component evidence includes all audio roles/controls and the first visual native RGB pass at earlier source, plus a fresh actual recovery diagnostic passing notification, valid retry, sentinels and cleanup. Explicit owned-PID activation and process-local recovery/capture repairs are under final verification before a fresh full campaign. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 

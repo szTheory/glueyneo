@@ -1583,6 +1583,7 @@ class Phase08RecoveryCliTests(unittest.TestCase):
         starts = {}
         events = []
         tick = [1000]
+        monotonic = [0.0]
 
         class FakeProcess:
             def __init__(self, pid):
@@ -1641,8 +1642,8 @@ class Phase08RecoveryCliTests(unittest.TestCase):
                 core, Path(args.content), {**app_identity, "content_route": "zip",
                                           "content_kind": "selected-mvs"}),
             "clock_ns": lambda: tick.__setitem__(0, tick[0] + 10) or tick[0],
-            "monotonic": time.monotonic,
-            "sleep": lambda _seconds: None,
+            "monotonic": lambda: monotonic[0],
+            "sleep": lambda seconds: monotonic.__setitem__(0, monotonic[0] + seconds),
             "read_process_start": lambda pid: starts.get(pid),
             "frontmost_pid": lambda: current_pid[0],
             "capture_window": capture,
@@ -1651,6 +1652,7 @@ class Phase08RecoveryCliTests(unittest.TestCase):
             "preflight_keyboard_posting": lambda **_kwargs: None,
             "post_key_transition": lambda *_args, **_kwargs: None,
             "release_neutral_input": lambda process: events.append(("release", process.pid)),
+            "terminate_frontend": lambda process: process.terminate(),
             "reap_frontend": reap,
             "kill_launched_group": lambda process: process.kill(),
         }
@@ -1680,8 +1682,12 @@ class Phase08RecoveryCliTests(unittest.TestCase):
             system = work / "system"
             system.mkdir()
             shutil.copyfile(bios, system / "neogeo.zip")
+            savestates = work / "savestates"
+            savestates.mkdir()
             config = smoke.write_frontend_config(work, capture_dir, direct_log=True,
-                                                 system_directory=system)
+                                                 system_directory=system,
+                                                 savestates=savestates,
+                                                 process_local_input=True)
             with config.open("a", encoding="utf-8") as stream:
                 stream.write('config_save_on_exit = "false"\n')
             text = config.read_text(encoding="utf-8")
@@ -1704,6 +1710,7 @@ class Phase08RecoveryCliTests(unittest.TestCase):
                 "configuration_sha256": smoke.sha256(config),
                 "selected_bundle_sha256": smoke.sha256(normalized_bundle[0]),
                 "content_route": "zip", "frontend_content_sha256": smoke.sha256(game),
+                "process_local_input": True,
                 "system_bios_sha256": smoke.sha256(bios),
                 "system_directory_scope": "isolated", "observations": observations,
                 "adapter_frame_witness": {"policy": "libretro_video_callback_v1",

@@ -5346,7 +5346,7 @@ def _active_scene_frontend_args(core: dict[str, object], capture_directory: Path
         content_route=content_route,
         system_bios=media_pair[1] if is_zip else None,
         comparison_bundle=normalized,
-        process_local_input=is_zip)
+        process_local_input=is_zip, activate_owned_pid=is_zip)
 
 
 def _active_frontend_events_valid(actual, events, invocation_id) -> bool:
@@ -6990,7 +6990,7 @@ def _create_phase08_recovery_services(
             return None
         return factory(core=core, frontend_identity=app_identity,
                        configuration_identity=configuration_identity,
-                       report_directory=report)
+                       report_directory=report, process_local_input=True)
     except (OSError, RuntimeError, TypeError, ValueError, AttributeError):
         return None
 

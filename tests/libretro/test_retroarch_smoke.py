@@ -75,7 +75,8 @@ class PrivateFirstFaultDiagnosticBuildTests(unittest.TestCase):
 
 class Phase08RecoveryLifecycleTests(unittest.TestCase):
     @staticmethod
-    def _fixture(root: Path, *, fault: str | None = None):
+    def _fixture(root: Path, *, fault: str | None = None,
+                 process_local_input: bool = False, bind_configuration: bool = False):
         from contextlib import nullcontext
         from tools.mvs import qualify_local_boot as q
 
@@ -99,6 +100,20 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             "core_sha256": core_identity["sha256"],
         }
         base_configuration = {"effective_sha256": "6" * 64}
+        if bind_configuration:
+            reference = root / "reference"
+            work, screenshots, system = (reference / name for name in ("work", "captures", "system"))
+            for directory in (work, screenshots, system, work / "savestates"):
+                directory.mkdir(parents=True, exist_ok=True)
+            config = smoke.write_frontend_config(
+                work, screenshots, direct_log=True, system_directory=system,
+                savestates=work / "savestates", process_local_input=True)
+            with config.open("a") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            base_configuration = q._frontend_configuration_identity(
+                config.read_text(), work_directory=work, capture_directory=screenshots,
+                system_directory=system, process_local_input=True)
+            assert isinstance(base_configuration, str)
         processes = []
         events = []
         current_pid = [None]
@@ -143,6 +158,7 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             if fault == "retry_spawn" and ordinal == 1:
                 raise OSError("synthetic retry spawn failure")
             process = FakeProcess(pid)
+            process.stdin_setting = _kwargs.get("stdin")
             current_pid[0] = pid
             child_starts[pid] = f"owned-start-{pid}"
             processes.append(process)
@@ -165,9 +181,13 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             events.append(("capture", pid, owner))
             return {"owner_pid": owner, "window_id": 42}
 
+        recognition_calls = []
         def recognize(_path):
+            recognition_calls.append(_path)
             if fault == "ocr_error":
                 raise OSError("synthetic OCR failure")
+            if fault == "notification_late" and len(recognition_calls) == 1:
+                return "notification_not_observed"
             return "notification_not_observed" if fault == "wrong_notification" else "missing_sm1_visible"
 
         def reap(process, _timeout):
@@ -214,6 +234,7 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             "preflight_keyboard_posting": lambda **_kwargs: None,
             "post_key_transition": lambda *_args, **_kwargs: None,
             "release_neutral_input": release,
+            "terminate_frontend": lambda process: process.terminate(),
             "reap_frontend": reap,
             "kill_launched_group": kill_group,
         }
@@ -222,7 +243,8 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             return None, (game, bios, core, progress, scratch, captures, report), processes, events
         services = factory(core=core_identity, frontend_identity=app_identity,
                            configuration_identity=base_configuration,
-                           report_directory=report, host_services=host)
+                           report_directory=report, host_services=host,
+                           process_local_input=process_local_input)
         identity_context = {
             "input_identity": {"game_zip_sha256": smoke.sha256(game),
                                "bios_zip_sha256": smoke.sha256(bios)},
@@ -238,6 +260,79 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
         with mock.patch.object(q, "ignored", return_value=True):
             outcome = q._phase08_zip_recovery_observation(result)
         return (result, outcome), (game, bios, core, progress, scratch, captures, report), processes, events
+
+    def test_process_local_recovery_matches_real_visual_config_digest_with_closed_stdin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, processes, events = self._fixture(
+                Path(temporary), process_local_input=True, bind_configuration=True)
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(outcome["outcome"], "pass")
+            self.assertEqual(len(processes), 2)
+            for process in processes:
+                self.assertIs(process.stdin_setting, subprocess.DEVNULL)
+                self.assertTrue(process.terminated)
+            commands = [event[2] for event in events if event[0] == "spawn"]
+            self.assertIn("--load-menu-on-error", commands[0])
+            self.assertLess(commands[0].index("--load-menu-on-error"), commands[0].index("-L"))
+            self.assertNotIn("--load-menu-on-error", commands[1])
+            for event in events:
+                if event[0] == "spawn":
+                    command = event[2]
+                    config = Path(command[command.index("--config") + 1])
+                    self.assertIn('stdin_cmd_enable = "true"', config.read_text())
+                    self.assertTrue((config.parent / "savestates").is_dir())
+
+    def test_process_local_recovery_requires_a_configuration_digest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            for value in ({"effective_sha256": "6" * 64}, [], "short", "g" * 64):
+                with self.subTest(value_type=type(value).__name__):
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "configuration"):
+                        smoke.create_phase08_recovery_services(
+                            core={}, frontend_identity={}, configuration_identity=value,
+                            report_directory=Path(temporary), process_local_input=True)
+
+    def test_notification_readiness_retry_preserves_failed_capture_and_deadline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, processes, _events = self._fixture(
+                Path(temporary), fault="notification_late",
+                process_local_input=True, bind_configuration=True)
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(outcome["outcome"], "pass")
+            attempts = result["recovery_observation"]["notification_attempts"]
+            self.assertEqual([row["outcome"] for row in attempts], ["fail", "pass"])
+            paths = [Path(row["witness"]["capture_path"]) for row in attempts]
+            self.assertEqual(len(set(paths)), 2)
+            self.assertTrue(all(path.is_file() for path in paths))
+            child = result["child_invocations"][0]
+            self.assertTrue(all(child["started_at_ns"] <= row["witness"]["captured_at_ns"] <=
+                                child["capture_deadline_ns"] for row in attempts))
+            self.assertTrue(all(process.returncode is not None for process in processes))
+
+    def test_notification_retry_cannot_accept_images_over_the_shared_capture_budget(self):
+        encoded = active_png_fixture(b"owned synthetic frontend window", width=800, height=600)
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(smoke, "TITLE_CAPTURE_MAX_BYTES", len(encoded) + 1):
+            (result, outcome), _paths, _processes, _events = self._fixture(
+                Path(temporary), fault="notification_late",
+                process_local_input=True, bind_configuration=True)
+            self.assertEqual(result["status"], "incomplete")
+            self.assertNotEqual(outcome["outcome"], "pass")
+            captures = _paths[5]
+            self.assertLessEqual(sum(path.stat().st_size for path in captures.rglob("*.png")),
+                                 len(encoded) + 1)
+            failures = list(captures.rglob("*.oversize.json"))
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(json.loads(failures[0].read_text())["reason"],
+                             "retained_png_budget_exceeded")
+            attempts = result["recovery_observation"]["notification_attempts"]
+            self.assertEqual(attempts[-1], {
+                "outcome": "unknown", "witness": None,
+                "reason": "retained_png_budget_exceeded"})
+            for row in attempts:
+                if row["outcome"] == "pass":
+                    capture = Path(row["witness"]["capture_path"])
+                    self.assertTrue(capture.is_file())
+                    self.assertEqual(smoke.sha256(capture), row["witness"]["capture_sha256"])
 
     def test_production_two_child_order_and_evidence(self):
         self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
@@ -330,6 +425,69 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
 
 
 class Phase08RecoveryObservationTests(unittest.TestCase):
+    def test_native_window_capture_removes_oversized_output_and_retains_failure(self):
+        for timed_out in (False, True):
+            with self.subTest(timed_out=timed_out), tempfile.TemporaryDirectory() as temporary:
+                destination = Path(temporary) / "capture.png"
+                def execute(command, **kwargs):
+                    if command[0] == smoke.TITLE_OCR_EXECUTABLE:
+                        return subprocess.CompletedProcess(command, 0, "812 42\n", "")
+                    destination.write_bytes(b"x" * 65)
+                    if timed_out:
+                        raise subprocess.TimeoutExpired(command, 1)
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                with mock.patch.object(smoke.sys, "platform", "darwin"), \
+                        mock.patch.object(smoke, "TITLE_CAPTURE_MAX_BYTES", 64):
+                    self.assertIsNone(smoke._capture_owned_frontend_window(
+                        mock.Mock(pid=812), destination, execute=execute))
+                self.assertFalse(destination.exists())
+                failure = destination.with_name("capture.png.oversize.json")
+                self.assertEqual(json.loads(failure.read_text()), {
+                    "status": "capture_rejected", "reason": "retained_png_budget_exceeded",
+                    "observed_bytes": 65, "allowed_bytes": 64})
+                self.assertEqual(failure.stat().st_mode & 0o777, 0o600)
+
+    def test_native_window_capture_uses_only_selected_owner_and_keeps_bounds(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "capture.png"
+            process = mock.Mock(pid=812)
+            calls = []
+            def execute(command, **kwargs):
+                calls.append((command, kwargs))
+                if command[0] == smoke.TITLE_OCR_EXECUTABLE:
+                    return subprocess.CompletedProcess(command, 0, "812 42\n", "")
+                destination.write_bytes(active_png_fixture(width=640, height=480))
+                return subprocess.CompletedProcess(command, 0, "", "")
+            with mock.patch.object(smoke.sys, "platform", "darwin"):
+                self.assertEqual(smoke._capture_owned_frontend_window(
+                    process, destination, execute=execute), {"owner_pid": 812, "window_id": 42})
+            self.assertEqual(calls[1][0], ["/usr/sbin/screencapture", "-x", "-o", "-t", "png",
+                                         "-l42", str(destination)])
+            self.assertGreater(calls[1][1]["timeout"], 0)
+            self.assertLessEqual(calls[1][1]["timeout"], 12)
+            for output in ("999 42\n", "812 0\n", "not an owner\n"):
+                destination.unlink()
+                run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, output, ""))
+                with mock.patch.object(smoke.sys, "platform", "darwin"):
+                    self.assertIsNone(smoke._capture_owned_frontend_window(
+                        process, destination, execute=run))
+                run.assert_called_once()
+                self.assertFalse(destination.exists())
+                destination.write_bytes(b"sentinel")
+
+    @unittest.skipUnless(sys.platform == "darwin" and Path(smoke.TITLE_OCR_EXECUTABLE).is_file(),
+                         "native capture helper requires macOS and Swift")
+    def test_native_capture_helper_compiles_and_rejects_invalid_pid_without_capture(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "never-created.png"
+            environment = dict(smoke.TITLE_OCR_ENVIRONMENT,
+                               GLUEYNEO_TARGET_PID="0", GLUEYNEO_WINDOW_CAPTURE=str(destination))
+            result = subprocess.run(
+                [smoke.TITLE_OCR_EXECUTABLE, "-e", smoke.FRONTEND_WINDOW_CAPTURE_SCRIPT],
+                capture_output=True, text=True, check=False, timeout=12, env=environment)
+            self.assertEqual(result.returncode, 2, "native helper must compile and hit its invalid-PID guard")
+            self.assertFalse(destination.exists())
+
     @staticmethod
     def _observe(root, *, ocr="missing_sm1_visible", at=150,
                  process_start="owned-start-identity", captured_owner=731,
@@ -4464,8 +4622,15 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 ({"events": [[1, 0x40], [2, 0]], "capture_frames": [],
                   "active_frames": 3}, "muted", replay),
             )
-            for schedule, audio_control, input_replay in cases:
-                with self.subTest(process_local_replay=input_replay is not None):
+            for case_index, (schedule, audio_control, input_replay) in enumerate(cases * 3):
+                # Exercise the same cold/replayed routes with explicit native
+                # activation and with the default no-activation behavior.
+                assisted = case_index >= len(cases)
+                activation_ok = case_index < 2 * len(cases)
+                expected_message = ("stop after process-local owner entry" if activation_ok
+                                    else "owned-PID activation could not be confirmed")
+                with self.subTest(process_local_replay=input_replay is not None,
+                                  owned_activation=assisted, activation_confirmed=activation_ok):
                     order = []
                     self.sampler.stop.reset_mock()
                     self.sampler.stop.side_effect = lambda: (
@@ -4475,7 +4640,10 @@ class ActiveSceneObservationTests(unittest.TestCase):
                     args = mock.Mock(timeout=1, capture_dir=root / str(uuid.uuid4()),
                                      child_pid_file=None, content=game,
                                      comparison_bundle=game, system_bios=bios,
-                                     process_local_input=True)
+                                     process_local_input=True, activate_owned_pid=assisted)
+                    collector.drain.side_effect = (
+                        [[{"event_kind": "V"}], [{"event_kind": "R"}]]
+                        if assisted else stop)
                     launch_process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4327)
                     launch_process.poll.return_value = None
                     def cleanup_with_failure(_owner):
@@ -4490,6 +4658,9 @@ class ActiveSceneObservationTests(unittest.TestCase):
                                            side_effect=AssertionError("process-local path used keyboard preflight")) as preflight, \
                          mock.patch.object(smoke, "HeldMVSKeys",
                                            side_effect=AssertionError("process-local path created keyboard owner")) as held_keys, \
+                         mock.patch.object(smoke, "activate_owned_frontend_pid", return_value=activation_ok) as activate, \
+                         mock.patch.object(smoke, "_run_process_local_startup", side_effect=stop), \
+                         mock.patch.object(smoke.OwnedActiveSceneInput, "verify_runtime_state_path", side_effect=stop), \
                          mock.patch.object(smoke.OwnedActiveSceneInput, "cleanup",
                                            autospec=True,
                                            side_effect=cleanup_with_failure) as cleanup, \
@@ -4498,18 +4669,27 @@ class ActiveSceneObservationTests(unittest.TestCase):
                          mock.patch.object(smoke, "record_child_pid"), \
                          mock.patch.object(smoke, "retain_frontend_logs", return_value=("unknown", [], [])), \
                          mock.patch.object(smoke.subprocess, "Popen", return_value=launch_process) as launch:
-                        with self.assertRaisesRegex(smoke.SmokeBlocked,
-                                                    "stop after process-local owner entry") as raised:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, expected_message) as raised:
                             smoke.run_mvs_active_scene(
                                 args, schedule, invocation_id="c" * 32,
                                 audio_control=audio_control, input_replay=input_replay)
                     preflight.assert_not_called()
                     held_keys.assert_not_called()
+                    if assisted:
+                        activate.assert_called_once_with(launch_process)
+                    else:
+                        activate.assert_not_called()
                     cleanup.assert_called_once()
                     self.assertEqual(order, ["owner-reap", "rss-sampler-stop"],
                                      "RSS sampling must continue through owned-child cleanup")
-                    self.assertEqual(raised.exception.stage, "synthetic",
+                    self.assertEqual(raised.exception.stage, "synthetic" if activation_ok else "activation",
                                      "cleanup failure must not replace the primary failure")
+                    if assisted:
+                        self.assertIn("owned_pid_activation", raised.exception.diagnostic)
+                        self.assertEqual(raised.exception.diagnostic["owned_pid_activation"], {
+                            "method": "native AppKit activation with owned-PID readback",
+                            "confirmed": activation_ok,
+                        })
                     self.assertEqual(
                         raised.exception.diagnostic["secondary_cleanup_failure"],
                         "synthetic owned-child cleanup failure")

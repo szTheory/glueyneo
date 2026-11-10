@@ -217,3 +217,100 @@ config/ZIP/recovery tests then passed, and the retained real visual config
 and exact input gates passed read-only reevaluation. Focused independent
 review found no unintended acceptance widening. The earlier failed record
 was not rewritten or promoted. A new current-source campaign is still needed.
+
+## c7258d60: background throughput and explicit activation assistance
+
+The next fresh campaign passed normal audio, then the omitted-fire frontend
+hit its unchanged 120-second deadline after 3,450 callbacks. No runtime fault
+or observer-cap exhaustion was logged; the final successful video witness was
+3,424. The command returned after 301.348 seconds including the earlier
+normal/native trace, and cleanup left no RetroArch process. No outer Phase 08
+report was produced at this early control failure; its absence is explicit.
+
+- Invocation/log/completion: `build/phase08-06/full-campaign-46c59088d6174496ac50e63192b7a513/`
+- Failed control trace: `local/qualification/phase06/run-9fbbbba29d5a49e69adee4487bc6376d/frontend-audio-trace.json`
+
+Read-only process attribution found unrelated host work; no process was
+stopped or priority/OS setting changed. Host load was substantially elevated,
+and the owned frontend was backgrounded. These are observations, not proof of
+one exclusive cause. A separate diagnostic used the exact saved prefix/core
+and the existing guarded native owned-PID activation helper, without keyboard
+posting. It completed in 110.293 seconds under the same deadline; activation
+was confirmed, and cleanup left no frontend. This is activation-assisted
+diagnostic evidence, not a foreground-free result or full qualification:
+`local/qualification/phase08-activation-diagnostic-de503d1429424a178a01ec9f71e582ad/diagnostic.json`.
+
+The Phase 08 ZIP caller now explicitly requests this assistance. After the
+first observed V, the runner uses the existing exact-PID AppKit helper,
+records the method/confirmation in its private result and fails closed if
+confirmation fails. The default remains off; the separate Phase 09 no-focus
+compatibility launcher is unchanged. Inputs, masks, emulated timing, caps and
+all scene/audio predicates remain unchanged. Regression coverage exercises
+both cold and replayed paths with assistance off, confirmed and rejected,
+including no keyboard owner/preflight and ordered cleanup/RSS handling. Its
+intended assertions failed before implementation; the full smoke module then
+passed 311 tests with one existing skip in 15.855 seconds. The 21 affected
+qualification tests passed in 3.357 seconds. Independent review closed the activation change without further findings; failed confirmation is also retained in the private diagnostic.
+
+
+## Recovery integration and current native capture backend
+
+A frontloaded review found that recovery still wrote the legacy keyboard config,
+which could never equal the complete visual process-local config identity. Its
+explicit process-local mode now requires a full SHA-256 config identity and
+writes/validates that same config in isolated per-child directories. Standard
+input is closed for both recovery children. The missing-SM1 child uses the pinned
+frontend's existing `--load-menu-on-error` option before core/content arguments;
+it does not add a network content command. Cleanup requests termination only of
+the unreaped owned PID before the existing bounded reaper and group sweep.
+
+The installed SDK rejects the retired CGWindowListCreateImage API. A separate
+ScreenCaptureKit interpreter experiment compiled but aborted at runtime; the
+cause remains unknown and that experiment was retired. Current capture uses a
+small synchronous Swift selector to check the existing capture grant, select a
+visible regular window for the exact owned PID, and bound its pixel geometry.
+The system screencapture tool captures only that returned window ID. Selection
+and capture share the original 12-second deadline; no permission request,
+interactive capture, clipboard operation or OS keyboard posting was added.
+Readiness polling retains distinct attempts inside that same deadline. Existing
+PID/start, foreground, fixed-text OCR, PNG geometry/hash and neutral retry guards
+remain mandatory. An aggregate retained-PNG limit is checked before success;
+over-budget rejected PNGs are removed while a small private failure record keeps
+the observed size, bound and reason. Timeout-written oversized files receive the
+same disposition. This is bounded failed-data handling, not removal of failed
+results to obtain acceptance.
+
+Actual recovery diagnostic at the preserved c7258d60 observation core with the
+current host changes passed in 7.546 seconds: fixed SM1 message recognized in the
+owned window, distinct valid retry with neutral video, unchanged sentinels, no
+service errors and empty frontend set after cleanup. This is component evidence
+only, not a Phase 08 receipt or promotion of any failed campaign.
+
+- Passed diagnostic: `local/qualification/phase08-recovery-diagnostic-da37758dcc4645938b081e6d87ac7f71/diagnostic.json`
+- Earlier failed diagnostics remain under `local/qualification/phase08-recovery-diagnostic-*`; no failure was rewritten.
+- Private native compile/runtime logs remain under `build/phase08-06/`.
+
+Regression coverage includes exact config identity, closed stdin, isolated
+savestates, invalid-only menu option ordering, owned termination, delayed and
+never-visible notifications, selected-window ownership, SDK compilation guard,
+aggregate PNG bounds and success/timeout oversized-output rejection. The final
+review and full offline verification are recorded immediately below before the
+source freeze. A fresh full campaign must still cover all audio/control roles,
+ten cold visuals, recovery, sentinels and sampled RSS at the final source.
+
+Primary reference for the frontend option is the pinned
+[RetroArch 1.22.2 source](https://raw.githubusercontent.com/libretro/RetroArch/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/retroarch.c)
+(option registration and CLI flag handling). The installed SDK and local
+screencapture usage establish this host helper's API/tool shape; no broader
+platform support is claimed.
+
+Final affected verification after the last source change: full smoke module
+318 tests, one pre-existing skip, passes in 14.542 seconds; affected qualification
+29 tests pass in 2.954 seconds. The expected report-write negative test prints its
+failure message while the suite succeeds. An initial targeted invocation omitted
+the smoke module's import path and failed discovery; the corrected invocation
+passed. Independent review closed activation, recovery and capture changes. Its
+last evidence-consistency warning is repaired: rejected over-budget attempts
+become unknown with no witness, and retained passing attempts must still have
+existing hash-matching captures. Completion-contract reconcile/check pass with
+no completed requirements. No Phase 08 acceptance claim is made by this commit.

@@ -178,29 +178,27 @@ do {
 FRONTEND_WINDOW_CAPTURE_SCRIPT = r'''import AppKit
 import CoreGraphics
 import Foundation
-import ImageIO
 let pidText = ProcessInfo.processInfo.environment["GLUEYNEO_TARGET_PID"] ?? ""
-let outputText = ProcessInfo.processInfo.environment["GLUEYNEO_WINDOW_CAPTURE"] ?? ""
-guard let pid = Int32(pidText), pid > 0,
-      let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                             kCGNullWindowID) as? [[String: Any]] else { exit(2) }
-let candidates = rows.compactMap { row -> (Int, Double)? in
+guard let pid = Int32(pidText), pid > 0 else { exit(2) }
+// Query the existing grant only. Capture itself is performed by the system tool.
+guard CGPreflightScreenCaptureAccess() else { exit(5) }
+guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                           kCGNullWindowID) as? [[String: Any]] else { exit(3) }
+let candidates = rows.compactMap { row -> (Int, Double, Double)? in
     guard (row[kCGWindowOwnerPID as String] as? Int32) == pid,
           (row[kCGWindowLayer as String] as? Int) == 0,
           let number = row[kCGWindowNumber as String] as? Int, number > 0,
           let bounds = row[kCGWindowBounds as String] as? [String: Any],
           let width = bounds["Width"] as? Double, let height = bounds["Height"] as? Double,
           width >= 320, height >= 200 else { return nil }
-    return (number, width * height)
-}.sorted { $0.1 > $1.1 }
-guard let selected = candidates.first,
-      let image = CGWindowListCreateImage(.null, .optionIncludingWindow,
-                                          CGWindowID(selected.0), [.bestResolution]),
-      image.width >= 320, image.height >= 200, image.width <= 8192, image.height <= 8192,
-      let destination = CGImageDestinationCreateWithURL(
-        URL(fileURLWithPath: outputText) as CFURL, "public.png" as CFString, 1, nil) else { exit(3) }
-CGImageDestinationAddImage(destination, image, nil)
-guard CGImageDestinationFinalize(destination) else { exit(4) }
+    return (number, width, height)
+}.sorted { $0.1 * $0.2 > $1.1 * $1.2 }
+guard let selected = candidates.first else { exit(6) }
+let scale = NSScreen.screens.map { $0.backingScaleFactor }.max() ?? 1
+let width = (selected.1 * scale).rounded(.up)
+let height = (selected.2 * scale).rounded(.up)
+guard scale.isFinite, scale >= 1, width.isFinite, height.isFinite,
+      width <= 8192, height <= 8192 else { exit(7) }
 print("\(pid) \(selected.0)")
 '''
 
@@ -246,18 +244,40 @@ def _read_owned_process_start(pid: int, execute=None) -> str | None:
     return value if value else None
 
 
-def _capture_owned_frontend_window(process, destination: Path, execute=None) -> dict[str, int] | None:
+def _discard_oversized_capture(path: Path, limit_bytes: int) -> bool:
+    """Retain a bounded failure record instead of an over-budget PNG."""
+    if path.is_symlink() or not path.is_file():
+        return False
+    observed = path.stat().st_size
+    if observed <= limit_bytes:
+        return False
+    try:
+        failure = path.with_name(path.name + ".oversize.json")
+        with os.fdopen(os.open(failure, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
+            json.dump({"status": "capture_rejected", "reason": "retained_png_budget_exceeded",
+                       "observed_bytes": observed, "allowed_bytes": limit_bytes}, stream)
+    finally:
+        path.unlink()
+    return True
+
+
+def _capture_owned_frontend_window(process, destination: Path, execute=None, *,
+                                   timeout_seconds: float = 12.0) -> dict[str, int] | None:
     """Capture the largest visible regular window owned by the supplied PID."""
     execute = subprocess.run if execute is None else execute
     pid = getattr(process, "pid", None)
-    if sys.platform != "darwin" or type(pid) is not int or pid <= 0:
+    if (sys.platform != "darwin" or type(pid) is not int or pid <= 0 or
+            type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 12):
         return None
+    if destination.exists() or destination.is_symlink():
+        return None
+    deadline = time.monotonic() + timeout_seconds
     environment = dict(TITLE_OCR_ENVIRONMENT)
     environment["GLUEYNEO_TARGET_PID"] = str(pid)
     environment["GLUEYNEO_WINDOW_CAPTURE"] = str(destination)
     try:
         result = execute([TITLE_OCR_EXECUTABLE, "-e", FRONTEND_WINDOW_CAPTURE_SCRIPT],
-                         capture_output=True, text=True, check=False, timeout=12,
+                         capture_output=True, text=True, check=False, timeout=timeout_seconds,
                          env=environment)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -274,6 +294,30 @@ def _capture_owned_frontend_window(process, destination: Path, execute=None) -> 
     except ValueError:
         return None
     if owner_pid != pid or window_id <= 0:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None
+    try:
+        captured = execute(
+            ["/usr/sbin/screencapture", "-x", "-o", "-t", "png",
+             f"-l{window_id}", str(destination)],
+            capture_output=True, text=True, check=False, timeout=remaining,
+            env=environment)
+        if _discard_oversized_capture(destination, TITLE_CAPTURE_MAX_BYTES):
+            return None
+        if (getattr(captured, "returncode", 1) != 0 or destination.is_symlink() or
+                not destination.is_file() or
+                not 0 < destination.stat().st_size <= TITLE_CAPTURE_MAX_BYTES):
+            return None
+        width, height = read_png_capture_geometry(destination)
+        if not (320 <= width <= 8192 and 200 <= height <= 8192):
+            return None
+    except (OSError, subprocess.SubprocessError, SmokeBlocked):
+        try:
+            _discard_oversized_capture(destination, TITLE_CAPTURE_MAX_BYTES)
+        except OSError:
+            pass
         return None
     return {"owner_pid": owner_pid, "window_id": window_id}
 
@@ -362,7 +406,11 @@ def observe_missing_sm1_notification(
         foreground_before = foreground()
         if (start_before != invocation["process_start"] or foreground_before != pid):
             return unknown
-        captured = capture(process, path) if capture_window is None else capture(pid, path)
+        remaining_capture = (capture_deadline - clock_ns()) / 1_000_000_000
+        if remaining_capture <= 0:
+            return unknown
+        captured = (capture(process, path, timeout_seconds=min(12.0, remaining_capture))
+                    if capture_window is None else capture(pid, path))
         captured_at_ns = clock_ns()
         foreground_after = foreground()
         start_after = process_start(pid)
@@ -560,6 +608,7 @@ def run_phase08_zip_recovery_sequence(
     children: list[dict[str, object]] = []
     processes: list[object] = []
     notification = None
+    notification_attempts = []
     retry = None
     failed_child_cleanup = None
     cleanup_status = "complete"
@@ -616,6 +665,8 @@ def run_phase08_zip_recovery_sequence(
         notification_result = services["observe_notification"](process, failed_child)
         if isinstance(notification_result, dict) and isinstance(notification_result.get("witness"), dict):
             notification = notification_result["witness"]
+        if isinstance(notification_result, dict) and isinstance(notification_result.get("attempts"), list):
+            notification_attempts = notification_result["attempts"]
 
         failed_child_cleanup = cleanup_owned(process, str(failed_child.get("invocation_id", "")))
         completed_at = failed_child_cleanup.get("completed_at_ns")
@@ -740,7 +791,8 @@ def run_phase08_zip_recovery_sequence(
         "bad_bios_derivation": derivation,
         "source_inputs": {"game_zip": str(source_game.resolve()),
                           "bios_zip": str(source_bios.resolve())},
-        "notification": notification, "retry": retry,
+        "notification": notification, "notification_attempts": notification_attempts,
+        "retry": retry,
         "failed_child_cleanup": failed_child_cleanup,
         "sentinels": {"progress_before": progress_before,
                       "progress_after_rejection": progress_after_rejection,
@@ -780,10 +832,18 @@ class OwnedPhase08RecoveryFrontend:
 
     def __init__(self, *, core: dict[str, object], frontend_identity: dict[str, object],
                  configuration_identity: object, report_directory: Path,
-                 host_services: dict[str, object] | None = None):
+                 host_services: dict[str, object] | None = None,
+                 process_local_input: bool = False):
+        if type(process_local_input) is not bool:
+            raise SmokeBlocked("identity", "recovery input configuration mode is invalid")
+        if process_local_input and (
+                not isinstance(configuration_identity, str) or
+                re.fullmatch(r"[0-9a-f]{64}", configuration_identity) is None):
+            raise SmokeBlocked("identity", "process-local recovery requires a configuration digest")
         self.core_identity = dict(core)
         self.frontend_identity = dict(frontend_identity)
         self.configuration_identity = configuration_identity
+        self.process_local_input = process_local_input
         self.report_directory = Path(report_directory).resolve(strict=True)
         self.host = dict(host_services or {})
         self.owned: dict[int, dict[str, object]] = {}
@@ -946,13 +1006,19 @@ class OwnedPhase08RecoveryFrontend:
         work, screenshots = child_root / "work", child_root / "captures"
         work.mkdir(mode=0o700)
         screenshots.mkdir(mode=0o700)
+        savestates = work / "savestates" if self.process_local_input else None
+        if savestates is not None:
+            savestates.mkdir(mode=0o700)
         config = write_frontend_config(work, screenshots, direct_log=True,
-                                       system_directory=system_directory)
+                                       system_directory=system_directory,
+                                       savestates=savestates,
+                                       process_local_input=self.process_local_input)
         with config.open("a", encoding="utf-8") as stream:
             stream.write('config_save_on_exit = "false"\n')
         config_text = config.read_text(encoding="utf-8")
         if not validate_active_config_destinations(
-                config_text, work, screenshots, system_directory=system_directory):
+                config_text, work, screenshots, system_directory=system_directory,
+                savestates=savestates, process_local_input=self.process_local_input):
             raise SmokeBlocked("identity", "recovery frontend destination configuration is invalid")
         config_digest = sha256(config)
         if (isinstance(self.configuration_identity, str) and
@@ -997,10 +1063,15 @@ class OwnedPhase08RecoveryFrontend:
         command = [str(executable), "--verbose", "--max-frames=8192", "--no-patch",
                    "--sram-mode=noload-nosave", "--config", str(fields["config"]),
                    "-L", str(core), str(content)]
+        if role == "missing_sm1":
+            # Pinned RA 1.22.2 retroarch.c parses this flag to retain its menu
+            # after CLI load rejection, so the real error can be presented.
+            command.insert(command.index("-L"), "--load-menu-on-error")
         try:
             with self._host("launch_window", launch_window)():
                 process = self._host("popen", subprocess.Popen)(
-                    command, stdout=subprocess.DEVNULL, stderr=sink.writer,
+                    command, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=sink.writer,
                     start_new_session=True)
                 entry["process"] = process
                 self.owned[id(process)] = entry
@@ -1066,29 +1137,74 @@ class OwnedPhase08RecoveryFrontend:
         if entry is None or invocation.get("invocation_id") != entry["invocation_id"]:
             return {"outcome": "unknown", "witness": None}
         collector = entry.get("collector")
+        attempts = []
+        unknown = {"outcome": "unknown", "witness": None, "attempts": attempts}
         try:
-            if (not isinstance(collector, MVSObservationCollector) or collector.drain() or
-                    frontend_exited(process)):
-                return {"outcome": "unknown", "witness": None}
-            foreground = self._host("frontmost_pid", frontmost_pid)()
-            if foreground != process.pid:
-                activate = self._host(
-                    "activate_owned_frontend_pid", activate_owned_frontend_pid)
-                if activate(process) is not True:
-                    return {"outcome": "unknown", "witness": None}
-            result = observe_missing_sm1_notification(
-                process=process, invocation=invocation,
-                capture_root=Path(invocation.get("capture_root", entry["captures"])),
-                capture_window=self.host.get("capture_window"),
-                read_foreground_pid=self._host("frontmost_pid", frontmost_pid),
-                read_process_start=self._host("read_process_start", _read_owned_process_start),
-                recognize=self.host.get("recognize"), clock_ns=self._clock_ns)
+            if not isinstance(collector, MVSObservationCollector):
+                return unknown
             monotonic = self._host("monotonic", time.monotonic)
             sleep = self._host("sleep", time.sleep)
+            capture_deadline = invocation.get("capture_deadline_ns", invocation["ended_at_ns"])
+            remaining_wall = (capture_deadline - self._clock_ns()) / 1_000_000_000
+            deadline = monotonic() + min(12.0, max(0.0, remaining_wall))
+            capture_root = Path(invocation.get("capture_root", entry["captures"]))
+            if (capture_root.is_symlink() or not capture_root.is_dir() or
+                    not capture_root.resolve(strict=True).is_relative_to(entry["captures"].resolve(strict=True))):
+                return unknown
+            result = unknown
+            while monotonic() < deadline and self._clock_ns() <= capture_deadline:
+                if collector.drain() or frontend_exited(process):
+                    return unknown
+                foreground = self._host("frontmost_pid", frontmost_pid)()
+                if foreground != process.pid:
+                    if deadline - monotonic() < OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS:
+                        break
+                    activate = self._host(
+                        "activate_owned_frontend_pid", activate_owned_frontend_pid)
+                    ready = activate(process) is True
+                else:
+                    ready = True
+                if ready:
+                    attempt_root = capture_root / ("notification-attempt-" + uuid.uuid4().hex)
+                    attempt_root.mkdir(mode=0o700)
+                    result = observe_missing_sm1_notification(
+                        process=process, invocation=invocation, capture_root=attempt_root,
+                        capture_window=self.host.get("capture_window"),
+                        read_foreground_pid=self._host("frontmost_pid", frontmost_pid),
+                        read_process_start=self._host("read_process_start", _read_owned_process_start),
+                        recognize=self.host.get("recognize"), clock_ns=self._clock_ns)
+                    attempts.append(dict(result))
+                    if any(attempt_root.glob("*.oversize.json")):
+                        attempts[-1] = {"outcome": "unknown", "witness": None,
+                                        "reason": "retained_png_budget_exceeded"}
+                        return unknown
+                    retained_bytes = 0
+                    for path in capture_root.rglob("*.png"):
+                        if path.is_symlink():
+                            return unknown
+                        retained_bytes += path.stat().st_size
+                    if retained_bytes > TITLE_CAPTURE_MAX_BYTES:
+                        for path in attempt_root.rglob("*.png"):
+                            remaining = max(0, TITLE_CAPTURE_MAX_BYTES -
+                                            (retained_bytes - path.stat().st_size))
+                            _discard_oversized_capture(path, remaining)
+                        attempts[-1] = {"outcome": "unknown", "witness": None,
+                                        "reason": "retained_png_budget_exceeded"}
+                        return unknown
+                    if result.get("outcome") == "pass":
+                        break
+                    if retained_bytes >= TITLE_CAPTURE_MAX_BYTES:
+                        break
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    break
+                sleep(min(0.1, remaining))
+            if result.get("outcome") != "pass":
+                return {**result, "attempts": attempts}
             settle_deadline = monotonic() + 0.25
             while True:
                 if collector.drain() or frontend_exited(process):
-                    return {"outcome": "unknown", "witness": None}
+                    return unknown
                 remaining = settle_deadline - monotonic()
                 if remaining <= 0:
                     break
@@ -1096,10 +1212,10 @@ class OwnedPhase08RecoveryFrontend:
                 if isinstance(sink, BoundedFrontendLog):
                     sink.thread.join(min(0.005, remaining))
                 sleep(min(0.005, remaining))
-            return result
+            return {**result, "attempts": attempts}
         except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
                 subprocess.SubprocessError, SmokeBlocked):
-            return {"outcome": "unknown", "witness": None}
+            return unknown
 
     def retry_valid(self, game_zip: Path, bios_zip: Path, progress: Path,
                     system_directory: Path, run_nonce: str,
@@ -1199,6 +1315,16 @@ class OwnedPhase08RecoveryFrontend:
             reaper = self._host("reap_frontend", reap_frontend)
             if not frontend_exited(process):
                 try:
+                    terminate = self._host("terminate_frontend", None)
+                    if terminate is not None:
+                        terminate(process)
+                    elif not frontend_exited(process):
+                        # The owned unreaped child pins this PID. Avoid Popen's
+                        # implicit poll/reap before the process-group sweep.
+                        try:
+                            os.kill(process.pid, signal.SIGTERM)
+                        except ProcessLookupError:
+                            pass
                     result = reaper(process, 2.0)
                     if result is None:
                         raise SmokeBlocked("unload", "owned recovery child exceeded cleanup deadline")
@@ -1245,7 +1371,8 @@ class OwnedPhase08RecoveryFrontend:
 def create_phase08_recovery_services(
         *, core: dict[str, object], frontend_identity: dict[str, object],
         configuration_identity: object, report_directory: Path,
-        host_services: dict[str, object] | None = None) -> dict[str, object]:
+        host_services: dict[str, object] | None = None,
+        process_local_input: bool = False) -> dict[str, object]:
     """Construct inert callbacks for the owned ordinary-ZIP recovery lifecycle."""
     if (not isinstance(core, dict) or not isinstance(frontend_identity, dict) or
             configuration_identity is None or
@@ -1256,7 +1383,8 @@ def create_phase08_recovery_services(
     owner = OwnedPhase08RecoveryFrontend(
         core=core, frontend_identity=frontend_identity,
         configuration_identity=configuration_identity,
-        report_directory=Path(report_directory), host_services=host_services)
+        report_directory=Path(report_directory), host_services=host_services,
+        process_local_input=process_local_input)
     return owner.services()
 
 
@@ -7297,6 +7425,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
     if (type(process_local_input) is not bool or
             (process_local_input and content_route != "zip")):
         raise SmokeBlocked("input", "process-local active input requires the selected ZIP route")
+    activate_owned_pid = getattr(args, "activate_owned_pid", False) is True
+    if activate_owned_pid and not process_local_input:
+        raise SmokeBlocked("activation", "owned-PID assistance requires process-local ZIP input")
     if process_local_input and sys.version_info < (3, 11):
         raise SmokeBlocked("launch", "process-local active frontend requires Python 3.11 or newer")
     if process_local_input and manual_handoff is not None:
@@ -7537,6 +7668,15 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                         # then stop advancing before the game reaches readiness. Activate
                         # only this owned process as soon as its window has rendered.
                         wait_event("V")
+                        if activate_owned_pid:
+                            confirmed = activate_owned_frontend_pid(process)
+                            result["owned_pid_activation"] = {
+                                "method": "native AppKit activation with owned-PID readback",
+                                "confirmed": confirmed,
+                            }
+                            if not confirmed:
+                                raise SmokeBlocked(
+                                    "activation", "owned-PID activation could not be confirmed")
                         if process_local_input and replay_masks is not None:
                             process_local_owner.verify_runtime_state_path()
                         if replay_masks is None:
@@ -7746,6 +7886,8 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
                 diagnostic=getattr(error,"diagnostic",None)
                 if not isinstance(diagnostic,dict):
                     diagnostic={}
+                if "owned_pid_activation" in result:
+                    diagnostic["owned_pid_activation"] = result["owned_pid_activation"]
                 if process is not None and error.stage == "observations":
                     diagnostic["failure_process_readbacks"] = _active_scene_process_readbacks(process)
                 error.diagnostic={**diagnostic,"status":"incomplete","stage":error.stage,

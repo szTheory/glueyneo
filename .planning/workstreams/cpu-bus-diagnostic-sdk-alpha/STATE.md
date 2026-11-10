@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Autonomous v0.3 run active: full campaign passes audio controls and first visual native RGB; legacy config gate repaired and reviewed; preparing new full qualification"
-last_updated: "2026-11-10T22:00:15Z"
+stopped_at: "Autonomous v0.3 run active: activation and recovery harness repaired; actual recovery diagnostic passes; preparing full current-source qualification"
+last_updated: "2026-11-10T23:50:24.307475Z"
 last_activity: 2026-11-10
-last_activity_desc: Audio roles/controls pass; first visual captures/native RGB pass but legacy config identity rejects added P2 keyboard map; exact-value compatibility repair and offline guards pass
-state_head: 27df7ffe
+last_activity_desc: Actual recovery diagnostic passes notification, valid retry, sentinels and cleanup; bounded capture and owned activation repairs under final review
+state_head: c7258d60
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 live qualification and repair active
-Last activity: The full campaign at 27df7ffe passed all four audio traces and paired controls, then completed the first cold visual case with six captures passing native RGB replay. Its historical-config gate rejected the ten later P2 keyboard bindings absent from the older accepted P1 config. The exact-value process-local compatibility repair passes its RED/GREEN regression, 21 affected checks and independent review; all retained per-capture/input/horizon/path/PNG guards also pass offline. The original attempt remains incomplete and unchanged, with nine visual cases and recovery unrun. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Last activity: Current-source host repairs align recovery with the process-local config identity, use the pinned menu-on-error flag, terminate only owned children, and replace the SDK-unavailable capture API. The actual recovery-only diagnostic passes notification, neutral valid retry, sentinels and cleanup. Explicit owned-PID activation is enabled only for Phase 08 ZIP; Phase 09 no-focus is unchanged. Failed full campaigns and native experiments remain preserved. Final offline verification/review and a fresh full qualification remain necessary. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
 Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
-Next action: Commit the settled compatibility repair, refresh observation-core metadata with exact pin preflight before/after isolated build, then run fresh full frozen qualification. Retain initial fail-closed audio checks, all ten separate cold visual runs, actual recovery/notification/sentinel/RSS gates and independent phase review. Earlier passed observations do not promote the failed receipt. Root owns execution and bookkeeping; no user action is needed.
+Next action: Commit the settled activation/recovery harness after final tests/review, refresh observation-core metadata with exact Phase 09 pin preflight before/after isolated build, then run fresh full frozen qualification. Retain all audio/control roles, ten separate cold visuals, actual recovery/notification/sentinel/RSS gates and independent phase review. Earlier diagnostic passes do not promote failed receipts. Root owns execution; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
