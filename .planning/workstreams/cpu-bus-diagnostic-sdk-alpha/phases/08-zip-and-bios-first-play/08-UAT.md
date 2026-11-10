@@ -23,6 +23,12 @@ updated: 2026-10-31T20:21:25Z
 
 ## Current Test
 
+**Authority supersession, 2026-11-10:** the user explicitly resumed bounded
+Phase 08 diagnostics/tests and approved Phase 08/09 frontend tests with owned-
+PID activation when needed for autonomous v0.3 continuation. Historical GUIHOLD
+reasons below remain evidence of earlier stops, not current permission gates.
+See current STATE/METHODOLOGY. This approval adds no passing test outcome.
+
 [testing paused — 2 items outstanding]
 
 ## Tests

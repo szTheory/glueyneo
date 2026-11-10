@@ -44,7 +44,15 @@ status: blocked
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**Two earlier Terminal campaigns passed the ten scene/sound cases, but the latest current-source attempt stopped in its initial audio trace with an MVS guest-run fault; current-source scene, memory, and recovery acceptance remain incomplete.**
+**Authority update, 2026-11-10:** the user explicitly resumed GUIHOLD and the
+diagnostic deferral for bounded Phase 08/09 frontend work in the autonomous
+v0.3 run, including PID-verified activation when needed. Historical hold text
+below is superseded for authority, not evidence. Do not ask again for these
+actions. Current-source ZIP acceptance is still unresolved;
+this summary stays incomplete with requirements-completed empty. See the
+active authority section in workstream STATE and METHODOLOGY.
+
+**Two earlier Terminal campaigns passed the ten scene/sound cases at their covered source. The current autonomous run repaired the reached CPU forms and process-local replay handoff; its latest trace reached all frozen input transitions and the full horizon but lacked requested odd-frame video observations. The reviewed observation-only repair is committed and awaiting actual retest. Current-source scene, memory and recovery acceptance remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 
@@ -274,14 +282,13 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 The owner has deferred Phase 08 rather than spend more time on the current
 qualification path. Leave the preserved fault intact and do not repeat the
-Terminal campaign. The approved roadmap currently blocks Phase 09 on Phase 08,
-so the recommended route to continue development is an owner-approved roadmap
-edit: allow Phase 09 implementation from the existing ZIP/BIOS loader while
-keeping Phase 08 actual acceptance pending, then require both Phases 08 and 09
-before Phase 10. The first command is
-`$gsd-phase --edit 09 --ws cpu-bus-diagnostic-sdk-alpha`; the phase-edit
-workflow shows proposed fields and a diff before writing. After that named
-step, edit the Phase 10 dependency separately, then discuss and plan Phase 09.
+Terminal campaign. The owner approved re-sequencing development, and the Phase
+09 roadmap dependency edit is applied: Phase 09 can start from the existing
+ZIP/BIOS loader while Phase 08 actual acceptance stays pending. Phase 08 still
+requires all six Pending rows to close. Phase 10 must depend on both Phases 08
+and 09. The next command is
+`$gsd-phase --edit 10 --ws cpu-bus-diagnostic-sdk-alpha`; after that separate
+edit, discuss and plan Phase 09.
 Plan 06 remains incomplete at 1/2 tasks, all six Phase 08 requirements remain
 Pending, and no phase verification or shipping is started.
 

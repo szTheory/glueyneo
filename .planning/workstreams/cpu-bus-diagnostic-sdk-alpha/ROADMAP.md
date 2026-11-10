@@ -4,9 +4,19 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05 and 07–15 have complete summaries. Plan 06 remains under GUIHOLD, and Phase 08 is incomplete.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05 and 07–15 have complete summaries. Plan 06 remains incomplete; bounded frontend work was explicitly resumed on 2026-11-10.
 
 ## Current position
+
+**Current authority/routing (2026-11-10):** the user explicitly resumed Phase 08
+diagnostics/tests and authorized bounded Phase 08/09 frontend tests, including
+owned-PID activation when needed, for the autonomous v0.3 run. This supersedes
+historical GUIHOLD/diagnostic-deferral and single-activation wording below;
+do not ask again for these actions. Preserve existing caps, isolation, inputs,
+acceptance criteria and PID guards. No phase or requirement is completed by this
+authorization. Use `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha` after context
+reset to continue Phases 08–10 and milestone lifecycle; backlog 999.1 is excluded.
+Current evidence/remaining defects and the full authority record are in STATE.
 
 All four v0.2 phases are complete; final executed plan **07-09**. All 16 requirements and current goal/UAT gates passed before archival. [Closeout](milestones/v0.2-CLOSEOUT.md) records the five approved scanner acknowledgments, ten deferred audit items, source identities and evidence limits. No runtime or package qualification is added by archival. Public SDK v0.2.3 remains separately bound to its immutable delivered source.
 
@@ -107,7 +117,7 @@ Plans:
   3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
   4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
   5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
-**Plans**: 4/5 plans complete across 5 waves. Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete (140/140). Wave 5 Task 01 passed on current source; Task 02 route timed out at its fixed deadline under elevated host load, and Task 03 did not start. FRONT-04 and Phase 09 remain incomplete.
+**Plans**: 4/5 plans complete across 5 waves. Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete. On 2026-11-10, Wave 5 Task 01 passed an actual no-focus export/import and four-frame suffix comparison at its covered source, with all 1,214 scheduled input samples and strict receipt validation. Shared helper changes require a fresh Task 01 run after final source freeze. Earlier failed runs remain in the checkpoint record. Tasks 02/03 require current bound evidence; FRONT-04 and Phase 09 remain incomplete.
 Plans:
 **Wave 1**
 - [x] 09-01-PLAN.md — Prove one genuine LB2 match route end to end.
@@ -124,7 +134,7 @@ Plans:
 **Wave 5** *(depends on 09-04; actual acceptance in progress)*
 - [ ] 09-05-PLAN.md — Refresh current-source route/audio and prove actual fresh-process continuation under both SRAM policies.
 
-**Current route:** Wave 4 is complete. Wave 5 Task 01 passed on current source. Task 02's route failed at the frozen 180-second deadline after 2,290/3,660 guest rows; no audio binding or Task 03 followed. Wait for lower host load, preserve all receipts, and resume with `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`. Do not change the deadline or start phase verification from this incomplete evidence. Phase 08 GUIHOLD and Phase 10's dependency on both phases remain unchanged.
+**Current route:** Finish the authorized Phase 08 process-local ZIP qualification first, then refresh Phase 09 Task 01 at final source and continue Tasks 02/03 under their existing limits. The retained [Task 01 report](phases/09-last-blade-2-and-safe-progress/09-05-01-INPUT-COMPATIBILITY.md) binds the actual pass; it does not qualify subsequent helper revisions. Bounded frontend tests and owned-PID activation are explicitly resumed for this autonomous run. Keep before/after process-set guards and cleanup; CUA app/path binding and OS permission changes remain outside this route. Phase 10 depends on accepted Phases 08 and 09.
 **UI hint**: no
 
 ### Phase 10: Downloaded player proof and Playstead handoff

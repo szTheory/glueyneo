@@ -10,6 +10,13 @@ publication: pending_separate_shipping
 
 # Phase 08 — Execution Evidence and Handoff
 
+**Authority supersession, 2026-11-10:** the user explicitly resumed bounded
+Phase 08 diagnostics/tests and authorized Phase 08/09 frontend tests with
+owned-PID activation when needed for autonomous v0.3 continuation. The dated
+`gui_hold: true` and hold narrative below describe the earlier evidence period,
+not current authority. See STATE's Active Frontend Authority and METHODOLOGY;
+do not ask again for that approved scope. All incomplete results remain so.
+
 The authorized non-GUI implementation, repairs, recurring checks and independent review are finished for the source above. Phase 08 itself is incomplete. Plans 08-01 through 08-05, 08-07 and 08-08 are complete; Plan 08-06 is blocked at one of two tasks. All six Phase 08 requirements remain Pending under the execute completion contract.
 
 The user explicitly chose **Hold GUI tests; continue other checks**. No actual frontend launch, keyboard/mouse posting or focus change may resume until the user explicitly resumes GUI testing. This handoff does not renew that authority. No next workflow, shipping or Phase 09 was started.

@@ -44,8 +44,9 @@ and consider targeted cleanup first. Recommend a whole-machine restart only
 when its necessity and impact are established.
 
 - For plan/execute/verify work, apply [shift-left verification](#shift-left-verification-and-minimal-human-handoff). For CI, shipping, CD and release recovery, also apply [CI/CD efficiency review](#cicd-efficiency-review). These are standing defaults; do not repeat the policy interview.
-- Pause after each named GSD step: initialization, discuss, plan, execute,
-  verify and shipping; also pause before a new phase or milestone.
+- Outside an explicitly authorized autonomous run, pause after each named GSD
+  step: initialization, discuss, plan, execute, verify and shipping; also pause
+  before a new phase or milestone. The autonomous-run rule below is the exception.
 - State what finished, what remains, and the proposed next step. Let the user
   continue and choose the model before starting that step.
 - Do routine work autonomously inside the approved step. A workflow pause is
@@ -53,6 +54,69 @@ when its necessity and impact are established.
 - Keep automatic advancement off unless the user explicitly enables it for a
   specified run. Inherit the user-selected session model; do not assume the
   expensive kickoff model should be used throughout the project.
+
+### Autonomous milestone runs
+
+Standing user direction, 2026-11-10: when the user invokes
+`$gsd-autonomous --ws <workstream>`, treat that invocation as authorization to
+auto-chain the installed discuss → plan → execute → verify workflow for the
+remaining phases in that workstream's current milestone, then perform its
+required audit, completion and cleanup steps. Do not pause at each named step
+to ask whether to continue; keep the user informed with concise progress and
+stop only for a real decision, unresolved blocker, or safety hold.
+
+Reaffirmed user correction, 2026-11-10: the intended resume command after a
+context reset is `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha`, continuing
+through the end of the current milestone, not a replacement single-phase
+execute command. Apply the discussion fan-out, adversarial synthesis,
+primary-source research, useful automation and CI/CD efficiency defaults below
+at every relevant step without asking for the boilerplate again. Completion of
+a focused diagnostic is not by itself a reason to end an otherwise authorized
+autonomous run; continue useful in-scope work until a real boundary remains.
+Keep a detailed next action and reopening triggers so later chats do not repeat
+settled work. This reaffirmation does not implicitly lift an explicit safety
+hold or grant another specifically limited visible action.
+
+For each discussion, use the project goal and relevant stakeholder/technical
+roles, fan out to independent subagents when they add distinct evidence or
+perspectives, and continue only while new perspectives are useful. Research
+primary sources when the question benefits from verification, challenge the
+leading recommendation adversarially, and synthesize one context-specific
+recommendation. Proceed with it into planning and execution; surface only
+choices that materially change scope, authority, cost, risk or acceptance.
+Resolve ordinary implementation choices from the user's recorded preferences
+instead of re-asking settled questions.
+
+For each verification, automate every acceptance claim that useful machine
+evidence can decide, favoring existing routes and meaningful integration,
+end-to-end and smoke seams. Target zero required human UAT; use local throwaway
+checks when they provide feedback, and add recurring CI coverage only when its
+ongoing fault value justifies its cost. Apply the standing [CI/CD efficiency
+review](#cicd-efficiency-review) to active and completed runs.
+
+This authorization applies to the named autonomous run only. It does not
+clear an existing GUIHOLD or other explicit safety stop, change pinned evidence
+identities, authorize a new visible interaction, or bypass distinct shipping,
+publication, security or risk boundaries. Preserve those holds and return only
+the narrow action that genuinely requires the user.
+
+**Explicit v0.3 frontend-work authorization, 2026-11-10:** the user answered
+yes to resuming held Phase 08 diagnostics and bounded Phase 08/09 frontend
+tests, including PID-verified activation when needed, and directed the agent
+not to ask again for those actions. Phase 08 GUIHOLD and its diagnostic deferral
+are resumed for this autonomous milestone run. The earlier Phase 09 single-
+activation limit is superseded for future fresh bounded tests in this scope;
+its used wrapper/output remains immutable and must not be rerun or relabeled.
+RetroArch may open and take foreground through the owned-PID method. Apply
+existing resource caps, private-progress isolation, source/input binding,
+before/after PID checks and cleanup. Diagnose failures and perform justified
+bounded repair/retests within the run without another permission request.
+Preserve acceptance criteria: activation-assisted diagnostics do not prove a
+foreground-free claim. CUA app/path binding remains prohibited for this route;
+OS permission changes and materially new scope/risk/acceptance decisions remain
+separate boundaries. Prefer automated process-local input and useful machine
+evidence; a legacy Terminal checkpoint is a technical fallback to evaluate,
+not an instruction to re-ask this already-granted authorization.
 
 ### Codex Git metadata access
 
@@ -135,8 +199,10 @@ For each meaningful decision:
    licensing/supply chain, and product/documentation usability.
 3. Examine viable options in depth: pros, cons, concrete examples, tradeoffs,
    failure modes, patterns, antipatterns, best practices, footguns and lessons
-   from relevant products and ecosystems. Use independent subagents when they
-   add useful perspectives; scope roles to the actual decision.
+   from relevant products and ecosystems. In autonomous discussion, use
+   independent subagents for distinct useful perspectives and context
+   efficiency; stop at diminishing returns and scope roles to the actual
+   decision.
 4. Research online when useful or needed to verify claims. Prefer primary
    documentation, exact revisions and reproducible evidence. Explain transfer
    limits when borrowing lessons from other languages or ecosystems.
@@ -147,8 +213,10 @@ For each meaningful decision:
    alternative, rejected options, risks, confidence, validation needed and the
    evidence that would change the recommendation. Do not manufacture certainty.
 7. Present the decision set together, using a compact comparison matrix when
-   helpful. Surface unresolved choices for the user, then pause at the workflow
-   boundary instead of automatically launching planning or execution.
+   helpful. During an authorized autonomous run, follow the coherent synthesized
+   recommendations into planning/execution and surface only decisions that
+   materially change scope, authority, risk, cost or acceptance. Outside that
+   run, pause at the named workflow boundary.
 
 For UI/UX work, add relevant design/accessibility roles and examine existing
 conventions, least surprise, interaction patterns, consistency, visual hierarchy
@@ -228,6 +296,30 @@ source identity, applicable tests and an update strategy.
   diagnose them or verify changed code, but cannot erase them or relax the
   acceptance contract. Follow installed GSD deviation/debug rules for genuine
   scope, architecture or security decisions and repeated failed fixes.
+- Treat process-local command writes as requests, not proof of effect. Bind a
+  state-changing command to a source-supported result from that same process:
+  an exact input/video row, a save/load/replay event, or another checked state
+  transition. Put recovery controls on the observed operation and acknowledge
+  each step; keep ordinary-core load/unload checks separate from tracer recovery.
+- For a macOS UI activation of a frontend launched as a subprocess, compare the
+  running frontend PID set immediately before and after the UI binding/action.
+  An app name, bundle path, or window title does not prove the UI tool bound to
+  the owned child; app resolution can leave a separate frontend process behind.
+  Require the activated window to map to the owned PID before treating the
+  action as a valid diagnostic. If the process set changes or PID ownership is
+  unknown, preserve the receipt as contaminated/unknown, close only the extra
+  process created by that action when attribution is clear, and stop before any
+  next frontend launch. Do not repeat the activation through the same binding
+  until a PID-bound method is established. The supported macOS route is to get
+  `NSRunningApplication` from the owned process identifier, call its
+  `activate(options:)` method,
+  and verify that `NSWorkspace.frontmostApplication.processIdentifier` matches
+  that same PID. See Apple's [PID initializer](https://developer.apple.com/documentation/appkit/nsrunningapplication/init%28processidentifier%3A%29),
+  [activation method](https://developer.apple.com/documentation/appkit/nsrunningapplication/activate%28options%3A%29),
+  and [frontmost-app property](https://developer.apple.com/documentation/appkit/nsworkspace/frontmostapplication).
+  This native host-control helper does not change the C core or add a runtime
+  dependency. Implement and verify it before any further visible diagnostic;
+  until then, the current app-name/path UI binding is prohibited for this test.
 - Treat files named by private or ignored qualification manifests as immutable
   evidence inputs. Before the first configure or build command, run the
   manifest's no-launch build preflight against the exact preset and confirm
@@ -240,6 +332,10 @@ source identity, applicable tests and an update strategy.
   manifest digest to make the run pass. An identity mismatch is a stop until
   the exact input is restored or a separately authorized evidence change is
   made.
+  The 2026-11-10 workflow defaults now configure, build and test through
+  `owned-debug-isolated`: the inherited `owned-debug` command could otherwise
+  rebuild over pinned frontend inputs during an automatic phase gate. This
+  safer default does not replace each manifest's before/after build preflight.
 - Before creating a route/audio manifest for a new attempt, reserve a fresh
   owner-only output root with no-replace creation and bind that exact root in
   both `output_dir` and `shared_screenshot_directory`. Keep the latter exactly
@@ -440,8 +536,9 @@ target zero human UAT. Reuse adequate unchanged source-bound evidence, record
 affected reruns and reopening triggers, and add CI work only for recurring
 fault value. This is a settled standing preference: do not re-interview the
 user or request approval of machine-only results in later UAT sessions. This
-continues PROJECT-D-45; it is not a new acceptance gate or permission to
-auto-chain named GSD steps.
+continues PROJECT-D-45; it is not a new acceptance gate and does not
+auto-chain named GSD steps by itself. Explicit autonomous-run authorization is
+recorded under [Autonomous milestone runs](#autonomous-milestone-runs).
 
 **Standing user direction, reaffirmed 2026-10-27 (PROJECT-D-45):** Target zero
 required human verification/UAT. When every acceptance criterion has adequate
@@ -451,7 +548,8 @@ an automated summary. This project direction supersedes the installed
 verify-work workflow's all-auto-covered confirmation prompt and transition's
 redundant mark-complete prompt for an already authorized verification step.
 It does not auto-start the next named GSD step or phase: retain the separate
-workflow/model pause and concrete next command.
+workflow/model pause and concrete next command unless the user separately
+invokes the authorized autonomous milestone workflow above.
 
 Reaffirmed again 2026-10-29 when resuming Phase 07 after repair 07-09: this is
 the standing default for future GSD steps, without another policy discussion.
@@ -679,6 +777,12 @@ route pass or starting dependent audio. On this macOS host, the pinned Cocoa
 RetroArch/core Mach-O binaries cannot run in Docker Desktop's Linux VM; when a
 launch is blocked in AppKit by the sandbox, use a scoped command escalation for
 that bounded process and keep its pinned inputs/configuration/caps unchanged.
+The 2026-11-10 no-focus compatibility run reproduced the AppKit registration
+abort before guest execution, then passed the identical bounded command in
+the scoped host-compatible context. Use that established context on the first
+launch of this pinned Cocoa route; do not repeat the known sandbox failure as
+a prerequisite. This remains per-command access under the existing frontend
+authorization, not a machine-wide permission change.
 
 Phase 09 continuation lesson (2026-11-10): before comparing identities across
 helpers, name the artifact domain each path represents. The selected game ZIP
@@ -730,6 +834,17 @@ route/audio manifests, set each
 both manifests before publishing their paths in `execution.env` or launching a
 frontend. Preserve failed preflight receipts and allocate new output roots for
 retries.
+
+Phase 09 PID diagnostic lesson (2026-11-10): private local-state supervision
+checks the native witness's compiled Git revision as well as its content and
+configuration. A metadata-only commit can therefore make an otherwise unchanged
+isolated witness stale. After the last relevant commit, configure and build
+only the isolated `sdk_state_process` target, then use its existing tiny public
+`export diagnostic` case to check revision, source-content fingerprint, Debug
+configuration and unsanitized mode before spending a private frontend run.
+The build-directory/core-pin preflight alone does not establish witness metadata
+freshness. Preserve binaries/source used by failed receipts before refreshing
+them; keep post-hoc native comparisons separate from the failed actual attempt.
 
 ## CI/CD efficiency review
 

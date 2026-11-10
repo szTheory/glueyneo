@@ -2,15 +2,15 @@
 gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
-current_phase: 09
-current_phase_name: Last Blade 2 and safe progress
-current_plan: 5
+current_phase: 08
+current_phase_name: ZIP and BIOS first play
+current_plan: 6
 status: executing
-stopped_at: Blocked at Phase 09 Plan 09-05 Task 01 before frontend launch
-last_updated: "2026-11-09T15:37:41.000Z"
-last_activity: 2026-11-09
-last_activity_desc: Phase 09 Wave 5 Task 01 remains stopped at the saved-core identity gate; isolated build preflight and inherited CMake output redirection checks are committed
-state_head: 4322101059bb66ff5ded365592c504a010ab2c9d
+stopped_at: "Autonomous v0.3 run active: Phase 08 observation-only repair committed and reviewed; preparing fresh bounded actual ZIP diagnostic with unchanged inputs and limits"
+last_updated: "2026-11-10T21:46:27Z"
+last_activity: 2026-11-10
+last_activity_desc: Compiled observer and full Python regressions plus independent review pass; odd-frame and terminal observation repair committed; actual receipt remains incomplete pending bounded retest
+state_head: 9e5ab6ad
 progress:
   total_phases: 3
   completed_phases: 0
@@ -26,19 +26,20 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 09 — Last Blade 2 and safe progress
+**Current focus:** Phase 08 — ZIP and BIOS first play; Phase 09 prepared offline
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 09 (Last Blade 2 and safe progress) — EXECUTING
-Current Plan: 5
-Total Plans in Phase: 5
-Last finished plan: Phase 09 Plan 09-04 (offline docs/validator complete); Phase 08 Task 08-06-02 remains incomplete under unchanged GUIHOLD
-Status: Executing Phase 09
-Last activity: 2026-11-09 — Wave 5 Task 01 stopped at the pinned-core identity gate; prevention is in place, but the original pair is absent from this checkout
-Requirement tracking: LOAD-02, PLAY-02, and STATE-05 retain existing completion records; FRONT-04 remains pending actual fresh-process continuation and both SRAM policies in 09-05. Offline completion cannot close it.
-Next action: Restore the exact ordinary and observed core binaries pinned by the private Task-01 manifest. After restoration, run `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`.
+Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
+Current Plan: 6
+Total Plans in Phase: 15
+Status: Autonomous v0.3 live qualification and repair active
+Last activity: The CPU diagnostic slice completes 3,600 callbacks without fault. Reviewed process-local ZIP input and cleanup, bounded replay sizing and paused-origin handoff are committed. The latest actual trace at 2c439374 reached all four frozen transitions and the full frame horizon, but the runner waited for an old-mask V row at an odd endpoint that the sparse observer never emits. The observation-only repair is committed as 9e5ab6ad after compiled observer, full Python and independent review checks. It changes only the existing L3-requested logging cadence and terminal observation request. Host contention was measured but does not explain the deterministic wait. Every failed attempt and its core remain preserved. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
+Next action: Finish scoped source/report bookkeeping, refresh core metadata safely and run a new bounded one-boot trace. Then continue the full frozen cold-case/audio/recovery campaign and named phase gates when evidence permits. Root owns global state/roadmap and commits; the live-qualification executor owns the in-scope repair and actual attempts. No user action is needed.
+
+Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -786,3 +787,301 @@ resume with:
 This resumes only Wave 5; Task 02 must pass before audio binding or Task 03
 starts. Keep this checkout, ignored settings, and all private route and
 compatibility evidence. Context can be cleared.
+
+## Current Handoff (2026-11-10): Wave 5 Activation Diagnostic Blocked
+
+The single approved visible activation diagnostic ran from fresh retry24
+outputs. The ordinary-core 120-frame control passed. BSV playback matched all
+1,214 scheduled prefix samples, saved the neutral capture state, halted before
+the next scheduled input, and exited cleanly. Importer startup was refused by
+the duplicate-frontend guard after a separate RetroArch PID appeared following
+the CUA app/path binding. The exact PID target was not exposed, so the visible
+action cannot be attributed to the owned process. The separate app was closed;
+RetroArch is no longer running. The receipt validates as `blocked_or_unknown`.
+
+The checkpoint contains the evidence, the remaining Task-01 requirements and
+the process-identity lesson. Do not reuse retry24 outputs, start Tasks 02/03,
+or repeat the same CUA binding. A future visible run needs the documented
+AppKit PID activation method and before/after process-set checks; that helper
+is not implemented or tested yet. Docker cannot run this pinned native
+macOS/Cocoa frontend. The active ignored settings point to retry24, with the
+previous version preserved beside it. No user action is needed to preserve the
+stop; when work resumes, run:
+
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`
+
+That command returns to the unfinished Wave 5 Task 01. Keep this checkout and
+private evidence; context can be cleared.
+
+## Autonomous v0.3 Run (2026-11-10): Invocation Authorization (historical)
+
+The user authorized an autonomous run for the rest of v0.3. After context is
+cleared, run exactly:
+
+`$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha`
+
+With no `--from` filter, OpenGSD discovers the first incomplete phase in
+roadmap order: Phase 08, then 09, then 10. This avoids skipping Phase 08, which
+is an explicit dependency of Phase 10. The run may auto-chain each phase's
+discuss, plan, execute and verify steps, apply useful machine verification,
+review CI efficiency, and proceed through the milestone audit/closeout without
+ceremonial continue prompts. Follow the fan-out, primary-source, adversarial
+synthesis, zero-human-UAT and CI-cost preferences in
+`.planning/METHODOLOGY.md`.
+
+This authorization does not lift Phase 08's unresolved GUIHOLD, authorize
+another visible activation, change pinned qualification identities, or bypass
+shipping/publication gates. Do all useful non-GUI work and automated evidence
+that stays inside those boundaries; stop at a real hold and state the one
+minimum human action needed. The latest Phase 09 retry24 receipt and exact
+remaining work are in `phases/09-last-blade-2-and-safe-progress/09-05-CHECKPOINT.md`.
+Context can be cleared; the user's next action is to run the command above in
+this checkout.
+
+## Current Handoff (2026-11-10): Autonomous Run Stopped at Preserved Holds
+
+The requested autonomous invocation discovered v0.3 and the incomplete 08-06
+and 09-05 plans. Independent Phase 08 triage found no evidenced offline repair
+left: fault logging was added after the last failed campaign, but the owner
+deferred further diagnostics and GUIHOLD remains. Phase 10 cannot start because
+it depends on both actual phase acceptances. No phase was skipped or completed.
+
+Within independent Phase 09 work, the existing AppKit PID fallback now confirms
+the native frontmost PID, and the new opt-in `activate_owned_frontend_pid`
+requires the same live sole frontend before and after the action, including
+failed activation attempts. Focused mocked checks and the full smoke module
+pass; the exact generated Swift source typechecks without execution. Independent
+review's one mock error was corrected and rechecked. No core build, actual
+frontend/emulator, keyboard check, CUA action or live activation ran. This is
+safety preparation, not Task 01, FRONT-04 or Phase 09 acceptance.
+
+[The offline report](phases/09-last-blade-2-and-safe-progress/09-AUTONOMOUS-OFFLINE.md)
+records checks, review and limits. The saved private failure receipts and
+execution settings exist and were preserved. Existing unrelated source and
+planning edits remain in the working tree; preserve this checkout along with
+ignored `local/qualification/` and referenced `build/` evidence. Context can be
+cleared. No user action is required to preserve either hold.
+
+Commit `bd8f16e6` contains only the offline helper, its tests and the new report.
+This STATE/checkpoint supplement remains saved in the existing modified working
+tree. Fresh installed initialization confirms Phase 09 Wave 5 routes to the
+single incomplete 09-05 plan; no next workflow or actual campaign was started.
+
+**Recommended next actor: user**, only to authorize one bounded PID-verified
+Phase 09 activation diagnostic; this does not resume Phase 08. After that
+separate authorization, run
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha` to return to
+unfinished Task 01. The helper must be explicitly invoked by that diagnostic;
+it has no automatic production call site. Keep retry24 historical, allocate
+fresh source-bound outputs and preserve unchanged pins/caps. Another autonomous
+invocation alone does not authorize a visible action. The agent is waiting at
+this safety boundary, not continuing a campaign.
+
+## Explicit Diagnostic Authorization (2026-11-10): Historical Authorization
+
+The user accepted the recommendation for one bounded PID-verified Phase 09
+activation diagnostic. This resolves only that action gate. The agent may run
+the existing compatibility orchestration with one explicit activation of its
+owned BSV exporter after no-launch identity/process checks. Preserve the fixed
+120-second per-process limit, existing input/core/frontend identities and all
+acceptance predicates. No CUA app/name/path binding, keyboard posting, OS
+permission change or additional activation is authorized by this action.
+
+The invocation uses fresh private manifests/outputs and records the runner's
+source identity plus activation/process snapshots separately from normal
+qualification. If ownership changes or activation cannot be confirmed, stop
+before any next frontend launch. The ordinary control and importer may run
+serially through the existing process-local path only after their respective
+guards; there is no implicit permission for a second visible activation.
+Phase 08 GUIHOLD is unchanged. An activated run is diagnostic evidence and
+cannot by itself satisfy the pending foreground-free Task 01 truth or close
+FRONT-04. The agent is continuing; the user need not act again while this
+bounded diagnostic is prepared and run.
+
+## Current Handoff (2026-11-10): PID Diagnostic Complete, Acceptance Incomplete
+
+[09-PID-DIAGNOSTIC.md](phases/09-last-blade-2-and-safe-progress/09-PID-DIAGNOSTIC.md)
+records the one approved live action and the separate native follow-up.
+Native readback confirmed the sole owned exporter PID before/after activation;
+all 1,214 fixed prefix samples, exact neutral save and exporter cleanup passed.
+The attempt stopped before importer on the isolated witness's stale revision
+stamp. Content/configuration matched; refresh plus a tiny public metadata probe
+resolved that build issue. A separate 13.880-second native reset-prefix exchange
+passed and exactly matched the saved frontend GNST. It does not relabel the
+original failed receipt or prove frontend importer/suffix or foreground-free
+behavior. No further frontend launch or activation ran; zero RetroArch processes
+remain. Phase 08 GUIHOLD and Phase 10 dependencies are unchanged.
+
+Preserve `local/qualification/phase09/pid-diagnostic-20261110-60bb57eb/`, including
+the before-refresh binary, prefix-proof binary, source copy, original failed
+receipt and separate native result. Prior retry24 evidence/settings remain
+unchanged. This checkout still holds existing in-progress source/planning edits;
+STATE/checkpoint updates are saved in that working tree. Context can be cleared.
+
+The concrete next command is
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`.
+It returns to unfinished 09-05 Task 01. Keep the foreground-free acceptance
+contract; inspect the unresolved stall before repeating an unchanged path.
+The current diagnostic authorization grants no additional activation or Phase 08
+resume. The diagnostic is finished; no user confirmation is needed to preserve
+those stops or the evidence.
+
+The isolated report commit is `e090a432`; it includes no private artifacts or
+existing in-progress changes. After that metadata-only commit, the isolated
+witness was refreshed again and its tiny public probe confirmed current
+revision/content/Debug/unsanitized metadata. Pin preflight still passes and the
+frontend process set remains empty. The binary used for the passing private
+native prefix proof was preserved before this final refresh. These checks and
+the saved working-tree handoff were read back; no additional actual campaign
+ran. STATE, checkpoint and the methodology lesson remain in this modified
+checkout alongside the earlier user/phase edits.
+
+## Current Resume Request (2026-11-10): Autonomous Through v0.3 Closeout
+
+The user reaffirmed the full autonomous milestone objective and supplied the
+standing discussion/verification boilerplates again. Their intent is now
+explicitly recorded in METHODOLOGY: use independent relevant-role subagents to
+diminishing returns, research primary sources where useful, challenge the
+recommendation adversarially, synthesize one coherent project-specific decision
+set and follow it automatically. Prefer small flat dependencies and local
+audited code where adequate. Automate useful seam/integration/end-to-end/smoke
+verification early, target zero human UAT, use throwaway checks where appropriate,
+add CI only for recurring fault value, inspect active/completed CI/CD timings,
+and retain dispositions/reopening triggers to prevent repeated work/interviews.
+
+After context reset, the requested command is exactly:
+
+`$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha`
+
+It covers the remaining phases of the current v0.3 milestone and its installed
+audit/completion/cleanup lifecycle. Do not substitute a single-phase command or
+pause after a routine named step/diagnostic within that run. This request does
+not start a new run in the present chat; the user requested the command to use
+after clearing context.
+
+Phase 08 remains incomplete because actual current-source guest behavior and
+recovery have not passed; Phase 09 still lacks actual importer/suffix and
+foreground-free evidence, and Phase 10 depends on both phases. The user has now
+explicitly resumed Phase 08 diagnostics/tests and authorized bounded Phase 08/09
+frontend testing and PID-verified activation when needed. The former GUIHOLD,
+diagnostic deferral and one-activation restriction are superseded within this
+scope. Failed evidence and acceptance criteria remain unchanged. Continue
+authorized work without asking for each launch, repair or bounded retest.
+
+Keep this checkout, its pending source/planning changes and ignored private
+evidence described in the diagnostic handoff above. Context can be cleared after
+this routing/authority record is checked; a fresh clone is not equivalent.
+
+After the concrete scope was explained (RetroArch can open/take foreground;
+existing caps, private-progress isolation and acceptance criteria retained;
+OS permission changes separately gated), the user explicitly answered yes and
+directed the agent not to ask again for those actions. No scope question remains
+pending. This is a saved authorization, not new evidence that any phase passed.
+
+## Active Frontend Authority (2026-11-10): Explicitly Resumed
+
+The user's explicit approval covers bounded diagnostic/test work for Phases 08
+and 09 in the requested autonomous v0.3 run, including owned-PID activation as
+needed. It resumes Phase 08 GUIHOLD and the owner's diagnostic deferral, and
+supersedes the prior single-activation limit for future fresh bounded tests.
+Do not let historical hold/one-action wording in older plans, summaries or
+reports cause another authorization loop. Those records retain their dated
+failed/incomplete results; none is promoted to passed by this approval.
+
+Keep exact resource limits, pinned inputs, no-replace private outputs,
+progress isolation, acceptance predicates, PID ownership checks and cleanup.
+The consumed private wrapper/output must not be reused. Preserve the prohibition
+on CUA app/path binding; use the reviewed owned-PID method. Do not claim
+foreground-free behavior from an activated run. Investigate failures, fix
+in-scope code/harness issues and rerun justified bounded checks without another
+permission request. Resolve technical feasibility of the old Terminal-dependent
+route through the installed planning/execution workflow, favoring deterministic
+process-local automation; ask the user only for a genuinely unavailable human
+action or a materially new authority/risk/acceptance decision.
+
+The user acts next by clearing context and running:
+`$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha`.
+It starts with incomplete Phase 08, retains the independent Phase 09 route,
+then proceeds through Phase 10 and milestone lifecycle when evidence passes.
+The current request is to prepare that fresh-chat continuation; no frontend
+campaign is being started in this handoff chat.
+
+## Autonomous Run In Progress (2026-11-10): Same-loader CPU Diagnostics
+
+The requested autonomous v0.3 run is active. Phase 08 Task 08-06-02 is
+explicitly resumed despite the installed plan index treating its partial
+SUMMARY filename as completed execution. No requirement or phase was promoted.
+The old receipt/log remain failed/incomplete; the referenced raw audio trace
+is missing. The desktop event-posting preflight is denied in the agent process
+context, so no keyboard-driven campaign launched or permission changed.
+
+A new owner-only throwaway C libretro host uses the exact supplied game ZIP
+and isolated system BIOS through the same core loader. Its 3,600-frame and
+120-second bounds are diagnostic only. It reproduced the unsupported-instruction
+fault, then progressed further after narrow, synthetic-test-backed CPU repairs:
+absolute-short TST.W, register-direct BCHG and memory-predecrement ABCD.
+Their focused CPU tests pass and independent reviews found no correctness
+issue. A later address-indirect TST.L repair also passes; the final fresh headless
+run completes 3,600 callbacks in 73.22 seconds without a guest fault. The
+[CPU repair report](phases/08-zip-and-bios-first-play/08-CPU-REPAIR.md) records
+all four reviewed repairs, preserved failures, scope and verification.
+All failed runs stay in ignored build/phase08-06/headless-zip-fault-* roots.
+The CPU repair slice is committed as 5a4fcae5; other shared changes remain
+uncommitted. No current-source full scene, audio, RSS, recovery,
+notification or actual frontend acceptance is established.
+
+The private first-fault logger was enabled on the existing opt-in observation
+core, with a CTest-selected regression and independent review. One CPU test
+build used build/owned-debug before switching to owned-debug-isolated; only the
+CPU semantics target was built. Independent hashes/preflights confirm both
+pinned Phase 09 core binaries and media remain unchanged. Further builds use
+separate observation/isolated directories.
+
+Phase 09 Plan 09-05 has independent roadmap scope and is prepared offline.
+Its stale manifest witness entry names the Python smoke helper, not the native
+state executable. The old manifest is preserved; a fresh owner-only manifest
+and overlay under local/qualification/phase09/task01-input-compat-* pass strict
+no-launch preflight. No Phase 09 frontend launched. After runtime fixes and
+review settle, commit only scoped repairs, refresh/probe the isolated native
+witness metadata, then continue the fresh actual compatibility/import/suffix
+route. Preserve all pinned inputs and foreground-free acceptance.
+
+No user action is needed while these authorized in-scope repairs continue.
+Root owns global state/roadmap; the CPU diagnostic executor has returned.
+The Phase 08 process-local input executor owns the remaining harness repair.
+Phase 10 and shipping/closeout have not started. Continue this autonomous run
+until a real authority, resource, scope or acceptance decision remains.
+
+## Autonomous Run Update (2026-11-10): Actual No-focus Compatibility Passed
+
+[Task 09-05-01 evidence](phases/09-last-blade-2-and-safe-progress/09-05-01-INPUT-COMPATIBILITY.md)
+records a fresh actual pass at CPU repair source 5a4fcae5 and its frozen helper
+digest: all 1,214 inputs, exact neutral save/halt, distinct-process import and
+independent suffix/state/video/audio/time comparisons. The no-focus run took
+50.86 seconds under existing per-process caps, used no activation, and left no
+owned frontend process. Its strict no-launch receipt validator passed. The
+first sandboxed launch aborted in AppKit registration before guest execution;
+its failed receipt/crash evidence remain preserved. The identical bounded
+command passed through scoped unsandboxed execution, matching the existing
+Cocoa sandbox lesson. This does not identify every older progression stall.
+
+The current compatibility receipt remains valid at its recorded source/helper
+identity. The source/helper freeze is released for Phase 08's process-local
+input repair; those upcoming helper edits will require fresh Task 01 evidence
+AFTER review and final source freeze, before route/audio and SRAM Tasks 02/03.
+Do not rerun Task 01 repeatedly while shared helper edits are still pending.
+Plan 09-05/FRONT-04/Phase 09 remain incomplete, and Phase 10 has not started.
+
+The Phase 08 input executor owns qualify_local_boot.py, retroarch_smoke.py and
+related tests; CPU source remains settled and committed. Its offline prototype
+round-trips frozen active masks for all ten cold case roles. The implementation
+must preserve the actual frontend's ready-relative coin/start and observed
+neutral origin, and retain the established observed-input-prefix audio control
+replay. Native script row one and frontend readiness are separate epochs.
+No source or acceptance change is authorized merely by an equivalent-looking
+mask array: actual observed sample/frame, capture, common-history and cleanup
+gates still apply. A read-only host-compatible CoreGraphics screen-capture preflight reports
+access granted; no OS permission was requested or changed. Recovery still
+needs its actual owned-window notification/OCR result. No keyboard injection
+is used by its two-child load/retry path. No user action is needed while
+implementation continues.

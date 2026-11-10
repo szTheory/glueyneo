@@ -51,8 +51,8 @@
     "tdd_mode": false,
     "ui_review": false,
     "_auto_chain_active": false,
-    "build_command": "cmake --preset owned-debug && cmake --build --preset owned-debug",
-    "test_command": "ctest --preset owned-debug",
+    "build_command": "cmake --preset owned-debug-isolated && cmake --build --preset owned-debug-isolated",
+    "test_command": "ctest --preset owned-debug-isolated",
     "use_worktrees": false
   },
   "ship": {
@@ -104,12 +104,12 @@
     "default": "medium",
     "routing_tier_defaults": {
       "light": "xhigh",
-      "standard": "high",
+      "standard": "xhigh",
       "heavy": "high"
     }
   },
   "granularity": "coarse",
-  "runtime": "claude",
+  "runtime": "codex",
   "model_profile_overrides": {
     "codex": {
       "opus": "gpt-6.1-sol",
