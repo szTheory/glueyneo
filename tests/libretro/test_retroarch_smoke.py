@@ -7006,6 +7006,7 @@ class InputOnlyReplayTests(unittest.TestCase):
         active = smoke.compile_active_scene_callback_masks(events, 3600)
         self.assertEqual(active, [0] * 3002 + [0x40] * 10 + [0] * 589)
         active_ranges = smoke._process_local_active_dense_ranges(events, [], 3600)
+        self.assertEqual(active_ranges[-1], (3601, 3601))
 
         schedules = (
             ("coin", coin, [(2, 12)]),
@@ -7038,6 +7039,32 @@ class InputOnlyReplayTests(unittest.TestCase):
 
             self.assertEqual([l3(sequence) for sequence in (3000, 3001, 3003, 3005, 3006)],
                              [0, 1, 1, 1, 0])
+            self.assertEqual([l3(sequence) for sequence in (3600, 3601)], [0, 1])
+
+    def test_frozen_visual_windows_and_terminal_fit_observation_budget(self):
+        events = [(3001, 0x40), (3011, 0), (3488, 0x40), (3530, 0)]
+        captures = [3470, 3478, 3486, 3496, 3526, 3590]
+        ranges = smoke._process_local_active_dense_ranges(events, captures, 3600)
+        dense_active_rows = sum(last - first + 1 for first, last in ranges)
+        self.assertEqual(dense_active_rows, 181)
+        self.assertEqual(ranges[-1][1], 3601)
+        self.assertEqual(
+            sum(last - first + 1 for first, last in
+                smoke._process_local_active_dense_ranges(events, [], 3600)), 21)
+
+        # The production frontend command caps one owned process at 8,192
+        # frames. Capture windows cover 171 rows; four five-row event windows
+        # and a terminal row are added independently as a conservative bound.
+        # Then bound periodic, startup, and per-transition records separately.
+        periodic_video_rows = 8192 // 32
+        dense_active_upper_bound = 171 + 4 * 5 + 1
+        startup_dense_rows = (12 - 2 + 1) + 1
+        input_transitions = 9  # initial neutral, four startup, four active
+        worst_records = (periodic_video_rows + dense_active_upper_bound + startup_dense_rows +
+                         input_transitions * 4 + 2 + 2 + 1)
+        self.assertEqual(worst_records, 501)
+        self.assertLess(worst_records, smoke.MVS_OBSERVATION_LIMIT)
+        self.assertLess(worst_records * 90, smoke.MVS_OBSERVATION_LOG_LIMIT)
 
     def test_sample_history_can_be_complete_while_video_callback_is_sparse(self):
         invocation = "b" * 32

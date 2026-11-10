@@ -53,7 +53,7 @@ static size_t audio_delivery_line_count;
 static size_t audio_frame_line_count;
 static unsigned long long audio_frame_sample_total;
 static unsigned long long audio_frame_last_mask;
-#define OBSERVATION_RECORDS_MAX 256u
+#define OBSERVATION_RECORDS_MAX 1024u
 static char observation_lines[OBSERVATION_RECORDS_MAX][128];
 static size_t observation_line_count;
 static size_t observation_video_callbacks;
@@ -3203,7 +3203,7 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(found32 && found64 && found10 && found14);
 
     /* L3 is an opt-in host observation request, never an emulated Neo Geo
-     * input. It adds two-frame successful-video checkpoints while held. */
+     * input. It adds one successful-video checkpoint per held callback. */
     const size_t before_request = observation_line_count;
     adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
     for (unsigned frame = 0u; frame < 9u; ++frame) {
@@ -3211,10 +3211,10 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
         retro_run();
         assert(adapter_video_calls == 1u && adapter_video_pixels[0][1] == 0xffu);
     }
-    assert(observation_line_count == before_request + 5u);
-    for (size_t index = 0u; index < 5u; ++index) {
+    assert(observation_line_count == before_request + 9u);
+    for (size_t index = 0u; index < 9u; ++index) {
         const input_observation record = read_input_observation(before_request + index);
-        assert(record.kind == 'V' && record.video == 72u + index * 2u);
+        assert(record.kind == 'V' && record.video == 72u + index);
         assert(record.sample == record.video && record.mask == 3u);
         const unsigned long long horizon = record.video * 202752u;
         assert(record.cycles >= horizon && record.cycles < horizon + 64u);
@@ -3230,24 +3230,24 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(count_observation_kind('S') == 6u);
     assert(adapter_l3_queries == 97u);
 
-    /* More than enough changes exhaust exactly 256 total records, with one
+    /* More than enough changes exhaust the bounded record allowance, with one
      * explicit terminal marker. A held request cannot bypass that cap, and
      * guest video still runs after diagnostics stop. */
     adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
-    for (unsigned frame = 0u; frame < 150u; ++frame) {
+    for (unsigned frame = 0u; frame < 700u; ++frame) {
         adapter_p1_joypad_state ^= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT);
         retro_run();
     }
     assert(observation_line_count == OBSERVATION_RECORDS_MAX);
     assert(count_observation_kind('X') == 1u);
-    assert(read_input_observation(255u).kind == 'X');
+    assert(read_input_observation(OBSERVATION_RECORDS_MAX - 1u).kind == 'X');
     size_t bytes = 0u;
     for (size_t index = 0u; index < observation_line_count; ++index)
         bytes += strlen(observation_lines[index]) + 1u;
-    assert(bytes < 12u * 1024u);
+    assert(bytes < 128u * 1024u);
     const size_t callbacks_before = observation_video_callbacks;
     for (unsigned frame = 0u; frame < 4u; ++frame) retro_run();
-    assert(observation_line_count == 256u &&
+    assert(observation_line_count == OBSERVATION_RECORDS_MAX &&
            observation_video_callbacks == callbacks_before + 4u);
 
     /* Successful reset and a fresh load both restart counters and allowance. */

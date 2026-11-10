@@ -233,6 +233,7 @@ static void continuation_note_frame(uint32_t input_mask,
 #ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
 /* Local frontend evidence only. The host owns the invocation/log binding.
  * No host clock, guest bytes, paths or addresses enter these fixed records. */
+#define GN_MVS_OBSERVATION_RECORD_LIMIT 1024u
 static struct {
     uint64_t sample_sequence;
     uint64_t successful_video_sequence;
@@ -255,7 +256,7 @@ static void reset_mvs_observations(void) {
 static void emit_mvs_observation(char kind, uint64_t cycles) {
     if (log_cb == NULL || mvs_observations.exhausted) return;
     /* Reserve the final slot for an explicit incomplete-evidence marker. */
-    if (mvs_observations.records == 255u) {
+    if (mvs_observations.records == GN_MVS_OBSERVATION_RECORD_LIMIT - 1u) {
         kind = 'X';
         cycles = mvs_observations.executed_cycles;
         mvs_observations.exhausted = true;
@@ -295,8 +296,7 @@ static void note_mvs_successful_video(bool observation_burst_requested) {
     if (mvs_observations.frames_since_change < 9u)
         ++mvs_observations.frames_since_change;
     if (mvs_observations.pending_video || ready || started ||
-        (observation_burst_requested &&
-         mvs_observations.successful_video_sequence % 2u == 0u) ||
+        observation_burst_requested ||
         (mvs_observations.frames_since_change <= 8u &&
          mvs_observations.frames_since_change % 4u == 0u) ||
         mvs_observations.successful_video_sequence % 32u == 0u) {

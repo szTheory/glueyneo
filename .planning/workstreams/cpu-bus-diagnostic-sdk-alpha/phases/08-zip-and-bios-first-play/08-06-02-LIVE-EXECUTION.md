@@ -76,12 +76,66 @@ the 3,600-frame horizon, and asserts the first frozen event remains at origin
 plus 3,002 samples. The focused regression and full
 `test_retroarch_smoke.py` module pass; the module ran 310 tests with one
 existing skip in 11.975 seconds. Independent focused review found no
-substantive issue. The refreshed build and justified actual retest remain
-pending.
+substantive issue. Source commit `2c439374` includes this repair.
 
-The parent will commit the reviewed source. After that commit, refresh the
-observation-core metadata, rerun the exact Phase 09 pin preflight before and
-after the build, and allocate a fresh report path for a justified one-boot
-audio-only retry. No visual campaign, audio-control matrix, notification,
-retry, sentinel, recovery or accepted RSS result exists yet. Task 02 remains
-incomplete and no Phase 08 acceptance claim is complete.
+## Third actual attempt after origin repair
+
+After source commit `2c439374`, the observation core was reconfigured and only
+`glueyneo_libretro` was rebuilt. Exact Phase 09 pin preflight passed before and
+after the build, and the pinned core/input domains remained outside both build
+directories. The fresh ZIP audio-only run returned after 122.829 seconds at
+the existing 120-second frontend bound. It observed the first two frozen
+active transitions at their exact expected offsets, then failed while waiting
+for the next sampled-video observation. RetroArch was absent before and after
+cleanup. No capture, audio result, or accepted RSS measurement was produced.
+
+- Outer incomplete report: `local/qualification/phase08-zip-d374b4cffcb34cbfb800211c13a45c40.json`
+- Captured CLI output: `build/phase08-06/first-audio-d374b4cffcb34cbfb800211c13a45c40/stdout.log`
+- Bounded inner trace: `local/qualification/phase06/run-c2ed53d57391471381228229d9e34f15/frontend-audio-trace.json`
+
+The paused Start-to-active handoff and first two strict input transitions work.
+The bounded trace shows a missing sampled-video record at the next odd event
+boundary; this is consistent with the logger's prior behavior of honoring a
+dense L3 request only on even successful-video sequences. The run also had
+high aggregate host load and a read-only process snapshot showed unrelated
+CPU-heavy work, but those observations do not establish host contention as the
+failure cause. RetroArch was absent after cleanup and no unrelated process was
+stopped. The 120-second cap and frozen 3,600-frame schedule were unchanged.
+
+## Fourth actual attempt and video-row diagnosis
+
+After the same-cap retry, the owned trace showed the same sparse
+video-observation gap at an odd event boundary while input samples remained
+on the frozen schedule. All four transition samples are present in the
+bounded trace, but only the first three events were accepted because the
+pre-event old-mask video witness for the fourth transition was never emitted.
+The input schedule itself reached its frozen terminal row with no mask
+mismatch. This distinguishes the failure from the earlier host-load
+hypothesis: the observer skipped a requested odd-sequence V row, so the
+existing strict pre-event video gate correctly remained unsatisfied.
+
+- Outer incomplete report: `local/qualification/phase08-zip-812859a58dda479b9a790c45528c011d.json`
+- Captured CLI output: `build/phase08-06/first-audio-812859a58dda479b9a790c45528c011d/stdout.log`
+- Bounded inner trace: `local/qualification/phase06/run-a383eea3cf9c4ce5b78b4750c8fb0042/frontend-audio-trace.json`
+
+The justified repair keeps both old-mask and new-mask video gates, offsets,
+input masks, emulated time, replay horizon, and observation caps unchanged. In
+the opt-in observer build, each requested L3 callback now emits a V row, and
+the active process-local movie requests L3 on its existing event/capture
+windows plus the terminal row. No additional input polling or guest frame is
+introduced. The frozen visual windows cover 181 merged active rows; a
+conservative record estimate under the production 8,192-frame frontend limit
+is 501 of 1,024 records and below the 128 KiB log cap.
+
+Verification after this source change:
+
+- `cmake --build build/local-frontend-observations --target mvs_observations_test --parallel 2` completed successfully.
+- `ctest --test-dir build/local-frontend-observations -R '^mvs_input_observations$' --output-on-failure` passed in 21.44 seconds, including odd-sequence L3 V rows and the unchanged record-exhaustion guard.
+- `python3 -B tests/libretro/test_retroarch_smoke.py InputOnlyReplayTests` passed 9 tests.
+- `python3 -B tests/libretro/test_retroarch_smoke.py` passed 311 tests with one existing skip in 15.317 seconds.
+- `git diff --check` passed.
+
+Task 02 remains incomplete. The fresh observation core must be committed and
+rebuilt with current metadata, pass the exact no-launch Phase 09 pin preflight,
+and then pass a fresh bounded ZIP audio-only run plus strict receipt
+validation before the authorized visual/control/recovery campaign proceeds.

@@ -7143,7 +7143,7 @@ def _wait_for_input_sample(collector: MVSObservationCollector, mask: int,
 def _process_local_active_dense_ranges(events: list[tuple[int, int]],
                                        capture_frames: list[int],
                                        active_frames: int) -> list[tuple[int, int]]:
-    """Request dense observations only around frozen events and capture windows."""
+    """Request dense observations around events, captures, and the terminal row."""
     ranges: list[tuple[int, int]] = []
     for target, _mask in events:
         center = target + 2  # BSV record index: bootstrap row plus target+1 sample.
@@ -7151,6 +7151,7 @@ def _process_local_active_dense_ranges(events: list[tuple[int, int]],
     for target in capture_frames:
         center = target + 1  # BSV record index for the target callback.
         ranges.append((max(2, center - 40), min(active_frames + 1, center + 32)))
+    ranges.append((active_frames + 1, active_frames + 1))
     merged: list[tuple[int, int]] = []
     for first, last in sorted(ranges):
         if first <= last:
