@@ -3026,6 +3026,15 @@ class OwnedActiveSceneInput:
         self.runtime_state_path = runtime_path
         return runtime_path
 
+    def completed_core_frame_count(self) -> int:
+        """Count bounded per-frame records for the paused handoff checks."""
+        rows = parse_frontend_audio_frame_records(
+            read_frontend_log(self.process_log))
+        if not rows:
+            raise SmokeBlocked(
+                "observations", "owned frontend core frame count is unavailable")
+        return len(rows)
+
     def send(self, command: str) -> dict[str, object]:
         result = send_frontend_stdin_command(self.process, command)
         self.requests.append(command)
@@ -7157,7 +7166,7 @@ def _run_process_local_startup(collector: MVSObservationCollector,
                                ready: dict[str, object],
                                schedule: dict[str, object], events: list[tuple[int, int]],
                                targets: list[int], remaining) -> tuple[int, int, list[int]]:
-    """Apply the observed R/Coin/R+600/Start/P boot contract over owned stdin."""
+    """Apply the R/Coin/R+600/Start/P contract and freeze its neutral origin."""
     ready_video = ready["successful_video_sequence"]
     ready_sample = ready["sample_sequence"]
     coin_masks = compile_process_local_startup_hold_masks(
@@ -7200,25 +7209,48 @@ def _run_process_local_startup(collector: MVSObservationCollector,
             time.sleep(min(0.005, remaining()))
     if start["sampled_mask"] != 2:
         raise SmokeBlocked("observations", "process-local P1 start lacks sampled Start")
+    # Stop the guest while Start is still held. Preparing and acknowledging the
+    # 936 KB active replay can take host time; those paused host operations must
+    # not consume any of the frozen relative guest frames.
+    owner.send("PAUSE_TOGGLE")
+    paused_video = _wait_for_paused_mvs_frontend(
+        collector, owner.process, owner.deadline)
     collector.expect_mask(0)
     owner.halt()
+    frames_before_neutral_step = owner.completed_core_frame_count()
+    owner.send("FRAMEADVANCE")
+    stepped_rows = wait_for_private_frontend_frame_rows(
+        owner.process_log, owner.process, frames_before_neutral_step + 1,
+        owner.deadline)
+    if len(stepped_rows) != frames_before_neutral_step + 1:
+        raise SmokeBlocked(
+            "observations", "paused neutral origin advanced more than one core frame")
     release_records = collector.wait_for_video(
-        start["successful_video_sequence"] + 1, 0, remaining(),
-        accept_historical_match=True)
+        paused_video + 1, 0, remaining())
     origins = [record for record in release_records if record["event_kind"] == "V" and
-               record["successful_video_sequence"] > start["successful_video_sequence"] and
+               record["successful_video_sequence"] > paused_video and
                record["sampled_mask"] == 0]
     if not origins:
         raise SmokeBlocked("observations", "process-local Start release lacks its neutral origin")
     origin = origins[0]
+    if not any(record["event_kind"] == "S" and
+               record["sample_sequence"] == origin["sample_sequence"] and
+               record["sampled_mask"] == 0 for record in release_records):
+        raise SmokeBlocked(
+            "observations", "paused neutral origin lacks its matching sampled input")
     active_masks = compile_active_scene_callback_masks(events, schedule["active_frames"])
     expected = active_scene_expected_mask_changes(
         origin["sample_sequence"], active_masks)
     collector.expect_mask_schedule(expected, exact_changes=True)
+    frames_before_registration = owner.completed_core_frame_count()
     active_replay = owner.play(
         active_masks,
         dense_ranges=_process_local_active_dense_ranges(
             events, targets, schedule["active_frames"]))
+    if owner.completed_core_frame_count() != frames_before_registration:
+        raise SmokeBlocked(
+            "observations", "guest advanced while registering the frozen active replay")
+    owner.send("PAUSE_TOGGLE")
     return origin["successful_video_sequence"], origin["sample_sequence"], active_masks
 
 

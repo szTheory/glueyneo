@@ -3779,7 +3779,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
             with self.assertRaises(smoke.SmokeBlocked):
                 post_video.drain()
 
-    def test_process_local_coin_holds_through_sparse_odd_video_endpoint_before_halt(self):
+    def test_process_local_startup_freezes_neutral_origin_before_active_replay(self):
         order = []
 
         def record(kind, sequence, mask, video, cycles):
@@ -3813,15 +3813,27 @@ class ActiveSceneObservationTests(unittest.TestCase):
                     return [record("V", target + 2, 0, target + 2,
                                    (target + 2) * 202752)]
                 if target == 621:
-                    return [record("V", 621, 0, 621, 621 * 202752)]
+                    return [record("S", 621, 0, 620, 621 * 202752),
+                            record("V", 621, 0, 621, 621 * 202752)]
                 return []
 
         class Owner:
             def __init__(self, collector):
                 self.collector = collector
                 self.played = []
+                self.process = self
+                self.process_log = Path("synthetic-process-output.log")
+                self.deadline = 10.0
+                self.paused = False
+                self.core_frames = 0
+                self.registration_frame_counts = []
 
             def play(self, masks, *, dense_ranges=None):
+                before = self.core_frames
+                # Model file serialization plus stdin acknowledgement latency:
+                # an unpaused guest advances two callbacks during the operation.
+                if not self.paused:
+                    self.core_frames += 2
                 self.played.append((list(masks), dense_ranges))
                 order.append(("play", len(self.played)))
                 if len(self.played) == 1:
@@ -3830,6 +3842,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 elif len(self.played) == 2:
                     self.collector.pending = [record("P", 620, 2, 620,
                                                      620 * 202752)]
+                else:
+                    self.registration_frame_counts.append((before, self.core_frames))
                 return {"sha256": "a" * 64}
 
             def halt(self):
@@ -3837,23 +3851,59 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 if len(self.played) == 1:
                     self.collector.pending = [record("S", 20, 0, 20,
                                                      19 * 202752)]
+            def send(self, command):
+                order.append(("send", command))
+                if command == "PAUSE_TOGGLE":
+                    self.paused = not self.paused
+                elif command == "FRAMEADVANCE":
+                    if not self.paused:
+                        raise AssertionError("FRAMEADVANCE requires the paused owner")
+                    self.core_frames += 1
+
+            def completed_core_frame_count(self):
+                return self.core_frames
 
         collector = Collector()
         owner = Owner(collector)
+        def wait_paused(_collector, process, _deadline):
+            order.append(("paused", process.paused))
+            self.assertTrue(process.paused)
+            return 620
+
+        def wait_frame_rows(_log, process, target, _deadline):
+            order.append(("frame-rows", target))
+            return [{"sequence": sequence} for sequence in range(1, target + 1)]
+
         with mock.patch.object(smoke, "time") as fake_time:
             fake_time.sleep.side_effect = lambda _seconds: None
-            origin, origin_sample, active_masks = smoke._run_process_local_startup(
-                collector, owner,
-                {"successful_video_sequence": 10, "sample_sequence": 10},
-                {"active_frames": 3}, [(1, 0x20)], [], lambda: 10.0)
+            with mock.patch.object(
+                    smoke, "_wait_for_paused_mvs_frontend",
+                    side_effect=wait_paused), mock.patch.object(
+                    smoke, "wait_for_private_frontend_frame_rows",
+                    side_effect=wait_frame_rows):
+                origin, origin_sample, active_masks = smoke._run_process_local_startup(
+                    collector, owner,
+                    {"successful_video_sequence": 10, "sample_sequence": 10},
+                    {"active_frames": 3600}, [(3001, 0x40), (3011, 0)], [],
+                    lambda: 10.0)
         self.assertEqual((origin, origin_sample), (621, 621))
-        self.assertEqual(len(active_masks), 4)
+        self.assertEqual(len(active_masks), 3601)
         self.assertEqual(owner.played[0][0][0], 0)
         self.assertTrue(all(mask == 1 for mask in owner.played[0][0][1:]),
                         "Coin remains held until the observed legacy +8-video threshold")
         self.assertLess(order.index(("expect", 1)), order.index(("play", 1)))
         self.assertLess(order.index(("expect", 0)), order.index(("halt", 1)))
         self.assertIn(("wait-video", 19, 1, True), order)
+        self.assertLess(order.index(("paused", True)), order.index(("halt", 2)))
+        self.assertLess(order.index(("halt", 2)), order.index(("send", "FRAMEADVANCE")))
+        self.assertLess(order.index(("send", "FRAMEADVANCE")),
+                        order.index(("frame-rows", 5)))
+        self.assertEqual(owner.registration_frame_counts, [(5, 5)],
+                         "active replay serialization and acknowledgement must not advance the guest")
+        self.assertEqual(owner.paused, False, "resume only after active replay registration")
+        expected = next(event for event in order if event[0] == "expect-schedule")
+        self.assertEqual(expected[1], {origin_sample + 3002: 0x40,
+                                       origin_sample + 3012: 0})
 
     def test_replay_wait_can_accept_target_video_after_later_neutral_frames(self):
         with tempfile.TemporaryDirectory() as temporary:

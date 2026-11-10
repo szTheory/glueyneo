@@ -50,6 +50,35 @@ through the real private replay writer in the new serializer regression; the
 passed together, and the scoped diff check is clean. Independent review found
 no issue. The failed report, CLI log and inner trace above remain unchanged.
 
+## Second actual attempt and origin repair
+
+After source commit `5b6eeb30`, the dedicated observation core was refreshed
+and passed the exact Phase 09 pin preflight before and after its build. The
+fresh one-boot ZIP audio-only attempt ran for 75.644 seconds and reached the
+active observation stage. It failed strict frozen-schedule validation because
+the first active transition arrived two guest input samples after its expected
+offset from the first neutral origin. No capture or audio evidence was
+accepted, and no threshold or event timing changed. RetroArch was absent both
+before and after cleanup.
+
+- Outer incomplete report: `local/qualification/phase08-zip-8e7303b993e8234bb7e1ecfa094fb7bc.json`
+- Captured CLI output: `build/phase08-06/first-audio-8e7303b993e8234bb7e1ecfa094fb7bc/stdout.log`
+- Bounded inner trace: `local/qualification/phase06/run-f7d1e99b6ef04da18121de0350181ba4/frontend-audio-trace.json`
+
+The cause was host work between choosing the neutral origin and registering
+the 3,600-row replay while the guest remained unpaused. The in-progress repair
+pauses while Start is held, waits for stable paused callbacks, halts Start and
+uses one verified neutral frame advance as the origin. It installs and
+acknowledges the active replay while paused, checks that core-frame count stays
+stable through registration, then resumes. The regression models serialization
+and acknowledgement latency that advances two frames unless paused, preserves
+the 3,600-frame horizon, and asserts the first frozen event remains at origin
+plus 3,002 samples. The focused regression and full
+`test_retroarch_smoke.py` module pass; the module ran 310 tests with one
+existing skip in 11.975 seconds. Independent focused review found no
+substantive issue. The refreshed build and justified actual retest remain
+pending.
+
 The parent will commit the reviewed source. After that commit, refresh the
 observation-core metadata, rerun the exact Phase 09 pin preflight before and
 after the build, and allocate a fresh report path for a justified one-boot
