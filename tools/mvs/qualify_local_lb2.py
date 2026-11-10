@@ -43,9 +43,10 @@ ROUTE_OBSERVATION_RECORD_LIMIT = 1024
 INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES = 180
 INPUT_COMPATIBILITY_PAUSE_TIMEOUT_SECONDS = 2.5
 INPUT_COMPATIBILITY_SAVE_MARKER_TIMEOUT_SECONDS = 3.0
-INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET = 720
-INPUT_COMPATIBILITY_FRAMEADVANCE_INTERVAL_SECONDS = 0.05
-INPUT_COMPATIBILITY_FRAMEADVANCE_COMMAND_RESERVE_SECONDS = 0.01
+INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS = 0.06
+INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS = 0.25
+INPUT_COMPATIBILITY_RECOVERY_TRIGGER_SLACK_SECONDS = 0.5
+INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS = 2.0
 INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS = 2.0
 INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS = 8.0
 ROUTE_MASKS = tuple([0x20] * 8 + [0] + [0x40] + [0] * 30)
@@ -9991,6 +9992,83 @@ def input_compatibility_source_identity(manifest: dict[str, object]) -> dict[str
     }
 
 
+def input_compatibility_progression_recovery_valid(
+        value: object, target: int) -> bool:
+    """Validate that a reported recovery is backed by observed video rows."""
+    if value is None:
+        return False
+    if (not isinstance(value, dict) or
+            value.get("status") not in {"confirmed", "resumed", "paused", "recovered"} or
+            value.get("target_guest_frame") != target or
+            type(value.get("frame_advance_count")) is not int or
+            value["frame_advance_count"] < 0 or
+            type(value.get("acknowledged_frame_count")) is not int or
+            value["acknowledged_frame_count"] < 0 or
+            type(value.get("frontend_paused_at_return")) is not bool):
+        return False
+    status = value["status"]
+    checkpoint = value.get("checkpoint_after_guest_frame")
+    if type(checkpoint) is not int or checkpoint < target:
+        return False
+    if status == "confirmed":
+        return (value["frame_advance_count"] == 0 and
+                value["acknowledged_frame_count"] == 0 and
+                value["frontend_paused_at_return"] is False and
+                value.get("command_order") == [])
+    if status == "resumed":
+        return (value["frame_advance_count"] == 0 and
+                value["acknowledged_frame_count"] > 0 and
+                value["frontend_paused_at_return"] is False and
+                value.get("command_order") in (
+                    ["PAUSE_TOGGLE"], ["PAUSE_TOGGLE", "PAUSE_TOGGLE"]))
+    if status == "paused":
+        return (value["frame_advance_count"] == 0 and
+                value["acknowledged_frame_count"] > 0 and
+                value["frontend_paused_at_return"] is True and
+                value.get("command_order") == ["PAUSE_TOGGLE", "PAUSE_TOGGLE"])
+    before = value.get("checkpoint_before_guest_frame")
+    steps = value["frame_advance_count"]
+    return (type(before) is int and 1 <= before < target and
+            steps == target - before and
+            value["acknowledged_frame_count"] == steps and
+            value["frontend_paused_at_return"] is False and
+            value.get("all_frame_advances_acknowledged") is True and
+            value.get("all_sampled_masks_matched") is True and
+            value.get("command_order") in (
+                ["PAUSE_TOGGLE", "FRAMEADVANCE x N", "PAUSE_TOGGLE"],
+                ["PAUSE_TOGGLE", "PAUSE_TOGGLE", "FRAMEADVANCE x N",
+                 "PAUSE_TOGGLE"]))
+
+
+def input_compatibility_progression_video_valid(
+        recovery: object, target: int, video_sequences: object) -> bool:
+    """Require the claimed recovery checkpoint in the retained actual video rows."""
+    if (not input_compatibility_progression_recovery_valid(recovery, target) or
+            not isinstance(video_sequences, list) or not video_sequences or
+            any(type(sequence) is not int or sequence < 1
+                for sequence in video_sequences)):
+        return False
+    checkpoint = recovery.get("checkpoint_after_guest_frame")
+    return (max(video_sequences) >= target and checkpoint in video_sequences)
+
+
+def input_compatibility_capture_pause_toggle_required(recovery: object) -> bool:
+    """Return whether capture orchestration must toggle a running frontend to pause."""
+    if (not isinstance(recovery, dict) or
+            type(recovery.get("frontend_paused_at_return")) is not bool):
+        raise QualificationError(
+            "observations", "input-compatibility-recovery-state-is-unknown")
+    return recovery["frontend_paused_at_return"] is False
+
+
+def send_input_compatibility_capture_pause_toggle(owner, recovery: object) -> bool:
+    """Pause a running exporter; preserve an exporter already confirmed paused."""
+    if input_compatibility_capture_pause_toggle_required(recovery):
+        owner.send("PAUSE_TOGGLE")
+        return True
+    return False
+
+
 def validate_input_compatibility_receipt(
         manifest: dict[str, object], output: Path, smoke,
         receipt_value: object | None = None) -> dict[str, object]:
@@ -10079,6 +10157,13 @@ def validate_input_compatibility_receipt(
                 records["production_control"].get("unloaded") is not True or
                 records["production_control"].get("ordinary_core_sha256") !=
                 receipt_value["source_identity"].get("ordinary_core_sha256") or
+                not input_compatibility_progression_recovery_valid(
+                    records["prefix"].get("progression_recovery"),
+                    max(1, len(schedule_value["prefix_masks"]) + 1 -
+                        INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES)) or
+                records["prefix"].get("capture_pause_toggle_sent") is not
+                (records["prefix"]["progression_recovery"].get(
+                    "frontend_paused_at_return") is False) or
                 records["prefix"].get("all_samples_match") is not True or
                 records["prefix"].get("actual_masks") !=
                 [0, *schedule_value["prefix_masks"]] or
@@ -10114,8 +10199,9 @@ def validate_input_compatibility_receipt(
     elif not isinstance(receipt_value.get("failure"), dict):
         raise QualificationError("receipt", "input-compatibility-failure-not-retained")
     raw_files = receipt_value.get("raw_files")
-    if not isinstance(raw_files, list) or len(raw_files) > 8:
+    if not isinstance(raw_files, list) or len(raw_files) > 9:
         raise QualificationError("receipt", "input-compatibility-raw-file-list-invalid")
+    raw_by_path = {}
     for item in raw_files:
         if (not isinstance(item, dict) or set(item) != {"path", "bytes", "sha256"} or
                 not isinstance(item.get("path"), str) or Path(item["path"]).is_absolute() or
@@ -10128,21 +10214,36 @@ def validate_input_compatibility_receipt(
                                              exact_size=item["bytes"])
         if hashlib.sha256(raw_bytes).hexdigest() != item["sha256"]:
             raise QualificationError("identity", "input-compatibility-raw-file-identity-mismatch")
+        raw_by_path[item["path"]] = raw_bytes
     if receipt_value.get("status") == "pass":
-        raw_by_path = {item["path"]: _read_fresh_private_file(
-            output / item["path"], 16 * 1024 * 1024,
-            exact_size=item["bytes"]) for item in raw_files}
         prefix_path = next((path for path in raw_by_path
                             if path.endswith("/exporter/retroarch.log")), None)
         importer_path = next((path for path in raw_by_path
                               if path.endswith("/importer/retroarch.log")), None)
-        if prefix_path is None or importer_path is None:
+        control_path = next((path for path in raw_by_path
+                             if path.endswith("/production-control/retroarch.log")), None)
+        if prefix_path is None or importer_path is None or control_path is None:
             raise QualificationError("receipt", "input-compatibility-raw-log-missing")
+        if not input_compatibility_production_checkpoint_valid(
+                receipt_value["production_control"], raw_by_path[control_path], smoke):
+            raise QualificationError(
+                "receipt", "input-compatibility-production-checkpoint-invalid")
         prefix_id = receipt_value["prefix"].get("invocation_id")
         try:
             prefix_records = smoke.parse_latest_mvs_input_epoch(
                 raw_by_path[prefix_path].decode("utf-8", errors="replace"),
                 invocation_id=prefix_id)
+            prefix_video_sequences = [
+                record.get("successful_video_sequence") for record in prefix_records
+                if record.get("event_kind") == "V"]
+            recovery_target = max(
+                1, len(schedule_value["prefix_masks"]) + 1 -
+                INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES)
+            if not input_compatibility_progression_video_valid(
+                    receipt_value["prefix"].get("progression_recovery"),
+                    recovery_target, prefix_video_sequences):
+                raise QualificationError(
+                    "receipt", "input-compatibility-recovery-video-checkpoint-invalid")
             sampled_prefix = smoke.sampled_mvs_masks(
                 {"observations": prefix_records, "invocation_id": prefix_id},
                 len(schedule_value["prefix_masks"]) + 1,
@@ -10198,199 +10299,403 @@ def secure_private_compatibility_artifact(path: Path) -> None:
         raise QualificationError("receipt", "input-compatibility-raw-file-not-private")
 
 
-def input_compatibility_recovery_frame_count(
-        checkpoint: int | None, frame_limit: int = MAX_FRONTEND_FRAMES) -> int | None:
-    """Return the bounded steps needed to reach frame 720 from a real marker."""
-    if (type(checkpoint) is not int or checkpoint < 120 or
-            checkpoint > INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET or
-            checkpoint % 120 != 0 or type(frame_limit) is not int or
-            frame_limit < INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET):
-        return None
-    steps = max(0, INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET - checkpoint)
-    if checkpoint + steps > frame_limit:
-        return None
-    return steps if steps > 0 else None
-
-
-def latest_input_compatibility_video_checkpoint(smoke, log: Path) -> int | None:
+def latest_input_compatibility_video_checkpoint(
+        smoke, log: Path, frame_limit: int = MAX_FRONTEND_FRAMES) -> int | None:
     """Read the last valid 120-frame progress marker from the owned core log."""
+    if type(frame_limit) is not int or frame_limit < 120:
+        return None
     raw = smoke.read_frontend_log(log)
     text = raw.decode("utf-8", errors="replace")
+    if smoke.mvs_frontend_log_outcome(text) == "fail":
+        raise smoke.SmokeBlocked(
+            "video", "ordinary production core reported a runtime failure")
+    return latest_input_compatibility_video_checkpoint_from_text(text, frame_limit)
+
+
+def latest_input_compatibility_video_checkpoint_from_text(
+        text: str, frame_limit: int = MAX_FRONTEND_FRAMES) -> int | None:
+    """Return the last bounded 120-frame marker from retained log text."""
+    if type(frame_limit) is not int or frame_limit < 120:
+        return None
     matches = re.findall(
         r"glueyneo: MVS video checkpoint: ([0-9]+) frames", text)
     for value in reversed(matches):
         checkpoint = int(value)
-        if (120 <= checkpoint <= INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET and
-                checkpoint % 120 == 0):
+        if 120 <= checkpoint <= frame_limit and checkpoint % 120 == 0:
             return checkpoint
     return None
 
 
+def input_compatibility_production_checkpoint_valid(
+        production_control: object, log_bytes: bytes, smoke) -> bool:
+    """Bind the claimed ordinary-core checkpoint to its retained, fault-free log."""
+    if not isinstance(production_control, dict):
+        return False
+    checkpoint = production_control.get("video_checkpoint_guest_frame")
+    if (type(checkpoint) is not int or checkpoint < 120 or
+            checkpoint > MAX_FRONTEND_FRAMES or checkpoint % 120 != 0):
+        return False
+    text = log_bytes.decode("utf-8", errors="replace")
+    checkpoints = [int(value) for value in re.findall(
+        r"glueyneo: MVS video checkpoint: ([0-9]+) frames", text)]
+    return (smoke.mvs_frontend_log_outcome(text) != "fail" and
+            checkpoint in checkpoints)
+
+
 def wait_for_input_compatibility_production_checkpoint(
-        owner, smoke, production_control: dict[str, object], *,
-        frame_limit: int = MAX_FRONTEND_FRAMES) -> None:
-    """Reserve the original deadline for one measured stdin frame-step recovery."""
-    max_steps = input_compatibility_recovery_frame_count(120, frame_limit)
-    recovery_reserve = 0.0
-    if max_steps is not None:
-        recovery_reserve = (
-            max_steps * (
-                INPUT_COMPATIBILITY_FRAMEADVANCE_INTERVAL_SECONDS +
-                INPUT_COMPATIBILITY_FRAMEADVANCE_COMMAND_RESERVE_SECONDS) +
-            INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS +
-            INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
-    initial_timeout = max(
-        0.0, owner.deadline - time.monotonic() - recovery_reserve)
-    initial_error = None
-    try:
-        smoke.wait_for_mvs_video_checkpoint(
-            owner.process, owner.log, initial_timeout)
-        return
-    except smoke.SmokeBlocked as error:
-        if (error.stage != "video" or
-                str(error) != "MVS video checkpoint timed out" or
-                smoke.frontend_exited(owner.process)):
-            raise
-        initial_error = error
+        owner, smoke, production_control: dict[str, object]) -> int:
+    """Prove one bounded ordinary-core video checkpoint before process-local quit."""
+    while True:
+        if smoke.frontend_exited(owner.process):
+            raise smoke.SmokeBlocked(
+                "video", "ordinary production core exited before its first video checkpoint")
+        checkpoint = latest_input_compatibility_video_checkpoint(
+            smoke, owner.log, MAX_FRONTEND_FRAMES)
+        if checkpoint is not None:
+            production_control["video_checkpoint_guest_frame"] = checkpoint
+            return checkpoint
+        remaining = owner.deadline - time.monotonic()
+        if remaining <= 0:
+            raise smoke.SmokeBlocked(
+                "video", "ordinary production core video checkpoint timed out")
+        time.sleep(min(0.05, remaining))
 
-    assert initial_error is not None
 
-    initial_failure = {
-        "stage": initial_error.stage,
-        "detail": str(initial_error).splitlines()[0][:256],
-    }
-    recovery: dict[str, object] = {
-        "status": "refused", "method": "private-stdin PAUSE_TOGGLE/FRAMEADVANCE",
-        "transport": "private-stdin",
-        "initial_progression_failure": initial_failure,
-        "target_guest_frame": INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET,
-        "frame_ceiling": frame_limit,
-        "pause_command": "PAUSE_TOGGLE", "frame_advance_command": "FRAMEADVANCE",
-        "resume_command": "PAUSE_TOGGLE", "frame_advance_count": 0,
-    }
-    production_control["initial_progression_failure"] = initial_failure
-    production_control["recovery"] = recovery
+def latest_input_compatibility_video(collector):
+    """Return the newest retained video row, including rows drained earlier."""
+    collector.drain()
+    videos = [row for row in collector.records if row.get("event_kind") == "V"]
+    return videos[-1] if videos else None
 
-    checkpoint = latest_input_compatibility_video_checkpoint(smoke, owner.log)
-    recovery["checkpoint_before_guest_frame"] = checkpoint
-    if (checkpoint == INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET and
-            frame_limit >= INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET):
-        confirmation_timeout = (
-            owner.deadline - time.monotonic() -
-            INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
-        recovery["confirmation_timeout_seconds"] = round(
-            max(0.0, confirmation_timeout), 3)
-        if confirmation_timeout <= 0:
-            recovery["refusal_reason"] = (
-                "fixed-120-second-deadline-has-no-time-for-checkpoint-confirmation")
-            production_control["command_trace"] = list(owner.command_trace)
-            raise initial_error
-        try:
-            smoke.wait_for_mvs_video_checkpoint(
-                owner.process, owner.log, confirmation_timeout)
-        except smoke.SmokeBlocked as confirmation_error:
-            recovery.update(
-                status="failed", confirmation_failure={
-                    "stage": confirmation_error.stage,
-                    "detail": str(confirmation_error).splitlines()[0][:256],
-                })
-            production_control["command_trace"] = list(owner.command_trace)
-            raise confirmation_error from initial_error
-        recovery.update(
-            status="confirmed", frame_advance_count=0,
-            checkpoint_after_guest_frame=INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET,
-            command_order=[])
-        production_control["command_trace"] = list(owner.command_trace)
-        return
-    steps = input_compatibility_recovery_frame_count(checkpoint, frame_limit)
-    if steps is None:
-        recovery["refusal_reason"] = (
-            "no-valid-progress-checkpoint-or-target-already-reached-frame-ceiling")
-        production_control["command_trace"] = list(owner.command_trace)
-        raise initial_error
-    recovery["frame_advance_count"] = steps
+
+def validate_input_compatibility_video_prefix(
+        collector, expected_masks: list[int], through_sample: int, smoke) -> None:
+    """Reject video callbacks whose sampled input differs from their fixed BSV row."""
+    if type(through_sample) is not int or not 1 <= through_sample <= len(expected_masks):
+        raise smoke.SmokeBlocked(
+            "input", "input-compatibility recovery sample bound is invalid")
+    for row in collector.records:
+        if row.get("event_kind") != "V":
+            continue
+        sample = row.get("sample_sequence")
+        if type(sample) is not int or not 1 <= sample <= through_sample:
+            raise smoke.SmokeBlocked(
+                "input", "input-compatibility recovery video sample is outside the prefix")
+        if row.get("sampled_mask") != expected_masks[sample - 1]:
+            raise smoke.SmokeBlocked(
+                "input", "input-compatibility recovery sampled an unexpected BSV mask")
+
+
+def wait_for_input_compatibility_observed_video(
+        owner, collector, smoke, target: int, expected_masks: list[int],
+        recovery: dict[str, object]) -> dict[str, object]:
+    """Recover a stalled BSV prefix only when each stepped frame is observed."""
+    if (type(target) is not int or target < 1 or target > len(expected_masks) or
+            len(expected_masks) > MAX_GUEST_FRAMES or owner.process is None):
+        raise smoke.SmokeBlocked(
+            "observations", "input-compatibility recovery target is invalid")
+
+    current = latest_input_compatibility_video(collector)
+    first_video_deadline = min(
+        owner.deadline - INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS,
+        time.monotonic() + INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS)
+    while current is None and time.monotonic() < first_video_deadline:
+        time.sleep(min(0.002, max(0.0, first_video_deadline - time.monotonic())))
+        current = latest_input_compatibility_video(collector)
+    if current is None:
+        raise smoke.SmokeBlocked(
+            "observations", "input-compatibility BSV video callback is missing")
+    current_sequence = current.get("successful_video_sequence")
+    current_sample = current.get("sample_sequence")
+    if (type(current_sequence) is not int or current_sequence < 1 or
+            type(current_sample) is not int or current_sample < 1):
+        raise smoke.SmokeBlocked(
+            "observations", "input-compatibility BSV video sequence is invalid")
+    validate_input_compatibility_video_prefix(
+        collector, expected_masks, min(current_sample, len(expected_masks)), smoke)
+    if current_sequence >= target:
+        recovery.update(status="confirmed", target_guest_frame=target,
+                        frame_advance_count=0, acknowledged_frame_count=0,
+                        checkpoint_after_guest_frame=current_sequence,
+                        frontend_paused_at_return=False, command_order=[])
+        return current
+
+    initial_steps = target - current_sequence
+    recovery_budget = (
+        initial_steps * INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS +
+        INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS +
+        INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS +
+        INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS +
+        INPUT_COMPATIBILITY_RECOVERY_TRIGGER_SLACK_SECONDS)
+    initial_deadline = max(time.monotonic(), owner.deadline - recovery_budget)
+    while time.monotonic() < initial_deadline:
+        current = latest_input_compatibility_video(collector)
+        if current is not None:
+            current_sequence = current.get("successful_video_sequence")
+            current_sample = current.get("sample_sequence")
+            if (type(current_sequence) is not int or current_sequence < 1 or
+                    type(current_sample) is not int or current_sample < 1):
+                raise smoke.SmokeBlocked(
+                    "observations", "input-compatibility BSV video sequence is invalid")
+            validate_input_compatibility_video_prefix(
+                collector, expected_masks, min(current_sample, len(expected_masks)), smoke)
+            if current_sequence >= target:
+                recovery.update(status="confirmed", target_guest_frame=target,
+                                frame_advance_count=0, acknowledged_frame_count=0,
+                                checkpoint_after_guest_frame=current_sequence,
+                                frontend_paused_at_return=False, command_order=[])
+                return current
+        time.sleep(min(0.002, max(0.0, initial_deadline - time.monotonic())))
+
+    current = latest_input_compatibility_video(collector)
+    if current is None:
+        raise smoke.SmokeBlocked(
+            "observations", "input-compatibility BSV video callback disappeared")
+    current_sequence = current.get("successful_video_sequence")
+    current_sample = current.get("sample_sequence")
+    if (type(current_sequence) is not int or current_sequence < 1 or
+            type(current_sample) is not int or current_sample < 1):
+        raise smoke.SmokeBlocked(
+            "observations", "input-compatibility BSV video sequence is invalid")
+    validate_input_compatibility_video_prefix(
+        collector, expected_masks, min(current_sample, len(expected_masks)), smoke)
+    if current_sequence >= target:
+        recovery.update(status="confirmed", target_guest_frame=target,
+                        frame_advance_count=0,
+                        acknowledged_frame_count=0,
+                        checkpoint_after_guest_frame=current_sequence,
+                        frontend_paused_at_return=False,
+                        command_order=[])
+        return current
+
+    needed = target - current_sequence
     remaining = owner.deadline - time.monotonic()
-    required_seconds = (
-        steps * (
-            INPUT_COMPATIBILITY_FRAMEADVANCE_INTERVAL_SECONDS +
-            INPUT_COMPATIBILITY_FRAMEADVANCE_COMMAND_RESERVE_SECONDS) +
+    required = (
+        needed * INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS +
+        INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS +
         INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS +
         INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
-    recovery["deadline_budget_seconds"] = round(remaining, 3)
-    recovery["required_budget_seconds"] = round(required_seconds, 3)
-    if remaining < required_seconds:
-        recovery["refusal_reason"] = "fixed-120-second-deadline-has-insufficient-time"
-        production_control["command_trace"] = list(owner.command_trace)
-        raise initial_error
+    recovery.update(
+        status="attempted",
+        method="private-stdin with per-frame BSV video acknowledgments",
+        transport="private-stdin", target_guest_frame=target,
+        checkpoint_before_guest_frame=current_sequence,
+        frame_advance_count=0, acknowledged_frame_count=0,
+        deadline_budget_seconds=round(max(0.0, remaining), 3),
+        required_budget_seconds=round(required, 3),
+        frame_ceiling=MAX_FRONTEND_FRAMES)
+    if remaining < required:
+        recovery.update(status="refused",
+                        refusal_reason="fixed-120-second-deadline-has-insufficient-time")
+        raise smoke.SmokeBlocked(
+            "observations", "input-compatibility recovery has insufficient deadline budget")
 
-    started = time.monotonic()
-    pause_sent = False
-    attempt_error: Exception | None = None
-    resume_error: Exception | None = None
-    try:
+    owner.send("PAUSE_TOGGLE")
+    recovery["pause_command"] = "PAUSE_TOGGLE"
+    observed_progress = False
+    start_sequence = current_sequence
+    last_sequence = current_sequence
+    last_sample_sequence = current_sample
+    last_progress_at = time.monotonic()
+    stability_deadline = min(
+        owner.deadline - INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS,
+        time.monotonic() + INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS)
+    while time.monotonic() < stability_deadline:
+        current = latest_input_compatibility_video(collector)
+        if current is not None:
+            sequence = current.get("successful_video_sequence")
+            sample = current.get("sample_sequence")
+            if (type(sequence) is not int or sequence < last_sequence or
+                    type(sample) is not int or sample < 1):
+                raise smoke.SmokeBlocked(
+                    "observations", "input-compatibility video sequence moved backward")
+            validate_input_compatibility_video_prefix(
+                collector, expected_masks, min(sample, len(expected_masks)), smoke)
+            if sequence > last_sequence:
+                observed_progress = True
+                last_sequence = sequence
+                last_sample_sequence = sample
+                last_progress_at = time.monotonic()
+            if sequence >= target:
+                recovery.update(
+                    status="resumed", frame_advance_count=0,
+                    acknowledged_frame_count=sequence - start_sequence,
+                    checkpoint_after_guest_frame=sequence,
+                    frontend_paused_at_return=False,
+                    command_order=["PAUSE_TOGGLE"])
+                return current
+        remaining = stability_deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(0.002, remaining))
+
+    toggle_count = 1
+    if observed_progress:
+        # A callback immediately after PAUSE_TOGGLE can be transient. Keep
+        # allowing natural progress, but reserve enough time to pause again
+        # and recover one acknowledged frame at a time if the callback stalls.
+        natural_reserve = (
+            max(0, target - last_sequence) *
+            INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS +
+            INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS +
+            INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS +
+            INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
+        natural_deadline = owner.deadline - natural_reserve
+        while time.monotonic() < natural_deadline:
+            current = latest_input_compatibility_video(collector)
+            if current is not None:
+                sequence = current.get("successful_video_sequence")
+                sample = current.get("sample_sequence")
+                if (type(sequence) is not int or sequence < last_sequence or
+                        type(sample) is not int or sample < 1):
+                    raise smoke.SmokeBlocked(
+                        "observations", "input-compatibility video sequence moved backward")
+                validate_input_compatibility_video_prefix(
+                    collector, expected_masks, min(sample, len(expected_masks)), smoke)
+                if sequence >= target:
+                    recovery.update(
+                        status="resumed", frame_advance_count=0,
+                        acknowledged_frame_count=sequence - start_sequence,
+                        checkpoint_after_guest_frame=sequence,
+                        frontend_paused_at_return=False,
+                        command_order=["PAUSE_TOGGLE"])
+                    return current
+                if sequence > last_sequence:
+                    last_sequence = sequence
+                    last_sample_sequence = sample
+                    last_progress_at = time.monotonic()
+            if (time.monotonic() - last_progress_at >=
+                    INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS):
+                break
+            time.sleep(min(0.002, max(0.0, natural_deadline - time.monotonic())))
+
+        # Progress was observed, so the first toggle left the frontend running.
+        # Toggle again and require a quiet interval before issuing frame steps.
         owner.send("PAUSE_TOGGLE")
-        pause_sent = True
-        for index in range(steps):
-            remaining_steps = steps - index
-            command_budget = remaining_steps * (
-                INPUT_COMPATIBILITY_FRAMEADVANCE_INTERVAL_SECONDS +
-                INPUT_COMPATIBILITY_FRAMEADVANCE_COMMAND_RESERVE_SECONDS)
-            fixed_reserve = (
+        toggle_count = 2
+        remaining_steps = max(0, target - last_sequence)
+        pause_reserve = (
+            remaining_steps * INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS +
+            INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS +
+            INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
+        pause_deadline = owner.deadline - pause_reserve
+        stable_since = time.monotonic()
+        reached_target_during_repause = False
+        while (time.monotonic() < pause_deadline and
+               time.monotonic() - stable_since <
+               INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS):
+            current = latest_input_compatibility_video(collector)
+            if current is not None:
+                sequence = current.get("successful_video_sequence")
+                sample = current.get("sample_sequence")
+                if (type(sequence) is not int or sequence < last_sequence or
+                        type(sample) is not int or sample < last_sample_sequence):
+                    raise smoke.SmokeBlocked(
+                        "observations", "input-compatibility video sequence moved backward")
+                validate_input_compatibility_video_prefix(
+                    collector, expected_masks, min(sample, len(expected_masks)), smoke)
+                if sequence >= target:
+                    reached_target_during_repause = True
+                if sequence > last_sequence:
+                    last_sequence = sequence
+                    last_sample_sequence = sample
+                    stable_since = time.monotonic()
+            time.sleep(min(0.002, max(0.0, pause_deadline - time.monotonic())))
+        pause_confirmed = (time.monotonic() - stable_since >=
+                           INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS)
+        if reached_target_during_repause and pause_confirmed:
+            current = latest_input_compatibility_video(collector)
+            if current is None:
+                raise smoke.SmokeBlocked(
+                    "observations", "target BSV video callback disappeared while pausing")
+            current_sequence = current.get("successful_video_sequence")
+            recovery.update(
+                status="paused", frame_advance_count=0,
+                acknowledged_frame_count=current_sequence - start_sequence,
+                checkpoint_after_guest_frame=current_sequence,
+                frontend_paused_at_return=True,
+                command_order=["PAUSE_TOGGLE", "PAUSE_TOGGLE"])
+            return current
+        if not pause_confirmed:
+            recovery.update(status="failed", failure="video-did-not-pause-before-deadline")
+            raise smoke.SmokeBlocked(
+                "observations", "BSV video did not pause before the recovery deadline")
+
+    stepped = 0
+    last_video_sequence = last_sequence
+    recovery["checkpoint_before_guest_frame"] = last_video_sequence
+    try:
+        while last_video_sequence < target:
+            now = time.monotonic()
+            left = target - last_video_sequence
+            reserve = (
+                left * INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS +
                 INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS +
                 INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
-            if owner.deadline - time.monotonic() < command_budget + fixed_reserve:
+            if owner.deadline - now < reserve:
                 raise smoke.SmokeBlocked(
-                    "video", "fixed deadline expired during bounded frame-advance recovery")
+                    "observations", "fixed deadline expired during acknowledged frame recovery")
             if smoke.frontend_exited(owner.process):
                 raise smoke.SmokeBlocked(
-                    "video", "frontend exited during bounded frame-advance recovery")
+                    "observations", "frontend exited during acknowledged frame recovery")
+            expected_sample = last_sample_sequence + 1
+            if expected_sample > len(expected_masks):
+                raise smoke.SmokeBlocked(
+                    "observations", "frame recovery exceeded the fixed BSV prefix")
+            collector.expect_mask(expected_masks[expected_sample - 1])
             owner.send("FRAMEADVANCE")
-            time.sleep(INPUT_COMPATIBILITY_FRAMEADVANCE_INTERVAL_SECONDS)
-        checkpoint_timeout = min(
-            INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS,
-            owner.deadline - time.monotonic() -
-            INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS)
-        if checkpoint_timeout <= 0:
-            raise smoke.SmokeBlocked(
-                "video", "fixed deadline expired before recovery checkpoint confirmation")
-        smoke.wait_for_mvs_video_checkpoint(
-            owner.process, owner.log, checkpoint_timeout)
+            recovery["frame_advance_count"] = stepped + 1
+            step_deadline = min(
+                owner.deadline - INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS,
+                time.monotonic() + INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS)
+            while time.monotonic() < step_deadline:
+                current = latest_input_compatibility_video(collector)
+                if current is not None:
+                    sequence = current.get("successful_video_sequence")
+                    sample = current.get("sample_sequence")
+                    if (type(sequence) is not int or sequence < last_video_sequence or
+                            type(sample) is not int or sample < last_sample_sequence):
+                        raise smoke.SmokeBlocked(
+                            "observations", "input-compatibility video sequence moved backward")
+                    validate_input_compatibility_video_prefix(
+                        collector, expected_masks, min(sample, len(expected_masks)), smoke)
+                    if sequence > last_video_sequence:
+                        if sequence != last_video_sequence + 1 or sample != expected_sample:
+                            raise smoke.SmokeBlocked(
+                                "observations", "one FRAMEADVANCE produced an unexpected video count")
+                        if current.get("sampled_mask") != expected_masks[expected_sample - 1]:
+                            raise smoke.SmokeBlocked(
+                                "input", "FRAMEADVANCE sampled a different fixed BSV mask")
+                        last_video_sequence = sequence
+                        last_sample_sequence = sample
+                        stepped += 1
+                        recovery["acknowledged_frame_count"] = stepped
+                        break
+                if smoke.frontend_exited(owner.process):
+                    raise smoke.SmokeBlocked(
+                        "observations", "frontend exited during FRAMEADVANCE acknowledgment")
+                time.sleep(min(0.002, max(0.0, step_deadline - time.monotonic())))
+            else:
+                raise smoke.SmokeBlocked(
+                    "observations", "FRAMEADVANCE had no matching video acknowledgment")
+        owner.send("PAUSE_TOGGLE")
     except Exception as error:
-        attempt_error = error
-    finally:
-        if pause_sent and not smoke.frontend_exited(owner.process):
-            try:
-                owner.send("PAUSE_TOGGLE")
-            except Exception as error:
-                resume_error = error
-        production_control["command_trace"] = list(owner.command_trace)
+        recovery.update(
+            status="failed", checkpoint_after_guest_frame=last_video_sequence,
+            failure=type(error).__name__, detail=str(error).splitlines()[0][:256])
+        raise
 
-    recovery["elapsed_seconds"] = round(time.monotonic() - started, 3)
-    if attempt_error is not None:
-        recovery["status"] = "failed"
-        recovery["failure"] = {
-            "type": type(attempt_error).__name__,
-            "detail": str(attempt_error).splitlines()[0][:256],
-        }
-        if resume_error is not None:
-            recovery["resume_failure"] = {
-                "type": type(resume_error).__name__,
-                "detail": str(resume_error).splitlines()[0][:256],
-            }
-        raise attempt_error from initial_error
-    if resume_error is not None:
-        recovery["status"] = "failed"
-        recovery["resume_failure"] = {
-            "type": type(resume_error).__name__,
-            "detail": str(resume_error).splitlines()[0][:256],
-        }
-        raise resume_error from initial_error
     recovery.update(
-        status="recovered", checkpoint_after_guest_frame=
-        INPUT_COMPATIBILITY_VIDEO_CHECKPOINT_TARGET,
-        command_order=["PAUSE_TOGGLE", "FRAMEADVANCE x N", "PAUSE_TOGGLE"],
-    )
-
+        status="recovered", checkpoint_after_guest_frame=last_video_sequence,
+        frontend_paused_at_return=False,
+        command_order=(["PAUSE_TOGGLE"] * toggle_count +
+                       ["FRAMEADVANCE x N", "PAUSE_TOGGLE"]),
+        all_frame_advances_acknowledged=True,
+        all_sampled_masks_matched=True)
+    current = latest_input_compatibility_video(collector)
+    if current is None or current.get("successful_video_sequence") != target:
+        raise smoke.SmokeBlocked(
+            "observations", "recovered BSV video target was not retained")
+    return current
 
 def run_input_compatibility(manifest: dict[str, object], output: Path,
                             smoke) -> dict[str, object]:
@@ -10463,20 +10768,6 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         collector = smoke.MVSObservationCollector(None, work / "retroarch.log", invocation)
         return owner, collector, identity, work
 
-    def latest_video(collector) -> dict[str, object]:
-        videos = [row for row in collector.drain() if row.get("event_kind") == "V"]
-        if not videos:
-            raise smoke.SmokeBlocked("observations", "input-compatibility video callback is missing")
-        return videos[-1]
-
-    def wait_video(collector, target: int, deadline: float) -> dict[str, object]:
-        while time.monotonic() < deadline:
-            current = latest_video(collector)
-            if int(current["successful_video_sequence"]) >= target:
-                return current
-            time.sleep(min(0.002, max(0.0, deadline - time.monotonic())))
-        raise smoke.SmokeBlocked("observations", "input-compatibility guest progression timed out")
-
     report: dict[str, object] = {
         "schema": INPUT_COMPAT_RECEIPT_SCHEMA,
         "mode": "input-compatibility-report", "status": "running",
@@ -10491,7 +10782,8 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
                            "bsv_playback_proven": False, "slot_command_proven": False,
                            "frame_limit": MAX_FRONTEND_FRAMES},
         "production_control": {"unloaded": False, "process_local": True},
-        "prefix": {"all_samples_match": False, "expected_sample_count": len(schedule["prefix_masks"]) + 1},
+        "prefix": {"all_samples_match": False,
+                   "expected_sample_count": len(schedule["prefix_masks"]) + 1},
         "exporter": {"reaped": False,
                      "replay_halted_before_next_guest_frame": False},
         "importer": {"fresh_process": False, "state_load_completed": False},
@@ -10510,6 +10802,13 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         if len(expected_prefix) != len(schedule["prefix_masks"]) + 1:
             raise QualificationError("schedule", "input-compatibility-prefix-length-invalid")
         playback_masks = expected_prefix + [32]
+        progression_recovery: dict[str, object] = {
+            "status": "not-needed",
+            "target_guest_frame": max(
+                1, len(expected_prefix) - INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES),
+            "frame_advance_count": 0, "acknowledged_frame_count": 0,
+        }
+        report["prefix"]["progression_recovery"] = progression_recovery
         mask_change_count = sum(
             before != after for before, after in zip(playback_masks, playback_masks[1:]))
         observation_record_upper_bound = input_compatibility_observation_record_upper_bound(
@@ -10538,15 +10837,15 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         report["frontend_build"]["executable_sha256"] = control_identity.get(
             "retroarch_executable_sha256")
         # The ordinary production core intentionally has no detailed observer
-        # wrapper. Its own 720-frame checkpoint proves the core reached its
-        # run loop before this input-free process-local unload control.
+        # wrapper. Its 120-frame checkpoint proves it entered the run loop
+        # before this input-free process-local unload control.
         if control_owner.process is None:
             raise smoke.SmokeBlocked(
                 "launch", "ordinary production core did not start")
-        wait_for_input_compatibility_production_checkpoint(
+        production_checkpoint = wait_for_input_compatibility_production_checkpoint(
             control_owner, smoke, report["production_control"])
         report["production_control"].update(
-            video_checkpoint_guest_frame=720,
+            video_checkpoint_guest_frame=production_checkpoint,
             command_trace=list(control_owner.command_trace),
             ordinary_core_sha256=control_identity.get("core_sha256"),
         )
@@ -10583,10 +10882,14 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         capture_sequence = len(expected_prefix)
         pause_checkpoint = max(
             1, capture_sequence - INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES)
-        wait_video(export_collector, pause_checkpoint, export_owner.deadline)
+        wait_for_input_compatibility_observed_video(
+            export_owner, export_collector, smoke, pause_checkpoint,
+            expected_prefix, progression_recovery)
         # Stop well before the capture row. The dense BSV prefix can otherwise
         # consume the neutral row and its sentinel while Python sends PAUSE.
-        export_owner.send("PAUSE_TOGGLE")
+        capture_pause_toggle_sent = send_input_compatibility_capture_pause_toggle(
+            export_owner, progression_recovery)
+        report["prefix"]["capture_pause_toggle_sent"] = capture_pause_toggle_sent
         export_audio_log = RouteAudioFrameLog()
         paused_rows = wait_for_input_compatibility_pause(
             smoke, export_process, export_collector, export_owner.log,
@@ -10866,6 +11169,7 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         raw_files = []
         for relative in (
                 "work-" + str(prepared["invocation"]) + "/production-control/process-output.log",
+                "work-" + str(prepared["invocation"]) + "/production-control/retroarch.log",
                 "work-" + str(prepared["invocation"]) + "/exporter/process-output.log",
                 "work-" + str(prepared["invocation"]) + "/exporter/retroarch.log",
                 "work-" + str(prepared["invocation"]) + "/input-prefix.bsv",

@@ -397,17 +397,32 @@ goldens.
 The complete route, input alignment, 120-row window and callback-acceptance
 contract for this workload is defined in [Phase 09 local LB2 route window](#phase-09-local-lb2-route-window).
 The contract limits the measurement to callback PCM for the fixed first
-exchange. The earlier Plan 09-01 receipt and matched pair remain historical;
-the current-source route and audio receipts are still unverified in Plan 09-05.
+exchange. The earlier Plan 09-01 receipt and matched pair remain historical.
+On 2026-11-09, Plan 09-05 Task 02 passed a route at that day's source and
+matched action/omission pair on the pinned macOS arm64 RetroArch 1.22.2 setup.
+The route completed 3,432 guest rows and eight captures in 73.2 seconds. The
+action and omission children each completed 3,512 guest rows in 74.0 and 70.2
+seconds. Both 120-row callback windows began at guest frame 3,393 and contained
+97,321 stereo PCM frames at 48 kHz. The first nine rows matched exactly
+(7,299 PCM frames); the validated cumulative prefix, four 30-row blocks,
+post-action suffix, and full-window boundaries aligned. All four music blocks
+were nonzero, and the nonempty action suffix differed from the omission suffix.
+Per-row sample counts differed, as the contract permits. These are measured
+callback results before device playback; they do not establish physical audio
+output or a listener's experience. Later shared-helper and route-tool changes
+make those retained receipts fail current identity validation; the historical
+pass does not qualify today's source. Refresh input compatibility, route and
+audio evidence after source freeze. Task 03 continuation and SRAM-policy
+evidence remain pending, so this result does not complete Phase 09 or FRONT-04.
 The action and omission runs use the same base frontend configuration and a
 per-run append-config containing only that child's owner-only savestate
 directory. The receipt binds that override by digest, and the observed
 frontend savestate path must resolve inside the matching child output. This
 keeps replay state private to each cold run without changing the paired route
 settings.
-Even an accepted pair would not establish device output, listener audibility,
-full-game audio, broader sound-effects coverage, or hardware behavior. A real
-matched pair requires separately validated identity-bound local receipts.
+This matched pair does not establish full-game audio, broader sound-effects
+coverage, or hardware behavior; its exact identities and raw outputs remain in
+ignored local receipts.
 
 ## Evidence ancestry and limits
 

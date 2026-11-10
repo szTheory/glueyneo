@@ -37,7 +37,8 @@ class LB2FrontendContractTests(unittest.TestCase):
                     route.SELECTOR_PHASES, route.SELECTOR_MASKS, frames)]
 
     @staticmethod
-    def production_checkpoint_fixture(*, checkpoint=480, seconds=120):
+    def production_checkpoint_fixture(*, checkpoint=480, seconds=120,
+                                      runtime_failure=False):
         class FakeClock:
             now = 100.0
 
@@ -59,33 +60,24 @@ class LB2FrontendContractTests(unittest.TestCase):
 
             def __init__(self):
                 self.clock = clock
-                self.wait_results = ["timeout", "pass"]
-                self.wait_calls = []
-                self.events = []
                 self.read_count = 0
-                self.marker_visible = False
 
             @staticmethod
             def frontend_exited(_process):
                 return False
 
+            @staticmethod
+            def mvs_frontend_log_outcome(log_text):
+                return "fail" if "runtime failure" in log_text else "pass"
+
             def read_frontend_log(self, _log):
                 self.read_count += 1
-                if checkpoint is None or not self.marker_visible:
+                if checkpoint is None:
                     return b""
                 return (
-                    f"glueyneo: MVS video checkpoint: {checkpoint} frames\n"
+                    f"glueyneo: MVS video checkpoint: {checkpoint} frames\n" +
+                    ("glueyneo: runtime failure\n" if runtime_failure else "")
                 ).encode()
-
-            def wait_for_mvs_video_checkpoint(self, _process, _log, timeout):
-                self.wait_calls.append(timeout)
-                self.events.append("checkpoint-wait")
-                outcome = self.wait_results.pop(0)
-                if outcome == "timeout":
-                    self.clock.sleep(timeout)
-                    self.marker_visible = True
-                    raise self.SmokeBlocked(
-                        "video", "MVS video checkpoint timed out")
 
         class FakeOwner:
             process = object()
@@ -94,16 +86,9 @@ class LB2FrontendContractTests(unittest.TestCase):
             def __init__(self, smoke):
                 self.deadline = clock.now + seconds
                 self.command_trace = ["VERSION"]
-                self.events = smoke.events
 
             def send(self, command):
                 self.command_trace.append(command)
-                self.events.append(command)
-
-            def quit(self):
-                self.command_trace.append("QUIT")
-                self.events.append("QUIT")
-                return 0
 
         smoke = FakeSmoke()
         return clock, smoke, FakeOwner(smoke)
@@ -476,115 +461,308 @@ class LB2FrontendContractTests(unittest.TestCase):
                     smoke, object(), FakeCollector(), self.temp_root / "frontend.log",
                     audio_log, deadline=clock.now + 1.0)
 
-    def test_production_video_checkpoint_normal_pass_bypasses_recovery(self):
-        clock, smoke, owner = self.production_checkpoint_fixture()
-        smoke.wait_results = ["pass"]
+    def test_ordinary_production_control_stops_at_a_real_video_checkpoint(self):
+        _clock, smoke, owner = self.production_checkpoint_fixture(checkpoint=480)
         production_control = {}
-        with mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
-                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
-            route.wait_for_input_compatibility_production_checkpoint(
-                owner, smoke, production_control)
+        checkpoint = route.wait_for_input_compatibility_production_checkpoint(
+            owner, smoke, production_control)
 
-        self.assertEqual(smoke.wait_calls, [74.0])
-        self.assertEqual(smoke.read_count, 0)
+        self.assertEqual(checkpoint, 480)
+        self.assertEqual(smoke.read_count, 1)
         self.assertEqual(owner.command_trace, ["VERSION"])
-        self.assertNotIn("recovery", production_control)
+        self.assertEqual(production_control["video_checkpoint_guest_frame"], 480)
 
-    def test_production_video_720_marker_is_confirmed_without_frame_steps(self):
-        clock, smoke, owner = self.production_checkpoint_fixture(checkpoint=720)
+    def test_ordinary_production_control_fails_closed_without_video(self):
+        clock, smoke, owner = self.production_checkpoint_fixture(
+            checkpoint=None, seconds=0.1)
         production_control = {}
         with mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
                 mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            with self.assertRaisesRegex(
+                    smoke.SmokeBlocked, "ordinary production core video checkpoint timed out"):
+                route.wait_for_input_compatibility_production_checkpoint(
+                    owner, smoke, production_control)
+
+        self.assertNotIn("video_checkpoint_guest_frame", production_control)
+        self.assertEqual(owner.command_trace, ["VERSION"])
+
+    def test_ordinary_checkpoint_is_rejected_when_later_log_reports_runtime_failure(self):
+        _clock, smoke, owner = self.production_checkpoint_fixture(
+            checkpoint=480, runtime_failure=True)
+        with self.assertRaisesRegex(
+                smoke.SmokeBlocked,
+                "ordinary production core reported a runtime failure"):
             route.wait_for_input_compatibility_production_checkpoint(
-                owner, smoke, production_control)
-            owner.quit()
+                owner, smoke, {})
 
-        recovery = production_control["recovery"]
-        self.assertEqual(recovery["status"], "confirmed")
-        self.assertEqual(recovery["checkpoint_before_guest_frame"], 720)
-        self.assertEqual(recovery["checkpoint_after_guest_frame"], 720)
-        self.assertEqual(recovery["frame_advance_count"], 0)
-        self.assertEqual(recovery["command_order"], [])
-        self.assertEqual(smoke.wait_calls, [74.0, 38.0])
-        self.assertLessEqual(clock.now + smoke.wait_calls[1], owner.deadline - 8.0)
-        self.assertEqual(owner.command_trace, ["VERSION", "QUIT"])
-        self.assertEqual(smoke.events, ["checkpoint-wait", "checkpoint-wait", "QUIT"])
+    def test_production_checkpoint_receipt_matches_fault_free_raw_log(self):
+        _clock, smoke, _owner = self.production_checkpoint_fixture(checkpoint=480)
+        production_control = {"video_checkpoint_guest_frame": 480}
+        self.assertTrue(route.input_compatibility_production_checkpoint_valid(
+            production_control,
+            b"glueyneo: MVS video checkpoint: 480 frames\n", smoke))
+        self.assertFalse(route.input_compatibility_production_checkpoint_valid(
+            production_control,
+            b"glueyneo: MVS video checkpoint: 360 frames\n", smoke))
+        self.assertFalse(route.input_compatibility_production_checkpoint_valid(
+            production_control,
+            b"glueyneo: MVS video checkpoint: 480 frames\n"
+            b"glueyneo: runtime failure\n", smoke))
 
-    def test_production_video_recovery_ignores_other_failures_and_exited_processes(self):
-        for case in ("other-failure", "exited-process"):
-            with self.subTest(case=case):
-                clock, smoke, owner = self.production_checkpoint_fixture()
-                if case == "other-failure":
-                    original = smoke.SmokeBlocked(
-                        "video", "MVS runtime failed before video checkpoint")
+    def observed_video_fixture(self, *, target=3, frame_masks=(0, 2, 0),
+                               acknowledge=True, resumed=False, wrong_mask=False,
+                               transient_then_stall=False,
+                               reach_target_during_repause=False):
+        class FakeClock:
+            now = 100.0
 
-                    def fail_for_other_reason(_process, _log, _timeout):
-                        raise original
+            def monotonic(self):
+                return self.now
 
-                    smoke.wait_for_mvs_video_checkpoint = fail_for_other_reason
-                else:
-                    smoke.frontend_exited = lambda _process: True
-                production_control = {}
-                with mock.patch.object(route.time, "monotonic",
-                                       side_effect=clock.monotonic), \
-                        mock.patch.object(route.time, "sleep",
-                                          side_effect=clock.sleep):
-                    with self.assertRaises(smoke.SmokeBlocked) as raised:
-                        route.wait_for_input_compatibility_production_checkpoint(
-                            owner, smoke, production_control)
-                if case == "other-failure":
-                    self.assertIs(raised.exception, original)
-                self.assertEqual(smoke.read_count, 0)
-                self.assertEqual(owner.command_trace, ["VERSION"])
-                self.assertNotIn("recovery", production_control)
+            def sleep(self, duration):
+                self.now += duration
 
-    def test_production_video_timeout_frame_advances_then_resumes_before_quit(self):
-        clock, smoke, owner = self.production_checkpoint_fixture(checkpoint=480)
-        production_control = {}
-        with mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+        clock = FakeClock()
+
+        class FakeSmoke:
+            class SmokeBlocked(RuntimeError):
+                def __init__(self, stage, detail):
+                    super().__init__(detail)
+                    self.stage = stage
+
+            @staticmethod
+            def frontend_exited(_process):
+                return False
+
+        class FakeCollector:
+            def __init__(self):
+                self.records = [{"event_kind": "V", "successful_video_sequence": 1,
+                                 "sample_sequence": 1, "sampled_mask": frame_masks[0]}]
+                self.expected_mask = None
+
+            def drain(self):
+                return []
+
+            def expect_mask(self, mask):
+                self.expected_mask = mask
+
+        collector = FakeCollector()
+
+        class FakeOwner:
+            process = object()
+
+            def __init__(self):
+                self.deadline = clock.now + 0.3
+                self.command_trace = []
+
+            def send(self, command):
+                self.command_trace.append(command)
+                if (command == "PAUSE_TOGGLE" and (resumed or transient_then_stall) and
+                        len(self.command_trace) == 1):
+                    self.append_video(2, frame_masks[1])
+                if (command == "PAUSE_TOGGLE" and reach_target_during_repause and
+                        len(self.command_trace) == 2):
+                    self.append_video(3, frame_masks[2])
+                if command == "FRAMEADVANCE" and acknowledge:
+                    sequence = max(row["successful_video_sequence"]
+                                   for row in collector.records) + 1
+                    mask = 99 if wrong_mask else collector.expected_mask
+                    self.append_video(sequence, mask)
+
+            @staticmethod
+            def append_video(sequence, mask):
+                collector.records.append({
+                    "event_kind": "V", "successful_video_sequence": sequence,
+                    "sample_sequence": sequence, "sampled_mask": mask,
+                })
+
+        return clock, FakeSmoke(), FakeOwner(), collector
+
+    def test_observed_video_recovery_acknowledges_each_exact_bsv_frame(self):
+        clock, smoke, owner, collector = self.observed_video_fixture()
+        recovery = {"status": "not-needed", "frame_advance_count": 0,
+                    "acknowledged_frame_count": 0}
+        with mock.patch.object(route, "INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS", 0.01), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
                 mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
-            route.wait_for_input_compatibility_production_checkpoint(
-                owner, smoke, production_control)
-            owner.quit()
+            result = route.wait_for_input_compatibility_observed_video(
+                owner, collector, smoke, 3, [0, 2, 0], recovery)
 
-        recovery = production_control["recovery"]
+        self.assertEqual(result["successful_video_sequence"], 3)
+        self.assertEqual(owner.command_trace,
+                         ["PAUSE_TOGGLE", "FRAMEADVANCE", "FRAMEADVANCE", "PAUSE_TOGGLE"])
         self.assertEqual(recovery["status"], "recovered")
-        self.assertEqual(recovery["checkpoint_before_guest_frame"], 480)
-        self.assertEqual(recovery["checkpoint_after_guest_frame"], 720)
-        self.assertEqual(recovery["frame_advance_count"], 240)
-        self.assertEqual(recovery["initial_progression_failure"]["detail"],
-                         "MVS video checkpoint timed out")
-        commands = owner.command_trace[1:]
-        self.assertEqual(commands[0], "PAUSE_TOGGLE")
-        self.assertEqual(commands[1:-2], ["FRAMEADVANCE"] * 240)
-        self.assertEqual(commands[-2:], ["PAUSE_TOGGLE", "QUIT"])
-        self.assertEqual(smoke.events[-4:], [
-            "FRAMEADVANCE", "checkpoint-wait", "PAUSE_TOGGLE", "QUIT"])
-        self.assertNotIn("GET_STATUS", commands)
+        self.assertEqual(recovery["frame_advance_count"], 2)
+        self.assertEqual(recovery["acknowledged_frame_count"], 2)
+        self.assertTrue(recovery["all_frame_advances_acknowledged"])
+        self.assertTrue(recovery["all_sampled_masks_matched"])
 
-    def test_production_video_timeout_refuses_frame_limit_or_deadline_overrun(self):
-        for reason, options, expected_refusal in (
-                ("frame-limit", {"frame_limit": 600},
-                 "no-valid-progress-checkpoint-or-target-already-reached-frame-ceiling"),
-                ("deadline", {"seconds": 10},
-                 "fixed-120-second-deadline-has-insufficient-time")):
-            with self.subTest(reason=reason):
-                clock, smoke, owner = self.production_checkpoint_fixture(
-                    checkpoint=480, seconds=options.get("seconds", 120))
-                production_control = {}
-                with mock.patch.object(route.time, "monotonic",
-                                       side_effect=clock.monotonic), \
-                        mock.patch.object(route.time, "sleep",
-                                          side_effect=clock.sleep):
-                    with self.assertRaisesRegex(
-                            smoke.SmokeBlocked, "MVS video checkpoint timed out"):
-                        route.wait_for_input_compatibility_production_checkpoint(
-                            owner, smoke, production_control,
-                            frame_limit=options.get("frame_limit", route.MAX_FRONTEND_FRAMES))
-                self.assertEqual(production_control["recovery"]["status"], "refused")
-                self.assertEqual(production_control["recovery"]["refusal_reason"],
-                                 expected_refusal)
-                self.assertEqual(owner.command_trace, ["VERSION"])
+    def test_observed_video_recovery_does_not_accept_command_writes_without_frames(self):
+        clock, smoke, owner, collector = self.observed_video_fixture(acknowledge=False)
+        recovery = {"status": "not-needed", "frame_advance_count": 0,
+                    "acknowledged_frame_count": 0}
+        with mock.patch.object(route, "INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS", 0.01), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            with self.assertRaisesRegex(
+                    smoke.SmokeBlocked, "FRAMEADVANCE had no matching video acknowledgment"):
+                route.wait_for_input_compatibility_observed_video(
+                    owner, collector, smoke, 3, [0, 2, 0], recovery)
+
+        self.assertEqual(owner.command_trace, ["PAUSE_TOGGLE", "FRAMEADVANCE"])
+        self.assertEqual(recovery["status"], "failed")
+        self.assertEqual(recovery["frame_advance_count"], 1)
+        self.assertEqual(recovery["acknowledged_frame_count"], 0)
+
+    def test_observed_video_recovery_rejects_wrong_sampled_mask(self):
+        clock, smoke, owner, collector = self.observed_video_fixture(wrong_mask=True)
+        recovery = {"status": "not-needed", "frame_advance_count": 0,
+                    "acknowledged_frame_count": 0}
+        with mock.patch.object(route, "INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS", 0.01), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            with self.assertRaisesRegex(
+                    smoke.SmokeBlocked, "sampled an unexpected BSV mask"):
+                route.wait_for_input_compatibility_observed_video(
+                    owner, collector, smoke, 3, [0, 2, 0], recovery)
+
+        self.assertEqual(recovery["status"], "failed")
+        self.assertEqual(recovery["acknowledged_frame_count"], 0)
+
+    def test_observed_video_recovery_uses_natural_progress_after_toggle(self):
+        clock, smoke, owner, collector = self.observed_video_fixture(resumed=True)
+        recovery = {"status": "not-needed", "frame_advance_count": 0,
+                    "acknowledged_frame_count": 0}
+        with mock.patch.object(route, "INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS", 0.01), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            result = route.wait_for_input_compatibility_observed_video(
+                owner, collector, smoke, 2, [0, 2, 0], recovery)
+
+        self.assertEqual(result["successful_video_sequence"], 2)
+        self.assertEqual(owner.command_trace, ["PAUSE_TOGGLE"])
+        self.assertEqual(recovery["status"], "resumed")
+        self.assertEqual(recovery["frame_advance_count"], 0)
+
+    def test_observed_video_recovery_repauses_after_transient_progress_then_stall(self):
+        clock, smoke, owner, collector = self.observed_video_fixture(
+            transient_then_stall=True)
+        recovery = {"status": "not-needed", "frame_advance_count": 0,
+                    "acknowledged_frame_count": 0}
+        with mock.patch.object(route, "INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS", 0.01), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            result = route.wait_for_input_compatibility_observed_video(
+                owner, collector, smoke, 3, [0, 2, 0], recovery)
+
+        self.assertEqual(result["successful_video_sequence"], 3)
+        self.assertEqual(owner.command_trace,
+                         ["PAUSE_TOGGLE", "PAUSE_TOGGLE", "FRAMEADVANCE", "PAUSE_TOGGLE"])
+        self.assertEqual(recovery["status"], "recovered")
+        self.assertEqual(recovery["checkpoint_before_guest_frame"], 2)
+        self.assertEqual(recovery["frame_advance_count"], 1)
+        self.assertEqual(recovery["acknowledged_frame_count"], 1)
+        self.assertTrue(route.input_compatibility_progression_recovery_valid(
+            recovery, 3))
+
+    def test_observed_video_recovery_returns_paused_if_target_arrives_during_repause(self):
+        clock, smoke, owner, collector = self.observed_video_fixture(
+            transient_then_stall=True, reach_target_during_repause=True)
+        recovery = {"status": "not-needed", "frame_advance_count": 0,
+                    "acknowledged_frame_count": 0}
+        with mock.patch.object(route, "INPUT_COMPATIBILITY_FRAMEADVANCE_RESERVE_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_PAUSE_STABILITY_SECONDS", 0.01), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_CONFIRMATION_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_QUIT_RESERVE_SECONDS", 0.05), \
+                mock.patch.object(route, "INPUT_COMPATIBILITY_RECOVERY_STEP_TIMEOUT_SECONDS", 0.01), \
+                mock.patch.object(route.time, "monotonic", side_effect=clock.monotonic), \
+                mock.patch.object(route.time, "sleep", side_effect=clock.sleep):
+            result = route.wait_for_input_compatibility_observed_video(
+                owner, collector, smoke, 3, [0, 2, 0], recovery)
+
+        self.assertEqual(result["successful_video_sequence"], 3)
+        self.assertEqual(owner.command_trace, ["PAUSE_TOGGLE", "PAUSE_TOGGLE"])
+        self.assertEqual(recovery["status"], "paused")
+        self.assertTrue(recovery["frontend_paused_at_return"])
+        self.assertTrue(route.input_compatibility_progression_recovery_valid(
+            recovery, 3))
+
+    def test_capture_handoff_toggles_only_when_recovery_returns_running(self):
+        class FakeOwner:
+            def __init__(self):
+                self.commands = []
+
+            def send(self, command):
+                self.commands.append(command)
+
+        paused_owner = FakeOwner()
+        self.assertFalse(route.send_input_compatibility_capture_pause_toggle(
+            paused_owner, {"frontend_paused_at_return": True}))
+        self.assertEqual(paused_owner.commands, [])
+
+        running_owner = FakeOwner()
+        self.assertTrue(route.send_input_compatibility_capture_pause_toggle(
+            running_owner, {"frontend_paused_at_return": False}))
+        self.assertEqual(running_owner.commands, ["PAUSE_TOGGLE"])
+        with self.assertRaisesRegex(
+                route.QualificationError, "input-compatibility-recovery-state-is-unknown"):
+            route.send_input_compatibility_capture_pause_toggle(FakeOwner(), {})
+
+    def test_progression_recovery_receipt_requires_matching_acknowledgments(self):
+        self.assertFalse(route.input_compatibility_progression_recovery_valid(
+            None, 100))
+        recovered = {
+            "status": "recovered", "target_guest_frame": 100,
+            "checkpoint_before_guest_frame": 80,
+            "checkpoint_after_guest_frame": 100,
+            "frontend_paused_at_return": False,
+            "frame_advance_count": 20, "acknowledged_frame_count": 20,
+            "all_frame_advances_acknowledged": True,
+            "all_sampled_masks_matched": True,
+            "command_order": ["PAUSE_TOGGLE", "FRAMEADVANCE x N", "PAUSE_TOGGLE"],
+        }
+        self.assertTrue(route.input_compatibility_progression_recovery_valid(
+            recovered, 100))
+        recovered["acknowledged_frame_count"] = 19
+        self.assertFalse(route.input_compatibility_progression_recovery_valid(
+            recovered, 100))
+
+    def test_progression_receipt_requires_observed_video_through_recovery_target(self):
+        recovery = {
+            "status": "confirmed", "target_guest_frame": 100,
+            "checkpoint_after_guest_frame": 100,
+            "frontend_paused_at_return": False,
+            "frame_advance_count": 0, "acknowledged_frame_count": 0,
+            "command_order": [],
+        }
+        self.assertTrue(route.input_compatibility_progression_video_valid(
+            recovery, 100, [10, 60, 100, 120]))
+        self.assertFalse(route.input_compatibility_progression_video_valid(
+            recovery, 100, [10, 60, 99]))
+        self.assertFalse(route.input_compatibility_progression_video_valid(
+            recovery, 100, [10, 60, 120]))
+        self.assertFalse(route.input_compatibility_progression_video_valid(
+            {**recovery, "status": "not-needed"}, 100, [10, 100]))
 
     def test_input_compatibility_pass_rejects_missing_receipt_records(self):
         selector_inputs = self.selector_fixture_inputs()

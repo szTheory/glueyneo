@@ -1,31 +1,11 @@
 ---
 phase: 09-last-blade-2-and-safe-progress
-reviewed: 2026-11-07T21:26:47Z
+reviewed: 2026-11-10T04:51:17Z
 depth: standard
-files_reviewed: 22
+files_reviewed: 2
 files_reviewed_list:
-  - CMakeLists.txt
-  - README.md
-  - docs/audio-contract.md
-  - docs/evidence-schema.md
-  - docs/first-play.md
-  - docs/mvs-media.md
-  - docs/native-save.md
-  - docs/native-state.md
-  - docs/rights-inventory.md
-  - experiments/owned_cpu/source-manifest.json
-  - experiments/owned_cpu/state-inventory.json
-  - tests/consumers/test_example_docs.py
-  - tests/fixture/rights-manifest.json
-  - tests/libretro/test_lb2_frontend.py
-  - tests/libretro/test_retroarch_smoke.py
-  - tests/mvs/test_mvs.c
-  - tests/owned_cpu/test_timing.c
-  - tests/sdk/test_save_process.py
-  - tests/sdk/test_state_exchange.py
-  - tests/tools/test_verify_playable.py
   - tools/mvs/qualify_local_lb2.py
-  - tools/verify_sdk.py
+  - tests/libretro/test_lb2_frontend.py
 findings:
   critical: 0
   warning: 0
@@ -37,21 +17,21 @@ status: clean
 
 # Phase 09: Code Review Report
 
-**Reviewed:** 2026-11-07T21:26:47Z
+**Reviewed:** 2026-11-10T04:51:17Z
 **Depth:** standard
-**Files Reviewed:** 22
+**Files Reviewed:** 2
 **Status:** clean
 
 ## Summary
 
-The four post-review identity updates were re-reviewed. The current save identity appears in both native-save evidence rows; both fixture CMake rows and the owned-CPU source manifest match the committed CMake SHA-256 and byte count, and the cited CMake revision resolves to those same bytes. The native-save guide row and outer rights-manifest row also bind to their committed bytes and cited revisions. The owned-CPU inventory checker reports its generated inventory matches. The other 18 files in the 22-file scope are unchanged since the prior standard review. The CMake follow-up gives only `qualification_runner` a 420-second wall-clock ceiling while preserving its `qualification-tools` label; the other qualification-test timeout remains 300 seconds. Its comment accurately describes the 199-case suite as including Git-backed cases, without claiming every case uses Git. The timeout does not skip or weaken assertions. No tests were rerun for this update, and no live RetroArch, keyboard, or private receipt path is in this review scope.
+Reviewed the changes in `f878df05` and `d0ef305c` to the local LB2 route and its frontend contract tests. The paused-frame screenshot path waits for a successful video callback associated with the final neutral guest sample, rejects guest or video progress during capture, and returns that callback sequence in the capture binding. The new evidence helper requires that binding to identify the final capture and a singleton callback sequence at or after the pause sequence; receipt validation then reconciles it with the route's input timeline and earlier active capture. Successful non-audio route attempts are self-validated before writing the receipt, and the audio parent path separately validates both child attempts before reporting success. No review findings. No tests were run during this read-only review. Nothing in this scope blocks continuing Task 03; its existing current-receipt and binding preconditions still apply.
 
 ## Narrative Findings (AI reviewer)
 
-All reviewed files meet quality standards. No issues found.
+All reviewed changes meet quality standards. No issues found.
 
 ---
 
-_Reviewed: 2026-11-07T21:26:47Z_
+_Reviewed: 2026-11-10T04:51:17Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

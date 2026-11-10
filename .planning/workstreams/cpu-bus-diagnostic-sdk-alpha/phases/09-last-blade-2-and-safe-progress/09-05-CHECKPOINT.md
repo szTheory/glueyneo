@@ -184,3 +184,268 @@ alone. Do not raise the time limit, run route/audio from this failed
 compatibility parent, or stop unrelated work. Once load settles, allocate new
 no-replace outputs/manifests and rerun only current-source compatibility.
 Route/audio and Task 03 remain gated on that pass; Phase 09 remains incomplete.
+
+## Task 09-05 actual recovery placement correction (2026-11-10)
+
+The next current-source Task-01 run retained a real failure before the BSV
+tracer started. The ordinary production-core control logged video checkpoints
+through 480 frames, then timed out at the existing 120-second cap. The saved
+failure receipt validates. Its recovery trace shows that 240 `FRAMEADVANCE`
+commands were written after `PAUSE_TOGGLE`, but the ordinary core emitted no
+new video checkpoint. Command writes did not establish that any frame advanced.
+The failed output remains preserved at
+`local/qualification/phase09/phase09-final-retry22b-d8c83889-compat/`.
+
+The fallback was attached to the wrong process. The plan uses the ordinary
+production core for a process-local load/unload control, then reserves
+`PAUSE_TOGGLE`/`FRAMEADVANCE` recovery for a stalled actual BSV tracer. The
+ordinary core has only coarse 120-frame markers; the observed BSV process has
+per-frame video and sampled-input evidence. The current correction keeps the
+ordinary-core check at a real video marker plus clean quit and moves recovery
+to the observed BSV path. It acknowledges each frame and checks its scheduled
+input mask before continuing. A regression now rejects command writes without
+matching video/input evidence.
+
+The ordinary-core checkpoint now rejects a runtime-failure marker anywhere in
+the same log, and the pass receipt requires the claimed checkpoint to match a
+retained hash-bound production-control log. The observed-video recovery now
+distinguishes a transient callback from sustained progress; after a stall it
+re-pauses and only advances frames with exact video and scheduled-input
+acknowledgments. A new regression covers the transient-then-stall case.
+
+The frontend contract suite passes (238 tests); Python compilation and diff
+checks pass. The isolated configure/build pass, its four focused CTest gates
+pass, and the pinned-core no-launch preflight passes before and after those
+checks. The host's current load was moderate (one-minute average 4.65 on 18
+logical CPUs); process listing remains denied by the OS sandbox. At the time
+of this checkpoint entry, no corrected actual tracer run had occurred yet.
+After independent review, refresh only
+current tool hashes and fresh output roots in a new private manifest, then
+retry Task-01 input compatibility under the unchanged 120-second cap. Task
+02/03, plan completion and Phase 09 remain gated on a passing compatibility
+receipt.
+
+## Task 09-05-01 current-source BSV progression failure (2026-11-10)
+
+The corrected process-local recovery ran once on a fresh retry manifest and
+fresh private outputs. Strict current manifest loading, pinned ordinary and
+observed core digests, current qualification-code digests, isolated build
+preflight, the 238-test frontend contract suite, and all four focused isolated
+CTest gates passed before launch. The original manifest and prior retry
+receipts were left unchanged. The current failed receipt reopens successfully
+with the no-launch receipt validator.
+
+The pinned RetroArch 1.22.2 process started. Its ordinary-core control reached
+the 120-frame checkpoint and unloaded cleanly. The actual observed BSV
+exporter then stalled before applying any scheduled selector input. Its
+retained observation log contains the neutral bootstrap sample and 149 video
+records through successful-video sequence 296; no later scheduled input mask
+was observed. The bounded process-local recovery sent `PAUSE_TOGGLE`, then one
+`FRAMEADVANCE`; neither produced a new video acknowledgment. The receipt
+records `FRAMEADVANCE had no matching video acknowledgment`. BSV playback and
+slot consumption remain unproven, and no state save/load, importer, suffix,
+route, audio, or Task 03 work ran.
+
+The failed output and its hash-bound raw files remain private and untouched at
+`local/qualification/phase09/phase09-final-retry23-20261110-d7ee6dd3-compat/`.
+The matching manifest and route output root use the same `retry23` stem. The
+previous ignored settings are saved under `execution.env.before-` with that
+stem; the active `execution.env` points to this retry. Do not repeat this
+attempt unchanged or move forward to route/audio. Docker Desktop is available
+on the host, but its Linux VM cannot execute the pinned native macOS/Cocoa
+RetroArch application, so it cannot supply the missing frontend evidence.
+
+The task is stopped at input compatibility. Plan 09-05, FRONT-04 and Phase 09
+remain incomplete. The existing plan permits a single bounded visible/manual
+activation only after process-local recovery fails, and requires approval
+before changing that interaction model. The next useful action is to decide
+whether to authorize one such activation test; if authorized, use the same
+pinned input identities and fixed cap with a new no-replace output, then stop
+again unless actual scheduled input/video progression is observed.
+
+The read-only OpenGSD initialization query confirms Phase 09 Plan 09-05 is the
+only incomplete plan; phase verification and closeout have not started. No
+commits were created during this stop. The source and planning edits remain in
+the shared working tree, and existing user/phase changes were not reset. A
+fresh session can recover the exact state from this checkpoint and
+`cpu-bus-diagnostic-sdk-alpha/STATE.md`; after the requested approval, resume
+with `$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`.
+
+## Task 09-05-01 approved visible activation diagnostic (2026-11-10)
+
+The user authorized one bounded visible activation diagnostic. A fresh retry24
+manifest/output used the same pinned core and frontend identities and the fixed
+120-second per-process limit. The no-launch preflight passed. The ordinary
+production-core control reached frame 120 and unloaded cleanly. During the
+observed BSV exporter, the macOS CUA bound `/Applications/RetroArch.app` and
+raised its window once. No gameplay input or OS permission change was made.
+
+The exporter now has affirmative evidence for the complete fixed prefix:
+1,214 of 1,214 scheduled input samples matched in order, the exact neutral
+capture frame was saved, the replay halted before the next scheduled guest
+input, and the exporter exited cleanly. This is useful evidence that the BSV
+path can progress through its earlier stall point. It is not a passing Task-01
+receipt: before importer launch, the safety guard found another RetroArch
+process and refused to start a second instance. The importer never started, so
+state restoration and fresh suffix playback remain unproven. The receipt is
+`blocked_or_unknown` and its direct no-launch validator passed.
+
+After the run, one separate `/Applications/RetroArch.app` PID remained even
+though the recorded exporter PID had exited. The extra app was closed, and the
+computer-use inventory then showed RetroArch stopped. The separate PID appeared
+after the UI binding/action; this suggests the macOS CUA app lookup launched or
+resolved a helper process instead of binding to the subprocess-owned frontend,
+but the tool did not expose a PID mapping, so that cause is not proven. The
+visible action therefore cannot be credited to the owned process, and the
+activation result is diagnostically contaminated. The exact receipt and raw
+evidence remain private under
+`local/qualification/phase09/phase09-final-retry24-20261110-25ab5158-compat/`;
+the manifest is
+`local/qualification/phase09/phase09-final-retry24-20261110-25ab5158-manifest.json`.
+The ignored `execution.env` points to retry24; its prior settings backup is
+`local/qualification/phase09/execution.env.before-phase09-final-retry24-20261110-25ab5158`.
+
+Do not run Tasks 02/03 or reuse the failed output. The one authorized visible
+activation has been used; do not repeat that CUA app/path binding. Before any
+future visible diagnostic, use AppKit's PID-based `NSRunningApplication`
+initializer and `activate(options:)`, then verify the frontmost PID through
+`NSWorkspace`; also compare the frontend process set before and after. This is
+a documented platform API path, not yet implemented or tested in this
+qualification. The durable rule is in
+`.planning/METHODOLOGY.md#evidence-first-delivery-and-bounded-repair`. No Docker
+image can execute the pinned native macOS/Cocoa RetroArch application.
+
+The isolated build and focused regression checks from before this run remain
+valid for their source identities; the actual frontend evidence is limited to
+the passed production control and BSV prefix above. Phase 09 Plan 09-05,
+FRONT-04, and the phase remain incomplete. No commit was made. A fresh session
+can recover from this checkpoint, the retry24 receipt, and STATE.md; keep the
+checkout and private qualification evidence. Resume only through
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`, which returns
+to the unfinished Wave 5 Task 01 and its remaining importer/suffix evidence.
+
+## Autonomous continuation: offline PID safety preparation (2026-11-10)
+
+The requested autonomous run preserved both safety stops. Independent read-only
+Phase 08 triage found no evidenced offline repair remaining; its actual campaign
+and further diagnostics remain held. No Phase 10 work starts before both phase
+acceptances.
+
+The complete PID activation method missing from retry24 is now implemented as
+an opt-in helper in `retroarch_smoke.py`. It checks the sole live owned PID
+before/after an attempted activation, including failed dispatches, and requires
+native NSWorkspace frontmost-PID confirmation. The exact Swift source was
+typechecked without execution. Focused tests and the full offline smoke module
+pass, and independent review's mock-error finding is corrected and rechecked.
+See [09-AUTONOMOUS-OFFLINE.md](09-AUTONOMOUS-OFFLINE.md) for commands, timings,
+source scope and the remaining native-evidence limit.
+
+No actual frontend, CUA action or live activation ran. The helper is not wired
+into LB2's foreground-free process-local input; a future explicitly authorized
+diagnostic must opt in. Retry24 is preserved unchanged and cannot be relabeled
+after the helper-source change. Task 01 still lacks importer/restoration/suffix
+evidence; Tasks 02/03, FRONT-04 and Phase 09 remain incomplete.
+
+The autonomous run is stopped, waiting only for a narrow user decision if
+continuing: recommend authorizing one bounded PID-verified Phase 09 activation
+diagnostic, with the same core/frontend pins and per-process cap. That does not
+lift Phase 08 GUIHOLD. Following that authorization, resume with
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha` in this checkout,
+preserving all ignored private evidence and existing in-progress changes.
+Context can be cleared; no confirmation is needed to keep work stopped.
+
+The isolated offline repair/report commit is `bd8f16e6`. Existing in-progress
+files, including this checkpoint and STATE additions, remain preserved in the
+modified working tree. Installed read-only initialization confirms the resume
+command still selects the single incomplete 09-05 plan.
+
+## Authorized PID diagnostic result (2026-11-10)
+
+The user explicitly authorized one PID-verified activation. The actual private
+attempt at `local/qualification/phase09/pid-diagnostic-20261110-60bb57eb/`
+confirmed the live sole exporter PID through AppKit frontmost readback, with
+the same singleton process set before/after. The ordinary 120-frame control,
+all 1,214 fixed exporter input samples, exact neutral save/halt and exporter
+reaping passed. Cleanup left no frontend process. Only one activation ran.
+
+The invocation stopped before importer startup because the independent witness
+binary carried a stale Git revision stamp; its content/configuration matched.
+The original failed receipt was strictly validated and preserved. The old
+binary and qualifier source were saved before refreshing only the isolated
+`sdk_state_process` target. A public metadata probe now passes. A separate
+native reset-prefix exchange then passed in 13.880 seconds and exactly matched
+the saved frontend GNST; it ran no frontend and does not rewrite the failure.
+
+See [09-PID-DIAGNOSTIC.md](09-PID-DIAGNOSTIC.md) for evidence, commands and
+limits. Actual importer/load/suffix, both SRAM policies and foreground-free
+behavior remain unproven; 09-05/FRONT-04/Phase 09 stay incomplete. The used
+wrapper cannot run again, and no extra activation or Phase 08 resume is
+authorized. Preserve this checkout and private evidence; context can be cleared.
+Next execution remains
+`$gsd-execute-phase 09 --wave 5 --ws cpu-bus-diagnostic-sdk-alpha`, returning to
+Task 01 under the existing contract and witness-metadata freshness check.
+
+Report commit: `e090a432`. Only the new diagnostic report was committed;
+existing modifications and this checkpoint remain in the working tree. The
+post-report isolated witness refresh/public metadata probe passes, pinned core
+identities remain unchanged, and no frontend process remains. The binary used
+by the separate passing native prefix proof was preserved before that refresh.
+
+## Authority update (2026-11-10): Autonomous bounded frontend work approved
+
+The user explicitly authorized resuming Phase 08 diagnostics/tests and bounded
+Phase 08/09 frontend tests, including PID-verified activation when needed, and
+instructed the agent not to ask again for those actions. This supersedes this
+checkpoint's historical single-activation restriction for future fresh tests;
+the used wrapper/output and original failed receipts must not be rerun or
+relabeled. No acceptance criterion or resource cap changed. Keep owned-PID
+before/after checks, private-progress isolation, no-replace outputs and cleanup;
+CUA app/path binding remains prohibited. Activated diagnostics still do not
+prove foreground-free behavior. OS permission changes and materially new
+scope/risk/acceptance decisions remain separate boundaries.
+
+The current fresh-context command is
+`$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha`, through remaining v0.3 work
+and closeout. Follow saved discussion/verification defaults; no routine named
+step, launch, repair or bounded retest requires another continuation prompt.
+
+## Task 09-05-01 source-bound input-compatibility pass (2026-11-10)
+
+The fresh no-focus input-compatibility tracer passed in 50.86 seconds under
+the unchanged limits. All 1,214 two-port samples matched; process-local state
+save/halt, distinct importer load and the four-frame suffix passed independent
+guest/video/audio/time comparison. The strict no-launch validator also passed.
+No foreground activation, keyboard posting, CUA path binding or permission
+change was used. The passing identity, preparation checks, exact private
+evidence roots and remaining invalidation rule are in
+[09-05-01-INPUT-COMPATIBILITY.md](09-05-01-INPUT-COMPATIBILITY.md).
+
+An earlier fresh attempt remains an unchanged `blocked_or_unknown`: RetroArch
+aborted with SIGABRT in AppKit application registration before guest execution
+under the workspace sandbox. Its crash evidence matched the existing Cocoa
+startup sandbox failure mode. The same bounded no-focus command then passed
+using a narrowly scoped launch escalation and a distinct no-replace output
+root; this changed only the execution context. No acceptance predicate or pin
+changed.
+
+The pass is source-bound at revision `5a4fcae54be7` and the currently recorded
+helper/tool digests. Phase 08 still has a pending shared-helper change and
+review, so Task 01 must be rerun after that source freeze before Tasks 02/03.
+Plan 09-05, FRONT-04 and Phase 09 remain incomplete. No Task 02/03 campaign,
+summary, global STATE/ROADMAP update, commit or HEAD move was made.
+
+## Autonomous source reconciliation (2026-11-10)
+
+The existing Phase 09 harness/test changes received a read-only independent
+review with no concrete defect found. The established offline Python 3.14
+`tests.libretro.test_lb2_frontend` suite passed in 3.996 seconds after those
+changes. No frontend, C test or build ran in this review.
+
+Four retained passing audio receipts reproduce the documented historical
+route/window/block totals. Reopening them through the current strict validator
+fails closed with `identity/build-identity-mismatch` in the nested Task 01
+manifest because the recorded helper/tool bytes differ from current source.
+The historical passes remain intact; they do not qualify today's source.
+`docs/audio-contract.md` now states this limit explicitly. After Phase 08
+source settles, refresh Task 01 and the actual route/audio evidence before
+Task 03. No requirement, plan or phase was promoted by this reconciliation.
