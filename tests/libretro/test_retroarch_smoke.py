@@ -8354,6 +8354,49 @@ class InputOnlyReplayTests(unittest.TestCase):
 
 
 class LiveAudioFrameSnapshotTests(unittest.TestCase):
+    def test_incremental_target_wait_detaches_all_rows_only_once_at_target(self):
+        # Specified oracle: below-target polls validate bytes/counts without
+        # copying history; the target return includes overshoot and is detached.
+        copies = []
+
+        class CopyObservedRows(list):
+            def __iter__(self):
+                copies.append(len(self))
+                if self:
+                    self_test.assertGreaterEqual(len(self), 2,
+                                                 "below-target polls must not copy validated history")
+                return super().__iter__()
+
+        self_test = self
+        third = self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1)
+        fourth = self.SECOND.replace(b"frame: 2 ", b"frame: 4 ", 1)
+        snapshots = [b"", self.FIRST, self.FIRST + self.SECOND[:-8],
+                     self.FIRST + self.SECOND + third + fourth[:-8]]
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "core.log"
+            path.write_bytes(snapshots.pop(0))
+            reader = smoke.PrivateFrontendFrameRows(path)
+            reader.rows = CopyObservedRows()
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", return_value=0.0), \
+                    mock.patch.object(smoke.time, "sleep", side_effect=lambda _s: path.write_bytes(snapshots.pop(0))), \
+                    mock.patch.object(smoke, "read_frontend_log", wraps=smoke.read_frontend_log) as read:
+                rows = smoke.wait_for_private_frontend_frame_rows(
+                    path, mock.Mock(), 2, 1.0, frame_reader=reader)
+            self.assertEqual(read.call_count, 4, "every poll must read and validate actual bytes")
+            self.assertEqual(copies, [3], "copy all complete rows once, without slicing overshoot")
+            self.assertEqual([row["sequence"] for row in rows], [1, 2, 3])
+            self.assertEqual(rows, smoke.parse_frontend_audio_frame_records(
+                self.FIRST + self.SECOND + third))
+            rows[0]["sampled_mask"] = 99
+            rows[0]["chip"]["chip_clocks"] = 99
+            rows.pop()
+            _, later, pending = reader.read(path)
+            self.assertEqual([row["sequence"] for row in later], [1, 2, 3])
+            self.assertEqual(later[0]["sampled_mask"], 0)
+            self.assertEqual(later[0]["chip"]["chip_clocks"], 135168)
+            self.assertTrue(pending)
+
     def test_incremental_rows_validate_only_appended_complete_lines(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "core.log"
@@ -8398,6 +8441,93 @@ class LiveAudioFrameSnapshotTests(unittest.TestCase):
                     target.write_bytes(self.FIRST + self.SECOND)
                 with self.assertRaises(smoke.SmokeBlocked):
                     reader.read(target)
+
+    def test_incremental_target_wait_checks_each_below_target_read(self):
+        # Specified oracle: a cached singleton cannot bypass byte, identity,
+        # regular-file, numeric or availability checks on its next poll.
+        for damage in ("rewrite", "truncate", "replace", "symlink", "malformed", "unavailable", "byte-limit"):
+            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST)
+                reader = smoke.PrivateFrontendFrameRows(path)
+
+                def damage_log(_seconds):
+                    if damage == "rewrite":
+                        path.write_bytes(self.FIRST.replace(b" 202752 ", b" 202753 ") + self.SECOND)
+                    elif damage == "truncate":
+                        path.write_bytes(self.FIRST[:-1])
+                    elif damage in ("replace", "symlink"):
+                        replacement = path.with_suffix(".new")
+                        replacement.write_bytes(self.FIRST + self.SECOND)
+                        if damage == "replace":
+                            replacement.replace(path)
+                        else:
+                            path.unlink()
+                            path.symlink_to(replacement)
+                    elif damage == "malformed":
+                        path.write_bytes(self.FIRST + self.SECOND.replace(b" 811 ", b" 813 "))
+                    elif damage == "unavailable":
+                        path.write_bytes(self.FIRST + b"glueyneo: MVS audio frame unavailable\n")
+                    else:
+                        path.write_bytes(self.FIRST + b"x" * smoke.MVS_FRONTEND_LOG_LIMIT)
+
+                with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                        mock.patch.object(smoke.time, "monotonic", return_value=0.0), \
+                        mock.patch.object(smoke.time, "sleep", side_effect=damage_log) as sleep, \
+                        mock.patch.object(reader, "snapshot", wraps=reader.snapshot) as snapshot:
+                    with self.assertRaises(smoke.SmokeBlocked):
+                        smoke.wait_for_private_frontend_frame_rows(
+                            path, mock.Mock(), 2, 1.0, frame_reader=reader)
+                sleep.assert_called_once()
+                snapshot.assert_not_called()
+
+    def test_incremental_progress_preserves_frame_limit_and_unrelated_tail(self):
+        def line(sequence):
+            return self.FIRST.replace(b"frame: 1 ", f"frame: {sequence} ".encode(), 1)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "core.log"
+            path.write_bytes(b"".join(line(sequence) for sequence in range(1, 8192)))
+            reader = smoke.PrivateFrontendFrameRows(path)
+            self.assertEqual(reader.read_progress(path), (8191, 8191))
+            with path.open("ab") as stream:
+                stream.write(line(8192))
+            self.assertEqual(reader.read_progress(path), (8192, 8192))
+            with path.open("ab") as stream:
+                stream.write(b"[INFO] unrelated complete message\n")
+            self.assertEqual(reader.read_progress(path), (8192, 8192))
+            with path.open("ab") as stream:
+                stream.write(line(8193))
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "inconsistent chip frame"):
+                reader.read_progress(path)
+
+    def test_incremental_target_wait_keeps_last_valid_diagnostic_without_final_copy(self):
+        for exited, times, reason, expected_reads in (
+                (False, [2.0], "fixed boundary", 0),
+                (True, [0.0], "frontend exited before", 0),
+                (False, [0.0, 0.0, 2.0], "fixed boundary", 1),
+                ([False, True], [0.0, 0.0, 0.1], "frontend exited before", 1)):
+            with self.subTest(exited=exited, times=times), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST + self.SECOND[:-8])
+                reader = smoke.PrivateFrontendFrameRows(path)
+                liveness = {"side_effect": exited} if isinstance(exited, list) else {"return_value": exited}
+                with mock.patch.object(smoke, "read_frontend_log", wraps=smoke.read_frontend_log) as read, \
+                        mock.patch.object(smoke, "frontend_exited", **liveness), \
+                        mock.patch.object(smoke.time, "monotonic", side_effect=times), \
+                        mock.patch.object(smoke.time, "sleep"), \
+                        mock.patch.object(reader, "snapshot", wraps=reader.snapshot) as snapshot:
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, reason) as caught:
+                        smoke.wait_for_private_frontend_frame_rows(
+                            path, mock.Mock(), 2, 1.0, frame_reader=reader)
+                diagnostic = caught.exception.diagnostic
+                self.assertEqual(diagnostic["row_wait_reads"], expected_reads)
+                self.assertEqual(diagnostic["snapshot_read"], bool(expected_reads))
+                self.assertEqual(diagnostic["complete_audio_frame_rows"], 1 if expected_reads else None)
+                self.assertEqual(diagnostic["last_complete_audio_sequence"], 1 if expected_reads else None)
+                self.assertEqual(diagnostic["row_wait_entry_budget_ms"], 0 if times[0] > 1.0 else 1000)
+                self.assertEqual(read.call_count, expected_reads)
+                snapshot.assert_not_called()
 
     def test_incremental_row_wait_preserves_partial_malformed_overshoot_and_caps(self):
         for suffix in (self.SECOND[:-8], self.SECOND,

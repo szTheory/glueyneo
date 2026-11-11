@@ -3369,16 +3369,18 @@ def wait_for_private_frontend_frame_rows(process_log: Path, process,
         if frame_reader is None:
             rows, _pending_line = parse_live_frontend_audio_frame_snapshot(
                 read_frontend_log(process_log))
+            count = len(rows)
+            last_sequence = rows[-1]["sequence"] if rows else None
         else:
-            _encoded, rows, _pending_line = frame_reader.read(process_log)
+            count, last_sequence = frame_reader.read_progress(process_log)
         # Keep only the last valid live read. Cleanup/future log bytes cannot
         # explain what the waiter actually observed before its fixed boundary.
         diagnostic.update(
-            snapshot_read=True, complete_audio_frame_rows=len(rows),
-            last_complete_audio_sequence=rows[-1]["sequence"] if rows else None,
+            snapshot_read=True, complete_audio_frame_rows=count,
+            last_complete_audio_sequence=last_sequence,
             row_wait_reads=int(diagnostic["row_wait_reads"]) + 1)
-        if len(rows) >= target_count:
-            return rows
+        if count >= target_count:
+            return rows if frame_reader is None else frame_reader.snapshot()
         time.sleep(min(0.005, max(0.0, deadline - time.monotonic())))
         now = time.monotonic()
     raise SmokeBlocked(
@@ -4051,7 +4053,8 @@ class PrivateFrontendFrameRows:
         self.complete_end = 0
         self.rows: list[dict[str, object]] = []
 
-    def read(self, path: Path) -> tuple[bytes, list[dict[str, object]], bool]:
+    def read_progress(self, path: Path) -> tuple[int, int | None]:
+        """Validate every byte and return complete count/last sequence, without copies."""
         if path != self.path:
             raise SmokeBlocked("observations", "frontend frame reader changed its owned log")
         before = _frontend_frame_log_identity(path)
@@ -4074,11 +4077,18 @@ class PrivateFrontendFrameRows:
         self.identity = after
         self.encoded = encoded
         self.complete_end = complete_end
+        return len(self.rows), self.rows[-1]["sequence"] if self.rows else None
+
+    def snapshot(self) -> list[dict[str, object]]:
+        """Detach all rows from the last validated read, without another file read."""
         # A caller must not be able to mutate the validated evidence reused by
         # the next poll. Chip counters are the only nested row structure.
-        rows = [{**row, **({"chip": dict(row["chip"])} if "chip" in row else {})}
+        return [{**row, **({"chip": dict(row["chip"])} if "chip" in row else {})}
                 for row in self.rows]
-        return encoded, rows, complete_end != len(encoded)
+
+    def read(self, path: Path) -> tuple[bytes, list[dict[str, object]], bool]:
+        self.read_progress(path)
+        return self.encoded, self.snapshot(), self.complete_end != len(self.encoded)
 
 
 def read_live_frontend_audio_frame_snapshot(

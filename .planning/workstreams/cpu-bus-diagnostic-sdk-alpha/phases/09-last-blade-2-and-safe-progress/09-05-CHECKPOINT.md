@@ -765,3 +765,118 @@ fixed per-step limit. Then freeze the repair, refresh the witness, allocate
 fresh manifests, and rerun the ordered actuals. Context can be cleared; the
 next actor is the parent executor, continuing the already-authorized
 debugging scope.
+
+## Source-bound actuals checkpoint after owned-log repair (2026-11-11)
+
+The owned-log repair and documentation gate were frozen at the same source
+revision for this acquisition. The previous isolated state-witness binary was
+preserved before overwrite. Immutable pin checks passed before and after the
+configure and target-only `sdk_state_process` build. The public diagnostic
+matched the frozen source revision, test-source identity, Debug configuration,
+and sanitizer `NONE`. Fresh route/audio/input-compatibility manifests
+strict-loaded with core, media, and configuration bindings aligned.
+
+Input compatibility passed in 80.779 seconds with strict validation. Route
+qualification passed in 137.809 seconds, followed by strict route validation
+and audio binding preparation. The matched-action/omission audio command
+exited successfully in 158.587 seconds, but its post-stage frontend process-set
+check was nonempty. The wrapper stopped before audio finalization and strict
+audio validation. Its private output remains preserved.
+
+Read-only process inspection found one running RetroArch process. Its config is
+outside the qualification output roots, its loaded core matches neither frozen
+manifest core, and its PID differs from the wrapper's recorded child. It was
+not stopped because ownership could not be established. No further frontend
+mode was launched. Continuation, both SRAM policies, and all five final
+no-launch validators remain unrun; Plan 09-05, FRONT-04, and Phase 09 remain
+incomplete.
+
+Next action: hold further frontend launches while this unowned process remains.
+Once the process set is empty, the parent executor can resume from audio
+finalization and strict validation using the preserved successful audio output,
+then continue the remaining ordered modes and validators if that output still
+passes their identity and freshness checks. If its evidence is stale, allocate
+new no-replace roots before a bounded retry. Context can be cleared; the next
+actor is the parent executor, continuing the already-authorized debugging
+scope. No user action is requested by this checkpoint.
+
+## Reused audio and continuation actuals checkpoint (2026-11-11)
+
+The external RetroArch process exited naturally. Before resuming, the console
+session was available and unlocked, the frontend process set was empty, the
+frozen source revision and current overlay matched, and the immutable pin check
+passed. The original route/audio wrapper remains recorded as failed at its
+post-audio process-set check; it was not relabeled or overwritten.
+
+A new no-replace resume record reused the saved matched-action/omission audio
+output. Audio binding finalization and the strict audio validator both passed
+with an empty frontend process set. The continuation actual then failed in its
+initial fresh-exporter input-row wait, before pause, state save/import, or SRAM
+policy execution. The fixed waiter entered with 116,048 ms remaining, made
+15,105 reads, and saw 2,731 complete rows against its target of 3,253 while
+the owned frontend remained alive. The preserved post-cleanup owned log has
+2,733 complete rows. It showed no exhaustion marker or incomplete-tail
+diagnostic; the exact failure was that process-local input rows did not reach
+the fixed boundary.
+
+The owned frontend was cleaned up and the post-stage process set is empty. No
+unchanged retry was made. Strict continuation validation, both SRAM policies,
+and all five final no-launch validators remain unrun. Plan 09-05, FRONT-04, and
+Phase 09 remain incomplete.
+
+Next action: the parent executor owns offline diagnosis and any reviewed
+repair. Investigate why the exporter produced only 2,731 of 3,253 required
+rows within its unchanged entry budget while remaining alive; preserve the
+existing schedule, caps, and VSync setting. Then refresh only artifacts made
+stale by a repair and rerun the ordered actuals. Context can be cleared; the
+next actor is the parent executor. No user action is requested by this
+checkpoint.
+
+## Bounded frontend exporter profiling diagnostic (2026-11-11)
+
+One profiling-wrapper preflight stopped before any frontend launch because it
+looked up the pinned RetroArch bundle helper on the wrong module. That ignored
+diagnostic output remains preserved. The wrapper binding was corrected, then
+one background frontend diagnostic ran with a fresh private config, log, and
+replay. It reused the current strictly bound scene and exact continuation input
+prefix, including the neutral bootstrap row. VSync remained ON; the existing
+120-second frontend deadline and calculated frame limit were unchanged. No
+pause, state save/import, qualification receipt, foreground activation, OS
+input, or permission change occurred.
+
+The owned frontend reached the 3,253-row pause target at about 74.6 seconds
+after readiness, then emitted 3,434 complete rows before stopping at about
+80.8 seconds. The monitored prefix masks matched the prepared schedule. Guest
+row pace was about 60 rows/second through the first 30 seconds, then about 35
+rows/second from roughly 31 to 70 seconds. Frontend CPU time rose from 3.58
+seconds at observation start to 64.54 seconds at 69.7 seconds: approximately
+61 CPU seconds over 69.7 wall seconds, or 0.88 of one CPU core. A later CPU
+sample at 77.7 seconds was 69.56 seconds. The observer used one reader pass per
+second; its process consumed about 1.7 CPU seconds.
+
+Two read-only 2-second stack samples succeeded near 30 and 70 seconds. Their
+main-thread samples repeatedly showed the frontend event loop invoking
+`retro_run`; 172/181 and 169/184 samples were in that core call. The
+`gn_mvs_advance_frame_v1` path appeared in 113/181 and 137/184 samples. A GL
+flush appeared in 6 and 12 main-thread samples. This supports substantial guest
+execution cost during this run. The outer AppKit event-loop frame is not proof
+of a blocking wait, and these snapshots do not measure GL wait time or explain
+the earlier slower actual by themselves. The stack tool took 2.839 and 2.737
+seconds wall time; sampling overhead may affect observed throughput.
+
+The exact source, manifest, frontend, core, witness, config, replay, process
+start identity, row timeline, and raw stack samples are retained only in
+ignored private diagnostics. The post-run source/pin checks passed, the current
+overlay pointer remained unchanged, the console session remained available and
+unlocked, the owner marker was released, and the frontend process set was
+empty. No source/test file changed. This is a diagnostic profile, not
+continuation acceptance. The earlier 2,731-row continuation failure remains
+preserved, and strict continuation validation, both SRAM policies, and the
+five final no-launch validators remain unrun.
+
+Next action: the parent executor owns interpreting the profile alongside the
+earlier slow failure. The samples point toward material guest CPU work but do
+not establish that it caused the earlier deadline miss; choose any remedy from
+the combined evidence without changing the frozen schedule, caps, VSync, or
+pins. Context can be cleared; the next actor is the parent executor. No user
+action is requested by this checkpoint.

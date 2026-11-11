@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase09 Plan09-05 step timeout preserved; acknowledged pause and measured parsing repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
+stopped_at: "Phase09 Plan09-05 progress deadline diagnosed; deferred row-copy repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
 last_updated: "2026-11-11T20:19:00+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase09 pause acknowledgment corrected and duplicate parsing reduced under unchanged caps; actual proof pending
+last_activity_desc: Phase09 watcher copy cost measured and reduced; same-profile diagnostic fit original cap, actual acceptance pending
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,31 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+At `c34bed43`, input compatibility and route strictly passed. After an unrelated
+RetroArch instance closed naturally, a new no-replace resume record finalized
+and strict-validated the saved audio output without rewriting the original
+wrapper failure. Fresh continuation then timed out before pause: target3,253,
+complete rows2,731, entry budget116,048ms and15,105reads; frontend remained live.
+Cleanup completed. Reader benchmarking measured8.093s overhead; representative
+native run48.907s had a one-row bootstrap mismatch and is not an exact
+continuation reproduction. A separately identified diagnostic-only frontend
+run with the exact profile/prefix and1Hz observer reached target3,253 at74.63s
+and3,434rows at80.75s; owned samples were dominated by guest execution, and
+all pins/session/cleanup checks passed. It produced no qualification receipt.
+These measurements do not establish the historical timeout cause.
+
+The confirmed watcher cost was repeated full-history detachment below target.
+The narrow repair validates the same bounded file, inode, every prior byte and
+every new complete row on each poll, returns validated count/last sequence
+while waiting, and creates one full detached snapshot only at target. It keeps
+overshoot visible and isolates row/chip mutation. Real15,105-read target-wait
+benchmark15.099s to1.358s with identical complete rows; causal/mutation/negative
+controls and full smoke/LB2 pass. No poll, guest schedule, core, VSync or cap
+change. See [progress-budget debug record](../../debug/phase09-export-progress-budget.md).
+Independent incremental review is clean at
+`build/phase09/deferred-row-snapshot-repair-review.md`; parent replay/snapshot checks pass.
+Fresh continuation, both SRAM policies and final validators remain required.
 
 At `89f8c782`, compatibility/route/paired audio passed strict actuals. The
 flushed owned-log snapshot succeeded; a later frame-step row wait timed out
