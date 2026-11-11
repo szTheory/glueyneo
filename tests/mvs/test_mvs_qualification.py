@@ -2242,6 +2242,24 @@ class Phase08RecoveryContinuationCliTests(unittest.TestCase):
 
 
 class ImporterTests(unittest.TestCase):
+    @staticmethod
+    def _write_frontend_observation_profile_cache(
+            build_directory: Path, *, overrides: dict[str, str] | None = None,
+            omit: tuple[str, ...] = ()) -> Path:
+        values = {
+            "CMAKE_BUILD_TYPE:STRING": "Release",
+            "GLUEYNEO_MVS_INPUT_OBSERVATIONS:BOOL": "ON",
+            "GLUEYNEO_OWNED_CPU_OPTIMIZATION:STRING": "RELEASE",
+            "GLUEYNEO_OWNED_CPU_SANITIZER:STRING": "NONE",
+        }
+        values.update(overrides or {})
+        for key in omit:
+            values.pop(key, None)
+        cache = build_directory / "CMakeCache.txt"
+        cache.write_text("\n".join(f"{key}={value}" for key, value in values.items()) + "\n",
+                         encoding="utf-8")
+        return cache
+
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
@@ -2249,6 +2267,97 @@ class ImporterTests(unittest.TestCase):
             synthetic_importer, owner = test_identity_importer(cls.production_importer)
             cls.importer = synthetic_importer
             cls.addClassCleanup(owner.cleanup)
+
+    def test_frontend_observation_builder_uses_isolated_owned_release_profile(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            calls = []
+
+            def execute(command, **_kwargs):
+                command = list(command)
+                calls.append(command)
+                if command[1] == "--preset":
+                    build = Path(command[command.index("-B") + 1])
+                    build.mkdir(parents=True, exist_ok=True)
+                    self._write_frontend_observation_profile_cache(build)
+                else:
+                    if command[2] == "--preset":
+                        build = root / "build" / qualification.QUALIFIER_PRESET
+                    else:
+                        build = Path(command[2])
+                    build.mkdir(parents=True, exist_ok=True)
+                    (build / ("glueyneo_libretro" + suffix)).write_bytes(b"synthetic core")
+                return subprocess.CompletedProcess(command, 0)
+
+            with mock.patch.object(qualification, "PROJECT_ROOT", root), \
+                    mock.patch.object(qualification.subprocess, "run", side_effect=execute):
+                observation = qualification._build_frontend_core(observations=True)
+                debug = qualification._build_frontend_core(observations=False)
+
+            observation_build = root / "build" / qualification.FRONTEND_OBSERVATION_BUILD_DIRECTORY
+            self.assertEqual(calls[0][2], qualification.FRONTEND_OBSERVATION_PRESET)
+            self.assertEqual(Path(calls[0][calls[0].index("-B") + 1]), observation_build)
+            self.assertIn("-DGLUEYNEO_MVS_INPUT_OBSERVATIONS=ON", calls[0])
+            self.assertEqual(Path(calls[1][2]), observation_build)
+            self.assertEqual(calls[1][-2:], ["--parallel", str(
+                qualification.FRONTEND_OBSERVATION_BUILD_JOBS)])
+            self.assertEqual(calls[2][2:4], ["--preset", qualification.QUALIFIER_PRESET])
+            self.assertEqual(observation["path"], str((
+                observation_build / ("glueyneo_libretro" + suffix)).resolve()))
+            self.assertEqual(debug["path"], str((root / "build" / qualification.QUALIFIER_PRESET /
+                                                  ("glueyneo_libretro" + suffix)).resolve()))
+
+    def test_frontend_observation_builder_rejects_wrong_profile_before_building(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            calls = []
+
+            def configure_wrong_profile(command, **_kwargs):
+                command = list(command)
+                calls.append(command)
+                build = Path(command[command.index("-B") + 1])
+                build.mkdir(parents=True, exist_ok=True)
+                self._write_frontend_observation_profile_cache(
+                    build, overrides={"CMAKE_BUILD_TYPE:STRING": "Debug"})
+                return subprocess.CompletedProcess(command, 0)
+
+            with mock.patch.object(qualification, "PROJECT_ROOT", root), \
+                    mock.patch.object(qualification.subprocess, "run",
+                                      side_effect=configure_wrong_profile):
+                self.assertIsNone(qualification._build_frontend_core(observations=True))
+            self.assertEqual(len(calls), 1, "wrong profile must stop before invoking the builder")
+
+    def test_frontend_observation_current_core_rejects_wrong_or_missing_profile_without_build(self) -> None:
+        from tools.mvs import qualify_local_boot as qualification
+        expected = {
+            "CMAKE_BUILD_TYPE:STRING": "Release",
+            "GLUEYNEO_MVS_INPUT_OBSERVATIONS:BOOL": "ON",
+            "GLUEYNEO_OWNED_CPU_OPTIMIZATION:STRING": "RELEASE",
+            "GLUEYNEO_OWNED_CPU_SANITIZER:STRING": "NONE",
+        }
+        cases = []
+        for key, value in expected.items():
+            cases.append(("wrong-" + key, {key: "wrong"}, ()))
+            cases.append(("missing-" + key, {}, (key,)))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build = root / "build" / qualification.FRONTEND_OBSERVATION_BUILD_DIRECTORY
+            build.mkdir(parents=True)
+            for name, overrides, omit in cases:
+                with self.subTest(profile_case=name):
+                    self._write_frontend_observation_profile_cache(
+                        build, overrides=overrides, omit=omit)
+                    with mock.patch.object(qualification, "PROJECT_ROOT", root), \
+                            mock.patch.object(qualification, "_frontend_core_build_is_fresh",
+                                              side_effect=AssertionError("bad profile reached freshness")) as fresh, \
+                            mock.patch.object(qualification.subprocess, "run",
+                                              side_effect=AssertionError("read-only lookup tried to build")):
+                        self.assertIsNone(qualification._current_frontend_core(observations=True))
+                    fresh.assert_not_called()
 
     def test_phase07_frontend_current_core_rebind_keeps_frontend_identity_pinned(self) -> None:
         from tools.mvs import qualify_local_boot as qualification
@@ -7212,9 +7321,13 @@ class ImporterTests(unittest.TestCase):
                 "add_library(glueyneo_libretro SHARED ${RUNTIME_SOURCES})\n"
                 f"set_target_properties(glueyneo_libretro PROPERTIES PREFIX \"\" SUFFIX \"{suffix}\")\n",
                 encoding="utf-8")
-            build = project / "build" / "local-frontend-observations"
+            build = project / "build" / qualification.FRONTEND_OBSERVATION_BUILD_DIRECTORY
             configured = subprocess.run(
-                ["cmake", "-S", str(project), "-B", str(build), "-G", "Ninja"],
+                ["cmake", "-S", str(project), "-B", str(build), "-G", "Ninja",
+                 "-DCMAKE_BUILD_TYPE:STRING=Release",
+                 "-DGLUEYNEO_MVS_INPUT_OBSERVATIONS:BOOL=ON",
+                 "-DGLUEYNEO_OWNED_CPU_OPTIMIZATION:STRING=RELEASE",
+                 "-DGLUEYNEO_OWNED_CPU_SANITIZER:STRING=NONE"],
                 capture_output=True, text=True, check=False, timeout=60)
             self.assertEqual(configured.returncode, 0, configured.stderr)
             compiled = subprocess.run(
@@ -7247,8 +7360,9 @@ class ImporterTests(unittest.TestCase):
         suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
-            build = project / "build" / "local-frontend-observations"
+            build = project / "build" / qualification.FRONTEND_OBSERVATION_BUILD_DIRECTORY
             build.mkdir(parents=True)
+            self._write_frontend_observation_profile_cache(build)
             source = build / "runtime.c"
             source.write_text("runtime revision one\n", encoding="utf-8")
             core = build / ("glueyneo_libretro" + suffix)

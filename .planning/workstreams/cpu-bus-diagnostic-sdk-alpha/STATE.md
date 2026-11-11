@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Autonomous v0.3 run active: full background scenes/audio pass; recovery relative-path prelaunch defect repaired and reviewed; production wrapper probe next"
-last_updated: "2026-11-11T01:29:44.572214Z"
+stopped_at: "Autonomous v0.3 run active: Debug background timeout diagnosed; isolated optimized build matchesboundedoutputs andfullPCM; optimized profilewiring checked/reviewed; exact build and background control probe next"
+last_updated: "2026-11-11T01:50:41.590436Z"
 last_activity: 2026-11-10
-last_activity_desc: All10backgroundvisuals/all4audio andstrictretainedscenevalidation pass atce0; recovery relative BIOS path rejected beforelaunch; absolute root repair passesregressionreview
-state_head: ce0fdd50
+last_activity_desc: Debugcontroltimeout4462/4514 nofault; existingReleaseprototype~4xprefixCPU, exactstate/RGB/prefixPCM/full4503PCMmatch;9compiledchecks pass
+state_head: cb5feca4
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 live qualification and repair active
-Last activity: The ce0fdd50 full background campaign finished in 1690.039 seconds with all ten cold visuals, native RGB replay, scene/control semantics and all four audio roles passing. Strict retained current-source scene/audio validation passed before source repair. The outer receipt remains incomplete: relative recovery scratch/BIOS paths failed strict absolute-destination validation before any recovery child launched. Root reproduced and repaired this boundary, and all 31 affected qualification checks plus independent review pass. All evidence/core bytes remain preserved. No frontend is running. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Last activity: The cb5feca4 Debug background campaign stopped after 347.671 seconds: normal audio passes, omitted-fire times out 52 callbacks short without core fault. Cleanup is empty and no outer report exists. Root measured an isolated existing Release profile, preserving all pins/criteria: 120-frame state/RGB/PCM/sample-count equality, full 4503-frame Debug PCM equality in 30.293 seconds, about4x prefixCPU improvement, and nine compiled protocol/CPU/ZIP/audio checks pass. Separate raw input/cycle-log equality is unavailable and recorded. Independent review confirms no Debug-only frozen guard. Optimized observation build/read wiring, bounded cache checks and two-job builds pass five profile/freshness regressions plus31affected qualification checks and independent review. No frontend is running. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
 Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
-Next action: Commit the relative recovery-root repair, refresh isolated observation metadata with exact Phase 09 pin preflight before/after, and run a short actual production-wrapper background recovery probe using the real relative report-root shape. Only after that probe verifies both child lifecycles/neutral retry/sentinels/cleanup rerun the full current-source background campaign. Keep all activation default off; explain the specific frozen window-visibility need before any separate recovery-only --foreground-notification opt-in. Prior full scene evidence is covered-source only after this helper change. Root continues; no user action is needed.
+Next action: Commit the reviewed optimized observation profile, build its exact artifact and rerun compiled contracts with exact Phase09 pin preflight before/after. Use one bounded background audio/control slice to establish headroom before a fresh full current-source campaign. Importer/qualifier remainDebug; no mixing Debug/Release receipts or changingfrozencriteria/caps/focusdefaults. Existingexplicitnotificationprobe passes but finalsame-campaign recovery linkage remains required. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 

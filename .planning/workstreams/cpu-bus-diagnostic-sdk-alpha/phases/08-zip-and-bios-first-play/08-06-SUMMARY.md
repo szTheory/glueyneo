@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**All ten background visual cases, native RGB replay, scene/control semantics and four audio routes pass at ce0fdd50, with strict retained scene/audio validation. Recovery rejected a relative BIOS-directory destination before launch; that boundary is repaired and reviewed, with a real production-wrapper probe next. Earlier evidence is preserved at its covered source and does not promote a stale receipt. Activation stays off by default, with explicit notification opt-in confined to saved-report recovery-only mode. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**Covered-source Debug scene/audio evidence passes, and production recovery including the bounded explicit notification probe passes at cb5feca4. A later Debug background timeout is diagnosed as throughput without a core fault. The isolated existing optimized profile matches bounded state/RGB/PCM and full retained PCM, passes compiled contracts, and its guarded build/read wiring passes regression and independent review. A fresh optimized background control probe and full current-source acquisition remain necessary. No Debug/Release evidence mixing or foreground throughput fallback is allowed. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 

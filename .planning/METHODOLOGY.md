@@ -774,6 +774,17 @@ and full-path checks where they establish a distinct claim. Record the measured
 baseline, the in-scope reduction, and any remaining user-visible time before a
 shared-machine run.
 
+Phase 08 background qualification lesson: measure the runtime build profile
+before solving throughput with focus or longer waits. The isolated existing
+optimized observation profile showed exact bounded state/RGB/PCM/sample-count
+agreement and complete retained PCM agreement, with about4x prefix CPU reduction
+on this host. Use the explicitly guarded observation build profile in the
+qualifier, keep importer/development builds and pinned evidence separate, bound
+build jobs, and run the relevant compiled contracts. A profile change gets fresh
+artifact/source-bound actual evidence; it does not permit mixing old receipts,
+changing guest clocks or frozen frontend settings, increasing deadlines, or
+claiming an unmeasured raw trace/performance result.
+
 Phase 09 local qualification lesson (2026-11-09): after changing the
 qualification tool, allocate new no-replace manifests and outputs and refresh
 the tool digest. The input-compatibility preflight intentionally accepts the

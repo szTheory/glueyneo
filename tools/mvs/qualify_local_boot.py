@@ -39,6 +39,16 @@ ACTIVE_SCENE_HUD_FOREGROUND_THRESHOLD = 180
 ACTIVE_INPUT_MASK = 0x3FF
 QUALIFIER_TARGETS = ("mvs_importer", "mvs_qualify")
 QUALIFIER_PRESET = "owned-debug"
+FRONTEND_OBSERVATION_PRESET = "owned-release"
+FRONTEND_OBSERVATION_BUILD_DIRECTORY = "local-frontend-observations-release"
+FRONTEND_OBSERVATION_BUILD_JOBS = 2
+FRONTEND_OBSERVATION_BUILD_PROFILE = {
+    "CMAKE_BUILD_TYPE:STRING": "Release",
+    "GLUEYNEO_MVS_INPUT_OBSERVATIONS:BOOL": "ON",
+    "GLUEYNEO_OWNED_CPU_OPTIMIZATION:STRING": "RELEASE",
+    "GLUEYNEO_OWNED_CPU_SANITIZER:STRING": "NONE",
+}
+FRONTEND_OBSERVATION_CMAKE_CACHE_MAX_BYTES = 1024 * 1024
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIGURED_IMPORTER_PATH = PROJECT_ROOT / "build" / "owned-debug" / (
     "mvs_importer.exe" if os.name == "nt" else "mvs_importer")
@@ -1744,24 +1754,54 @@ def _selected_v3_bundle_has_zoom_role(path: Path, smoke_module) -> bool:
     return cursor == len(content) and 8 in roles and count in (7, 8)
 
 
+def _frontend_observation_build_profile_is_valid(build_directory: Path) -> bool:
+    """Require the bounded observation core's isolated owned Release cache."""
+    cache = build_directory / "CMakeCache.txt"
+    try:
+        if cache.is_symlink() or not cache.is_file():
+            return False
+        with cache.open("rb") as stream:
+            content = stream.read(FRONTEND_OBSERVATION_CMAKE_CACHE_MAX_BYTES + 1)
+        if len(content) > FRONTEND_OBSERVATION_CMAKE_CACHE_MAX_BYTES:
+            return False
+        lines = content.decode("utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return False
+
+    actual = {}
+    for line in lines:
+        if not line or line.startswith(("#", "//")):
+            continue
+        key, separator, value = line.partition("=")
+        if separator and key in FRONTEND_OBSERVATION_BUILD_PROFILE:
+            if key in actual:
+                return False
+            actual[key] = value
+    return actual == FRONTEND_OBSERVATION_BUILD_PROFILE
+
+
 def _build_frontend_core(*, observations: bool = False) -> dict[str, object] | None:
     suffix = {"darwin": ".dylib", "win32": ".dll"}.get(
         sys.platform, ".so")
     build_directory = PROJECT_ROOT / "build" / (
-        "local-frontend-observations" if observations else QUALIFIER_PRESET)
+        FRONTEND_OBSERVATION_BUILD_DIRECTORY if observations else QUALIFIER_PRESET)
     core = build_directory / (
         "glueyneo_libretro" + suffix)
     command = (["cmake", "--build", str(build_directory), "--target", "glueyneo_libretro"]
                if observations else ["cmake", "--build", "--preset", QUALIFIER_PRESET,
                                      "--target", "glueyneo_libretro"])
+    if observations:
+        command.extend(["--parallel", str(FRONTEND_OBSERVATION_BUILD_JOBS)])
     try:
         if observations:
             configured = subprocess.run(
-                ["cmake", "--preset", QUALIFIER_PRESET, "-B", str(build_directory),
+                ["cmake", "--preset", FRONTEND_OBSERVATION_PRESET,
+                 "-B", str(build_directory),
                  "-DGLUEYNEO_MVS_INPUT_OBSERVATIONS=ON"], cwd=PROJECT_ROOT,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
                 timeout=FRONTEND_CORE_BUILD_TIMEOUT_SECONDS)
-            if configured.returncode != 0:
+            if (configured.returncode != 0 or
+                    not _frontend_observation_build_profile_is_valid(build_directory)):
                 return None
         result = subprocess.run(
             command, cwd=PROJECT_ROOT, stdout=subprocess.DEVNULL,
@@ -1769,8 +1809,13 @@ def _build_frontend_core(*, observations: bool = False) -> dict[str, object] | N
             timeout=FRONTEND_CORE_BUILD_TIMEOUT_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return None
+    if result.returncode != 0 or (
+            observations and not _frontend_observation_build_profile_is_valid(build_directory)):
+        return None
     identity = _file_identity(core)
-    if result.returncode != 0 or identity is None:
+    if (identity is None or
+            (observations and
+             not _frontend_observation_build_profile_is_valid(build_directory))):
         return None
     return {"command": command, **identity}
 
@@ -1912,12 +1957,18 @@ def _current_frontend_core(*, observations: bool = False) -> dict[str, object] |
     """Read a fresh existing core identity without relinking calibrated evidence."""
     suffix = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
     build_directory = PROJECT_ROOT / "build" / (
-        "local-frontend-observations" if observations else QUALIFIER_PRESET)
+        FRONTEND_OBSERVATION_BUILD_DIRECTORY if observations else QUALIFIER_PRESET)
     core = build_directory / ("glueyneo_libretro" + suffix)
+    if observations and not _frontend_observation_build_profile_is_valid(build_directory):
+        return None
     if not _frontend_core_build_is_fresh(build_directory):
+        return None
+    if observations and not _frontend_observation_build_profile_is_valid(build_directory):
         return None
     identity = _file_identity(core)
     if (identity is None or not _frontend_core_build_is_fresh(build_directory) or
+            (observations and
+             not _frontend_observation_build_profile_is_valid(build_directory)) or
             _file_identity(core) != identity):
         return None
     return identity

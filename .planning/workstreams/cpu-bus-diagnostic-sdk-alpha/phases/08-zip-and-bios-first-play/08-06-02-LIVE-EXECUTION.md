@@ -490,3 +490,99 @@ failed outputs are preserved. A short actual production-wrapper background
 recovery probe is required before another full current-source campaign. The
 prior complete scenes stay covered-source evidence; no helper hash alias or
 stale-report promotion is introduced by the repair.
+
+
+## cb5feca4 production recovery probes and fresh background campaign
+
+Exact Phase 09 pin preflight passed before/after the isolated observation build.
+The short production-wrapper probe used the real relative report-root argument
+and launched both children successfully. Neutral valid retry, unchanged
+sentinels and cleanup pass in the raw producer; notification remains unknown
+with activation disabled. The diagnostic process returned 1 because it requested
+final validator pass fields even though no notification was measured; that
+failure remains unchanged. A read-only component evaluation preserves the
+narrow component pass without promoting final recovery. No unchanged native
+rerun was used to relabel the result.
+
+- Background probe: `local/qualification/phase08-recovery-production-f5b2ced8ace646bfbcfa68f604de516d/diagnostic.json`
+- Derived narrow evaluation: sibling `component-evaluation.json`.
+
+After explaining the specific foreground notification visibility need, an
+explicit opt-in production-wrapper diagnostic passed notification, valid retry,
+sentinels and final recovery validation in 6.383 seconds; both children cleaned
+up, no service error, empty frontend set. Its first error-window foreground
+interval remains inside the original 12-second deadline; neutral retry uses no
+activation. This is component evidence at cb5feca4, not a substitute for final
+same-campaign recovery linkage.
+
+- Foreground notification probe: `local/qualification/phase08-recovery-production-foreground-047f7e88da5e4d4ab5721707df09441a/diagnostic.json`
+
+A fresh full background campaign is now running at cb5feca4. No foreground opt-in
+was supplied. The prior full scene evidence stays immutable at ce0fdd50. After
+current scenes/audio validate, use the existing strict recovery-only continuation
+to bind current saved frontend evidence and a separately explained bounded
+notification check. Keep HEAD/source stable until both finish.
+
+- Durable invocation/PID/start/source/report/log/completion records: `build/phase08-06/full-campaign-26750e22cda3450ca053068b26902881/`
+- Native outer tool session: 47282 while available. Inspect durable completion and
+  exact PID/start before any further launch; do not duplicate a live campaign.
+- Monitor: `build/phase08-06/monitor_campaign.py` with that exact directory.
+
+
+## cb5feca4 background throughput and measured optimized-build remedy
+
+The next Debug campaign ended after 347.671 seconds: normal audio/native PCM
+passed, then omitted-fire hit the unchanged deadline after 4462 callbacks,
+52 short of its 4514 callback horizon. No core fault or observation-cap failure
+was present, no attributable/frontend process remained, and no outer receipt
+was created. A read-only private CPU/elapsed snapshot found host load near
+17–20 on 18 logical CPUs. No unrelated process, priority, OS setting or focus
+was changed. The timeout remains preserved and does not authorize activation.
+
+- Invocation/log/completion/private process timing snapshot: `build/phase08-06/full-campaign-26750e22cda3450ca053068b26902881/`
+- Failed control trace: `local/qualification/phase06/run-586104887f614daeb8175d615cbf2ed9/frontend-audio-trace.json`
+- Normal reference trace: `local/qualification/phase06/run-1efb80f782b044d1ae08f04c8ee08be5/frontend-audio-trace.json`
+
+The observation qualifier used the existing unoptimized owned-debug preset.
+An isolated prototype uses the existing owned-release preset at
+`build/local-frontend-observations-release`: Release, observations ON, owned CPU
+optimization RELEASE, sanitizer NONE. It does not overwrite the Debug tree or
+Phase 09 pins. Exact pin preflight passed before/after this build. No dependency,
+input, frontend setting, guest clock, predicate, deadline or resource limit
+changes. Importer/native qualifier stay Debug.
+
+Bounded comparison on the same admitted input and sampled schedule matches
+120-frame state bytes, RGB, full prefix PCM and per-frame audio counts. Prefix
+CPU time improves about 4x (host-specific diagnostic, not a general performance
+claim). The Release core also reproduces the entire retained 4503-frame Debug
+PCM stream exactly in 30.293 seconds. A separate raw input/cycle trace extraction
+was unavailable because the replay helper retains no such stderr stream; its
+failed extraction assertion and limit are recorded, not relabeled as equality.
+The compiled observation contract separately passes.
+
+- Comparison workers/summary/trace limit: `local/qualification/phase08-profile-comparison-2b467330e43c4cabb24eb794be628b6d/`
+- Nine Release CTests pass in 9.87 seconds: owned CPU semantics/timing/isolation/
+  faults/state, MVS observations and libretro ZIP/callback/audio contracts.
+  Build/test logs remain in that isolated build tree.
+
+Independent review found no frozen Debug-only acceptance requirement. The
+profile switch must use a separate exact build/read path and cache/freshness
+checks. Every fresh actual run binds that optimized core hash; Debug reports
+must not be mixed with it. Source/ABI/state policy and all frozen criteria stay
+unchanged. Profile wiring/regressions are under implementation before a fresh
+background one-boot check and complete qualification.
+
+
+Optimized observation profile wiring is implemented and independently reviewed.
+The builder and current-core reader both use the separate existing Release
+profile; a bounded cache reader requires the exact four profile facts before
+build/current lookup, and duplicate/missing/wrong fields fail closed. Existing
+Ninja source/header/configure freshness remains required. Build parallelism is
+explicitly two. The non-observation/importer/qualifier path remains Debug.
+
+Five targeted profile/real-CMake freshness regressions pass in 1.322 seconds,
+and all 31 affected qualification checks pass in 2.803 seconds. Independent
+review found no concrete defect, and diff checks pass. The next current-source
+steps are a fresh exact optimized build/compiled contract run and the original
+omitted-fire input schedule as one actual bounded background diagnostic. No
+Release frontend qualification is claimed from the prototype or unit checks.
