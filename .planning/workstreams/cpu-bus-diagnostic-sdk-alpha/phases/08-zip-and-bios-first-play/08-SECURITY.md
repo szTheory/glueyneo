@@ -206,3 +206,15 @@ All41 authored threats are now closed; no risk was accepted. The failed450f88ae 
 ## Test-only candidate preselection review
 
 The synthetic completeness-probe repair preserves expansion, CRC checking and allocation failure points, then uses the same identity precedence before the existing full SHA1 path. Independent focused review finds no identity, security or error-precedence defect. Exact preprocessed production tokens match with and without SDK hooks. The candidate/wrong-SHA1 regressions and existing opaque, legacy, LB2 and ambiguity controls pass. The new regression is registered exactly once in the recurring positive suite after repairing the review's wiring warning. All41 authored threats remain closed, with no accepted risk. The pending unchanged180-second public fuzz gate and actual repaired-source ZIP refresh remain separate acceptance work.
+
+## Documentation-only follow-up — 2026-11-11
+
+The four-document player-guidance correction changes no runtime or harness
+mitigation. It narrows current claims to the qualified MSX route and preserves
+pending LB2 and publication boundaries. Independent incremental review is clean;
+the source/layout/firmware/control and private-path checks pass, followed by
+the full current docs/rights gate in
+`build/phase08-06/player-docs-ba62058f0d8f4fb28e60f1a76aad1373/`. Exact source
+records and immutable blobs match. All 41 authored threats remain closed,
+including the player-doc privacy and release-claim boundaries; no risk is
+accepted and no publication is authorized by these checks.

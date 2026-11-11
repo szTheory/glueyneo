@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Fresh Phase 08 scene/audio/memory/recovery strict validation passed; installed phase gates in progress"
-last_updated: "2026-11-11T17:12:46.267289+00:00"
+stopped_at: "DOC-04 correction reviewed and validated; bounded goal recheck pending; Phase08 DEL-07 shipping remains separate"
+last_updated: "2026-11-11T18:17:45.976801+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Fresh Phase08 strict actual evidence passes including all RSS records; coverage and security gates active
+last_activity_desc: DOC04 guidance repaired and checked; bounded goal recheck; no publication ownership change
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,26 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active autonomous resumption — 2026-11-11
+
+**Latest gate follow-up:** the first fresh goal report confirmed the runtime
+proof and found DOC-04 stale/misdirected public guidance plus absent DEL-07
+publication. Its broad pass was interrupted after about 40 minutes; its already
+written schema-valid report and accepted `gaps_found` owner status are preserved
+in ignored `build/phase08-06/goal-verification-before-docs.*`. Its proposal to
+defer DEL-07 to Phase 10 is rejected: DEL-07 remains Phase 08's separate shipping
+obligation; Phase 10 owns DEL-08. No ownership or scope change was approved.
+
+README, first-play, media and release guides now lead with the qualified local
+MSX opening and keep LB2/publication limitations explicit. Independent four-doc
+review is clean. Source/layout/control/firmware negative controls pass; the full
+docs/rights gate passes in 25.141 seconds after exact provenance refresh through
+`b099c462`. Record: `build/phase08-06/player-docs-ba62058f0d8f4fb28e60f1a76aad1373/`.
+The original stale-fingerprint failure is preserved. Runtime/harness bytes and
+the qualified `3eea675d` artifacts are unchanged; no campaign is repeated.
+A bounded verifier recheck will cover only DOC-04 and the publication ownership
+correction, then refresh the current fingerprint. No source edit, new gap plan
+or human UAT is needed for this documentation repair.
+
 
 **Latest active run:** the reviewed sampler fix is committed at `d430cb90`,
 with nested/outer provenance through `3eea675d`. At that settled source the

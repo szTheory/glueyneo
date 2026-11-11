@@ -439,3 +439,17 @@ reclassified as manual-only.
 | Gaps found | 0 |
 | Resolved | 0 |
 | Escalated | 0 |
+
+## Player-documentation correction — 2026-11-11
+
+The goal check identified stale or misdirected MSX/LB2/player-publication prose
+in README and three player guides. The reviewed correction now gives the
+qualified MSX first-character Mission 1 opening flow, retains current-source
+LB2 qualification as Pending, and keeps publication at the separate shipping
+boundary. No runtime or harness code changed. The existing source/layout/
+controls/firmware check and its deliberate mismatches pass. The full docs/rights
+gate passes in 25.141 seconds after exact committed document fingerprints are
+refreshed: `build/phase08-06/player-docs-ba62058f0d8f4fb28e60f1a76aad1373/`.
+The earlier stale-fingerprint failure is retained in
+`build/phase08-06/player-docs-c01bde8974df4843b91efce2433ac7ef/`.
+Coverage remains compliant; publication acceptance remains Pending.
