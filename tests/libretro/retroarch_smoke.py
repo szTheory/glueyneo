@@ -3165,8 +3165,8 @@ class OwnedActiveSceneInput:
 
     def completed_core_frame_count(self) -> int:
         """Count bounded per-frame records for the paused handoff checks."""
-        rows = parse_frontend_audio_frame_records(
-            read_frontend_log(self.process_log))
+        rows = read_live_frontend_audio_frame_snapshot(
+            self.process_log, self.process, self.deadline)
         if not rows:
             raise SmokeBlocked(
                 "observations", "owned frontend core frame count is unavailable")
@@ -3336,7 +3336,8 @@ def wait_for_private_frontend_frame_rows(process_log: Path, process,
     while time.monotonic() < deadline:
         if frontend_exited(process):
             raise SmokeBlocked("observations", "frontend exited before its process-local input rows")
-        rows = parse_frontend_audio_frame_records(read_frontend_log(process_log))
+        rows = read_live_frontend_audio_frame_snapshot(
+            process_log, process, deadline)
         if len(rows) >= target_count:
             return rows
         time.sleep(min(0.005, max(0.0, deadline - time.monotonic())))
@@ -3967,6 +3968,41 @@ def parse_frontend_audio_frame_records(
         rows.append(dict(sequence=sequence, sampled_mask=mask, elapsed_cycles=cycles,
                          audio_frames=frames, chip=dict(chip_reset=bool(reset), **dict(zip(counters, values)))))
     return rows
+
+
+def parse_live_frontend_audio_frame_snapshot(
+        encoded: bytes, *, start_sequence: int = 1
+        ) -> tuple[list[dict[str, object]], bool]:
+    """Parse complete live-log lines and report whether the final line is pending."""
+    if not isinstance(encoded, bytes) or len(encoded) > MVS_FRONTEND_LOG_LIMIT:
+        raise SmokeBlocked("audio-frames", "invalid audio frame record input")
+    if not encoded or encoded.endswith(b"\n"):
+        return parse_frontend_audio_frame_records(
+            encoded, start_sequence=start_sequence), False
+    complete_end = encoded.rfind(b"\n") + 1
+    complete_lines = encoded[:complete_end]
+    rows = parse_frontend_audio_frame_records(
+        complete_lines, start_sequence=start_sequence)
+    return rows, True
+
+
+def read_live_frontend_audio_frame_snapshot(
+        process_log: Path, process, deadline: float
+        ) -> list[dict[str, object]]:
+    """Wait for an append-only log's final partial line without weakening row checks."""
+    while True:
+        if frontend_exited(process):
+            raise SmokeBlocked(
+                "observations", "frontend exited before the live audio frame snapshot was accepted")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SmokeBlocked(
+                "observations", "live audio frame snapshot exceeded its fixed boundary")
+        encoded = read_frontend_log(process_log)
+        rows, pending_line = parse_live_frontend_audio_frame_snapshot(encoded)
+        if not pending_line:
+            return rows
+        time.sleep(min(0.005, remaining))
 
 
 def parse_frontend_audio_frames(log_path: Path) -> list[dict[str, object]]:
@@ -10086,8 +10122,8 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             replay_path, str(seed_replay["sha256"]))
         neutral_replay = start_private_bsv_replay(
             owner, replay_path, [0, 0])
-        rows_before_neutral = parse_frontend_audio_frame_records(
-            read_frontend_log(process_log))
+        rows_before_neutral = read_live_frontend_audio_frame_snapshot(
+            process_log, process, deadline)
         if not rows_before_neutral:
             raise SmokeBlocked("observations", "SRAM seed has no completed frame baseline")
         neutral_target = len(rows_before_neutral) + 1
@@ -11198,8 +11234,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             export_process_log, export_process, pause_checkpoint, deadline)
         export_owner.send("PAUSE_TOGGLE")
         _wait_for_paused_mvs_frontend(export_collector, export_process, deadline)
-        paused_rows = parse_frontend_audio_frame_records(
-            read_frontend_log(export_process_log))
+        paused_rows = read_live_frontend_audio_frame_snapshot(
+            export_process_log, export_process, deadline)
         paused_at = len(paused_rows)
         if (paused_at > capture_sequence or
                 [row["sampled_mask"] for row in paused_rows[:paused_at]] !=
@@ -11419,8 +11455,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         suffix_replay_path = import_state_path.with_suffix(".replay0")
         suffix_replay = start_private_bsv_replay(
             import_owner, suffix_replay_path, [0, *future_masks, 32])
-        rows_before_suffix = parse_frontend_audio_frame_records(
-            read_frontend_log(import_process_log))
+        rows_before_suffix = read_live_frontend_audio_frame_snapshot(
+            import_process_log, importer_process, import_deadline)
         suffix_row_base = len(rows_before_suffix)
         for index, expected_mask in enumerate(future_masks):
             import_owner.send("FRAMEADVANCE")

@@ -2148,7 +2148,7 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
                 retire_replay = patches.enter_context(mock.patch.object(
                     smoke, "retire_private_bsv_replay", side_effect=retire_replay_call))
                 patches.enter_context(mock.patch.object(
-                    smoke, "parse_frontend_audio_frame_records",
+                    smoke, "read_live_frontend_audio_frame_snapshot",
                     return_value=[{"sequence": 1, "sampled_mask": 64}]))
                 patches.enter_context(mock.patch.object(
                     smoke, "wait_for_private_frontend_frame_rows",
@@ -7575,6 +7575,88 @@ class InputOnlyReplayTests(unittest.TestCase):
             [dict(successful_video_sequence=value) for value in (105, 500, 505)],
             origin=100, replay_length=1000, capture_frames=[100])
         self.assertEqual(ranges, [(103, 107), (160, 232), (498, 507)])
+
+
+class LiveAudioFrameSnapshotTests(unittest.TestCase):
+    FIRST = (b"[libretro INFO] glueyneo: MVS audio frame: "
+             b"1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
+    SECOND = (b"[libretro INFO] glueyneo: MVS audio frame: "
+              b"2 101411 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n")
+
+    def test_wait_for_rows_buffers_partial_tail_until_exact_row_completes(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[partial, self.FIRST + self.SECOND]) as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "sleep"):
+            rows = smoke.wait_for_private_frontend_frame_rows(
+                Path("unused.log"), process, 2, time.monotonic() + 2)
+
+        self.assertEqual([row["sequence"] for row in rows], [1, 2])
+        self.assertEqual([row["sampled_mask"] for row in rows], [0, 0x18C23])
+        self.assertEqual(read.call_count, 2)
+
+    def test_complete_malformed_row_is_rejected_even_with_partial_tail(self):
+        malformed = self.SECOND.replace(b" 811 ", b" 813 ", 1)
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               return_value=self.FIRST + malformed + b"partial"), \
+                mock.patch.object(smoke, "frontend_exited", return_value=False):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "inconsistent chip frame"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), process, 2, time.monotonic() + 2)
+
+    def test_process_exit_with_incomplete_frame_cannot_satisfy_target(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log", return_value=partial), \
+                mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "exited before the live audio frame snapshot"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), process, 2, time.monotonic() + 2)
+
+    def test_snapshot_does_not_accept_completion_after_deadline(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[partial, self.FIRST + self.SECOND]) as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 2.0]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                smoke.read_live_frontend_audio_frame_snapshot(
+                    Path("unused.log"), process, deadline=1.0)
+
+        self.assertEqual(read.call_count, 1,
+                         "an expired snapshot must not read or accept later bytes")
+
+    def test_snapshot_does_not_accept_completion_after_process_exit(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[partial, self.FIRST + self.SECOND]) as read, \
+                mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "exited before"):
+                smoke.read_live_frontend_audio_frame_snapshot(
+                    Path("unused.log"), process, deadline=time.monotonic() + 2)
+
+        self.assertEqual(read.call_count, 1,
+                         "an exited child must not contribute a later completed snapshot")
+
+    def test_live_snapshot_checks_full_byte_bound_before_tail_handling(self):
+        oversized_partial = b"x" * (smoke.MVS_FRONTEND_LOG_LIMIT + 1)
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_live_frontend_audio_frame_snapshot(oversized_partial)
+
+    def test_final_audio_file_parser_still_rejects_a_truncated_tail(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "audio.log"
+            path.write_bytes(self.FIRST + self.SECOND[:-8])
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "malformed chip frame"):
+                smoke.parse_frontend_audio_frames(path)
 
 
 class FrontendAudioCaptureTests(unittest.TestCase):

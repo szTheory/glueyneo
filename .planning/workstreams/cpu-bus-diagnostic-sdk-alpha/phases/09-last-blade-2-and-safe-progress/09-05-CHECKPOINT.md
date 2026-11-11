@@ -1,5 +1,19 @@
 # Phase 09 Plan 05 Checkpoint
 
+## Current ordered refresh — 2026-11-11
+
+At helper source e11d5684, isolated readiness, actual input/state compatibility, fixed route, state preparation, matched action/omission callback audio, and finalize/audio validation all passed in order. The owned frontend set was empty afterward. These results preserve the admitted core pair, selected inputs, schedules, channels, and caps. Callback evidence makes no acoustic-output or broad hardware claim.
+
+The actual continuation/policies run failed after 18.405 seconds at the `audio-frames` check, before policy execution. Its failure and process-output evidence remain preserved under `build/phase09/continuation-policies-de35787da4544b45b29fee23e7487ce9/`. The final exporter output contains 72 consecutive complete chip rows; the unchanged strict parser accepts them, and each row is newline terminated. The failure was caused by a live read observing an append-only log's incomplete final line.
+
+A narrow two-file harness repair now buffers/retries only an unterminated final line in live snapshots. Newline-terminated rows still use the original strict parser; final audio parsing, guest/audio equality checks, and frozen criteria remain strict. The focused security recheck passes; commit remains pending. The e11d5684 receipts remain valid for that source revision, but the harness source change makes them stale for the repaired revision.
+
+After the repair is independently reviewed and committed, refresh source-bound evidence in order: readiness, input/state compatibility, route/state preparation/audio/finalize, then continuation and all policies, with strict validation at each stage. Preserve this failed attempt. Plan 09-05, FRONT-04, and Phase 09 remain incomplete until the refreshed requirements and gates pass.
+
+Phase 08 scene/audio passed separately. Its error-visibility continuation remains unknown because the Mac was locked during the read-only visibility check. The pending availability question remains relevant before another foreground check. No Phase 10 or publication admission follows here.
+
+## Historical checkpoint — retained
+
 ## Task 09-05-01 stopped at pinned build identity
 
 The process-local input/replay implementation and focused generated checks are

@@ -1,8 +1,22 @@
 # Phase 09 Plan 05 Task 01: Input Compatibility Evidence
 
-Date: 2026-11-10
+Current refresh: 2026-11-11. Historical evidence below is retained.
 
-## Status
+## Latest ordered refresh
+
+At helper source e11d5684, readiness and the actual no-focus input/state compatibility proof passed, followed by the fixed route, state preparation, matched action/omission callback audio, and finalize/audio validation. Strict receipt validators passed, and the owned frontend set was empty after the run. The original core pair, selected inputs, configuration, schedules, and caps were preserved. No foreground activation or OS keyboard input was used.
+
+The later actual continuation/policies run failed after 18.405 seconds at the `audio-frames` check, before policy execution. The failed output remains preserved at `build/phase09/continuation-policies-de35787da4544b45b29fee23e7487ce9/`. Its final exporter output contains 72 consecutive complete chip rows that pass the unchanged strict parser and are newline terminated. Diagnosis found a live read of the append-only log could end at a partial final row.
+
+A two-file harness repair now buffers/retries only an unterminated final line for live reads; newline-terminated rows still go through the original strict parser. Final audio parsing and all source-bound gates remain strict. The focused security recheck passes; commit remains pending. The e11d5684 compatibility receipt is valid for that revision only; the shared harness source change requires a fresh ordered source-bound run after commit. Plan 09-05, FRONT-04, and Phase 09 remain incomplete.
+
+## Earlier refresh details (superseded by the ordered refresh above)
+
+The earlier 2026-11-11 input/state run completed in 45.941 seconds, with strict saved-receipt validation. Its actual invocation/source/PID/start/log/completion records are retained at `build/phase09/input-compat-95247bacca6d4b9d846a707c7a2d4708/`. The no-focus run checked scheduled P1/P2 samples, distinct-process state transport, a separate suffix, and independent guest/video/PCM/time comparisons.
+
+The associated isolated configure/build, four required CTests, pin preflight, and LB2 frontend contract suite also passed. Their records remain at `build/phase09/readiness-953658501ab6453f8636f9f3bf9883ee/`; no compatibility identity or cap was changed.
+
+### Retained November10 result
 
 The actual input-compatibility tracer passed on the pinned Last Blade 2 ZIP,
 BIOS, frontend and ordinary/observed core pair at source revision
@@ -72,7 +86,8 @@ empty.
 
 ## Next action
 
-Task 01 is proven for the identity above. Phase 08 is still changing the shared
-frontend helper; refresh Task 01 after that helper and all source identities are
-reviewed and frozen, then continue with Plan 09-05 Tasks 02 and 03. Do not mark
-the plan or phase complete from this tracer alone.
+After the live-snapshot repair passes independent review and is committed,
+refresh the source-bound evidence in order: readiness, input/state
+compatibility, route/state preparation/audio/finalize, then continuation and
+all policies, with strict validation at each stage. Do not reuse the preserved
+failure as a pass or mark the plan or phase complete before all gates pass.
