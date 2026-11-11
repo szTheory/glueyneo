@@ -1,6 +1,6 @@
 ---
 phase: 08-zip-and-bios-first-play
-reviewed: 2026-11-11T04:45:16Z
+reviewed: 2026-11-11T04:50:57Z
 depth: standard
 files_reviewed: 63
 files_reviewed_list:
@@ -78,7 +78,7 @@ status: clean
 
 # Phase 08: Code Review Report
 
-**Reviewed:** 2026-11-11T04:45:16Z
+**Reviewed:** 2026-11-11T04:50:57Z
 **Depth:** standard
 **Files Reviewed:** 63
 **Status:** clean
@@ -100,8 +100,12 @@ No open findings.
 
 Reviewed the five-line `_exited_unreaped` mock in `Phase08RecoveryCliTests._run_ordinary_main` (`tests/mvs/test_mvs_qualification.py:1752-1756`). Its synthetic `FakeProcess` exposes explicit `returncode` state; the mock maps that state to running/exited without calling OS wait APIs on fake PIDs. The change is scoped to this fixture and leaves production lifecycle guards and assertions unchanged. The orchestrator reports all three recovery CLI controls passed; this reviewer did not rerun them. No new finding.
 
+### Observer-fixture follow-up — 2026-11-11
+
+Reviewed the added `return_value=False` mock around `test_visible_notification_reaches_report` (`tests/mvs/test_mvs_qualification.py:591-598`). The fixture's `OwnedProcess` is synthetic and its `poll()` reports it remains live; explicitly modeling `_exited_unreaped` as false lets the real observer path continue without asking the OS to wait on PID 731. Assertions and production code are unchanged. The orchestrator reports all 16 focused recovery CLI/observation tests pass; this reviewer did not rerun them. No new finding.
+
 ---
 
-_Reviewed: 2026-11-11T04:45:16Z_
+_Reviewed: 2026-11-11T04:50:57Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

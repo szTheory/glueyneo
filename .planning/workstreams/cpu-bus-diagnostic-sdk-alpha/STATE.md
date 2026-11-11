@@ -6,7 +6,7 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Current public gate running at8b03391c after reviewed test-only profile-probe repair"
+stopped_at: "Recovery fixture sweep16pass and clean review; refreshing provenance for complete collector"
 last_updated: "2026-11-11T04:36:12.645753+00:00"
 last_activity: 2026-11-10
 last_activity_desc: Current ZIP proof passes at covered source; lifecycle repair required before phase acceptance
@@ -37,7 +37,7 @@ Total Plans in Phase: 15
 Status: Autonomous v0.3 run continues; Plan 08-06 is complete and Phase 08 remains unverified
 Last activity: At8b03391c all15 public frontend CTests pass; unchanged fuzz64.45s under180s cap. The lane then failed only a nested CLI fixture whose fake PIDs lacked the newly required non-reaping liveness model. The fixture-only correction is independently reviewed clean and all3 CLI fixture tests pass. Twelve of13 prohibition controls pass; the remaining precommit source-pin error is expected until provenance refresh. No full current public lane or repaired-source actual ZIP campaign is accepted yet.
 Requirement tracking: All six Phase 08 requirements remain Pending until installed phase-level verification. DEL-07 remains Pending until its separate publication gate. Phase 09 Task 09-05-01 retains its actual no-focus pass at its recorded source; shared helper changes still require a fresh Task 01 run after final source freeze. FRONT-04 and Phase 09 remain incomplete.
-Next action: Commit the reviewed fixture correction, refresh nested/outer source provenance, run the complete workflow collector first, then the final serial public frontend lane. Keep source/HEAD stable. After public green, preserve pins/build the isolated Release observation artifact and acquire fresh actual ZIP scene/audio/recovery evidence with original120-second limits and background default. Explain the specific owned12-second notification activation before use. Root continues; no user action is needed.
+Next action: Both recovery fixture classes now pass16tests and independent review is clean. Commit the final fixture correction, refresh exact nested/outer provenance, then run the complete workflow collector before the final serial public frontend lane. Preserve the prior collector failure at build/phase08-06/workflow-controls-816044ad48ce4b90bec92a72d1e1391b/ and both public lane failures. After public green, preserve pins/build isolated Release observation and refresh actual ZIP evidence under original120-second limits/background default. Explain the owned12-second notification activation before use. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 

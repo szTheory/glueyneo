@@ -588,12 +588,14 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                     chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
                 return {"owner_pid": pid, "window_id": 42}
 
-            observed = smoke.observe_missing_sm1_notification(
-                process=process, invocation=invocation, capture_root=root,
-                capture_window=capture_window,
-                read_foreground_pid=iter((731, 731)).__next__,
-                read_process_start=lambda pid: "owned-start-identity",
-                recognize=lambda path: "missing_sm1_visible", clock_ns=lambda: 150)
+            # This fixture's PID is synthetic; its modeled child is running.
+            with mock.patch.object(smoke, "_exited_unreaped", return_value=False):
+                observed = smoke.observe_missing_sm1_notification(
+                    process=process, invocation=invocation, capture_root=root,
+                    capture_window=capture_window,
+                    read_foreground_pid=iter((731, 731)).__next__,
+                    read_process_start=lambda pid: "owned-start-identity",
+                    recognize=lambda path: "missing_sm1_visible", clock_ns=lambda: 150)
             self.assertEqual(observed["outcome"], "pass")
             result, _evidence, _capture = self._report(
                 root, notification_witness=observed["witness"])
