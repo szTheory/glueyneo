@@ -355,3 +355,48 @@ Independent review closed the neutral-map change without findings. The exact
 frozen historical config also passes a generated-current-config comparison
 without launching a frontend. Completion-contract reconcile/check and diff
 checks pass; all Phase 08 requirements remain Pending.
+
+
+## 7872cfcb current campaign (running)
+
+The focused cold right-action diagnostic completed in 78.630 seconds with six
+captures, exact input-event validation and empty frontend set. Private result:
+`local/qualification/phase06/run-7cd7b08e567f4ec1a88c85247096a5dc/visual-diagnostic.json`.
+This exercises startup/handoffs/captures, not the complete native RGB or paired
+semantic qualification. Phase 09 exact pin preflight passed before and after the
+isolated observation build; earlier core pins remain unchanged.
+
+Fresh full qualification is running at this source; all four audio roles and
+paired controls have passed, and the ten cold visuals are in progress. No phase
+acceptance is claimed before completion and strict retained validation.
+
+- Durable invocation/PID/source/log/completion location: `build/phase08-06/full-campaign-d9f740e6b3a24ad8962c45cc896f1d08/`
+- Monitor helper: `build/phase08-06/monitor_campaign.py` with that directory argument.
+- Native outer tool session: 3659 while available. Do not launch another campaign
+  if the recorded process/PID/start still exists. Preserve HEAD/source unchanged.
+
+
+## User correction: background launches by default
+
+The user explicitly reported focus stealing as disruptive while doing other
+work, and requested background launches unless a specific check truly requires
+foreground. This preference is saved in global working instructions and the
+project methodology; it supersedes blanket activation assistance. A timeout
+alone does not establish a foreground requirement. No new lifetime run limit,
+input tolerance, time cap or acceptance change is introduced.
+
+Root verified the exact qualification PID/start/command and sent SIGINT to that
+parent, allowing existing cleanup handlers to run. The campaign ended after
+1833.223 seconds with exit -2 and an empty frontend set. Four audio roles and
+eight cold visual cases completed at 7872cfcb; the ninth was interrupted and the
+tenth/recovery did not run. The outer report is absent explicitly. The original
+logs/results/core remain immutable. Private stop record and completion.json are
+in the existing campaign directory. No completed campaign or phase is claimed.
+
+The production ZIP caller now sets activation false; the existing explicitly
+opted-in native helper remains available only for a particular demonstrated
+foreground requirement. An existing argument regression now requires background
+by default; all 29 affected qualification checks pass in 0.998 seconds. The next
+integration check is one cold visual in the background, preserving the 120-second
+cap and all sampled input/capture/cleanup checks. Foreground notification evidence
+will need its concrete reason stated before any necessary bounded activation.

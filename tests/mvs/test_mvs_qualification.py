@@ -67,6 +67,8 @@ class Phase08ZipRouteTests(unittest.TestCase):
                 getattr(args, "configuration_work_directory", None),
                 (run_directory / "work").resolve(),
                 "each saved invocation needs a private configuration directory beside its captures")
+            self.assertFalse(args.activate_owned_pid,
+                             "automated ZIP runs must preserve the user's foreground focus")
 
     def test_zip_report_allows_a_fresh_ignored_attempt_path_without_replacing_it(self) -> None:
         from tools.mvs import qualify_local_boot as q

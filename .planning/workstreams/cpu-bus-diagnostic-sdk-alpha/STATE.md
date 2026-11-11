@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Autonomous v0.3 run active: all audio routes pass; pre-script visual input mismatch repaired with neutral private key bindings; cold visual diagnostic next"
-last_updated: "2026-11-11T00:09:00.785263Z"
+stopped_at: "Autonomous v0.3 run active: foreground campaign interrupted cleanly for user background preference; automatic activation disabled; background diagnostic next"
+last_updated: "2026-11-11T00:44:52.999482Z"
 last_activity: 2026-11-10
-last_activity_desc: Full campaign audio passes; first visual rejects unplanned pre-script P1 C input; private keyboard bindings neutralized with strict historical identity checks
-state_head: 22a668e8
+last_activity_desc: User corrected disruptive foreground launches; preference saved globally; current campaign interrupted with clean frontend shutdown; background-default regression passes
+state_head: 7872cfcb
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 live qualification and repair active
-Last activity: The full 22a668e8 campaign passed all four audio routes and paired controls, then rejected P1 C before scripted visual startup. Its failed receipt/logs and core are preserved, and cleanup completed. The process-local lane now unbinds P1/P2 game and L3 keyboard controls; normal player/Phase 09 configs are unchanged. Strict map validation and known historical identity reconstruction pass focused regressions and broader smoke/qualification/LB2 checks. Review and one cold visual diagnostic precede a fresh full campaign. Actual recovery component evidence already passes, but the complete current-source receipt remains incomplete. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Last activity: The user requires background launches by default across future sessions; foreground is allowed only for a specific genuine test need, explained before bounded activation. This supersedes blanket ZIP activation and throughput-based fallback. Root interrupted the exact recorded 7872cfcb campaign PID through its cleanup handlers: 1833.223 seconds, exit -2, empty frontend set, no outer report. Four audio roles and eight visual cases completed at that source, but the campaign is incomplete and cannot be promoted. Its core and outputs remain private and unchanged. Automatic activation is disabled in the production ZIP caller and the affected 29 checks pass, including the default-background guard. No frontend is running. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
 Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
-Next action: Close review, commit the keyboard-isolation repair, refresh observation metadata with Phase 09 pin preflight before/after isolated build, run one diagnostic cold visual, then fresh full frozen qualification. Retain all audio/control roles, ten cold visuals, recovery/sentinel/RSS gates and phase review. Root continues; no user action is needed.
+Next action: Commit the background-default correction, refresh isolated observation metadata with exact Phase 09 pin checks, run one background cold-visual diagnostic, then continue authorized qualification without automatic focus changes. Diagnose background failures within unchanged caps; do not use a timeout as foreground authorization. A specific foreground-only notification check must be explained before any bounded activation. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 

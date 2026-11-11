@@ -5353,7 +5353,7 @@ def _active_scene_frontend_args(core: dict[str, object], capture_directory: Path
         content_route=content_route,
         system_bios=media_pair[1] if is_zip else None,
         comparison_bundle=normalized,
-        process_local_input=is_zip, activate_owned_pid=is_zip)
+        process_local_input=is_zip, activate_owned_pid=False)
 
 
 def _active_frontend_events_valid(actual, events, invocation_id) -> bool:

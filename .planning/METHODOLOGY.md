@@ -118,6 +118,16 @@ separate boundaries. Prefer automated process-local input and useful machine
 evidence; a legacy Terminal checkpoint is a technical fallback to evaluate,
 not an instruction to re-ask this already-granted authorization.
 
+**Later user correction in the same run:** launch automated apps/tests in the
+background by default. The user is doing other work on this shared computer and
+finds focus stealing very disruptive. Earlier activation authorization permits
+only a specific check that genuinely needs foreground; it is not a default or
+a throughput remedy. State the concrete need before any necessary bounded
+activation. A background timeout requires diagnosis, not silent foreground
+fallback. Keep the existing test caps and evidence criteria. This correction
+supersedes blanket Phase 08 ZIP activation assistance; normal runs and Phase 09
+no-focus checks preserve foreground ownership.
+
 ### Codex Git metadata access
 
 Standing workflow correction, 2026-10-31: Codex's macOS `workspace-write`
