@@ -291,6 +291,22 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             current = q._frontend_configuration_identity(
                 text, work_directory=work, capture_directory=captures,
                 system_directory=system, process_local_input=True)
+            p1_keyboard = {
+                "input_player1_up": "up", "input_player1_down": "down",
+                "input_player1_select": "num1", "input_player1_start": "num2",
+                "input_player1_b": "z", "input_player1_a": "x",
+                "input_player1_y": "a", "input_player1_x": "s",
+                "input_player1_l3": "q", "input_player1_left": "left",
+                "input_player1_right": "right",
+            }
+            p2_keyboard = {
+                "input_player2_up": "i", "input_player2_down": "k",
+                "input_player2_left": "j", "input_player2_right": "l",
+                "input_player2_select": "num3", "input_player2_start": "num4",
+                "input_player2_b": "b", "input_player2_a": "n",
+                "input_player2_y": "m", "input_player2_x": "o",
+            }
+            historical_keyboard = {**p1_keyboard, **p2_keyboard}
             local_settings = {
                 "stdin_cmd_enable", "network_cmd_enable", "quit_press_twice",
                 "threaded_data_runloop_enable", "sort_savestates_enable",
@@ -303,6 +319,8 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 key = line.partition("=")[0].strip()
                 if key in local_settings:
                     continue
+                if key in historical_keyboard:
+                    line = f'{key} = "{historical_keyboard[key]}"'
                 if key == "savestate_directory":
                     line = f'savestate_directory = "{work}"'
                 historical_lines.append(line)
@@ -333,8 +351,8 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 legacy, current, text, work_directory=work,
                 capture_directory=captures, system_directory=system,
                 process_local_input=True))
-            for old, new in (('input_player2_up = "i"', 'input_player2_up = "u"'),
-                             ('input_player2_up = "i"\n', ''),
+            for old, new in (('input_player2_up = "nul"', 'input_player2_up = "u"'),
+                             ('input_player2_up = "nul"\n', ''),
                              ('video_scale = "2"', 'video_scale = "3"')):
                 changed = text.replace(old, new)
                 changed_identity = q._frontend_configuration_identity(

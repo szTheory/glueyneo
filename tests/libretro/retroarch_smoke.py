@@ -6215,6 +6215,31 @@ def screenshot_snapshot(directory: Path) -> dict[Path, int]:
     return {path: path.stat().st_mtime_ns for path in directory.glob("*.png")}
 
 
+FRONTEND_GAME_INPUT_BINDINGS = (
+    ("input_player1_up", "up"),
+    ("input_player1_down", "down"),
+    ("input_player1_select", "num1"),
+    ("input_player1_start", "num2"),
+    ("input_player1_b", "z"),
+    ("input_player1_a", "x"),
+    ("input_player1_y", "a"),
+    ("input_player1_x", "s"),
+    ("input_player1_l3", "q"),
+    ("input_player1_left", "left"),
+    ("input_player1_right", "right"),
+    ("input_player2_up", "i"),
+    ("input_player2_down", "k"),
+    ("input_player2_left", "j"),
+    ("input_player2_right", "l"),
+    ("input_player2_select", "num3"),
+    ("input_player2_start", "num4"),
+    ("input_player2_b", "b"),
+    ("input_player2_a", "n"),
+    ("input_player2_y", "m"),
+    ("input_player2_x", "o"),
+)
+
+
 def validate_active_config_destinations(
     text: str, work: Path, captures: Path, *, savefiles: Path | None = None,
     savestates: Path | None = None, public_state: bool = False,
@@ -6265,6 +6290,9 @@ def validate_active_config_destinations(
             "sort_savestates_enable": "false", "sort_savefiles_enable": "false",
             "sort_savestates_by_content_enable": "false",
             "sort_savefiles_by_content_enable": "false"}.items()):
+        return False
+    if process_local_input and any(
+            settings.get(key) != "nul" for key, _value in FRONTEND_GAME_INPUT_BINDINGS):
         return False
     if public_state:
         required = {
@@ -6343,7 +6371,13 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                           block_sram_overwrite: bool = False,
                           autosave_interval: int = 0,
                           null_audio: bool = False) -> Path:
+    if type(process_local_input) is not bool or (process_local_input and stdin_commands):
+        raise SmokeBlocked("operation-matrix", "invalid active process-local input configuration")
     config = work / "retroarch.cfg"
+    input_bindings = [
+        f'{key} = "{("nul" if process_local_input else value)}"'
+        for key, value in FRONTEND_GAME_INPUT_BINDINGS
+    ]
     settings = [
                 'video_driver = "gl"',
                 'video_fullscreen = "false"',
@@ -6358,27 +6392,7 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
                 # even when config_save_on_exit is false. This lane needs no extraction.
                 'bundle_assets_extract_enable = "false"',
                 'input_driver = "cocoa"',
-                'input_player1_up = "up"',
-                'input_player1_down = "down"',
-                'input_player1_select = "num1"',
-                'input_player1_start = "num2"',
-                'input_player1_b = "z"',
-                'input_player1_a = "x"',
-                'input_player1_y = "a"',
-                'input_player1_x = "s"',
-                'input_player1_l3 = "q"',
-                'input_player1_left = "left"',
-                'input_player1_right = "right"',
-                'input_player2_up = "i"',
-                'input_player2_down = "k"',
-                'input_player2_left = "j"',
-                'input_player2_right = "l"',
-                'input_player2_select = "num3"',
-                'input_player2_start = "num4"',
-                'input_player2_b = "b"',
-                'input_player2_a = "n"',
-                'input_player2_y = "m"',
-                'input_player2_x = "o"',
+                *input_bindings,
                 'input_screenshot = "f8"',
                 f'content_history_path = "{work / "content_history.lpl"}"',
                 # configuration.c migrates a path when its directory is default.
@@ -6406,8 +6420,6 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
         "\n".join(settings) + "\n",
         encoding="utf-8",
     )
-    if type(process_local_input) is not bool or (process_local_input and stdin_commands):
-        raise SmokeBlocked("operation-matrix", "invalid active process-local input configuration")
     if process_local_input:
         with config.open("a", encoding="utf-8") as stream:
             stream.write('stdin_cmd_enable = "true"\n')

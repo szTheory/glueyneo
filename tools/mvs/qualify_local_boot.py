@@ -5273,33 +5273,40 @@ def _active_frontend_configuration_matches_historical(
             historical_lines.append(f'savestate_directory = "{work_directory}"')
         else:
             historical_lines.append(line)
-    historical_text = "\n".join(historical_lines)
-    compatible_identity = _frontend_configuration_identity(
-        historical_text, work_directory=work_directory,
-        capture_directory=capture_directory, system_directory=system_directory)
-    if compatible_identity == historical_identity:
-        return True
     if not process_local_input:
-        return False
-    # The original P1 baseline predates the adapter's explicit P2 keyboard map.
-    # Process-local replay supplies both pads; P2 stays neutral, and the caller
-    # separately checks the complete sampled input history. Permit only this
-    # exact later map, while retaining the full current configuration identity.
-    player2_settings = {
-        "input_player2_up": '"i"', "input_player2_down": '"k"',
-        "input_player2_left": '"j"', "input_player2_right": '"l"',
-        "input_player2_select": '"num3"', "input_player2_start": '"num4"',
-        "input_player2_b": '"b"', "input_player2_a": '"n"',
-        "input_player2_y": '"m"', "input_player2_x": '"o"',
+        historical_text = "\n".join(historical_lines)
+        return _frontend_configuration_identity(
+            historical_text, work_directory=work_directory,
+            capture_directory=capture_directory, system_directory=system_directory
+        ) == historical_identity
+
+    # Older configs mapped game actions to host keys. The current process-local
+    # config pins those same entries to "nul"; reconstruct only the known prior
+    # values for comparison while keeping current_identity bound to the complete
+    # neutral config above.
+    smoke = _load_retroarch_smoke()
+    historical_input_bindings = dict(smoke.FRONTEND_GAME_INPUT_BINDINGS)
+    player2_keys = {
+        key for key in historical_input_bindings if key.startswith("input_player2_")
     }
-    if any(settings.get(key) != value for key, value in player2_settings.items()):
-        return False
-    legacy_text = "\n".join(line for line in historical_lines
-                            if line.partition("=")[0].strip() not in player2_settings)
-    return _frontend_configuration_identity(
-        legacy_text, work_directory=work_directory,
-        capture_directory=capture_directory,
-        system_directory=system_directory) == historical_identity
+
+    def reconstructed_identity(*, omit_player2: bool) -> str | None:
+        reconstructed_lines = []
+        for line in historical_lines:
+            key = line.partition("=")[0].strip()
+            if omit_player2 and key in player2_keys:
+                continue
+            if key in historical_input_bindings:
+                line = f'{key} = "{historical_input_bindings[key]}"'
+            reconstructed_lines.append(line)
+        return _frontend_configuration_identity(
+            "\n".join(reconstructed_lines), work_directory=work_directory,
+            capture_directory=capture_directory, system_directory=system_directory)
+
+    # The P2-map baseline was followed by an older P1-only baseline. Accept
+    # either exact known keyboard map, rejecting every other historical delta.
+    return (reconstructed_identity(omit_player2=False) == historical_identity or
+            reconstructed_identity(omit_player2=True) == historical_identity)
 
 
 def _active_frontend_route_valid(actual: object, media_pair: tuple[Path, Path],

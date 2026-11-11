@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**Earlier campaigns retain their covered-source results. Current component evidence includes all audio roles/controls and the first visual native RGB pass at earlier source, plus a fresh actual recovery diagnostic passing notification, valid retry, sentinels and cleanup. Explicit owned-PID activation and process-local recovery/capture repairs are under final verification before a fresh full campaign. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**Earlier campaigns retain their covered-source results. The latest full run passed all audio roles/controls but rejected unplanned P1 C input before visual scripted startup. Private keyboard isolation is repaired and under final review; a cold visual diagnostic precedes another full campaign. Actual recovery component evidence passes notification, valid retry, sentinels and cleanup. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 

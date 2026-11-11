@@ -3590,6 +3590,48 @@ class ActiveSceneObservationTests(unittest.TestCase):
                            "left": "j", "right": "l", "b": "b", "a": "n", "y": "m", "x": "o"}.items():
             self.assertIn(f'input_player2_{key} = "{value}"', config)
 
+    def test_process_local_config_neutralizes_game_keyboard_bindings_only(self):
+        p1_keys = ("up", "down", "select", "start", "b", "a", "y", "x", "left", "right")
+        p2_keys = ("up", "down", "left", "right", "select", "start", "b", "a", "y", "x")
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            normal = smoke.write_frontend_config(work, work).read_text()
+            process_local = smoke.write_frontend_config(
+                work, work, process_local_input=True).read_text()
+
+        for player, keys in ((1, p1_keys), (2, p2_keys)):
+            for key in keys:
+                binding = f'input_player{player}_{key}'
+                with self.subTest(player=player, key=key):
+                    self.assertIn(f'{binding} = "nul"', process_local)
+                    self.assertNotIn(f'{binding} = "nul"', normal)
+        self.assertIn('input_player1_l3 = "nul"', process_local)
+        self.assertIn('input_player1_l3 = "q"', normal)
+
+    def test_process_local_config_validator_requires_every_neutral_game_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            captures = work / "captures"
+            savestates = work / "savestates"
+            captures.mkdir()
+            savestates.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, savestates=savestates, process_local_input=True)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text()
+
+        self.assertTrue(smoke.validate_active_config_destinations(
+            text, work, captures, savestates=savestates, process_local_input=True))
+        for changed in (
+                text.replace('input_player1_up = "nul"\n', "", 1),
+                text.replace('input_player2_x = "nul"', 'input_player2_x = "o"', 1),
+                text.replace('input_player1_l3 = "nul"', 'input_player1_l3 = "q"', 1)):
+            with self.subTest(changed=changed != text):
+                self.assertFalse(smoke.validate_active_config_destinations(
+                    changed, work, captures, savestates=savestates,
+                    process_local_input=True))
+
     def test_original_callback_trace_parses_when_executable_is_supplied(self):
         # CTest may supply the synthetic callback producer; no private media.
         executable = os.environ.get("GLUEYNEO_MVS_OBSERVATION_TEST")

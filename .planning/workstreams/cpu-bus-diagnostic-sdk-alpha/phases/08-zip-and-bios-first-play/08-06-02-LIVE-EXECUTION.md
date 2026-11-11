@@ -314,3 +314,44 @@ last evidence-consistency warning is repaired: rejected over-budget attempts
 become unknown with no witness, and retained passing attempts must still have
 existing hash-matching captures. Completion-contract reconcile/check pass with
 no completed requirements. No Phase 08 acceptance claim is made by this commit.
+
+
+## 22a668e8 full campaign: pre-script input contamination
+
+Fresh full campaign ended incomplete after 517.268 seconds. All four audio
+routes passed native replay and paired controls. The first cold visual failed
+before readiness/startup input playback: sample 29 changed from neutral to
+0x100 (P1 C), while the owned frontend was confirmed foreground. No scripted
+input event or screenshot had occurred; the frozen runner correctly rejected
+the unexpected mask. The log does not identify the physical source of this
+press. Cleanup left no RetroArch process. The failed core and complete private
+outputs are preserved; no predicate or mask tolerance was weakened.
+
+- Invocation/log/completion: `build/phase08-06/full-campaign-7624a97d087349adb605174269120673/`
+- Incomplete outer receipt: `local/qualification/phase08-zip-36169fc47fac402fba65b80f3efe57e1.json`
+- Failed visual: `local/qualification/phase06/run-3e749743c0f94651a316875652cf6f84/frontend-case.json`
+
+The process-local lane retained normal keyboard game bindings, exposing the
+unscripted boot interval and replay handoffs to unrelated key state. The narrow
+repair unbinds those game/diagnostic keys only in process-local configurations;
+ordinary keyboard/player configurations retain their bindings. Historical
+comparison reconstructs only the fixed original bindings after verifying the
+complete neutral map, and continues binding the full actual current config.
+Scripted BSV input still supplies both ports and every observed mask remains
+strictly validated. The pinned frontend's input wrapper returns BSV keyed input
+before consulting host input state, as seen in the immutable
+[input driver source](https://raw.githubusercontent.com/libretro/RetroArch/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/input/input_driver.c).
+A cold visual diagnostic is the next bounded integration check before another
+full campaign; it does not replace any frozen acceptance run.
+
+The neutral-map RED tests failed their intended assertions before implementation.
+After the repair, full smoke passes 320 tests (one existing skip) in 14.613
+seconds, affected qualification passes 29 in 1.254 seconds, and the LB2 frontend
+module passes 234 in 1.957 seconds. These are host-harness regressions, not fresh
+actual-game acceptance. Default config output retains its exact old mapping and
+Phase 09's separate no-focus config caller does not enable process-local mode.
+
+Independent review closed the neutral-map change without findings. The exact
+frozen historical config also passes a generated-current-config comparison
+without launching a frontend. Completion-contract reconcile/check and diff
+checks pass; all Phase 08 requirements remain Pending.
