@@ -596,12 +596,12 @@
       },
       {
         "path": "README.md",
-        "bytes": 3928,
-        "sha256": "8ab6ebcd9f94d32544c8eb55b67aa5896620894f58fc8c90ca3c24f1f52578ac",
+        "bytes": 4153,
+        "sha256": "1f34e330166b3f464e6fb42220c24d102b4ff60b3c000d76ec96533cc4160895",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "cf3a74fdc6565b690cb603a026ee3778c9b4041d"
+        "source_revision": "db26752013e0f806c10283dbbe1bf7f95518f2d1"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -641,12 +641,12 @@
       },
       {
         "path": "docs/first-play.md",
-        "bytes": 9540,
-        "sha256": "4805c9a56481ee45bc8d6982fc28fbbf8d29db350c2ed0ef1e8ca4e84b5a0c59",
+        "bytes": 10626,
+        "sha256": "5928240d1b4f8e68f6f7dbbca71dda96e4712f554c1c9ed49bbf908a6c7ff6b2",
         "license": "MIT",
         "notice": "LICENSE",
-        "provenance": "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "12e3a24d2057cc9787f3232bd79d55d4838e4dc5"
+        "provenance": "Original Glueyneo selected-profile player guide for the locally qualified MSX opening and pending LB2 loading/progress boundaries; no commercial media, BIOS payloads, or private captures.",
+        "source_revision": "db26752013e0f806c10283dbbe1bf7f95518f2d1"
       },
       {
         "path": "docs/first-playable-build.md",
@@ -668,12 +668,12 @@
       },
       {
         "path": "docs/mvs-media.md",
-        "bytes": 255985,
-        "sha256": "74ddae018df888a364895e4a5aa5af647708cba204562c19b1c83213da2e7749",
+        "bytes": 256073,
+        "sha256": "90487edf530266b6c62ef4ab74f0070fbd2da9ad58855a1f2da21c559ae1e28f",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "ec64a66ebc4d907bba3b403065b491fecb9cff3e"
+        "source_revision": "db26752013e0f806c10283dbbe1bf7f95518f2d1"
       },
       {
         "path": "docs/native-save.md",
@@ -704,12 +704,12 @@
       },
       {
         "path": "docs/releasing.md",
-        "bytes": 22625,
-        "sha256": "b4e19b73276cd3d075c6e80ac4b2c32a815b0fc97ef165ffc7d2449a5dbfef33",
+        "bytes": 22847,
+        "sha256": "85ea0b4187746199d06f9b005d330aec21fd163cab52a0015ef2c6d6398e9a0a",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "dd9948c4d763152475bd34a4208df6bed7243b3a"
+        "source_revision": "db26752013e0f806c10283dbbe1bf7f95518f2d1"
       },
       {
         "path": "docs/testing.md",
