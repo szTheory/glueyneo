@@ -2,11 +2,13 @@
 
 This guide installs the Libretro adapter built from this source tree. The
 published native SDK archives are not RetroArch cores, and there is no released
-Libretro core/info pair. The source supports selected MSX and later-revision
-Last Blade 2 ZIP profiles; this does not claim broad game compatibility. The
-current-source private Last Blade 2 route, callback-audio and restore receipts
-remain unverified; private media acceptance and these receipts remain pending
-until checked in Phase 09 Plan 09-05. No game or BIOS files are included.
+Libretro core/info pair. Start with the selected Metal Slug X (MSX) ZIP and its
+locally qualified opening route below. Qualification covers that bounded route
+in RetroArch 1.22.2 on macOS arm64; other titles, routes and frontend platforms
+remain unqualified. The later-revision Last Blade 2 source profile is also
+implemented, but its current-source route, audio and restore receipts and
+private media acceptance remain pending. Player-package publication follows a
+separate shipping gate. No game or BIOS files are included.
 Use media only when you have the right to use it.
 
 ## Build the core and metadata
@@ -68,6 +70,8 @@ when there is no `neogeo.zip` there. A present but unreadable or incompatible
 system copy is reported as an error; it does not silently fall back to the
 neighboring copy.
 
+### Selected Last Blade 2 profile
+
 The selected later-revision Last Blade 2 profile is MVS/AES ID-0243
 (`lastbld2`); the exact pinned member identities and transforms are listed in
 the [media contract](mvs-media.md#later-revision-last-blade-2-source-map).
@@ -83,12 +87,12 @@ entry, 134 MiB combined expanded input, 1,920 identity comparisons, and a
 70 MiB plus 112-byte normalized LB2 bundle. These are parser bounds, not an RSS
 cap or a claim about arbitrary archives.
 
-The ordinary player flow is **Load Content → select the intact Last Blade 2
-ZIP**. RetroArch looks for `neogeo.zip` in System/BIOS first and checks beside
+To try this additional source profile, use **Load Content → select the intact
+Last Blade 2 ZIP**. RetroArch looks for `neogeo.zip` in System/BIOS first and checks beside
 the selected game ZIP only if no system copy exists. These source and loader
 checks do not prove a current private-media route: Plan 09-01's earlier local
 route/audio evidence is historical for the implementation then tested, and
-current-source actual route/audio acceptance remains pending in Plan 09-05.
+current-source actual route/audio acceptance remains pending.
 They also do not establish general Neo Geo compatibility.
 
 ## Load content
@@ -107,6 +111,22 @@ The ZIP route needs the frontend to provide the selected file's full path. Use
 and BIOS bytes remain user-supplied. A content load can fail even though
 RetroArch lists `.zip` as a recognized extension.
 
+## Play the qualified Metal Slug X opening
+
+With the matching core/info pair installed and the complete `neogeo.zip` in
+place, choose **Load Core → Glueyneo**, then **Load Content** and select the
+intact supported Metal Slug X ZIP. No manual extraction or GNMV conversion is
+needed. Use **Select** to insert a P1 coin, **Start** to begin, and **B**
+(Neo Geo Button A) to confirm the first character. Use Left/Right and **B** to
+move and fire through the Mission 1 opening; the control table below shows the
+full P1 mapping.
+
+Local qualification covers that first-character opening's movement, firing and
+release, combined movement/fire, scrolling/composition and representative
+music/firing sound. It does not establish full-game, other-character, other-host
+or original-hardware accuracy. The local source result also does not qualify
+an unpublished or differently built player archive.
+
 ## Controls
 
 The core reports these P1 controls through the Libretro input descriptors:
@@ -124,10 +144,10 @@ The core reports these P1 controls through the Libretro input descriptors:
 | Select | Coin 1 |
 | Start | P1 Start |
 
-For the bounded first-match route, use **Select** for P1 coin, **Start**,
+For the additional Last Blade 2 first-match route, use **Select** for P1 coin, **Start**,
 direction and **B** for P1 Button A, then release each control between the
 scheduled inputs.
-The actual current-source first-match acceptance is still pending Plan 09-05;
+The actual current-source Last Blade 2 first-match acceptance is still pending;
 the earlier route is retained as historical evidence only. This limited
 first-exchange route does not establish a full game, later stage, roster,
 opponent-two route, or hardware result. Frontend keyboard bindings depend on

@@ -9,10 +9,13 @@ cannot be installed as RetroArch cores. Build the adapter from source with the
 The adapter recognizes `.bin`, `.gnmv`, and `.zip` content. The source includes
 selected MSX and later-revision Last Blade 2 ZIP profiles, each requiring its
 matching game set and complete Europe MVS BIOS, SM1 audio BIOS, and zoom data.
-Selected ZIP profiles provide bounded loader routes, not general game
-compatibility. Current-source private Last Blade 2 route, audio, and restore
-receipts remain unverified in Phase 09 Plan 09-05. Private media acceptance and
-package publication remain pending there. No game or BIOS files are included.
+The selected Metal Slug X opening route passes local RetroArch qualification
+for movement, firing, scrolling/composition and representative sound on macOS
+arm64. Start with that route in the first-play guide. Current-source Last Blade
+2 route, audio and restore qualification still require fresh receipts; its
+private media acceptance remains pending. Player-package publication has a
+separate post-verification shipping gate. These bounded results do not establish
+general game compatibility. No game or BIOS files are included.
 
 The owned CPU candidate documents a bounded subset: `MOVEQ #imm8,Dn`,
 `ADDQ.L #1..8,Dn`, `MOVE.L Dn,(abs.L)`, `NOP`, `RESET`, `RTE`, `TRAP #0`,

@@ -16,14 +16,15 @@ BIOS, SM1 audio BIOS, and zoom data. The `neogeo.zip` entry in Libretro info is
 marked optional because the diagnostic and self-contained GNMV routes do not
 need an external copy. For raw ZIP loading, all three roles are required.
 
-The source-level archive route and public metadata are not a published
-playability result. The later-revision LB2 profile and its archive-layout
+The selected MSX ordinary ZIP route passes bounded local qualification for the
+first-character Mission 1 opening, including movement, firing/release,
+scrolling/composition, representative sound and BIOS-error recovery in pinned
+macOS arm64 RetroArch. The later-revision LB2 profile and its archive-layout
 controls are implemented, but current-source private route, audio and
-fresh-process restore acceptance remain pending in Phase 09 Plan 09-05. Phase
-08's separate MSX actual-scene route remains on hold; its local owner stop and
-current-source failure are not evidence for LB2. Dated frontend, audio, and
-visual observations are retained only for their stated inputs and source
-revisions. They do not establish broad compatibility. See
+fresh-process restore acceptance remain pending in Phase 09 Plan 09-05. The
+MSX result does not qualify LB2 or a published player artifact. Dated frontend,
+audio and visual observations apply only to their stated inputs, source and
+configuration; broad compatibility remains unqualified. See
 [audio-contract.md](audio-contract.md) for the separate public sound guest and
 its limitations.
 
