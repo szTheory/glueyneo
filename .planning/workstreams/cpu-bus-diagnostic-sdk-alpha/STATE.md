@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase09 Plan09-05 incomplete core audio mirror identified; owned-log reader repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
+stopped_at: "Phase09 Plan09-05 step timeout preserved; acknowledged pause and measured parsing repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
 last_updated: "2026-11-11T20:19:00+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase09 core audio buffering traced to stdout mirror; owned-log repair verified offline, actual proof pending
+last_activity_desc: Phase09 pause acknowledgment corrected and duplicate parsing reduced under unchanged caps; actual proof pending
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,27 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+At `89f8c782`, compatibility/route/paired audio passed strict actuals. The
+flushed owned-log snapshot succeeded; a later frame-step row wait timed out
+while the frontend remained alive. Its exact target and entry budget were not
+retained. Exporter timestamps span about120s, supporting inherited overall
+deadline exhaustion as a candidate, not establishing a two-second lost step.
+Pinned source and asynchronous model contradict the naive normal-path lost-key
+edge hypothesis. The audit independently confirmed that sparse V gaps could
+falsely certify pause. Current process-local pauses now require two distinct
+PAUSED query polls and unchanged complete owned-audio snapshots. An exporter-
+local reader rechecks file identity and all previous bytes while avoiding
+repeated numeric parsing: retained-log benchmark11.486s to0.567s with identical
+rows; this is an offline measurement, not frontend performance acceptance.
+New private diagnostics retain last valid target/count/sequence, entry budget
+and read count without a post-deadline read. Exact row/mask/capture/sentinel,
+corruption/replacement/partial/overshoot and privacy guards remain intact.
+Full smoke/LB2 and source-faithful async exporter/suffix/seed models pass. See
+[frame-wait debug record](../../debug/phase09-frameadvance-edge.md). Historical
+timeout cause remains unproven; fresh actual state/SRAM proof is still next.
+Independent incremental review is clean at
+`build/phase09/acknowledged-pause-repair-review.md`; parent replay/snapshot checks pass.
 
 At `f97e1061`, compatibility/route/paired audio passed strict actuals. Fresh
 continuation again held special pause; its new private diagnostic positively

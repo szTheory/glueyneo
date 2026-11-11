@@ -1302,6 +1302,26 @@ class PrivateStateContinuationTests(unittest.TestCase):
         self.assertNotIn(diagnostic["pending_tail_sha256"], output)
         self.assertNotIn("private-tail", output)
 
+    def test_private_row_wait_diagnostic_preserves_budget_and_counts_privately(self):
+        def transaction(_args, _root, _attempt):
+            with mock.patch.object(smoke, "read_frontend_log", return_value=LiveAudioFrameSnapshotTests.FIRST), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 3.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                smoke.wait_for_private_frontend_frame_rows(Path("unused"), mock.Mock(), 2, 0.025)
+
+        code, receipt, output, persisted = self._private_main(transaction)
+        self.assertEqual(code, 1)
+        self.assertEqual(receipt, {"mode": "private-state", "status": "fail"})
+        diagnostic = persisted["diagnostic"]
+        self.assertEqual(diagnostic["target_audio_frame_rows"], 2)
+        self.assertEqual(diagnostic["complete_audio_frame_rows"], 1)
+        self.assertEqual(diagnostic["last_complete_audio_sequence"], 1)
+        self.assertEqual(diagnostic["row_wait_entry_budget_ms"], 25)
+        self.assertEqual(diagnostic["row_wait_reads"], 1)
+        self.assertNotIn("diagnostic", output)
+        self.assertNotIn("row_wait_entry_budget_ms", output)
+
     def test_private_main_internal_failure_does_not_publish_exception_identity(self):
         result, identifiers = self._synthetic_private_result()
         private_error = type("SyntheticPrivateError_" + identifiers["video_sha256"],
@@ -2162,7 +2182,7 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
                     events.append(("paused",))
 
                 paused_check = patches.enter_context(mock.patch.object(
-                    smoke, "_wait_for_paused_mvs_frontend", side_effect=wait_paused))
+                    smoke, "_wait_for_private_paused_mvs_frontend", side_effect=wait_paused))
                 def start_replay_call(_owner, _path, masks):
                     mask = masks[1]
                     events.append(("replay", mask))
@@ -4288,7 +4308,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
         collector = Collector()
         owner = Owner(collector)
-        def wait_paused(_collector, process, _deadline):
+        def wait_paused(process, _collector):
             order.append(("paused", process.paused))
             self.assertTrue(process.paused)
             return 620
@@ -4300,7 +4320,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with mock.patch.object(smoke, "time") as fake_time:
             fake_time.sleep.side_effect = lambda _seconds: None
             with mock.patch.object(
-                    smoke, "_wait_for_paused_mvs_frontend",
+                    smoke, "_wait_for_private_paused_mvs_frontend",
                     side_effect=wait_paused), mock.patch.object(
                     smoke, "wait_for_private_frontend_frame_rows",
                     side_effect=wait_frame_rows):
@@ -7543,6 +7563,140 @@ class LeaderSweepTest(unittest.TestCase):
 
 
 class InputOnlyReplayTests(unittest.TestCase):
+    def test_seed_consecutive_steps_follow_core_poll_before_audio_publication(self):
+        # Derived oracle: the seed/reset/release caller's four consecutive
+        # steps can expose the next audio row before the next last-key check.
+        # Skipping the source-required core poll is the negative control: only
+        # then does the predicted coalescing actually lose the second command.
+        for omit_core_poll in (False, True):
+            with self.subTest(omit_core_poll=omit_core_poll):
+                clock = [0.0]
+                masks = [64, 64, 64, 0]
+                pending = []
+                rows = []
+                phase = ["pause-poll"]
+                level = [False]
+                old = [False]
+                trace = []
+                def poll():
+                    level[0] = False
+                    if pending:
+                        pending.clear()
+                        level[0] = True
+                def read_log(_path):
+                    trace.append((phase[0], len(rows), old[0]))
+                    if phase[0] == "check":
+                        trigger = level[0] and not old[0]
+                        old[0] = level[0]
+                        phase[0] = "core-poll" if trigger else "pause-poll"
+                    elif phase[0] == "core-poll":
+                        if not omit_core_poll:
+                            poll()
+                        phase[0] = "publish"
+                    elif phase[0] == "publish":
+                        rows.append(masks[len(rows)])
+                        phase[0] = "check"
+                    else:
+                        poll()
+                        phase[0] = "check"
+                    return b"".join(
+                        (f"[libretro INFO] glueyneo: MVS audio frame: {index} {mask} "
+                         "202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n").encode()
+                        for index, mask in enumerate(rows, 1))
+                with mock.patch.object(smoke, "read_frontend_log", side_effect=read_log), \
+                        mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                        mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                        mock.patch.object(smoke.time, "sleep", side_effect=lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+                    for index, mask in enumerate(masks):
+                        pending.append("FRAMEADVANCE")
+                        if omit_core_poll and index == 1:
+                            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                                smoke.wait_for_private_frontend_frame_rows(Path("owned.log"), object(), index + 1,
+                                                                          min(120.0, clock[0] + 2.0))
+                            break
+                        result = smoke.wait_for_private_frontend_frame_rows(
+                            Path("owned.log"), object(), index + 1, min(120.0, clock[0] + 2.0))
+                        self.assertEqual(len(result), index + 1)
+                        self.assertEqual(result[-1]["sampled_mask"], mask)
+                    self.assertEqual(rows, masks[:1] if omit_core_poll else masks)
+                    self.assertTrue(any(event[0] == "publish" and event[2] for event in trace),
+                                    "the next command may be queued before the old last-key flag clears")
+
+    def test_active_pause_query_uses_only_its_owned_reply_stream(self):
+        process = mock.Mock(stdin=io.BytesIO())
+        owner = smoke.OwnedActiveSceneInput(
+            process, Path("core.log"), Path("reply.log"), Path("slot.replay0"),
+            Path("slot.state"), deadline=123.0)
+        reply = "GET_STATUS PAUSED model,crc32=0"
+        with mock.patch.object(smoke, "read_frontend_log", return_value=b"previous") as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke, "wait_for_frontend_stdin_reply", return_value=reply) as wait:
+            self.assertEqual(owner.query("GET_STATUS"), reply)
+        read.assert_called_once_with(Path("reply.log"))
+        wait.assert_called_once_with(Path("reply.log"), command="GET_STATUS", previous_size=8,
+                                     process=process, deadline=123.0)
+        self.assertEqual(process.stdin.getvalue(), b"GET_STATUS\n")
+        self.assertEqual(owner.log, Path("core.log"))
+        self.assertTrue(owner.process_local)
+        self.assertEqual(owner.requests, ["GET_STATUS"])
+        self.assertEqual(owner.replies, [reply])
+
+    def test_private_pause_requires_two_polled_paused_replies_and_stable_exact_audio(self):
+        for scenario in ("sparse-running", "inflight", "paused", "false-paused", "resumed",
+                         "partial", "exited", "expired", "exit-after-reply", "late-reply"):
+            with self.subTest(scenario=scenario):
+                clock = [0.0]
+                process = object()
+                owner = mock.Mock(process=process, log=Path("owned.log"), deadline=1.0,
+                                  process_local=True)
+                collector = mock.Mock()
+                # Sparse V remains constant for >0.25s despite ongoing core rows.
+                collector.drain.return_value = [{"event_kind": "V", "successful_video_sequence": 32}]
+                counts = [32]
+                queries = []
+                def query(command):
+                    self.assertEqual(command, "GET_STATUS")
+                    queries.append(command)
+                    clock[0] += 0.1
+                    if scenario in ("sparse-running", "false-paused") or (
+                            scenario == "inflight" and len(queries) == 2):
+                        counts[0] += 1
+                    if scenario == "sparse-running" and len(queries) < 4:
+                        return "GET_STATUS PLAYING model,crc32=0"
+                    if scenario == "sparse-running":
+                        # The owned command finally takes effect on a poll.
+                        counts[0] = 36
+                    if scenario == "resumed" and len(queries) % 2 == 0:
+                        return "GET_STATUS PLAYING model,crc32=0"
+                    return "GET_STATUS PAUSED model,crc32=0"
+                owner.query.side_effect = query
+                def snapshot(*_args):
+                    if scenario == "partial":
+                        raise smoke.SmokeBlocked("observations", "live audio frame snapshot exceeded its fixed boundary")
+                    return [{"sequence": i, "sampled_mask": 0} for i in range(1, counts[0] + 1)]
+                if scenario == "expired":
+                    clock[0] = 2.0
+                elif scenario == "late-reply":
+                    owner.deadline = 0.05
+                with mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                        mock.patch.object(smoke, "frontend_exited", side_effect=lambda _process: (
+                            scenario == "exited" or (scenario == "exit-after-reply" and bool(queries)))), \
+                        mock.patch.object(smoke, "read_live_frontend_audio_frame_snapshot", side_effect=snapshot) as read:
+                    if scenario in ("false-paused", "resumed", "partial", "exited", "expired",
+                                    "exit-after-reply", "late-reply"):
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke._wait_for_private_paused_mvs_frontend(owner, collector)
+                    else:
+                        result = smoke._wait_for_private_paused_mvs_frontend(owner, collector)
+                        self.assertEqual(result, 32)
+                        self.assertGreaterEqual(len(queries), 4 if scenario in ("inflight", "sparse-running") else 2)
+                if scenario in ("exited", "expired"):
+                    owner.query.assert_not_called()
+                    read.assert_not_called()
+                elif scenario in ("exit-after-reply", "late-reply"):
+                    self.assertEqual(len(queries), 1)
+                    read.assert_not_called()
+
     def test_fresh_exporter_pause_advance_save_lifetime_preserves_frontend_cap(self):
         # Derived oracle: pinned RA69a4f runloop.c PAUSE renders cached video
         # (spending --max-frames), FRAMEADVANCE idle polls/sleeps without video,
@@ -7551,6 +7705,8 @@ class InputOnlyReplayTests(unittest.TestCase):
         # Only the external frontend/file callbacks are modeled; no app launches.
         for capture_sequence in (181, 182, 3433, 3434):
             scenarios = [(delay, "complete") for delay in (0.0, 6.0)]
+            if capture_sequence in (181, 3433):
+                scenarios += [(0.0, "async_release_suffix")]
             if capture_sequence in (181, 182):
                 scenarios += [(6.0, "buffered_mirror")]
             if capture_sequence == 181:
@@ -7570,7 +7726,9 @@ class InputOnlyReplayTests(unittest.TestCase):
                     owners = []
                     clock = [0.0]
                     audio_reads = []
+                    exporter_readers = []
                     through_suffix = "suffix" in tail_mode
+                    asynchronous = tail_mode == "async_release_suffix"
                     future_masks = context["masks"][capture_sequence:]
 
                     class Frontend(smoke.OwnedContinuationFrontend):
@@ -7594,6 +7752,12 @@ class InputOnlyReplayTests(unittest.TestCase):
                             self.delayed = False
                             self.is_importer = len(owners) == 2
                             self.suffix_started = False
+                            self.suffix_base = 1
+                            self.pending_payloads = []
+                            self.command_frameadvance = False
+                            self.old_frameadvance = False
+                            self.phase = "check"
+                            self.lifecycle = []
 
                         def start(self):
                             self.core_frame()
@@ -7605,14 +7769,14 @@ class InputOnlyReplayTests(unittest.TestCase):
                             sequence = len(self.rows) + 1
                             mask = prefix[sequence - 1] if self.replay else 0
                             if self.is_importer:
-                                mask = future_masks[sequence - 2] if self.suffix_started else 0
+                                mask = future_masks[sequence - self.suffix_base - 1] if self.suffix_started else 0
                                 if tail_mode == "wrong_suffix_mask" and self.suffix_started:
                                     mask ^= 64
                             self.rows.append({"sequence": sequence, "sampled_mask": mask})
                             self.video_frames += 1
 
                         def idle(self, seconds):
-                            if tail_mode != "complete":
+                            if tail_mode != "complete" and not asynchronous:
                                 seconds = max(seconds, 1.0)  # Bounded simulated deadline, no real sleep.
                             clock[0] += seconds
                             if self.paused and not self.special_pause:
@@ -7623,6 +7787,14 @@ class InputOnlyReplayTests(unittest.TestCase):
                                 self.returncode = 0
 
                         def write(self, payload):
+                            if asynchronous:
+                                # Pipe delivery cannot synchronously publish a
+                                # core row. Poll/check/core/row are separate.
+                                self.pending_payloads.append(payload)
+                                return len(payload)
+                            return self.apply_commands(payload)
+
+                        def apply_commands(self, payload):
                             for command in payload.decode("ascii").splitlines():
                                 self.commands.append(command)
                                 if command == "PAUSE_TOGGLE":
@@ -7636,6 +7808,7 @@ class InputOnlyReplayTests(unittest.TestCase):
                                         self.core_frame()
                                 elif command == "PLAY_REPLAY_SLOT 0":
                                     self.suffix_started = True
+                                    self.suffix_base = len(self.rows)
                                 elif not self.special_pause and command == "HALT_REPLAY":
                                     self.replay = False
                                 elif not self.special_pause and command == "SAVE_STATE":
@@ -7646,6 +7819,43 @@ class InputOnlyReplayTests(unittest.TestCase):
                             if not self.paused and self.saved_at is not None and not self.is_importer:
                                 self.core_frame()
                             return len(payload)
+
+                        def poll_commands(self):
+                            # Pinned input_driver.c6421 clears before poll;
+                            # command.c302 reads/drains before parsing/replies.
+                            self.command_frameadvance = False
+                            pending, self.pending_payloads = self.pending_payloads, []
+                            for payload in pending:
+                                for command in payload.decode("ascii").splitlines():
+                                    if command == "FRAMEADVANCE":
+                                        self.commands.append(command)
+                                        self.command_frameadvance = True
+                                    else:
+                                        self.apply_commands((command + "\n").encode("ascii"))
+
+                        def progress(self):
+                            if not asynchronous:
+                                return
+                            self.lifecycle.append((self.phase, len(self.rows), self.old_frameadvance))
+                            if self.phase == "check":
+                                # runloop.c5644 collects prior polled flags,
+                                # 6583-6602 computes edge and updates last-key.
+                                trigger = self.command_frameadvance and not self.old_frameadvance
+                                self.old_frameadvance = self.command_frameadvance
+                                if trigger:
+                                    self.paused = self.special_pause = True
+                                self.phase = "core-poll" if trigger or not self.paused else "pause-poll"
+                            elif self.phase == "core-poll":
+                                self.poll_commands()
+                                self.phase = "publish"
+                            elif self.phase == "publish":
+                                # Core input poll is BEFORE log publication
+                                # (libretro_core.c1318/1459), never after it.
+                                self.core_frame()
+                                self.phase = "check"
+                            else:
+                                self.poll_commands()
+                                self.phase = "check"
 
                         def flush(self):
                             pass
@@ -7658,7 +7868,10 @@ class InputOnlyReplayTests(unittest.TestCase):
 
                         def query(self, command):
                             self.send(command)
-                            return command
+                            while self.pending_payloads:
+                                self.progress()
+                            return (f"GET_STATUS {'PAUSED' if self.paused else 'PLAYING'} model,crc32=0"
+                                    if command == "GET_STATUS" else command)
 
                         def cleanup(self):
                             pass
@@ -7671,6 +7884,7 @@ class InputOnlyReplayTests(unittest.TestCase):
 
                         def drain(self):
                             owner = self.owner
+                            owner.progress()
                             if owner.returncode is not None:
                                 raise smoke.SmokeBlocked("observations", "frontend exited before capture evidence")
                             return [{"event_kind": "V", "sampled_mask": owner.rows[-1]["sampled_mask"],
@@ -7678,14 +7892,14 @@ class InputOnlyReplayTests(unittest.TestCase):
 
                     def read_log(path):
                         owner = next(item for item in owners if path in (item.log, item.process_log))
+                        owner.progress()
                         # Advance the running prefix to the existing checkpoint.
                         checkpoint = max(1, capture_sequence - smoke.PROCESS_LOCAL_PAUSE_LEAD_FRAMES)
                         while not owner.is_importer and not owner.paused and len(owner.rows) < checkpoint:
                             owner.core_frame()
-                        if tail_mode == "complete":
-                            return b"modeled complete frontend log"
                         encoded = b"".join(
-                            (f"[libretro INFO] glueyneo: MVS audio frame: "
+                            (f"[INFO] [Audio] pending frontend message\n"
+                             f"[libretro INFO] glueyneo: MVS audio frame: "
                              f"{row['sequence']} {row['sampled_mask']} 202752 811 0 "
                              "135168 0 0 0 1 1 0 0 0 1 1 128 7000\n").encode()
                             for row in owner.rows)
@@ -7723,6 +7937,14 @@ class InputOnlyReplayTests(unittest.TestCase):
                         return ([] if owner.saved_at is None else
                                 [("S", (1, owner.saved_at + int(tail_mode == "wrong_save")))])
 
+                    def wait_save_records(*_args, **_kwargs):
+                        if asynchronous and _args[1] == "S":
+                            for _ in range(8):
+                                if owners[-1].saved_at is not None:
+                                    break
+                                owners[-1].progress()
+                        return save_records(b"")
+
                     def read_state(*_args):
                         return {"container": b"rastate",
                                 "mem": b"startup" if owners[-1].is_importer else b"mem",
@@ -7731,9 +7953,11 @@ class InputOnlyReplayTests(unittest.TestCase):
                     original_snapshot = smoke.read_live_frontend_audio_frame_snapshot
                     original_row_wait = smoke.wait_for_private_frontend_frame_rows
 
-                    def wait_rows(*args):
+                    def wait_rows(*args, **kwargs):
                         audio_reads.append((args[0], args[1].log))
-                        return original_row_wait(*args)
+                        if args[1] is owners[0]:
+                            exporter_readers.append(kwargs.get("frame_reader"))
+                        return original_row_wait(*args, **kwargs)
 
                     with contextlib.ExitStack() as stack:
                         for name, value in (
@@ -7755,16 +7979,10 @@ class InputOnlyReplayTests(unittest.TestCase):
                         stack.enter_context(mock.patch.object(smoke, "_wait_for_private_rastate", side_effect=read_state))
                         stack.enter_context(mock.patch.object(smoke, "MVSObservationCollector", Collector))
                         stack.enter_context(mock.patch.object(smoke, "read_frontend_log", side_effect=read_log))
-                        # Row syntax/partial-tail strictness has independent
-                        # parser regressions. Avoid reparsing the same 3,400-row
-                        # prefix for every modeled step in this lifetime test.
-                        if tail_mode == "complete":
-                            stack.enter_context(mock.patch.object(
-                                smoke, "parse_live_frontend_audio_frame_snapshot",
-                                side_effect=lambda _encoded: (list(owners[0].rows), False)))
+                        stack.enter_context(mock.patch.object(smoke, "_frontend_frame_log_identity", return_value=(1, 1)))
                         stack.enter_context(mock.patch.object(smoke, "continuation_marker_records", side_effect=save_records))
                         stack.enter_context(mock.patch.object(
-                            smoke, "_wait_continuation_event_count", side_effect=lambda *_args, **_kwargs: save_records(b"")))
+                            smoke, "_wait_continuation_event_count", side_effect=wait_save_records))
                         stack.enter_context(mock.patch.object(
                             smoke, "frontend_exited", side_effect=lambda process: process.returncode is not None))
                         stack.enter_context(mock.patch.object(
@@ -7812,18 +8030,28 @@ class InputOnlyReplayTests(unittest.TestCase):
                                              "rejected suffix evidence must not cause blind extra steps")
                         continue
                     self.assertTrue(audio_reads)
+                    self.assertTrue(exporter_readers)
+                    self.assertTrue(all(isinstance(reader, smoke.PrivateFrontendFrameRows)
+                                        and reader is exporter_readers[0] for reader in exporter_readers),
+                                    "the exporter must reuse one invocation-local validated prefix")
                     self.assertTrue(all(actual == owned for actual, owned in audio_reads),
                                     "every exact audio count must share the owned MVS logfile")
                     if through_suffix:
                         importer = owners[1]
-                        self.assertEqual([row["sampled_mask"] for row in importer.rows], [0, *future_masks])
+                        self.assertEqual([row["sampled_mask"] for row in importer.rows],
+                                         [0] * importer.suffix_base + future_masks)
                         self.assertEqual(importer.commands.count("FRAMEADVANCE"), 4)
                         self.assertEqual(importer.frame_limit, 256)
                         self.assertEqual(importer.deadline, 120.0)
                     self.assertEqual(owner.saved_at, capture_sequence)
                     self.assertEqual([row["sampled_mask"] for row in owner.rows], [*prefix, 0])
                     self.assertFalse(owner.replay)
-                    self.assertEqual(owner.commands[-3:], ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
+                    if asynchronous:
+                        for item in owners:
+                            self.assertGreater(sum(event[0] == "pause-poll" for event in item.lifecycle), 1)
+                            self.assertGreater(sum(event[0] == "core-poll" for event in item.lifecycle), 1)
+                    self.assertEqual([command for command in owner.commands if command != "GET_STATUS"][-3:],
+                                     ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
                     self.assertLess(owner.video_frames, owner.frame_limit)
                     self.assertEqual(owner.frame_limit, capture_sequence + 180)
                     self.assertEqual(owner.deadline, 120.0)
@@ -8126,6 +8354,120 @@ class InputOnlyReplayTests(unittest.TestCase):
 
 
 class LiveAudioFrameSnapshotTests(unittest.TestCase):
+    def test_incremental_rows_validate_only_appended_complete_lines(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "core.log"
+            reader = smoke.PrivateFrontendFrameRows(path)
+            path.write_bytes(self.FIRST + self.SECOND[:-8])
+            original = smoke.parse_live_frontend_audio_frame_snapshot
+            with mock.patch.object(smoke, "parse_live_frontend_audio_frame_snapshot", wraps=original) as parse:
+                _, rows, pending = reader.read(path)
+                self.assertEqual([row["sequence"] for row in rows], [1])
+                self.assertTrue(pending)
+                # Returned objects cannot mutate previously validated evidence.
+                rows[0]["sampled_mask"] = 99
+                rows[0]["chip"]["chip_clocks"] = 99
+                path.write_bytes(self.FIRST + self.SECOND)
+                _, rows, pending = reader.read(path)
+                self.assertEqual([row["sequence"] for row in rows], [1, 2])
+                self.assertEqual(rows[0]["sampled_mask"], 0)
+                self.assertEqual(rows[0]["chip"]["chip_clocks"], 135168)
+                self.assertFalse(pending)
+                self.assertEqual(parse.call_args_list[1], mock.call(self.SECOND, start_sequence=2))
+                reader.read(path)
+                self.assertEqual(parse.call_count, 2, "unchanged bytes require no numeric reparsing")
+
+    def test_incremental_rows_reject_rewrite_truncation_replacement_and_wrong_path(self):
+        for damage in ("rewrite", "truncate", "replace", "wrong-path"):
+            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST)
+                reader = smoke.PrivateFrontendFrameRows(path)
+                reader.read(path)
+                target = path
+                if damage == "rewrite":
+                    path.write_bytes(self.FIRST.replace(b" 202752 ", b" 202753 ") + self.SECOND)
+                elif damage == "truncate":
+                    path.write_bytes(self.FIRST[:-1])
+                elif damage == "replace":
+                    replacement = path.with_suffix(".new")
+                    replacement.write_bytes(self.FIRST + self.SECOND)
+                    replacement.replace(path)
+                else:
+                    target = path.with_suffix(".other")
+                    target.write_bytes(self.FIRST + self.SECOND)
+                with self.assertRaises(smoke.SmokeBlocked):
+                    reader.read(target)
+
+    def test_incremental_row_wait_preserves_partial_malformed_overshoot_and_caps(self):
+        for suffix in (self.SECOND[:-8], self.SECOND,
+                       self.SECOND + self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1),
+                       self.SECOND.replace(b" 811 ", b" 813 ", 1),
+                       b"x" * (smoke.MVS_FRONTEND_LOG_LIMIT + 1)):
+            with self.subTest(size=len(suffix)), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST)
+                reader = smoke.PrivateFrontendFrameRows(path)
+                reader.read(path)
+                path.write_bytes(self.FIRST + suffix)
+                with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                        mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 2.0]), \
+                        mock.patch.object(smoke.time, "sleep"):
+                    if suffix in (self.SECOND, self.SECOND + self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1)):
+                        rows = smoke.wait_for_private_frontend_frame_rows(path, mock.Mock(), 2, 1.0, frame_reader=reader)
+                        self.assertEqual(len(rows), 2 if suffix == self.SECOND else 3)
+                    else:
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke.wait_for_private_frontend_frame_rows(path, mock.Mock(), 2, 1.0, frame_reader=reader)
+
+    def test_row_timeout_retains_last_valid_count_and_entry_budget_without_extra_read(self):
+        for budget in (0.025, 2.0):
+            with self.subTest(budget=budget), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + self.SECOND[:-8]) as read, \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 3.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                with self.assertRaises(smoke.SmokeBlocked) as caught:
+                    smoke.wait_for_private_frontend_frame_rows(Path("core.log"), mock.Mock(), 2, budget)
+                diagnostic = caught.exception.diagnostic
+                self.assertIsInstance(diagnostic, dict)
+                self.assertEqual(diagnostic["schema"], "glueyneo.private-frame-row-wait.v1")
+                self.assertEqual(diagnostic["target_audio_frame_rows"], 2)
+                self.assertEqual(diagnostic["complete_audio_frame_rows"], 1)
+                self.assertEqual(diagnostic["last_complete_audio_sequence"], 1)
+                self.assertEqual(diagnostic["row_wait_entry_budget_ms"], int(budget * 1000))
+                self.assertEqual(diagnostic["row_wait_reads"], 1)
+                self.assertTrue(diagnostic["snapshot_read"])
+                read.assert_called_once()
+
+    def test_expired_or_exited_row_diagnostic_cannot_read_a_future_row(self):
+        for exited, times, reason in ((False, [2.0], "fixed boundary"),
+                                      (True, [0.0], "frontend exited before")):
+            with self.subTest(exited=exited), \
+                    mock.patch.object(smoke, "read_frontend_log") as read, \
+                    mock.patch.object(smoke, "frontend_exited", return_value=exited), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=times):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, reason) as caught:
+                    smoke.wait_for_private_frontend_frame_rows(Path("core.log"), mock.Mock(), 2, 1.0)
+                diagnostic = caught.exception.diagnostic
+                self.assertIsInstance(diagnostic, dict)
+                self.assertFalse(diagnostic["snapshot_read"])
+                self.assertIsNone(diagnostic["complete_audio_frame_rows"])
+                self.assertIsNone(diagnostic["last_complete_audio_sequence"])
+                self.assertEqual(diagnostic["row_wait_reads"], 0)
+                read.assert_not_called()
+
+    def test_exited_row_wait_retains_only_the_previous_live_read(self):
+        with mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST) as read, \
+                mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 0.1]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaises(smoke.SmokeBlocked) as caught:
+                smoke.wait_for_private_frontend_frame_rows(Path("core.log"), mock.Mock(), 2, 1.0)
+        self.assertEqual(caught.exception.diagnostic["complete_audio_frame_rows"], 1)
+        self.assertEqual(caught.exception.diagnostic["last_complete_audio_sequence"], 1)
+        read.assert_called_once()
+
     FIRST = (b"[libretro INFO] glueyneo: MVS audio frame: "
              b"1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
     SECOND = (b"[libretro INFO] glueyneo: MVS audio frame: "

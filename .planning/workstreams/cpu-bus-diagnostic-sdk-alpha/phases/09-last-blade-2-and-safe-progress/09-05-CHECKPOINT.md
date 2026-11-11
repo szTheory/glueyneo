@@ -721,3 +721,47 @@ limits and never drop the partial core/audio record. Then freeze the repair,
 refresh the witness, allocate fresh manifests, and rerun the ordered actuals.
 Context can be cleared; the next actor is the parent executor, continuing the
 already-authorized debugging scope.
+
+## Owned-log repair actuals checkpoint (2026-11-11)
+
+The reviewed owned-log repair is frozen at source revision
+`89f8c7821e45529a38c46a6123314eec364509c8`; the docs/rights gate passed at
+that revision. The prior isolated state-witness binary was preserved before
+overwrite. Configure and target-only `sdk_state_process` build passed with
+immutable pin checks before and after. The tiny public diagnostic matched the
+current revision, test-source identity, Debug configuration, and sanitizer
+`NONE`. Fresh route/audio/input-compatibility manifests strict-loaded with
+core, media, and configuration bindings aligned, and the active overlay points
+to the post-build allocation.
+
+Input compatibility passed in 77.387 seconds with its strict validator. The
+route/audio sequence passed: route in 88.223 seconds, strict route
+validation, audio binding preparation, matched-action/omission audio in
+249.660 seconds, finalization, and strict audio validation. Every wrapper
+stage reported an empty frontend process set and the source revision remained
+fixed.
+
+The continuation passed the stable-pause audio snapshot using the owned
+`retroarch.log`, then failed in the next per-step
+`wait_for_private_frontend_frame_rows`. The fixed two-second waiter did not
+observe the expected next audio row after `FRAMEADVANCE`; the process remained
+alive during that wait. The preserved post-cleanup log contains 3,357 complete
+audio rows and 150 MVS observations, with no exhaustion marker. No state
+save/import, continuation comparison, or SRAM policy ran; no retry was made.
+This is distinct from the prior incomplete audio-tail failure, and no private
+diagnostic was attached to this timeout.
+
+Cleanup reaped the owned frontend, confirmed by the wrapper's process-set
+check. No source/test files were changed and no commit was made. Plan 09-05,
+FRONT-04, and Phase 09 remain incomplete. Continuation strict validation, both
+SRAM policies, and the five final no-launch validators remain gated and were
+not run.
+
+Next action: the parent executor owns diagnosis and any reviewed repair. The
+special pause accepted its audio snapshot, but the following controlled frame
+advance did not produce the next row within its existing wait boundary.
+Investigate that transition while preserving the masks, guest timing, and
+fixed per-step limit. Then freeze the repair, refresh the witness, allocate
+fresh manifests, and rerun the ordered actuals. Context can be cleared; the
+next actor is the parent executor, continuing the already-authorized
+debugging scope.

@@ -3139,10 +3139,12 @@ class OwnedActiveSceneInput:
             raise SmokeBlocked("input", "owned active-scene stdin transport is unavailable")
         self.process = process
         self.process_log = process_log
+        self.log = process_log  # Owned core log; query replies use reply_log.
         self.reply_log = reply_log
         self.replay_path = replay_path
         self.expected_state_path = expected_state_path
         self.deadline = float(deadline)
+        self.process_local = True
         self.replay_sha256: str | None = None
         self.requests: list[str] = []
         self.replies: list[str] = []
@@ -3176,6 +3178,17 @@ class OwnedActiveSceneInput:
         result = send_frontend_stdin_command(self.process, command)
         self.requests.append(command)
         return result
+
+    def query(self, command: str) -> str:
+        if command not in {"VERSION", "GET_STATUS"}:
+            raise SmokeBlocked("input", "unsupported active-scene frontend query")
+        before_size = len(read_frontend_log(self.reply_log))
+        self.send(command)
+        reply = wait_for_frontend_stdin_reply(
+            self.reply_log, command=command, previous_size=before_size,
+            process=self.process, deadline=self.deadline)
+        self.replies.append(reply)
+        return reply
 
     def play(self, masks: list[int], *,
              dense_ranges: list[tuple[int, int]] | None = None) -> dict[str, object]:
@@ -3329,22 +3342,48 @@ def retire_private_bsv_replay(path: Path, expected_sha256: str) -> str:
 
 def wait_for_private_frontend_frame_rows(process_log: Path, process,
                                          target_count: int,
-                                         deadline: float) -> list[dict[str, object]]:
+                                         deadline: float, *,
+                                         frame_reader: "PrivateFrontendFrameRows | None" = None
+                                         ) -> list[dict[str, object]]:
     """Wait for exact per-frame input/audio rows from an owned frontend child."""
     if type(target_count) is not int or not 1 <= target_count <= 8192:
         raise SmokeBlocked("observations", "invalid process-local frame-row target")
-    while time.monotonic() < deadline:
+    now = time.monotonic()
+    diagnostic: dict[str, object] = {
+        "schema": "glueyneo.private-frame-row-wait.v1",
+        "target_audio_frame_rows": target_count,
+        "row_wait_entry_budget_ms": max(0, int((deadline - now) * 1000)),
+        "snapshot_read": False,
+        "complete_audio_frame_rows": None,
+        "last_complete_audio_sequence": None,
+        "row_wait_reads": 0,
+    }
+    while now < deadline:
         if frontend_exited(process):
-            raise SmokeBlocked("observations", "frontend exited before its process-local input rows")
+            raise SmokeBlocked(
+                "observations", "frontend exited before its process-local input rows",
+                diagnostic=diagnostic)
         # A complete target prefix is enough to hand control back for PAUSE.
         # Waiting for an unrelated later partial line can chase the moving
         # replay log until EOF, preventing the caller from sending that pause.
-        rows, _pending_line = parse_live_frontend_audio_frame_snapshot(
-            read_frontend_log(process_log))
+        if frame_reader is None:
+            rows, _pending_line = parse_live_frontend_audio_frame_snapshot(
+                read_frontend_log(process_log))
+        else:
+            _encoded, rows, _pending_line = frame_reader.read(process_log)
+        # Keep only the last valid live read. Cleanup/future log bytes cannot
+        # explain what the waiter actually observed before its fixed boundary.
+        diagnostic.update(
+            snapshot_read=True, complete_audio_frame_rows=len(rows),
+            last_complete_audio_sequence=rows[-1]["sequence"] if rows else None,
+            row_wait_reads=int(diagnostic["row_wait_reads"]) + 1)
         if len(rows) >= target_count:
             return rows
         time.sleep(min(0.005, max(0.0, deadline - time.monotonic())))
-    raise SmokeBlocked("observations", "process-local input rows did not reach their fixed boundary")
+        now = time.monotonic()
+    raise SmokeBlocked(
+        "observations", "process-local input rows did not reach their fixed boundary",
+        diagnostic=diagnostic)
 
 
 def save_private_process_local_state(owner: "OwnedContinuationFrontend", log: Path,
@@ -3987,6 +4026,59 @@ def parse_live_frontend_audio_frame_snapshot(
     rows = parse_frontend_audio_frame_records(
         complete_lines, start_sequence=start_sequence)
     return rows, True
+
+
+def _frontend_frame_log_identity(path: Path) -> tuple[int, int]:
+    try:
+        info = path.lstat()
+    except OSError as error:
+        raise SmokeBlocked("observations", "frontend frame log identity is unavailable") from error
+    return info.st_dev, info.st_ino
+
+
+class PrivateFrontendFrameRows:
+    """Reuse validated rows within one invocation's append-only owned log.
+
+    Every read still checks the bounded file and every prior byte. Only numeric
+    parsing of unchanged complete lines is avoided; pending bytes remain part
+    of the checked prefix and are parsed only when their newline arrives.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.identity: tuple[int, int] | None = None
+        self.encoded = b""
+        self.complete_end = 0
+        self.rows: list[dict[str, object]] = []
+
+    def read(self, path: Path) -> tuple[bytes, list[dict[str, object]], bool]:
+        if path != self.path:
+            raise SmokeBlocked("observations", "frontend frame reader changed its owned log")
+        before = _frontend_frame_log_identity(path)
+        encoded = read_frontend_log(path)
+        after = _frontend_frame_log_identity(path)
+        if before != after or (self.identity is not None and after != self.identity):
+            raise SmokeBlocked("observations", "frontend frame log was replaced between reads")
+        if not encoded.startswith(self.encoded):
+            raise SmokeBlocked("observations", "frontend frame log rewrote its validated prefix")
+        complete_end = encoded.rfind(b"\n") + 1
+        if complete_end > self.complete_end:
+            if len(self.rows) == 8192:
+                # The full parser already distinguishes an unrelated message
+                # after the ceiling from an invalid additional audio row.
+                self.rows, _pending = parse_live_frontend_audio_frame_snapshot(encoded)
+            else:
+                appended, _pending = parse_live_frontend_audio_frame_snapshot(
+                    encoded[self.complete_end:complete_end], start_sequence=len(self.rows) + 1)
+                self.rows.extend(appended)
+        self.identity = after
+        self.encoded = encoded
+        self.complete_end = complete_end
+        # A caller must not be able to mutate the validated evidence reused by
+        # the next poll. Chip counters are the only nested row structure.
+        rows = [{**row, **({"chip": dict(row["chip"])} if "chip" in row else {})}
+                for row in self.rows]
+        return encoded, rows, complete_end != len(encoded)
 
 
 def read_live_frontend_audio_frame_snapshot(
@@ -7447,8 +7539,7 @@ def _run_process_local_startup(collector: MVSObservationCollector,
     # 936 KB active replay can take host time; those paused host operations must
     # not consume any of the frozen relative guest frames.
     owner.send("PAUSE_TOGGLE")
-    paused_video = _wait_for_paused_mvs_frontend(
-        collector, owner.process, owner.deadline)
+    paused_video = _wait_for_private_paused_mvs_frontend(owner, collector)
     collector.expect_mask(0)
     owner.halt()
     frames_before_neutral_step = owner.completed_core_frame_count()
@@ -10121,7 +10212,7 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
         collector.process = process
         collector.drain()
         owner.send("PAUSE_TOGGLE")
-        _wait_for_paused_mvs_frontend(collector, process, deadline)
+        _wait_for_private_paused_mvs_frontend(owner, collector)
         replay_path = savestates / f"{content.stem}.replay0"
         seed_replay = start_private_bsv_replay(
             owner, replay_path,
@@ -10811,6 +10902,8 @@ def _private_state_diagnostic_record(diagnostic: object) -> dict[str, object] | 
         "process_output_bytes",
         "snapshot_read", "complete_audio_frame_rows", "pending_tail_bytes",
         "pending_tail_prefix_hex", "pending_tail_sha256", "pending_tail_truncated",
+        "target_audio_frame_rows", "last_complete_audio_sequence",
+        "row_wait_entry_budget_ms", "row_wait_reads",
     }
     record: dict[str, object] = {}
     for key in allowed & diagnostic.keys():
@@ -10949,6 +11042,42 @@ def _wait_for_paused_mvs_frontend(collector: "MVSObservationCollector",
         if frontend_exited(process):
             raise SmokeBlocked("input", "frontend exited while entering its paused runloop")
     raise SmokeBlocked("input", "frontend did not hold a stable paused runloop")
+
+
+def _wait_for_private_paused_mvs_frontend(owner: "OwnedContinuationFrontend | OwnedActiveSceneInput",
+                                          collector: "MVSObservationCollector") -> int:
+    """Acknowledge a private pause without mistaking sparse V gaps for idle.
+
+    RA69a4f command.c302-342 drains stdin before parsing/replying. A query
+    written after its preceding reply therefore requires a distinct poll.
+    runloop.c6690-6693 pause-polls after the last-key check; core polling at
+    4591/4606/8060 precedes Glueyneo's complete audio row. Thus two PAUSED
+    replies bracketed by equal exact row snapshots cannot hide that in-flight
+    frame. PAUSED alone and a successful pipe write are insufficient.
+    """
+    process, deadline = owner.process, owner.deadline
+    if process is None or owner.process_local is not True:
+        raise SmokeBlocked("input", "private pause requires its owned process-local frontend")
+
+    def live() -> None:
+        if time.monotonic() >= deadline:
+            raise SmokeBlocked("input", "private pause acknowledgment exceeded its fixed boundary")
+        if frontend_exited(process):
+            raise SmokeBlocked("input", "frontend exited before its private pause acknowledgment")
+
+    while True:
+        live()
+        if not owner.query("GET_STATUS").startswith("GET_STATUS PAUSED "):
+            continue
+        live()
+        before = read_live_frontend_audio_frame_snapshot(owner.log, process, deadline)
+        live()
+        second = owner.query("GET_STATUS")
+        live()
+        after = read_live_frontend_audio_frame_snapshot(owner.log, process, deadline)
+        live()
+        if second.startswith("GET_STATUS PAUSED ") and before and before == after:
+            return int(_latest_mvs_video(collector.drain())["successful_video_sequence"])
 
 
 def _run_private_state_transaction_same_process_legacy(
@@ -11260,6 +11389,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         process_local=True, replay_file=export_replay_path,
         frame_limit=min(8192, capture_sequence + PROCESS_LOCAL_PAUSE_LEAD_FRAMES))
     export_collector = MVSObservationCollector(None, export_log, invocation + "-export")
+    export_frame_reader = PrivateFrontendFrameRows(export_log)
     exporter: dict[str, object] | None = None
     saved_mem: bytes | None = None
     state_container: bytes | None = None
@@ -11287,7 +11417,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         # as the MVS collector for all exact audio counts; command replies
         # remain on export_process_log. No extra guest frame is needed.
         wait_for_private_frontend_frame_rows(
-            export_log, export_process, pause_checkpoint, deadline)
+            export_log, export_process, pause_checkpoint, deadline,
+            frame_reader=export_frame_reader)
         # Pinned RA69a4f runloop.c:7326 renders cached video during ordinary
         # PAUSE, spending --max-frames while guest/BSV progress is stopped.
         # FRAMEADVANCE enters its polling/sleep pause instead (6583-6634,
@@ -11295,7 +11426,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         # row checks below include that row; save's atomic recovery sequence
         # later clears this mode before HALT_REPLAY/SAVE_STATE.
         export_owner.send("FRAMEADVANCE")
-        _wait_for_paused_mvs_frontend(export_collector, export_process, deadline)
+        _wait_for_private_paused_mvs_frontend(export_owner, export_collector)
         paused_rows = read_live_frontend_audio_frame_snapshot(
             export_log, export_process, deadline)
         paused_at = len(paused_rows)
@@ -11308,7 +11439,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             export_owner.send("FRAMEADVANCE")
             advanced_rows = wait_for_private_frontend_frame_rows(
                 export_log, export_process, paused_at + 1,
-                min(deadline, time.monotonic() + 2.0))
+                min(deadline, time.monotonic() + 2.0),
+                frame_reader=export_frame_reader)
             if (len(advanced_rows) != paused_at + 1 or
                     advanced_rows[-1].get("sequence") != paused_at + 1 or
                     advanced_rows[-1].get("sampled_mask") != expected_prefix[paused_at]):
@@ -11344,7 +11476,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             raise SmokeBlocked("state-container", "fresh exporter did not save the exact neutral replay boundary")
         export_neutral_rows = wait_for_private_frontend_frame_rows(
             export_log, export_process, capture_sequence + 1,
-            min(deadline, time.monotonic() + 2.0))
+            min(deadline, time.monotonic() + 2.0),
+            frame_reader=export_frame_reader)
         if any(row.get("sampled_mask") != 0
                for row in export_neutral_rows[capture_sequence:]):
             raise SmokeBlocked("input", "HALT_REPLAY did not preserve a neutral capture sentinel")
@@ -11478,8 +11611,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         import_deadline = import_owner.deadline
         import_collector.drain()
         import_owner.send("PAUSE_TOGGLE")
-        _wait_for_paused_mvs_frontend(
-            import_collector, importer_process, import_deadline)
+        _wait_for_private_paused_mvs_frontend(import_owner, import_collector)
         import_owner.send("STATE_SLOT_PLUS")
         startup_state_started_ns = time.time_ns()
         startup_state = save_private_process_local_state(
