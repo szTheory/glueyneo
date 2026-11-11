@@ -9,6 +9,37 @@ created: "2026-10-31"
 
 # Phase 08 — Security
 
+## Current security gate — 2026-11-11
+
+All **41 authored threats** remain closed at the current reviewed implementation;
+`threats_open: 0`, ASVS L1, no accepted risk. The complete authored register is
+present in all fifteen plans. The dated 24-row register and intermediate OPEN
+T-08-37 finding below are retained history, superseded by the recorded lifecycle
+repair/recheck and this current classification.
+
+The new sampler delta is limited to the owned-child observation class and its
+regressions. It enforces established start identity before zero handling and
+permits at most 50 ms for positively confirmed non-reaping exit. It never counts
+zero as RSS or accepts a live/late/changed-start/no-prior-measurement record.
+PID/group pinning, bounded cleanup, default-off activation, private outputs,
+source/input/configuration binding and original invocation limits remain intact.
+This preserves the authored evidence, invocation-bound and lifecycle mitigations
+(T-08-14, T-08-16, T-08-24 and T-08-37); unrelated parser/release closures are
+unchanged. The focused independent repair review is clean, both driving
+regressions fail against baseline and pass repaired, and the exact affected
+smoke/LB2 suites pass.
+
+Fresh `3eea675d` scene/audio/recovery proof passes strict validation, including
+all fourteen measured memory records and owned cleanup. Its evidence paths are
+in [08-06-SUMMARY.md](08-06-SUMMARY.md#final-repaired-source-evidence-refresh--2026-11-11).
+The L1 workflow short-circuit applies because the authored register has no open
+threat. No ASVS L2/L3 claim, new risk acceptance, broad frontend qualification,
+phase completion or live publication is made. The ignored current classification
+is `build/phase08-06/current-security-gate.json`; focused review and diagnosis
+remain in that build directory. Next is the installed phase code-review gate.
+
+## Historical audits — retained at their covered sources
+
 Initial independent audit at `ad5c445f450d11fd223b5925ba144cd6a7c3f95d` found four blocking threat rows arising from three distinct findings. The independent recheck at `2b23fe4b0d6fa9d70672249072ccb453c3c52687` closed those findings. A later review reopened two rows for an additional summary-validation edge case; the focused independent recheck at `3641e388508ea845c377619d5034b39c372a5159` closes that repair. All 24 authored threats are closed. No risk was accepted. This security result does not complete private ZIP acceptance or publication.
 
 ## Threat Register
