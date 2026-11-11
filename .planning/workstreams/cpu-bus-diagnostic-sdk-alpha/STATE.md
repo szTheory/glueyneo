@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase09 Plan09-05 continuation failure preserved; reviewed complete-row waiter repair ready for fresh source-bound actuals; Phase08 DEL07 separate shipping open"
+stopped_at: "Phase09 Plan09-05 observation-cap failure preserved; bounded exporter observation repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
 last_updated: "2026-11-11T18:29:09.222775+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase09 continuation EOF race reproduced offline and repaired; fresh source-bound actuals pending
+last_activity_desc: Phase09 exporter observation budget reproduced offline and repaired; fresh source-bound actuals pending
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,22 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+The next source-bound run at `01c61b47` passed compatibility, route and paired
+audio with strict validation, then reached the pause collector. It failed
+closed on the core's explicit observation exhaustion marker: the exporter
+inherited full-prefix dense L3 video requests and filled the unchanged
+1,024-record budget. No state save/import or SRAM mode ran. The reviewed row
+waiter repair remains intact. The new minimal exporter schedule requests dense
+video only at exact capture and fail sentinel, retaining every two-port game
+input and complete independent per-frame audio. Real transaction/writer
+regressions cover long-prefix/budget/capture boundaries and both SRAM callers;
+baseline RED and fixed GREEN plus root smoke/LB2 passes are recorded in
+[budget debug record](../../debug/phase09-observation-budget.md).
+Independent two-file review is clean at
+`build/phase09/observation-budget-repair-review.md`; parent focused recheck passes.
+Other directly affected importer/seed replays are short and fit the same cap.
+Fresh actual proof remains required; no core/log/frame/time cap is increased.
 
 At frozen `06104553`, fresh input compatibility, route and paired audio passed
 their actual runs and strict validators. Fresh continuation failed before state

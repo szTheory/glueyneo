@@ -11222,8 +11222,12 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     capture_sequence = len(expected_prefix)
     export_state_path = export_work / "savestates" / f"{content.stem}.state"
     export_replay_path = export_state_path.with_suffix(".replay0")
+    # S/transition/periodic records cover the prefix independently of L3.
+    # Request the exact capture and fail sentinel only; a dense long prefix
+    # would exhaust the fixed MVS observation cap before the paused save.
     export_replay = write_private_bsv_replay(
-        export_replay_path, [*expected_prefix, 32])
+        export_replay_path, [*expected_prefix, 32],
+        dense_ranges=[(capture_sequence, capture_sequence + 1)])
     export_owner = OwnedContinuationFrontend(
         args, executable=executable, content=content, observed_core=observed_core,
         identity=identity, config=export_config, log=export_log,

@@ -7483,6 +7483,93 @@ class LeaderSweepTest(unittest.TestCase):
 
 
 class InputOnlyReplayTests(unittest.TestCase):
+    def test_fresh_exporter_wires_bounded_capture_observations_for_long_prefix(self):
+        # Exercise the real transaction and writer, stopping at the launch seam.
+        # No frontend process or native witness is started by this test.
+        schedules = [(length, None) for length in
+                     (2, 1023, 1024, 1025, 3432, 3433, 3434)]
+        schedules += [(3433, policy) for policy in
+                      ("restore-history", "preserve-current")]
+        for capture_sequence, policy in schedules:
+            with self.subTest(capture_sequence=capture_sequence, policy=policy), \
+                    tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                prefix = [0] * capture_sequence
+                for first, last, mask in (
+                        (2, 9, 1), (610, 619, 2), (1000, 1009, 64),
+                        (1500, 1509, 128), (2000, 2009, 1 << 10),
+                        (3000, 3009, (1 << 19) | 64), (3300, 3309, 32)):
+                    for sequence in range(first, min(last, capture_sequence - 1) + 1):
+                        prefix[sequence - 1] = mask
+                expected_masks = [*prefix, 32]
+                context = {"capture_frame": capture_sequence - 1,
+                           "masks": [*prefix, 64, 0, 128, 0]}
+                identity = {"core_sha256": "c" * 64}
+                owner = mock.Mock(process=None)
+                owner.start.side_effect = RuntimeError("offline exporter launch seam")
+                with contextlib.ExitStack() as stack:
+                    for name, value in (
+                            ("_private_state_scene", context),
+                            ("_continuation_identity", (
+                                Path("retroarch"), Path("core"), Path("game.gnmv"),
+                                Path("observed-core"), identity,
+                                "d" * 64, "e" * 64, "f" * 64)),
+                            ("_validate_private_state_content_binding", None),
+                            ("refuse_stacked_launch", None),
+                            ("effective_frontend_configuration_sha256", "a" * 64),
+                            ("_run_sram_seed_frontend", {"state_mem": b"synthetic"}),
+                            ("OwnedContinuationFrontend", owner)):
+                        stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+                    with self.assertRaisesRegex(RuntimeError, "offline exporter launch seam"):
+                        smoke._run_private_state_transaction(
+                            argparse.Namespace(witness=Path("witness")), root,
+                            {"invocation_id": "a" * 24}, sram_policy=policy,
+                            production_control={"frontend_unloaded": True,
+                                                "identity": identity})
+                owner.start.assert_called_once_with()
+                owner.cleanup.assert_called_once_with()
+                replay_paths = list(root.rglob("*.replay0"))
+                self.assertEqual(len(replay_paths), 1)
+                encoded = replay_paths[0].read_bytes()
+                self.assertEqual(len(encoded), 40 + 260 * (len(expected_masks) - 1))
+                dense_sequences = []
+                decoded_masks = [0]
+                mapping = {0: 64, 1: 256, 2: 1, 3: 2, 4: 4,
+                           5: 8, 6: 16, 7: 32, 8: 128, 9: 512}
+                for sequence in range(2, len(expected_masks) + 1):
+                    block = encoded[40 + (sequence - 2) * 260:
+                                    40 + (sequence - 1) * 260]
+                    self.assertEqual(block[:3], b"\0\x20\0")
+                    self.assertEqual(block[-1:], b"f")
+                    sampled = 0
+                    for port in range(2):
+                        for identifier in range(16):
+                            event = struct.unpack_from(
+                                "<BBBBHh", block, 3 + (port * 16 + identifier) * 8)
+                            self.assertEqual(event[:5], (port, 1, 0, 0, identifier))
+                            value = event[-1]
+                            self.assertIn(value, (0, 1))
+                            if port == 0 and identifier == 14:
+                                if value:
+                                    dense_sequences.append(sequence)
+                            elif identifier in mapping:
+                                sampled |= (mapping[identifier] << (10 * port)) * value
+                            else:
+                                self.assertEqual(value, 0)
+                    decoded_masks.append(sampled)
+                self.assertEqual(decoded_masks, expected_masks)
+                # Independent core contract: each transition can emit S plus
+                # three V rows; periodic video every 32 frames; B and R/P
+                # (including their V) add at most five records. Overcounting
+                # overlaps gives a safe bound, including the fail sentinel.
+                transitions = 1 + sum(left != right for left, right in
+                                      zip(expected_masks, expected_masks[1:]))
+                record_bound = (len(dense_sequences) + len(expected_masks) // 32 +
+                                transitions * 4 + 5)
+                self.assertLess(record_bound, smoke.MVS_OBSERVATION_LIMIT)
+                self.assertEqual(dense_sequences,
+                                 [capture_sequence, capture_sequence + 1])
+
     def test_process_local_startup_and_frozen_active_replays_fit_private_byte_limit(self):
         startup_masks = getattr(smoke, "compile_process_local_startup_hold_masks", None)
         self.assertTrue(

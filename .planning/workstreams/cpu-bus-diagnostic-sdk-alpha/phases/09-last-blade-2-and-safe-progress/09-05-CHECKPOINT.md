@@ -545,3 +545,49 @@ witness and allocate fresh manifests/output roots, then rerun the
 source-bound actual sequence and the gated validators. Context can be cleared;
 the next actor is the parent executor, continuing the already-authorized
 debugging scope.
+
+## Post-repair Plan 09-05 retry checkpoint (2026-11-11)
+
+The reviewed replay-pause repair is frozen at source revision
+`01c61b4798791a5d07602faae3d59a145c3264fb`. The prior isolated
+`sdk_state_process` binary was preserved before overwrite. The isolated
+configure and target-only build passed with immutable pin checks before and
+after; the public diagnostic metadata matched this source revision, the test
+source identity, Debug configuration, and sanitizer `NONE`. Fresh post-build
+route/audio/input-compatibility manifests strict-loaded with core, media, and
+configuration bindings aligned. The active overlay pointer targets that fresh
+allocation.
+
+Input compatibility passed in 61.892 seconds with its strict validator. The
+route/audio sequence passed: route in 58.762 seconds, strict route validation,
+audio binding preparation, matched-action/omission audio in 166.496 seconds,
+finalization, and strict audio validation. Each wrapper stage reported an
+empty RetroArch process set and the source revision remained fixed.
+
+The continuation actual reached the pause wait, then failed closed at
+`observations` with `observation emission budget exhausted`. The retained
+exporter log contains 1,024 MVS observation records: one begin marker, 15
+sampled-input changes, 1,005 video observations, one attract-ready marker, one
+player-start marker, and the explicit exhaustion marker. Exhaustion occurred
+at sample/video sequence 1,972 while 3,286 audio-frame rows were recorded.
+The replay writer's default dense L3 range covers the full callback prefix;
+L3 requests a video observation on every frame, which reaches the core's
+intentional 1,024-record evidence cap. The collector correctly rejected the
+explicit exhaustion marker. No state save/import, continuation comparison, or
+SRAM policy was reached. This is a separate failure from the previous
+replay-EOF failure; no retry was made.
+
+Cleanup reaped the owned frontend, confirmed by host process enumeration. No
+source/test files were changed and no commit was made. Plan 09-05, FRONT-04,
+and Phase 09 remain incomplete. Continuation strict validation, both SRAM
+policies, and all five final no-launch validators remain gated and were not
+run. The earlier pre-build manifest allocation is unused; the active overlay
+and actuals use the fresh post-build manifests.
+
+Next action: the parent executor owns the source/test repair and review. Keep
+the long per-frame audio/control evidence, but restrict diagnostic L3 bursts
+to bounded event/capture windows so the fixed observation cap is not exceeded;
+do not raise the cap. After a reviewed fix, freeze a new source revision,
+refresh the isolated witness, and allocate fresh no-replace manifests before
+rerunning source-bound actuals. Context can be cleared; the next actor is the
+parent executor, continuing the already-authorized debugging scope.
