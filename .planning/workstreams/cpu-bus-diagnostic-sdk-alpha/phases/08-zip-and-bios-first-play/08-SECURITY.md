@@ -171,3 +171,7 @@ All41 authored threats are now closed; no risk was accepted. The failed450f88ae 
 | Threats found | 41 |
 | Closed | 41 |
 | Open | 0 |
+
+## Test-only candidate preselection review
+
+The synthetic completeness-probe repair preserves expansion, CRC checking and allocation failure points, then uses the same identity precedence before the existing full SHA1 path. Independent focused review finds no identity, security or error-precedence defect. Exact preprocessed production tokens match with and without SDK hooks. The candidate/wrong-SHA1 regressions and existing opaque, legacy, LB2 and ambiguity controls pass. The new regression is registered exactly once in the recurring positive suite after repairing the review's wiring warning. All41 authored threats remain closed, with no accepted risk. The pending unchanged180-second public fuzz gate and actual repaired-source ZIP refresh remain separate acceptance work.

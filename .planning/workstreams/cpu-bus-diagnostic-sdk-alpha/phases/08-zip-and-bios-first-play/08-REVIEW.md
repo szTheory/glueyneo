@@ -1,6 +1,6 @@
 ---
 phase: 08-zip-and-bios-first-play
-reviewed: 2026-11-11T03:51:21Z
+reviewed: 2026-11-11T04:33:47Z
 depth: standard
 files_reviewed: 63
 files_reviewed_list:
@@ -78,23 +78,26 @@ status: clean
 
 # Phase 08: Code Review Report
 
-**Reviewed:** 2026-11-11T03:51:21Z
+**Reviewed:** 2026-11-11T04:33:47Z
 **Depth:** standard
 **Files Reviewed:** 63
 **Status:** clean
 
 ## Summary
 
-Reviewed the exact 63-path Phase 08 scope. The detailed current-source pass focused on the follow-up recovery lifecycle and bounded child cleanup, owner-bound capture/OCR, stdin and replay input handling, isolated Release observation builds and freshness, the CPU TST.W absolute-short repair, and release/source-rights seams. Existing Phase 08 reviews and security evidence were used for unchanged broad campaigns; no actual GUI, frontend, native build, or publication result is claimed. The necessity rubric and CI/CD review guidance were read; the project has no local reviewer skill directories.
-
-All reviewed files meet quality standards. No issues found.
+The 63-path Phase 08 review and the prior dated clean review are retained. This dated supplement rechecks only the working-tree MVS archive probe optimization in `src/host/mvs_archive.c` and its importer regression. The prefilter preserves expansion/CRC errors and fixture-name, explicit identity, and SDK-hook identity precedence; production candidate selection remains outside the test-only branch. The previously reported test-registration warning is resolved. The orchestrator reports the focused candidate-bound and wrong-SHA controls pass; this reviewer did not run tests, builds, or benchmarks.
 
 ## Narrative Findings (AI reviewer)
 
-No new findings.
+No open findings.
+
+### WR-01 (resolved): Profile-probe regression was absent from the recurring positive suite
+
+**Original finding:** The regression at `tests/mvs/test_mvs_qualification.py:4571` had been registered only under the uninvoked `archive-mutation` mode. The CTest and `verify_sdk` routes run `--mode positive` for `mvs_import_contract`.
+**Resolution:** The worktree removes the misplaced registration from `archive-mutation` and adds it exactly once inside the `positive` branch after the candidate-statistics test (`tests/mvs/test_mvs_qualification.py:9697-9707`). The test-name search confirms one definition and one positive-suite registration. The exact verifier denominator remains the outer named CTest inventory, so no `verify_sdk.py` change is needed. The orchestrator reports the focused candidate-bound and wrong-SHA controls passed in 1.629 seconds; this reviewer did not rerun them.
 
 ---
 
-_Reviewed: 2026-11-11T03:51:21Z_
+_Reviewed: 2026-11-11T04:33:47Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

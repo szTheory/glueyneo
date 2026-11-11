@@ -6,7 +6,7 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Security repair independently closed; clean current code review; preparing strict source-bound evidence refresh"
+stopped_at: "Test-only candidate probe repair reviewed clean; settling current provenance for unchanged public gate"
 last_updated: "2026-11-11T03:36:18.069981+00:00"
 last_activity: 2026-11-10
 last_activity_desc: Current ZIP proof passes at covered source; lifecycle repair required before phase acceptance
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — Plan 08-06 execution complete; phase gat
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 run continues; Plan 08-06 is complete and Phase 08 remains unverified
-Last activity: Plan08-06 completed actual proof at450f88ae, then independent security review found and repaired the exited-unreaped recovery cleanup defect. Four independent lifecycle regressions pass; fullsmoke326pass with one existing skip. All41 authored threats are closed and the exact63-file code review is clean atfa199c8f. Current source/rights rows are refreshed with exact committed ancestor bytes. No current-source actual campaign has yet run after the cleanup helper change; the old receipt remains immutable covered-source evidence.
+Last activity: Current source093ebc72 public frontend lane failed only mvs_import_fuzz_corpus at its180.06-second CTest limit; all other14 tests pass. Full failure/log/timing files are preserved at build/phase08-06/public-frontend-9288c47c94a34910938ca53e0842bce5/. No build-tree survivor remained. The selected48-mutation corpus takes13.155s and fixture preparation0.059s; a60s lifecycle diagnostic exceeded its cap. A bounded stack sample attributes669/730 samples to SHA1 during the opposite-profile completeness probe. Synthetic MVS_IMPORT_TEST_IDENTITIES broadens candidates by size, unlike productionCRC preselection; a two-file test-only candidate-parity repair is active. No acceptance limit, corpus, failure-recovery point or thread assertion may be removed.
 Requirement tracking: All six Phase 08 requirements remain Pending until installed phase-level verification. DEL-07 remains Pending until its separate publication gate. Phase 09 Task 09-05-01 retains its actual no-focus pass at its recorded source; shared helper changes still require a fresh Task 01 run after final source freeze. FRONT-04 and Phase 09 remain incomplete.
-Next action: Record review disposition and verify current public provenance/affected gates, settle source, preserve core pins, build the isolated Release observation artifact, then run one fresh background full campaign plus strictly validated recovery-only notification continuation. Keep original120-second boot/guest/input/image/audio/memory criteria. Brief owned notification activation must be explained before use and remain bounded to12seconds. Final current receipt validator precedes fresh verifier/fingerprint/phase acceptance. Root continues; no user action is needed.
+Next action: Commit the reviewed test-only candidate probe repair and refresh exact source provenance. Production preprocessing matches both preserved baselines; focused semantics pass and the new regression recurs in positive mode. Run the original serial public frontend lane (including unchanged180-second fuzz) once at settled source, then preserve pins/build the isolated observation artifact and refresh actual ZIP evidence in background under original120-second limits. Explain owned12-second notification activation before use. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 

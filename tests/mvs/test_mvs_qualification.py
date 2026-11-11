@@ -4568,6 +4568,42 @@ class ImporterTests(unittest.TestCase):
             self.assertGreater(stats["allocation_attempts"], 0)
             self.assertGreater(stats["candidate_attempts"], 0)
 
+    def test_selected_profile_probe_skips_unrelated_profile_candidates(self) -> None:
+        game, bios = make_split_archives(
+            bios_extras=(("sm1.sm1", bytes([0xA7]) * AUDIO_BIOS_SIZE),
+                         (Y_ZOOM_NAME, bytes((index * 13 + 7) & 0xff
+                                             for index in range(Y_ZOOM_SIZE)))))
+        game = repackage_zip(game, reverse_members=True,
+                             compression=zipfile.ZIP_DEFLATED)
+        bios = repackage_zip(bios, reverse_members=True,
+                             compression=zipfile.ZIP_DEFLATED)
+        environment = dict(os.environ, MVS_IMPORT_TEST_STATS="1")
+        with tempfile.TemporaryDirectory(prefix="mvs-profile-probe-stats-") as directory:
+            root = Path(directory)
+            game_path, bios_path = root / "game.zip", root / "bios.zip"
+            output_path = root / "selected.gnmv"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            imported = subprocess.run(
+                [self.importer, "--selected", str(game_path),
+                 str(bios_path), str(output_path)],
+                capture_output=True, text=True, check=False, env=environment)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            reports = [line.removeprefix("MVS_ARCHIVE_TEST_STATS ")
+                       for line in imported.stderr.splitlines()
+                       if line.startswith("MVS_ARCHIVE_TEST_STATS ")]
+            self.assertEqual(len(reports), 1, imported.stderr)
+            stats = json.loads(reports[0])
+            with output_path.open("rb") as normalized:
+                header = normalized.read(16)
+            self.assertEqual(struct.unpack_from(">III", header, 4),
+                             (3, 0x4D53584D, 8))
+            # The successful MSX import probes LB2 completeness too. Those
+            # unrelated same-sized LB2 sources have neither this fixture's
+            # exact legacy names nor production CRCs and should not count as
+            # candidate identities in the synthetic importer.
+            self.assertLessEqual(stats["candidate_attempts"], 60)
+
     def test_selected_candidate_requires_digest_after_size_and_crc_match(self) -> None:
         payload = crc32_collision_payload(0x20000, 0x9036D879)
         self.assertEqual(zlib.crc32(payload), 0x9036D879)
@@ -9667,6 +9703,7 @@ def main() -> int:
             ImporterTests("test_lb2_size_bundle_reaches_profile_parser"),
             ImporterTests("test_selected_renamed_members_normalize_to_same_media_identity"),
             ImporterTests("test_selected_import_reports_bounded_allocation_and_candidate_stats"),
+            ImporterTests("test_selected_profile_probe_skips_unrelated_profile_candidates"),
             ImporterTests("test_selected_candidate_requires_digest_after_size_and_crc_match"),
             ImporterTests("test_deflated_archive_normalizes_selected_profile"),
             ImporterTests("test_optional_audio_bios_emits_v2_bundle_and_preserves_exact_bytes"),

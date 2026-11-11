@@ -1108,18 +1108,52 @@ static int selected_profile_game_complete(const uint8_t *game_zip,
     if (temporary == NULL) return IMPORT_MEMORY;
 
     for (size_t i = 0u; i < count; ++i) {
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+        uint64_t candidate_mask = entries[i].candidate_mask;
+#else
         const uint64_t candidate_mask = entries[i].candidate_mask;
+#endif
         if (candidate_mask == 0u) continue;
         status = source_expand(game_zip, &entries[i], temporary);
         if (status != IMPORT_OK) goto game_index_fail;
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+        const source_member *named_fixture = find_source(entries[i].name,
+                                                        profile);
+        /* Synthetic masks begin with size-only candidates. Keep expansion,
+         * CRC checks and their allocation failures above, but avoid hashing
+         * entries that cannot meet the identity rules below. Production
+         * already filters candidates by size and CRC during ZIP parsing. */
+        uint64_t identity_candidate_mask = 0u;
+        for (size_t local = 0u; local < source_count; ++local) {
+            const size_t candidate = source_base + local;
+            const uint64_t bit = UINT64_C(1) << candidate;
+            if ((candidate_mask & bit) == 0u) continue;
+            const source_member *member = &sources[local];
+            if (entries[i].expanded != member->size) continue;
+            uint32_t fixture_crc = 0u;
+            char fixture_sha1[41];
+            const int has_fixture_identity = test_identity_metadata(
+                "GAME", candidate, &fixture_crc, fixture_sha1);
+            if (has_fixture_identity) {
+                if (entries[i].crc == fixture_crc)
+                    identity_candidate_mask |= bit;
+            } else if (named_fixture != NULL) {
+                if (named_fixture == member)
+                    identity_candidate_mask |= bit;
+            } else {
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+                if (entries[i].crc == member->crc)
+                    identity_candidate_mask |= bit;
+#endif
+            }
+        }
+        candidate_mask &= identity_candidate_mask;
+        if (candidate_mask == 0u) continue;
+#endif
         char digest[41];
         sha1_hex(temporary, entries[i].expanded, digest);
         size_t matched[14];
         size_t matched_count = 0u;
-#if defined(MVS_IMPORT_TEST_IDENTITIES)
-        const source_member *named_fixture = find_source(entries[i].name,
-                                                        profile);
-#endif
         for (size_t local = 0u; local < source_count; ++local) {
             const size_t candidate = source_base + local;
             if ((candidate_mask & (UINT64_C(1) << candidate)) == 0u)
