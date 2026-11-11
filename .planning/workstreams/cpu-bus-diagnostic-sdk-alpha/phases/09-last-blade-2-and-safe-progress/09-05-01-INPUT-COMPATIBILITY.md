@@ -1,5 +1,11 @@
 # Phase 09 Plan 05 Task 01: Input Compatibility Evidence
 
+## Latest development refresh — 2026-11-11
+
+At38f49e27 the fresh actual input/state transport proof passes47.696seconds and strict raw validation passes; readiness/four CTests pass28.022seconds with pin checks before/after. Records: build/phase09/input-compat-1225543f0ffa451ba1cde64f482f8ef4/ and readiness-6629cd44f0554fd1b6ccbd7a029ad734/. The overlay pointer build/phase09/current_overlay.txt identifies this fresh run's private settings. No foreground or OS keyboard input was used.
+
+Task02 fixed route passes75.033seconds; action audio passes, but omission stalls before its action program and times out. Follow09-05-CHECKPOINT.md for the preserved failure, two diagnostic-only attempts, locked-session evidence and current environment hold. Both actual09 continuation/policies remain unrun at this repaired source. The separate public frontend build now passes and can change bound importer bytes; current-source reuse requires strict raw identity validation, never relabeling an old pass. Native retries wait for an unlocked session after both frozen Phase 09 and approved Phase 08 profiles stalled. This Task01 result is evidence for its recorded identities, not Phase09/FRONT04 completion.
+
 Current refresh: 2026-11-11. Historical evidence below is retained.
 
 ## Latest ordered refresh

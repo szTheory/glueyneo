@@ -1,6 +1,22 @@
 # Phase 09 Plan 05 Checkpoint
 
-## Current ordered refresh — 2026-11-11
+## Current environment hold after reviewed repair — 2026-11-11
+
+The live-tail/deadline/liveness repair is committed at `ff58eeff`; nested and outer provenance is complete through `38f49e27`. Full smoke and LB2 contract suites pass, focused code review is clean and security recheck is secured. No guest runtime, format, frozen input, criterion or resource limit changed.
+
+At that source, fresh input/state compatibility and fixed route/strict validation/preparation pass. The action audio child passes, but omission stops during neutral readiness and hits the original deadline. Finalize, continuation and policies did not run. All owned frontends closed. Failed records: `build/phase09/route-audio-d53c93fb99904a1db60447a193a59003/`; settings pointer: `build/phase09/current_overlay.txt`. Earlier results are not relabeled as current acceptance.
+
+Read-only diagnosis: `build/phase09/omission-timeout-diagnosis.md`. One diagnostic preparation failed before frontend launch because the wrapper supplied a relative workspace; its failure is preserved. After resolving that path, two omission-only diagnostic runs preserved frozen VSync-on/config/BSV/180-second/3,600-guest/3,660-frontend bounds. Both stop near guest frame 509 before any input command, time out and clean all owned frontends. Roots under `local/qualification/phase09/`: `omission-diagnostic-167ccfeea51349eaa81f0090e882bf01/` and `omission-diagnostic-0b33c65b871243c8b8f61f375b6287de/`. The first sampler threshold missed the early stall; the second retains one owned-child sample with start identity preserved under a shared sample/reaping lock. All sampling/preparation subprocesses are bounded; results are diagnostic only.
+
+The sampled main thread waits in AppKit. Pinned Cocoa source runs the core through a before-waiting observer; a host wakeup constraint is plausible, while VSync causality and a core deadlock remain unproven. Boolean-only CoreGraphics readback confirms session available/on console/screen locked. Use `session-correct-key.json` in the second root; the earlier literal-key diagnostic's false on-console value is invalid and retained as superseded. No focus, OS setting or permission changed.
+
+One original Phase 08 audio tracer using its approved VSync-off profile also reaches the original 120-second child limit; total 124.371 seconds, all owned frontends closed. Records: `build/phase08-06/audio-reachability-38f9b9c401b54f1f9bdb8ae4509890fb/`. Native attempts now wait for a relevant environment change/unlock. The existing owner availability question remains pending; no foreground fallback or frozen-policy change follows from a timeout.
+
+All six required affected isolated CTests pass in 52.731 seconds with pin checks before/after: `build/phase09/affected-21fd6736351c4cbf8898efe8bc0c018f/`. The docs/rights gate passes in 23.684 seconds: `build/phase09/docs-rights-a748511b82f74e90938e3e31ecfea181/`. The full current public frontend lane passes in 413.238 seconds: `build/phase08-06/public-frontend-e7ed3b01e0f146dfa68845cd5c623f01/result.json`. Its source-stamped importer build can invalidate earlier raw bindings; strictly revalidate exact identities before reuse and allocate fresh outputs when bytes changed. Current observation build/readback/pin checks also pass. These public checks do not establish actual frontend continuation or policy behavior.
+
+Plan 09-05, FRONT-04 and Phase 09 remain incomplete. Resume the original ordered actual modes only after the environment is available, followed by the exact five no-launch validators and installed gates. Keep the checkout and ignored private pins/raw results. See the workstream STATE for the saved `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha` handoff; no Phase 10 or publication admission follows.
+
+## Earlier ordered refresh — retained
 
 At helper source e11d5684, isolated readiness, actual input/state compatibility, fixed route, state preparation, matched action/omission callback audio, and finalize/audio validation all passed in order. The owned frontend set was empty afterward. These results preserve the admitted core pair, selected inputs, schedules, channels, and caps. Callback evidence makes no acoustic-output or broad hardware claim.
 
