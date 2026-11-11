@@ -6,7 +6,7 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Current security gate found exited-unreaped recovery child; scoped repair active"
+stopped_at: "Security repair independently closed; clean current code review; preparing strict source-bound evidence refresh"
 last_updated: "2026-11-11T03:36:18.069981+00:00"
 last_activity: 2026-11-10
 last_activity_desc: Current ZIP proof passes at covered source; lifecycle repair required before phase acceptance
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — Plan 08-06 execution complete; phase gat
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 run continues; Plan 08-06 is complete and Phase 08 remains unverified
-Last activity: The complete 450f88ae ZIP scene/audio/recovery receipt and exact retained validator passed. Installed coverage refresh covers all 15 plans; DEL-07 remains a separate publication gap. Independent current security review found one lifecycle defect: an exited but unreaped recovery child bypasses group sweep/reaping, and an early notification poll can reap the leader. The failed check and all 41 authored threats are recorded in 08-SECURITY.md. An in-scope two-file harness repair and focused regressions are active; preserve the passing receipt at its original source identity. Phase acceptance remains pending.
+Last activity: Plan08-06 completed actual proof at450f88ae, then independent security review found and repaired the exited-unreaped recovery cleanup defect. Four independent lifecycle regressions pass; fullsmoke326pass with one existing skip. All41 authored threats are closed and the exact63-file code review is clean atfa199c8f. Current source/rights rows are refreshed with exact committed ancestor bytes. No current-source actual campaign has yet run after the cleanup helper change; the old receipt remains immutable covered-source evidence.
 Requirement tracking: All six Phase 08 requirements remain Pending until installed phase-level verification. DEL-07 remains Pending until its separate publication gate. Phase 09 Task 09-05-01 retains its actual no-focus pass at its recorded source; shared helper changes still require a fresh Task 01 run after final source freeze. FRONT-04 and Phase 09 remain incomplete.
-Next action: Finish owned-child lifecycle regressions and repair, obtain independent security recheck, refresh code review/disposition and current provenance, then reacquire any source-bound actual evidence required by the unchanged strict guards before final verifier. Do not alias the 450f88ae receipt to changed helper bytes. All automated launches stay background by default; notification activation remains a separately explained owned-window check bounded to12seconds. Root continues; no user action is needed.
+Next action: Record review disposition and verify current public provenance/affected gates, settle source, preserve core pins, build the isolated Release observation artifact, then run one fresh background full campaign plus strictly validated recovery-only notification continuation. Keep original120-second boot/guest/input/image/audio/memory criteria. Brief owned notification activation must be explained before use and remain bounded to12seconds. Final current receipt validator precedes fresh verifier/fingerprint/phase acceptance. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
