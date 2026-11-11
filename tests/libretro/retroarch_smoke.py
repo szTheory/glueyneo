@@ -5627,6 +5627,7 @@ class OwnedProcessRssSampler:
 
     METHOD = "/bin/ps -o rss=,lstart= -p <owned_pid>"
     INTERVAL_SECONDS = 0.25
+    EXIT_READBACK_GRACE_SECONDS = 0.05
 
     def __init__(self, process, *, invocation_id: str,
                  interval_seconds: float = INTERVAL_SECONDS) -> None:
@@ -5674,8 +5675,28 @@ class OwnedProcessRssSampler:
             self.stop_event.set()
             return
         rss_kib, process_start = int(fields[0]), fields[1]
+        with self.lock:
+            if self.process_start is not None and self.process_start != process_start:
+                self.failure = "owned_pid_identity_changed"
+                self.stop_event.set()
+                return
         if rss_kib <= 0 or not process_start:
-            if frontend_exited(self.process):
+            if rss_kib == 0 and self.process_start == process_start:
+                # macOS can expose teardown RSS zero before waitid reports exit.
+                # Preserve prior samples only for the same identified child and
+                # positively observed exit within this small non-reaping bound.
+                deadline = time.monotonic() + self.EXIT_READBACK_GRACE_SECONDS
+                while True:
+                    if frontend_exited(self.process):
+                        if time.monotonic() <= deadline:
+                            self.stop_event.set()
+                            return
+                        break
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    time.sleep(min(0.005, remaining))
+            elif frontend_exited(self.process):
                 self.stop_event.set()
                 return
             with self.lock:

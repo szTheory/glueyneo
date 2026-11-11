@@ -5063,8 +5063,7 @@ class OwnedProcessRssSamplerTests(unittest.TestCase):
     def test_zero_rss_for_live_owned_process_remains_unavailable(self):
         process = mock.Mock(pid=4321, returncode=None)
         sampler = smoke.OwnedProcessRssSampler(process, invocation_id="f" * 32)
-        with mock.patch.object(smoke, "frontend_exited",
-                               side_effect=[False, False, False]), \
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
                 mock.patch.object(smoke.subprocess, "run", return_value=
                                   subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
             sampler._sample_once()
@@ -5072,6 +5071,115 @@ class OwnedProcessRssSamplerTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "unavailable")
         self.assertEqual(receipt["failure"], "invalid_owned_process_readback")
         self.assertEqual(receipt["sample_count"], 0)
+
+    def test_zero_rss_before_exit_notification_preserves_prior_samples(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "synthetic-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, False, True]) as exited, \
+                mock.patch.object(smoke.time, "sleep") as sleep, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "measured")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+        self.assertIsNone(receipt["failure"])
+        self.assertEqual(exited.call_count, 4)
+        sleep.assert_called_once()
+        process.poll.assert_not_called()
+
+    def test_zero_rss_at_exit_without_prior_samples_stays_unavailable(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, True]), \
+                mock.patch.object(smoke.time, "sleep") as sleep, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["sample_count"], 0)
+        self.assertIsNone(receipt["max_observed_rss_bytes"])
+        sleep.assert_not_called()
+
+    def test_live_zero_rss_preserves_failure_after_prior_positive_samples(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="f" * 32)
+        sampler.process_start = "synthetic-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        started = time.monotonic()
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "invalid_owned_process_readback")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+        self.assertLess(time.monotonic() - started, 1.0)
+
+    def test_zero_rss_exit_confirmation_must_be_within_grace(self):
+        for observed_after, expected_status in ((0.049, "measured"),
+                                                (0.051, "unavailable")):
+            with self.subTest(observed_after=observed_after):
+                process = mock.Mock(pid=4321, returncode=None)
+                sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+                sampler.process_start = "synthetic-start"
+                sampler.sample_count = 1
+                sampler.max_rss_kib = 512
+                with mock.patch.object(smoke, "frontend_exited",
+                                       side_effect=[False, False, True]), \
+                        mock.patch.object(smoke.time, "monotonic",
+                                          side_effect=[10.0, 10.0 + observed_after]), \
+                        mock.patch.object(smoke.subprocess, "run", return_value=
+                                          subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+                    sampler._sample_once()
+                    receipt = sampler.stop()
+                self.assertEqual(receipt["status"], expected_status)
+                self.assertEqual(receipt["failure"], None if expected_status == "measured"
+                                 else "invalid_owned_process_readback")
+                self.assertEqual(receipt["sample_count"], 1)
+
+    def test_zero_rss_with_changed_start_identity_fails_even_during_exit(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "original-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, True]), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 different-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "owned_pid_identity_changed")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+
+    def test_positive_rss_with_changed_start_identity_remains_unavailable(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "original-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "1024 different-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "owned_pid_identity_changed")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
 
     def test_invalid_owned_pid_invocation_and_sampling_bounds_are_rejected(self):
         for pid, invocation, interval in ((True, "a" * 32, 0.25), (0, "a" * 32, 0.25),

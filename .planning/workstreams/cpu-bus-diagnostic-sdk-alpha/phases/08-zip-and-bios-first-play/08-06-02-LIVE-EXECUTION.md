@@ -3,6 +3,41 @@
 Date: 2026-11-10. This is an incomplete diagnostic record; it does not accept
 the ZIP route or complete Task 02.
 
+## Current resumption and sampled-memory repair — 2026-11-11
+
+The desktop is now unlocked/on console. At source `ed85a65a`, a fresh
+background audio probe passes in 93.771 seconds, followed by all ten cold
+visual cases and four audio roles in 1,324.878 seconds. Strict saved-scene
+validation passes. The approved recovery-only notification check, valid retry
+and save/input sentinels pass in 11.161 seconds. Every owned frontend is closed.
+Exact new records and the before/after immutable-pin checks are in the scoped
+[STATE](../../STATE.md#active-autonomous-resumption--2026-11-11).
+
+Final retained-receipt validation still fails: one of fourteen raw RSS records
+is unavailable after 293 positive samples; thirteen measured normally. Its
+failure is `invalid_owned_process_readback`. The aggregate reports unknown
+memory and the outer receipts remain incomplete. Preserve them unchanged.
+The failed validator is retained under
+`build/phase08-06/retained-validation-failure-e6d2df6eeab3483385a0efb70d043a1d/`.
+
+A tiny owned-child/direct-ps probe reproduced RSS zero before exit became
+waitable once in 120 trials; the historical campaign lacks the timestamps
+needed to attribute its exact failure. The reviewed sampler repair checks
+start identity before zero handling and allows at most 50 ms for positively
+confirmed non-reaping exit. It never counts zero as RSS. Live or late exit,
+changed identity and absent prior measurements remain failures. Baseline
+class ablation fails both driving regressions; the repaired class passes.
+The exact final smoke and LB2 contract suites pass, and independent review
+finds no confirmed defect. Repaired real-child probes had no failures but did
+not exercise extended grace, so they are diagnostic only.
+
+See [the debug record](../../../../debug/phase08-owned-rss-exit-race.md) and
+ignored `build/phase08-06/rss-sampler-diagnosis.md`, `rss-repair-review.md` and
+final regression logs. After committing the repair and exact source provenance,
+use fresh identities and outputs for the narrow actual check and cold campaign.
+The old scene/recovery passes do not complete current acceptance after a shared
+source change. No guest schedule, player default, criterion or cap changed.
+
 ## First actual process-local attempt
 
 - Source HEAD: `e02a869f`.

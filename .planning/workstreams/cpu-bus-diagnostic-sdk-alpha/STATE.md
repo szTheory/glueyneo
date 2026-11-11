@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Waiting for owner to unlock session; native qualification held; current public checks pass"
-last_updated: "2026-11-11T07:18:53.237784+00:00"
+stopped_at: "Phase 08 scene/audio/recovery pass; strict final receipt remains incomplete for one RSS sampler failure; isolated diagnosis active"
+last_updated: "2026-11-11T16:29:13.499692+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Live-log repair reviewed and committed; public gates pass; locked-session native progress remains unavailable
+last_activity_desc: Fresh scene/audio/recovery evidence retained; final RSS completeness blocker under isolated diagnosis
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -30,6 +30,87 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
+
+### Active autonomous resumption — 2026-11-11
+
+The owner re-invoked `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha`.
+The existing read-only Swift session diagnostic now reports session available,
+on console and unlocked; the relevant frontend/process set was empty before
+launch. This supersedes the locked-environment hold below for background tests.
+The original per-invocation limits, pins, inputs and criteria remain unchanged.
+
+The fresh background-only audio reachability probe passes in 93.771 seconds,
+with source unchanged and all owned frontends closed:
+`build/phase08-06/audio-reachability-ce10bd57e4054c9a8ca1ca6468c05fd8/`.
+Its stdout records actual frontend audio, private identity bound, audio pass.
+Audio-only mode produces no complete Phase 08 outer receipt and does not
+establish full scene/recovery acceptance. Two earlier new attempts stopped at
+build preparation before launch; preserve
+`audio-reachability-99411de0818642f38805ebcf694650ec/` and
+`audio-reachability-6a15d75de633453093536066a7e6e1d6/` under the same build
+parent. Direct observation-profile configure/build checks then passed using
+the established Homebrew Python/CMake toolchain; no runtime source changed.
+
+Immediately before the full campaign, the exact Phase 09 immutable-pin
+preflight passed (`build/phase08-06/resume-pin-preflight-20261111.json`).
+Current cold acquisition finished at source `ed85a65a` in 1,324.878 seconds under
+`build/phase08-06/full-campaign-a48d09bead904ab7b6fdab8c4875b36c/`.
+All ten cold visual cases and four audio roles complete with all scene/sound
+predicates passing; cleanup leaves no owned frontend. Strict saved-scene
+validation passes. The new raw report is
+`local/qualification/phase06/run-f67a0af692ee4b1d973bf2c030cf2531/frontend-report.json`;
+outer scene receipt is
+`local/qualification/phase08-zip-dfa040b9e06f446eb3515341d080a0a8.json`.
+Postflight exact Phase 09 immutable-pin check passes:
+`build/phase08-06/resume-pin-postflight-0bba7d8e0f2d4908a686b283dcf850b1.json`.
+The current frontend-report pointer now names this strictly validated raw run.
+Do not reuse the historical pointer or relabel old evidence.
+
+The owner answered **yes** to the specific final error-message foreground
+check for **up to 12 seconds once the background campaign finishes**. That
+approval is recorded here so it need not be requested again. It applies only
+to the existing strictly validated recovery-only notification route, after
+the full current raw scene/audio report passes identity and evidence checks.
+All bulk acquisition remains background-only. The approved recovery-only check
+then ran in 11.161 seconds with actual notification, valid retry and unchanged
+save/input sentinels all passing, followed by complete owned-process cleanup.
+Records: `build/phase08-06/recovery-continuation-a2d0a30f8ecd43f2af96c3ee4cc93b8d/`;
+receipt `local/qualification/phase08-zip-ea9f3d07e9c34bb5bda3998a92c177e7.json`.
+
+**Current blocker:** the exact final retained-receipt validator fails because
+the outer status is still `incomplete`: sampled memory remains unknown.
+Raw inspection finds 13 measured RSS records and one
+`unavailable / invalid_owned_process_readback` record, with substantial prior
+samples. The aggregate's zero sample count is its fail-closed summary, not a
+statement that all samplers collected zero samples. Scene, sound, identities
+and recovery cannot substitute for this missing memory acceptance. Preserve
+the failed validation and both incomplete outer receipts unchanged.
+
+The isolated debugger reproduced a same-start RSS-zero/exit-notification race
+with a tiny owned child (one of 120 trials). Historical campaign timing remains
+unknown. A narrow sampler repair now waits at most 50 ms for positively
+confirmed same-child exit; zero is never counted, and live/late/changed-start/
+no-prior-measurement controls still fail. Both driving regressions fail against
+the original class and pass repaired. The exact final smoke suite and LB2
+contract suite pass; independent focused review finds no confirmed defect.
+See [the debug record](../../debug/phase08-owned-rss-exit-race.md) and ignored
+`build/phase08-06/rss-sampler-diagnosis.md`, `rss-repair-review.md` and final
+regression logs. Repaired real-child probes report no failure but did not
+exercise an extended grace wait, so do not claim actual race-window acceptance.
+The strict original final-validator failure is preserved in
+`build/phase08-06/retained-validation-failure-e6d2df6eeab3483385a0efb70d043a1d/`.
+
+Root is integrating the reviewed repair and its nested/outer source provenance.
+No task frontend remains running. Keep the reviewed source fixed before a
+fresh narrow actual check and new cold campaign. The old raw report/outer
+receipts remain incomplete and must not be relabeled or rebound to repaired
+source. No criterion, guest schedule, normal player config or resource cap changed.
+
+Root continues the authorized autonomous run; no user action is currently
+needed. Phase 08 and 09 acceptance and Phase 10 remain incomplete. The dated
+hold and failed attempts below remain historical evidence.
+
+### Previous locked-session handoff — superseded by the active resumption above
 
 Phase: 08 (ZIP and BIOS first play) — Plan 08-06 execution has its historical completed summary; current phase acceptance is incomplete.
 Current Plan: 6

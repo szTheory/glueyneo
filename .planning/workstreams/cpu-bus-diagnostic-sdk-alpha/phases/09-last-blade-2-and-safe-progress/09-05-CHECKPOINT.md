@@ -1,5 +1,30 @@
 # Phase 09 Plan 05 Checkpoint
 
+## Current autonomous resumption — 2026-11-11
+
+The Mac is now available/on console/unlocked. The fresh Phase 08 background
+reachability probe, full cold scene/audio campaign, strict saved-scene checks
+and approved bounded notification/retry/sentinel recovery all pass at source
+`ed85a65a`; owned frontend cleanup is complete. Phase 08 final receipt remains
+incomplete because one of fourteen RSS records reports an invalid readback,
+while thirteen measured normally. Isolated diagnosis reproduced an exit/RSS
+readback race; a narrow bounded repair passes its regressions and independent
+focused review and is being integrated before fresh acquisition. The original
+receipt remains incomplete. No new Phase 09 frontend or build has run. This supersedes the unchanged locked-
+session hold below, without accepting either phase or changing its limits.
+
+Before Phase 09 actuals, settle/review any shared source repair, finish the
+Phase 08 report commits, refresh only the isolated `sdk_state_process` witness
+to that HEAD and check its tiny public diagnostic-export metadata, then
+allocate fresh no-replace manifests/outputs. The manifest allocator does not
+update `build/phase09/current_overlay.txt`; update that pointer explicitly only
+after strict loading. Recheck immutable pins around the isolated build.
+Run compatibility/validation → route/validation → audio prepare/acquire/finalize/
+validation → continuation/both policies → all five no-launch validators.
+The existing failed audio/omission output is immutable and is not current
+acceptance. Root is continuing; no owner action is currently needed. The scoped
+STATE owns exact new paths and current diagnosis.
+
 ## Current environment hold after reviewed repair — 2026-11-11
 
 The live-tail/deadline/liveness repair is committed at `ff58eeff`; nested and outer provenance is complete through `38f49e27`. Full smoke and LB2 contract suites pass, focused code review is clean and security recheck is secured. No guest runtime, format, frozen input, criterion or resource limit changed.
