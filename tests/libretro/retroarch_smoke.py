@@ -3992,19 +3992,40 @@ def parse_live_frontend_audio_frame_snapshot(
 def read_live_frontend_audio_frame_snapshot(
         process_log: Path, process, deadline: float
         ) -> list[dict[str, object]]:
-    """Wait for an append-only log's final partial line without weakening row checks."""
+    """Wait for an exact audio baseline, independent of a pending frontend message.
+
+    Pinned RetroArch69a4f runloop.c:907 tags core audio with [libretro INFO].
+    Frontend subsystem messages instead begin with a level and [subsystem].
+    Only that positively unrelated framing is safe to ignore here: an unknown
+    or partial core/logger prefix could hide a required audio row. Unlike the
+    target waiter, these callers use the returned length as an exact baseline.
+    """
+    diagnostic: dict[str, object] = {"schema": "glueyneo.live-audio-snapshot.v1",
+                                     "snapshot_read": False}
     while True:
         if frontend_exited(process):
             raise SmokeBlocked(
-                "observations", "frontend exited before the live audio frame snapshot was accepted")
+                "observations", "frontend exited before the live audio frame snapshot was accepted",
+                diagnostic=diagnostic)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise SmokeBlocked(
-                "observations", "live audio frame snapshot exceeded its fixed boundary")
+                "observations", "live audio frame snapshot exceeded its fixed boundary",
+                diagnostic=diagnostic)
         encoded = read_frontend_log(process_log)
         rows, pending_line = parse_live_frontend_audio_frame_snapshot(encoded)
-        if not pending_line:
+        tail = encoded[encoded.rfind(b"\n") + 1:] if pending_line else b""
+        unrelated_tail = (tail.startswith((b"[INFO] [", b"[WARN] [", b"[ERROR] [", b"[DEBUG] ["))
+                          and b"glueyneo" not in tail)
+        if not pending_line or unrelated_tail:
             return rows
+        # Retain the last bounded read, never read again after deadline/exit.
+        # These fields go only through the private-state report allowlist.
+        diagnostic.update(snapshot_read=True, frontend_log_bytes=len(encoded),
+                          complete_audio_frame_rows=len(rows), pending_tail_bytes=len(tail),
+                          pending_tail_prefix_hex=tail[:512].hex(),
+                          pending_tail_sha256=hashlib.sha256(tail).hexdigest(),
+                          pending_tail_truncated=len(tail) > 512)
         time.sleep(min(0.005, remaining))
 
 
@@ -10788,6 +10809,8 @@ def _private_state_diagnostic_record(diagnostic: object) -> dict[str, object] | 
         "output_available", "output", "macos_crash_reason_available",
         "macos_crash_reason", "frontend_exit_code", "frontend_log_bytes",
         "process_output_bytes",
+        "snapshot_read", "complete_audio_frame_rows", "pending_tail_bytes",
+        "pending_tail_prefix_hex", "pending_tail_sha256", "pending_tail_truncated",
     }
     record: dict[str, object] = {}
     for key in allowed & diagnostic.keys():

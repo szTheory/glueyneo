@@ -1277,6 +1277,31 @@ class PrivateStateContinuationTests(unittest.TestCase):
                 self.assertEqual(persisted["stage"], stage)
                 self.assertEqual(persisted["reason"], identifiers["saved_mem_sha256"])
 
+    def test_live_snapshot_timeout_diagnostic_stays_private_and_bounded(self):
+        first = LiveAudioFrameSnapshotTests.FIRST
+        tail = b"[libretro INFO] glueyneo: MVS audio frame: 2 " + b"private-tail-" * 100
+
+        def transaction(_args, _root, _attempt):
+            with mock.patch.object(smoke, "read_frontend_log", return_value=first + tail), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 2.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                smoke.read_live_frontend_audio_frame_snapshot(Path("unused"), mock.Mock(), 1.0)
+
+        code, receipt, output, persisted = self._private_main(transaction)
+        self.assertEqual(code, 1)
+        self.assertEqual(receipt, {"mode": "private-state", "status": "fail"})
+        diagnostic = persisted["diagnostic"]
+        self.assertEqual(diagnostic["schema"], "glueyneo.live-audio-snapshot.v1")
+        self.assertEqual(diagnostic["complete_audio_frame_rows"], 1)
+        self.assertEqual(diagnostic["pending_tail_bytes"], len(tail))
+        self.assertEqual(diagnostic["pending_tail_prefix_hex"], tail[:512].hex())
+        self.assertEqual(diagnostic["pending_tail_sha256"], hashlib.sha256(tail).hexdigest())
+        self.assertTrue(diagnostic["pending_tail_truncated"])
+        self.assertNotIn(tail[:512].hex(), output)
+        self.assertNotIn(diagnostic["pending_tail_sha256"], output)
+        self.assertNotIn("private-tail", output)
+
     def test_private_main_internal_failure_does_not_publish_exception_identity(self):
         result, identifiers = self._synthetic_private_result()
         private_error = type("SyntheticPrivateError_" + identifiers["video_sha256"],
@@ -2052,6 +2077,11 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
             self.assertEqual(result["fresh_reader"], reader)
 
     def test_sram_seed_requires_live_a_witness_then_uses_policy_exit_path(self):
+        for tail in (b"", b"[INFO] [Audio] pending", b"incomplete-required"):
+            with self.subTest(tail=tail):
+                self._sram_seed_requires_live_a_witness_then_uses_policy_exit_path(tail)
+
+    def _sram_seed_requires_live_a_witness_then_uses_policy_exit_path(self, tail):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             savefiles = root / "savefiles"
@@ -2147,9 +2177,17 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
 
                 retire_replay = patches.enter_context(mock.patch.object(
                     smoke, "retire_private_bsv_replay", side_effect=retire_replay_call))
+                clock = [0.0]
                 patches.enter_context(mock.patch.object(
-                    smoke, "read_live_frontend_audio_frame_snapshot",
-                    return_value=[{"sequence": 1, "sampled_mask": 64}]))
+                    smoke.time, "monotonic", side_effect=lambda: clock[0]))
+                patches.enter_context(mock.patch.object(
+                    smoke.time, "sleep", side_effect=lambda _seconds: clock.__setitem__(0, clock[0] + 10)))
+                patches.enter_context(mock.patch.object(smoke, "frontend_exited", return_value=False))
+                encoded = LiveAudioFrameSnapshotTests.FIRST.replace(b"1 0 202752", b"1 64 202752")
+                pending = (LiveAudioFrameSnapshotTests.SECOND[:-8]
+                           if tail == b"incomplete-required" else tail)
+                patches.enter_context(mock.patch.object(
+                    smoke, "read_frontend_log", return_value=encoded + pending))
                 patches.enter_context(mock.patch.object(
                     smoke, "wait_for_private_frontend_frame_rows",
                     return_value=[{"sequence": 1, "sampled_mask": 64},
@@ -2174,6 +2212,19 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
                 owner.query.side_effect = query_status
                 owner.ready.return_value = startup
                 owner.quit.return_value = 0
+                if tail == b"incomplete-required":
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                        smoke._run_sram_seed_frontend(
+                            mock.Mock(timeout=45), base=root, run_id="seed",
+                            executable=Path("RetroArch"), core=Path("core"),
+                            content=Path("content"), observed_core=Path("observed"),
+                            identity=identity, observed_digest="c" * 64,
+                            witness=Path("witness"), witness_digest="d" * 64,
+                            content_digest="e" * 64, savefiles=savefiles)
+                    save_state.assert_not_called()
+                    self.assertEqual(owner.send.call_args_list.count(mock.call("FRAMEADVANCE")), 3,
+                                     "no neutral frame may be requested from an incomplete baseline")
+                    return
                 result = smoke._run_sram_seed_frontend(
                     mock.Mock(timeout=45), base=root, run_id="seed",
                     executable=Path("RetroArch"), core=Path("core"),
@@ -7490,8 +7541,12 @@ class InputOnlyReplayTests(unittest.TestCase):
         # Drive the real exporter, row waiters, pause waiter and save helper.
         # Only the external frontend/file callbacks are modeled; no app launches.
         for capture_sequence in (181, 182, 3433, 3434):
-            for observation_delay in (0.0, 6.0):
-                with self.subTest(capture=capture_sequence, delay=observation_delay), \
+            scenarios = [(delay, "complete") for delay in (0.0, 6.0)]
+            if capture_sequence == 181:
+                scenarios += [(6.0, tail) for tail in (
+                    "unrelated", "incomplete_baseline", "incomplete_capture", "overshoot", "wrong_save")]
+            for observation_delay, tail_mode in scenarios:
+                with self.subTest(capture=capture_sequence, delay=observation_delay, tail=tail_mode), \
                         tempfile.TemporaryDirectory() as temporary:
                     root = Path(temporary)
                     prefix = [0] * capture_sequence
@@ -7535,6 +7590,8 @@ class InputOnlyReplayTests(unittest.TestCase):
                             self.video_frames += 1
 
                         def idle(self, seconds):
+                            if tail_mode != "complete":
+                                seconds = max(seconds, 1.0)  # Bounded simulated deadline, no real sleep.
                             clock[0] += seconds
                             if self.paused and not self.special_pause:
                                 # Six seconds of ordinary 60Hz redraws exhaust
@@ -7552,6 +7609,8 @@ class InputOnlyReplayTests(unittest.TestCase):
                                 elif command == "FRAMEADVANCE":
                                     self.paused = self.special_pause = True
                                     self.core_frame()
+                                    if tail_mode == "overshoot":
+                                        self.core_frame()
                                 elif not self.special_pause and command == "HALT_REPLAY":
                                     self.replay = False
                                 elif not self.special_pause and command == "SAVE_STATE":
@@ -7590,7 +7649,20 @@ class InputOnlyReplayTests(unittest.TestCase):
                         checkpoint = max(1, capture_sequence - smoke.PROCESS_LOCAL_PAUSE_LEAD_FRAMES)
                         while not owner.paused and len(owner.rows) < checkpoint:
                             owner.core_frame()
-                        return b"modeled complete frontend log"
+                        if tail_mode == "complete":
+                            return b"modeled complete frontend log"
+                        encoded = b"".join(
+                            (f"[libretro INFO] glueyneo: MVS audio frame: "
+                             f"{row['sequence']} {row['sampled_mask']} 202752 811 0 "
+                             "135168 0 0 0 1 1 0 0 0 1 1 128 7000\n").encode()
+                            for row in owner.rows)
+                        if owner.paused and owner.saved_at is None:
+                            if tail_mode == "incomplete_baseline" or (
+                                    tail_mode == "incomplete_capture" and
+                                    len(owner.rows) == capture_sequence):
+                                return encoded[:-8]
+                            return encoded + b"[INFO] [Audio] pending frontend message"
+                        return encoded
 
                     def snapshot(*args):
                         rows = original_snapshot(*args)
@@ -7602,7 +7674,7 @@ class InputOnlyReplayTests(unittest.TestCase):
 
                     def save_records(_encoded):
                         return ([] if owners[0].saved_at is None else
-                                [("S", (1, owners[0].saved_at))])
+                                [("S", (1, owners[0].saved_at + int(tail_mode == "wrong_save")))])
 
                     original_snapshot = smoke.read_live_frontend_audio_frame_snapshot
                     with contextlib.ExitStack() as stack:
@@ -7629,9 +7701,10 @@ class InputOnlyReplayTests(unittest.TestCase):
                         # Row syntax/partial-tail strictness has independent
                         # parser regressions. Avoid reparsing the same 3,400-row
                         # prefix for every modeled step in this lifetime test.
-                        stack.enter_context(mock.patch.object(
-                            smoke, "parse_live_frontend_audio_frame_snapshot",
-                            side_effect=lambda _encoded: (list(owners[0].rows), False)))
+                        if tail_mode == "complete":
+                            stack.enter_context(mock.patch.object(
+                                smoke, "parse_live_frontend_audio_frame_snapshot",
+                                side_effect=lambda _encoded: (list(owners[0].rows), False)))
                         stack.enter_context(mock.patch.object(smoke, "continuation_marker_records", side_effect=save_records))
                         stack.enter_context(mock.patch.object(
                             smoke, "_wait_continuation_event_count", side_effect=lambda *_args: save_records(b"")))
@@ -7641,13 +7714,24 @@ class InputOnlyReplayTests(unittest.TestCase):
                             smoke, "read_live_frontend_audio_frame_snapshot", side_effect=snapshot))
                         stack.enter_context(mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]))
                         stack.enter_context(mock.patch.object(smoke.time, "sleep", side_effect=lambda seconds: owners[0].idle(seconds)))
-                        with self.assertRaisesRegex(RuntimeError, "offline exact exporter completed"):
+                        rejection = {
+                            "incomplete_baseline": "fixed boundary",
+                            "incomplete_capture": "fixed boundary",
+                            "overshoot": "FRAMEADVANCE diverged",
+                            "wrong_save": "exact neutral replay boundary",
+                        }.get(tail_mode)
+                        expected_error = smoke.SmokeBlocked if rejection else RuntimeError
+                        with self.assertRaisesRegex(expected_error, rejection or "offline exact exporter completed"):
                             smoke._run_private_state_transaction(
                                 argparse.Namespace(witness=Path("witness"), timeout=120), root,
                                 {"invocation_id": "a" * 24},
                                 production_control={"frontend_unloaded": True, "identity": identity})
 
                     owner = owners[0]
+                    if rejection:
+                        if tail_mode != "wrong_save":
+                            self.assertIsNone(owner.saved_at, "incomplete/overshooting rows must never reach save")
+                        continue
                     self.assertEqual(owner.saved_at, capture_sequence)
                     self.assertEqual([row["sampled_mask"] for row in owner.rows], [*prefix, 0])
                     self.assertFalse(owner.replay)
@@ -7958,6 +8042,68 @@ class LiveAudioFrameSnapshotTests(unittest.TestCase):
              b"1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
     SECOND = (b"[libretro INFO] glueyneo: MVS audio frame: "
               b"2 101411 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n")
+
+    def test_paused_snapshot_and_owned_count_ignore_only_frontend_subsystem_tail(self):
+        process = mock.Mock(stdin=mock.Mock())
+        owner = smoke.OwnedActiveSceneInput(
+            process, Path("core.log"), Path("reply.log"), Path("slot.replay0"),
+            Path("state"), deadline=10.0)
+        for tail in (b"", b"[INFO] [Audio] pending", b"[WARN] [Core] pending",
+                     b"[ERROR] [Core] pending", b"[DEBUG] [Audio] pending"):
+            with self.subTest(tail=tail), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + tail) as read, \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", return_value=0.0), \
+                    mock.patch.object(smoke.time, "sleep") as sleep:
+                self.assertEqual(owner.completed_core_frame_count(), 1)
+                read.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_owned_exact_count_cannot_hide_pending_audio_or_ambiguous_prefix(self):
+        process = mock.Mock(stdin=mock.Mock())
+        owner = smoke.OwnedActiveSceneInput(
+            process, Path("core.log"), Path("reply.log"), Path("slot.replay0"),
+            Path("state"), deadline=1.0)
+        tails = [b"[", b"[INFO] ", b"[libretro INFO] ", b"unknown",
+                 b"[INFO] [Core] glueyneo: MVS audio frame: 2 ",
+                 self.SECOND[:-8], self.SECOND[:-1]]
+        for tail in tails:
+            with self.subTest(tail=tail), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + tail), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 2.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                    owner.completed_core_frame_count()
+
+    def test_suffix_baseline_waits_for_pending_row_and_preserves_exact_overshoot(self):
+        process = mock.Mock()
+        clock = [0.0]
+        # A pending second row cannot become the suffix baseline. Only after
+        # it completes is the next requested row unambiguously sequence 3.
+        with mock.patch.object(smoke, "read_frontend_log", side_effect=[
+                self.FIRST + self.SECOND[:-8],
+                self.FIRST + self.SECOND + b"[INFO] [Audio] pending"]), \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(smoke.time, "sleep", side_effect=lambda _seconds: clock.__setitem__(0, 0.1)):
+            baseline = smoke.read_live_frontend_audio_frame_snapshot(Path("core.log"), process, 1.0)
+        self.assertEqual(len(baseline), 2)
+        third = self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1)
+        fourth = self.SECOND.replace(b"frame: 2 ", b"frame: 4 ", 1)
+        for suffix, expected in ((third[:-8], "missing"), (third, "exact"),
+                                 (third + fourth, "overshoot")):
+            with self.subTest(suffix=expected), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + self.SECOND + suffix), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 2.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                if expected == "missing":
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                        smoke.wait_for_private_frontend_frame_rows(Path("core.log"), process, len(baseline) + 1, 1.0)
+                else:
+                    rows = smoke.wait_for_private_frontend_frame_rows(Path("core.log"), process, len(baseline) + 1, 1.0)
+                    self.assertEqual(len(rows), 3 if expected == "exact" else 4)
 
     def test_complete_checkpoint_allows_pause_before_partial_tail_reaches_eof(self):
         process = mock.Mock(pid=731, returncode=None)

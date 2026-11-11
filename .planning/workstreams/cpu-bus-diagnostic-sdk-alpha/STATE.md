@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase09 Plan09-05 paused frontend lifetime failure preserved; reviewed pause-entry repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
+stopped_at: "Phase09 Plan09-05 stable-pause snapshot timeout preserved; conservative tail repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
 last_updated: "2026-11-11T20:19:00+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase09 pause lifetime traced against pinned frontend; offline repair verified and actual proof pending
+last_activity_desc: Phase09 paused-tail snapshot audited across consumers; conservative offline repair verified, actual proof pending
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,23 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+At `7712c408`, compatibility/route/paired audio passed strict actuals. The
+exporter held special FRAMEADVANCE pause, then its exact-baseline audio snapshot
+timed out waiting for a final log newline. No state save/import or SRAM policy
+ran. The historical pending tail bytes were not captured, so its type remains
+unknown. A conservative reader repair accepts validated completed rows only
+when a pending tail has pinned frontend subsystem framing, positively distinct
+from core/audio logging. Ambiguous or incomplete audio rows still wait and
+cannot establish counts. The real exporter/real-parser lifecycle, seed, active
+count and suffix controls cover the remaining consumers; baseline RED, fixed
+GREEN, incomplete-row negatives and unsafe-acceptance mutation are recorded in
+[paused-tail debug record](../../debug/phase09-paused-log-tail.md). Full smoke/LB2
+pass. Future timeouts retain bounded tail evidence privately, with a public
+receipt privacy regression. Fresh actual proof remains necessary; an ambiguous
+tail can still correctly block and will then have diagnostic evidence.
+Independent incremental review is clean at
+`build/phase09/paused-log-tail-repair-review.md`; parent combined recheck passes.
 
 At `906cc1a2`, compatibility/route/paired audio again passed strict actuals.
 Continuation cleared the observation cap and reached manual frame advancement,
