@@ -438,3 +438,55 @@ opt-in is constrained to recovery-only, and strict saved-report validation runs
 before service construction. Diff and completion-contract checks pass. A fresh
 full background campaign at the committed source is next; no current-scene or
 recovery admission is claimed from these host regression checks.
+
+
+## ce0fdd50 full background campaign (running)
+
+Both active-scene and default recovery activation are disabled. Exact Phase 09
+pin preflight passed before/after the isolated observation build. A new complete
+bulk campaign is running serially with all frozen audio/visual predicates and
+caps unchanged. No --foreground-notification option was supplied. Background
+notification may remain unknown, leaving the outer receipt incomplete; only
+strictly validated complete frontend scene/audio evidence can feed the existing
+separate recovery-only continuation. Explain its specific frozen foreground
+visibility criterion before any explicit bounded opt-in.
+
+- Invocation/PID/start/source/log/completion records: `build/phase08-06/full-campaign-d487630c0130406c9ddd6274d0685406/`
+- Native outer tool session: 74676 while available. Inspect durable completion
+  and exact PID/start before any further launch; never duplicate a live run.
+- Monitor helper: `build/phase08-06/monitor_campaign.py` with that directory.
+- HEAD/source must remain stable through acquisition and any saved-evidence
+  continuation. No current acceptance is claimed while this campaign runs.
+
+
+## ce0fdd50 completed background acquisition; relative recovery path repair
+
+The full background campaign ended after 1690.039 seconds, exit 0, with no
+RetroArch process left. All ten separate cold visual cases, native RGB replay,
+scene/composition/action/control predicates and all four audio routes/paired
+controls pass. Before changing source, the plan-derived retained scene/audio
+validator reread current identities, captures and PCM and passed. This validates
+that covered-source frontend evidence; the outer receipt remains incomplete.
+The frontend CLI exit is not a final ZIP acceptance gate.
+
+- Incomplete outer receipt: `local/qualification/phase08-zip-14b5743f34f54fc097d90282a4c7c50c.json`
+- Complete raw frontend report: `local/qualification/phase06/run-cbb2a6a38b3948719885beb921768091/frontend-report.json`
+- Exact plan-derived scene-only validator: `build/phase08-06/validate_scenes.py`
+
+Recovery launched no child. The actual CLI supplied a relative report root;
+recovery built a relative scratch/BIOS directory, while launch destination
+validation requires absolute paths. The generated config has the same normalized
+settings digest as the visuals but fails the absolute-destination check. Earlier
+standalone diagnostics used absolute roots and therefore missed this real CLI
+shape. No notification, retry or sentinel outcome is promoted from that attempt.
+
+The regression first fails on the relative production root, then exercises a
+real config writer/validator round-trip. The wrapper now rejects a symlink run
+entry, resolves the existing owned report directory before creating recovery
+subdirectories, and fails closed on resolution/creation errors. Identity and
+acceptance checks are unchanged. All 31 affected qualification tests pass in
+2.569 seconds and focused independent review is clean. The tested core and all
+failed outputs are preserved. A short actual production-wrapper background
+recovery probe is required before another full current-source campaign. The
+prior complete scenes stay covered-source evidence; no helper hash alias or
+stale-report promotion is introduced by the repair.

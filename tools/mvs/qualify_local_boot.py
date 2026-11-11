@@ -7037,14 +7037,16 @@ def _run_phase08_zip_recovery_observation(
             len(media_pair) != 2 or frontend_identity is None or
             configuration_identity is None or recovery_input_identity is None):
         return base
-    recovery_root = Path(run_directory) / "phase08-recovery"
-    progress, scratch, captures = (recovery_root / name
-                                   for name in ("progress", "scratch", "captures"))
     try:
+        if Path(run_directory).is_symlink():
+            return base
+        recovery_root = Path(run_directory).resolve(strict=True) / "phase08-recovery"
+        progress, scratch, captures = (recovery_root / name
+                                       for name in ("progress", "scratch", "captures"))
         recovery_root.mkdir(mode=0o700, exist_ok=False)
         for directory in (progress, scratch, captures):
             directory.mkdir(mode=0o700, exist_ok=False)
-    except OSError:
+    except (OSError, RuntimeError):
         return base
     produced = smoke.run_phase08_zip_recovery_sequence(
         run_nonce=run_nonce, game_zip=Path(media_pair[0]),

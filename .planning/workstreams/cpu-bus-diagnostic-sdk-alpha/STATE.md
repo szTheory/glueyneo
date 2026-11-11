@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Autonomous v0.3 run active: foreground campaign interrupted cleanly for user background preference; automatic activation disabled; background visual passes; explicit notification opt-in implemented; checks and review pass; full background campaign next"
-last_updated: "2026-11-11T00:44:52.999482Z"
+stopped_at: "Autonomous v0.3 run active: full background scenes/audio pass; recovery relative-path prelaunch defect repaired and reviewed; production wrapper probe next"
+last_updated: "2026-11-11T01:29:44.572214Z"
 last_activity: 2026-11-10
-last_activity_desc: User corrected disruptive foreground launches; preference saved globally; current campaign interrupted with clean frontend shutdown; background-default regression passes
-state_head: 7872cfcb
+last_activity_desc: All10backgroundvisuals/all4audio andstrictretainedscenevalidation pass atce0; recovery relative BIOS path rejected beforelaunch; absolute root repair passesregressionreview
+state_head: ce0fdd50
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 live qualification and repair active
-Last activity: The user requires background launches by default across future sessions; foreground is allowed only for a specific genuine test need, explained before bounded activation. This supersedes blanket ZIP activation and throughput-based fallback. Root interrupted the exact recorded 7872cfcb campaign PID through its cleanup handlers: 1833.223 seconds, exit -2, empty frontend set, no outer report. Four audio roles and eight visual cases completed at that source, but the campaign is incomplete and cannot be promoted. Its core and outputs remain private and unchanged. Automatic activation is disabled in the production ZIP caller and the affected 29 checks pass, including the default-background guard. The current background cold visual passes; explicit default-off notification activation passes full smoke, affected qualification checks and independent review. No frontend is running. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Last activity: The ce0fdd50 full background campaign finished in 1690.039 seconds with all ten cold visuals, native RGB replay, scene/control semantics and all four audio roles passing. Strict retained current-source scene/audio validation passed before source repair. The outer receipt remains incomplete: relative recovery scratch/BIOS paths failed strict absolute-destination validation before any recovery child launched. Root reproduced and repaired this boundary, and all 31 affected qualification checks plus independent review pass. All evidence/core bytes remain preserved. No frontend is running. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
 Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
-Next action: Background cold visual passes at e1837ae4 in 78.975 seconds with six captures and clean shutdown; an owned-PID readback confirms it stayed out of foreground. Commit explicit notification opt-in, refresh isolated observation metadata with pin checks, then continue the full background campaign and separately bound recovery continuation without automatic focus changes. Diagnose background failures within unchanged caps; do not use a timeout as foreground authorization. A specific foreground-only notification check must be explained before any bounded activation. Root continues; no user action is needed.
+Next action: Commit the relative recovery-root repair, refresh isolated observation metadata with exact Phase 09 pin preflight before/after, and run a short actual production-wrapper background recovery probe using the real relative report-root shape. Only after that probe verifies both child lifecycles/neutral retry/sentinels/cleanup rerun the full current-source background campaign. Keep all activation default off; explain the specific frozen window-visibility need before any separate recovery-only --foreground-notification opt-in. Prior full scene evidence is covered-source only after this helper change. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 

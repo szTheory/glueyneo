@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**The user requires background launches by default; blanket activation is superseded. Root interrupted the latest campaign cleanly after all four audio routes and eight visual cases completed; no outer receipt was produced and nothing is promoted. The production caller and recovery both default to no activation. Explicit notification opt-in is restricted to saved-report ZIP recovery-only mode and passes regression and independent review. Background diagnosis/qualification continues within existing caps; a specific foreground-only check must be explained before activation. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**All ten background visual cases, native RGB replay, scene/control semantics and four audio routes pass at ce0fdd50, with strict retained scene/audio validation. Recovery rejected a relative BIOS-directory destination before launch; that boundary is repaired and reviewed, with a real production-wrapper probe next. Earlier evidence is preserved at its covered source and does not promote a stale receipt. Activation stays off by default, with explicit notification opt-in confined to saved-report recovery-only mode. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 

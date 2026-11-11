@@ -1855,6 +1855,41 @@ class Phase08RecoveryCliTests(unittest.TestCase):
 
 
 class Phase08RecoveryContinuationCliTests(unittest.TestCase):
+    def test_relative_report_root_produces_absolute_valid_recovery_destinations(self):
+        from tools.mvs import qualify_local_boot as q
+        smoke = q._load_retroarch_smoke()
+        identity = [{"path": "/private/game.zip", "size": 10, "sha256": "1" * 64},
+                    {"path": "/private/bios.zip", "size": 20, "sha256": "2" * 64}]
+        def produce(**kwargs):
+            for name in ("progress_directory", "scratch_directory", "capture_root"):
+                self.assertTrue(kwargs[name].is_absolute(), name)
+                self.assertTrue(kwargs[name].is_dir())
+            work = kwargs["capture_root"] / "work"
+            screenshots = kwargs["capture_root"] / "screenshots"
+            system = kwargs["scratch_directory"] / "system"
+            states = work / "savestates"
+            for path in (work, screenshots, system, states):
+                path.mkdir()
+            config = smoke.write_frontend_config(
+                work, screenshots, direct_log=True, system_directory=system,
+                savestates=states, process_local_input=True)
+            with config.open("a") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            self.assertTrue(smoke.validate_active_config_destinations(
+                config.read_text(), work, screenshots, system_directory=system,
+                savestates=states, process_local_input=True))
+            return {}
+        adapter = mock.Mock()
+        adapter.run_phase08_zip_recovery_sequence.side_effect = produce
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as temporary:
+            relative = Path(temporary).relative_to(Path.cwd())
+            q._run_phase08_zip_recovery_observation(
+                adapter, relative, run_nonce="a" * 32, child_invocations=[],
+                input_identity=identity, code_identity={}, frontend_identity={},
+                configuration_identity="5" * 64,
+                media_pair=(Path("/private/game.zip"), Path("/private/bios.zip")), services={})
+        adapter.run_phase08_zip_recovery_sequence.assert_called_once()
+
     def test_ordered_zip_manifest_identity_is_role_bound_for_recovery(self):
         from tools.mvs import qualify_local_boot as q
         identity = [
