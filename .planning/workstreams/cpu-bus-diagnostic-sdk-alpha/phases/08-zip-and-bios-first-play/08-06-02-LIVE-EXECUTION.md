@@ -586,3 +586,79 @@ review found no concrete defect, and diff checks pass. The next current-source
 steps are a fresh exact optimized build/compiled contract run and the original
 omitted-fire input schedule as one actual bounded background diagnostic. No
 Release frontend qualification is claimed from the prototype or unit checks.
+
+
+## 6f7142e6 optimized current-source control pass and full campaign (running)
+
+The actual production optimized builder and read-only current-core lookup pass
+with one identical artifact hash and the guarded profile. Exact Phase 09 pin
+preflight passes before/after the isolated build. The exact rebuilt artifact's
+nine compiled CPU/protocol/ZIP/audio/observation checks pass in 14.36 seconds.
+
+The original omitted-fire scripted input was then exercised as a new actual
+background diagnostic using this optimized core. It completed in 77.535 seconds
+under the unchanged 120-second cap, with sampled-input/callback/horizon checks
+and clean frontend shutdown. The older Debug normal trace supplied scripted
+input data only; no Debug receipt, PCM or capture was admitted as Release evidence.
+This diagnoses throughput headroom without focus, priority or OS changes.
+
+- Actual control diagnostic: `local/qualification/phase06/run-5a9a51a43f6d4ca2a14eb02d2e9369f5/optimized-control-diagnostic.json`
+
+A fresh full optimized background campaign is now running. It must independently
+acquire every frozen cold visual/audio/control case at this exact source/core;
+no prior Debug/prototype/diagnostic receipt substitutes. Recovery activation
+remains default-off. After complete current frontend validation, the existing
+recovery-only continuation can bind the final required notification evidence
+through explicit bounded opt-in explained beforehand.
+
+- Durable invocation/PID/start/source/report/log/completion: `build/phase08-06/full-campaign-59f1655118484bcf9c435e1445d2c251/`
+- Native outer tool session: 54543 while available. Check exact PID/start and
+  durable completion before any launch; do not duplicate a live campaign.
+- Monitor helper: `build/phase08-06/monitor_campaign.py` with that directory.
+- Keep HEAD/source stable through acquisition and any saved-evidence recovery.
+
+
+## 6f7142e6 visual timeout and pending host-pacing decision
+
+The optimized full campaign finished after619.772 seconds, exit1, with all four
+audio/native/control routes passing. First visual timed out at4492 callbacks,
+lastV4486, five captures, no runtime fault and empty frontend cleanup. Active
+replay installation at18.335 seconds and first capture at118.242 seconds place
+the dominant delay in active visual progression rather than startup/capture
+work. The original receipt and every failed output remain incomplete.
+
+The one-setting private `video_vsync=false` instrumented diagnostic completed
+in79.085 seconds with six captures; all six match native RGB replay. Exact core/
+source identity, canonical one-setting delta and identical active BSV bytes are
+verified. The current frozen-config guard intentionally rejects it. It is not
+acceptance evidence and no production policy has changed. Independent review
+requires an explicit owner decision before admitting this host-pacing delta.
+See [the concrete proposal and source/uncertainty record](08-HOST-PACING-DECISION.md).
+
+
+## Owner approved the test-only host-pacing exception
+
+At 2026-11-11T02:37:18.186113Z the owner explicitly selected the recommended test-only VSync
+exception. Implement only the approved private process-local false setting,
+keep normal player defaults true, bind full actual configuration/source/core
+identities, retain every original guest/input/image/audio/120-second criterion,
+and acquire fresh complete evidence. Approval is not a pass or permission to
+rewrite old receipts. No renewed per-field permission is needed for this policy.
+
+
+Approved VSync policy implementation is complete. Private process-local configs
+write/require false; ordinary/Phase09 configs retain true. Missing, duplicate,
+true and other private VSync values reject. Historical transfer reconstructs
+only the known old true line and existing explicit input/safety policy while
+binding the full actual false config. Frozen files/hashes stay unchanged.
+
+Focused RED assertions failed before the repair. After the final source change:
+full smoke322 tests (one existing skip) pass in18.361 seconds; affected
+qualification31 pass in2.144 seconds; LB2 frontend238 pass in4.202 seconds.
+Expected CLI-negative usage/report-write messages remain negative test output.
+A real generated production config matches the exact frozen baseline through
+only the approved transfer. Independent review is clean, including normal/
+Phase09 defaults, strict private values and rejection of unrelated config deltas.
+Next: source freeze, exact isolated build/pin checks, one production background
+visual/native check, then every fresh original acceptance case. None of these
+host regressions or the approval promotes an old receipt.

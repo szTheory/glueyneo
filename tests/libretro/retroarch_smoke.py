@@ -6298,6 +6298,8 @@ def validate_active_config_destinations(
             "sort_savestates_by_content_enable": "false",
             "sort_savefiles_by_content_enable": "false"}.items()):
         return False
+    if process_local_input and settings.get("video_vsync") != "false":
+        return False
     if process_local_input and any(
             settings.get(key) != "nul" for key, _value in FRONTEND_GAME_INPUT_BINDINGS):
         return False
@@ -6385,13 +6387,14 @@ def write_frontend_config(work: Path, screenshots: Path, *, direct_log: bool = F
         f'{key} = "{("nul" if process_local_input else value)}"'
         for key, value in FRONTEND_GAME_INPUT_BINDINGS
     ]
+    video_vsync = "false" if process_local_input else "true"
     settings = [
                 'video_driver = "gl"',
                 'video_fullscreen = "false"',
                 'video_windowed_fullscreen = "false"',
                 'video_scale = "2"',
                 'video_smooth = "false"',
-                'video_vsync = "true"',
+                f'video_vsync = "{video_vsync}"',
                 'pause_nonactive = "false"',
                 'video_gpu_screenshot = "false"',
                 'notification_show_screenshot = "false"',

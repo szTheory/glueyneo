@@ -5331,10 +5331,10 @@ def _active_frontend_configuration_matches_historical(
             capture_directory=capture_directory, system_directory=system_directory
         ) == historical_identity
 
-    # Older configs mapped game actions to host keys. The current process-local
-    # config pins those same entries to "nul"; reconstruct only the known prior
-    # values for comparison while keeping current_identity bound to the complete
-    # neutral config above.
+    # Older configs used host-key game bindings and VSync. The current
+    # process-local config neutralizes the bindings and disables VSync;
+    # reconstruct only these exact known historical values for comparison while
+    # keeping current_identity bound to the complete current config above.
     smoke = _load_retroarch_smoke()
     historical_input_bindings = dict(smoke.FRONTEND_GAME_INPUT_BINDINGS)
     player2_keys = {
@@ -5349,6 +5349,8 @@ def _active_frontend_configuration_matches_historical(
                 continue
             if key in historical_input_bindings:
                 line = f'{key} = "{historical_input_bindings[key]}"'
+            elif key == "video_vsync":
+                line = 'video_vsync = "true"'
             reconstructed_lines.append(line)
         return _frontend_configuration_identity(
             "\n".join(reconstructed_lines), work_directory=work_directory,

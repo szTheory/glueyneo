@@ -18,6 +18,13 @@ authorization. Use `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha` after con
 reset to continue Phases 08–10 and milestone lifecycle; backlog 999.1 is excluded.
 Current evidence/remaining defects and the full authority record are in STATE.
 
+Current execution: the owner approved the exact
+[test-only host-pacing exception](phases/08-zip-and-bios-first-play/08-HOST-PACING-DECISION.md).
+Task08-06-02 is implementing that private setting with strict configuration
+binding, unchanged guest/input/image/audio/cap predicates and fresh evidence.
+Normal player VSync remains on. Background launch defaults are enforced, no
+phase is complete, and no prototype/approval promotes an unknown outcome.
+
 All four v0.2 phases are complete; final executed plan **07-09**. All 16 requirements and current goal/UAT gates passed before archival. [Closeout](milestones/v0.2-CLOSEOUT.md) records the five approved scanner acknowledgments, ten deferred audit items, source identities and evidence limits. No runtime or package qualification is added by archival. Public SDK v0.2.3 remains separately bound to its immutable delivered source.
 
 **Completed workflow:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.

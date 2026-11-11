@@ -6,11 +6,11 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Autonomous v0.3 run active: Debug background timeout diagnosed; isolated optimized build matchesboundedoutputs andfullPCM; optimized profilewiring checked/reviewed; exact build and background control probe next"
-last_updated: "2026-11-11T01:50:41.590436Z"
+stopped_at: "Autonomousv0.3runactive: ownerapprovedtest-onlyVSyncfalse; privateprofileimplementation/regressions/reviewpass; sourcefreezeandfreshacquisitionnext; nodefaultplayerchange"
+last_updated: "2026-11-11T02:37:18.186113Z"
 last_activity: 2026-11-10
-last_activity_desc: Debugcontroltimeout4462/4514 nofault; existingReleaseprototype~4xprefixCPU, exactstate/RGB/prefixPCM/full4503PCMmatch;9compiledchecks pass
-state_head: cb5feca4
+last_activity_desc: ExplicitownerapprovalreceivedforoneprivateVSyncfield; normalsyncTrue/alloriginalcriteriaremain; implementationandfreshvalidationauthorized
+state_head: 6f7142e6
 progress:
   total_phases: 3
   completed_phases: 0
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 live qualification and repair active
-Last activity: The cb5feca4 Debug background campaign stopped after 347.671 seconds: normal audio passes, omitted-fire times out 52 callbacks short without core fault. Cleanup is empty and no outer report exists. Root measured an isolated existing Release profile, preserving all pins/criteria: 120-frame state/RGB/PCM/sample-count equality, full 4503-frame Debug PCM equality in 30.293 seconds, about4x prefixCPU improvement, and nine compiled protocol/CPU/ZIP/audio checks pass. Separate raw input/cycle-log equality is unavailable and recorded. Independent review confirms no Debug-only frozen guard. Optimized observation build/read wiring, bounded cache checks and two-job builds pass five profile/freshness regressions plus31affected qualification checks and independent review. No frontend is running. See [live execution](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Last activity: The owner explicitly selected the test-only VSync exception. The approved video_vsync=false private profile is implemented; normal defaults stay true. Smoke322/qualification31/LB2238 tests, the exact frozen transfer and independent review pass. Full current configuration/source/core binding and every original guest timing/input/image/audio/120-second criterion remain mandatory, with fresh acquisition and no old-profile receipt mixing. The earlier prototype remains diagnostic-only. No frontend is running. Exact decision/provenance is in phases/08-zip-and-bios-first-play/08-HOST-PACING-DECISION.md; no additional per-field approval is needed.
 Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
-Next action: Commit the reviewed optimized observation profile, build its exact artifact and rerun compiled contracts with exact Phase09 pin preflight before/after. Use one bounded background audio/control slice to establish headroom before a fresh full current-source campaign. Importer/qualifier remainDebug; no mixing Debug/Release receipts or changingfrozencriteria/caps/focusdefaults. Existingexplicitnotificationprobe passes but finalsame-campaign recovery linkage remains required. Root continues; no user action is needed.
+Next action: Reconcile and commit the approved private VSync implementation and evidence. Refresh the isolated optimized core with exact Phase09 pin preflight around build, then one production background visual/native check and fresh full acquisition under unchanged limits. Explain any genuinely required bounded notification opt-in separately; never foreground for throughput. FreshPhase09 actualreceipts stillfollow finalsharedhelperfreeze. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
@@ -1085,3 +1085,46 @@ access granted; no OS permission was requested or changed. Recovery still
 needs its actual owned-window notification/OCR result. No keyboard injection
 is used by its two-child load/retry path. No user action is needed while
 implementation continues.
+
+
+## Continuity after host-pacing approval
+
+The active named step remains Phase08 execute, Plan08-06, Task08-06-02. Task01
+and every other completed plan stay completed; Phase08 itself is not complete.
+The installed summary-presence index reports no missing summaries, but the
+08-06 summary is partial/blocked, but the owner has approved the exact private
+VSync exception. Implement and validate that policy without asking again. Do not
+skip Task02 or start phase acceptance solely from that index.
+
+No frontend process remains (scoped read-only PID check passed). Global
+background preference, live/failed/prototype files, original input bindings,
+optimized core pin and decision proposal were read and checked. Context may be
+cleared if this checkout and ignored local qualification/core/media/capture
+files are kept; a fresh clone lacks the private evidence. Native tool sessions
+listed historically are complete and must not be resumed as live work.
+
+During the previous decision pause, Phase09 read-only preparation identified that the base saved
+execution.env does not match the latest Task01 manifest. Use the matching
+same-stem overlay or a fresh overlay, never silently mix roots. A draft
+`build/phase09/allocate_fresh_manifests.py` is syntax checked but NOT executed;
+it allocates new route/audio/input-compat roots and source-bound manifests from
+the established input template only after final shared-helper freeze. It does
+not replace old manifests, inputs, pins, outputs or execution.env. Strict-load
+both new route/audio manifests before launch. Task01 no-focus actual export/
+import/suffix and its strict validator precede Task02 route→binding prepare→
+audio→binding finalize, then Task03 continuation/policies and strict validators.
+Preserve all previously approved caps/source/selector/state/PCM predicates and
+first-call scoped Cocoa context; never repeat a known sandbox abort first.
+
+Continue the approved policy in this chat or run
+`$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha` to continue the same
+Task08-06-02 branch and Phases08–10 only (999.1 remains excluded). The explicit approval
+covers only the exact conditional proposal followed by fresh evidence; it does
+not pass unknowns. The earlier decision wait is resolved.
+After actual completion, reconcile/check all Phase08 summaries, then installed
+aggregation → verify:post validate-phase/Nyquist and secure-phase/security gate
+→ execute:post code review/disposition → manifest-gated regression step → fresh
+verifier/fingerprint/status → roadmap. Current manifest excludes regression,
+partial-wave and gap-closure steps; requery installed hooks when resuming.
+The separate DEL-07 actual published/downloaded delivery gate remains Pending
+through phase verification and has no circular dependency on phase acceptance.

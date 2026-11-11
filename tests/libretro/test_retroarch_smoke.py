@@ -3616,6 +3616,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             process_local = smoke.write_frontend_config(
                 work, work, process_local_input=True).read_text()
 
+        self.assertIn('video_vsync = "true"', normal)
+        self.assertIn('video_vsync = "false"', process_local)
         for player, keys in ((1, p1_keys), (2, p2_keys)):
             for key in keys:
                 binding = f'input_player{player}_{key}'
@@ -3644,6 +3646,31 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 text.replace('input_player1_up = "nul"\n', "", 1),
                 text.replace('input_player2_x = "nul"', 'input_player2_x = "o"', 1),
                 text.replace('input_player1_l3 = "nul"', 'input_player1_l3 = "q"', 1)):
+            with self.subTest(changed=changed != text):
+                self.assertFalse(smoke.validate_active_config_destinations(
+                    changed, work, captures, savestates=savestates,
+                    process_local_input=True))
+
+    def test_process_local_config_validator_requires_private_vsync_false(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            captures = work / "captures"
+            savestates = work / "savestates"
+            captures.mkdir()
+            savestates.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, savestates=savestates, process_local_input=True)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text()
+
+        self.assertTrue(smoke.validate_active_config_destinations(
+            text, work, captures, savestates=savestates, process_local_input=True))
+        for changed in (
+                text.replace('video_vsync = "false"\n', "", 1),
+                text.replace('video_vsync = "false"', 'video_vsync = "true"', 1),
+                text.replace('video_vsync = "false"', 'video_vsync = "off"', 1),
+                text + 'video_vsync = "false"\n'):
             with self.subTest(changed=changed != text):
                 self.assertFalse(smoke.validate_active_config_destinations(
                     changed, work, captures, savestates=savestates,

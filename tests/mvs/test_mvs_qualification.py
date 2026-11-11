@@ -323,6 +323,8 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                     continue
                 if key in historical_keyboard:
                     line = f'{key} = "{historical_keyboard[key]}"'
+                if key == "video_vsync":
+                    line = 'video_vsync = "true"'
                 if key == "savestate_directory":
                     line = f'savestate_directory = "{work}"'
                 historical_lines.append(line)
@@ -331,6 +333,8 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 capture_directory=captures, system_directory=system)
             self.assertIsNotNone(current)
             self.assertIsNotNone(historical)
+            self.assertIn('video_vsync = "false"', text)
+            self.assertIn('video_vsync = "true"', historical_lines)
             self.assertTrue(q._active_frontend_configuration_matches_historical(
                 historical, current, text, work_directory=work,
                 capture_directory=captures, system_directory=system,
@@ -355,6 +359,9 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 process_local_input=True))
             for old, new in (('input_player2_up = "nul"', 'input_player2_up = "u"'),
                              ('input_player2_up = "nul"\n', ''),
+                             ('video_vsync = "false"', 'video_vsync = "true"'),
+                             ('video_vsync = "false"', 'video_vsync = "off"'),
+                             ('video_vsync = "false"\n', ''),
                              ('video_scale = "2"', 'video_scale = "3"')):
                 changed = text.replace(old, new)
                 changed_identity = q._frontend_configuration_identity(

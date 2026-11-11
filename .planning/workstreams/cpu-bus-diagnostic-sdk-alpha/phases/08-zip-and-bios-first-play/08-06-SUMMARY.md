@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**Covered-source Debug scene/audio evidence passes, and production recovery including the bounded explicit notification probe passes at cb5feca4. A later Debug background timeout is diagnosed as throughput without a core fault. The isolated existing optimized profile matches bounded state/RGB/PCM and full retained PCM, passes compiled contracts, and its guarded build/read wiring passes regression and independent review. A fresh optimized background control probe and full current-source acquisition remain necessary. No Debug/Release evidence mixing or foreground throughput fallback is allowed. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**The owner explicitly approved VSync off for private process-local qualification only, with normal defaults on and every original criterion unchanged. The exact field, strict config/historical-transfer guards and negative/default-preservation regressions are implemented and under integrated review. Earlier prototype evidence stays diagnostic-only; fresh current-source production acquisition is still required. Task08-06-02 and all six Phase08 requirements remain incomplete; see [the approved decision](08-HOST-PACING-DECISION.md) and [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 

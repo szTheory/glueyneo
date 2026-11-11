@@ -128,6 +128,16 @@ fallback. Keep the existing test caps and evidence criteria. This correction
 supersedes blanket Phase 08 ZIP activation assistance; normal runs and Phase 09
 no-focus checks preserve foreground ownership.
 
+**Approved private host-pacing policy:** the owner explicitly approved
+`video_vsync=false` only for the automated process-local qualification profile;
+ordinary player/default configs stay true. This is the exact test-only exception
+in the active Phase08 host-pacing decision, conditional on every original guest
+clock/input/capture/native RGB/audio/120-second predicate and fresh source/core/
+config binding. Implement its concrete fields, strict historical reconstruction,
+negative/default-preservation tests and documentation without asking again for
+each slice. It is not permission to change unrelated settings, guest pacing,
+limits, or normal player defaults, and it admits no prototype or stale receipt.
+
 ### Codex Git metadata access
 
 Standing workflow correction, 2026-10-31: Codex's macOS `workspace-write`
@@ -782,7 +792,7 @@ on this host. Use the explicitly guarded observation build profile in the
 qualifier, keep importer/development builds and pinned evidence separate, bound
 build jobs, and run the relevant compiled contracts. A profile change gets fresh
 artifact/source-bound actual evidence; it does not permit mixing old receipts,
-changing guest clocks or frozen frontend settings, increasing deadlines, or
+changing guest clocks or unapproved frozen frontend settings, increasing deadlines, or
 claiming an unmeasured raw trace/performance result.
 
 Phase 09 local qualification lesson (2026-11-09): after changing the
