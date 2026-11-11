@@ -504,3 +504,44 @@ The historical passes remain intact; they do not qualify today's source.
 `docs/audio-contract.md` now states this limit explicitly. After Phase 08
 source settles, refresh Task 01 and the actual route/audio evidence before
 Task 03. No requirement, plan or phase was promoted by this reconciliation.
+
+## Source-bound Plan 09-05 actuals checkpoint (2026-11-11)
+
+The current frozen source revision is `06104553b1d19f364f825a831ced283cca57ce2a`.
+The isolated `sdk_state_process` target build and tiny public diagnostic export
+passed after pin preflight; preflight and postflight preserved the pinned
+debug cores. The fresh input-compatibility run passed in 60.729 seconds and
+its strict no-launch validator passed. The current fresh route/audio sequence
+also passed: route in 69.666 seconds, strict route validation, audio binding
+preparation, matched-action/omission audio in 148.407 seconds, binding
+finalization, and strict audio validation. A first route attempt was
+interrupted by an error in the outer progress relay before evidence was
+produced; it was preserved, and the actual sequence was rerun with a fresh
+manifest/output root.
+
+Task 03 stopped at the fresh continuation actual. Its public receipt is `fail`
+at `observations`; the private report says the frontend exited before the live
+audio-frame snapshot was accepted. The retained exporter logs contain 3,434
+complete audio-frame rows, then show replay EOF, replay completion, and core
+unload. The scheduled pause checkpoint was sequence 3,253 and capture was
+sequence 3,433. The finite replay therefore reached EOF before the live
+snapshot observer accepted the rows. This was an orderly replay completion,
+not the fixed 120-second timeout. No pause, state save, importer, continuation
+comparison, or SRAM policy was reached. The failure evidence and output root
+remain preserved; no retry was made.
+
+The policies mode and the five final no-launch validators remain gated and
+were not run. Cleanup reaped the owned frontend, and no unrelated process was
+stopped. No source or test files were changed, no commit was made, and HEAD
+remained fixed during actual acquisition. Plan 09-05, FRONT-04, and Phase 09
+remain incomplete; no summary or global state/roadmap/requirements update is
+appropriate yet.
+
+Next action: the parent executor owns the harness/test diagnosis and any
+in-scope repair. The process-local replay must stay available long enough for
+the pause observer to accept its checkpoint without changing the VSync policy
+or any existing time/frame caps. After a reviewed repair, refresh the frozen
+witness and allocate fresh manifests/output roots, then rerun the
+source-bound actual sequence and the gated validators. Context can be cleared;
+the next actor is the parent executor, continuing the already-authorized
+debugging scope.

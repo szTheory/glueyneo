@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase08 local gates verified; DEL07 separate shipping open; continuing independent Phase09 Plan09-05 actuals"
+stopped_at: "Phase09 Plan09-05 continuation failure preserved; reviewed complete-row waiter repair ready for fresh source-bound actuals; Phase08 DEL07 separate shipping open"
 last_updated: "2026-11-11T18:29:09.222775+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase08 local verification complete except separate shipping; independent Phase09 actual continuation starts
+last_activity_desc: Phase09 continuation EOF race reproduced offline and repaired; fresh source-bound actuals pending
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,23 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+At frozen `06104553`, fresh input compatibility, route and paired audio passed
+their actual runs and strict validators. Fresh continuation failed before state
+export: the target-row waiter could withhold completed rows behind a partial
+later log append, delaying PAUSE until finite replay EOF. The exact historical
+interleaving was not captured; a deterministic regression reproduced this
+mechanism and failed again on runtime-only revert. The minimal waiter repair
+returns validated complete rows while preserving visible overshoot, strict
+malformed-row rejection, exit guards and deadlines. It changes no replay input,
+capture boundary, VSync policy, frame/time cap or native core. Focused and full
+offline smoke/LB2 suites passed; independent two-file review is clean.
+See [debug record](../../debug/phase09-replay-pause-eof.md) and
+`build/phase09/replay-pause-repair-review.md`. Failed actual root is
+`build/phase09/continuation-policies-e45b5257d0a54019aefdfe2b8f802741/`;
+`current_task03_run.txt` was stale and must not identify the new attempt.
+Fresh source bindings/witness/manifests and source-bound actuals are next.
+No state import or SRAM policy ran; Plan09-05/FRONT-04/Phase09 remain incomplete.
 
 Phase 08's current nonstale goal report is committed at `11e4bf7d`: 41/42
 must-haves verified, DOC-04 repaired, only Phase 08 DEL-07 qualifying publication

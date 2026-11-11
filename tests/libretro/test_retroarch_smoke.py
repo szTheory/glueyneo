@@ -7691,6 +7691,35 @@ class LiveAudioFrameSnapshotTests(unittest.TestCase):
     SECOND = (b"[libretro INFO] glueyneo: MVS audio frame: "
               b"2 101411 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n")
 
+    def test_complete_checkpoint_allows_pause_before_partial_tail_reaches_eof(self):
+        process = mock.Mock(pid=731, returncode=None)
+        commands = []
+        reads = 0
+
+        def read_log(_path):
+            nonlocal reads
+            reads += 1
+            # The next read is too late: the finite producer finishes unless
+            # its consumer has already returned and requested the pause.
+            if reads > 1 and not commands:
+                process.returncode = 0
+            return self.FIRST + self.SECOND[:-8]
+
+        with mock.patch.object(smoke, "read_frontend_log", side_effect=read_log), \
+                mock.patch.object(smoke, "frontend_exited",
+                                  side_effect=lambda _process: process.returncode is not None), \
+                mock.patch.object(smoke, "send_frontend_stdin_command",
+                                  side_effect=lambda _process, command: commands.append(command)), \
+                mock.patch.object(smoke.time, "sleep"):
+            rows = smoke.wait_for_private_frontend_frame_rows(
+                Path("unused.log"), process, 1, time.monotonic() + 2)
+            smoke.send_frontend_stdin_command(process, "PAUSE_TOGGLE")
+
+        self.assertEqual([row["sequence"] for row in rows], [1])
+        self.assertEqual(commands, ["PAUSE_TOGGLE"])
+        self.assertEqual(reads, 1)
+        self.assertIsNone(process.returncode)
+
     def test_wait_for_rows_buffers_partial_tail_until_exact_row_completes(self):
         partial = self.FIRST + self.SECOND[:-8]
         process = mock.Mock(pid=731, returncode=None)
@@ -7713,7 +7742,34 @@ class LiveAudioFrameSnapshotTests(unittest.TestCase):
                 mock.patch.object(smoke, "frontend_exited", return_value=False):
             with self.assertRaisesRegex(smoke.SmokeBlocked, "inconsistent chip frame"):
                 smoke.wait_for_private_frontend_frame_rows(
-                    Path("unused.log"), process, 2, time.monotonic() + 2)
+                    Path("unused.log"), process, 1, time.monotonic() + 2)
+
+    def test_complete_rows_beyond_target_remain_visible_for_overshoot_checks(self):
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               return_value=self.FIRST + self.SECOND + b"partial"), \
+                mock.patch.object(smoke, "frontend_exited", return_value=False):
+            rows = smoke.wait_for_private_frontend_frame_rows(
+                Path("unused.log"), process, 1, time.monotonic() + 2)
+
+        self.assertEqual([row["sequence"] for row in rows], [1, 2],
+                         "callers must see overshoot rather than a truncated target prefix")
+
+    def test_expired_row_wait_does_not_read_complete_target(self):
+        with mock.patch.object(smoke, "read_frontend_log") as read, \
+                mock.patch.object(smoke.time, "monotonic", return_value=2.0):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), mock.Mock(), 1, deadline=1.0)
+        read.assert_not_called()
+
+    def test_exited_child_cannot_supply_complete_target(self):
+        with mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST) as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=True):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "frontend exited before"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), mock.Mock(), 1, time.monotonic() + 2)
+        read.assert_not_called()
 
     def test_process_exit_with_incomplete_frame_cannot_satisfy_target(self):
         partial = self.FIRST + self.SECOND[:-8]
@@ -7721,7 +7777,7 @@ class LiveAudioFrameSnapshotTests(unittest.TestCase):
         with mock.patch.object(smoke, "read_frontend_log", return_value=partial), \
                 mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
                 mock.patch.object(smoke.time, "sleep"):
-            with self.assertRaisesRegex(smoke.SmokeBlocked, "exited before the live audio frame snapshot"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "exited before its process-local input rows"):
                 smoke.wait_for_private_frontend_frame_rows(
                     Path("unused.log"), process, 2, time.monotonic() + 2)
 

@@ -3336,8 +3336,11 @@ def wait_for_private_frontend_frame_rows(process_log: Path, process,
     while time.monotonic() < deadline:
         if frontend_exited(process):
             raise SmokeBlocked("observations", "frontend exited before its process-local input rows")
-        rows = read_live_frontend_audio_frame_snapshot(
-            process_log, process, deadline)
+        # A complete target prefix is enough to hand control back for PAUSE.
+        # Waiting for an unrelated later partial line can chase the moving
+        # replay log until EOF, preventing the caller from sending that pause.
+        rows, _pending_line = parse_live_frontend_audio_frame_snapshot(
+            read_frontend_log(process_log))
         if len(rows) >= target_count:
             return rows
         time.sleep(min(0.005, max(0.0, deadline - time.monotonic())))
