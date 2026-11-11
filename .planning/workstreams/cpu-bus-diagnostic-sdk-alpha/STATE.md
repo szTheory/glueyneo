@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase09 Plan09-05 stable-pause snapshot timeout preserved; conservative tail repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
+stopped_at: "Phase09 Plan09-05 incomplete core audio mirror identified; owned-log reader repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
 last_updated: "2026-11-11T20:19:00+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase09 paused-tail snapshot audited across consumers; conservative offline repair verified, actual proof pending
+last_activity_desc: Phase09 core audio buffering traced to stdout mirror; owned-log repair verified offline, actual proof pending
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,24 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+At `f97e1061`, compatibility/route/paired audio passed strict actuals. Fresh
+continuation again held special pause; its new private diagnostic positively
+identified an incomplete core audio row (55 pending bytes, three numeric
+fields), so the conservative reader correctly blocked. Pinned RetroArch
+`69a4f` logger source establishes that its macOS stdout mirror does not flush
+per message, while its owned log does. This continuation path redirects output
+directly rather than using the nonblocking pump. The repair binds eight exact
+audio snapshot/wait sites in seed/exporter/importer to the same owned log as
+the MVS collector; command replies stay on process output. No additional guest
+step, input/capture/sentinel change, parser weakening, cap or native change.
+Real exporter/parser/save/sentinel/importer-suffix, seed, buffered-file and
+eight independent source-binding mutation controls plus full smoke/LB2 pass.
+See [core audio flush debug record](../../debug/phase09-core-audio-flush.md).
+Independent incremental review is clean at
+`build/phase09/core-audio-flush-repair-review.md`; parent combined recheck passes.
+Historical pause-time owned row count is unavailable; fresh actual state and
+both SRAM-policy proof remain required. Every failed actual stays unchanged.
 
 At `7712c408`, compatibility/route/paired audio passed strict actuals. The
 exporter held special FRAMEADVANCE pause, then its exact-baseline audio snapshot

@@ -10168,13 +10168,13 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
         neutral_replay = start_private_bsv_replay(
             owner, replay_path, [0, 0])
         rows_before_neutral = read_live_frontend_audio_frame_snapshot(
-            process_log, process, deadline)
+            log, process, deadline)
         if not rows_before_neutral:
             raise SmokeBlocked("observations", "SRAM seed has no completed frame baseline")
         neutral_target = len(rows_before_neutral) + 1
         owner.send("FRAMEADVANCE")
         neutral_rows = wait_for_private_frontend_frame_rows(
-            process_log, process, neutral_target, deadline)
+            log, process, neutral_target, deadline)
         if (len(neutral_rows) != neutral_target or
                 neutral_rows[-1].get("sequence") != neutral_target or
                 neutral_rows[-1].get("sampled_mask") != 0):
@@ -11281,8 +11281,13 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         export_collector.process = export_process
         deadline = export_owner.deadline
         pause_checkpoint = max(1, capture_sequence - PROCESS_LOCAL_PAUSE_LEAD_FRAMES)
+        # RA69a4f verbosity.c RARCH_LOG_V flushes the owned logfile after
+        # each message. Its macOS stdout mirror is unflushed and may strand
+        # even a partial core audio row at pause. Use the same flushed source
+        # as the MVS collector for all exact audio counts; command replies
+        # remain on export_process_log. No extra guest frame is needed.
         wait_for_private_frontend_frame_rows(
-            export_process_log, export_process, pause_checkpoint, deadline)
+            export_log, export_process, pause_checkpoint, deadline)
         # Pinned RA69a4f runloop.c:7326 renders cached video during ordinary
         # PAUSE, spending --max-frames while guest/BSV progress is stopped.
         # FRAMEADVANCE enters its polling/sleep pause instead (6583-6634,
@@ -11292,7 +11297,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         export_owner.send("FRAMEADVANCE")
         _wait_for_paused_mvs_frontend(export_collector, export_process, deadline)
         paused_rows = read_live_frontend_audio_frame_snapshot(
-            export_process_log, export_process, deadline)
+            export_log, export_process, deadline)
         paused_at = len(paused_rows)
         if (paused_at > capture_sequence or
                 [row["sampled_mask"] for row in paused_rows[:paused_at]] !=
@@ -11302,7 +11307,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         while paused_at < capture_sequence:
             export_owner.send("FRAMEADVANCE")
             advanced_rows = wait_for_private_frontend_frame_rows(
-                export_process_log, export_process, paused_at + 1,
+                export_log, export_process, paused_at + 1,
                 min(deadline, time.monotonic() + 2.0))
             if (len(advanced_rows) != paused_at + 1 or
                     advanced_rows[-1].get("sequence") != paused_at + 1 or
@@ -11338,7 +11343,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 len(save_records) != 1 or save_records[0][1] != capture_sequence):
             raise SmokeBlocked("state-container", "fresh exporter did not save the exact neutral replay boundary")
         export_neutral_rows = wait_for_private_frontend_frame_rows(
-            export_process_log, export_process, capture_sequence + 1,
+            export_log, export_process, capture_sequence + 1,
             min(deadline, time.monotonic() + 2.0))
         if any(row.get("sampled_mask") != 0
                for row in export_neutral_rows[capture_sequence:]):
@@ -11513,14 +11518,14 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         suffix_replay = start_private_bsv_replay(
             import_owner, suffix_replay_path, [0, *future_masks, 32])
         rows_before_suffix = read_live_frontend_audio_frame_snapshot(
-            import_process_log, importer_process, import_deadline)
+            import_log, importer_process, import_deadline)
         suffix_row_base = len(rows_before_suffix)
         for index, expected_mask in enumerate(future_masks):
             import_owner.send("FRAMEADVANCE")
             wait_for_continuation_frame(
                 import_log, index + 1, importer_process, import_deadline)
             frame_rows = wait_for_private_frontend_frame_rows(
-                import_process_log, importer_process,
+                import_log, importer_process,
                 suffix_row_base + index + 1, import_deadline)
             if (len(frame_rows) != suffix_row_base + index + 1 or
                     frame_rows[-1].get("sampled_mask") != expected_mask):

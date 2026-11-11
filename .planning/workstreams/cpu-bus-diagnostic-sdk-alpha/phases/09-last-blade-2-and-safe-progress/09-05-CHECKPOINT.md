@@ -678,3 +678,46 @@ caps and pause schedule. Then freeze the repair, refresh the witness, allocate
 fresh manifests, and rerun the ordered actuals. Context can be cleared; the
 next actor is the parent executor, continuing the already-authorized
 debugging scope.
+
+## Conservative paused-tail repair actuals checkpoint (2026-11-11)
+
+The reviewed conservative snapshot repair is frozen at source revision
+`f97e10615f42afcc8362bccfac0cf66911aec24e`; the docs/rights gate passed at
+that revision. The prior isolated state-witness binary was preserved before
+overwrite. Configure and target-only `sdk_state_process` build passed with
+immutable pin checks before and after. The tiny public diagnostic matched the
+current revision, test-source identity, Debug configuration, and sanitizer
+`NONE`. Fresh route/audio/input-compatibility manifests strict-loaded with
+core, media, and configuration bindings aligned, and the active overlay points
+to the post-build allocation.
+
+Input compatibility passed in 87.444 seconds with its strict validator. The
+route/audio sequence passed: route in 133.746 seconds, strict route
+validation, audio binding preparation, matched-action/omission audio in
+150.633 seconds, finalization, and strict audio validation. Every wrapper
+stage reported an empty frontend process set and the source revision remained
+fixed.
+
+The continuation reached the special `FRAMEADVANCE` pause and the waiter
+confirmed a stable paused runloop. Its bounded private diagnostic recorded an
+incomplete `glueyneo: MVS audio frame` tail: 55 pending bytes with only three
+numeric fields, alongside 3,291 complete audio rows and 149 MVS observations.
+The conservative reader correctly refused to treat this core/audio tail as
+safe frontend framing, then hit the fixed snapshot boundary because no further
+frame arrived while paused. No state save/import, continuation comparison, or
+SRAM policy ran; no retry was made. The failure output remains preserved, and
+the public receipt does not contain the raw tail or its private digest.
+
+Cleanup reaped the owned frontend, confirmed by the wrapper's process-set
+check. No source/test files were changed and no commit was made. Plan 09-05,
+FRONT-04, and Phase 09 remain incomplete. Continuation strict validation, both
+SRAM policies, and the five final no-launch validators remain gated and were
+not run.
+
+Next action: the parent executor owns the diagnosis and reviewed repair. Make
+the pending audio record complete and validate it through controlled frame
+advancement before accepting a paused snapshot; preserve the existing evidence
+limits and never drop the partial core/audio record. Then freeze the repair,
+refresh the witness, allocate fresh manifests, and rerun the ordered actuals.
+Context can be cleared; the next actor is the parent executor, continuing the
+already-authorized debugging scope.
