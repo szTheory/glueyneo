@@ -6,10 +6,10 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase09 Plan09-05 observation-cap failure preserved; bounded exporter observation repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
-last_updated: "2026-11-11T18:29:09.222775+00:00"
+stopped_at: "Phase09 Plan09-05 paused frontend lifetime failure preserved; reviewed pause-entry repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
+last_updated: "2026-11-11T20:19:00+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase09 exporter observation budget reproduced offline and repaired; fresh source-bound actuals pending
+last_activity_desc: Phase09 pause lifetime traced against pinned frontend; offline repair verified and actual proof pending
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,24 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+At `906cc1a2`, compatibility/route/paired audio again passed strict actuals.
+Continuation cleared the observation cap and reached manual frame advancement,
+then the owned frontend exited at guest sequence3,296 before capture3,433.
+The localized playback-completion line does not prove causal replay EOF:
+the pinned frontend emits it during unconditional teardown. Its source shows
+ordinary pause redraws cached video against `--max-frames` without advancing
+guest/BSV time; frame-advance pause polls/sleeps without those redraws. The
+retained actual lacks the final display-frame counter, so attributing its exit
+to that budget remains an inference. The offline lifecycle regression drives
+the real exporter/waiters/atomic save-and-halt helper against that source-derived
+model: delayed baseline fails, repaired initial FRAMEADVANCE passes, and deleting
+final pause recovery fails. Initial step accounting is explicit; full smoke/LB2
+pass. See [lifetime debug record](../../debug/phase09-replay-lifetime.md).
+Independent incremental review is clean at
+`build/phase09/replay-lifetime-repair-review.md`; parent combined recheck passes.
+The next actual still must establish exact state save/import and both SRAM
+policies. Original inputs, capture/sentinel, VSync and every cap remain fixed.
 
 The next source-bound run at `01c61b47` passed compatibility, route and paired
 audio with strict validation, then reached the pause collector. It failed

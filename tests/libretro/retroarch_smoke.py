@@ -11260,7 +11260,13 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         pause_checkpoint = max(1, capture_sequence - PROCESS_LOCAL_PAUSE_LEAD_FRAMES)
         wait_for_private_frontend_frame_rows(
             export_process_log, export_process, pause_checkpoint, deadline)
-        export_owner.send("PAUSE_TOGGLE")
+        # Pinned RA69a4f runloop.c:7326 renders cached video during ordinary
+        # PAUSE, spending --max-frames while guest/BSV progress is stopped.
+        # FRAMEADVANCE enters its polling/sleep pause instead (6583-6634,
+        # 6690-6693), executing one next prefix row before holding. The exact
+        # row checks below include that row; save's atomic recovery sequence
+        # later clears this mode before HALT_REPLAY/SAVE_STATE.
+        export_owner.send("FRAMEADVANCE")
         _wait_for_paused_mvs_frontend(export_collector, export_process, deadline)
         paused_rows = read_live_frontend_audio_frame_snapshot(
             export_process_log, export_process, deadline)
@@ -11269,7 +11275,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 [row["sampled_mask"] for row in paused_rows[:paused_at]] !=
                 expected_prefix[:paused_at]):
             raise SmokeBlocked("input", "process-local BSV prefix diverged before its neutral capture row")
-        frame_advance_steps = 0
+        frame_advance_steps = 1  # Includes the step that entered special pause.
         while paused_at < capture_sequence:
             export_owner.send("FRAMEADVANCE")
             advanced_rows = wait_for_private_frontend_frame_rows(

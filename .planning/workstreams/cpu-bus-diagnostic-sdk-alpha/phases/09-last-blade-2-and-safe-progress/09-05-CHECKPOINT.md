@@ -591,3 +591,46 @@ do not raise the cap. After a reviewed fix, freeze a new source revision,
 refresh the isolated witness, and allocate fresh no-replace manifests before
 rerunning source-bound actuals. Context can be cleared; the next actor is the
 parent executor, continuing the already-authorized debugging scope.
+
+## Sparse-observation repair actuals checkpoint (2026-11-11)
+
+The reviewed sparse-observation repair is frozen at source revision
+`906cc1a28c1a27bf3fa33b976ad5ccc26fb2cfd6`; the docs/rights gate passed at
+that revision. The prior isolated state-witness binary was preserved before
+overwrite. Configure and target-only `sdk_state_process` build passed with
+immutable pin checks before and after. The tiny public diagnostic matched the
+current revision, test-source identity, Debug configuration, and sanitizer
+`NONE`. Fresh route/audio/input-compatibility manifests strict-loaded with
+core, media, and configuration bindings aligned, and the active overlay points
+to the post-build allocation.
+
+Input compatibility passed in 63.530 seconds with its strict validator. The
+route/audio sequence passed: route in 83.775 seconds, strict route validation,
+audio binding preparation, matched-action/omission audio in 185.943 seconds,
+finalization, and strict audio validation. Every wrapper stage reported an
+empty frontend process set and the source revision remained fixed.
+
+The continuation passed the sparse observation cap and reached manual frame
+advancement, then failed at `input` while sending `FRAMEADVANCE`: the private
+report says RetroArch had exited before the stdin command. The last recorded
+guest sequence was 3,296; the pause target was 3,253, capture was 3,433, and
+the BSV schedule contained 3,434 rows. There was no MVS exhaustion marker.
+The retained log records replay completion followed by content/core unload,
+after the pause wait had returned but before state save. This is a replay
+lifetime failure, separate from the earlier dense-observation failure. No
+state save/import, continuation comparison, or SRAM policy ran; no retry was
+made.
+
+Cleanup reaped the owned frontend, confirmed by host process enumeration. No
+source/test files were changed and no commit was made. Plan 09-05, FRONT-04,
+and Phase 09 remain incomplete. Continuation strict validation, both SRAM
+policies, and the five final no-launch validators remain gated and were not
+run.
+
+Next action: the parent executor owns the harness/test diagnosis and reviewed
+repair. The still-playing BSV stream must not reach its EOF while the paused
+exporter is awaiting manual advancement; address that lifecycle while keeping
+the established masks, timing, and frame/time caps intact. Then freeze the
+repaired source, refresh the witness, allocate fresh manifests, and rerun the
+ordered actuals. Context can be cleared; the next actor is the parent
+executor, continuing the already-authorized debugging scope.

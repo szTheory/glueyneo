@@ -7483,6 +7483,187 @@ class LeaderSweepTest(unittest.TestCase):
 
 
 class InputOnlyReplayTests(unittest.TestCase):
+    def test_fresh_exporter_pause_advance_save_lifetime_preserves_frontend_cap(self):
+        # Derived oracle: pinned RA69a4f runloop.c PAUSE renders cached video
+        # (spending --max-frames), FRAMEADVANCE idle polls/sleeps without video,
+        # and PAUSE_TOGGLE clears that special mode before HALT_REPLAY/SAVE_STATE.
+        # Drive the real exporter, row waiters, pause waiter and save helper.
+        # Only the external frontend/file callbacks are modeled; no app launches.
+        for capture_sequence in (181, 182, 3433, 3434):
+            for observation_delay in (0.0, 6.0):
+                with self.subTest(capture=capture_sequence, delay=observation_delay), \
+                        tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    prefix = [0] * capture_sequence
+                    prefix[8:11] = [64, 64, 0]
+                    context = {"capture_frame": capture_sequence - 1,
+                               "masks": [*prefix, 64, 0, 128, 0]}
+                    identity = {"core_sha256": "c" * 64}
+                    owners = []
+                    clock = [0.0]
+
+                    class Frontend(smoke.OwnedContinuationFrontend):
+                        def __init__(self, args, **kwargs):
+                            super().__init__(args, **kwargs)
+                            owners.append(self)
+                            self.process = self
+                            self.pid = 731
+                            self.returncode = None
+                            self.stdin = self
+                            self.closed = False
+                            self.deadline = 120.0
+                            self.config_digest = "a" * 64
+                            self.rows = []
+                            self.video_frames = 0
+                            self.paused = False
+                            self.special_pause = False
+                            self.replay = True
+                            self.saved_at = None
+                            self.commands = []
+                            self.delayed = False
+
+                        def start(self):
+                            self.core_frame()
+
+                        def ready(self, _invocation):
+                            return {}
+
+                        def core_frame(self):
+                            sequence = len(self.rows) + 1
+                            mask = prefix[sequence - 1] if self.replay else 0
+                            self.rows.append({"sequence": sequence, "sampled_mask": mask})
+                            self.video_frames += 1
+
+                        def idle(self, seconds):
+                            clock[0] += seconds
+                            if self.paused and not self.special_pause:
+                                # Six seconds of ordinary 60Hz redraws exhaust
+                                # the original 180-frame lead without guest work.
+                                self.video_frames += int(seconds * 60)
+                            if self.video_frames >= self.frame_limit:
+                                self.returncode = 0
+
+                        def write(self, payload):
+                            for command in payload.decode("ascii").splitlines():
+                                self.commands.append(command)
+                                if command == "PAUSE_TOGGLE":
+                                    self.paused = not self.paused
+                                    self.special_pause = False
+                                elif command == "FRAMEADVANCE":
+                                    self.paused = self.special_pause = True
+                                    self.core_frame()
+                                elif not self.special_pause and command == "HALT_REPLAY":
+                                    self.replay = False
+                                elif not self.special_pause and command == "SAVE_STATE":
+                                    self.saved_at = len(self.rows)
+                            # One stdin poll handles the atomic save sequence
+                            # before the following core_run. The fail sentinel
+                            # must therefore be replaced by one neutral sample.
+                            if not self.paused and self.saved_at is not None:
+                                self.core_frame()
+                            return len(payload)
+
+                        def flush(self):
+                            pass
+
+                        def quit(self, _timeout):
+                            raise RuntimeError("offline exact exporter completed")
+
+                        def cleanup(self):
+                            pass
+
+                    class Collector:
+                        def __init__(self, _process, _log, invocation):
+                            self.invocation_id = invocation
+                            self.process = None
+
+                        def drain(self):
+                            owner = owners[0]
+                            if owner.returncode is not None:
+                                raise smoke.SmokeBlocked("observations", "frontend exited before capture evidence")
+                            return [{"event_kind": "V", "sampled_mask": owner.rows[-1]["sampled_mask"],
+                                     "successful_video_sequence": len(owner.rows)}]
+
+                    def read_log(_path):
+                        owner = owners[0]
+                        # Advance the running prefix to the existing checkpoint.
+                        checkpoint = max(1, capture_sequence - smoke.PROCESS_LOCAL_PAUSE_LEAD_FRAMES)
+                        while not owner.paused and len(owner.rows) < checkpoint:
+                            owner.core_frame()
+                        return b"modeled complete frontend log"
+
+                    def snapshot(*args):
+                        rows = original_snapshot(*args)
+                        owner = owners[0]
+                        if not owner.delayed:
+                            owner.delayed = True
+                            owner.idle(observation_delay)
+                        return rows
+
+                    def save_records(_encoded):
+                        return ([] if owners[0].saved_at is None else
+                                [("S", (1, owners[0].saved_at))])
+
+                    original_snapshot = smoke.read_live_frontend_audio_frame_snapshot
+                    with contextlib.ExitStack() as stack:
+                        for name, value in (
+                                ("_private_state_scene", context),
+                                ("_continuation_identity", (
+                                    Path("retroarch"), Path("core"), Path("game.gnmv"),
+                                    Path("observed-core"), identity,
+                                    "d" * 64, "e" * 64, "f" * 64)),
+                                ("_validate_private_state_content_binding", None),
+                                ("refuse_stacked_launch", None),
+                                ("effective_frontend_configuration_sha256", "a" * 64),
+                                ("_read_owned_process_start", "owned-start"),
+                                ("sampled_mvs_masks", prefix),
+                                ("_wait_for_private_rastate", {"container": b"rastate", "mem": b"mem",
+                                                              "container_sha256": "b" * 64, "mem_sha256": "c" * 64}),
+                                ("extract_rastate_mem", b"mem"),
+                                ("public_save_guest_sram_outcome", "A"),
+                                ("public_save_guest_readback", "A")):
+                            stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+                        stack.enter_context(mock.patch.object(smoke, "OwnedContinuationFrontend", Frontend))
+                        stack.enter_context(mock.patch.object(smoke, "MVSObservationCollector", Collector))
+                        stack.enter_context(mock.patch.object(smoke, "read_frontend_log", side_effect=read_log))
+                        # Row syntax/partial-tail strictness has independent
+                        # parser regressions. Avoid reparsing the same 3,400-row
+                        # prefix for every modeled step in this lifetime test.
+                        stack.enter_context(mock.patch.object(
+                            smoke, "parse_live_frontend_audio_frame_snapshot",
+                            side_effect=lambda _encoded: (list(owners[0].rows), False)))
+                        stack.enter_context(mock.patch.object(smoke, "continuation_marker_records", side_effect=save_records))
+                        stack.enter_context(mock.patch.object(
+                            smoke, "_wait_continuation_event_count", side_effect=lambda *_args: save_records(b"")))
+                        stack.enter_context(mock.patch.object(
+                            smoke, "frontend_exited", side_effect=lambda process: process.returncode is not None))
+                        stack.enter_context(mock.patch.object(
+                            smoke, "read_live_frontend_audio_frame_snapshot", side_effect=snapshot))
+                        stack.enter_context(mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]))
+                        stack.enter_context(mock.patch.object(smoke.time, "sleep", side_effect=lambda seconds: owners[0].idle(seconds)))
+                        with self.assertRaisesRegex(RuntimeError, "offline exact exporter completed"):
+                            smoke._run_private_state_transaction(
+                                argparse.Namespace(witness=Path("witness"), timeout=120), root,
+                                {"invocation_id": "a" * 24},
+                                production_control={"frontend_unloaded": True, "identity": identity})
+
+                    owner = owners[0]
+                    self.assertEqual(owner.saved_at, capture_sequence)
+                    self.assertEqual([row["sampled_mask"] for row in owner.rows], [*prefix, 0])
+                    self.assertFalse(owner.replay)
+                    self.assertEqual(owner.commands[-3:], ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
+                    self.assertLess(owner.video_frames, owner.frame_limit)
+                    self.assertEqual(owner.frame_limit, capture_sequence + 180)
+                    self.assertEqual(owner.deadline, 120.0)
+                    self.assertLess(clock[0], owner.deadline)
+                    # Preserve the exact prefix plus hostile (non-neutral)
+                    # sentinel; successful halt must prevent its consumption.
+                    archived = list(root.rglob("*.halted"))
+                    self.assertEqual(len(archived), 1)
+                    self.assertEqual(archived[0].read_bytes(), smoke.mvs_input_replay_bytes(
+                        [*prefix, 32], dense_ranges=[(capture_sequence, capture_sequence + 1)],
+                        force_two_ports=True))
+
     def test_fresh_exporter_wires_bounded_capture_observations_for_long_prefix(self):
         # Exercise the real transaction and writer, stopping at the launch seam.
         # No frontend process or native witness is started by this test.
