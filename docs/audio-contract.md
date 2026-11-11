@@ -247,10 +247,14 @@ screenshot proving Kaede and Moriya, and records its own coherent active video
 and PCM evidence.
 
 Both children replay the exact 14 one-frame selector phases at the guest rows
-recorded by Task-01. The audio runner pauses as soon as the startup-ready
-observation appears, then advances neutrally while paused to the first recorded
-selector row; this preserves the early credit row without allowing pause settling
-to consume it. Their selector input logs must match that receipt exactly;
+recorded by Task-01. Their process-local BSV remains active through startup and
+selection; pause and frame-advance commands do not replace its recorded masks.
+Each child's pause bounds, step arithmetic and neutral baseline rows are
+validated. Host pause timing and the number of alignment steps may differ, but
+the invariant guest baseline coordinates must match. The paired check also
+requires identical complete input, cycle, chip and sample-count records and
+PCM before the first active row; setup drift fails closed.
+Their selector input logs must match the Task-01 receipt exactly;
 the action child's first 40 active rows must match Task-01, and the omission
 child's only difference in that prefix is the designated A row. The binding
 pins the active-exchange start row from that receipt. A child whose fresh

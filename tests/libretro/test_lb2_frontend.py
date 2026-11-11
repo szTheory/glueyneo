@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import ExitStack
 import hashlib
 import copy
 import importlib.util
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import struct
 import time
+from types import SimpleNamespace
 import unittest
 import wave
 from unittest import mock
@@ -6717,6 +6719,287 @@ class LB2FrontendContractTests(unittest.TestCase):
                 route.validate_audio_receipt_record(manifest, self.output, receipt, smoke)
             pcm_file.write_bytes(original)
             pcm_file.chmod(0o600)
+
+    def _async_bsv_audio_setup(self, manifest, smoke, binding, variant, pause_rows):
+        """Run production startup/selectors/alignment with a queued pause command.
+
+        Only the process and its observation transport are simulated. Decode
+        the actual CLI BSV file so a HALT, omitted replay argument or changed
+        bootstrap/input release changes the observed guest history.
+        """
+        output = self.output / ("async-" + variant)
+        output.mkdir(mode=0o700)
+        invocation = ("c" if variant == "action" else "d") * 32
+        work = output / ("work-" + invocation)
+        work.mkdir(mode=0o700)
+        captures = work / "captures"
+        captures.mkdir(mode=0o700)
+        states = work / "savestates"
+        states.mkdir(mode=0o700)
+        override = work / "audio-savestate-override.cfg"
+        override.write_text(f'savestate_directory = "{states.resolve()}"\n')
+        override.chmod(0o600)
+        parent = binding["_task01_receipt"]
+        selector_parent = {**parent, "captures": parent["captures"][:6]}
+        run_manifest = {**manifest, "_selector_parent_binding": {
+            "receipt": selector_parent, "manifest": manifest,
+            "manifest_sha256": "a" * 64, "receipt_sha256": "b" * 64,
+            "source_captures": [b"unused"] * 5}}
+        prepared = {
+            "invocation": invocation, "work": work, "captures": captures,
+            "output_root": output, "savestates": states,
+            "executable": Path("synthetic-RetroArch"), "game": self.game,
+            "core": self.core, "config": self.temp_root / "config",
+            "screenshot_directory": manifest["resolved_shared_screenshot_directory"],
+            "audio_recording": True, "audio_restart_dir": work,
+            "audio_savestate_override_config": override,
+            "audio_savestate_override_sha256": self.digest(override),
+            "game_sha256": manifest["game_zip"]["sha256"],
+            "bios_sha256": manifest["bios_zip"]["sha256"],
+            "ordinary_core_sha256": manifest["core"]["sha256"],
+            "core_sha256": manifest["observed_core"]["sha256"],
+            "witness_sha256": manifest["witness"]["sha256"],
+            "route_tool_sha256": manifest["route_tool"]["sha256"],
+            "visual_reference_sha256": manifest["visual_reference"]["sha256"],
+            "info_sha256": "a" * 64, "comparison_sha256": "b" * 64,
+            "config_sha256": "c" * 64}
+        rows, records, commands, masks, command_rows = [], [], [], [], []
+        clock = [100.0]
+        process = SimpleNamespace(pid=4321, stdin=io.BytesIO(), returncode=None,
+                                  paused=False, pause_pending=None, replay=True)
+
+        def emit():
+            sequence = len(rows) + 1
+            mask = masks[sequence - 1] if process.replay else 0
+            encoded = ("glueyneo: MVS audio frame: " +
+                       f"{sequence} {mask} 202752 2 0 " + "0 " * 13 + "\n").encode()
+            rows.extend(smoke.parse_frontend_audio_frame_records(
+                encoded, start_sequence=sequence))
+            video = {"event_kind": "V", "invocation_id": invocation,
+                     "sample_sequence": sequence, "sampled_mask": mask,
+                     "successful_video_sequence": sequence,
+                     "executed_cycles": sequence * 202752}
+            records.append(video)
+            if sequence == 3:
+                records.append({**video, "event_kind": "R"})
+
+        def sleep(seconds):
+            clock[0] += seconds
+            if not process.paused:
+                emit()
+                if process.pause_pending is not None:
+                    process.pause_pending -= 1
+                    if process.pause_pending == 0:
+                        process.paused = True
+                        process.pause_pending = None
+
+        def launch(command, **_kwargs):
+            replay = Path(command[command.index("--play-replay") + 1]).read_bytes()
+            self.assertEqual(struct.unpack("<10I", replay[:40]),
+                             (0x42535632, 1, 0, 0, 0, 0, 0, 0, 0, 0))
+            masks.append(0)  # The source-qualified CLI bootstrap frame.
+            bits = {2: 1, 3: 2, 4: 4, 5: 8, 6: 16, 7: 32,
+                    0: 64, 8: 128, 1: 256, 9: 512}
+            for offset in range(40, len(replay), 260):
+                block = replay[offset:offset + 260]
+                self.assertEqual((block[:3], block[-1:]), (b"\0\x20\0", b"f"))
+                mask = 0
+                for event_offset in range(3, 259, 8):
+                    port, device, index, padding, key, value = struct.unpack_from(
+                        "<BBBBHh", block, event_offset)
+                    self.assertEqual((device, index, padding), (1, 0, 0))
+                    if value and key in bits:
+                        mask |= bits[key] << (port * 10)
+                masks.append(mask)
+            emit()
+            return process
+
+        def send(_process, command):
+            commands.append(command)
+            command_rows.append((command, len(rows), process.paused))
+            if command == "PAUSE_TOGGLE":
+                if process.paused:
+                    process.paused = False
+                else:
+                    # The small historical selector fixture has only one row
+                    # of headroom before P1 Start. Vary startup and the long
+                    # parent-baseline pause, keeping that unrelated gate fixed.
+                    process.pause_pending = (pause_rows if len(rows) < 9 or
+                                            len(rows) >= 2482 else 1)
+            elif command == "FRAMEADVANCE":
+                self.assertTrue(process.paused)
+                emit()
+            elif command == "HALT_REPLAY":
+                process.replay = False
+            else:
+                self.fail("unexpected setup command: " + command)
+            return {"command": command,
+                    "bytes_written": len((command + "\n").encode())}
+
+        class Sink:
+            def __init__(self, _stream): self.writer = object()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def close_writer(self): pass
+            def check(self): pass
+
+        class Collector:
+            def __init__(self, *_args):
+                self.records = records
+                self.invocation_id = invocation
+            def drain(self): return records
+            def expect_mask(self, _mask): pass
+            def expect_mask_schedule(self, schedule):
+                self.schedule = dict(schedule)
+
+        fake_smoke = SimpleNamespace(**vars(smoke))
+        fake_smoke.BoundedFrontendLog = fake_smoke.BoundedFrontendStdout = Sink
+        fake_smoke.MVSObservationCollector = Collector
+        fake_smoke.preflight_keyboard_posting = mock.Mock(side_effect=AssertionError(
+            "BSV setup may not post keyboard events"))
+        fake_smoke.focus_owned_frontend = fake_smoke.preflight_keyboard_posting
+        fake_smoke.refuse_stacked_launch = lambda: None
+        fake_smoke.running_retroarch_pids = lambda: {process.pid}
+        fake_smoke._read_owned_process_start = lambda _pid: "synthetic-start"
+        fake_smoke.frontend_exited = lambda _process: False
+        fake_smoke.send_frontend_stdin_command = send
+        fake_smoke.kill_launched_group = lambda _process: None
+        fake_smoke.reap_frontend = lambda *_args: 0
+        alignment = []
+        real_align = route.align_audio_reused_parent_baseline
+
+        def stop_after_alignment(*args, **kwargs):
+            aligned, evidence = real_align(*args, **kwargs)
+            alignment.append(evidence)
+            raise route.QualificationError("test", "stop-after-real-parent-alignment")
+
+        with ExitStack() as stack:
+            for name, value in {
+                    "time": SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep,
+                                            time_ns=time.time_ns),
+                    "read_route_rows": lambda *_args: list(rows),
+                    "materialize_selector_parent_captures": lambda *_args: [],
+                    "route_frontend_savestate_target": lambda *_args: states / "game.state",
+                    "ActiveHUDObserver": lambda *_args: SimpleNamespace(close=lambda: None),
+                    "align_audio_reused_parent_baseline": stop_after_alignment}.items():
+                stack.enter_context(mock.patch.object(route, name, value))
+            stack.enter_context(mock.patch.object(route.sys, "platform", "darwin"))
+            stack.enter_context(mock.patch.object(route.subprocess, "Popen", launch))
+            outcome = route.run_route(
+                run_manifest, output, fake_smoke, audio_variant=variant,
+                task01_start_guest_frame=2853,
+                task01_selector_inputs=parent["selector_inputs"],
+                task01_binding=binding, prepared_override=prepared)
+        self.assertEqual(outcome["failure"]["reason"],
+                         "stop-after-real-parent-alignment",
+                         (len(rows), command_rows[-12:], rows[-1]))
+        self.assertEqual(outcome["selector_inputs"], parent["selector_inputs"])
+        self.assertNotIn("HALT_REPLAY", commands)
+        self.assertEqual(len(alignment), 1)
+        return rows, alignment[0]
+
+    def test_async_bsv_startup_pause_latency_preserves_complete_paired_setup(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        smoke, receipt, children = self.make_audio_pair_receipt(manifest)
+        binding = route.task01_audio_start_binding(manifest, self.output)
+        histories = []
+        for variant, latency in (("action", 1), ("omission", 2)):
+            rows, evidence = self._async_bsv_audio_setup(
+                manifest, smoke, binding, variant, latency)
+            histories.append(rows)
+            child = children[variant]
+            child["task01_baseline_alignment"] = evidence
+            log = self.output / variant / ("work-" + child["invocation_id"]) / "process-output.log"
+            observed = smoke.parse_frontend_audio_frame_records(log.read_bytes())
+            self.assertEqual(rows, observed[:len(rows)])
+            path = self.output / variant / route.RECEIPT_NAME
+            path.write_text(json.dumps(child))
+            receipt["runs"][variant] = child
+        self.assertEqual(histories[0], histories[1])
+        self.assertNotEqual(children["action"]["task01_baseline_alignment"],
+                            children["omission"]["task01_baseline_alignment"])
+        self.assertEqual(route.validate_audio_receipt_record(
+            manifest, self.output, receipt, smoke)["status"], "pass")
+
+    def test_paired_setup_comparison_rejects_input_cycle_chip_and_count_drift(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        smoke, receipt, children = self.make_audio_pair_receipt(manifest)
+        child = children["omission"]
+        log = self.output / "omission" / ("work-" + child["invocation_id"]) / "process-output.log"
+        original = log.read_bytes()
+        marker = b"glueyneo: MVS audio frame: "
+        first = marker + b"1 0 202752 2 0 " + b"0 " * 13 + b"\n"
+        cases = {
+            "early-START": first.replace(b"1 0 202752", b"1 2 202752"),
+            "cycles": first.replace(b"202752", b"202753"),
+            "chip-clock": marker + b"1 0 202752 2 0 1 " + b"0 " * 12 + b"\n",
+            "callback-count": first.replace(b"202752 2", b"202752 3"),
+        }
+        for label, replacement in cases.items():
+            changed = original.replace(first, replacement, 1)
+            if label == "callback-count":
+                # Preserve the cumulative prefix count and WAV identity. The
+                # only difference is the distribution between setup rows1/2.
+                changed = changed.replace(marker + b"2 0 202752 2 ",
+                                          marker + b"2 0 202752 1 ", 1)
+            self.assertNotEqual(changed, original)
+            log.write_bytes(changed)
+            with self.subTest(case=label), self.assertRaises(route.QualificationError) as raised:
+                route.validate_audio_receipt_record(manifest, self.output, receipt, smoke)
+            self.assertEqual(raised.exception.reason, "matched-route-setup-history-differs")
+        log.write_bytes(original)
+        self.assertEqual(route.validate_audio_receipt_record(
+            manifest, self.output, receipt, smoke)["status"], "pass")
+
+    def test_paired_setup_pcm_checks_first_and_last_setup_samples(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        smoke, receipt, children = self.make_audio_pair_receipt(manifest)
+        original_child = copy.deepcopy(children["omission"])
+        wav_path = self.output / original_child["audio_recording"]["relative_path"]
+        original_wav = wav_path.read_bytes()
+        with wave.open(str(wav_path), "rb") as source:
+            original_pcm = source.readframes(source.getnframes())
+        setup_bytes = original_child["audio_window"]["sample_offset_frames"] * 4
+        for offset in (0, setup_bytes - 1):
+            child = copy.deepcopy(original_child)
+            pcm = bytearray(original_pcm)
+            pcm[offset] ^= 1
+            with wave.open(str(wav_path), "wb") as target:
+                target.setnchannels(2)
+                target.setsampwidth(2)
+                target.setframerate(48_000)
+                target.writeframes(pcm)
+            recording = child["audio_recording"]
+            parsed = smoke.parse_frontend_audio_capture(
+                wav_path, owned_directory=wav_path.parent,
+                started_ns=recording["capture_started_ns"],
+                finished_ns=time.time_ns() + 1_000_000)
+            recording.update({key: parsed[key] for key in recording if key in parsed})
+            recording["source_recording_sha256"] = parsed["recording_sha256"]
+            receipt["runs"]["omission"] = child
+            (self.output / "omission" / route.RECEIPT_NAME).write_text(json.dumps(child))
+            with self.subTest(offset=offset), self.assertRaises(route.QualificationError) as raised:
+                route.validate_audio_receipt_record(manifest, self.output, receipt, smoke)
+            self.assertEqual(raised.exception.reason, "matched-route-setup-pcm-differs")
+        wav_path.write_bytes(original_wav)
+
+    def test_paired_alignment_retains_strict_schema_arithmetic_and_baseline(self):
+        manifest = route.load_manifest(self.write_manifest(), self.output)
+        smoke, receipt, children = self.make_audio_pair_receipt(manifest)
+        for field in ("frame_advance_count", "first_frame_advance_guest_sequence",
+                      "parent_baseline_guest_sequence", "pause_confirmed_guest_sequence"):
+            child = copy.deepcopy(children["omission"])
+            child["task01_baseline_alignment"][field] += 1
+            receipt["runs"]["omission"] = child
+            (self.output / "omission" / route.RECEIPT_NAME).write_text(json.dumps(child))
+            with self.subTest(field=field), self.assertRaises(route.QualificationError):
+                route.validate_audio_receipt_record(manifest, self.output, receipt, smoke)
+        child = copy.deepcopy(children["omission"])
+        child["task01_baseline_alignment"].pop("pause_confirmed_video_sequence")
+        receipt["runs"]["omission"] = child
+        (self.output / "omission" / route.RECEIPT_NAME).write_text(json.dumps(child))
+        with self.assertRaises(route.QualificationError):
+            route.validate_audio_receipt_record(manifest, self.output, receipt, smoke)
 
     def test_paired_audio_receipts_require_the_same_pre_match_input_phases(self):
         base = self.selector_fixture_inputs()

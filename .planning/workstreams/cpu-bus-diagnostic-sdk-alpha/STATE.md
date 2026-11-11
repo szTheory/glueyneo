@@ -6,11 +6,11 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: "Phase09 Plan09-05 progress deadline diagnosed; deferred row-copy repair awaiting fresh actuals; Phase08 DEL07 separate shipping open"
-last_updated: "2026-11-11T20:19:00+00:00"
+stopped_at: "Phase09 Plan09-05 paired audio rejected equal setup over host pause fields; invariant/setup repair awaiting fresh actuals; Phase08 DEL07 shipping open"
+last_updated: "2026-11-11T23:50:33.585180+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Phase09 watcher copy cost measured and reduced; same-profile diagnostic fit original cap, actual acceptance pending
-state_head: 38f49e27
+last_activity_desc: Phase09 paired setup equality proved; host bookkeeping comparison repaired with exact history and PCM guards
+state_head: f3ee8962
 progress:
   total_phases: 3
   completed_phases: 0
@@ -32,6 +32,26 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active Phase 09 continuation — 2026-11-11
+
+At `f3ee8962`, compatibility actual67.613s completed before a server restart;
+recovery validated its saved receipt without repeating the run. Fresh route
+53.729s and strict validation passed; paired audio failed on whole-dictionary
+baseline equality. Both children had identical complete pre-active rows1..3,392
+(masks, cycles, chip counters and sample counts) and2,750,938stereo PCM frames.
+Continuous BSV fixes their inputs; pause/step commands do not HALT that route.
+Only host pause acknowledgment/step history differed by one row. The repair
+keeps every per-child schema/arithmetic/neutral-row check, compares invariant
+guest baseline fields, and additionally requires exact complete setup-row and
+PCM equality before the first active row. Causal actual-orchestration/independent
+BSV-decoder regression proves baseline RED/fixed GREEN; START/timing/chip/count/
+PCM drift controls and gate-deletion/selector-HALT mutations fail closed.
+Full affected LB2/smoke suites pass. Audio contract text now distinguishes this
+continuous-BSV path from generic active-scene START/HALT setup. See
+[paired alignment debug record](../../debug/phase09-paired-start-alignment.md).
+Independent three-file repair review is clean at
+`build/phase09/paired-start-alignment-repair-review.md`; parent full LB2 checks pass.
+No actual was retried; source bindings/fresh actuals remain next. Phase09,
+FRONT-04, continuation, SRAM policies and final validators remain incomplete.
 
 At `c34bed43`, input compatibility and route strictly passed. After an unrelated
 RetroArch instance closed naturally, a new no-replace resume record finalized

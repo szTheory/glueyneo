@@ -880,3 +880,37 @@ not establish that it caused the earlier deadline miss; choose any remedy from
 the combined evidence without changing the frozen schedule, caps, VSync, or
 pins. Context can be cleared; the next actor is the parent executor. No user
 action is requested by this checkpoint.
+
+## Restart-recovery actuals and paired-audio alignment failure (2026-11-11)
+
+After the execution host restarted, the saved input-compatibility actual was
+strictly revalidated without launching RetroArch and passed. The fresh
+prelaunch guard then confirmed the source-bound route/audio manifests, pinned
+inputs, available unlocked console session, and empty RetroArch process set.
+
+The ordered route actual passed in 53.729 seconds, its strict no-launch
+validator passed in 0.538 seconds, and audio binding preparation passed in
+0.636 seconds. The matched action/omission audio actual ran for 147.197 seconds
+and failed closed. Its wrapper verified an empty RetroArch process set after
+each stage, and the frozen source revision remained unchanged. The private
+`lb2-audio.json` records the earliest failure as `stage=audio`,
+`reason=task01-parent-baseline-alignment-differs`. Both child route receipts
+passed and share active input start 3393 and parent baseline guest sequence
+3032. Their neutral alignment diverges: action uses eight frame advances,
+starting at guest sequence 3025, and confirms pause/video at 3024; omission uses
+nine frame advances, starting at 3024, and confirms pause at 3023 with video
+sequence 3022. The action and omission receipts otherwise reached `status=pass`;
+the pair comparator rejected them before audio finalization.
+
+The wrapper stopped before audio binding finalization or strict audio
+validation. No continuation, SRAM policy, or final no-launch validator ran.
+The failed receipt and child outputs remain preserved; no unchanged actual was
+retried, and no source or test changes were made. Plan 09-05, FRONT-04, and
+Phase 09 remain incomplete.
+
+Next action: the parent executor owns diagnosis of the one-frame extra omission
+advance and the two-frame earlier pause-video sample against the action run.
+Keep the selector/active masks, guest schedule, VSync, limits, and pins fixed;
+refresh only artifacts made stale by any justified repair before a new actual.
+Context can be cleared; the next actor is the parent executor continuing the
+authorized Phase 09 diagnosis. No user action is requested by this checkpoint.

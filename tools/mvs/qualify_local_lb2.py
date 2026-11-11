@@ -8999,8 +8999,21 @@ def validate_audio_receipt_record(manifest: dict[str, object], output: Path,
     if (action.get("active_input_start_frame") != expected_task01_start_frame or
             omission.get("active_input_start_frame") != expected_task01_start_frame):
         raise QualificationError("audio", "task01-active-input-start-frame-mismatch")
-    if (action.get("task01_baseline_alignment") !=
-            omission.get("task01_baseline_alignment")):
+    # Each child's strict validator above checks the full alignment schema,
+    # bounded pause, step arithmetic and every neutral guest row. The pause
+    # completion row/video and corresponding manual-step count are host
+    # transport facts: continuous BSV playback fixes inputs independently of
+    # those facts. Match guest coordinates here, then compare the complete
+    # observed setup history and PCM below, rather than equating pause latency.
+    baseline_guest_fields = (
+        "policy", "p2_confirmation_guest_sequence",
+        "alignment_start_guest_sequence", "parent_baseline_guest_sequence",
+        "pause_target_guest_sequence", "frame_advance_command",
+        "last_frame_advance_guest_sequence", "neutral_guest_rows",
+        "guest_rows_neutral", "paused_at_parent_baseline")
+    if any(action["task01_baseline_alignment"][field] !=
+           omission["task01_baseline_alignment"][field]
+           for field in baseline_guest_fields):
         raise QualificationError("audio", "task01-parent-baseline-alignment-differs")
     if not paired_selector_input_sequences_match(action, omission):
         raise QualificationError("audio", "matched-route-selector-input-sequence-differs")
@@ -9026,6 +9039,8 @@ def validate_audio_receipt_record(manifest: dict[str, object], output: Path,
         raise QualificationError("audio", "matched-route-identity-differs")
 
     envelopes = []
+    setup_rows = None
+    setup_pcm = None
     for label, child in (("action", action), ("omission", omission)):
         recording, pcm = _validated_audio_recording(output, child, smoke)
         window = child["audio_window"]
@@ -9051,6 +9066,16 @@ def validate_audio_receipt_record(manifest: dict[str, object], output: Path,
         sample_offset = sum(int(row["audio_frames"]) for row in all_rows[:start - 1])
         if sample_offset != window["sample_offset_frames"]:
             raise QualificationError("audio", "audio-window-sample-offset-mismatch")
+        # Exclude the first active row exactly. Keep the raw prefix tied to
+        # the sum of its callback counts; no search, trimming or offset repair.
+        prefix_rows = all_rows[:start - 1]
+        prefix_pcm = memoryview(pcm)[:sample_offset * 4]
+        if setup_rows is None:
+            setup_rows, setup_pcm = prefix_rows, prefix_pcm
+        elif prefix_rows != setup_rows:
+            raise QualificationError("audio", "matched-route-setup-history-differs")
+        elif prefix_pcm != setup_pcm:
+            raise QualificationError("audio", "matched-route-setup-pcm-differs")
         sample_count = window["sample_frames"]
         pcm_window = pcm[sample_offset * 4:(sample_offset + sample_count) * 4]
         window_path = output / label / window["pcm_relative_path"]
