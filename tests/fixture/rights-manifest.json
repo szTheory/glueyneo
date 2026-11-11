@@ -623,12 +623,12 @@
       },
       {
         "path": "docs/audio-contract.md",
-        "bytes": 29619,
-        "sha256": "3cda9a567b7f876a12be5f4bce5833978d4d196f38ecbcb3f59abc734fabdae4",
+        "bytes": 29896,
+        "sha256": "acc7e3695e2e8df08029d3207e1411e369328b4553bc77b69b60cf3ec89b5e03",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo audio contract documenting the bounded callback-PCM contract and current LB2 acceptance boundary; no private media, captures, or PCM bytes.",
-        "source_revision": "664a303eea8bd87ba2900fae04b6ed6166ab1d5b"
+        "source_revision": "842dd20ce5a8171c865f4ae89762b7c3763b5955"
       },
       {
         "path": "docs/evidence-schema.md",
@@ -893,12 +893,12 @@
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
-        "bytes": 485919,
-        "sha256": "1f1014d2ddc318321e66cc8aa01e7625fe0694474a6d67bb74a3ba2bf6820bfd",
+        "bytes": 501657,
+        "sha256": "ecf39fc7381cd88f84265726ea160b3e0a1a09d0ff3e78fc74c943af2311cbf7",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
-        "source_revision": "664a303eea8bd87ba2900fae04b6ed6166ab1d5b"
+        "source_revision": "842dd20ce5a8171c865f4ae89762b7c3763b5955"
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
@@ -1118,12 +1118,12 @@
       },
       {
         "path": "tools/mvs/qualify_local_lb2.py",
-        "bytes": 628796,
-        "sha256": "95c86ab11854807a1bb68c8c30b491c917ad912af412bf9316a5c66091a194ec",
+        "bytes": 630288,
+        "sha256": "29d93d3abd8e84e7ca69799395232159632aae3490de5af20499eb0c11883582",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
-        "source_revision": "664a303eea8bd87ba2900fae04b6ed6166ab1d5b"
+        "source_revision": "842dd20ce5a8171c865f4ae89762b7c3763b5955"
       },
       {
         "path": "tools/public_content.py",
