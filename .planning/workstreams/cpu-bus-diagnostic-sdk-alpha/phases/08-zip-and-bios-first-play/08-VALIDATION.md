@@ -2,28 +2,49 @@
 phase: "08"
 slug: "zip-and-bios-first-play"
 status: validated
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-10-30"
 ---
 
 # Phase 08 — Validation Strategy
 
-**Current audit result: PARTIAL, refreshed 2026-11-10.** The current-scope
-refresh at the end of this document supersedes the older eight-plan maps and
-the earlier GUIHOLD/unfinished-notification status where they differ. The
-historical audit records below are retained as evidence for their recorded
-source revisions; they are not current outcomes.
+**Current coverage audit: COMPLIANT, refreshed 2026-11-11.** All fifteen
+plans have automated behavior checks; no missing test or manual-only exception
+remains. Current sampler regressions and adjacent helper contracts pass, and
+the exact repaired-source private scene/audio/recovery/memory receipt passes
+its strict validator at source `3eea675d`. This supersedes the older partial
+coverage and GUIHOLD routing below; dated failures remain retained.
 
-At current source `450f88aeec42146bb24b070f93d176ef1a8fdaae`, the fresh actual
-ZIP scene/audio/control campaign and same-run notification/retry/sentinel/RSS
-evidence passed the strict retained-evidence validator. Plans 08-09 through
-08-15 also add the missing behavioral and registration tests. `nyquist_compliant`
-remains false only because DEL-07's live qualifying publication and anonymous
-download check belongs to the separately invoked shipping step and has not
-run. That gate is automated, not manual-only. All six Phase 08 requirement
-rows remain Pending, and this validation refresh does not accept or complete
-the phase.
+`nyquist_compliant` records automated coverage, following the installed
+`validate-phase` contract. Earlier prose kept it false solely for DEL-07's
+unexecuted live publication/download gate; that conflated coverage with
+acceptance. DEL-07 has automated package/source/platform/digest/consumer and
+publication-refusal coverage and remains **Pending shipping acceptance**.
+Staging, mocks, this flag and summary existence cannot satisfy live publication.
+All six Phase 08 requirement rows remain Pending through their distinct
+phase-level and shipping owners. No requirement or phase is completed here.
+
+### Current requirement coverage
+
+| Requirement | Automated owner/evidence | Coverage | Acceptance boundary |
+|---|---|---|---|
+| LOAD-01 | Import/media/callback/ZIP-adapter and route controls; current strict raw ZIP proof | COVERED | Phase goal/UAT |
+| LOAD-03 | Deterministic BIOS lookup/refusal and notification/retry controls; current visible recovery proof | COVERED | Phase goal/UAT |
+| LOAD-04 | Malformed/replacement/retry/sentinel/lifecycle/RSS controls; current complete receipt | COVERED | Phase goal/UAT |
+| PLAY-01 | Frozen action/control, RGB/PCM/release/composition and evidence-rejection owners; current actual proof | COVERED | Phase goal/UAT |
+| DOC-04 | Current `tools/verify_playable.py --check-docs`, rights and documentation contract checks | COVERED | Phase goal/UAT |
+| DEL-07 | Player package/source/platform/digest/relocated-consumer and publication-refusal owners | COVERED | Separate live publication and anonymous download; still Pending |
+
+The complete current evidence refresh is in [08-06-SUMMARY.md](08-06-SUMMARY.md#final-repaired-source-evidence-refresh--2026-11-11).
+The affected smoke suite passes 339 tests with one preexisting skip; LB2 helper
+contracts pass 234 tests. The isolated witness CTest, exact source metadata and
+docs/rights checks also pass. Prior full frontend results are reused only for
+unchanged native selectors: the repair touches the sampler and its Python
+regressions, with no C/CMake/native target change. No seven-minute lane is
+repeated merely to regenerate an aggregate identity label. Current source/rights
+fingerprints and focused affected checks bind that reuse. The ignored coverage
+preaudit records the full requirement map and covered source delta.
 
 ## Test Infrastructure
 
@@ -410,3 +431,11 @@ reclassified as manual-only.
 | Gaps found | 1 |
 | Resolved | 0 |
 | Escalated | 1 |
+
+## Validation Audit 2026-11-11
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |

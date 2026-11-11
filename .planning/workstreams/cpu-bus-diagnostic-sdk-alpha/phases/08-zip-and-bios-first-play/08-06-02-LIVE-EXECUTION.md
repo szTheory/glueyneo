@@ -3,6 +3,17 @@
 Date: 2026-11-10. This is an incomplete diagnostic record; it does not accept
 the ZIP route or complete Task 02.
 
+## Latest repaired-source acceptance evidence — 2026-11-11
+
+Fresh source `3eea675d` passes the complete cold campaign (1,359.431 seconds),
+all fourteen RSS records, same-source recovery-only notification/retry/sentinels
+(total 31.578 seconds with bounded notification foreground), and the exact final
+retained validator. Every owned frontend is closed. Full current paths and
+limits are recorded in [08-06-SUMMARY.md](08-06-SUMMARY.md#final-repaired-source-evidence-refresh--2026-11-11)
+and scoped STATE. Phase 08 still awaits installed goal/UAT and separate
+publication admission. The failed `ed85a65a` run and its diagnosis below are
+retained unchanged and superseded as current evidence.
+
 ## Current resumption and sampled-memory repair — 2026-11-11
 
 The desktop is now unlocked/on console. At source `ed85a65a`, a fresh

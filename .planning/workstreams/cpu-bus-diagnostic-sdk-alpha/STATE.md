@@ -6,10 +6,10 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Phase 08 scene/audio/recovery pass; strict final receipt remains incomplete for one RSS sampler failure; isolated diagnosis active"
-last_updated: "2026-11-11T16:29:13.499692+00:00"
+stopped_at: "Fresh Phase 08 scene/audio/memory/recovery strict validation passed; installed phase gates in progress"
+last_updated: "2026-11-11T17:12:46.267289+00:00"
 last_activity: 2026-11-11
-last_activity_desc: Fresh scene/audio/recovery evidence retained; final RSS completeness blocker under isolated diagnosis
+last_activity_desc: Fresh Phase08 strict actual evidence passes including all RSS records; coverage and security gates active
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -32,6 +32,63 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 ### Active autonomous resumption — 2026-11-11
+
+**Latest active run:** the reviewed sampler fix is committed at `d430cb90`,
+with nested/outer provenance through `3eea675d`. At that settled source the
+isolated witness build, exact public diagnostic metadata, witness CTest and
+docs/rights checks pass:
+`build/phase09/post-repair-readiness-aa01ec76012d44aeb6681c1d2e63e9a3/`.
+The previous observation artifact is preserved and the current build/readback/
+pin passes in `build/phase08-06/observation-build-b0bece1dd56345138e186e9d1370830f/`.
+
+The fresh repaired-source background audio probe passes in 97.809 seconds,
+with actual sampled memory measured (295 samples, no sampler failure), unchanged
+source and all owned frontends closed:
+`build/phase08-06/audio-reachability-1a1e4b2f248d42c0bd4aa0046d023e6a/`;
+raw trace `local/qualification/phase06/run-d1f898e459c04d65be368bc9b8cccf6c/frontend-audio-trace.json`.
+Exact Phase 09 pins still pass, most recently
+`build/phase09/immutable-pin-check-a4a19b0f72bd447ba313f87d4435f8f5.json`;
+the desktop is still unlocked/on console.
+
+Fresh full cold acquisition at `3eea675d` completes in 1,359.431 seconds:
+`build/phase08-06/full-campaign-ab9299789c584d7c88d1a6dbb5d15f67/`.
+All ten visual cases and four audio roles pass; all fourteen owned child memory
+records are measured without failure. Raw report:
+`local/qualification/phase06/run-56b6c0f476764099b0e5502fd78f53ce/frontend-report.json`.
+Strict saved-scene validation passes. Approved recovery-only notification,
+valid retry and save/input sentinels pass, with complete process cleanup:
+`build/phase08-06/recovery-continuation-1ee66c3de6a34d1b91c58e30b1fdd813/`
+(total 31.578 seconds; foreground remains limited to its notification interval).
+The complete final receipt is
+`local/qualification/phase08-zip-3c86a36a3c1745db8c0a089fc4c5d5c9.json`;
+its exact no-launch strict validator passes in
+`build/phase08-06/retained-validation-93d2ba591eae4ade878a66780932128b/`.
+Final pin postflight passes in
+`build/phase09/immutable-pin-check-cc1387be6bbf43c4a316f7cf720087c3.json`.
+All fifteen execution-metadata checks pass in
+`build/phase08-06/aggregation-check-22d461b6978a43739ab7737dd15b7bea/`.
+No task frontend remains running.
+
+The installed phase gates are now active in order: Nyquist coverage, security,
+code review/disposition, fresh goal verification and UAT routing. The validation
+refresh separates complete automated test coverage from still-Pending DEL-07
+live publication/download acceptance. It promotes no requirement or phase.
+All six Phase 08 requirements remain Pending at execution aggregation.
+
+Fresh Phase 09 no-replace manifests strictly load and their pointer is updated;
+preparation only, no new actual Phase 09 mode has run. Record:
+`build/phase09/fresh-overlay-126719796e6f4dfcb741d482c3835497.json`.
+After Phase 08 report commits settle, refresh the isolated state witness's HEAD
+metadata (no duplicate CTest needed for administrative-only changes), confirm
+its tiny diagnostic export/source content/configuration, then allocate/recheck
+manifests before actual modes. Keep HEAD fixed across those modes. The five
+ordered raw validators and both SRAM policies remain mandatory.
+
+Root continues; no user action is needed for these authorized local gates.
+Publication retains its distinct shipping boundary. Keep this checkout and all
+ignored private pins/raw proofs. The old `ed85a65a` failure remains unchanged.
+
+#### Earlier resumption at `ed85a65a` — retained evidence and authority
 
 The owner re-invoked `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha`.
 The existing read-only Swift session diagnostic now reports session available,

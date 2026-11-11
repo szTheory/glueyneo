@@ -26,13 +26,13 @@ decisions:
   - Store detailed child invocation rows once in Phase08 receipts and validate recovery links against their ordered invocation IDs.
   - Recovery-only continuation reuses a saved frontend report only when its current inputs, importer, core, frontend, configuration, contracts, captures, audio traces and run nonce validate; changed identity stops recovery.
 metrics:
-  duration: 67m + resumed work (total untracked; final campaign 1,261.133s, recovery 17.792s)
-  completed: 2026-11-10
+  duration: 67m + resumed work (total untracked; latest campaign 1,359.431s, recovery 31.578s)
+  completed: 2026-11-11
   tasks: 2 of 2 complete; phase-level acceptance remains pending
   files: 13
 commits: 180
 plan_head_before: b07bbd3afffb3c29786101daa100b4ccef226b20
-plan_head_after: 450f88aeec42146bb24b070f93d176ef1a8fdaae
+plan_head_after: 3eea675d42ee137c2b53173a9ea3c81b415b600b
 actuals:
   tokens: 37130
   tasks: 2
@@ -44,14 +44,14 @@ status: complete
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**Current execution status (2026-11-10, source `450f88ae`):** Task 08-06-02
-passed the fresh production ZIP campaign, same-source recovery continuation and
-strict retained-receipt validation. Task 08-06-01 and Task 08-06-02 are complete;
-Plan 08-06 is complete at 2/2 tasks. Phase 08 itself is not complete: all six
-Phase 08 requirements remain Pending for installed phase-level gates, and DEL-07
-remains Pending until separate publication evidence. Historical GUIHOLD,
-incomplete-task and running-campaign statements below preserve their dated
-evidence and are superseded as current status by the closure section at the end.
+**Current execution status (2026-11-11, source `3eea675d`):** The fresh
+repaired-source cold campaign, recovery-only continuation and strict final
+retained-receipt validator pass, including all fourteen measured RSS records.
+Task 08-06-01 and Task 08-06-02 remain complete at 2/2 tasks. All six Phase 08
+requirements remain Pending through the installed phase-level gates; DEL-07
+retains its separate publication/download gate. The final current-source
+refresh at the end of this file supersedes earlier closure and hold statements.
+Original failures and their covered identities remain preserved.
 
 **Approved private VSync policy:** automated process-local qualification uses
 `video_vsync=false`; normal player defaults remain true. The strict configuration
@@ -443,3 +443,36 @@ publication evidence. The next work is phase aggregation and its installed
 Nyquist, security, review/disposition and fresh-verifier gates, not another
 Plan 08-06 campaign. Earlier dated blocked and running sections in this file
 remain historical evidence and are superseded by this closure.
+
+## Final repaired-source evidence refresh — 2026-11-11
+
+At `3eea675d42ee137c2b53173a9ea3c81b415b600b`, the reviewed RSS repair and
+nested/outer source provenance are settled. The narrow background probe passes
+in 97.809 seconds with measured memory, then all ten cold visual cases and four
+audio roles pass in 1,359.431 seconds. Every child has positive owned-process
+RSS observations and no sampler failure. Strict saved-scene validation passes.
+The separately approved up-to-12-second notification foreground scope is used
+only in recovery-only mode; its complete notification/retry/sentinel process
+returns in 31.578 seconds with owned cleanup complete. The full recovery duration
+is not a claim that foreground was held for that duration.
+
+Current records (ignored and retained in this checkout):
+
+- Cold campaign: `build/phase08-06/full-campaign-ab9299789c584d7c88d1a6dbb5d15f67/`.
+- Raw frontend report: `local/qualification/phase06/run-56b6c0f476764099b0e5502fd78f53ce/frontend-report.json`.
+- Recovery: `build/phase08-06/recovery-continuation-1ee66c3de6a34d1b91c58e30b1fdd813/`.
+- Complete Phase 08 receipt: `local/qualification/phase08-zip-3c86a36a3c1745db8c0a089fc4c5d5c9.json`.
+- Exact final no-launch validator pass: `build/phase08-06/retained-validation-93d2ba591eae4ade878a66780932128b/`.
+- All fifteen execution-metadata checks pass: `build/phase08-06/aggregation-check-22d461b6978a43739ab7737dd15b7bea/`.
+- Current witness/metadata/CTest/docs/rights: `build/phase09/post-repair-readiness-aa01ec76012d44aeb6681c1d2e63e9a3/`.
+- Final immutable-pin postflight: `build/phase09/immutable-pin-check-cc1387be6bbf43c4a316f7cf720087c3.json`.
+
+The `ed85a65a` campaign and its incomplete outer receipt remain unchanged after
+one RSS sampler failed following 293 valid samples. Exact historical timing is
+unknown. The independently reviewed repair handles a reproduced teardown race
+without accepting live zero RSS, changed identity, late exit or absent prior
+measurements. Baseline/repaired regressions and the exact smoke/LB2 suites pass;
+see [the debug record](../../../../debug/phase08-owned-rss-exit-race.md). This
+refresh changes no guest clocks, frozen input, normal player defaults, criteria
+or per-invocation limit. No broad game/platform/performance claim or publication
+is added. Phase-level goal and UAT/requirement admission remain separate.
