@@ -1,6 +1,6 @@
 ---
 phase: 08-zip-and-bios-first-play
-reviewed: 2026-11-11T04:33:47Z
+reviewed: 2026-11-11T04:45:16Z
 depth: standard
 files_reviewed: 63
 files_reviewed_list:
@@ -78,7 +78,7 @@ status: clean
 
 # Phase 08: Code Review Report
 
-**Reviewed:** 2026-11-11T04:33:47Z
+**Reviewed:** 2026-11-11T04:45:16Z
 **Depth:** standard
 **Files Reviewed:** 63
 **Status:** clean
@@ -96,8 +96,12 @@ No open findings.
 **Original finding:** The regression at `tests/mvs/test_mvs_qualification.py:4571` had been registered only under the uninvoked `archive-mutation` mode. The CTest and `verify_sdk` routes run `--mode positive` for `mvs_import_contract`.
 **Resolution:** The worktree removes the misplaced registration from `archive-mutation` and adds it exactly once inside the `positive` branch after the candidate-statistics test (`tests/mvs/test_mvs_qualification.py:9697-9707`). The test-name search confirms one definition and one positive-suite registration. The exact verifier denominator remains the outer named CTest inventory, so no `verify_sdk.py` change is needed. The orchestrator reports the focused candidate-bound and wrong-SHA controls passed in 1.629 seconds; this reviewer did not rerun them.
 
+### Fixture-only follow-up — 2026-11-11
+
+Reviewed the five-line `_exited_unreaped` mock in `Phase08RecoveryCliTests._run_ordinary_main` (`tests/mvs/test_mvs_qualification.py:1752-1756`). Its synthetic `FakeProcess` exposes explicit `returncode` state; the mock maps that state to running/exited without calling OS wait APIs on fake PIDs. The change is scoped to this fixture and leaves production lifecycle guards and assertions unchanged. The orchestrator reports all three recovery CLI controls passed; this reviewer did not rerun them. No new finding.
+
 ---
 
-_Reviewed: 2026-11-11T04:33:47Z_
+_Reviewed: 2026-11-11T04:45:16Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

@@ -6,8 +6,8 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Test-only candidate probe repair reviewed clean; settling current provenance for unchanged public gate"
-last_updated: "2026-11-11T03:36:18.069981+00:00"
+stopped_at: "Current public gate running at8b03391c after reviewed test-only profile-probe repair"
+last_updated: "2026-11-11T04:36:12.645753+00:00"
 last_activity: 2026-11-10
 last_activity_desc: Current ZIP proof passes at covered source; lifecycle repair required before phase acceptance
 state_head: 450f88ae
@@ -35,9 +35,9 @@ Phase: 08 (ZIP and BIOS first play) — Plan 08-06 execution complete; phase gat
 Current Plan: 6
 Total Plans in Phase: 15
 Status: Autonomous v0.3 run continues; Plan 08-06 is complete and Phase 08 remains unverified
-Last activity: Current source093ebc72 public frontend lane failed only mvs_import_fuzz_corpus at its180.06-second CTest limit; all other14 tests pass. Full failure/log/timing files are preserved at build/phase08-06/public-frontend-9288c47c94a34910938ca53e0842bce5/. No build-tree survivor remained. The selected48-mutation corpus takes13.155s and fixture preparation0.059s; a60s lifecycle diagnostic exceeded its cap. A bounded stack sample attributes669/730 samples to SHA1 during the opposite-profile completeness probe. Synthetic MVS_IMPORT_TEST_IDENTITIES broadens candidates by size, unlike productionCRC preselection; a two-file test-only candidate-parity repair is active. No acceptance limit, corpus, failure-recovery point or thread assertion may be removed.
+Last activity: At8b03391c all15 public frontend CTests pass; unchanged fuzz64.45s under180s cap. The lane then failed only a nested CLI fixture whose fake PIDs lacked the newly required non-reaping liveness model. The fixture-only correction is independently reviewed clean and all3 CLI fixture tests pass. Twelve of13 prohibition controls pass; the remaining precommit source-pin error is expected until provenance refresh. No full current public lane or repaired-source actual ZIP campaign is accepted yet.
 Requirement tracking: All six Phase 08 requirements remain Pending until installed phase-level verification. DEL-07 remains Pending until its separate publication gate. Phase 09 Task 09-05-01 retains its actual no-focus pass at its recorded source; shared helper changes still require a fresh Task 01 run after final source freeze. FRONT-04 and Phase 09 remain incomplete.
-Next action: Commit the reviewed test-only candidate probe repair and refresh exact source provenance. Production preprocessing matches both preserved baselines; focused semantics pass and the new regression recurs in positive mode. Run the original serial public frontend lane (including unchanged180-second fuzz) once at settled source, then preserve pins/build the isolated observation artifact and refresh actual ZIP evidence in background under original120-second limits. Explain owned12-second notification activation before use. Root continues; no user action is needed.
+Next action: Commit the reviewed fixture correction, refresh nested/outer source provenance, run the complete workflow collector first, then the final serial public frontend lane. Keep source/HEAD stable. After public green, preserve pins/build the isolated Release observation artifact and acquire fresh actual ZIP scene/audio/recovery evidence with original120-second limits and background default. Explain the specific owned12-second notification activation before use. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 

@@ -1749,6 +1749,11 @@ class Phase08RecoveryCliTests(unittest.TestCase):
         try:
             os.chdir(root)
             with ExitStack() as stack:
+                # Synthetic PIDs are not waitable OS children. Model their
+                # recorded liveness for the non-reaping notification check.
+                stack.enter_context(mock.patch.object(
+                    smoke, "_exited_unreaped",
+                    side_effect=lambda process: process.returncode is not None))
                 stack.enter_context(mock.patch.object(q, "ignored", return_value=True))
                 stack.enter_context(mock.patch.object(q, "PHASE06_CONTRACT_PATH", scene_path))
                 stack.enter_context(mock.patch.object(q, "PHASE07_SOUND_CONTRACT_PATH", sound_path))
