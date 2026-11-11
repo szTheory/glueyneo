@@ -833,9 +833,11 @@ class OwnedPhase08RecoveryFrontend:
     def __init__(self, *, core: dict[str, object], frontend_identity: dict[str, object],
                  configuration_identity: object, report_directory: Path,
                  host_services: dict[str, object] | None = None,
-                 process_local_input: bool = False):
-        if type(process_local_input) is not bool:
-            raise SmokeBlocked("identity", "recovery input configuration mode is invalid")
+                 process_local_input: bool = False,
+                 allow_foreground_activation: bool = False):
+        if (type(process_local_input) is not bool or
+                type(allow_foreground_activation) is not bool):
+            raise SmokeBlocked("identity", "recovery input or activation option is invalid")
         if process_local_input and (
                 not isinstance(configuration_identity, str) or
                 re.fullmatch(r"[0-9a-f]{64}", configuration_identity) is None):
@@ -844,6 +846,7 @@ class OwnedPhase08RecoveryFrontend:
         self.frontend_identity = dict(frontend_identity)
         self.configuration_identity = configuration_identity
         self.process_local_input = process_local_input
+        self.allow_foreground_activation = allow_foreground_activation
         self.report_directory = Path(report_directory).resolve(strict=True)
         self.host = dict(host_services or {})
         self.owned: dict[int, dict[str, object]] = {}
@@ -1157,6 +1160,8 @@ class OwnedPhase08RecoveryFrontend:
                     return unknown
                 foreground = self._host("frontmost_pid", frontmost_pid)()
                 if foreground != process.pid:
+                    if not self.allow_foreground_activation:
+                        return unknown
                     if deadline - monotonic() < OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS:
                         break
                     activate = self._host(
@@ -1372,7 +1377,8 @@ def create_phase08_recovery_services(
         *, core: dict[str, object], frontend_identity: dict[str, object],
         configuration_identity: object, report_directory: Path,
         host_services: dict[str, object] | None = None,
-        process_local_input: bool = False) -> dict[str, object]:
+        process_local_input: bool = False,
+        allow_foreground_activation: bool = False) -> dict[str, object]:
     """Construct inert callbacks for the owned ordinary-ZIP recovery lifecycle."""
     if (not isinstance(core, dict) or not isinstance(frontend_identity, dict) or
             configuration_identity is None or
@@ -1384,7 +1390,8 @@ def create_phase08_recovery_services(
         core=core, frontend_identity=frontend_identity,
         configuration_identity=configuration_identity,
         report_directory=Path(report_directory), host_services=host_services,
-        process_local_input=process_local_input)
+        process_local_input=process_local_input,
+        allow_foreground_activation=allow_foreground_activation)
     return owner.services()
 
 

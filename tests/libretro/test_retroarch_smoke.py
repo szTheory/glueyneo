@@ -76,7 +76,8 @@ class PrivateFirstFaultDiagnosticBuildTests(unittest.TestCase):
 class Phase08RecoveryLifecycleTests(unittest.TestCase):
     @staticmethod
     def _fixture(root: Path, *, fault: str | None = None,
-                 process_local_input: bool = False, bind_configuration: bool = False):
+                 process_local_input: bool = False, bind_configuration: bool = False,
+                 allow_foreground_activation: bool = False):
         from contextlib import nullcontext
         from tools.mvs import qualify_local_boot as q
 
@@ -241,10 +242,17 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
         factory = getattr(smoke, "create_phase08_recovery_services", None)
         if not callable(factory):
             return None, (game, bios, core, progress, scratch, captures, report), processes, events
-        services = factory(core=core_identity, frontend_identity=app_identity,
-                           configuration_identity=base_configuration,
-                           report_directory=report, host_services=host,
-                           process_local_input=process_local_input)
+        factory_arguments = {
+            "core": core_identity,
+            "frontend_identity": app_identity,
+            "configuration_identity": base_configuration,
+            "report_directory": report,
+            "host_services": host,
+            "process_local_input": process_local_input,
+        }
+        if allow_foreground_activation:
+            factory_arguments["allow_foreground_activation"] = True
+        services = factory(**factory_arguments)
         identity_context = {
             "input_identity": {"game_zip_sha256": smoke.sha256(game),
                                "bios_zip_sha256": smoke.sha256(bios)},
@@ -359,10 +367,19 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             scratch_snapshot = result["recovery_observation"]["sentinels"]["scratch_after_recovery"]
             self.assertFalse(any("retroarch" in row["name"].lower() for row in scratch_snapshot))
 
-    def test_recovery_notification_uses_guarded_native_pid_activation(self):
+    def test_recovery_notification_stays_background_by_default(self):
         with tempfile.TemporaryDirectory() as temporary:
             (result, outcome), _paths, _processes, events = self._fixture(
                 Path(temporary), fault="foreground_mismatch")
+        self.assertEqual(outcome["notification_outcome"], "unknown")
+        self.assertEqual(outcome["outcome"], "unknown")
+        self.assertFalse(any(event[0] == "activate-pid" for event in events))
+
+    def test_recovery_notification_uses_guarded_activation_only_when_opted_in(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, _processes, events = self._fixture(
+                Path(temporary), fault="foreground_mismatch",
+                allow_foreground_activation=True)
         self.assertEqual(outcome["notification_outcome"], "pass")
         notification_pid = result["recovery_observation"]["notification"]["pid"]
         self.assertIn(("activate-pid", notification_pid), events)

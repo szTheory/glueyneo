@@ -6509,7 +6509,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
                               zip_input_manifest: Path = PHASE08_INPUTS_PATH,
                               phase08_report_path: Path = PHASE08_ZIP_REPORT_PATH,
                               phase08_recovery_services: dict[str, object] | None = None,
-                              recovery_report_path: Path | None = None) -> dict[str, object]:
+                              recovery_report_path: Path | None = None,
+                              allow_foreground_activation: bool = False) -> dict[str, object]:
     """Run actual owned frontend boots; all detailed identities/pixels stay ignored."""
     unknown = {name: "unknown" for name in
                ("scene", "composition", "right", "left", "projectile", "release",
@@ -6517,8 +6518,11 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
     failure = {"status": "active_scene_frontend_incomplete",
                "private_identity_recorded": False, "predicate_results": unknown}
     if (type(audio_only) is not bool or type(audio_controls_only) is not bool or
+            type(allow_foreground_activation) is not bool or
             (audio_only or audio_controls_only) and calibrate or audio_only and audio_controls_only):
         return failure
+    if allow_foreground_activation and recovery_report_path is None:
+        return {**failure, "status": "phase08_recovery_mode_rejected"}
     if recovery_report_path is not None:
         if content_route != "zip" or calibrate or audio_only or audio_controls_only:
             return {**failure, "status": "phase08_recovery_mode_rejected"}
@@ -6614,7 +6618,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
             sound_contract_path=sound_contract_path, sound_contract=sound_contract,
             scene_digest=scene_digest, sound_digest=sound_digest,
             importer_identity=importer_identity, core=core, sources=sources,
-            frontend=frontend, schedule=schedule, smoke=smoke)
+            frontend=frontend, schedule=schedule, smoke=smoke,
+            allow_foreground_activation=allow_foreground_activation)
     report_directory = _create_active_scene_run_directory()
     if report_directory is None:
         return {**failure, "status": "private_capture_path_unavailable"}
@@ -6978,7 +6983,8 @@ def run_active_scene_frontend(input_root: Path, importer, contract_path: Path,
 
 def _create_phase08_recovery_services(
         smoke, *, core: dict[str, object], app_identity: dict[str, object],
-        configuration_identity: object, report_directory: Path) -> dict[str, object] | None:
+        configuration_identity: object, report_directory: Path,
+        allow_foreground_activation: bool = False) -> dict[str, object] | None:
     """Build the inert owned recovery adapter only from current private identities."""
     factory = getattr(smoke, "create_phase08_recovery_services", None)
     if (not callable(factory) or not isinstance(core, dict) or
@@ -6997,7 +7003,8 @@ def _create_phase08_recovery_services(
             return None
         return factory(core=core, frontend_identity=app_identity,
                        configuration_identity=configuration_identity,
-                       report_directory=report, process_local_input=True)
+                       report_directory=report, process_local_input=True,
+                       allow_foreground_activation=allow_foreground_activation)
     except (OSError, RuntimeError, TypeError, ValueError, AttributeError):
         return None
 
@@ -7384,7 +7391,8 @@ def _continue_phase08_zip_recovery(
         sound_contract_path: Path | None, sound_contract: dict[str, object] | None,
         scene_digest: str | None, sound_digest: str | None,
         importer_identity: object, core: dict[str, object],
-        sources: dict[str, object], frontend: object, schedule: dict[str, object], smoke
+        sources: dict[str, object], frontend: object, schedule: dict[str, object], smoke,
+        allow_foreground_activation: bool = False
         ) -> dict[str, object]:
     unknown_predicates = {name: "unknown" for name in
                           ("scene", "composition", "right", "left", "projectile",
@@ -7449,7 +7457,8 @@ def _continue_phase08_zip_recovery(
     configuration_identity = saved["configuration_identity"]
     services = _create_phase08_recovery_services(
         smoke, core=core, app_identity=app_identity,
-        configuration_identity=configuration_identity, report_directory=report_directory)
+        configuration_identity=configuration_identity, report_directory=report_directory,
+        allow_foreground_activation=allow_foreground_activation)
     zip_context = _run_phase08_zip_recovery_observation(
         smoke, report_directory, run_nonce=saved["run_nonce"],
         child_invocations=[], input_identity=input_identity,
@@ -7518,13 +7527,15 @@ def run_phase08_zip_recovery_continuation(
         input_root: Path, importer: str | Path | list[str] | None,
         contract_path: Path, *, recovery_report_path: Path,
         sound_contract_path: Path, zip_input_manifest: Path,
-        phase08_report_path: Path) -> dict[str, object]:
+        phase08_report_path: Path,
+        allow_foreground_activation: bool = False) -> dict[str, object]:
     """Resume only the recovery stage from a validated saved ZIP frontend run."""
     return run_active_scene_frontend(
         input_root, importer, contract_path, content_route="zip",
         zip_input_manifest=zip_input_manifest, phase08_report_path=phase08_report_path,
         sound_contract_path=sound_contract_path,
-        recovery_report_path=recovery_report_path)
+        recovery_report_path=recovery_report_path,
+        allow_foreground_activation=allow_foreground_activation)
 
 
 def run_selected_acceptance(input_root: Path,
@@ -8646,6 +8657,8 @@ def main() -> int:
                         help="fresh ignored Phase 08 ZIP receipt path within local/qualification")
     parser.add_argument("--phase08-recovery-report",
                         help="resume only ZIP notification/retry recovery from one bound saved Phase 06 frontend report")
+    parser.add_argument("--foreground-notification", action="store_true",
+                        help="allow PID-guarded activation for the Phase 08 notification; may take desktop focus")
     parser.add_argument("--freeze-sound-contract", action="store_true",
                         help="freeze the current sound schedule and causal rules without "
                              "accepting unknown sound outcomes")
@@ -8682,6 +8695,12 @@ def main() -> int:
              args.active_frontend_calibrate or args.active_frontend_freeze or
              args.frontend_audio_only or args.frontend_audio_controls_only)):
         parser.error("--phase08-recovery-report requires ZIP frontend acceptance without calibration or audio-only mode")
+    if (args.foreground_notification and
+            (args.phase08_recovery_report is None or args.content_route != "zip" or
+             args.active_scene != "frontend" or args.active_frontend_calibrate or
+             args.active_frontend_freeze or args.frontend_audio_only or
+             args.frontend_audio_controls_only)):
+        parser.error("--foreground-notification requires ZIP frontend recovery-only mode")
     if (args.content_route != "zip" and
             args.phase08_report != PHASE08_ZIP_REPORT_PATH.as_posix()):
         parser.error("--phase08-report requires --content-route zip")
@@ -8796,7 +8815,8 @@ def main() -> int:
                 recovery_report_path=Path(args.phase08_recovery_report),
                 sound_contract_path=Path(args.sound_contract),
                 zip_input_manifest=Path(args.zip_input_manifest),
-                phase08_report_path=Path(args.phase08_report))
+                phase08_report_path=Path(args.phase08_report),
+                allow_foreground_activation=args.foreground_notification)
             print(json.dumps(result, sort_keys=True))
             predicates = result.get("predicate_results")
             sound_outcomes = result.get("sound_outcomes")

@@ -400,3 +400,41 @@ by default; all 29 affected qualification checks pass in 0.998 seconds. The next
 integration check is one cold visual in the background, preserving the 120-second
 cap and all sampled input/capture/cleanup checks. Foreground notification evidence
 will need its concrete reason stated before any necessary bounded activation.
+
+
+Background cold visual diagnostic at e1837ae4 completed in 78.975 seconds with
+six captures and clean shutdown. Its result contains no activation request;
+a PID/command-bound read-only OS check during execution confirms the frontend
+was not foreground. This refutes any blanket need to foreground these bulk
+runs under the observed host conditions; the earlier isolated timeout remains
+preserved and does not establish a focus requirement.
+
+- Result: `local/qualification/phase06/run-6c649f1966244bbba0c414141bc0b1b5/visual-diagnostic.json`
+- Private focus readback: sibling `background-readback.json`.
+- Current core preserved under the existing content-addressed private pin tree.
+
+The remaining automatic activation is recovery notification observation. It is
+being changed to explicit opt-in, default false, before another bulk campaign.
+The existing recovery-only continuation can then consume strictly validated
+complete scene evidence and run the specific foreground visibility check
+separately after its need is explained. Frozen notification/OCR/PID/start and
+all other acceptance guards remain intact; no unknown recovery outcome passes.
+
+
+Notification activation now defaults false in the owned recovery adapter and
+factory. Saved-report continuation explicitly propagates an opt-in, and the
+production CLI accepts `--foreground-notification` only with the existing ZIP
+recovery-only mode. Its help warns that it may take desktop focus. The normal
+bulk path cannot set this option. Without opt-in and owned foreground, the
+notification outcome is unknown; it cannot pass or promote the outer receipt.
+Its complete scene report can still be strictly validated for the later existing
+recovery-only continuation. No stale source or partial scene evidence is reused.
+The 30 affected qualification checks pass in 3.087 seconds; full smoke/review
+results follow before source freeze.
+
+Final full smoke passes 321 tests (one existing skip) in 15.260 seconds.
+Independent review found no defect: default-off applies to every normal path,
+opt-in is constrained to recovery-only, and strict saved-report validation runs
+before service construction. Diff and completion-contract checks pass. A fresh
+full background campaign at the committed source is next; no current-scene or
+recovery admission is claimed from these host regression checks.

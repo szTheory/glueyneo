@@ -2175,6 +2175,7 @@ class Phase08RecoveryContinuationCliTests(unittest.TestCase):
             "--scene-contract", "local/qualification/phase06-contract.json",
             "--sound-contract", "local/qualification/phase07-sound-contract.json",
             "--content-route", "zip", "--phase08-recovery-report", report,
+            "--foreground-notification",
             "--phase08-report", receipt,
         ]
         with (mock.patch.object(q.sys, "argv", arguments),
@@ -2190,7 +2191,19 @@ class Phase08RecoveryContinuationCliTests(unittest.TestCase):
                 exit_code = error.code
         self.assertEqual(exit_code, 0, "saved-report recovery mode should pass CLI validation")
         continue_recovery.assert_called_once()
+        self.assertIs(continue_recovery.call_args.kwargs["allow_foreground_activation"], True)
         full_campaign.assert_not_called()
+
+    def test_foreground_notification_flag_is_rejected_outside_recovery_only_mode(self):
+        from tools.mvs import qualify_local_boot as q
+        with (mock.patch.object(q.sys, "argv", [
+                  "qualify_local_boot.py", "--foreground-notification"]),
+              redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO())):
+            try:
+                exit_code = q.main()
+            except SystemExit as error:
+                exit_code = error.code
+        self.assertEqual(exit_code, 2)
 
 
 class ImporterTests(unittest.TestCase):

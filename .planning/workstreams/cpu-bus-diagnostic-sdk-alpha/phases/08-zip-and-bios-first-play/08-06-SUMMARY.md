@@ -52,7 +52,7 @@ actions. Current-source ZIP acceptance is still unresolved;
 this summary stays incomplete with requirements-completed empty. See the
 active authority section in workstream STATE and METHODOLOGY.
 
-**The user requires background launches by default; blanket activation is superseded. Root interrupted the latest campaign cleanly after all four audio routes and eight visual cases completed; no outer receipt was produced and nothing is promoted. The production caller now disables automatic activation. Background diagnosis/qualification continues within existing caps; a specific foreground-only check must be explained before activation. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
+**The user requires background launches by default; blanket activation is superseded. Root interrupted the latest campaign cleanly after all four audio routes and eight visual cases completed; no outer receipt was produced and nothing is promoted. The production caller and recovery both default to no activation. Explicit notification opt-in is restricted to saved-report ZIP recovery-only mode and passes regression and independent review. Background diagnosis/qualification continues within existing caps; a specific foreground-only check must be explained before activation. Task 08-06-02 and all six Phase 08 requirements remain incomplete; see [live execution](08-06-02-LIVE-EXECUTION.md).**
 
 ## Active Continuation Plan (2026-11-01)
 
