@@ -662,3 +662,66 @@ Phase09 defaults, strict private values and rejection of unrelated config deltas
 Next: source freeze, exact isolated build/pin checks, one production background
 visual/native check, then every fresh original acceptance case. None of these
 host regressions or the approval promotes an old receipt.
+
+
+## 450f88ae approved production profile: full campaign launch (superseded below)
+
+The exact rebuilt optimized artifact passes production builder/readback and nine
+compiled CPU/protocol/ZIP/audio/observation checks in7.10 seconds. Exact Phase09
+pin preflight passes before/after the isolated build. The genuine production
+background visual case, without instrumentation, completes in77.679 seconds,
+retains all six captures and cleans up. Strict actual config transfer to the
+frozen baseline, input event validation and six cold native RGB matches pass;
+native comparison takes18.220 seconds. Normal player defaults remain true.
+
+- Production diagnostic: `local/qualification/phase06/run-75cf9ea2df54457594b11ba1e96b0d26/visual-diagnostic.json`
+- Config/input/native validation: sibling `production-native-validation.json`.
+- Exact optimized core preserved under the existing content-addressed private pins.
+
+The fresh complete acquisition launched at450f88ae with approved private VSync
+false and default-off activation. All original thresholds and120-second boot
+caps remained unchanged; no prior prototype/Debug/diagnostic receipt was used.
+The final campaign and recovery result appears in the closure section below.
+
+- Durable invocation/PID/start/source/report/log/completion: `build/phase08-06/full-campaign-2a0be30d90944633a7f05925adb3c736/`
+- Native outer tool session:82481 (historical launch session; see completion
+  records below).
+- Monitor helper: `build/phase08-06/monitor_campaign.py` with that exact directory.
+
+
+## CURRENT450 campaign and recovery closure
+
+At source `450f88ae`, the fresh production full campaign completed in 1,261.133
+seconds with exit code 0 and an empty owned-frontend set. All ten visual cases
+and four audio routes passed under private process-local `video_vsync=false`;
+normal player defaults remain true. The matching recovery-only continuation
+completed in 17.792 seconds with exit code 0 and an empty frontend set. The
+final receipt
+`local/qualification/phase08-zip-0b5664fe9cf54ea188bc98048d45e032.json` reports
+complete ZIP routing and passing source/input/core/configuration/capture/audio/
+nonce binding, notification, retry, sentinel, recovery and RSS predicates.
+The accepted campaign report is
+`local/qualification/phase08-zip-35c1ff176e5441198c5321801f0fe679.json`.
+
+RSS evidence is the observed sampled maximum of 335,249,408 bytes for the owned
+RetroArch direct child, from 14 process records and 3,994 samples at a 250 ms
+target interval. This is a sampled maximum and does not claim the instantaneous
+peak. Retained evidence validation passed using the exact plan validator:
+
+```sh
+PHASE08_REPORT=local/qualification/phase08-zip-0b5664fe9cf54ea188bc98048d45e032.json PYTHONPATH=. python3.14 -B build/phase08-06/validate_retained.py
+```
+
+Output: `Phase08 retained evidence validation: pass; no frontend or core launched`.
+The focused replay suite passed 19 tests in 1.690 seconds. These fresh bound
+outputs supersede the earlier 450f88ae “full run active” status above; all prior
+failure receipts and logs remain preserved and are not counted as passes.
+Plan 08-06 execution is complete. All six Phase 08 requirements remain Pending
+for phase-level verification, Phase 08 itself remains incomplete, and DEL-07
+stays Pending for separate publication evidence.
+
+## Post-campaign lifecycle security repair
+
+The full450f88ae receipt passed its exact retained validator, but current security review then found an exited-unreaped child cleanup defect (T-08-37). The two-file repair always sweeps/reaps registered owned children and requires an actual return code; notification checks no longer reap the leader before cleanup. Four regressions pass independently, focused lifecycle/observation/leader sweep30pass, fullsmoke326pass with one existing skip. See08-SECURITY.md for the original failed check and closure.
+
+The original actual receipt is immutable evidence for450f88ae. Do not reuse it as current evidence after changed helper bytes; complete code review/provenance and the strict source-bound refresh before phase acceptance. No phase requirement or publication is admitted by this repair.

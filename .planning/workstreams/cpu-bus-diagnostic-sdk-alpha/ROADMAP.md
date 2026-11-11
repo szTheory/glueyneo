@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Phase 08 Plans 01–05 and 07–15 have complete summaries. Plan 06 remains incomplete; bounded frontend work was explicitly resumed on 2026-11-10.
+- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Plan 08-06 execution completed on current source 450f88ae. Phase 08 remains incomplete pending phase-level gates; bounded frontend work was explicitly resumed on 2026-11-10.
 
 ## Current position
 
@@ -18,12 +18,15 @@ authorization. Use `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha` after con
 reset to continue Phases 08–10 and milestone lifecycle; backlog 999.1 is excluded.
 Current evidence/remaining defects and the full authority record are in STATE.
 
-Current execution: the owner approved the exact
-[test-only host-pacing exception](phases/08-zip-and-bios-first-play/08-HOST-PACING-DECISION.md).
-Task08-06-02 is implementing that private setting with strict configuration
-binding, unchanged guest/input/image/audio/cap predicates and fresh evidence.
-Normal player VSync remains on. Background launch defaults are enforced, no
-phase is complete, and no prototype/approval promotes an unknown outcome.
+Current execution: the approved private host-pacing exception and fresh
+current-source Plan 08-06-02 campaign/recovery now pass at source `450f88ae`.
+Private qualification uses `video_vsync=false`; normal player defaults remain
+true. Plan 08-06 execution is complete, with all six Phase 08 requirements still
+Pending for installed phase-level gates and DEL-07 still Pending for separate
+publication evidence. The next action is phase aggregation, then Nyquist,
+security, review/disposition and a fresh verifier. Phase 09 Task 01 must be
+refreshed after its shared helper is frozen and reviewed. See [STATE](STATE.md)
+for current evidence and order; Phase 08 itself is not complete.
 
 All four v0.2 phases are complete; final executed plan **07-09**. All 16 requirements and current goal/UAT gates passed before archival. [Closeout](milestones/v0.2-CLOSEOUT.md) records the five approved scanner acknowledgments, ten deferred audit items, source identities and evidence limits. No runtime or package qualification is added by archival. Public SDK v0.2.3 remains separately bound to its immutable delivered source.
 
@@ -33,8 +36,9 @@ with Last Blade 2 as the new target, then Playstead. The installed state switch
 started planning v0.3. The user approved all [12 requirements](REQUIREMENTS.md)
 on 2026-10-30; they are mapped exactly once below. The user also approved this
 roadmap on 2026-10-30. Milestone initialization is complete; numbering continues
-after 07. Phase 08 discussion/planning and the original non-GUI review are
-complete; revised non-GUI gap execution is ready, and no phase is accepted as complete.
+after 07. Phase 08 discussion/planning and non-GUI gap execution are complete.
+Plan 08-06 execution is complete; Phase 08 remains unaccepted pending its
+phase-level gates.
 
 [Archive index](milestones/README.md) · [Current state](STATE.md) · [v0.2 requirements](milestones/v0.2-REQUIREMENTS.md).
 
@@ -68,7 +72,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: 7 of the original 8 complete; Plan 06 remains partial under GUIHOLD. Gap plans 08-09 through 08-15 are complete; phase acceptance remains pending.
+**Plans**: All 8 original plans and gap Plans 08-09 through 08-15 have completed execution summaries, including Plan 06 at 2/2 tasks. Phase acceptance and all six Phase 08 requirements remain pending for phase-level gates.
 **UI hint**: no
 
 Plans:
@@ -88,7 +92,7 @@ Plans:
 - [x] 08-05-PLAN.md — Install matched core information/build identity and useful first-play guidance.
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [x] 08-06-PLAN.md — Prove the existing finite MSX scene through actual ZIP loading, retaining private-input blockers.
+- [x] 08-06-PLAN.md — Complete the fresh current-source ZIP scene/audio campaign and same-source recovery evidence; retain earlier failures as history.
 - [x] 08-07-PLAN.md — Prepare source-bound player artifacts through the existing protected delivery pipeline.
 
 **Wave 7** *(depends on completed 08-07; independent of held 08-06)*
@@ -141,7 +145,7 @@ Plans:
 **Wave 5** *(depends on 09-04; actual acceptance in progress)*
 - [ ] 09-05-PLAN.md — Refresh current-source route/audio and prove actual fresh-process continuation under both SRAM policies.
 
-**Current route:** Finish the authorized Phase 08 process-local ZIP qualification first, then refresh Phase 09 Task 01 at final source and continue Tasks 02/03 under their existing limits. The retained [Task 01 report](phases/09-last-blade-2-and-safe-progress/09-05-01-INPUT-COMPATIBILITY.md) binds the actual pass; it does not qualify subsequent helper revisions. Bounded frontend tests and owned-PID activation are explicitly resumed for this autonomous run. Keep before/after process-set guards and cleanup; CUA app/path binding and OS permission changes remain outside this route. Phase 10 depends on accepted Phases 08 and 09.
+**Current route:** Complete Phase 08 aggregation and its installed Nyquist, security, review/disposition and fresh-verifier gates. Then freeze/review shared helpers, refresh Phase 09 Task 01, and continue Tasks 02/03 under their existing limits. The retained [Task 01 report](phases/09-last-blade-2-and-safe-progress/09-05-01-INPUT-COMPATIBILITY.md) binds its actual pass; it does not qualify subsequent helper revisions. Bounded frontend tests and owned-PID activation remain authorized for this autonomous run. Keep before/after process-set guards and cleanup; CUA app/path binding and OS permission changes remain outside this route. Phase 10 depends on accepted Phases 08 and 09.
 **UI hint**: no
 
 ### Phase 10: Downloaded player proof and Playstead handoff
@@ -188,17 +192,15 @@ earlier capability is a dependency obligation, not a second requirement owner:
 
 The selected Last Blade 2 payload integrity is unverified; only candidate
 directory metadata and upstream/source evidence have been inspected. No Last
-Blade 2 gameplay has occurred. Plan 08-06 checked the exact already-accepted
-Phase 06 baseline pair and confirmed its pinned main BIOS, SM1, and zoom roles;
-the explicit supplied folder/candidate may still be incomplete. This
-supersedes the planning-time missing-SM1 blocker for the MSX attempt. That
-attempt later passed managed host preflights and reached RetroArch, but timed
-out after foreground ownership was lost. The run is inconclusive/potentially
-interfered; the runner did not intentionally pause it. The user explicitly
-selected GUIHOLD. No GUI launch, input or focus action may resume until explicit
-user resume. Matching baseline inputs exist; no firmware request is needed.
-Actual scene/sound/notification/retry/sentinel/memory acceptance stays unknown,
-and actual-notification observation production remains unfinished in 08-06-02.
+Blade 2 gameplay has occurred. Phase 08's fresh source-bound Plan 08-06 campaign
+and same-source recovery pass are recorded in the [summary](phases/08-zip-and-bios-first-play/08-06-SUMMARY.md)
+and [live execution notes](phases/08-zip-and-bios-first-play/08-06-02-LIVE-EXECUTION.md).
+Plan 08-06 execution is complete, but Phase 08 is not: all six requirements
+remain Pending until installed phase-level gates, and DEL-07 remains Pending
+for separate publication evidence. Earlier GUIHOLD, timeout and unknown-result
+statements below are preserved history and superseded by the explicit resume
+and fresh receipt. The selected MSX baseline inputs and pinned firmware roles
+remain the accepted private evidence; no new firmware acquisition is needed.
 
 
 Keep bounded ZIP32 stored/DEFLATE handling, whole-archive frontend handoff,
@@ -228,21 +230,32 @@ Design evidence: [ZIP/profile discovery](../../preparation/2026-10-30-zip-profil
 ## Progress
 
 **Approved execution order:** 08 → 09 → 10, with named workflow
-and phase boundaries preserved. The original Phase 08 plan set has seven of eight complete and one partial; gap plans 08-09 through 08-15 are complete. Plan 06 actual acceptance remains under GUIHOLD; Phase 08 is incomplete.
+boundaries preserved. All 15 Phase 08 plan executions are complete, including
+Plan 08-06; gap plans 08-09 through 08-15 are complete. Phase 08 remains
+incomplete until its installed phase-level gates pass.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 14/15 | Incomplete; Plan 06 remains under GUIHOLD; all non-GUI gaps are complete | - |
-| 09. Last Blade 2 and safe progress | v0.3 | 4/5 | Wave 4 offline acceptance complete (140/140; review clear); actual Wave 5 deferred; FRONT-04 pending | - |
+| 08. ZIP and BIOS first play | v0.3 | 15/15 | Plan executions complete; phase-level verification and all six requirement rows remain pending | - |
+| 09. Last Blade 2 and safe progress | v0.3 | 4/5 | Wave 4 offline acceptance complete (140/140; review clear); Wave 5 actual acceptance in progress; FRONT-04 pending | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
-duplicates. Requirements and roadmap approval are complete; all delivery work
-remains pending.
+duplicates. Requirements and roadmap approval are complete. Phase 08 Plan 06
+execution passed; all phase acceptance and delivery gates remain pending.
 
 ## Approval and next action
 
-**Current routing override (2026-11-07):** Phase 09 Plan 09-03 remains complete for offline implementation only. Plan 09-04 is complete for offline docs/validator work; the full CTest suite passed 140/140 and the independent review is clear. Wave 5 actual acceptance is deferred until explicit user resume after access conditions change. Phase 09/FRONT-04 remain incomplete. Phase 10 still requires both Phases 08 and 09. The host-pacing seed is unstarted and outside this milestone. Earlier Phase 08 routing below is historical and cannot release GUIHOLD.
+**Current routing (2026-11-10):** The user explicitly resumed bounded Phase
+08/09 diagnostics and frontend tests for this autonomous v0.3 run, including
+owned-PID activation when required. Phase 08 Plan 08-06 execution is now
+complete at source `450f88ae`; phase aggregation and its installed verification
+gates remain. Phase 09 Plan 09-05 actual acceptance remains in progress, and
+its prior Task 01 receipt applies only to its recorded source; refresh that
+task after shared helpers are frozen and reviewed. Phase 10 remains dependent
+on accepted Phases 08 and 09. The host-pacing seed and backlog 999.1 remain
+outside this milestone. Dated Phase 08 hold language below is historical and
+superseded by the recorded resume.
 
 ### Historical Phase 08 routing
 

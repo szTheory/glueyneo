@@ -9,28 +9,27 @@ created: "2026-10-30"
 
 # Phase 08 — Validation Strategy
 
-**Audit result: PARTIAL.** This audit reviewed the complete 45-file execution
-scope at `13c7e4a0e220b36a0d08809655a30eb2af9c122b`, the eight plans, eight
-summaries, saved test evidence, task assertions and CTest registration. The
-public parser, adapter, recovery, documentation, package and CI checks have
-passing saved results. The actual private ZIP scene remains incomplete under
-the user's GUIHOLD, and DEL-07 publication/anonymous-download evidence is
-reserved for the separate shipping step. These are deferred machine checks,
-not manual-only approvals. No test was run and no implementation file was
-changed during this audit.
+**Current audit result: PARTIAL, refreshed 2026-11-10.** The current-scope
+refresh at the end of this document supersedes the older eight-plan maps and
+the earlier GUIHOLD/unfinished-notification status where they differ. The
+historical audit records below are retained as evidence for their recorded
+source revisions; they are not current outcomes.
 
-`nyquist_compliant` is false because the actual selected ZIP route has no
-accepted scene, notification-presentation, retry/sentinel or memory result,
-and no qualifying public release has been published and downloaded. The scene runner and release verification gates exist. The later independent
-review also identified unfinished notification-observation production (WR-02);
-resuming GUI execution alone cannot complete that implementation. Neither
-missing implementation nor deferred execution is a pass.
+At current source `450f88aeec42146bb24b070f93d176ef1a8fdaae`, the fresh actual
+ZIP scene/audio/control campaign and same-run notification/retry/sentinel/RSS
+evidence passed the strict retained-evidence validator. Plans 08-09 through
+08-15 also add the missing behavioral and registration tests. `nyquist_compliant`
+remains false only because DEL-07's live qualifying publication and anonymous
+download check belongs to the separately invoked shipping step and has not
+run. That gate is automated, not manual-only. All six Phase 08 requirement
+rows remain Pending, and this validation refresh does not accept or complete
+the phase.
 
 ## Test Infrastructure
 
 | Property | Value |
 |----------|-------|
-| **Framework** | C17 CMake/CTest with pinned Unity; Python `unittest` and existing verification scripts |
+| **Framework** | C17 CMake/CTest with pinned Unity; Python `unittest` and verification scripts; Node's built-in test runner for isolated prohibition targets |
 | **Config** | `CMakePresets.json`; no framework installation required |
 | **Quick run command** | `ctest --preset owned-debug -R '^(mvs_media_contract|libretro_callback|libretro_mvs_state_rejection|libretro_mvs_retention)$' --output-on-failure --no-tests=error` |
 | **Full suite command** | No single phase-wide command. Use the exact per-task commands below; actual ZIP playback and qualifying publication are separately gated operations. |
@@ -308,3 +307,106 @@ and incomplete under GUIHOLD; the visible-notification producer is unfinished;
 qualifying publication and anonymous download remain pending at separate
 shipping. The original three-gap audit count remains historical, `nyquist_compliant`
 stays false, and all six Phase 08 requirements remain Pending.
+
+## Current Scope Refresh — 2026-11-10
+
+This dated refresh supersedes the earlier current-status paragraphs and maps
+above wherever they describe an eight-plan scope, an unfinished 08-06-02
+notification/retry producer, or an active GUIHOLD. Those statements remain as
+historical evidence for their recorded revisions. The complete current scope
+is all 15 plans and 34 tasks, 08-01 through 08-15. Plans 08-14 and 08-15 are
+coverage-only repairs and intentionally allocate no requirement IDs.
+
+### Current actual ZIP evidence
+
+At source `450f88aeec42146bb24b070f93d176ef1a8fdaae`, the full background
+campaign completed in 1261.133 seconds with exit 0. All ten cold scene/control
+cases and all four sound roles passed with current source, input, core,
+frontend, and configuration identities. Native controls and RGB comparisons,
+the visible missing-BIOS notification, valid retry, unchanged sentinels, and
+sampled RSS passed. The strict retained-evidence validator also passed against
+`local/qualification/phase08-zip-0b5664fe9cf54ea188bc98048d45e032.json`; it
+re-read the bound raw frontend report at
+`local/qualification/phase06/run-7cd0545a1b1b4351b0645829a12c28a3/frontend-report.json`
+and printed `Phase08 retained evidence validation: pass; no frontend or core
+launched`. Its acquisition root is
+`build/phase08-06/full-campaign-2a0be30d90944633a7f05925adb3c736/`. The
+recovery-only continuation exited 0 in 17.792 seconds with no frontend left
+running, and the fresh 19-case replay check passed in 1.690 seconds.
+
+Current source checks also pass: the focused/full smoke module reports 322
+passes with one existing skip, Phase 08 qualification reports 31 passes, the
+Last Blade 2 frontend module reports 238 passes, and the nine compiled
+current-core checks pass in 7.10 seconds. The earlier failures and incomplete
+receipts remain preserved; none was rewritten as a pass. This refresh ran no
+frontend or native core and did not rerun the acquisition campaign.
+
+The first local validator invocation accidentally supplied the raw Phase 06
+frontend report as `PHASE08_REPORT`; the strict output-path guard rejected that
+wrong destination before reading it. This is an audit-command input error, not
+a production receipt failure. The corrected Phase 08 receipt path above was
+validated successfully by the root run. No receipt or implementation file was
+changed by the rejected invocation.
+
+### Current requirement verification map
+
+These statuses describe automated evidence coverage, not requirement
+admission. All six workstream requirement rows remain Pending until the
+separate phase-acceptance workflow reconciles them.
+
+| Requirement | Coverage status | Current evidence / remaining machine gate |
+|-------------|-----------------|--------------------------------------------|
+| LOAD-01 | COVERED | Parser, adapter, route and same-run actual ZIP scene tests; current cold scene campaign and strict receipt validator pass. |
+| LOAD-03 | COVERED | Deterministic BIOS lookup, role validation, and exact visible missing-BIOS/retry evidence pass. |
+| LOAD-04 | COVERED | Parser, error, native/frontend recovery and sentinel controls pass; actual notification/retry/sentinel observations are bound to the current run. |
+| PLAY-01 | COVERED | Current ZIP-route movement, action/release, composition/scroll, RGB and representative audio predicates pass. |
+| DOC-04 | COVERED | Source-owned docs/link checks, interruption recovery tests, and current public-content checks pass. |
+| DEL-07 | PARTIAL | Build identity, staging, package/member and offline consumer gates pass. Live qualifying publication plus anonymous published-download verification remains the separate automated shipping gate; it has not run. |
+
+Thus `nyquist_compliant` remains false for the one pending automated DEL-07
+publication/download outcome. This is not manual-only evidence and does not
+change the Phase 08 completion contract: publication remains outside phase
+admission, and no phase-complete claim is made here.
+
+### Added plan/task coverage (08-09 through 08-15)
+
+The exact commands and named selectors remain in each linked plan's `<verify>`
+block. Focused gates ran with their intended positive denominators; the
+combined 08-09 module run retained its existing conditional skips. Plan 08-13's
+two earlier full-frontend failures are preserved; after the 08-14 repair, the
+08-15 final full frontend run passed on refreshed source fingerprints.
+
+| Task | Behavioral gate and evidence | Status |
+|------|------------------------------|--------|
+| 08-09-01 | Four-case notification freshness/identity gate; [08-09-PLAN.md](08-09-PLAN.md), [08-09-SUMMARY.md](08-09-SUMMARY.md). | COVERED |
+| 08-09-02 | Eight-case same-run retry/sentinel/unknown-outcome gate; same plan and summary. | COVERED |
+| 08-09-03 | Six-case real-`main()` production-factory/two-child lifecycle gate; same plan and summary. | COVERED |
+| 08-10-01 | Three-case real CMake identity-generation/install interruption gate; [08-10-PLAN.md](08-10-PLAN.md), [08-10-SUMMARY.md](08-10-SUMMARY.md). | COVERED |
+| 08-10-02 | Three-case interrupted player staging and real consumer recovery gate; same plan and summary. | COVERED |
+| 08-11-01 | Isolated scope Node target plus six Python clean/violation and adapter controls; [08-11-PLAN.md](08-11-PLAN.md), [08-11-SUMMARY.md](08-11-SUMMARY.md). | COVERED |
+| 08-11-02 | Five one-test Node prohibition targets plus target-isolation/malformed-subject controls; same plan and summary. | COVERED |
+| 08-12-01 | Scope/privacy projection isolation and mapped clean/violation behavior; [08-12-PLAN.md](08-12-PLAN.md), [08-12-SUMMARY.md](08-12-SUMMARY.md). | COVERED |
+| 08-12-02 | All five installed prohibition descriptors and their selected semantic tests; same plan and summary. | COVERED |
+| 08-13-01 | Exact recurring-registration identities, positive counts and omission/duplicate/skip refusal; [08-13-PLAN.md](08-13-PLAN.md), [08-13-SUMMARY.md](08-13-SUMMARY.md). | COVERED |
+| 08-13-02 | Current-source rights, docs/public-content and final post-repair frontend registration; same plan and summary. | COVERED |
+| 08-14-01 | Installed new-core identity at the interrupted mixed-generation barrier; [08-14-PLAN.md](08-14-PLAN.md), [08-14-SUMMARY.md](08-14-SUMMARY.md). | COVERED |
+| 08-14-02 | Coverage-only reconciliation keeps all six requirements Pending and rejects plans beyond 08-15; same plan and summary. | COVERED |
+| 08-14-03 | Exact bytes/digests and current-rights/stale-fingerprint controls; same plan and summary. | COVERED |
+| 08-15-01 | Current save-source observation plus CI-policy documentation contract; [08-15-PLAN.md](08-15-PLAN.md), [08-15-SUMMARY.md](08-15-SUMMARY.md). | COVERED |
+| 08-15-02 | One final frontend suite after both repairs and refreshed fingerprints; same plan and summary. | COVERED |
+
+The existing 08-01 through 08-08 task rows remain the earlier map, except
+08-06-02's `PARTIAL — GUIHOLD` status is superseded by the current actual ZIP
+evidence above. The five prohibition projections are now individually
+enforced and have selected clean-pass plus matching violation-failure
+evidence; the descriptor-less finding in the historical section above is
+superseded by the 2026-10-31 Projection Enforcement Supplement. No gap is
+reclassified as manual-only.
+
+## Validation Audit 2026-11-11
+
+| Metric | Count |
+|---|---|
+| Gaps found | 1 |
+| Resolved | 0 |
+| Escalated | 1 |

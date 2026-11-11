@@ -380,13 +380,13 @@ def observe_missing_sm1_notification(
     if (type(capture_deadline) is not int or
             capture_deadline < invocation["started_at_ns"]):
         return unknown
-    poll = getattr(process, "poll", None)
-    if callable(poll):
-        try:
-            if poll() is not None:
-                return unknown
-        except (OSError, AttributeError):
+    try:
+        # Keep an exited child unreaped for the group sweep in cleanup_child.
+        # frontend_exited may fall back to Popen.poll() for non-waitable children.
+        if _exited_unreaped(process) is not False:
             return unknown
+    except (OSError, AttributeError, subprocess.SubprocessError):
+        return unknown
     try:
         root = Path(capture_root)
         if root.is_symlink() or not root.is_dir():
@@ -1318,8 +1318,8 @@ class OwnedPhase08RecoveryFrontend:
                     SmokeBlocked) as error:
                 first_error = error
             reaper = self._host("reap_frontend", reap_frontend)
-            if not frontend_exited(process):
-                try:
+            try:
+                if not frontend_exited(process):
                     terminate = self._host("terminate_frontend", None)
                     if terminate is not None:
                         terminate(process)
@@ -1330,23 +1330,25 @@ class OwnedPhase08RecoveryFrontend:
                             os.kill(process.pid, signal.SIGTERM)
                         except ProcessLookupError:
                             pass
-                    result = reaper(process, 2.0)
-                    if result is None:
-                        raise SmokeBlocked("unload", "owned recovery child exceeded cleanup deadline")
+                result = reaper(process, 2.0)
+                if result is None:
+                    raise SmokeBlocked("unload", "owned recovery child exceeded cleanup deadline")
+            except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                    subprocess.SubprocessError, SmokeBlocked) as error:
+                first_error = error
+                try:
+                    self._host("kill_launched_group", kill_launched_group)(process)
                 except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
-                        subprocess.SubprocessError, SmokeBlocked) as error:
-                    first_error = error
-                    try:
-                        self._host("kill_launched_group", kill_launched_group)(process)
-                    except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
-                            subprocess.SubprocessError, SmokeBlocked):
-                        pass
-                    try:
-                        if not frontend_exited(process):
-                            reaper(process, 2.0)
-                    except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
-                            subprocess.SubprocessError):
-                        pass
+                        subprocess.SubprocessError, SmokeBlocked):
+                    pass
+                try:
+                    # Exit can race termination or the first bounded wait. Always
+                    # retry the owned reaper after the group sweep; WNOWAIT keeps
+                    # an exited leader pinned until this sweep has run.
+                    reaper(process, 2.0)
+                except (OSError, RuntimeError, TypeError, ValueError, AttributeError,
+                        subprocess.SubprocessError, SmokeBlocked):
+                    pass
         finally:
             sink = entry.get("sink")
             stream = entry.get("stream")
@@ -1365,8 +1367,8 @@ class OwnedPhase08RecoveryFrontend:
                 except OSError as error:
                     if first_error is None:
                         first_error = error
-        if not frontend_exited(process):
-            raise SmokeBlocked("unload", "owned recovery child survived bounded cleanup")
+        if getattr(process, "returncode", None) is None:
+            raise SmokeBlocked("unload", "owned recovery child remains unreaped after bounded cleanup")
         entry["cleaned"] = first_error is None
         entry["cleanup_error"] = (None if first_error is None else type(first_error).__name__)
         if first_error is not None:

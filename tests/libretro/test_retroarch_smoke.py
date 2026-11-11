@@ -261,13 +261,102 @@ class Phase08RecoveryLifecycleTests(unittest.TestCase):
             "frontend_identity": app_identity,
             "configuration_identity": base_configuration,
         }
-        result = smoke.run_phase08_zip_recovery_sequence(
-            run_nonce="a" * 32, game_zip=game, accepted_bios_zip=bios,
-            progress_directory=progress, scratch_directory=scratch,
-            capture_root=captures, identity_context=identity_context, services=services)
+        # Synthetic PID fixtures are not waitable OS children. Model the real
+        # launcher's WNOWAIT result explicitly as still running for observation.
+        with mock.patch.object(smoke, "_exited_unreaped", return_value=False):
+            result = smoke.run_phase08_zip_recovery_sequence(
+                run_nonce="a" * 32, game_zip=game, accepted_bios_zip=bios,
+                progress_directory=progress, scratch_directory=scratch,
+                capture_root=captures, identity_context=identity_context, services=services)
         with mock.patch.object(q, "ignored", return_value=True):
             outcome = q._phase08_zip_recovery_observation(result)
         return (result, outcome), (game, bios, core, progress, scratch, captures, report), processes, events
+
+    @staticmethod
+    def _cleanup_owner(root: Path, host: dict[str, object]):
+        report = root / "report"
+        report.mkdir()
+        config = root / "retroarch.cfg"
+        config.write_text("owned recovery config\n", encoding="utf-8")
+        process = mock.Mock(pid=7321, returncode=None)
+        owner = smoke.OwnedPhase08RecoveryFrontend(
+            core={}, frontend_identity={}, configuration_identity={},
+            report_directory=report, host_services=host)
+        owner.owned[id(process)] = {
+            "process": process, "pid": process.pid, "invocation_id": "a" * 32,
+            "config": config, "config_sha256": smoke.sha256(config),
+            "sink": None, "stream": None,
+        }
+        return owner, process
+
+    def test_recovery_owner_reaps_a_child_that_exited_before_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            events = []
+
+            def reap(process, timeout):
+                events.append(("reap", process.returncode, timeout))
+                process.returncode = 0
+                return 0
+
+            owner, process = self._cleanup_owner(
+                Path(temporary), {"reap_frontend": reap})
+            with mock.patch.object(smoke, "frontend_exited", return_value=True):
+                owner.cleanup_child(process)
+
+        self.assertEqual(events, [("reap", None, 2.0)])
+        self.assertTrue(owner.owned[id(process)]["cleaned"])
+
+    def test_recovery_owner_does_not_mark_an_unreaped_child_cleaned(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            owner, process = self._cleanup_owner(
+                Path(temporary), {"reap_frontend": lambda _process, _timeout: 0})
+            with mock.patch.object(smoke, "frontend_exited", return_value=True):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "remains unreaped"):
+                    owner.cleanup_child(process)
+
+        self.assertIsNone(process.returncode)
+        self.assertIsNot(owner.owned[id(process)].get("cleaned"), True)
+
+    def test_recovery_owner_reaps_a_child_that_exits_during_termination(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            events = []
+            terminated = [False]
+            reap_count = [0]
+
+            def terminate(process):
+                events.append("terminate")
+                terminated[0] = True
+
+            def reap(process, timeout):
+                reap_count[0] += 1
+                events.append(("reap", reap_count[0], process.returncode, timeout))
+                if reap_count[0] == 1:
+                    return None
+                process.returncode = 0
+                return 0
+
+            def kill_group(process):
+                events.append(("kill-group", process.pid))
+
+            owner, process = self._cleanup_owner(Path(temporary), {
+                "terminate_frontend": terminate,
+                "reap_frontend": reap,
+                "kill_launched_group": kill_group,
+            })
+            with mock.patch.object(smoke, "frontend_exited",
+                                   side_effect=lambda _process: terminated[0]):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,
+                                            "recovery cleanup was interrupted"):
+                    owner.cleanup_child(process)
+
+        self.assertEqual(events, [
+            "terminate", ("reap", 1, None, 2.0), ("kill-group", process.pid),
+            ("reap", 2, None, 2.0),
+        ])
+        self.assertEqual(process.returncode, 0,
+                         "fallback reaping must run even after termination observed exit")
+        self.assertFalse(owner.owned[id(process)]["cleaned"],
+                         "the first bounded cleanup failure remains recorded")
 
     def test_process_local_recovery_matches_real_visual_config_digest_with_closed_stdin(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -526,19 +615,48 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
             return next(focus_values)
 
         actual_ocr = ocr
-        result = smoke.observe_missing_sm1_notification(
-            process=process,
-            invocation={"run_nonce": run_nonce, "invocation_id": invocation_id,
-                        "pid": 731, "process_start": start,
-                        "started_at_ns": 100, "ended_at_ns": 200},
-            capture_root=root,
-            capture_window=capture,
-            read_foreground_pid=focused_pid,
-            read_process_start=lambda pid: process_start,
-            recognize=(lambda path: actual_ocr),
-            clock_ns=lambda: at,
-        )
+        with mock.patch.object(smoke, "_exited_unreaped", return_value=False):
+            result = smoke.observe_missing_sm1_notification(
+                process=process,
+                invocation={"run_nonce": run_nonce, "invocation_id": invocation_id,
+                            "pid": 731, "process_start": start,
+                            "started_at_ns": 100, "ended_at_ns": 200},
+                capture_root=root,
+                capture_window=capture,
+                read_foreground_pid=focused_pid,
+                read_process_start=lambda pid: process_start,
+                recognize=(lambda path: actual_ocr),
+                clock_ns=lambda: at,
+            )
         return result, calls, log_text
+
+    def test_notification_observer_does_not_reap_an_exited_owned_child(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            process = mock.Mock(pid=731, returncode=None)
+            def reaping_poll():
+                process.returncode = 0
+                return 0
+            process.poll.side_effect = reaping_poll
+            invocation = {
+                "run_nonce": "a" * 32, "invocation_id": "b" * 32,
+                "pid": 731, "process_start": "owned-start-identity",
+                "started_at_ns": 100, "ended_at_ns": 200,
+            }
+            with mock.patch.object(smoke, "_exited_unreaped", return_value=True) as exited, \
+                    mock.patch.object(smoke, "frontmost_pid") as foreground, \
+                    mock.patch.object(smoke, "_read_owned_process_start") as process_start, \
+                    mock.patch.object(smoke, "_capture_owned_frontend_window") as capture:
+                result = smoke.observe_missing_sm1_notification(
+                    process=process, invocation=invocation,
+                    capture_root=Path(temporary), clock_ns=lambda: 150)
+
+        self.assertEqual(result, {"outcome": "unknown", "witness": None})
+        exited.assert_called_once_with(process)
+        process.poll.assert_not_called()
+        self.assertIsNone(process.returncode, "notification observation reaped the group leader")
+        foreground.assert_not_called()
+        process_start.assert_not_called()
+        capture.assert_not_called()
 
     def test_owned_window_visibility_and_freshness(self):
         observe = getattr(smoke, "observe_missing_sm1_notification", None)
@@ -600,13 +718,14 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 destination.write_bytes(active_png_fixture(
                     b"owned frontend notification window", width=800, height=600))
                 return {"owner_pid": pid, "window_id": 42}
-            return smoke.observe_missing_sm1_notification(
-                process=process_arg, invocation=invocation_arg,
-                capture_root=observation_root["path"],
-                capture_window=capture_window,
-                read_foreground_pid=iter((731, 731)).__next__,
-                read_process_start=lambda pid: "start-1",
-                recognize=lambda path: "missing_sm1_visible", clock_ns=lambda: 150)
+            with mock.patch.object(smoke, "_exited_unreaped", return_value=False):
+                return smoke.observe_missing_sm1_notification(
+                    process=process_arg, invocation=invocation_arg,
+                    capture_root=observation_root["path"],
+                    capture_window=capture_window,
+                    read_foreground_pid=iter((731, 731)).__next__,
+                    read_process_start=lambda pid: "start-1",
+                    recognize=lambda path: "missing_sm1_visible", clock_ns=lambda: 150)
 
         def retry(*args):
             events.append("launch-valid")

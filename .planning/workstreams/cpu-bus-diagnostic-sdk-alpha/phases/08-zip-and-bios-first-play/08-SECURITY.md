@@ -115,3 +115,59 @@ The final frontend regression run exposed a later RSS sampler defect: `Popen.pol
 Independent focused security recheck at `05e8211cdb159f8f15a452b77b0470516a4de0ed` closes T-08-16 with 13 passing sampler and leader-sweep controls under Python 3.14.4. These cover a real owned Python child, group cleanup before leader reap, deterministic RSS readback, exit races and unavailable readback. The first incorrectly selected Python 3.9/test-class invocation failed and remains diagnostic evidence; it is not relabeled as a pass. The other 23 closures retain prior evidence, including the unchanged completion guard's focused recheck. No new security finding or accepted risk arose.
 
 The focused code re-review also found no new defect in the two-file sampler repair and exact source/rights bindings. Synthetic RSS controls establish harness behavior only; actual frontend memory remains unknown. No actual GUI or network action occurred. All 24 threat rows remain closed, while private acceptance and publication remain pending.
+
+## Current authored-register refresh — 2026-11-11
+
+Independent ASVS L1 verification at `450f88ae` found 41 unique authored threats across all 15 plans. The 24-row historical register above is superseded for current coverage. Forty mitigations are present; T-08-37 is OPEN and blocks advancement. No risk was accepted, no frontend/build ran, and no publication is qualified.
+
+| Threat | Category | Severity | Status | Evidence |
+|---|---|---|---|---|
+| T-08-24 | Spoofing | high | closed | 08-09-PLAN.md; 08-09-01 owned-window/freshness/current-identity validator at producer and serialization boundaries; substitution controls. |
+| T-08-25 | Tampering | high | closed | 08-09-PLAN.md; 08-09-02/03 same-run two-child ZIP recovery and before/after file membership/byte witnesses. |
+| T-08-26 | Information disclosure | high | closed | 08-09-PLAN.md; 08-09-01 ignored bounded no-replace receipts and finite public outcome tokens. |
+| T-08-36 | Spoofing | high | closed | 08-09-PLAN.md; 08-09-03 real-main default-factory regression and exact nonce/child/start/config/image/video validation with stale/foreign/missing controls. |
+| T-08-37 | Denial of service | high | OPEN | 08-09-PLAN.md; 08-09-03 immediate owned registration, bounded child time/frame/log/output, neutral release and reaping on all partial-start/fault paths; no foreign-process cleanup. |
+| T-08-38 | Tampering | high | closed | 08-09-PLAN.md; 08-09-03 exact launch/config/ZIP identities, isolated roots, unchanged membership/byte witnesses and mutation/addition/deletion regressions. |
+| T-08-27 | Tampering | high | closed | 08-10-PLAN.md; 08-10-01 deterministic process interruption, byte inspection and completed-pair consumer checks. |
+| T-08-28 | Repudiation | high | closed | 08-10-PLAN.md; 08-10-02 real incomplete-output refusal, prior-output preservation and real relocated retry consumer. |
+| T-08-29 | Spoofing | high | closed | 08-11-PLAN.md; 08-11-01 production-validator execution, named failures, real clean/violation subjects and installed fail-first evidence. |
+| T-08-30 | Repudiation | high | closed | 08-11-PLAN.md; 08-11-02 exact target/key isolation, no foreign-test credit and bounded finite evaluated outcomes. |
+| T-08-31 | Information disclosure | high | closed | 08-11-PLAN.md; 08-11-01 original synthetic subjects with no commercial data, private identity or personal paths. |
+| T-08-34 | Spoofing | high | closed | 08-12-PLAN.md; 08-12-01/02 distinct target/key/subject checks and installed per-entry named fail-first evidence. |
+| T-08-35 | Repudiation | high | closed | 08-12-PLAN.md; 08-12-02 dated supplement preserves historical failures, GUIHOLD and pending publication. |
+| T-08-32 | Spoofing | high | closed | 08-13-PLAN.md; 08-13-01 exact IDs/counts/no-skips and missing/duplicate/unrelated-output controls. |
+| T-08-33 | Repudiation | high | closed | 08-13-PLAN.md; 08-13-02 actual byte/blob rights checks, stale/omitted controls and independent final review. |
+| T-08-39 | Spoofing | high | closed | 08-14-PLAN.md; Force a strictly older whole-second destination mtime, prove the new installed library identity at the barrier, and retain the exact mixed-consumer assertion. |
+| T-08-40 | Repudiation | high | closed | 08-15-PLAN.md; Use a successful current save-suite observation, exact source identity in both measured fields, and the existing CI-policy docs contract while retaining unsupported/unknown rows. |
+
+The original 24 closures retain their earlier source-bound evidence. Current parser/firmware bounds, fixed error messages, schema-2/exact-source completion guards, source/configuration/input/nonce/capture validation, no-replace private outputs and default-off activation remain present.
+
+### T-08-37 lifecycle defect
+
+`OwnedPhase08RecoveryFrontend.cleanup_child` guards all reaper calls with `not frontend_exited(process)`. That observer deliberately uses WNOWAIT, so an exited but unreaped leader bypasses cleanup and is marked cleaned with `returncode=None`. An independent no-child synthetic invocation through the real method returned `reaper_calls=[]`, `marked_cleaned=True`, `returncode=None`. The notification observer also calls `process.poll()` before the owned group sweep, potentially reaping its leader early.
+
+Repair the registered owned child lifecycle so exited leaders are swept/reaped too, and replace the early reaping poll. Add exit-before-notification, exit-before-cleanup and exit-during-termination regressions; then obtain a focused independent recheck. Keep all original resource and process-identity limits. The passing 450f88ae actual receipt remains preserved at its covered identity; it does not override this failed lifecycle check.
+
+## Security Audit 2026-11-11
+
+| Metric | Count |
+|---|---|
+| Threats found | 41 |
+| Closed | 40 |
+| Open | 1 |
+
+## Focused lifecycle repair recheck — 2026-11-11
+
+The independent ASVS L1 recheck closes T-08-37 in the two-file harness repair. Notification observation now uses `_exited_unreaped` directly and refuses exited or non-waitable children before foreground, identity or capture callbacks. Cleanup calls the bounded owned reaper for both running and exited leaders, always retries reaping after the existing group sweep on failure, and requires an actual return code before recording success. Registered-object/PID guards and sink/stream cleanup in `finally` remain intact. No foreign process is signaled and no cleanup budget increased.
+
+Three RED regressions reproduced the original failures before the repair. All four final lifecycle regressions pass independently; the focused recovery/observation/leader-sweep set passes30 tests in3.838 seconds, and the full smoke module passes326 tests in15.199 seconds with one existing skip. The first bounded cleanup failure remains recorded even when fallback cleanup succeeds. No frontend or native campaign ran during this repair or recheck.
+
+All41 authored threats are now closed; no risk was accepted. The failed450f88ae lifecycle check and the original passing actual receipt remain preserved at their covered identities. The final code review and strict current-source actual evidence gates still precede phase acceptance.
+
+## Security Audit 2026-11-11
+
+| Metric | Count |
+|---|---|
+| Threats found | 41 |
+| Closed | 41 |
+| Open | 0 |

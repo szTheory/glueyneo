@@ -6,16 +6,16 @@ current_phase: 08
 current_phase_name: ZIP and BIOS first play
 current_plan: 6
 status: executing
-stopped_at: "Autonomousv0.3runactive: ownerapprovedtest-onlyVSyncfalse; privateprofileimplementation/regressions/reviewpass; sourcefreezeandfreshacquisitionnext; nodefaultplayerchange"
-last_updated: "2026-11-11T02:37:18.186113Z"
+stopped_at: "Current security gate found exited-unreaped recovery child; scoped repair active"
+last_updated: "2026-11-11T03:36:18.069981+00:00"
 last_activity: 2026-11-10
-last_activity_desc: ExplicitownerapprovalreceivedforoneprivateVSyncfield; normalsyncTrue/alloriginalcriteriaremain; implementationandfreshvalidationauthorized
-state_head: 6f7142e6
+last_activity_desc: Current ZIP proof passes at covered source; lifecycle repair required before phase acceptance
+state_head: 450f88ae
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 20
-  completed_plans: 18
+  completed_plans: 19
   percent: 0
 ---
 
@@ -31,13 +31,13 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 08 (ZIP and BIOS first play) — EXECUTING remaining Task 08-06-02
+Phase: 08 (ZIP and BIOS first play) — Plan 08-06 execution complete; phase gates pending
 Current Plan: 6
 Total Plans in Phase: 15
-Status: Autonomous v0.3 live qualification and repair active
-Last activity: The owner explicitly selected the test-only VSync exception. The approved video_vsync=false private profile is implemented; normal defaults stay true. Smoke322/qualification31/LB2238 tests, the exact frozen transfer and independent review pass. Full current configuration/source/core binding and every original guest timing/input/image/audio/120-second criterion remain mandatory, with fresh acquisition and no old-profile receipt mixing. The earlier prototype remains diagnostic-only. No frontend is running. Exact decision/provenance is in phases/08-zip-and-bios-first-play/08-HOST-PACING-DECISION.md; no additional per-field approval is needed.
-Requirement tracking: All six Phase 08 requirements remain Pending. Phase 09 Task 09-05-01 has a retained actual no-focus export/import/suffix pass plus strict receipt validation at its covered source; FRONT-04 and Tasks 02/03 remain incomplete. Shared helper changes require a fresh Task 01 run after final source freeze.
-Next action: Reconcile and commit the approved private VSync implementation and evidence. Refresh the isolated optimized core with exact Phase09 pin preflight around build, then one production background visual/native check and fresh full acquisition under unchanged limits. Explain any genuinely required bounded notification opt-in separately; never foreground for throughput. FreshPhase09 actualreceipts stillfollow finalsharedhelperfreeze. Root continues; no user action is needed.
+Status: Autonomous v0.3 run continues; Plan 08-06 is complete and Phase 08 remains unverified
+Last activity: The complete 450f88ae ZIP scene/audio/recovery receipt and exact retained validator passed. Installed coverage refresh covers all 15 plans; DEL-07 remains a separate publication gap. Independent current security review found one lifecycle defect: an exited but unreaped recovery child bypasses group sweep/reaping, and an early notification poll can reap the leader. The failed check and all 41 authored threats are recorded in 08-SECURITY.md. An in-scope two-file harness repair and focused regressions are active; preserve the passing receipt at its original source identity. Phase acceptance remains pending.
+Requirement tracking: All six Phase 08 requirements remain Pending until installed phase-level verification. DEL-07 remains Pending until its separate publication gate. Phase 09 Task 09-05-01 retains its actual no-focus pass at its recorded source; shared helper changes still require a fresh Task 01 run after final source freeze. FRONT-04 and Phase 09 remain incomplete.
+Next action: Finish owned-child lifecycle regressions and repair, obtain independent security recheck, refresh code review/disposition and current provenance, then reacquire any source-bound actual evidence required by the unchanged strict guards before final verifier. Do not alias the 450f88ae receipt to changed helper bytes. All automated launches stay background by default; notification activation remains a separately explained owned-window check bounded to12seconds. Root continues; no user action is needed.
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
@@ -45,7 +45,7 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
-Current milestone: 20 plans are allocated across Phases 08 and 09. Phase 08 Plans 01–05 and 07–15 have complete summaries; Plan 06 remains partial while Task 2 lacks accepted RSS and recovery evidence. Phase 09 has five plans, four complete (09-03 offline only; 09-04 docs/validator only); Phase 10 stays blocked by Phases 08 and 09 and its planning remains TBD.
+Current milestone: 20 plans are allocated across Phases 08 and 09. Phase 08 Plans 01–15, including completed Plan 06, have execution summaries; Phase 08 requirements remain Pending until phase-level gates. Phase 09 has five plans, four complete (09-03 offline only; 09-04 docs/validator only); Phase 10 stays blocked by Phases 08 and 09 and its planning remains TBD.
 Plan 08-10 took at least 16 minutes from its first task commit through final verification; earlier preparation was not timed. Broader velocity is not established. Phase 09 estimates remain low-confidence and Phase 10 has no plan count yet; plan allocations are not measured velocity.
 Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 **Per-Plan Metrics:**
@@ -57,7 +57,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P03 | 36min+ | 2 tasks | 8 files |
 | Phase 08 P04 | 21min | 2 tasks | 6 files |
 | Phase 08 P05 | 19m | 2 tasks | 11 files |
-| Phase 08 P06 | 67min + resumed continuation | 1/2 tasks complete; visual/sound evidence passes but receipt and recovery acceptance are incomplete | 13 files |
+| Phase 08 P06 | 67min + resumed continuation (full acquisition 1,261.133s; recovery 17.792s) | 2/2 tasks complete; Phase 08 requirements remain Pending | 13 files |
 | Phase 08 P07 | 16min | 2 tasks | 10 files |
 | Phase 08 P08 | 63min | 3 tasks | 15 files |
 | Phase 08 P10 | 16min+ | 2 tasks | 4 files |
@@ -1087,7 +1087,7 @@ is used by its two-child load/retry path. No user action is needed while
 implementation continues.
 
 
-## Continuity after host-pacing approval
+## Continuity after host-pacing approval (historical; superseded below)
 
 The active named step remains Phase08 execute, Plan08-06, Task08-06-02. Task01
 and every other completed plan stay completed; Phase08 itself is not complete.
@@ -1128,3 +1128,38 @@ verifier/fingerprint/status → roadmap. Current manifest excludes regression,
 partial-wave and gap-closure steps; requery installed hooks when resuming.
 The separate DEL-07 actual published/downloaded delivery gate remains Pending
 through phase verification and has no circular dependency on phase acceptance.
+
+
+## Plan 08-06 execution complete; Phase 08 gates remain
+
+At current source `450f88ae`, Task 08-06-02 completed its fresh production
+campaign and same-source recovery continuation. The full campaign exited 0 in
+1,261.133 seconds with all ten visual cases, four audio routes, and an empty
+owned-frontend set. Recovery exited 0 in 17.792 seconds and also left no owned
+frontend. The final recovery receipt is
+`local/qualification/phase08-zip-0b5664fe9cf54ea188bc98048d45e032.json`;
+the full campaign report and receipt details are in the linked Plan 08-06
+summary and live execution record. The exact retained-evidence validator passed
+with output `Phase08 retained evidence validation: pass; no frontend or core
+launched`. The focused replay suite passed 19 tests in 1.690 seconds. Older
+failed results remain unchanged.
+
+The Plan 08-06 completion `reconcile` and `check` both pass with an empty
+`requirements-completed` list. Read-only execute-stage checks pass for all 15
+Phase 08 plans, and the installed plan index sees 15 summaries with no
+incomplete plans.
+
+Task 08-06-01 and Task 08-06-02 are complete; Plan 08-06 execution is complete.
+This does not complete Phase 08: all six requirements remain Pending until
+installed phase-level verification, and DEL-07 remains Pending for separate
+publication evidence. Keep milestone state executing with 19/20 plans complete
+and zero completed phases.
+
+Next: run the installed Phase 08 aggregate/reconciliation, then validate-phase
+for Nyquist, secure-phase for security, execute:post code review/disposition,
+the applicable manifest-gated regression, and a fresh verifier/fingerprint/
+status check. Refresh Phase 09 Task 01 only after the shared helper source is
+frozen and reviewed. The authorized autonomous scope is Phases 08, 09 and 10;
+future backlog 999.1 is excluded. No user action is needed while root continues
+this run. Keep this checkout and its ignored qualification/build evidence; a
+fresh clone does not contain the private fixtures, receipts, captures and pins.

@@ -2,7 +2,7 @@
 phase: 08-zip-and-bios-first-play
 plan: "06"
 subsystem: private ZIP frontend qualification
-tags: [zip, bios, frontend, qualification, blocked]
+tags: [zip, bios, frontend, qualification]
 requires:
   - phase: 08-05
     provides: current Libretro ZIP metadata/build identity and accepted frozen scene/sound references
@@ -22,37 +22,42 @@ key-files:
   modified: [tools/mvs/qualify_local_boot.py, tests/libretro/retroarch_smoke.py, tools/mvs/frontend_replay.py, tests/mvs/test_mvs_qualification.py, tests/libretro/test_retroarch_smoke.py, tests/libretro/test_frontend_replay.py]
 decisions:
   - Keep frozen Phase 06/07 contracts as schedule and semantic references; bind current ZIP execution to current importer, source, core, frontend and configuration evidence.
-  - Keep all six Phase 08 requirement rows Pending and all task acceptance claims incomplete while actual frontend evidence remains inconclusive.
+  - Keep all six Phase 08 requirement rows Pending until phase-level verification; DEL-07 remains Pending until its separate publication gate.
   - Store detailed child invocation rows once in Phase08 receipts and validate recovery links against their ordered invocation IDs.
   - Recovery-only continuation reuses a saved frontend report only when its current inputs, importer, core, frontend, configuration, contracts, captures, audio traces and run nonce validate; changed identity stops recovery.
 metrics:
-  duration: 67m + resumed continuation; exact continuation duration untracked
-  completed: 2026-10-31
-  tasks: 1 of 2 complete; task 2 remains incomplete pending a fresh current-source campaign and recovery evidence
+  duration: 67m + resumed work (total untracked; final campaign 1,261.133s, recovery 17.792s)
+  completed: 2026-11-10
+  tasks: 2 of 2 complete; phase-level acceptance remains pending
   files: 13
 commits: 180
 plan_head_before: b07bbd3afffb3c29786101daa100b4ccef226b20
-plan_head_after: f4093c297b6b0be7d9ae2b7fe8105d232949888b
+plan_head_after: 450f88aeec42146bb24b070f93d176ef1a8fdaae
 actuals:
   tokens: 37130
-  tasks: 1
+  tasks: 2
   commits: 180
 requirements-covered: [PLAY-01, LOAD-01, LOAD-03, LOAD-04]
 requirements-completed: []
-status: blocked
+status: complete
 ---
 
 # Phase 08 Plan 06: ZIP and BIOS first play Summary
 
-**Authority update, 2026-11-10:** the user explicitly resumed GUIHOLD and the
-diagnostic deferral for bounded Phase 08/09 frontend work in the autonomous
-v0.3 run, including PID-verified activation when needed. Historical hold text
-below is superseded for authority, not evidence. Do not ask again for these
-actions. Current-source ZIP acceptance is still unresolved;
-this summary stays incomplete with requirements-completed empty. See the
-active authority section in workstream STATE and METHODOLOGY.
+**Current execution status (2026-11-10, source `450f88ae`):** Task 08-06-02
+passed the fresh production ZIP campaign, same-source recovery continuation and
+strict retained-receipt validation. Task 08-06-01 and Task 08-06-02 are complete;
+Plan 08-06 is complete at 2/2 tasks. Phase 08 itself is not complete: all six
+Phase 08 requirements remain Pending for installed phase-level gates, and DEL-07
+remains Pending until separate publication evidence. Historical GUIHOLD,
+incomplete-task and running-campaign statements below preserve their dated
+evidence and are superseded as current status by the closure section at the end.
 
-**The owner explicitly approved VSync off for private process-local qualification only, with normal defaults on and every original criterion unchanged. The exact field, strict config/historical-transfer guards and negative/default-preservation regressions are implemented and under integrated review. Earlier prototype evidence stays diagnostic-only; fresh current-source production acquisition is still required. Task08-06-02 and all six Phase08 requirements remain incomplete; see [the approved decision](08-HOST-PACING-DECISION.md) and [live execution](08-06-02-LIVE-EXECUTION.md).**
+**Approved private VSync policy:** automated process-local qualification uses
+`video_vsync=false`; normal player defaults remain true. The strict configuration
+guards and regressions passed review, and the fresh current-source acquisition
+now supplies the required production evidence. See the [decision](08-HOST-PACING-DECISION.md)
+and [live execution record](08-06-02-LIVE-EXECUTION.md).
 
 ## Active Continuation Plan (2026-11-01)
 
@@ -214,7 +219,7 @@ The earlier visual attempt's six captures and replay still failed the old frozen
 
 The first post-resume Terminal run passed event preflight but stopped before RetroArch because the observation-enabled core build graph was stale. The core was reconfigured, rebuilt, and freshness-checked. On the next run, event preflight passed again, but the CLI rejected the generated uppercase, hyphenated UUID report path before frontend launch. No JSON receipt was created; the usage error remains in `build/phase08-06/phase08-zip-terminal-E936EC01-64B8-4922-B73C-7F8434969283.log`. The ignored helper was corrected to generate the accepted `phase08-zip-<32 lowercase hex>.json` report name. A later run passed event and path preflight, then failed core freshness again. A targeted trace showed the latest docs commit had advanced `.git/refs/heads/docs/playable-continuation-milestone`, a CMake configure input newer than `build.ninja`; actual target inputs and compiler depfiles were current. CMake reconfigure/build restored freshness. The helper now configures and builds the observation-enabled core before the event preflight, preserving output in the attempt log. Its shell syntax passes. No RetroArch run or scene predicate occurred in the latest attempt, and no actual behavior result is claimed. The user should rerun the guarded launcher from Terminal.
 
-## Outcome
+## Earlier Outcome Record
 
 Task 1 is complete. The existing finite scene runner accepts an explicit `zip` or `gnmv` route and an explicit two-file manifest. On the ZIP route, RetroArch receives the original game ZIP and an isolated copy of the explicit BIOS; normalized GNMV output remains a private comparison and replay reference. Route evidence binds the ZIP, BIOS, isolated system directory, adapter video callback witness, current source/core, frontend and configuration.
 
@@ -222,7 +227,7 @@ The exact already-accepted Phase 06 baseline pair contains the pinned main BIOS,
 
 The earlier interrupted attempt has a fresh ignored ZIP receipt marked incomplete at the observation stage. Its canonical prelaunch report and interruption classification remain preserved. It does not establish notification, retry, sentinel, or memory acceptance. The subsequently completed ten-run campaign and its receipt-size/core-identity blocker are documented in the latest campaign section above. All six Phase 08 requirements remain Pending; Plan 06 stays incomplete at one of two tasks.
 
-## Verification
+## Earlier Verification Record
 
 The 67-minute duration is the original Task 1 measurement; Task 2 continuation time was not separately tracked.
 
@@ -260,7 +265,7 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 | Task | Result | Notes |
 |---|---|---|
 | 08-06-01: Route existing scene runner through ZIP and bounded frontend oracle | Complete | Explicit manifest, actual ZIP content route, current identity binding, adapter callback evidence and negative controls are covered by public synthetic tests. |
-| 08-06-02: Measure finite scene and notification through actual ZIP loading | Incomplete; latest current-source attempt faults before campaign cases | Two earlier receipts contain ten passing scene/sound cases but are bound to older source identities. The current-source attempt stopped during initial audio observations with an MVS guest-run fault after 928 video callbacks; recovery, notification, retry/sentinels and accepted memory remain unknown. |
+| 08-06-02: Measure finite scene and notification through actual ZIP loading | Complete | The fresh source-bound campaign passed all ten visual cases and four audio routes; same-source recovery passed notification, retry, sentinel, recovery, identity and measured-RSS predicates. The final receipt passed strict retained-evidence validation. Earlier faults remain preserved and are not counted as current passes. |
 
 ## Deviations from Plan
 
@@ -276,29 +281,27 @@ The post-08-08 source edits requiring current rights identity refresh are `tools
 
 ## Known Stubs
 
-- Visible notification, valid retry/sentinel evidence, recovery outcome, and accepted `memory_high_water` remain `unknown`. Plan 08-09 completed the notification/retry/sentinel producer, but no live recovery evidence was captured. The memory sampler has not been exercised in an accepted Phase08 receipt.
+Plan 08-06 has no remaining task-level acceptance stubs: the final receipt records passing notification, retry, sentinel, recovery and measured-memory outcomes. RSS remains a sampled maximum rather than an instantaneous peak; all six Phase 08 requirement rows still await the separate phase-level gates.
 
 ## Next Action
 
-The owner has deferred Phase 08 rather than spend more time on the current
-qualification path. Leave the preserved fault intact and do not repeat the
-Terminal campaign. The owner approved re-sequencing development, and the Phase
-09 roadmap dependency edit is applied: Phase 09 can start from the existing
-ZIP/BIOS loader while Phase 08 actual acceptance stays pending. Phase 08 still
-requires all six Pending rows to close. Phase 10 must depend on both Phases 08
-and 09. The next command is
-`$gsd-phase --edit 10 --ws cpu-bus-diagnostic-sdk-alpha`; after that separate
-edit, discuss and plan Phase 09.
-Plan 06 remains incomplete at 1/2 tasks, all six Phase 08 requirements remain
-Pending, and no phase verification or shipping is started.
+Plan 08-06 execution is complete at 2/2 tasks. Do not repeat its campaign.
+Continue with the installed Phase 08 aggregate/reconciliation, then the
+validate-phase Nyquist gate, secure-phase security gate, execute:post code
+review and disposition, any manifest-gated regression step, and a fresh phase
+verifier/fingerprint/status check. Keep all six Phase 08 requirements Pending
+until the installed phase gates pass; keep DEL-07 Pending until separate
+publication evidence. After shared helper changes are frozen and reviewed,
+refresh Phase 09 Task 01 before its remaining actual tasks. Phase 10 depends on
+accepted Phases 08 and 09.
 
 ## TDD Gate Compliance
 
-Task 2 RED coverage for replay content negotiation and fresh no-replace receipt paths was committed in `d7a017a6`; the implementation and focused regressions passed in `aaf214a5`. Owned-child RSS sampling and memory-report validation have committed RED tests in `a4d52ceb` and `78f98212`; the focused host-child sampler, summary and report-gate tests passed with `6a098c3b`. No actual ZIP acceptance claim is made from these synthetic tests.
+Task 2 RED coverage for replay content negotiation and fresh no-replace receipt paths was committed in `d7a017a6`; the implementation and focused regressions passed in `aaf214a5`. Owned-child RSS sampling and memory-report validation have committed RED tests in `a4d52ceb` and `78f98212`; the focused host-child sampler, summary and report-gate tests passed with `6a098c3b`. These synthetic tests alone do not establish actual ZIP acceptance; the current live evidence is recorded in the execution-closure section below.
 
 The resumed config-policy and pre-launch-recovery regressions passed after RED evidence in `08-06-02-RED-EVIDENCE-config-policy.json` and `08-06-02-RED-EVIDENCE-prelaunch-recovery.json`; test commit `19726a9a` and implementation commit `96f29628` contain those changes.
 
-The report-size regression failed before `63106e4d` changed the Phase08 receipt to store child rows once. Recovery-only CLI dispatch failed before `e00cd9da` added the saved-report continuation; identity/path tests and manifest role-binding tests also have RED evidence and pass after that implementation. These tests do not substitute for a current-core Phase08 receipt or actual recovery evidence.
+The report-size regression failed before `63106e4d` changed the Phase08 receipt to store child rows once. Recovery-only CLI dispatch failed before `e00cd9da` added the saved-report continuation; identity/path tests and manifest role-binding tests also have RED evidence and pass after that implementation. These tests did not substitute for a current-core receipt or recovery; the fresh receipt and actual continuation are now recorded below.
 
 The workspace-lifecycle RED regressions were recorded in ignored local evidence
 and accepted by `gsd_run check tdd-red-evidence`. Test commit `125c36f8` adds
@@ -338,10 +341,14 @@ The measured commit range includes later serialized plan commits; the table list
 
 ## Self-Check: PASSED
 
-The updated summary, workstream STATE, code, tests, and four current RED evidence records exist. All six continuation commits are ancestors of the current code head. Phase 08 completion reconcile and check both pass with requirements-completed empty; Plan 06 remains incomplete at 1/2 tasks.
+The current retained receipt and report exist. Plan 08-06 `reconcile` and
+`check` passed with `requirements-completed: []`; read-only execute-stage checks
+passed for all 15 Phase 08 plans. The installed phase plan index sees all 15
+summaries and no incomplete plans. Plan 08-06 is complete at 2/2 tasks; this
+does not complete Phase 08 or any requirement row.
 
 
-## Final Non-GUI Review Follow-up
+## Final Non-GUI Review Follow-up (historical; superseded by current closure)
 
 The final current-source rights audit and recurring frontend campaign passed at
 `05e8211c`; the earlier six-file refresh request above is resolved for that
@@ -398,3 +405,41 @@ root in Terminal and keep the Mac idle until it exits. The runner refreshes the
 observation core, checks event access, then starts the bounded campaign. The
 user should share its final status line; a clean chat may resume in this same
 checkout with ignored `local/qualification/` and `build/` evidence preserved.
+
+
+## Task 08-06-02 Execution Closure (2026-11-10 local; source `450f88ae`)
+
+The fresh production campaign completed in 1,261.133 seconds with exit code 0
+and an empty owned-frontend set. It passed all ten visual cases and four audio
+routes under the approved private `video_vsync=false` profile; ordinary player
+defaults remain true. The same-source recovery continuation completed in
+17.792 seconds with exit code 0 and an empty frontend set. Its final receipt
+reports `status=complete`, ZIP content routing, identity binding, notification,
+retry, sentinel and recovery all passing. The fresh report is
+`local/qualification/phase08-zip-35c1ff176e5441198c5321801f0fe679.json`; the
+final recovery receipt is
+`local/qualification/phase08-zip-0b5664fe9cf54ea188bc98048d45e032.json`.
+
+The receipt records measured RSS for the owned RetroArch direct child: an
+observed sampled maximum of 335,249,408 bytes across 14 process records and
+3,994 samples at a 250 ms target interval. This is a sampled maximum, not a
+claim about instantaneous peak RSS. The exact retained-evidence validator
+passed with no frontend or core launch:
+
+```sh
+PHASE08_REPORT=local/qualification/phase08-zip-0b5664fe9cf54ea188bc98048d45e032.json PYTHONPATH=. python3.14 -B build/phase08-06/validate_retained.py
+```
+
+Output: `Phase08 retained evidence validation: pass; no frontend or core launched`.
+The focused replay suite also passed 19 tests in 1.690 seconds. Earlier failed
+receipts and logs remain unchanged; only this fresh source-bound receipt is used
+for current Task 08-06-02 acceptance.
+
+Task 08-06-01 and Task 08-06-02 are complete, so Plan 08-06 execution is complete.
+The summary keeps `requirements-completed: []`; all six Phase 08 requirement
+rows remain Pending until installed phase-level verification gates run. Phase
+08 is therefore still incomplete, and DEL-07 remains Pending for separate
+publication evidence. The next work is phase aggregation and its installed
+Nyquist, security, review/disposition and fresh-verifier gates, not another
+Plan 08-06 campaign. Earlier dated blocked and running sections in this file
+remain historical evidence and are superseded by this closure.
