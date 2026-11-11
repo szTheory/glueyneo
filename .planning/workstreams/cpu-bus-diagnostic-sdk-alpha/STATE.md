@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and Playstead readiness
-current_phase: 08
-current_phase_name: ZIP and BIOS first play
-current_plan: 6
+current_phase: 09
+current_phase_name: Last Blade 2 and safe progress
+current_plan: 5
 status: executing
-stopped_at: "DOC-04 correction reviewed and validated; bounded goal recheck pending; Phase08 DEL-07 shipping remains separate"
-last_updated: "2026-11-11T18:17:45.976801+00:00"
+stopped_at: "Phase08 local gates verified; DEL07 separate shipping open; continuing independent Phase09 Plan09-05 actuals"
+last_updated: "2026-11-11T18:29:09.222775+00:00"
 last_activity: 2026-11-11
-last_activity_desc: DOC04 guidance repaired and checked; bounded goal recheck; no publication ownership change
+last_activity_desc: Phase08 local verification complete except separate shipping; independent Phase09 actual continuation starts
 state_head: 38f49e27
 progress:
   total_phases: 3
@@ -26,10 +26,46 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 08 — ZIP and BIOS first play; Phase 09 prepared offline
+**Current focus:** Phase 09 — Plan 09-05 actual continuation; Phase 08 remains incomplete for separate shipping
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
+
+### Active Phase 09 continuation — 2026-11-11
+
+Phase 08's current nonstale goal report is committed at `11e4bf7d`: 41/42
+must-haves verified, DOC-04 repaired, only Phase 08 DEL-07 qualifying publication
+and anonymous download proof unmet. It is a separate shipping obligation;
+Phase 10 owns DEL-08 and cannot retroactively satisfy it. No new implementation
+gap plan, publication, requirement promotion or phase completion is performed.
+The report's generic runtime route suggests `plan-phase --gaps`; follow the
+project's explicit shipping boundary instead for this non-code obligation.
+
+The roadmap now records the concrete independence needed to continue approved
+Phase 09 Plan 09-05 while Phase 08 publication remains open. Its existing local
+ZIP loader and preserved pins are usable without a published player archive.
+Installed Phase 09 init finds only Plan 09-05 incomplete/runnable; use_worktrees
+is false and the existing branch is retained. Phase 10's real prerequisites
+remain unsatisfied; backlog 999.1 is excluded.
+
+Before native tests: confirm unlocked/on-console and no owned frontend, preserve
+any overwritten isolated state witness, refresh only `sdk_state_process` and
+check its tiny diagnostic metadata against frozen HEAD/source content/Debug/
+NONE. Do not repeat unchanged CTests after administrative-only commits. Strict-
+load fresh no-replace route/audio/compatibility roots and update the overlay
+pointer explicitly; preserve all prior failed roots. Exact ordinary/observed
+core, media, config, BSV and per-mode bounds stay fixed. Phase 09 VSync stays on.
+Run the original ordered compatibility/route/matched-audio/continuation/policies
+modes with strict validation at every stage, ending with all five no-launch
+validators. No foreground fallback, OS input, permission change or larger cap.
+
+Root/assigned executor continues this already authorized local work; no user
+action is needed now. All source/report commits precede acquisition, and HEAD
+must remain fixed through actual modes. On an in-scope failure, preserve it and
+diagnose the earliest cause before a justified repair/retest. Keep Phase 08's
+exact `3eea675d` qualified artifacts unchanged; do not rebuild them to restamp
+administrative HEAD or relabel a failed receipt. Separate shipping stays held.
+
 
 ### Active autonomous resumption — 2026-11-11
 

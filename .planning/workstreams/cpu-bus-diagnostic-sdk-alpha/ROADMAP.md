@@ -18,15 +18,22 @@ authorization. Use `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha` after con
 reset to continue Phases 08–10 and milestone lifecycle; backlog 999.1 is excluded.
 Current evidence/remaining defects and the full authority record are in STATE.
 
-Current execution: the approved private host-pacing exception and fresh
-current-source Plan 08-06-02 campaign/recovery now pass at source `450f88ae`.
-Private qualification uses `video_vsync=false`; normal player defaults remain
-true. Plan 08-06 execution is complete, with all six Phase 08 requirements still
-Pending for installed phase-level gates and DEL-07 still Pending for separate
-publication evidence. The next action is phase aggregation, then Nyquist,
-security, review/disposition and a fresh verifier. Phase 09 Task 01 must be
-refreshed after its shared helper is frozen and reviewed. See [STATE](STATE.md)
-for current evidence and order; Phase 08 itself is not complete.
+Current execution (2026-11-11): Phase 08's fresh `3eea675d` cold ZIP
+scene/audio/recovery/memory proof passes strict validation. DOC-04's stale
+player guidance is repaired, reviewed and checked; current goal verification
+passes 41/42 must-haves, with only DEL-07 live publication/anonymous-download
+proof unmet. Coverage is compliant, authored security threats are closed and
+review is clean. Phase 08 remains incomplete; publication is a distinct shipping
+boundary, not a source implementation gap. It remains owned by Phase 08 and is
+not deferred to Phase 10.
+
+**Independent continuation:** Phase 09 already depends on the implemented local
+ZIP/BIOS loader, not the publication event. Its approved dependency is None.
+Under METHODOLOGY's forward-progress rule, continue Plan 09-05's fresh ordered
+actual modes using preserved local core/media pins while keeping Phase 08's
+publication gap open. No requirement or phase is skipped or silently accepted.
+Phase 10 still depends on accepted Phases 08 and 09; its DEL-08 delivered-byte
+proof cannot replace DEL-07. Backlog 999.1 remains outside this run.
 
 All four v0.2 phases are complete; final executed plan **07-09**. All 16 requirements and current goal/UAT gates passed before archival. [Closeout](milestones/v0.2-CLOSEOUT.md) records the five approved scanner acknowledgments, ten deferred audit items, source identities and evidence limits. No runtime or package qualification is added by archival. Public SDK v0.2.3 remains separately bound to its immutable delivered source.
 
@@ -236,7 +243,7 @@ incomplete until its installed phase-level gates pass.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 15/15 | Plan executions complete; phase-level verification and all six requirement rows remain pending | - |
+| 08. ZIP and BIOS first play | v0.3 | 15/15 | Local behavior/docs verified; phase remains incomplete for DEL-07 separate shipping | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 4/5 | Wave 4 offline acceptance complete (140/140; review clear); Wave 5 actual acceptance in progress; FRONT-04 pending | - |
 | 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
 
@@ -246,16 +253,17 @@ execution passed; all phase acceptance and delivery gates remain pending.
 
 ## Approval and next action
 
-**Current routing (2026-11-10):** The user explicitly resumed bounded Phase
-08/09 diagnostics and frontend tests for this autonomous v0.3 run, including
-owned-PID activation when required. Phase 08 Plan 08-06 execution is now
-complete at source `450f88ae`; phase aggregation and its installed verification
-gates remain. Phase 09 Plan 09-05 actual acceptance remains in progress, and
-its prior Task 01 receipt applies only to its recorded source; refresh that
-task after shared helpers are frozen and reviewed. Phase 10 remains dependent
-on accepted Phases 08 and 09. The host-pacing seed and backlog 999.1 remain
-outside this milestone. Dated Phase 08 hold language below is historical and
-superseded by the recorded resume.
+**Current routing (2026-11-11):** continue the authorized autonomous run
+through independent Phase 09 Plan 09-05 actual qualification. Refresh the
+isolated witness metadata after the final report commit, check immutable pins,
+strict-load fresh no-replace manifests, then run compatibility → route → matched
+audio → fresh continuation → both SRAM policies and all five raw validators.
+All normal runs remain background-only. Phase 08 is ready for its separate
+DEL-07 shipping step (`$gsd-ship --ws cpu-bus-diagnostic-sdk-alpha`); do not
+publish or generate a new implementation gap plan merely to clear that gate.
+The current [goal report](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
+and [STATE](STATE.md) own exact remaining work. Phase 10 remains blocked by its
+real delivery/phase prerequisites. No new phase or milestone scope is added.
 
 ### Historical Phase 08 routing
 
