@@ -1,5 +1,52 @@
 # Phase 09 Plan 05 Checkpoint
 
+## Explicit user-requested pause — 2026-11-12T14:59:51.877Z
+
+User explicitly paused on 2026-11-12. This overrides prior text saying root continues or waits for unlock. Stay paused even if the Mac becomes available; resume only when the user invokes resume/continuation. The last session readback was locked; no new lock-state probe was run during pause. RetroArch is not running and all delegated workers are terminal.
+
+The pause commit changes HEAD. Current native witnesses are stamped5292b45c, so they are stale for post-pause HEAD. Their binaries and metadata are preserved under build/phase09/pause-20261112/. On authorized resume, inspect the scoped HANDOFF.json and .continue-here.md, preserve all old evidence, check immutable core pins, configure/build only isolated sdk_state_process and sdk_save_process (two jobs), and validate the tiny public diagnostic export against then-current HEAD/source-content/Debug/NONE; recheck pins. Required public suite results remain point-in-time evidence at identical source bytes, not new-revision runs. Strictly reload manifests, confirm native and source identities, and allocate fresh no-replace manifests if any bound bytes changed. No broad rebuild or actual campaign belongs to pause.
+
+After the owner resumes and confirms Mac availability, recheck unlocked/on-console session and an empty RetroArch set before background compatibility plus strict validation, route/audio/finalize/strict, continuation/both policies and all five final strict validators. Preserve all original caps, inputs, VSync-on Phase09 profile, no-focus rules and failures. Then complete09-05 summary and installed postgates; Phase09 remains incomplete. Phase08 publication is a separate shipping boundary and Phase10 remains blocked by08+09.
+
+Exact next command: $gsd-resume-work --ws cpu-bus-diagnostic-sdk-alpha. It restores this workstream handoff; it does not authorize automatic app launch while locked or a new phase/shipping. Context may be cleared after handoff verification, keeping this checkout, ignored private media/pins/manifests/raw results/build scripts and retained stash. The structured handoff is workstream-scoped to preserve the pre-existing deletion of root .planning/HANDOFF.json and avoid unrelated workstream state.
+
+
+## Current locked-session hold — 2026-11-12 UTC
+
+Reviewed source5292b45ccd265a872e7128ea8ca78d250dbfbaed is frozen. Current isolated
+build/metadata/pins, required eight-test public union and docs/rights pass;
+source-copy causal controls and full affected Python tests pass, independent
+ordering review clean. Fresh strictly bound overlay:
+local/qualification/phase09/current-20261112T051556Z-e8c49da44d4b.env.
+No actual has launched at5292 and none of these output roots has actual results.
+The Swift prelaunch readback reports screen_locked=true, so launches are held.
+No frontend is running. Preserve all old failures without relabeling acceptance.
+
+Owner acts next: unlock and confirm available when convenient. Root rechecks
+unlocked/on-console availability and an empty frontend set before continuing
+background compatibility→strict→route/audio/finalize/strict→continuation/both
+policies→all five strict validators, keeping exact source and limits. The
+previous Phase08 brief foreground approval is fulfilled, not Phase09 authority.
+Current STATE owns exact readiness/binding/readback paths and postgates.
+Resume `$gsd-autonomous --ws cpu-bus-diagnostic-sdk-alpha` after availability;
+it resumes unfinished09-05, not another phase or publication. Context may be
+cleared after the saved handoff check, retaining this checkout and ignored
+private evidence/builds/pins/stash. Plan09-05, FRONT04 and Phase09 are incomplete.
+All earlier current-position sections below are superseded historical records.
+
+## Current autonomous position — 2026-11-12 UTC
+
+STATE.md's current importer ordering repair section owns routing. Source5f6 has
+committed classification/seeded-history repair, independent clean reviews and
+current-source public readiness. No5f6 actuals have launched. Root is removing
+independent native validation from the live importer interval before freezing
+again and allocating fresh strict manifests. No frame/time/tail limit or oracle
+is relaxed. Existing overlay is historicalca2; never reuse as current acceptance.
+All owned frontends are closed. Worker owns only smoke/tests/proof; root owns
+source/pin/SDK/manifest refresh and ordered actual campaign, then installed gates.
+No user action needed while root continues. Keep checkout and ignored evidence.
+All sections below are historical and do not reopen environment/approval holds.
+
 ## Current autonomous resumption — 2026-11-11
 
 The Mac is now available/on console/unlocked. The fresh Phase 08 background
@@ -914,3 +961,334 @@ Keep the selector/active masks, guest schedule, VSync, limits, and pins fixed;
 refresh only artifacts made stale by any justified repair before a new actual.
 Context can be cleared; the next actor is the parent executor continuing the
 authorized Phase 09 diagnosis. No user action is requested by this checkpoint.
+
+## Paired-start repair acquisition stopped at an unowned frontend (2026-11-11)
+
+The paired-start alignment repair was frozen at
+`f9b2d3f27891166b1e922e236722fba093381266`; the parent docs/rights gate passed
+at that identity in 36.463 seconds. Before replacing the isolated native state
+witness, its previous binary was copied to an owner-only private directory and
+matched the earlier compatibility receipt. A fresh set of no-replace
+route/audio/input-compatibility outputs and manifests was allocated, strictly
+loaded, and bound through `build/phase09/current_overlay.txt`.
+
+The isolated `owned-debug-isolated` configure and `sdk_state_process`-only
+build passed. Immutable pin checks before and after, post-build preset
+preflight, and the tiny diagnostic metadata check all passed; metadata matched
+the frozen source, test-source identity, Debug, and sanitizer `NONE`. No CTest
+or source edit occurred. The fresh prelaunch guard confirmed strict manifests,
+pins, an available unlocked console session, and an empty RetroArch process
+set.
+
+The fresh input/state compatibility actual then exited 1 after 46.185 seconds.
+Its private receipt records `stage=unload` and
+`reason=input-compatibility-route-unload`, with detail that a RetroArch process
+remained after stdin `QUIT`. Production-core control was unloaded and the
+exporter was reaped; the importer completed its fresh-process load, but the
+process-set guard failed during final unload. The source remained unchanged.
+
+Read-only ownership checks found one live RetroArch process, but it did not
+match the recorded exporter/importer PIDs, the pinned executable path, or the
+unique configuration for this run. Although its start time fell within the
+actual's interval, that does not establish ownership. It was left running; no
+further frontend mode or strict receipt validation ran. The compatibility
+failure and all private output remain preserved. Plan 09-05, FRONT-04, and
+Phase 09 remain incomplete.
+
+Next action: the parent executor owns the host-process hold and decides whether
+the surviving frontend can be shown to belong to an authorized process before
+cleanup or further acquisition. Do not stop it based on basename, timing, or
+process group alone. Keep the frozen limits and failed evidence; no unchanged
+actual was retried. Context can be cleared because the witness preservation,
+fresh manifests, guard results, and failure diagnosis are recorded here and in
+ignored Phase 09 outputs. The parent executor acts next; no user action is
+requested unless ownership cannot be established and the process remains.
+
+## Fresh compatibility and paired route/audio pass (2026-11-12)
+
+The previously unowned RetroArch process exited naturally; no process was
+stopped. The failed compatibility output remains unchanged. A new no-replace
+compatibility output was allocated while retaining the unused fresh route/audio
+manifests and roots. Strict manifest loading passed, the overlay pointer was
+updated, and the fresh prelaunch guard confirmed an unlocked on-console
+session, empty RetroArch set, and passing immutable pin checks.
+
+The one authorized fresh-output input/state compatibility actual passed in
+47.908 seconds. Its strict no-launch validator passed, and the wrapper
+confirmed source unchanged and an empty frontend set. A second fresh host/pin
+guard passed before route/audio acquisition.
+
+The retained route/audio roots then passed the ordered acquisition: route in
+67.587 seconds, strict route validation, audio binding preparation, paired
+action/omission audio in 141.655 seconds, binding finalization, and strict
+audio validation. All six wrapper stages returned zero and confirmed the
+frontend process set empty. The earlier paired-alignment and unowned-process
+failures remain preserved as failures; neither receipt was relabeled.
+
+No continuation or SRAM policy actual has run at this identity yet. Plan
+09-05, FRONT-04, and Phase 09 remain incomplete.
+
+Next action: the parent executor continues with a fresh host/pin guard, then
+actual continuation plus strict validation, both separate SRAM policies plus
+strict validation, and the five final no-launch validators. Keep VSync and all
+original bounds, inputs, pinned cores, and source identity fixed. Context can
+be cleared with this checkpoint and the ignored private receipts preserved;
+the parent executor acts next, and no user action is needed.
+
+## Continuation actual stopped at exporter pause acknowledgement (2026-11-12)
+
+After the compatibility and route/audio passes above, the fresh host/pin guard
+passed and the ordered continuation/policies wrapper started at the frozen
+source. The continuation actual exited with code 1 after 67.217 seconds; its
+wrapper confirmed the RetroArch process set empty and unchanged source. The
+saved `lb2-fresh-continuation.json` is `status=blocked_or_unknown`,
+`stage=input`, `reason=RetroArch exited before the stdin command reply`.
+The preserved failure stack places the exit in
+`_wait_for_private_paused_mvs_frontend` after `FRAMEADVANCE`, while requesting
+`GET_STATUS` to confirm the exporter pause. The retained exporter log has
+3,254 complete MVS audio rows and video checkpoints through 720. It also
+contains RetroArch audio-driver initialization warnings; causality is
+unproven.
+
+The pause was not confirmed, so no capture/save/import transaction or SRAM
+policy ran. The wrapper stopped before strict continuation validation and
+before all five final no-launch validators. The actual receipt/logs remain
+preserved, with no retry or source/test changes. Plan 09-05, FRONT-04, and
+Phase 09 remain incomplete.
+
+Next action: the parent executor owns offline diagnosis of the exporter exit
+before its `GET_STATUS` pause reply. Preserve the exact schedule, input masks,
+VSync, frontend/core pins, and all fixed limits; do not retry unchanged. The
+compatibility and route/audio receipts above remain valid at this source.
+Context can be cleared; the parent executor acts next, and no user action is
+needed.
+
+### Parent handoff recheck — 2026-11-12 UTC
+
+Root's host-compatible read-only check at00:04 UTC still found one RetroArch
+instance. The positive ownership mismatch remains unresolved, so launches stay
+stopped without a confirmation request. The user acts next if this instance is
+still in use: finish with it and close it normally, then run
+`$gsd-autonomous --from 9 --ws cpu-bus-diagnostic-sdk-alpha`.
+That command resumes the unfinished09-05 acquisition; first verify an empty
+process set and available session. A natural exit clears this guard under the
+existing authorization. Do not terminate an unowned process, promote the failed
+compatibility output or relabel a historical pass. Preserve the failed root;
+use a fresh no-replace compatibility output if a retry is justified. Keep the
+unused current route/audio roots and all source/pin/cap identities intact.
+
+All code/test/contract repairs and source bindings are committed at frozenHEAD
+`f9b2d3f27891166b1e922e236722fba093381266`. Only currentSTATE/checkpoint
+continuity notes are intentionally uncommitted, preserving the witness's HEAD
+stamp. Preserve this checkout and ignored `build/phase09` and
+`local/qualification` evidence when clearing context. Phase09 remains
+incomplete, and the separate Phase08 publication obligation remains open.
+
+### Guard cleared before final handoff — 2026-11-12 00:07 UTC
+
+Root's final host-compatible read-only check found an empty RetroArch process
+set. The unowned instance exited naturally; no process was stopped. The run
+continues under its existing authorization after a fresh session guard.
+Preserve the failed compatibility output and allocate a fresh no-replace
+compatibility root; do not relabel the failure or rebuild the unchanged
+source/witness. Source remains frozen atf9b2d3f2; only continuity notes changed.
+No user action is needed while this cleared guard remains satisfied.
+
+### GET_STATUS caller-branch debugger preflight — 2026-11-12 UTC
+
+The authorized next diagnostic was limited to one background exporter and a
+caller-register capture at `command_get_status+256`. No RetroArch process was
+launched and LLDB did not attach. The private preflight record is
+`local/qualification/phase09/pause-get-status-preflight-6e174f87461246bd9ba1dce5b717b129/preflight.json`;
+the matching ignored runner record and LLDB lookup logs are under
+`build/phase09/pause-get-status-preflight-6e174f87461246bd9ba1dce5b717b129/`.
+The record binds the worktree diff/file hashes and diagnostic tool hashes to
+frozen HEAD `f9b2d3f27891166b1e922e236722fba093381266`. It retains the fixed
+capture sequence 3433, pause target 3253, frame cap 3613, and 120-second wall
+limit. The static disassembly confirms `x21==0` selects the fallback
+`runloop_st->system.info.library_name`; otherwise it selects
+`core_info->system_id`.
+
+The target RetroArch binary is hardened-runtime signed and has no
+`Get task allow` entitlement; the installed LLDB has no debugger entitlement.
+The read-only `DevToolsSecurity -status` query returned
+`Failed to get right definition for: system.privilege.taskport.debug`, and the
+taskport authorization database read failed with exit 255. The fresh session
+probe also reported no available on-console session. Under the no-permission-
+change constraint, the parent directed stopping before launch rather than
+triggering a debugger authorization prompt. The no-init LLDB option, symbol
+lookup, and helper import passed; a caller breakpoint was not armed and no
+caller registers were captured. Two earlier UUID-recorder setup errors were
+preserved as tool-preflight failures; they did not launch a frontend.
+
+Both preflight process-set checks were empty. No permission, security,
+codesigning, source, or binary setting changed; the one-use runner now fails
+closed before launch when the hardened target lacks `Get task allow`. This is
+diagnostic readiness only and does not resolve the exporter exit or qualify
+the pause. Plan 09-05, FRONT-04, and Phase 09 remain incomplete.
+
+Next action: the parent executor selects a non-security-changing in-repo way
+to identify or avoid the null status query. Keep the existing failure and
+preflight records, and preserve the source, core, prefix, VSync, and process
+limits. Context can be cleared with this checkpoint and ignored evidence; the
+parent executor acts next, and no user action is requested.
+
+
+## Strict isolated catalog diagnostic preparation — 2026-11-12 UTC
+
+Frozen source remains f9b2d3f27891166b1e922e236722fba093381266. Current compatibility,
+route and paired audio pass with strict parent validation; continuation fails
+at the positively bound GET_STATUS NULL-copy crash. Historical selected source
+branch remains UNKNOWN (matching libc destroys raw caller-x21 inference).
+Debugger attach was canceled before launch under hardened/no-get-task-allow;
+no signing, permission or security setting changed.
+
+Reviewed failure-diagnostic source/test patch is preserved in exact local stash
+4051c922693340320de5ae5e00c126c6d4f91065. Do not drop it or blindly pop stash@0.
+Both owned files genuinely match frozen HEAD so existing strict parent identity
+checks stay intact; no current-source bypass or validator relaxation. The
+ignored builder successfully prepared the real strict catalog at
+local/qualification/phase09/catalog-diagnostic-strict-20261112-01/catalog-plan.json.
+Fresh parent validate plus12 offline mutation/boundary tests pass. Static
+tracked minimal info omits optional stale version/extensions. Config adds only
+libretro_directory/libretro_info_path, leaving VSyncON and baseline fields
+unchanged. Pinned cache audit confines cache/refresh to explicit info_dir.
+
+Independent builder review and ignored diagnostic runner/fake lifecycle tests
+are in progress under build/phase09. No frontend launched in this stage. The
+runner must retain exact prefix/capture3433/pause3253/framecap3613/wall120,
+positively owned process lifecycle, two distinct PAUSED replies plus identical
+complete owned audio rows, and stop without saving/importing/SRAM/acceptance.
+Parent reviews before any actual and rechecks host/pins/empty process set. Last
+host-compatible probe at about01:49UTC is available/on-console/unlocked; this
+clears the earlier lock hold only at that instant, not future prelaunch checks.
+
+Retained comparison bundle (no new importer):
+local/qualification/phase09/current-20261111T235432Z-0feeeb91bd9a-audio/work-2833c27f95384375ba42ec7c4561a89d/comparison.gnmv,
+73400432bytes, SHA25671eac17963c03151e412d51b73afa9b05f911e631032e901dc2a6418b0a7c83c.
+Delayed user reply approves the Phase08 <=12s visible error check already
+completed in its bound recovery evidence. No additional Phase09 foreground
+permission, action or qualification follows from that answer.
+
+Root continues authorized offline work and, if all guards clear, the bounded
+background diagnostic. No user action presently needed. Keep checkout, ignored
+build/phase09 and local/qualification evidence, current overlay pointer and exact
+local stash. Do not create an administrative HEAD commit merely for continuity;
+it would stale the valid witness. Plan09-05/FRONT-04/Phase09 remain incomplete;
+Phase08 DEL07 shipping remains separately held and Phase10 has not started.
+
+
+## Production catalog repair frozen; fresh actuals started — 2026-11-12 UTC
+
+Current source08c3203c354852f3f4fb66008689e1aa9b3acaf8 includes reviewed production
+catalog isolation for seed/export/import and restored private exit diagnostics.
+Sourceb6ad2504 / nested recordsd9a8ff58 / outerpin08c3203c.615 affected Python
+tests pass31.935s (one existing skip); causal baseline/four mutants detect missing
+or unsafe gates, reapply passes; independent review clean. Evidence in
+build/phase09/catalog-production-repair-review.md and
+catalog-production-independent-review.md. Historical NULL branch stays UNKNOWN;
+diagnostic02 is pause assurance only, not full continuation/SRAM acceptance.
+
+Current isolated witness metadata/CTest and docs/rights/pins pass:
+build/phase09/post-repair-readiness-23b60b0081ec4ad7b30f00e80bb9ff83/completion.json.
+Old native witness/previous pointer and new strict binding saved in
+build/phase09/catalog-production-source-refresh-37413f7270704675a6b0790b75adec50/.
+Current pointer references fresh strict overlay
+local/qualification/phase09/current-20261112T025333Z-a73215251753.env.
+No old f9 parent is relabeled as new-source acceptance. Core/frontend/media pins
+and guest/time/frame limits unchanged; no foreground action.
+
+After host unlocked/on-console probe, fresh compatibility started in
+build/phase09/input-compat-eed83c46746c46bc9c13671cd0e38aef/.
+Root owns monitoring/strict validation, route/audio then full continuation and
+both policies with all final strict validators. Inspect saved child/result before
+any restart retry. No user action needed; plan/FRONT04/Phase09 incomplete and
+Phase08 publication/Phase10 remain separate holds. STATE/checkpoint continuity
+notes remain intentionally uncommitted to avoid administrative HEAD drift.
+
+
+## Fresh normal parents pass; interrupted cleanup defect confirmed — 2026-11-12 UTC
+
+At08c3203c fresh compatibility53.054s+strict, route83.372s+strict and paired
+audio171.568s+finalization+strict pass. Wrappers:
+build/phase09/input-compat-eed83c46746c46bc9c13671cd0e38aef/ and
+build/phase09/route-audio-ec490c176f5a4040b2bfa5e7fe43d098/.
+No frontend remains; source unchanged. No full continuation/policy run began.
+
+Root checked production equivalent of wrapper cleanup interruption before a
+longer actual. Fake-only causal real main/caller/owner/first signal-handler proof
+CONFIRMS child can remain live/unreaped with stdin open if cleanup's initial
+liveness or fallback log preservation is interrupted; no higher cleanup retry.
+Normal baseline sweeps/reaps same fake child. No OS signal/native/frontend/
+tracked edit occurred in proof; audit artifact:
+build/phase09/production-cleanup-interruption-audit.md.
+
+Root authorizes bounded in-scope repair preserving original interrupted/failed
+outcome and only original unreaped child group, with meaningful caller regressions,
+causal checks/fullaffectedtests/independentreview. Keep apps stopped during edits.
+After sourcefreeze/witness metadata/newstrictmanifests, fresh all actuals required;
+08c passes remain historical, no identityoverride/relabel. Root continues; user
+has no action. Plan09-05/FRONT04/Phase09 incomplete; shipping/Phase10 separate.
+
+
+## Interruption-safe source frozen; fresh actuals — 2026-11-12 UTC
+
+Sourceca2cfcffc8b67605b09a8fdd82d5d1cec5d5612e; cleanup9de72db3, workflow08da7dbb,
+nestedea9cd32e/outerca2cfcff.620 affected tests pass41.604s/oneexisting skip,
+causal original/priorgapRED/fixedGREEN/unsafe mutants killed, independentreview
+clean. Evidence build/phase09/cleanup-interruption-repair-evidence.md and
+cleanup-interruption-independent-review.md. No native C/core/frontend/input or
+per-actual frame/time bound changed. Root holds source/HEAD fixed through actuals.
+
+Current isolated full build/witness metadata/pins/public union8CTests103.723s/
+docsrights52.54s pass:
+build/phase09/cleanup-readiness-4b9356f3d8064031a389ec6cc601f9a6/completion.json.
+Both prescribed public sets are covered once, retaining all8 unique names.
+Old witness/pointer and newstrictbinding: build/phase09/cleanup-production-source-refresh-ed5a71e8345540958cfbbed578d9bacb/.
+Current strict overlay:local/qualification/phase09/current-20261112T033620Z-b3a89d103f0e.env.
+
+Fresh available/onconsole/unlocked host guard; backgroundcompatibility started
+build/phase09/input-compat-25381c4c805c4c6f860fcb70bfd377cd/.
+Inspect owned child/result before restart retry. Root continues strictcompat,
+route/audio, continuation/bothpolicies/all5strictvalidators. No user action;
+plan/FRONT04/Phase09 incomplete. Keep all08c/f9 results as historical, no source
+identity override/relabel. No adminHEAD commit during current actuals.
+
+Hostregression default600watchguard replaced by measured1800setting, full CTest
+command/presetjobs2 unchanged. Workstreamdiscovery adapter/explicitprevious08
+files needed before claiming regression gate; see ignored postgate and critical
+path audits. No frontendemulation limits changed. Phase08 publication/Phase10
+remain distinct unresolved boundaries; no shipping/closeout started.
+
+
+## Private capture classification failure and seeded-history repair — 2026-11-12 UTC
+
+ca2freshparents PASS:compat97.57s+strict, route65.093s+strict,
+audio159.574s/finalize/strict. Continuation failed115.357s at publicA/B
+save-guest classifier applied to real private capture; no importer/policies/final
+validators ran. Allownedfrontendsclosed. Wrapper:
+build/phase09/continuation-policies-ae191693d6464f48b7378486123534d0/.
+Rawprivate result lives under current-audio/fresh-state-private/
+phase09-continuation-d251b2ae8ad743f3b4b149ff/result.json.
+Complete RASTATE/MEM/structuralGNST config3/saveframe3433 observed; native
+payload/load/suffix stillunknown. No privatebytes/hash in trackedrecord.
+
+Audit build/phase09/private-state-classification-audit.md/.py/.json confirms
+three private calls inherit publicclassifier, privatepolicies misbind LB2 to
+publicA/B seeder, initialSRAM missing from nativeprefix, and hybridpatch after
+suffix invalidfor guest SRAMconsumption. Root authorized integratedin-scope
+harness/oracle repair; publicSDK/GNST/BSV and actualcaps stayunchanged.
+AuxiliaryactualpublicGNMV writer getscontrolledtruthful basename/destination
+and separatelybound identity; onlyFRONTENDwrites scratch, nohostSRAMcopy/rename.
+KnownA/B+observedguestmutation histories independently replayed frombeforeframe1;
+hybrid formedatrestoreboundary then4suffix; existing boundedneutralrecovery
+rows/writeback modeled withoutpaddingaccepted4window.
+
+Nativepublicsynthetic tests exercise initialconsumption, nonSRAMeffects,
+suffixwrites/latepatchcounterexample andbadoption/size/mode/legacyrequests.
+Workers ownexplicitnonoverlapping native/frontend files; noactualprivate/native
+replay/frontend/focus/signals/Git. DevelopmentSDK/uncommittedsources notacceptance.
+Preservedca2nativewitness:
+build/phase09/classification-source-refresh-ac39bd19de144dc0976fdbb8abadd8f6/.
+Rootownscommit/sourcefreeze/metadata/manifests/newallactuals. No useraction;
+plan/FRONT04/Phase09incomplete; no shipping/Phase10/closeout started.

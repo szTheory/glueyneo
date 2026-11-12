@@ -1,0 +1,87 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-11-12T14:59:51.877Z",
+  "workstream": "cpu-bus-diagnostic-sdk-alpha",
+  "phase": "09",
+  "phase_name": "Last Blade 2 and safe progress",
+  "phase_dir": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress",
+  "plan": 5,
+  "task": 1,
+  "total_tasks": 3,
+  "status": "paused",
+  "implementation_revision": "5292b45ccd265a872e7128ea8ca78d250dbfbaed",
+  "completed_tasks": [
+    {
+      "id": 1,
+      "name": "Reviewed implementation and bounded repair; public readiness",
+      "status": "done",
+      "commit": "5292b45c"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": 1,
+      "name": "Refresh native metadata after pause commit, fresh compatibility plus strict validator",
+      "status": "not_started"
+    },
+    {
+      "id": 2,
+      "name": "Fresh route/audio/finalize and strict validation",
+      "status": "not_started"
+    },
+    {
+      "id": 3,
+      "name": "Fresh continuation/both SRAM policies/final validators and phase gates",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [
+    {
+      "description": "Explicit user pause; last Mac readback locked",
+      "type": "human_action",
+      "workaround": "Resume explicitly and confirm session availability; preserve stop meanwhile"
+    },
+    {
+      "description": "Pause commit changes HEAD and stales compiled native revision",
+      "type": "technical",
+      "workaround": "Preserve old witness; pin preflight, isolated targeted build, tiny metadata validation and postflight on authorized resume"
+    }
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {
+      "action": "Invoke resume when ready; unlock Mac before frontend testing",
+      "context": "Explicit pause persists regardless of an earlier availability reply",
+      "blocking": true
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Preserve all existing limits, no-focus profile and source-bound evidence",
+      "rationale": "No actual acceptance at current source; offline controls establish harness behavior only",
+      "phase": "09"
+    },
+    {
+      "decision": "Store structured handoff in active workstream",
+      "rationale": "Preserve pre-existing root HANDOFF deletion and other workstreams",
+      "phase": "09"
+    }
+  ],
+  "uncommitted_files": [
+    " D .planning/HANDOFF.json",
+    " M .planning/preparation/2026-10-04-gsd-verification-loop.md",
+    " M .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/STATE.md",
+    " M .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-05-CHECKPOINT.md",
+    "?? .planning/milestones/ws-first-playable-game-2026-10-24/phases/06-active-title-control/.continue-here.md",
+    "?? .planning/milestones/ws-first-playable-game-2026-10-24/phases/06-active-title-control/06-02-CHECKPOINT.md",
+    "?? .planning/preparation/2026-10-09-sibling-lessons.md",
+    "?? .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/HANDOFF.json",
+    "?? .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/.continue-here.md"
+  ],
+  "uncommitted_files_measured_before_pause_commit": true,
+  "next_action": "$gsd-resume-work --ws cpu-bus-diagnostic-sdk-alpha",
+  "context_notes": "User explicitly paused on 2026-11-12. This overrides prior text saying root continues or waits for unlock. Stay paused even if the Mac becomes available; resume only when the user invokes resume/continuation. The last session readback was locked; no new lock-state probe was run during pause. RetroArch is not running and all delegated workers are terminal.\n\nThe pause commit changes HEAD. Current native witnesses are stamped5292b45c, so they are stale for post-pause HEAD. Their binaries and metadata are preserved under build/phase09/pause-20261112/. On authorized resume, inspect the scoped HANDOFF.json and .continue-here.md, preserve all old evidence, check immutable core pins, configure/build only isolated sdk_state_process and sdk_save_process (two jobs), and validate the tiny public diagnostic export against then-current HEAD/source-content/Debug/NONE; recheck pins. Required public suite results remain point-in-time evidence at identical source bytes, not new-revision runs. Strictly reload manifests, confirm native and source identities, and allocate fresh no-replace manifests if any bound bytes changed. No broad rebuild or actual campaign belongs to pause.\n\nAfter the owner resumes and confirms Mac availability, recheck unlocked/on-console session and an empty RetroArch set before background compatibility plus strict validation, route/audio/finalize/strict, continuation/both policies and all five final strict validators. Preserve all original caps, inputs, VSync-on Phase09 profile, no-focus rules and failures. Then complete09-05 summary and installed postgates; Phase09 remains incomplete. Phase08 publication is a separate shipping boundary and Phase10 remains blocked by08+09.\n\nExact next command: $gsd-resume-work --ws cpu-bus-diagnostic-sdk-alpha. It restores this workstream handoff; it does not authorize automatic app launch while locked or a new phase/shipping. Context may be cleared after handoff verification, keeping this checkout, ignored private media/pins/manifests/raw results/build scripts and retained stash. The structured handoff is workstream-scoped to preserve the pre-existing deletion of root .planning/HANDOFF.json and avoid unrelated workstream state.\n",
+  "handoff_markdown": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/.continue-here.md",
+  "background_processes": [],
+  "preserve_private_evidence": true
+}
