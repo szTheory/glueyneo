@@ -9381,6 +9381,47 @@ def _fresh_state_scene_report_contract(value: object) -> bool:
     return all(re_full_sha256(digest) for digest in digests)
 
 
+def _fresh_policy_history_contract(policy: dict[str, object]) -> bool:
+    writers = policy.get("public_writer_evidence")
+    history = policy.get("sram_history")
+    if (not isinstance(writers, dict) or set(writers) != {"historical", "current"} or
+            not isinstance(history, dict) or
+            history.get("initial_installed_before_first_frame") is not True or
+            history.get("sram_policy_applied_before_suffix") is not True or
+            type(history.get("startup_neutral_frames")) is not int or
+            not 1 <= history["startup_neutral_frames"] <= 3596):
+        return False
+    lifecycle = policy.get("fresh_process_lifecycle")
+    evidence = policy.get("policy_evidence")
+    if not isinstance(lifecycle, dict) or not isinstance(evidence, dict):
+        return False
+    lifecycle_identity = lifecycle.get("identity")
+    prefix = evidence.get("independent_reset_prefix_witness")
+    if not isinstance(lifecycle_identity, dict) or not isinstance(prefix, dict):
+        return False
+    for writer in writers.values():
+        if (not isinstance(writer, dict) or
+                writer.get("content_role") != "first-party-public-save-diagnostic" or
+                writer.get("content_sha256") != "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690" or
+                writer.get("input_transport") != "pinned-two-port-bsv-plus-stdin" or
+                writer.get("core_sha256") != lifecycle_identity.get("core_sha256") or
+                writer.get("observed_core_sha256") != lifecycle_identity.get("observed_core_sha256") or
+                any(not _fresh_digest(writer.get(key)) for key in (
+                    "generator_sha256", "configuration_sha256", "incoming_sram_sha256", "updated_sram_sha256"))):
+            return False
+    historical, current = writers["historical"], writers["current"]
+    digest_keys = ("historical_initial_sha256", "historical_checkpoint_sha256", "exporter_exit_sram_sha256",
+                   "current_initial_sha256", "startup_state_sha256", "expected_restore_boundary_sha256",
+                   "expected_suffix_state_sha256", "exit_sram_sha256")
+    return (all(_fresh_digest(history.get(key)) for key in digest_keys) and
+            historical["incoming_sram_sha256"] == hashlib.sha256(bytes(0x10000)).hexdigest() and
+            history["historical_initial_sha256"] == historical["updated_sram_sha256"] and
+            history["exporter_exit_sram_sha256"] == current["incoming_sram_sha256"] and
+            history["current_initial_sha256"] == current["updated_sram_sha256"] and
+            history["expected_restore_boundary_sha256"] == evidence.get("effective_state_sha256") and
+            history["expected_suffix_state_sha256"] == prefix.get("reset_prefix_suffix_state_sha256"))
+
+
 def _fresh_state_result_contract(mode: str, value: object) -> bool:
     if not isinstance(value, dict) or value.get("status") != "pass":
         return False
@@ -9459,6 +9500,7 @@ def _fresh_state_result_contract(mode: str, value: object) -> bool:
         effective_config = policy.get("effective_config_sha256") if isinstance(policy, dict) else None
         invocation_id = policy.get("case_invocation_id") if isinstance(policy, dict) else None
         if (not isinstance(policy, dict) or policy.get("status") != "pass" or
+                not _fresh_policy_history_contract(policy) or
                 not isinstance(invocation_id, str) or
                 re.fullmatch(r"[0-9a-f]{24}", invocation_id) is None or
                 policy.get("policy") != name or policy.get("sram_outcome") != outcome or
@@ -9689,9 +9731,10 @@ def phase09_fresh_state_scene(manifest: dict[str, object], output: Path,
 
 
 def _fresh_state_source_identity(manifest: dict[str, object], output: Path,
-                                 smoke, scene: dict[str, object] | None = None) -> dict[str, str]:
+                                 smoke, scene: dict[str, object] | None = None, *,
+                                 mode: str = "continuation") -> dict[str, str]:
     scene = phase09_fresh_state_scene(manifest, output, smoke) if scene is None else scene
-    return {
+    identity = {
         "manifest_sha256": manifest["_manifest_sha256"],
         "frontend_sha256": manifest["frontend"]["executable_sha256"],
         "core_sha256": manifest["core"]["sha256"],
@@ -9706,6 +9749,19 @@ def _fresh_state_source_identity(manifest: dict[str, object], output: Path,
         "importer_sha256": scene["importer_sha256"],
         **scene["parent_receipts"],
     }
+    if mode == "policies":
+        runner = phase09_independent_state_runner_path()
+        generator = runner.with_name("sdk_save_process")
+        try:
+            info = generator.lstat()
+            if not stat.S_ISREG(info.st_mode) or generator.is_symlink() or not os.access(generator, os.X_OK):
+                raise OSError("public writer generator unavailable")
+        except OSError as error:
+            raise QualificationError("preflight", "phase09-public-writer-generator-unavailable") from error
+        identity.update(independent_state_runner_sha256=sha256_file(runner, 128 * 1024 * 1024)[0],
+                        public_writer_generator_sha256=sha256_file(generator, 128 * 1024 * 1024)[0],
+                        public_writer_content_sha256=smoke.PUBLIC_SAVE_GUEST_SHA256)
+    return identity
 
 
 def phase09_independent_state_runner_path() -> Path:
@@ -9812,7 +9868,7 @@ def validate_fresh_state_receipt(manifest: dict[str, object], output: Path,
             not re_full_sha256(receipt["private_report_sha256"])):
         raise QualificationError("receipt", "fresh-state-receipt-contract-invalid")
     scene = phase09_fresh_state_scene(manifest, output, smoke)
-    expected_identity = _fresh_state_source_identity(manifest, output, smoke, scene)
+    expected_identity = _fresh_state_source_identity(manifest, output, smoke, scene, mode=mode)
     if receipt.get("source_identity") != expected_identity:
         raise QualificationError("identity", "fresh-state-source-identity-stale")
     relative = receipt.get("private_report")
@@ -9856,6 +9912,12 @@ def validate_fresh_state_receipt(manifest: dict[str, object], output: Path,
                 for value in report_identities) or
             any(value != expected_scene_report for value in report_scenes)):
         raise QualificationError("identity", "fresh-state-report-scene-identity-stale")
+    if mode == "policies":
+        for policy in report_result["policies"]:
+            for writer in policy["public_writer_evidence"].values():
+                if (writer["generator_sha256"] != expected_identity["public_writer_generator_sha256"] or
+                        writer["content_sha256"] != expected_identity["public_writer_content_sha256"]):
+                    raise QualificationError("identity", "fresh-state-public-writer-identity-stale")
     return receipt
 
 
@@ -9893,7 +9955,7 @@ def run_fresh_state_qualification(manifest: dict[str, object], output: Path,
     try:
         scene = phase09_fresh_state_scene(manifest, output, smoke)
         result["source_identity"] = _fresh_state_source_identity(
-            manifest, output, smoke, scene)
+            manifest, output, smoke, scene, mode=mode)
         prepared = prepare_invocation(manifest, output, smoke)
         args = argparse.Namespace(
             retroarch=find_retroarch_bundle(),

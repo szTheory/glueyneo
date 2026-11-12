@@ -3443,12 +3443,16 @@ def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
                                           context: dict[str, object],
                                           work: Path, *,
                                           expected_future_frames: int =
-                                          CONTINUATION_WINDOW_FRAMES) -> dict[str, object]:
+                                          CONTINUATION_WINDOW_FRAMES,
+                                          initial_sram: bytes | None = None) -> dict[str, object]:
     """Start from reset, replay the selected private prefix, and capture GNST.
 
     ``work`` must be an existing owned directory; this helper creates its
     exclusive ``independent-reset-prefix`` child without creating parents.
     """
+    if initial_sram is not None and (
+            not isinstance(initial_sram, bytes) or len(initial_sram) != 0x10000):
+        raise SmokeBlocked("continuation-witness", "independent initial SRAM must contain exactly 65536 bytes")
     capture_frame = context.get("capture_frame")
     masks = context.get("masks")
     if (type(capture_frame) is not int or
@@ -3486,12 +3490,18 @@ def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
     except (TypeError, ValueError, struct.error) as error:
         raise SmokeBlocked("continuation-witness", "independent reset-prefix schedule is invalid") from error
     write_private_bytes(schedule_path, schedule_bytes, 64 * 1024)
+    initial_arguments: list[str] = []
+    if initial_sram is not None:
+        initial_path = root / "initial-sram.bin"
+        write_private_bytes(initial_path, initial_sram, 0x10000)
+        initial_arguments = ["--initial-sram", str(initial_path)]
     supervisor = Path(__file__).resolve().parents[2] / "tests/sdk/test_state_exchange.py"
     try:
         child = subprocess.run(
             [sys.executable, str(supervisor), "--mode", "local", "--runner",
              str(runner.resolve()), "--bundle", str(bundle.resolve()),
-             "--schedule", str(schedule_path), "--output-dir", str(output)],
+             "--schedule", str(schedule_path), *initial_arguments,
+             "--output-dir", str(output)],
             cwd=Path(__file__).resolve().parents[2], stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, check=False, timeout=180)
     except (OSError, subprocess.SubprocessError) as error:
@@ -3539,7 +3549,9 @@ def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
 
 def invoke_frontend_native_witness(runner: Path, bundle: Path, mem: bytes,
                                    observations: dict[str, object], work: Path,
-                                   stem: str) -> dict[str, object]:
+                                   stem: str, *, capture_final_state: bool = False) -> dict[str, object]:
+    if type(capture_final_state) is not bool:
+        raise SmokeBlocked("continuation-witness", "invalid final-state witness request")
     try:
         runner_info = runner.lstat()
     except OSError as error:
@@ -3562,10 +3574,12 @@ def invoke_frontend_native_witness(runner: Path, bundle: Path, mem: bytes,
     for frame in frames:
         inputs.extend(struct.pack(">IQ", frame["input_mask"], frame["cycle_delta"]))
     write_private_bytes(inputs_path, bytes(inputs), 1024)
+    final_path = work / f"{stem}.final.gnst"
+    final_arguments = ["--final-state", str(final_path)] if capture_final_state else []
     try:
         child = subprocess.run(
             [str(runner), "frontend-import", str(bundle), str(state_path),
-             str(inputs_path), str(trace_path)],
+             str(inputs_path), str(trace_path), *final_arguments],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60,
         )
     except (OSError, subprocess.SubprocessError) as error:
@@ -3605,8 +3619,13 @@ def invoke_frontend_native_witness(runner: Path, bundle: Path, mem: bytes,
         )
     trace = read_private_regular_file(trace_path, 8 * 1024 * 1024)
     stats = compare_frontend_trace(trace, observations)
-    return {"result": result, "trace_sha256": hashlib.sha256(trace).hexdigest(),
-            "comparison": stats}
+    evidence = {"result": result, "trace_sha256": hashlib.sha256(trace).hexdigest(),
+                "comparison": stats}
+    if capture_final_state:
+        final_state = read_private_regular_file(final_path, 1024 * 1024)
+        _mvs_state_memory_bounds(final_state)
+        evidence["final_state"] = final_state
+    return evidence
 
 
 def frontend_native_witness_runner(args: argparse.Namespace) -> Path:
@@ -3617,6 +3636,66 @@ def frontend_native_witness_runner(args: argparse.Namespace) -> Path:
     # Legacy callers pass the native runner as ``witness``. Phase 09 supplies
     # both paths explicitly and always takes the native executable above.
     return args.witness.resolve()
+
+
+def _independent_history_context(masks: list[int]) -> dict[str, object]:
+    if not masks or len(masks) + 4 > 3600:
+        raise SmokeBlocked("continuation-witness", "independent history exceeds the reset-prefix schedule bound")
+    return {"capture_frame": len(masks) - 1, "masks": [*masks, 0, 0, 0, 0]}
+
+
+def _require_sram_writeback(savefiles: Path, expected_state: bytes) -> dict[str, object]:
+    snapshot = frontend_sram_snapshot(savefiles)
+    expected = extract_mvs_save_ram(expected_state)
+    if (snapshot is None or snapshot.get("bytes") != len(expected) or
+            snapshot.get("sha256") != hashlib.sha256(expected).hexdigest()):
+        raise SmokeBlocked("sram-policy", "frontend exit SRAM differs from the independently executed history")
+    return snapshot
+
+
+def _invoke_independent_neutral_tail(runner: Path, bundle: Path, state: bytes,
+                                     masks: list[int], work: Path) -> bytes:
+    """Continue an independent expected boundary through existing neutral rows."""
+    if len(masks) > 8 or any(type(mask) is not int or mask != 0 for mask in masks):
+        raise SmokeBlocked("continuation-witness", "post-save neutral history exceeds the bounded local witness")
+    if not masks:
+        return state
+    root = work / "independent-neutral-tail"
+    root.mkdir(mode=0o700)
+    paths = {name: root / name for name in ("state.gnst", "sram.bin", "schedule.bin", "tail.trace", "final.gnst")}
+    write_private_bytes(paths["state.gnst"], state, 1024 * 1024)
+    write_private_bytes(paths["sram.bin"], extract_mvs_save_ram(state), 0x10000)
+    schedule = (b"GNSL" + struct.pack(">5I", 1, 0, len(masks), 2, len(masks) + 1) +
+                b"".join(struct.pack(">I", mask) for mask in [0, *masks]))
+    write_private_bytes(paths["schedule.bin"], schedule, 64 * 1024)
+    try:
+        child = subprocess.run(
+            [str(runner), "local-import", str(bundle), str(paths["schedule.bin"]),
+             str(paths["state.gnst"]), str(paths["sram.bin"]), str(paths["tail.trace"]),
+             "--final-state", str(paths["final.gnst"])],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SmokeBlocked("continuation-witness", "independent neutral tail did not complete") from error
+    if len(child.stdout) > RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT or len(child.stderr) > RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT:
+        raise SmokeBlocked("continuation-witness", "independent neutral tail output exceeded its bound")
+    write_private_bytes(root / "stdout", child.stdout, RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT)
+    write_private_bytes(root / "stderr", child.stderr, RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT)
+    lines = [line for line in child.stdout.splitlines() if line.startswith(b"STATE_LOCAL_RESULT ")]
+    try:
+        result = json.loads(lines[0].split(b" ", 1)[1]) if len(lines) == 1 else None
+    except (ValueError, IndexError) as error:
+        raise SmokeBlocked("continuation-witness", "independent neutral tail result is malformed") from error
+    if (child.returncode != 0 or not isinstance(result, dict) or result.get("outcome") != "pass" or
+            result.get("mode") != "local-import" or result.get("future_frames") != len(masks) or
+            type(result.get("assertions")) is not int or result["assertions"] <= 0 or
+            result.get("state_bytes") != len(state)):
+        raise SmokeBlocked("continuation-witness", "independent neutral tail evidence did not pass")
+    trace = read_private_regular_file(paths["tail.trace"], 8 * 1024 * 1024)
+    if len(trace) <= 12 or trace[:4] != b"GNSL":
+        raise SmokeBlocked("continuation-witness", "independent neutral tail trace is incomplete")
+    final = read_private_regular_file(paths["final.gnst"], 1024 * 1024)
+    _mvs_state_memory_bounds(final)
+    return final
 
 
 def sha256(path: Path) -> str:
@@ -10368,7 +10447,8 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
                             savefiles: Path, input_mask: int = 64,
                             expected_outcome: str = "A",
                             starting_sram_sha256: str | None = None,
-                            include_state_payload: bool = False) -> dict[str, object]:
+                            include_state_payload: bool = False,
+                            known_incoming_sram: bytes | None = None) -> dict[str, object]:
     """Seed one isolated SRAM outcome through normal frontend exit writeback."""
     expected_masks = {"A": 64, "B": 128}
     if (expected_outcome not in expected_masks or
@@ -10376,6 +10456,12 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             type(include_state_payload) is not bool):
         raise SmokeBlocked("sram-persistence", "unsupported isolated SRAM seed request")
     initial_sram = frontend_sram_snapshot(savefiles)
+    if known_incoming_sram is not None:
+        _public_writer_expected_sram(known_incoming_sram, expected_outcome)
+        if ((initial_sram is None and known_incoming_sram != bytes(0x10000)) or
+                (initial_sram is not None and initial_sram.get("sha256") !=
+                 hashlib.sha256(known_incoming_sram).hexdigest())):
+            raise SmokeBlocked("sram-persistence", "public writer incoming SRAM differs from its independent history")
     if starting_sram_sha256 is None:
         if initial_sram is not None:
             raise SmokeBlocked("sram-persistence", "seed workspace contains unapproved starting SRAM")
@@ -10509,8 +10595,13 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
     if persisted.get("status") != "persisted":
         raise SmokeBlocked("sram-persistence", "normal frontend exit did not write the expected SRAM bytes",
                            diagnostic=persisted)
-    persisted_state_match = validate_final_policy_sram(
-        seed_state["mem"], persisted, expected_outcome)
+    if known_incoming_sram is None:
+        persisted_state_match = validate_final_policy_sram(
+            seed_state["mem"], persisted, expected_outcome)
+    else:
+        _validate_public_writer_state(seed_state["mem"], known_incoming_sram,
+                                      expected_outcome, persisted)
+        persisted_state_match = {"live_disk_bytes_match": True}
     result = {**persisted, "frontend_pid": process.pid,
             "frontend_exit_code": exit_code,
             "source": "pinned RetroArch normal-exit SAVE_RAM writeback",
@@ -10531,6 +10622,108 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
                 persisted_state_match["live_disk_bytes_match"] is True}
     if include_state_payload:
         result["state_mem"] = seed_state["mem"]
+    return result
+
+
+PUBLIC_SAVE_GUEST_SHA256 = "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690"
+PUBLIC_SAVE_GUEST_BYTES = 67_108_976
+PUBLIC_SAVE_OFFSETS = (0, 1, 0x1234, 0x1235, 0xfffe, 0xffff)
+
+
+def _public_writer_expected_sram(incoming: bytes, outcome: str) -> bytes:
+    """The first-party public program changes exactly six documented bytes."""
+    if not isinstance(incoming, bytes) or len(incoming) != 0x10000 or outcome not in {"A", "B"}:
+        raise SmokeBlocked("sram-persistence", "invalid public writer byte history")
+    result = bytearray(incoming)
+    values = bytes.fromhex("123456789abc" if outcome == "A" else "a1b2c3d4e5f6")
+    for offset, value in zip(PUBLIC_SAVE_OFFSETS, values):
+        result[offset] = value
+    return bytes(result)
+
+
+def _validate_public_writer_state(state: bytes, incoming: bytes, outcome: str,
+                                  persisted: dict[str, object]) -> None:
+    expected = _public_writer_expected_sram(incoming, outcome)
+    readback = bytes(incoming[offset] for offset in PUBLIC_SAVE_OFFSETS)
+    if (extract_mvs_memory(state)[:6] != readback or
+            extract_mvs_save_ram(state) != expected or
+            public_save_guest_sram_outcome(state) != outcome or
+            persisted.get("bytes") != len(expected) or
+            persisted.get("sha256") != hashlib.sha256(expected).hexdigest()):
+        raise SmokeBlocked("sram-persistence", "public writer read-before-write, exact updated SRAM or exit writeback differs")
+
+
+def _prepare_private_policy_public_writer(args: argparse.Namespace, work: Path,
+                                           selected_content: Path) -> dict[str, object]:
+    """Generate first-party writer media; only RetroArch writes the game .srm."""
+    media = work / "auxiliary-public-writer"
+    media.mkdir(mode=0o700)
+    runner = frontend_native_witness_runner(args).with_name("sdk_save_process")
+    try:
+        info = runner.lstat()
+        if not stat_module.S_ISREG(info.st_mode) or runner.is_symlink() or not os.access(runner, os.X_OK):
+            raise OSError("public fixture generator unavailable")
+    except OSError as error:
+        raise SmokeBlocked("preflight", "public save fixture generator is unavailable") from error
+    generator_digest = sha256(runner)
+    # Basename selects RetroArch's owned save destination; the media remains
+    # explicitly identified as the public MSX-profile diagnostic, never LB2.
+    content = media / f"{selected_content.stem}.gnmv"
+    try:
+        child = subprocess.run([str(runner), "--write-fixture", str(content)],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SmokeBlocked("preflight", "public save fixture generation failed") from error
+    if len(child.stdout) > 256 * 1024 or len(child.stderr) > 256 * 1024:
+        raise SmokeBlocked("preflight", "public save fixture generator output exceeded its bound")
+    write_private_bytes(media / "generator.stdout", child.stdout, 256 * 1024)
+    write_private_bytes(media / "generator.stderr", child.stderr, 256 * 1024)
+    if (child.returncode != 0 or
+            content.is_symlink() or not content.is_file() or
+            content.stat().st_size != PUBLIC_SAVE_GUEST_BYTES or
+            sha256(content) != PUBLIC_SAVE_GUEST_SHA256 or sha256(runner) != generator_digest):
+        raise SmokeBlocked("identity", "public save fixture does not match its first-party recipe")
+    content.chmod(0o600)
+    writer_args = argparse.Namespace(**vars(args))
+    writer_args.content = content
+    writer_args.content_route = "gnmv"
+    writer_args.comparison_bundle = None
+    writer_args.system_bios = None
+    identity_tuple = _continuation_identity(writer_args, {})
+    return {"args": writer_args, "identity_tuple": identity_tuple,
+            "generator_sha256": generator_digest,
+            "content_sha256": PUBLIC_SAVE_GUEST_SHA256,
+            "content_role": "first-party-public-save-diagnostic",
+            "savefile_name": f"{selected_content.stem}.srm"}
+
+
+def _run_private_policy_public_writer(writer: dict[str, object], *, base: Path,
+                                       savefiles: Path, run_id: str,
+                                       incoming: bytes, outcome: str) -> dict[str, object]:
+    executable, core, content, observed_core, identity, observed_digest, witness_digest, content_digest = writer["identity_tuple"]
+    initial = frontend_sram_snapshot(savefiles)
+    result = _run_sram_seed_frontend(
+        writer["args"], base=base, run_id=run_id, executable=executable,
+        core=core, content=content, observed_core=observed_core, identity=identity,
+        observed_digest=observed_digest, witness=writer["args"].witness.resolve(),
+        witness_digest=witness_digest, content_digest=content_digest,
+        savefiles=savefiles, input_mask=64 if outcome == "A" else 128,
+        expected_outcome=outcome,
+        starting_sram_sha256=initial["sha256"] if initial is not None else None,
+        include_state_payload=True, known_incoming_sram=incoming)
+    persisted = frontend_sram_snapshot(savefiles)
+    if persisted is None or persisted.get("name") != writer["savefile_name"]:
+        raise SmokeBlocked("sram-persistence", "public frontend writer used an unexpected scratch basename")
+    result["writer_identity"] = {
+        "content_role": writer["content_role"], "content_sha256": content_digest,
+        "generator_sha256": writer["generator_sha256"],
+        "core_sha256": identity["core_sha256"], "observed_core_sha256": observed_digest,
+        "configuration_sha256": result["configuration_sha256"],
+        "input_transport": "pinned-two-port-bsv-plus-stdin",
+        "incoming_sram_sha256": hashlib.sha256(incoming).hexdigest(),
+        "updated_sram_sha256": hashlib.sha256(_public_writer_expected_sram(incoming, outcome)).hexdigest(),
+    }
     return result
 
 
@@ -11543,6 +11736,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     work_root = base
     policy_savefiles: Path | None = None
     seed_a: dict[str, object] | None = None
+    public_writer: dict[str, object] | None = None
+    initial_historical_sram: bytes | None = None
     if sram_policy is not None:
         work_root = base / f"sram-policy-{sram_policy}-{invocation}"
         if work_root.exists() or work_root.is_symlink():
@@ -11550,13 +11745,11 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         work_root.mkdir(mode=0o700)
         policy_savefiles = work_root / "savefiles"
         policy_savefiles.mkdir(mode=0o700)
-        seed_a = _run_sram_seed_frontend(
-            args, base=work_root, run_id="historical-a", executable=executable,
-            core=core, content=content, observed_core=observed_core,
-            identity=identity, observed_digest=observed_digest,
-            witness=args.witness.resolve(), witness_digest=witness_digest,
-            content_digest=content_digest, savefiles=policy_savefiles,
-            input_mask=64, expected_outcome="A", include_state_payload=True)
+        public_writer = _prepare_private_policy_public_writer(args, work_root, content)
+        seed_a = _run_private_policy_public_writer(
+            public_writer, base=work_root, savefiles=policy_savefiles,
+            run_id="historical-a", incoming=bytes(0x10000), outcome="A")
+        initial_historical_sram = _public_writer_expected_sram(bytes(0x10000), "A")
     export_work = work_root / f"fresh-exporter-{invocation}"
     if export_work.exists() or export_work.is_symlink():
         raise SmokeBlocked("launch", "fresh exporter workspace already exists")
@@ -11677,7 +11870,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         state_started_ns = time.time_ns()
         saved_state = save_private_process_local_state(
             export_owner, export_log, export_state_path,
-            state_started_ns, after_frame_advance=True)
+            state_started_ns, after_frame_advance=True, require_public_sram=False)
         state_container = saved_state["container"]
         saved_mem = saved_state["mem"]
         save_records = [values for kind, values in continuation_marker_records(
@@ -11695,11 +11888,6 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                for row in export_neutral_rows[capture_sequence:]):
             raise SmokeBlocked("input", "HALT_REPLAY did not preserve a neutral capture sentinel")
         retire_private_bsv_replay(export_replay_path, str(export_replay["sha256"]))
-        if (sram_policy is not None and seed_a is not None and
-                (not isinstance(seed_a.get("state_mem"), bytes) or
-                 extract_mvs_save_ram(saved_mem) !=
-                 extract_mvs_save_ram(seed_a["state_mem"]))):
-            raise SmokeBlocked("sram-policy", "historical capture does not contain the seeded SRAM bytes")
         exporter = {
             "invocation_id": invocation,
             "pid": export_process.pid,
@@ -11742,23 +11930,29 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             saved_mem is None or capture_boundary is None):
         raise SmokeBlocked("unload", "fresh exporter did not terminate with a complete state capture")
 
+    reset_prefix = invoke_independent_reset_prefix_state(
+        frontend_native_witness_runner(args), Path(context["content"]), context,
+        export_work, initial_sram=initial_historical_sram)
+    require_matching_frontend_mem(saved_mem, reset_prefix["state"])
+    export_rows = parse_frontend_audio_frame_records(read_frontend_log(export_log))
+    export_masks = [row["sampled_mask"] for row in export_rows]
+    if (export_masks[:capture_sequence] != expected_prefix or
+            any(mask != 0 for mask in export_masks[capture_sequence:])):
+        raise SmokeBlocked("sram-policy", "exporter exit history differs from the prefix and neutral recovery")
+    exporter_final_state = _invoke_independent_neutral_tail(
+        frontend_native_witness_runner(args), Path(context["content"]),
+        reset_prefix["state"], export_masks[capture_sequence:], export_work)
+
     seed_b: dict[str, object] | None = None
     current_mem: bytes | None = None
-    if sram_policy is not None and policy_savefiles is not None and seed_a is not None:
-        before_b = frontend_sram_snapshot(policy_savefiles)
-        if (before_b is None or before_b.get("sha256") != seed_a.get("sha256")):
-            raise SmokeBlocked("sram-policy", "exporter changed the historical scratch SRAM before current seeding")
-        seed_b = _run_sram_seed_frontend(
-            args, base=work_root, run_id="current-b", executable=executable,
-            core=core, content=content, observed_core=observed_core,
-            identity=identity, observed_digest=observed_digest,
-            witness=args.witness.resolve(), witness_digest=witness_digest,
-            content_digest=content_digest, savefiles=policy_savefiles,
-            input_mask=128, expected_outcome="B",
-            starting_sram_sha256=str(seed_a["sha256"]), include_state_payload=True)
-        current_mem = seed_b.get("state_mem")
-        if not isinstance(current_mem, bytes):
-            raise SmokeBlocked("sram-policy", "current SRAM seed lacks its measured native state")
+    initial_current_sram: bytes | None = None
+    if sram_policy is not None and policy_savefiles is not None and public_writer is not None:
+        _require_sram_writeback(policy_savefiles, exporter_final_state)
+        incoming_b = extract_mvs_save_ram(exporter_final_state)
+        seed_b = _run_private_policy_public_writer(
+            public_writer, base=work_root, savefiles=policy_savefiles,
+            run_id="current-b", incoming=incoming_b, outcome="B")
+        initial_current_sram = _public_writer_expected_sram(incoming_b, "B")
 
     import_work = work_root / f"fresh-importer-{invocation}"
     if import_work.exists() or import_work.is_symlink():
@@ -11834,6 +12028,20 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             startup_state_started_ns, require_public_sram=False)
         if startup_state["mem"] == saved_mem:
             raise SmokeBlocked("state-container", "fresh importer startup slot unexpectedly equals exporter state")
+        startup_rows = read_live_frontend_audio_frame_snapshot(
+            import_log, importer_process, import_deadline)
+        startup_masks = [row["sampled_mask"] for row in startup_rows]
+        if not startup_masks or any(mask != 0 for mask in startup_masks):
+            raise SmokeBlocked("sram-policy", "fresh importer startup history is not independently reproducible neutral input")
+        if sram_policy is not None:
+            startup_work = import_work / "startup-history"
+            startup_work.mkdir(mode=0o700)
+            independent_startup = invoke_independent_reset_prefix_state(
+                frontend_native_witness_runner(args), Path(context["content"]),
+                _independent_history_context(startup_masks), startup_work,
+                initial_sram=initial_current_sram)
+            require_matching_frontend_mem(startup_state["mem"], independent_startup["state"])
+            current_mem = independent_startup["state"]
         import_owner.send("STATE_SLOT_MINUS")
         import_owner.send("LOAD_STATE")
         _wait_continuation_event_count(
@@ -11856,7 +12064,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         if sram_policy is not None:
             effective_started_ns = time.time_ns()
             effective_state = save_private_process_local_state(
-                import_owner, import_log, import_state_path, effective_started_ns)
+                import_owner, import_log, import_state_path, effective_started_ns,
+                require_public_sram=False)
             effective_mem = effective_state["mem"]
             if not isinstance(effective_mem, bytes):
                 raise SmokeBlocked("state-container", "policy importer lacks a measured post-restore state")
@@ -11892,36 +12101,16 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         post_suffix_started_ns = time.time_ns()
         post_suffix_state = save_private_process_local_state(
             import_owner, import_log, import_state_path,
-            post_suffix_started_ns, after_frame_advance=True)
+            post_suffix_started_ns, after_frame_advance=True, require_public_sram=False)
         post_suffix_mem = post_suffix_state["mem"]
         retire_private_bsv_replay(suffix_replay_path, str(suffix_replay["sha256"]))
         replay_module = importlib.import_module("mvs.frontend_replay")
         alignment = replay_module.continuation_alignment(
             records, observed["frames"], invocation_id=import_invocation,
             after_video_sequence=int(restore_boundary["successful_video_sequence"]))
-        reset_prefix = invoke_independent_reset_prefix_state(
-            getattr(args, "independent_state_runner", None) or
-            (Path(__file__).resolve().parents[2] /
-             "build/owned-debug/sdk_state_process"),
-            Path(context["content"]), context,
-            import_work)
-        suffix_work = import_work / "suffix-state"
-        suffix_work.mkdir(mode=0o700)
-        suffix_context = dict(
-            context,
-            capture_frame=capture_frame + CONTINUATION_WINDOW_FRAMES,
-            masks=list(masks[:capture_frame + CONTINUATION_WINDOW_FRAMES + 1]) + [0])
-        reset_suffix = invoke_independent_reset_prefix_state(
-            getattr(args, "independent_state_runner", None) or
-            (Path(__file__).resolve().parents[2] /
-             "build/owned-debug/sdk_state_process"),
-            Path(context["content"]), suffix_context,
-            suffix_work, expected_future_frames=1)
-        witness_initial_state = reset_prefix["state"]
-        expected_suffix_state = reset_suffix["state"]
+        expected_checkpoint = reset_prefix["state"]
         if sram_policy is None:
             require_matching_frontend_mem(restored_mem, reset_prefix["state"])
-            require_matching_frontend_mem(post_suffix_mem, reset_suffix["state"])
         else:
             if (not isinstance(effective_mem, bytes) or
                     not isinstance(current_mem, bytes)):
@@ -11929,18 +12118,16 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             if sram_policy == "preserve-current":
                 expected_checkpoint = native_state_with_save_ram(
                     reset_prefix["state"], current_mem)
-                expected_suffix_state = native_state_with_save_ram(
-                    reset_suffix["state"], current_mem)
-            else:
-                expected_checkpoint = reset_prefix["state"]
             require_matching_frontend_mem(effective_mem, expected_checkpoint)
-            require_matching_frontend_mem(post_suffix_mem, expected_suffix_state)
-            witness_initial_state = effective_mem
         witness = invoke_frontend_native_witness(
-            frontend_native_witness_runner(args), Path(context["content"]), witness_initial_state,
+            frontend_native_witness_runner(args), Path(context["content"]), expected_checkpoint,
             observed, import_work,
             "fresh-process-continuation" if sram_policy is None else
-            f"fresh-process-{sram_policy}")
+            f"fresh-process-{sram_policy}", capture_final_state=True)
+        expected_suffix_state = witness.pop("final_state", None)
+        if not isinstance(expected_suffix_state, bytes):
+            raise SmokeBlocked("continuation-witness", "independent suffix lacks its final guest state")
+        require_matching_frontend_mem(post_suffix_mem, expected_suffix_state)
         comparison = witness.get("comparison")
         if (not isinstance(comparison, dict) or
                 comparison.get("nonzero_audio_samples", 0) <= 0 or
@@ -11966,9 +12153,9 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 "started_from_reset": reset_prefix["started_from_reset"],
                 "prefix_replayed": reset_prefix["prefix_replayed"],
                 "independent_processes": reset_prefix["independent_processes"],
-                "assertions": reset_suffix["assertions"],
-                "checkpoint_mem_sha256": hashlib.sha256(effective_mem).hexdigest(),
-                "reset_prefix_trace_sha256": reset_suffix["trace_sha256"],
+                "assertions": reset_prefix["assertions"],
+                "checkpoint_mem_sha256": hashlib.sha256(expected_checkpoint).hexdigest(),
+                "reset_prefix_trace_sha256": witness["trace_sha256"],
                 "suffix_guest_state_sha256": hashlib.sha256(post_suffix_mem).hexdigest(),
                 "reset_prefix_suffix_state_sha256": hashlib.sha256(
                     expected_suffix_state).hexdigest(),
@@ -12010,11 +12197,14 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     if import_exit != 0 or importer is None or restored_mem is None or witness is None or alignment is None:
         raise SmokeBlocked("unload", "fresh importer did not terminate with complete restore evidence")
     if sram_policy is not None:
-        expected_seed = seed_a if sram_policy == "restore-history" else seed_b
-        final_sram = frontend_sram_snapshot(import_savefiles)
-        if (not isinstance(expected_seed, dict) or final_sram is None or
-                final_sram.get("sha256") != expected_seed.get("sha256")):
-            raise SmokeBlocked("sram-policy", "frontend exit changed the declared policy SRAM outcome")
+        final_rows = parse_frontend_audio_frame_records(read_frontend_log(import_log))
+        final_masks = [row["sampled_mask"] for row in final_rows]
+        if final_masks[:suffix_row_base + 4] != [*startup_masks, *future_masks]:
+            raise SmokeBlocked("sram-policy", "importer exit history differs from startup and fixed suffix")
+        expected_exit_state = _invoke_independent_neutral_tail(
+            frontend_native_witness_runner(args), Path(context["content"]),
+            expected_suffix_state, final_masks[suffix_row_base + 4:], import_work)
+        _require_sram_writeback(import_savefiles, expected_exit_state)
         if policy_result is None or not isinstance(effective_mem, bytes):
             raise SmokeBlocked("sram-policy", "fresh policy result lacks effective-state evidence")
 
@@ -12066,6 +12256,23 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             "effective_config_sha256": export_config_digest,
             "fresh_process_lifecycle": lifecycle,
             "policy_evidence": policy_result,
+            "public_writer_evidence": {
+                "historical": seed_a["writer_identity"],
+                "current": seed_b["writer_identity"],
+            },
+            "sram_history": {
+                "initial_installed_before_first_frame": True,
+                "historical_initial_sha256": hashlib.sha256(initial_historical_sram).hexdigest(),
+                "historical_checkpoint_sha256": hashlib.sha256(reset_prefix["state"]).hexdigest(),
+                "exporter_exit_sram_sha256": hashlib.sha256(extract_mvs_save_ram(exporter_final_state)).hexdigest(),
+                "current_initial_sha256": hashlib.sha256(initial_current_sram).hexdigest(),
+                "startup_neutral_frames": len(startup_masks),
+                "startup_state_sha256": hashlib.sha256(current_mem).hexdigest(),
+                "expected_restore_boundary_sha256": hashlib.sha256(expected_checkpoint).hexdigest(),
+                "sram_policy_applied_before_suffix": True,
+                "expected_suffix_state_sha256": hashlib.sha256(expected_suffix_state).hexdigest(),
+                "exit_sram_sha256": hashlib.sha256(extract_mvs_save_ram(expected_exit_state)).hexdigest(),
+            },
             "phase09_identity": private_identity,
             "phase09_scene": _phase09_scene_report(context),
         }
@@ -12095,7 +12302,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 "checkpoint_mem_sha256": reset_prefix["state_sha256"],
                 "reset_prefix_trace_sha256": reset_prefix["trace_sha256"],
                 "suffix_guest_state_sha256": hashlib.sha256(post_suffix_mem).hexdigest(),
-                "reset_prefix_suffix_state_sha256": reset_suffix["state_sha256"],
+                "reset_prefix_suffix_state_sha256": hashlib.sha256(expected_suffix_state).hexdigest(),
                 "assertions": reset_prefix["assertions"],
                 "future_outputs": {
                     "guest_state": True,

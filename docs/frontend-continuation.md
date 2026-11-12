@@ -181,6 +181,45 @@ compositor showed, what an audio device queue played, or a frontend replay
 position. A screenshot, menu message, or documentation check is not evidence
 of guest continuation, durable-save behavior, or physical hardware truth.
 
+## Private content and independently seeded policy histories
+
+The public save fixture and the selected private LB2 guest have different
+roles. Public fixture saves must retain their documented A/B writes and
+read-before-write checks. Private LB2 saves are classified by their actual
+profile, complete native payload and exact completed-frame boundary; they are
+not required to contain public fixture signatures. This distinction does not
+relax the container, input, native state, guest, video, PCM or emulated-time
+checks.
+
+The policy harness uses a separately identified first-party public GNMV guest
+to write known A/B data through RetroArch into an owned policy scratch save.
+Its controlled content basename selects that scratch filename; the receipt
+identifies it as public fixture content rather than LB2. The harness does not
+copy, rename or patch a raw SRAM file into the frontend. The auxiliary writer's
+media, core, configuration and transport are bound separately. Its complete
+incoming SRAM, documented writes, raw read-before-write values and final guest
+and frontend SRAM must agree. Existing public writer checks remain required.
+
+An independent private reset-prefix history receives the exact known initial
+SRAM before its first guest frame. LB2 may legitimately change those bytes;
+the expected capture and clean-exit writeback follow the independently executed
+history rather than an assumption that the original marker remains unchanged.
+The importer startup is independently reproduced from the known current seed
+and its declared neutral input history. Its effective snapshot is an observed
+subject to compare, not the source of the expected current SRAM.
+
+Historical and current SRAM must differ. The historical or preserve-current
+hybrid state is constructed at the restore boundary, then independently
+executed through the fixed four-frame suffix. Any declared neutral recovery
+rows used for frontend writeback are reproduced separately and compared as
+part of that history. Replacing SRAM after suffix execution cannot establish
+the same result because the guest may consume or modify SRAM during the suffix.
+The bounded initial-SRAM input and final-state output belong only to the
+internal test witness; public SDK, native state, replay and save formats remain
+unchanged. Public synthetic checks establish harness behavior only. Actual LB2
+continuation and both policies remain pending fresh source-bound frontend
+evidence.
+
 ## Local command and evidence limits
 
 The public recurring callback and registration suite is
@@ -227,11 +266,11 @@ checks, VSync setting and time/frame limits remain in force.
 
 ```sh
 # Enable the local observation target (production defaults keep it off), then
-# build it and the independent native witness before running the route:
+# build it, the independent witness and public fixture writer before the route:
 cmake --preset owned-debug \
   -DGLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS=ON
 cmake --build --preset owned-debug \
-  --target glueyneo_libretro_observed sdk_state_process
+  --target glueyneo_libretro_observed sdk_state_process sdk_save_process
 
 python3 tests/libretro/retroarch_smoke.py \
   --retroarch "$GLUEYNEO_RETROARCH_APP" \

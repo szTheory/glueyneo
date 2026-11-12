@@ -8306,8 +8306,10 @@ class InputOnlyReplayTests(unittest.TestCase):
                     observed_digest = smoke.sha256(observed)
                     prefix = [0] * capture_sequence
                     prefix[8:11] = [64, 64, 0]
-                    context = {"capture_frame": capture_sequence - 1,
+                    context = {"content": "synthetic.gnmv", "capture_frame": capture_sequence - 1,
                                "masks": [*prefix, 64, 0, 128, 0]}
+                    private_mem = RetroArchStateContainerTests._mvs_state((1, 2, 3, 4, 5, 6))
+                    startup_mem = RetroArchStateContainerTests._mvs_state((7, 8, 9, 10, 11, 12))
                     identity = {"core_sha256": "c" * 64}
                     owners = []
                     clock = [0.0]
@@ -8478,7 +8480,8 @@ class InputOnlyReplayTests(unittest.TestCase):
 
                     def read_log(path):
                         owner = next(item for item in owners if path in (item.log, item.process_log))
-                        owner.progress()
+                        if owner.returncode is None:
+                            owner.progress()
                         # Advance the running prefix to the existing checkpoint.
                         checkpoint = max(1, capture_sequence - smoke.PROCESS_LOCAL_PAUSE_LEAD_FRAMES)
                         while not owner.is_importer and not owner.paused and len(owner.rows) < checkpoint:
@@ -8533,7 +8536,7 @@ class InputOnlyReplayTests(unittest.TestCase):
 
                     def read_state(*_args):
                         return {"container": b"rastate",
-                                "mem": b"startup" if owners[-1].is_importer else b"mem",
+                                "mem": startup_mem if owners[-1].is_importer else private_mem,
                                 "container_sha256": "b" * 64, "mem_sha256": "c" * 64}
 
                     original_snapshot = smoke.read_live_frontend_audio_frame_snapshot
@@ -8557,9 +8560,9 @@ class InputOnlyReplayTests(unittest.TestCase):
                                 ("effective_frontend_configuration_sha256", "a" * 64),
                                 ("_read_owned_process_start", "owned-start"),
                                 ("sampled_mvs_masks", prefix),
-                                ("extract_rastate_mem", b"mem"),
-                                ("public_save_guest_sram_outcome", "A"),
-                                ("public_save_guest_readback", "A")):
+                                ("extract_rastate_mem", private_mem),
+                                ("invoke_independent_reset_prefix_state", {"state": private_mem}),
+                                ("_invoke_independent_neutral_tail", private_mem)):
                             stack.enter_context(mock.patch.object(smoke, name, return_value=value))
                         stack.enter_context(mock.patch.object(smoke, "OwnedContinuationFrontend", Frontend))
                         stack.enter_context(mock.patch.object(smoke, "_wait_for_private_rastate", side_effect=read_state))
@@ -8581,7 +8584,7 @@ class InputOnlyReplayTests(unittest.TestCase):
                             for name, value in (
                                     ("running_retroarch_pids", set()),
                                     ("_wait_mvs_event", {"executed_cycles": 202752, "successful_video_sequence": 1}),
-                                    ("wait_for_continuation_restore_states", [b"mem"]),
+                                    ("wait_for_continuation_restore_states", [private_mem]),
                                     ("completed_continuation_frame_count", 0),
                                     ("wait_for_continuation_frame", None)):
                                 stack.enter_context(mock.patch.object(smoke, name, return_value=value))
@@ -8692,7 +8695,8 @@ class InputOnlyReplayTests(unittest.TestCase):
                             ("_validate_private_state_content_binding", None),
                             ("refuse_stacked_launch", None),
                             ("effective_frontend_configuration_sha256", "a" * 64),
-                            ("_run_sram_seed_frontend", {"state_mem": b"synthetic"})):
+                            ("_prepare_private_policy_public_writer", {}),
+                            ("_run_private_policy_public_writer", {"state_mem": b"synthetic"})):
                         stack.enter_context(mock.patch.object(smoke, name, return_value=value))
                     owner_factory = stack.enter_context(mock.patch.object(
                         smoke, "OwnedContinuationFrontend", return_value=owner))
@@ -9726,6 +9730,385 @@ class FrontendAudioCaptureTests(unittest.TestCase):
         self.assertTrue(validate(capture, disabled, expected_control="disabled", delivery=delivery),
                         "pre-flush callback PCM may remain non-silent when device audio is disabled")
         self.assertFalse(validate(capture, active, expected_control="disabled", delivery=delivery))
+
+
+class PrivateSeededHistoryTests(unittest.TestCase):
+    @staticmethod
+    def state(sram, readback=b"", marker=0, *, private=False):
+        state = bytearray(RetroArchStateContainerTests._mvs_state(()))
+        if private:
+            state[24:28] = smoke.GNMV_PROFILE_LB2.to_bytes(4, "big")
+            state[28:32] = (3).to_bytes(4, "big")
+        start, _size = smoke._mvs_state_memory_bounds(bytes(state))
+        state[start:start + len(readback)] = readback
+        state[start + 20] = marker
+        state[start + 0x10000:start + 0x20000] = sram
+        return bytes(state)
+
+    @staticmethod
+    def public_update(incoming, outcome):
+        result = bytearray(incoming)
+        for offset, value in zip((0, 1, 0x1234, 0x1235, 0xfffe, 0xffff),
+                                 bytes.fromhex("123456789abc" if outcome == "A" else "a1b2c3d4e5f6")):
+            result[offset] = value
+        return bytes(result)
+
+    def test_public_writer_checks_all_bytes_and_actual_read_before_write(self):
+        for incoming in (bytes(65536), bytes(range(256)) * 256):
+            for outcome in ("A", "B"):
+                expected = self.public_update(incoming, outcome)
+                readback = bytes(incoming[offset] for offset in smoke.PUBLIC_SAVE_OFFSETS)
+                state = self.state(expected, readback)
+                disk = {"bytes": 65536, "sha256": hashlib.sha256(expected).hexdigest()}
+                smoke._validate_public_writer_state(state, incoming, outcome, disk)
+                mutations = [
+                    (state, incoming, {**disk, "sha256": "0" * 64}),
+                    (self.state(expected, bytes(value ^ 1 for value in readback)), incoming, disk),
+                    (state, bytes(value ^ 1 for value in incoming), disk),
+                ]
+                changed = bytearray(expected)
+                changed[0x100] ^= 1  # Outside the six documented writes.
+                mutations.append((self.state(bytes(changed), readback), incoming, disk))
+                for bad_state, bad_input, bad_disk in mutations:
+                    with self.assertRaises(smoke.SmokeBlocked):
+                        smoke._validate_public_writer_state(bad_state, bad_input, outcome, bad_disk)
+        for size in (0, 65535, 65537):
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke._public_writer_expected_sram(bytes(size), "A")
+
+    def test_real_helper_preserves_public_default_and_accepts_explicit_private_role(self):
+        private = self.state(bytes(65536), marker=99, private=True)
+        cases = [(private, {}, False), (private, {"require_public_sram": False}, True)]
+        for outcome in ("A", "B"):
+            public = self.state(self.public_update(bytes(65536), outcome))
+            cases.append((public, {}, True))
+        for state, kwargs, accepted in cases:
+            with self.subTest(public=smoke.public_save_guest_sram_outcome(state), kwargs=kwargs), \
+                    tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve() / "writer" / "savestates"
+                root.mkdir(parents=True, mode=0o700)
+                owner = object.__new__(smoke.OwnedContinuationFrontend)
+                owner.process_local, owner.process, owner.deadline = True, mock.Mock(), time.monotonic() + 2
+                owner.send = mock.Mock()
+                container = RetroArchStateContainerTests._rastate(state)
+                with mock.patch.object(smoke, "read_frontend_log", return_value=b""), \
+                     mock.patch.object(smoke, "_wait_continuation_event_count", return_value=[("S", (len(container), 2))]), \
+                     mock.patch.object(smoke, "_wait_for_private_rastate", return_value={
+                         "mem": state, "container": container, "container_sha256": "a" * 64,
+                         "mem_sha256": hashlib.sha256(state).hexdigest()}):
+                    if accepted:
+                        self.assertEqual(smoke.save_private_process_local_state(
+                            owner, root / "log", root / "slot", time.time_ns(), **kwargs)["mem"], state)
+                    else:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, "save-guest effects"):
+                            smoke.save_private_process_local_state(
+                                owner, root / "log", root / "slot", time.time_ns(), **kwargs)
+
+    def test_reset_prefix_initial_sram_is_an_exact_separate_preframe_input(self):
+        incoming = bytes(range(256)) * 256
+        state = self.state(incoming, private=True)
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            def supervisor(argv, **kwargs):
+                self.assertIn("--initial-sram", argv)
+                initial = Path(argv[argv.index("--initial-sram") + 1])
+                self.assertEqual(initial.read_bytes(), incoming)
+                self.assertEqual(initial.stat().st_mode & 0o077, 0)
+                schedule = Path(argv[argv.index("--schedule") + 1]).read_bytes()
+                self.assertEqual(struct.unpack_from(">5I", schedule, 4), (1, 1, 4, 2, 6))
+                output = Path(argv[-1])
+                smoke.write_private_bytes(output / "continuation.bin", state, 1024 * 1024)
+                smoke.write_private_bytes(output / "historical-sram.bin", incoming, 65536)
+                smoke.write_private_bytes(output / "uninterrupted.trace", b"GNSL" + bytes(16), 100)
+                result = {"schema_version": 1, "outcome": "pass", "cases": 1, "assertions": 3,
+                          "independent_processes": True, "full_trace_equal": True,
+                          "future_frames": 4, "state_bytes": len(state)}
+                return subprocess.CompletedProcess(argv, 0,
+                    b"STATE_LOCAL_RESULT " + json.dumps(result).encode() + b"\n", b"")
+            with mock.patch.object(smoke.subprocess, "run", side_effect=supervisor):
+                result = smoke.invoke_independent_reset_prefix_state(
+                    Path("not-executed"), Path("public.gnmv"),
+                    {"capture_frame": 1, "masks": [0, 0, 32, 0, 64, 0]}, work,
+                    initial_sram=incoming)
+            self.assertEqual(result["state"], state)
+
+    def test_auxiliary_writer_media_is_public_with_only_a_controlled_scratch_basename(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            runner = root / "sdk_state_process"
+            generator = root / "sdk_save_process"
+            generator.write_bytes(b"first-party fixture generator executable identity")
+            generator.chmod(0o700)
+            payload = b"GNMV synthetic first-party generator seam"
+            digest = hashlib.sha256(payload).hexdigest()
+            args = argparse.Namespace(independent_state_runner=runner, content=Path("private-game.zip"),
+                                      content_route="zip", comparison_bundle=Path("private.gnmv"),
+                                      system_bios=Path("private-bios.zip"))
+            observed = []
+            def generate(argv, **kwargs):
+                self.assertEqual(argv[:2], [str(generator), "--write-fixture"])
+                path = Path(argv[2])
+                self.assertEqual(path.name, "private-game.gnmv")
+                self.assertEqual(path.parent.name, "auxiliary-public-writer")
+                self.assertFalse(path.exists())
+                path.write_bytes(payload)
+                return subprocess.CompletedProcess(argv, 0, b"", b"")
+            def identity(writer_args, attempt):
+                observed.append(writer_args)
+                self.assertEqual(writer_args.content_route, "gnmv")
+                self.assertIsNone(writer_args.system_bios)
+                self.assertIsNone(writer_args.comparison_bundle)
+                self.assertEqual(writer_args.content.read_bytes(), payload)
+                return (Path("frontend"), Path("core"), writer_args.content, Path("observed"),
+                        {"core_sha256": "a" * 64}, "b" * 64, "c" * 64, digest)
+            with mock.patch.object(smoke.subprocess, "run", side_effect=generate), \
+                    mock.patch.object(smoke, "_continuation_identity", side_effect=identity), \
+                    mock.patch.object(smoke, "PUBLIC_SAVE_GUEST_SHA256", digest), \
+                    mock.patch.object(smoke, "PUBLIC_SAVE_GUEST_BYTES", len(payload)):
+                writer = smoke._prepare_private_policy_public_writer(args, root, args.content)
+            self.assertEqual(writer["content_role"], "first-party-public-save-diagnostic")
+            self.assertEqual(writer["savefile_name"], "private-game.srm")
+            self.assertEqual(writer["generator_sha256"], smoke.sha256(generator))
+            self.assertEqual(args.content_route, "zip")
+            self.assertEqual(list(root.rglob("*.srm")), [])
+            self.assertEqual(len(observed), 1)
+
+    def test_native_final_state_and_neutral_tail_wrappers_keep_exact_boundaries(self):
+        state = self.state(bytes(65536), marker=1, private=True)
+        final = self.state(bytes(65536), marker=2, private=True)
+        for tail in (0, 1, 8, 9):
+            with self.subTest(tail=tail), tempfile.TemporaryDirectory() as temporary:
+                work = Path(temporary)
+                def native(argv, **kwargs):
+                    self.assertEqual(argv[1], "local-import")
+                    self.assertEqual(Path(argv[4]).read_bytes(), state)
+                    self.assertEqual(Path(argv[5]).read_bytes(), bytes(65536))
+                    schedule = Path(argv[3]).read_bytes()
+                    self.assertEqual(struct.unpack_from(">5I", schedule, 4), (1, 0, tail, 2, tail + 1))
+                    self.assertEqual(argv[-2], "--final-state")
+                    smoke.write_private_bytes(Path(argv[-1]), final, 1024 * 1024)
+                    smoke.write_private_bytes(Path(argv[6]), b"GNSL" + bytes(16), 100)
+                    result = {"mode": "local-import", "outcome": "pass", "future_frames": tail,
+                              "assertions": 2, "state_bytes": len(state)}
+                    return subprocess.CompletedProcess(argv, 0,
+                        b"STATE_LOCAL_RESULT " + json.dumps(result).encode() + b"\n", b"")
+                with mock.patch.object(smoke.subprocess, "run", side_effect=native) as run:
+                    if tail > 8:
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke._invoke_independent_neutral_tail(Path("runner"), Path("public"), state, [0] * tail, work)
+                        run.assert_not_called()
+                    else:
+                        actual = smoke._invoke_independent_neutral_tail(
+                            Path("runner"), Path("public"), state, [0] * tail, work)
+                        self.assertEqual(actual, final if tail else state)
+                        self.assertEqual(run.call_count, int(tail > 0))
+        for capture in (False, True):
+            with self.subTest(capture=capture), tempfile.TemporaryDirectory() as temporary:
+                work = Path(temporary)
+                runner = work / "sdk_state_process"
+                runner.write_bytes(b"synthetic executable identity")
+                runner.chmod(0o700)
+                def native(argv, **kwargs):
+                    self.assertEqual(argv[1], "frontend-import")
+                    self.assertEqual(Path(argv[3]).read_bytes(), state)
+                    self.assertEqual(len(argv), 8 if capture else 6)
+                    if capture:
+                        self.assertEqual(argv[-2], "--final-state")
+                        smoke.write_private_bytes(Path(argv[-1]), final, 1024 * 1024)
+                    smoke.write_private_bytes(Path(argv[5]), b"fake trace checked separately", 100)
+                    result = {"outcome": "pass", "frames": 4, "state_bytes": len(state)}
+                    return subprocess.CompletedProcess(argv, 0,
+                        b"STATE_FRONTEND_RESULT " + json.dumps(result).encode() + b"\n", b"")
+                frames = [{"input_mask": 0, "cycle_delta": index * 202752} for index in range(1, 5)]
+                with mock.patch.object(smoke.subprocess, "run", side_effect=native), \
+                        mock.patch.object(smoke, "compare_frontend_trace", return_value={"raw_checked": True}):
+                    result = smoke.invoke_frontend_native_witness(
+                        runner, Path("public"), state, {"frames": frames}, work, "suffix", capture_final_state=capture)
+                self.assertEqual(result.get("final_state"), final if capture else None)
+
+    def test_policy_transaction_uses_independent_seed_startup_and_boundary_histories(self):
+        for policy in ("restore-history", "preserve-current"):
+            with self.subTest(policy=policy), tempfile.TemporaryDirectory() as temporary:
+                self.run_policy_model(Path(temporary).resolve(), policy)
+
+    def run_policy_model(self, root, policy):
+        paths = {name: root / name for name in ("retroarch", "core", "observed", "witness", "game.zip", "public.gnmv")}
+        for name, path in paths.items():
+            path.write_bytes(name.encode())
+        identity = {"core_sha256": smoke.sha256(paths["core"]),
+                    "retroarch_executable_sha256": smoke.sha256(paths["retroarch"])}
+        observed_digest = smoke.sha256(paths["observed"])
+        a = self.public_update(bytes(65536), "A")
+        def advance(sram, count):
+            changed = bytearray(sram)
+            # The private guest may overwrite public marker locations as well
+            # as unrelated SRAM; no A/B classifier may become its oracle.
+            changed[0] = (changed[0] + count) & 255
+            changed[0x100] = (changed[0x100] + count) & 255
+            return bytes(changed)
+        historical = self.state(advance(a, 2), marker=11, private=True)
+        export_final = self.state(advance(a, 3), marker=12, private=True)
+        b = self.public_update(smoke.extract_mvs_save_ram(export_final), "B")
+        startup = self.state(advance(b, 2), marker=20, private=True)
+        boundary = (historical if policy == "restore-history" else
+                    self.state(smoke.extract_mvs_save_ram(startup), marker=11, private=True))
+        final = self.state(advance(smoke.extract_mvs_save_ram(boundary), 4), marker=30, private=True)
+        exit_state = self.state(advance(smoke.extract_mvs_save_ram(final), 1), marker=31, private=True)
+        owners, independent_calls, witness_inputs, seed_calls = [], [], [], []
+        test = self
+        class Frontend(smoke.OwnedContinuationFrontend):
+            def start(self):
+                self.is_importer = bool(owners)
+                owners.append(self)
+                self.process, self.pid, self.deadline = self, len(owners) + 10, time.monotonic() + 60
+                self.returncode, self.saves = None, []
+                self.rows = [0, 0] if self.is_importer else [0]
+                self.config_digest = smoke.sha256(self.config)
+                self.stdin, self.closed = self, False
+                self._glueyneo_command_trace = []
+                self.log.write_bytes(b"")
+                self.process_log.write_bytes(b"")
+                self.suffix = False
+                self.measured_states = []
+                return self
+            def ready(self, invocation):
+                return {"first_video_sequence": 1, "observation_epoch": 1}
+            def send(self, command):
+                if command.startswith("PLAY_REPLAY_SLOT"):
+                    self.suffix = True
+                elif command == "FRAMEADVANCE":
+                    self.rows.append([32, 0, 64, 0][len(self.rows) - 2] if self.is_importer else 0)
+                elif command == "SAVE_STATE":
+                    self.saves.append(("S", (1, len(self.rows))))
+                    if not self.is_importer or len(self.saves) == 3:
+                        self.rows.append(0)
+            def write(self, payload):
+                for command in payload.decode().splitlines():
+                    self.send(command)
+                return len(payload)
+            def flush(self):
+                pass
+            def query(self, command):
+                return "GET_STATUS PAUSED model" if command == "GET_STATUS" else command
+            def quit(self, timeout):
+                self.returncode = 0
+                destination = self.config.parent.parent / "savefiles" / "game.srm"
+                # The real frontend alone owns this write in production.
+                destination.write_bytes(smoke.extract_mvs_save_ram(exit_state if self.is_importer else export_final))
+                destination.chmod(0o600)
+                return 0
+            def cleanup(self):
+                pass
+        class Collector:
+            def __init__(self, process, log, invocation):
+                self.invocation_id, self.process = invocation, process
+                self.log = log
+            def drain(self):
+                owner = next(owner for owner in owners if owner.log == self.log)
+                return [{"event_kind": "V", "sampled_mask": 0,
+                         "successful_video_sequence": 2, "executed_cycles": 405504}]
+        def raw_log(path):
+            owner = next(owner for owner in owners if path in (owner.log, owner.process_log))
+            return b"".join((f"glueyneo: MVS audio frame: {index} {mask} 202752 811 0 "
+                             "135168 0 0 0 1 1 0 0 0 1 1 128 7000\n").encode()
+                            for index, mask in enumerate(owner.rows, 1))
+        def captured(path, *_args):
+            owner = owners[-1]
+            state = historical if not owner.is_importer else (
+                startup if path.suffix == ".state1" else boundary if len(owner.saves) == 2 else final)
+            # Distinct actual observation object even when bytes match expected.
+            state = bytes(bytearray(state))
+            owner.measured_states.append(state)
+            return {"container": RetroArchStateContainerTests._rastate(state), "mem": state,
+                    "container_sha256": "a" * 64, "mem_sha256": hashlib.sha256(state).hexdigest()}
+        writer_args = argparse.Namespace(content=paths["public.gnmv"], witness=paths["witness"])
+        writer = {"args": writer_args,
+                  "identity_tuple": (paths["retroarch"], paths["core"], paths["public.gnmv"], paths["observed"],
+                                     identity, observed_digest, smoke.sha256(paths["witness"]), smoke.sha256(paths["public.gnmv"])),
+                  "generator_sha256": "9" * 64, "content_role": "first-party-public-save-diagnostic",
+                  "savefile_name": "game.srm"}
+        def seed(args, **kwargs):
+            test.assertIs(args, writer_args)
+            test.assertEqual(kwargs["content"], paths["public.gnmv"])
+            incoming = bytes(65536) if not seed_calls else smoke.extract_mvs_save_ram(export_final)
+            test.assertEqual(kwargs["known_incoming_sram"], incoming)
+            updated = a if not seed_calls else b
+            seed_calls.append(kwargs)
+            path = kwargs["savefiles"] / "game.srm"
+            path.write_bytes(updated)
+            path.chmod(0o600)
+            return {"configuration_sha256": "8" * 64, "sha256": hashlib.sha256(updated).hexdigest(),
+                    "state_mem": test.state(updated)}
+        def independent(runner, bundle, context, work, **kwargs):
+            independent_calls.append((context, kwargs))
+            if len(independent_calls) == 1:
+                test.assertEqual(kwargs["initial_sram"], a)
+                state = historical
+            else:
+                test.assertEqual(kwargs["initial_sram"], b)
+                test.assertEqual(context["masks"], [0] * 6)
+                test.assertEqual(context["capture_frame"], 1)
+                state = startup
+            return {"state": state, "state_sha256": hashlib.sha256(state).hexdigest(),
+                    "assertions": 3, "started_from_reset": True, "prefix_replayed": True,
+                    "independent_processes": True, "trace_sha256": "7" * 64}
+        def witness(runner, bundle, state, observed, work, stem, **kwargs):
+            test.assertEqual(state, boundary)
+            test.assertFalse(any(state is measured for measured in owners[-1].measured_states),
+                             "the witness must never use the subject effective/startup snapshot")
+            test.assertTrue(kwargs["capture_final_state"])
+            witness_inputs.append(state)
+            return {"result": {"outcome": "pass"}, "final_state": final, "trace_sha256": "6" * 64,
+                    "comparison": {"nonzero_audio_samples": 4, "nonzero_video_bytes": 4, "elapsed_cycles": 811008}}
+        def tail(runner, bundle, state, masks, work):
+            test.assertEqual(masks, [0])
+            test.assertEqual(state, historical if len(owners) == 1 else final)
+            return export_final if len(owners) == 1 else exit_state
+        frames = [{"input_mask": mask, "cycle_delta": (index + 1) * 202752,
+                   "audio_frames": 811, "video": b"video", "audio": b"audio"}
+                  for index, mask in enumerate((32, 0, 64, 0))]
+        observed = {"frames": frames, "restore": {"state": historical, "completed_frames": 2},
+                    "paused_states": [{"state_bytes": len(boundary)}]}
+        context = {"content": paths["game.zip"], "capture_frame": 1,
+                   "masks": [0, 0, 32, 0, 64, 0], "scene": {"media_identity": {"bios_sha256": "5" * 64},
+                   "scene_sha256": "4" * 64}, "importer_path": paths["witness"],
+                   "importer_digest": smoke.sha256(paths["witness"])}
+        args = argparse.Namespace(witness=paths["witness"], timeout=60)
+        with contextlib.ExitStack() as stack:
+            values = {
+                "_private_state_scene": context,
+                "_continuation_identity": (paths["retroarch"], paths["core"], paths["game.zip"], paths["observed"], identity,
+                    observed_digest, smoke.sha256(paths["witness"]), smoke.sha256(paths["game.zip"])),
+                "_validate_private_state_content_binding": None, "refuse_stacked_launch": None,
+                "_prepare_private_policy_public_writer": writer, "_read_owned_process_start": "owned-start",
+                "effective_frontend_configuration_sha256": "a" * 64,
+                "_wait_for_private_paused_mvs_frontend": None, "sampled_mvs_masks": [0, 0],
+                "running_retroarch_pids": set(), "completed_continuation_frame_count": 0,
+                "_wait_mvs_event": {"executed_cycles": 405504, "successful_video_sequence": 2},
+                "wait_for_continuation_restore_states": [historical], "wait_for_continuation_frame": None,
+                "parse_continuation_observations": observed, "_revalidate_phase09_scene": None,
+                "_private_state_identity": {}, "_phase09_scene_report": {}, "validate_fresh_process_lifecycle": {},
+            }
+            for name, value in values.items():
+                stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+            stack.enter_context(mock.patch.object(smoke, "OwnedContinuationFrontend", Frontend))
+            stack.enter_context(mock.patch.object(smoke, "MVSObservationCollector", Collector))
+            for name, effect in (("read_frontend_log", raw_log), ("_wait_for_private_rastate", captured),
+                    ("continuation_marker_records", lambda _raw: owners[-1].saves),
+                    ("_wait_continuation_event_count", lambda *_args, **_kwargs: owners[-1].saves),
+                    ("frontend_exited", lambda process: process.returncode is not None),
+                    ("_run_sram_seed_frontend", seed), ("invoke_independent_reset_prefix_state", independent),
+                    ("invoke_frontend_native_witness", witness), ("_invoke_independent_neutral_tail", tail)):
+                stack.enter_context(mock.patch.object(smoke, name, side_effect=effect))
+            replay = mock.Mock(continuation_alignment=mock.Mock(return_value={}))
+            stack.enter_context(mock.patch.object(smoke.importlib, "import_module", return_value=replay))
+            result = smoke._run_private_state_transaction(args, root, {"invocation_id": "a" * 24},
+                sram_policy=policy, production_control={"frontend_unloaded": True, "identity": identity})
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(len(seed_calls), 2)
+        self.assertEqual(len(independent_calls), 2)
+        self.assertEqual(len(witness_inputs), 1)
+        self.assertTrue(result["sram_history"]["sram_policy_applied_before_suffix"])
 
 
 if __name__ == "__main__":

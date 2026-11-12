@@ -8649,6 +8649,30 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(stale.exception.reason,
                          "fresh-state-report-scene-identity-stale")
 
+    def test_policy_source_identity_separately_binds_public_writer_and_native_runner(self):
+        evidence = self.generated_fresh_state_scene_evidence()
+        manifest, _binding, _audio, _rows, _identity, _log = evidence
+        runner = self.repo_root / "sdk_state_process"
+        generator = self.repo_root / "sdk_save_process"
+        for path in (runner, generator):
+            path.write_bytes(path.name.encode())
+            path.chmod(0o700)
+        smoke = mock.Mock(PUBLIC_SAVE_GUEST_SHA256="9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690")
+        scene = self.build_generated_fresh_state_scene()
+        with mock.patch.object(route, "phase09_independent_state_runner_path", return_value=runner):
+            first = route._fresh_state_source_identity(manifest, self.output, smoke, scene, mode="policies")
+            generator.write_bytes(b"updated auxiliary public generator")
+            second = route._fresh_state_source_identity(manifest, self.output, smoke, scene, mode="policies")
+            runner.write_bytes(b"updated independent state runner")
+            third = route._fresh_state_source_identity(manifest, self.output, smoke, scene, mode="policies")
+            generator.unlink()
+            with self.assertRaises(route.QualificationError):
+                route._fresh_state_source_identity(manifest, self.output, smoke, scene, mode="policies")
+        self.assertNotEqual(first["public_writer_generator_sha256"], second["public_writer_generator_sha256"])
+        self.assertNotEqual(second["independent_state_runner_sha256"], third["independent_state_runner_sha256"])
+        self.assertEqual(first["content_sha256"], manifest["game_zip"]["sha256"])
+        self.assertNotEqual(first["content_sha256"], first["public_writer_content_sha256"])
+
     def test_phase09_fresh_scene_rejects_missing_or_stale_audio_binding_result(self):
         evidence = self.generated_fresh_state_scene_evidence()
         smoke = mock.Mock()
@@ -8845,6 +8869,33 @@ class LB2FrontendContractTests(unittest.TestCase):
                         "current_sram_sha256": "e" * 64,
                         "effective_state_sha256": "a" * 64,
                         "independent_reset_prefix_witness": prefix}
+            writer = {
+                "content_role": "first-party-public-save-diagnostic",
+                "content_sha256": "9cefb11420e190f5902e8861f5becda1c63c7ccd988118d7d93dc814a1b36690",
+                "generator_sha256": "3" * 64,
+                "core_sha256": policy_lifecycle["identity"]["core_sha256"],
+                "observed_core_sha256": policy_lifecycle["identity"]["observed_core_sha256"],
+                "configuration_sha256": "4" * 64,
+                "input_transport": "pinned-two-port-bsv-plus-stdin",
+                "incoming_sram_sha256": hashlib.sha256(bytes(0x10000)).hexdigest(),
+                "updated_sram_sha256": "5" * 64,
+            }
+            writers = {"historical": writer,
+                       "current": {**writer, "incoming_sram_sha256": "6" * 64,
+                                   "updated_sram_sha256": "7" * 64}}
+            history = {
+                "initial_installed_before_first_frame": True,
+                "historical_initial_sha256": "5" * 64,
+                "historical_checkpoint_sha256": "a" * 64,
+                "exporter_exit_sram_sha256": "6" * 64,
+                "current_initial_sha256": "7" * 64,
+                "startup_neutral_frames": 3,
+                "startup_state_sha256": "8" * 64,
+                "expected_restore_boundary_sha256": "a" * 64,
+                "sram_policy_applied_before_suffix": True,
+                "expected_suffix_state_sha256": prefix["reset_prefix_suffix_state_sha256"],
+                "exit_sram_sha256": "9" * 64,
+            }
             policy_results.append({"status": "pass",
                                    "case_invocation_id": f"{index + 1:024x}",
                                    "policy": name,
@@ -8854,11 +8905,24 @@ class LB2FrontendContractTests(unittest.TestCase):
                                        "1" if index == 0 else "2") * 64,
                                    "fresh_process_lifecycle": policy_lifecycle,
                                    "policy_evidence": evidence,
+                                   "public_writer_evidence": writers,
+                                   "sram_history": history,
                                    "phase09_identity": phase09_identity,
                                    "phase09_scene": scene_report})
         policies = {"status": "pass", "mode": "sram-policies",
                     "policies": policy_results}
         self.assertTrue(route._fresh_state_result_contract("policies", policies))
+        for container, key, replacement in (
+                ("public_writer_evidence", "historical", {}),
+                ("sram_history", "initial_installed_before_first_frame", False),
+                ("sram_history", "sram_policy_applied_before_suffix", False),
+                ("sram_history", "exporter_exit_sram_sha256", "0" * 64),
+                ("sram_history", "current_initial_sha256", "0" * 64),
+                ("sram_history", "expected_restore_boundary_sha256", "0" * 64),
+                ("sram_history", "expected_suffix_state_sha256", "0" * 64)):
+            stale = copy.deepcopy(policies)
+            stale["policies"][0][container][key] = replacement
+            self.assertFalse(route._fresh_state_result_contract("policies", stale), key)
         self.assertFalse(route._fresh_state_result_contract(
             "policies", {**policies, "policies": policies["policies"][:1]}))
         mismatched_invocation = copy.deepcopy(policies)

@@ -712,6 +712,170 @@ def verify_lb2_local_bundle_admission(runner: Path) -> int:
     return 7
 
 
+def verify_seeded_native_history(runner: Path) -> int:
+    """Public opcode-derived oracle: first read consumes the seed; suffix writes.
+
+    These are development controls, not private-game qualification. Every child
+    uses the existing local execution ceilings and first-party generated media.
+    """
+    assertions = 0
+    with tempfile.TemporaryDirectory(prefix="sdk-seeded-history-") as temporary:
+        root = Path(temporary)
+        bundle, schedule = root / "public.gnmv", root / "schedule.gnsl"
+
+        def check(condition: bool, name: str) -> None:
+            nonlocal assertions
+            require(condition, "sdk.state.seeded." + name, {})
+            assertions += 1
+
+        def child(arguments: list[str], *, succeeds: bool = True) -> ChildResult:
+            result = run_child([str(runner), *arguments],
+                               timeout=MAX_LOCAL_CHILD_SECONDS,
+                               cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+            check(not result.timed_out and not result.output_overflow and
+                  (result.returncode == 0) == succeeds, "bounded-child-contract")
+            return result
+
+        def write_schedule(capture: int = 0, future: int = 4,
+                           flags: int = 2, version: int = 1) -> None:
+            count = capture + 1 + future
+            schedule.write_bytes(b"GNSL" + struct.pack(
+                ">5I", version, capture, future, flags, count) + bytes(4 * count))
+
+        def memory_start(state: bytes) -> int:
+            cursor = 72
+            for expected in range(1, 6):
+                kind, length = struct.unpack_from(">II", state, cursor)
+                check(kind == expected and cursor + 8 + length <= len(state),
+                      "state-section-bounds")
+                cursor += 8
+                if kind == 2:
+                    check(length == 217088, "state-memory-extent")
+                    return cursor
+                cursor += length
+            raise ValueError("missing fixture memory")
+
+        def sram(state: bytes) -> bytes:
+            start = memory_start(state) + 0x10000
+            return state[start:start + 0x10000]
+
+        def with_sram(state: bytes, replacement: bytes) -> bytes:
+            check(len(replacement) == 0x10000, "replacement-exact-size")
+            start = memory_start(state) + 0x10000
+            return state[:start] + replacement + state[start + 0x10000:]
+
+        child(["local-seeded-history-fixture", str(bundle)])
+        write_schedule()
+        exports = []
+        for name, value in (("a", 0x42), ("b", 0x99)):
+            initial = root / (name + ".srm")
+            initial.write_bytes(bytes([value]) * 0x10000)
+            state, trace, saved = [root / (name + suffix) for suffix in
+                                   (".gnst", ".trace", ".saved")]
+            child(["local-export", str(bundle), str(schedule), str(state),
+                   str(trace), str(saved), "--initial-sram", str(initial)])
+            raw = state.read_bytes()
+            check(raw[memory_start(raw)] == value, "first-guest-read-consumes-initial")
+            check(sram(raw) == saved.read_bytes(), "captured-sram-sidecar-equal")
+            exports.append(raw)
+        historical, current = exports
+        check(with_sram(historical, bytes(0x10000)) !=
+              with_sram(current, bytes(0x10000)), "seed-changes-machine-history")
+
+        def resume(state: bytes, stem: str, *, final: bool = True):
+            source, sidecar, trace, target = [root / (stem + suffix) for suffix in
+                                             (".gnst", ".srm", ".trace", ".final")]
+            source.write_bytes(state)
+            sidecar.write_bytes(sram(state))
+            arguments = ["local-import", str(bundle), str(schedule), str(source),
+                         str(sidecar), str(trace)]
+            if final:
+                arguments += ["--final-state", str(target)]
+            result = child(arguments)
+            return target.read_bytes() if final else None, trace.read_bytes(), result
+
+        hybrid = with_sram(historical, sram(current))
+        final, trace, _ = resume(hybrid, "hybrid")
+        check(sram(final) != sram(hybrid), "suffix-guest-mutates-sram")
+        historical_final, _, _ = resume(historical, "historical")
+        check(final != with_sram(historical_final, sram(current)),
+              "post-suffix-swap-is-wrong")
+        check(with_sram(final, bytes(0x10000)) !=
+              with_sram(historical_final, bytes(0x10000)),
+              "boundary-sram-affects-suffix-machine")
+
+        # GNSL observation fields have a fixed 238-byte prefix, followed by
+        # full XRGB8888 pixels and delivered stereo PCM. Derive GNFI timing
+        # from that independent execution, rather than assuming equal budgets.
+        cursor, cumulative = 12, 0
+        inputs = bytearray(b"GNFI" + struct.pack(">II", 1, 4))
+        for _ in range(4):
+            cumulative += struct.unpack_from(">Q", trace, cursor + 16)[0]
+            delivered = struct.unpack_from(">Q", trace, cursor + 88)[0]
+            inputs.extend(struct.pack(">IQ", 0, cumulative))
+            cursor += 238 + 320 * 224 * 4 + delivered * 4
+        check(cursor == len(trace), "independent-trace-exact-consumption")
+        input_path = root / "inputs.gnfi"
+        input_path.write_bytes(inputs)
+        source = root / "hybrid.gnst"
+        frontend_final = root / "frontend.final"
+        child(["frontend-import", str(bundle), str(source), str(input_path),
+               str(root / "frontend.trace"), "--final-state", str(frontend_final)])
+        check(frontend_final.read_bytes() == final, "four-frame-final-state-exact")
+        child(["frontend-import", str(bundle), str(source), str(input_path),
+               str(root / "legacy-frontend.trace")])
+        resume(hybrid, "legacy", final=False)
+        for count in (1, 8):
+            write_schedule(future=count)
+            tailed, _, result = resume(final, "tail" + str(count))
+            check(parse_local_metadata(result).get("future_frames") == count and
+                  tailed != final, "bounded-tail-final-state")
+
+        rejected_state = root / "rejected.gnst"
+        export_arguments = ["local-export", str(bundle), str(schedule),
+                            str(rejected_state), str(root / "rejected.trace"),
+                            str(root / "rejected.srm")]
+        for size in (0, 65535, 65537):
+            bad = root / "bad.srm"
+            bad.write_bytes(bytes(size))
+            write_schedule()
+            child(export_arguments + ["--initial-sram", str(bad)], succeeds=False)
+            check(not rejected_state.exists(), "wrong-initial-size-fails-before-capture")
+        for flags in (0, 1, 3, 0xffffffff):
+            write_schedule(flags=flags)
+            child(export_arguments + ["--initial-sram", str(root / "a.srm")],
+                  succeeds=False)
+            check(not rejected_state.exists(), "bad-initial-mode-fails-before-capture")
+        for version in (0, 2):
+            write_schedule(version=version)
+            child(export_arguments, succeeds=False)
+        write_schedule()
+        child(export_arguments + ["--initial-sram", str(root / "missing.srm")],
+              succeeds=False)
+        for arguments in (
+                export_arguments + ["--final-state", str(root / "bad")],
+                export_arguments + ["--unknown", str(root / "a.srm")],
+                ["local-import", *export_arguments[1:], "--initial-sram", str(root / "a.srm")],
+                ["frontend-import", str(bundle), str(source), str(input_path),
+                 str(root / "bad.trace"), "--initial-sram", str(root / "a.srm")]):
+            child(arguments, succeeds=False)
+        # Exercise the Python forwarding seam and its unchanged paired-process
+        # result, in addition to the native protocol controls above.
+        output = root / "supervised"
+        output.mkdir(mode=0o700)
+        supervised = run_child(
+            [sys.executable, str(Path(__file__).resolve()), "--mode", "local",
+             "--runner", str(runner), "--bundle", str(bundle),
+             "--schedule", str(schedule), "--initial-sram", str(root / "a.srm"),
+             "--output-dir", str(output)], timeout=MAX_LOCAL_CHILD_SECONDS,
+            cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        check(not supervised.timed_out and not supervised.output_overflow and
+              supervised.returncode == 0 and
+              parse_local_metadata(supervised).get("full_trace_equal") is True,
+              "supervisor-forwards-initial-sram-and-retains-paired-proof")
+    return assertions
+
+
 def save_failure_evidence(report: dict[str, object], stem: str) -> None:
     destination = ROOT / "build" / "sdk-debug" / "state-exchange-failures"
     try:
@@ -902,7 +1066,7 @@ def verify_private_child_output_writer() -> int:
 
 
 def run_local_state(runner: Path, bundle: Path, schedule: Path,
-                    output_dir: Path) -> int:
+                    output_dir: Path, *, initial_sram: Path | None = None) -> int:
     report: dict[str, object] = {"mode": "local"}
     try:
         require(runner.is_file() and bundle.is_file() and schedule.is_file() and
@@ -925,9 +1089,16 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
             ["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT,
             capture_output=True, text=True, timeout=10, check=True).stdout.strip()
         source_content = source_identity()
+        initial_arguments = []
+        if initial_sram is not None:
+            initial_bytes = bounded_file_bytes(
+                initial_sram, 0x10000, "sdk.state.local.initial-sram", report)
+            require(len(initial_bytes) == 0x10000,
+                    "sdk.state.local.initial-sram-exact-size", report)
+            initial_arguments = ["--initial-sram", str(initial_sram.resolve())]
         exporter = run_child(
             [str(runner), "local-export", str(bundle), str(schedule),
-             str(state), str(witness), str(saved_sram)],
+             str(state), str(witness), str(saved_sram)] + initial_arguments,
             timeout=MAX_LOCAL_CHILD_SECONDS,
             cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
         write_private_child_output(exporter_log, exporter)
@@ -1046,7 +1217,7 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-identity", action="store_true")
-    parser.add_argument("--mode", choices=("process", "exchange", "local"),
+    parser.add_argument("--mode", choices=("process", "exchange", "local", "seeded-history"),
                         default="process")
     parser.add_argument("--runner", type=Path)
     parser.add_argument("--debug-runner", type=Path)
@@ -1054,7 +1225,10 @@ def main() -> int:
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--schedule", type=Path)
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--initial-sram", type=Path)
     args = parser.parse_args()
+    if args.initial_sram is not None and args.mode != "local":
+        parser.error("--initial-sram requires --mode local")
     if args.source_identity:
         print(source_identity())
         return 0
@@ -1070,19 +1244,25 @@ def main() -> int:
                   file=sys.stderr)
             return 2
         return run_local_state(args.runner, args.bundle, args.schedule,
-                               args.output_dir)
+                               args.output_dir, initial_sram=args.initial_sram)
     if args.runner is None or not args.runner.is_file():
         print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
         return 2
     runner = args.runner.resolve()
     try:
+        seeded_assertions = verify_seeded_native_history(runner)
+        if args.mode == "seeded-history":
+            print("STATE_SEEDED_HISTORY_RESULT " + json.dumps({
+                "outcome": "pass", "assertions": seeded_assertions,
+                "oracle_type": "derived", "public_fixture_only": True}, sort_keys=True))
+            return 0
         log_assertions = verify_private_child_output_writer()
         profile_admission_assertions = verify_lb2_local_bundle_admission(runner)
         reports = [run_profile_pair(runner, profile) for profile in PROFILE_CASES]
     except ExchangeFailure as error:
         print(f"ASSERTION FAILED {error.assertion}", file=sys.stderr)
         return 1
-    assertion_count = log_assertions + profile_admission_assertions + sum(
+    assertion_count = seeded_assertions + log_assertions + profile_admission_assertions + sum(
         item.passed_assertions for item in reports)
     case_count = len(reports)
     if case_count == 0 or assertion_count == 0:
