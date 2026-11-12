@@ -877,6 +877,27 @@ The build-directory/core-pin preflight alone does not establish witness metadata
 freshness. Preserve binaries/source used by failed receipts before refreshing
 them; keep post-hoc native comparisons separate from the failed actual attempt.
 
+### Workstream regression gate on installed OpenGSD 1.20.0
+
+Observed 2026-11-12 during Phase09 readiness: the installed regression discovery
+step searches flat `.planning/phases/`, while this project keeps current phase
+reports under the active workstream. Resolve that directory from the installed
+phase/workstream query and discover predecessor reports there. Do not count an
+empty flat-directory search as a passing regression gate or create a symlink
+that mixes workstreams. Record the exact scoped predecessor files and command.
+
+The explicit project command remains `ctest --preset owned-debug-isolated`.
+The installed runner does not append its discovered file list to an explicit
+custom CTest command, so this command retains its full registered test scope.
+Its prior full serial run measured1184.94s. The previous600s was an absent-key
+fallback intended to bound watch-mode runners, not a user resource limit. The
+project now sets `workflow.test_gate_timeout` to1800s so that required serial
+regression can finish within an evidence-supported host-test guard. Keep preset
+parallelism/memory policy unchanged; record measured results and preserve any
+failure/timeout. This does not change frontend emulated frames, per-process
+wall limits, frozen inputs, thresholds or acceptance requirements. Do not start
+a duplicate broad suite solely for administrative metadata changes.
+
 ## CI/CD efficiency review
 
 Reaffirmed 2026-10-31: apply this review by default whenever observing an

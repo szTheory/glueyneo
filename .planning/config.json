@@ -53,7 +53,8 @@
     "_auto_chain_active": false,
     "build_command": "cmake --preset owned-debug-isolated && cmake --build --preset owned-debug-isolated",
     "test_command": "ctest --preset owned-debug-isolated",
-    "use_worktrees": false
+    "use_worktrees": false,
+    "test_gate_timeout": 1800
   },
   "ship": {
     "pr_body_sections": [
