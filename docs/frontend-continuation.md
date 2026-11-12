@@ -192,6 +192,27 @@ newer for process-local launches. This narrow harness requirement allows Cocoa
 to stay in the login session while the child uses an isolated process group; it
 does not establish a project-wide Python version floor.
 
+GET_STATUS-dependent process-local seed, exporter and importer sessions prepare
+fresh owner-only `cores/` and `info/` directories before calculating their
+configuration identities. They execute a byte-identical copy of the pinned
+observed core as `glueyneo_libretro.dylib`, with the matching
+`glueyneo_libretro.info` static tracked fields and nonempty `systemid = "neogeo"`.
+The optional generated version/extensions are omitted. Both catalog paths are
+explicit in the supplied configuration; the pinned frontend keeps its catalog
+cache and refresh file in that private info directory. No user catalog or cache
+is used as an input. Startup rechecks core bytes, exact metadata, paths and
+ownership before launch; the original observed-core pin remains independently
+checked. Exporter/importer config comparison normalizes their private workspace
+prefix, including these two catalog paths.
+
+This isolation follows a successful bounded first-pause diagnostic with the
+owned catalog and unchanged pause helper. The historical NULL-string
+GET_STATUS crash's selected source branch remains unknown. The diagnostic did
+not save or import state or prove SRAM behavior; production continuation and
+policy acceptance still require fresh source-bound actuals. The existing exact
+input prefix, two-query pause assurance, complete-row equality, state/guest/SRAM
+checks, VSync setting and time/frame limits remain in force.
+
 ```sh
 # Enable the local observation target (production defaults keep it off), then
 # build it and the independent native witness before running the route:

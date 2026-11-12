@@ -39,6 +39,249 @@ def active_png_fixture(marker=b"", *, compressed=None, width=320, height=224):
             (chunk(b"tEXt",b"fixture\x00"+marker) if marker else b"")+chunk(b"IDAT",compressed)+chunk(b"IEND",b""))
 
 
+class PrivateContinuationCatalogTests(unittest.TestCase):
+    @staticmethod
+    def fixture(root):
+        root = root.resolve()
+        source = root / "glueyneo_libretro_observed.dylib"
+        source.write_bytes(b"synthetic pinned observed core")
+        work = root / "work"
+        work.mkdir(mode=0o700)
+        saves = work / "savefiles"
+        saves.mkdir(mode=0o700)
+        digest = smoke.sha256(source)
+        config, _ = smoke._continuation_work_tree(
+            work, saves, catalog_core=source, catalog_core_sha256=digest)
+        return source, digest, work, config
+
+    def test_factory_catalog_is_bound_before_digest_and_owner_launch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source, digest, work, config = self.fixture(Path(temporary))
+            core = work / "cores/glueyneo_libretro.dylib"
+            info = work / "info/glueyneo_libretro.info"
+            self.assertEqual(core.read_bytes(), source.read_bytes())
+            self.assertEqual(smoke.sha256(core), digest)
+            self.assertIn('systemid = "neogeo"\n', info.read_text())
+            self.assertNotIn("display_version", info.read_text())
+            self.assertNotIn("supported_extensions", info.read_text())
+            tracked = (REPOSITORY_ROOT / "src/libretro/glueyneo_libretro.info").read_text()
+            self.assertTrue(all(line in tracked.splitlines() for line in info.read_text().splitlines()))
+            for path in (work / "cores", work / "info", core, info):
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
+            self.assertIn(f'libretro_directory = "{work / "cores"}"', config.read_text())
+            self.assertIn(f'libretro_info_path = "{work / "info"}"', config.read_text())
+            self.assertIn('video_vsync = "true"', config.read_text())
+            baseline = smoke.effective_frontend_configuration_sha256(config, work)
+            other = work.parent / "other"
+            other.mkdir(mode=0o700)
+            (other / "savefiles").mkdir(mode=0o700)
+            other_config, _ = smoke._continuation_work_tree(
+                other, other / "savefiles", catalog_core=source, catalog_core_sha256=digest)
+            self.assertEqual(baseline, smoke.effective_frontend_configuration_sha256(other_config, other))
+            self.assertEqual(self.start_at_launch_seam(source, digest, work, config), core)
+
+    def test_catalog_path_check_handles_absent_posix_uid_api_without_a_platform_claim(self):
+        # Offline API fallback only: these are the current host's real private
+        # modes, not evidence of Windows ACLs or actual frontend support.
+        with tempfile.TemporaryDirectory() as temporary:
+            source, digest, work, config = self.fixture(Path(temporary))
+            with mock.patch.object(smoke.os, "getuid", create=True):
+                del smoke.os.getuid
+                self.assertEqual(smoke._validate_private_continuation_catalog(config, digest),
+                                 work / "cores/glueyneo_libretro.dylib")
+
+    def start_at_launch_seam(self, source, digest, work, config):
+        executable, core, content, witness = (work / name for name in
+                                             ("retroarch", "ordinary", "content", "witness"))
+        for path in (executable, core, content, witness):
+            path.write_bytes(path.name.encode())
+        identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                    "core_sha256": smoke.sha256(core)}
+        owner = smoke.OwnedContinuationFrontend(
+            argparse.Namespace(timeout=5), executable=executable, content=content,
+            observed_core=source, observed_digest=digest, identity=identity,
+            config=config, log=work / "retroarch.log", process_log=work / "output.log",
+            witness=witness, witness_digest=smoke.sha256(witness),
+            content_digest=smoke.sha256(content), core=core, failure_root=work,
+            process_local=True, catalog_required=True)
+        class ReachedLaunch(Exception):
+            pass
+        launched = []
+        def stop_before_launch(argv, **_kwargs):
+            launched.append(argv)
+            raise ReachedLaunch()
+        with mock.patch.object(smoke, "refuse_stacked_launch"), \
+                mock.patch.object(smoke, "validate_inputs", return_value=(executable, core, content, identity)), \
+                mock.patch.object(smoke, "crash_report_snapshot", return_value=set()), \
+                mock.patch.object(smoke, "launch_window", contextlib.nullcontext), \
+                mock.patch.object(smoke.subprocess, "Popen", side_effect=stop_before_launch):
+            try:
+                owner.start()
+            except ReachedLaunch:
+                return Path(launched[0][launched[0].index("-L") + 1])
+        self.fail("offline startup did not reach the launch seam")
+
+    def test_owner_rejects_missing_corrupt_or_redirected_catalog_before_launch(self):
+        mutations = ("missing-core", "corrupt-core", "empty-core", "missing-info", "empty-info",
+                     "empty-systemid", "wrong-systemid", "stale-version", "extra-core",
+                     "extra-info", "core-symlink", "info-symlink", "cores-symlink",
+                     "info-dir-symlink", "core-mode", "info-mode", "cores-mode", "info-dir-mode",
+                     "config-core-redirect", "config-info-redirect", "config-omitted", "source-change",
+                     "config-mode", "config-symlink", "source-symlink", "info-cache")
+        for mutation in mutations:
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temporary:
+                source, digest, work, config = self.fixture(Path(temporary))
+                core, info = work / "cores/glueyneo_libretro.dylib", work / "info/glueyneo_libretro.info"
+                if mutation.startswith("missing-"):
+                    (core if mutation.endswith("core") else info).unlink()
+                elif mutation in ("corrupt-core", "empty-core"):
+                    core.write_bytes(b"corrupt" if mutation == "corrupt-core" else b"")
+                elif mutation == "empty-info":
+                    info.write_bytes(b"")
+                elif mutation in ("empty-systemid", "wrong-systemid"):
+                    info.write_text(info.read_text().replace('"neogeo"', '""' if mutation == "empty-systemid" else '"other"'))
+                elif mutation == "stale-version":
+                    with info.open("a") as stream:
+                        stream.write('display_version = "stale"\n')
+                elif mutation.startswith("extra-"):
+                    (core.parent if mutation == "extra-core" else info.parent).joinpath("unrelated").write_bytes(b"extra")
+                elif mutation.endswith("symlink"):
+                    target = {"core-symlink": core, "info-symlink": info,
+                              "cores-symlink": core.parent, "info-dir-symlink": info.parent,
+                              "config-symlink": config, "source-symlink": source}[mutation]
+                    moved = work / (target.name + ".moved")
+                    target.rename(moved)
+                    target.symlink_to(moved, target_is_directory=moved.is_dir())
+                elif mutation.endswith("mode"):
+                    target = {"core-mode": core, "info-mode": info,
+                              "cores-mode": core.parent, "info-dir-mode": info.parent,
+                              "config-mode": config}[mutation]
+                    target.chmod(0o755 if target.is_dir() else 0o644)
+                elif mutation.startswith("config-"):
+                    text = config.read_text()
+                    if mutation == "config-omitted":
+                        text = "\n".join(line for line in text.splitlines() if not line.startswith("libretro_")) + "\n"
+                    else:
+                        path = core.parent if mutation == "config-core-redirect" else info.parent
+                        text = text.replace(str(path), str(work.parent))
+                    config.write_text(text)
+                elif mutation == "source-change":
+                    source.write_bytes(b"changed source")
+                elif mutation == "info-cache":
+                    (info.parent / "core_info.cache").write_bytes(b"untrusted cache")
+                with self.assertRaises(smoke.SmokeBlocked):
+                    self.start_at_launch_seam(source, digest, work, config)
+
+    def test_seed_uses_real_catalog_factory_before_its_owner_starts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            source = root / "glueyneo_libretro_observed.dylib"
+            source.write_bytes(b"synthetic observed seed pin")
+            digest = smoke.sha256(source)
+            saves = root / "savefiles"
+            saves.mkdir(mode=0o700)
+            owner = mock.Mock()
+            owner.start.side_effect = RuntimeError("offline seed launch seam")
+            with mock.patch.object(smoke, "OwnedContinuationFrontend", return_value=owner) as factory:
+                with self.assertRaisesRegex(RuntimeError, "offline seed launch seam"):
+                    smoke._run_sram_seed_frontend(
+                        argparse.Namespace(timeout=5), base=root, run_id="catalog",
+                        executable=root / "retroarch", core=root / "ordinary", content=root / "content",
+                        observed_core=source, identity={}, observed_digest=digest,
+                        witness=root / "witness", witness_digest="b" * 64,
+                        content_digest="c" * 64, savefiles=saves)
+            kwargs = factory.call_args.kwargs
+            self.assertTrue(kwargs["catalog_required"])
+            self.assertTrue(kwargs["process_local"])
+            self.assertEqual(kwargs["observed_core"], source)
+            config = kwargs["config"]
+            self.assertEqual(smoke._validate_private_continuation_catalog(config, digest).read_bytes(), source.read_bytes())
+
+    def test_factory_rejects_wrong_source_and_reused_catalog(self):
+        for fault in ("missing", "empty", "hash", "symlink", "existing"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                source = root / "observed.dylib"
+                source.write_bytes(b"synthetic pin")
+                digest = smoke.sha256(source)
+                work = root / "work"
+                work.mkdir(mode=0o700)
+                (work / "savefiles").mkdir(mode=0o700)
+                if fault == "missing":
+                    source.unlink()
+                elif fault == "empty":
+                    source.write_bytes(b"")
+                elif fault == "hash":
+                    digest = "a" * 64
+                elif fault == "symlink":
+                    moved = root / "other.dylib"
+                    source.rename(moved)
+                    source.symlink_to(moved)
+                elif fault == "existing":
+                    (work / "cores").mkdir(mode=0o700)
+                with self.assertRaises((smoke.SmokeBlocked, FileExistsError)):
+                    smoke._continuation_work_tree(work, work / "savefiles",
+                                                  catalog_core=source, catalog_core_sha256=digest)
+
+    def test_catalog_core_byte_bounds_include_minimum_maximum_and_oversize_neighbor(self):
+        for size in (0, 1, 7, 8, 9):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                source = root / "observed.dylib"
+                source.write_bytes(b"x" * size)
+                work = root / "work"
+                work.mkdir(mode=0o700)
+                (work / "savefiles").mkdir(mode=0o700)
+                with mock.patch.object(smoke, "PRIVATE_CONTINUATION_CORE_MAX_BYTES", 8):
+                    if size in (0, 9):
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke._continuation_work_tree(work, work / "savefiles",
+                                catalog_core=source, catalog_core_sha256=smoke.sha256(source))
+                    else:
+                        config, _ = smoke._continuation_work_tree(work, work / "savefiles",
+                            catalog_core=source, catalog_core_sha256=smoke.sha256(source))
+                        self.assertEqual(smoke._validate_private_continuation_catalog(
+                            config, smoke.sha256(source)).stat().st_size, size)
+
+    def test_clean_quit_rechecks_catalog_and_only_allows_bounded_private_cache_outputs(self):
+        mutations = ("clean", "cache", "refresh", "core", "info", "redirect",
+                     "other", "cache-symlink", "cache-mode", "cache-oversize")
+        for mutation in mutations:
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temporary:
+                source, digest, work, config = self.fixture(Path(temporary))
+                core, info = work / "cores/glueyneo_libretro.dylib", work / "info/glueyneo_libretro.info"
+                if mutation.startswith("cache") or mutation == "refresh":
+                    cache = info.parent / ("core_info.refresh" if mutation == "refresh" else "core_info.cache")
+                    smoke.write_private_bytes(cache, b"" if mutation == "refresh" else b"cache", 8)
+                    if mutation == "cache-symlink":
+                        cache.unlink()
+                        cache.symlink_to(info)
+                    elif mutation == "cache-mode":
+                        cache.chmod(0o644)
+                    elif mutation == "cache-oversize":
+                        cache.write_bytes(b"x" * (1024 * 1024 + 1))
+                elif mutation == "core":
+                    core.write_bytes(b"changed core")
+                elif mutation == "info":
+                    info.write_bytes(b"changed info")
+                elif mutation == "redirect":
+                    config.write_text(config.read_text().replace(str(info.parent), str(work)))
+                elif mutation == "other":
+                    (info.parent / "other").write_bytes(b"other")
+                owner = object.__new__(smoke.OwnedContinuationFrontend)
+                owner.process = mock.Mock(stdin=io.BytesIO())
+                owner.identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+                owner.config, owner.observed_digest, owner.catalog_required = config, digest, True
+                with mock.patch.object(owner, "send"), \
+                        mock.patch.object(smoke, "reap_frontend", return_value=0), \
+                        mock.patch.object(smoke, "running_retroarch_pids", return_value=set()):
+                    if mutation in ("clean", "cache", "refresh"):
+                        self.assertEqual(owner.quit(1), 0)
+                    else:
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            owner.quit(1)
+
+
 class ActivePNGSnapshotTests(unittest.TestCase):
     def test_complete_active_png_snapshot_is_unique_and_immutable(self):
         snapshot=getattr(smoke,"snapshot_active_scene_png",None)
@@ -1302,6 +1545,69 @@ class PrivateStateContinuationTests(unittest.TestCase):
         self.assertNotIn(diagnostic["pending_tail_sha256"], output)
         self.assertNotIn("private-tail", output)
 
+    def test_private_status_reply_exit_preserves_query_and_launch_facts(self):
+        for prior_queries in (0, 1):
+            with self.subTest(prior_queries=prior_queries):
+                def transaction(_args, root, _attempt):
+                    owner = object.__new__(smoke.OwnedContinuationFrontend)
+                    process = mock.Mock(returncode=None, stdin=io.BytesIO())
+                    process.args = ["synthetic-frontend", "--config", str(root / "retroarch.cfg"),
+                                    "--max-frames=3613"]
+                    process._glueyneo_require_guest_ready = False
+                    process._glueyneo_command_trace = ["FRAMEADVANCE"] + ["GET_STATUS"] * prior_queries
+                    owner.process = process
+                    owner.process_log = root / "process-output.log"
+                    owner.process_log.write_bytes(b"startup\n")
+                    owner.config = root / "retroarch.cfg"
+                    owner.config.write_text('video_vsync = "true"\nstdin_cmd_enable = "true"\n')
+                    owner.frame_limit = 3613
+                    owner.deadline = time.monotonic() + 1
+                    protocol = b'[Command] Command "GET_STATUS" failed.\n'
+                    wall_reads = 0
+
+                    def stepped_wallclock():
+                        nonlocal wall_reads
+                        wall_reads += 1
+                        return 200 if wall_reads == 1 else 100
+
+                    with mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                            mock.patch.object(smoke, "frontend_returncode", return_value=-6), \
+                            mock.patch.object(smoke.time, "time_ns", side_effect=stepped_wallclock), \
+                            mock.patch.object(smoke, "read_frontend_log", side_effect=[b"startup\n", b"startup\n" + protocol]):
+                        owner.query("GET_STATUS")
+
+                code, receipt, output, persisted = self._private_main(transaction)
+                self.assertEqual(code, 1)
+                self.assertEqual(receipt, {"mode": "private-state", "status": "blocked_or_unknown"})
+                diagnostic = persisted["diagnostic"]
+                self.assertEqual(diagnostic["schema"], "glueyneo.frontend.stdin-reply-diagnostic.v1")
+                self.assertEqual(diagnostic["exit_code"], -6)
+                self.assertEqual(diagnostic["command"], "GET_STATUS")
+                self.assertEqual(diagnostic["query_ordinal"], prior_queries + 1)
+                self.assertEqual(diagnostic["last_nonquery_command"], "FRAMEADVANCE")
+                self.assertEqual(diagnostic["frame_limit"], 3613)
+                self.assertEqual(diagnostic["stdout_previous_size"], len(b"startup\n"))
+                self.assertGreaterEqual(diagnostic["reply_failure_monotonic_ns"], diagnostic["query_request_monotonic_ns"])
+                self.assertLess(diagnostic["reply_failure_wall_ns"], diagnostic["query_request_wall_ns"])
+                self.assertIn('--max-frames=3613', diagnostic["launch_argv_json"])
+                self.assertIn('"video_vsync": "true"', diagnostic["supplied_config_json"])
+                self.assertEqual(diagnostic["protocol_lines"], ['[Command] Command "GET_STATUS" failed.'])
+                self.assertNotIn("diagnostic", output)
+                self.assertNotIn("GET_STATUS", output)
+
+    def test_private_reply_diagnostic_bounds_protocol_lines_and_rejects_unrelated_fields(self):
+        record = smoke._private_state_diagnostic_record({
+            "schema": "glueyneo.frontend.stdin-reply-diagnostic.v1",
+            "protocol_lines": ["x" * 300 for _ in range(9)],
+            "unrelated_private_field": "must-not-survive",
+        })
+        self.assertEqual(record["protocol_lines"], ["x" * 256] * 8)
+        self.assertNotIn("unrelated_private_field", record)
+        for protocol in (None, [], ["ok", 1]):
+            with self.subTest(protocol=protocol):
+                record = smoke._private_state_diagnostic_record({"protocol_lines": protocol})
+                self.assertEqual(record, {"protocol_lines": []} if protocol == [] else None)
+
     def test_private_row_wait_diagnostic_preserves_budget_and_counts_privately(self):
         def transaction(_args, _root, _attempt):
             with mock.patch.object(smoke, "read_frontend_log", return_value=LiveAudioFrameSnapshotTests.FIRST), \
@@ -2264,7 +2570,9 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
             self.assertEqual(options, {
                 "state_route": True, "periodic_save": False,
                 "autosave_interval": 0,
+                "catalog_core": Path("observed"), "catalog_core_sha256": "c" * 64,
             })
+            self.assertTrue(owner_type.call_args.kwargs["catalog_required"])
             owner.ready.assert_called_once()
             reset_menu.assert_called_once_with(process, log=writer / "retroarch.log")
             self.assertEqual(wait_mask.call_count, 3)
@@ -3635,6 +3943,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
         process._glueyneo_cleanup_command_allowed = False
         process._glueyneo_command_trace = []
         owner = object.__new__(smoke.OwnedContinuationFrontend)
+        owner.catalog_required = False
         owner.process = process
         owner.identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
         owner.args = mock.Mock(timeout=45)
@@ -7717,7 +8026,10 @@ class InputOnlyReplayTests(unittest.TestCase):
             for observation_delay, tail_mode in scenarios:
                 with self.subTest(capture=capture_sequence, delay=observation_delay, tail=tail_mode), \
                         tempfile.TemporaryDirectory() as temporary:
-                    root = Path(temporary)
+                    root = Path(temporary).resolve()
+                    observed = root / "glueyneo_libretro_observed.dylib"
+                    observed.write_bytes(b"synthetic observed pin")
+                    observed_digest = smoke.sha256(observed)
                     prefix = [0] * capture_sequence
                     prefix[8:11] = [64, 64, 0]
                     context = {"capture_frame": capture_sequence - 1,
@@ -7964,8 +8276,8 @@ class InputOnlyReplayTests(unittest.TestCase):
                                 ("_private_state_scene", context),
                                 ("_continuation_identity", (
                                     Path("retroarch"), Path("core"), Path("game.gnmv"),
-                                    Path("observed-core"), identity,
-                                    "d" * 64, "e" * 64, "f" * 64)),
+                                    observed, identity,
+                                    observed_digest, "e" * 64, "f" * 64)),
                                 ("_validate_private_state_content_binding", None),
                                 ("refuse_stacked_launch", None),
                                 ("effective_frontend_configuration_sha256", "a" * 64),
@@ -8054,6 +8366,11 @@ class InputOnlyReplayTests(unittest.TestCase):
                                      ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
                     self.assertLess(owner.video_frames, owner.frame_limit)
                     self.assertEqual(owner.frame_limit, capture_sequence + 180)
+                    for session in owners:
+                        self.assertTrue(session.catalog_required)
+                        self.assertEqual(session.observed_core, observed)
+                        self.assertEqual(smoke._validate_private_continuation_catalog(
+                            session.config, observed_digest).read_bytes(), observed.read_bytes())
                     self.assertEqual(owner.deadline, 120.0)
                     self.assertLess(clock[0], owner.deadline)
                     # Preserve the exact prefix plus hostile (non-neutral)
@@ -8074,7 +8391,10 @@ class InputOnlyReplayTests(unittest.TestCase):
         for capture_sequence, policy in schedules:
             with self.subTest(capture_sequence=capture_sequence, policy=policy), \
                     tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary)
+                root = Path(temporary).resolve()
+                observed = root / "glueyneo_libretro_observed.dylib"
+                observed.write_bytes(b"synthetic observed pin")
+                observed_digest = smoke.sha256(observed)
                 prefix = [0] * capture_sequence
                 for first, last, mask in (
                         (2, 9, 1), (610, 619, 2), (1000, 1009, 64),
@@ -8093,14 +8413,15 @@ class InputOnlyReplayTests(unittest.TestCase):
                             ("_private_state_scene", context),
                             ("_continuation_identity", (
                                 Path("retroarch"), Path("core"), Path("game.gnmv"),
-                                Path("observed-core"), identity,
-                                "d" * 64, "e" * 64, "f" * 64)),
+                                observed, identity,
+                                observed_digest, "e" * 64, "f" * 64)),
                             ("_validate_private_state_content_binding", None),
                             ("refuse_stacked_launch", None),
                             ("effective_frontend_configuration_sha256", "a" * 64),
-                            ("_run_sram_seed_frontend", {"state_mem": b"synthetic"}),
-                            ("OwnedContinuationFrontend", owner)):
+                            ("_run_sram_seed_frontend", {"state_mem": b"synthetic"})):
                         stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+                    owner_factory = stack.enter_context(mock.patch.object(
+                        smoke, "OwnedContinuationFrontend", return_value=owner))
                     with self.assertRaisesRegex(RuntimeError, "offline exporter launch seam"):
                         smoke._run_private_state_transaction(
                             argparse.Namespace(witness=Path("witness")), root,
@@ -8109,6 +8430,9 @@ class InputOnlyReplayTests(unittest.TestCase):
                                                 "identity": identity})
                 owner.start.assert_called_once_with()
                 owner.cleanup.assert_called_once_with()
+                self.assertTrue(owner_factory.call_args.kwargs["catalog_required"])
+                self.assertEqual(smoke._validate_private_continuation_catalog(
+                    owner_factory.call_args.kwargs["config"], observed_digest).read_bytes(), observed.read_bytes())
                 replay_paths = list(root.rglob("*.replay0"))
                 self.assertEqual(len(replay_paths), 1)
                 encoded = replay_paths[0].read_bytes()

@@ -2167,7 +2167,8 @@ def wait_for_frontend_stdin_reply(process_log: Path, *, command: str,
                             line.decode("utf-8", errors="replace"))[:256])
             raise SmokeBlocked(
                 "input", "RetroArch exited before the stdin command reply",
-                diagnostic={"command": command, "exit_code": exit_code,
+                diagnostic={"schema": "glueyneo.frontend.stdin-reply-diagnostic.v1",
+                            "command": command, "exit_code": exit_code,
                             "stdout_bytes_after_request": len(tail),
                             "stdout_tail_sha256": hashlib.sha256(tail).hexdigest(),
                             "protocol_lines": protocol_lines[-8:]},
@@ -6439,6 +6440,7 @@ def validate_active_config_destinations(
     autosave_interval: int = 0, stdin_commands: bool = False,
     process_local_input: bool = False,
     system_directory: Path | None = None,
+    private_core_catalog: bool = False,
 ) -> bool:
     """Validate requested destinations before any cross-run path projection.
 
@@ -6450,7 +6452,7 @@ def validate_active_config_destinations(
             (public_state and periodic_save) or type(block_sram_overwrite) is not bool or
             type(autosave_interval) is not int or autosave_interval < 0 or
             type(stdin_commands) is not bool or type(process_local_input) is not bool or
-            (process_local_input and stdin_commands)):
+            (process_local_input and stdin_commands) or type(private_core_catalog) is not bool):
         return False
     settings = {}
     for line in text.splitlines():
@@ -6466,6 +6468,8 @@ def validate_active_config_destinations(
     expected.update(savefile_directory=work if savefiles is None else savefiles,
                     savestate_directory=work if savestates is None else savestates)
     expected.update(content_history_path=work / "content_history.lpl", screenshot_directory=captures)
+    if private_core_catalog:
+        expected.update(libretro_directory=work / "cores", libretro_info_path=work / "info")
     if settings.get("record_driver") == "wav":
         expected.update(recording_output_directory=captures / "recordings",
                         recording_config_directory=work)
@@ -8750,12 +8754,103 @@ def _continuation_identity(args: argparse.Namespace,
             observed_digest, witness_digest, content_digest)
 
 
+# Static fields from src/libretro/glueyneo_libretro.info. Deliberately omit the
+# optional templated version/extensions: generated metadata may predate the pin.
+PRIVATE_CONTINUATION_CORE_INFO = (
+    b'display_name = "Glueyneo"\ncorename = "Glueyneo"\ndatabase = "Neo Geo"\n'
+    b'authors = "Glueyneo contributors"\ncategories = "Emulator"\n'
+    b'systemname = "Neo Geo"\nsystemid = "neogeo"\n')
+PRIVATE_CONTINUATION_CORE_MAX_BYTES = 128 * 1024 * 1024
+
+
+def _private_catalog_path(path: Path, *, directory: bool) -> None:
+    """Reject indirect paths and non-owned/shared catalog entries."""
+    try:
+        info = path.lstat()
+        kind = stat_module.S_ISDIR if directory else stat_module.S_ISREG
+        if (not kind(info.st_mode) or path.absolute() != path.resolve(strict=True) or
+                (hasattr(os, "getuid") and info.st_uid != os.getuid()) or info.st_mode & 0o077):
+            raise SmokeBlocked("identity", "private core catalog path is not owner-only and direct")
+    except OSError as error:
+        raise SmokeBlocked("identity", "private core catalog path is unavailable") from error
+
+
+def _validate_private_continuation_catalog(config: Path, core_digest: str, *,
+                                         after_run: bool = False) -> Path:
+    """Read back the exact prelaunch catalog, never host defaults or caches.
+
+    Pinned OSX core_info lookup normalizes *_libretro* to *_libretro.info.
+    The canonical copied basename works for the observed pin without relabeling
+    its identity. core_info.cache/refresh use this explicit info directory;
+    neither is accepted as an input before launch.
+    """
+    work = config.parent
+    core = work / "cores/glueyneo_libretro.dylib"
+    info = work / "info/glueyneo_libretro.info"
+    for path in (work, core.parent, info.parent):
+        _private_catalog_path(path, directory=True)
+    for path in (core, info, config):
+        _private_catalog_path(path, directory=False)
+    info_entries = set(info.parent.iterdir())
+    if after_run:
+        for entry in info_entries - {info}:
+            if entry.name not in {"core_info.cache", "core_info.refresh"}:
+                raise SmokeBlocked("identity", "private core catalog has an unrelated output")
+            _private_catalog_path(entry, directory=False)
+            read_private_regular_file(entry, 1024 * 1024)
+    if (set(core.parent.iterdir()) != {core} or
+            (not after_run and info_entries != {info}) or
+            re.fullmatch(r"[0-9a-f]{64}", core_digest) is None):
+        raise SmokeBlocked("identity", "private core catalog entries or pinned hash differ")
+    core_bytes = read_private_regular_file(core, PRIVATE_CONTINUATION_CORE_MAX_BYTES)
+    info_bytes = read_private_regular_file(info, 16 * 1024)
+    if (not core_bytes or hashlib.sha256(core_bytes).hexdigest() != core_digest or
+            info_bytes != PRIVATE_CONTINUATION_CORE_INFO):
+        raise SmokeBlocked("identity", "private core catalog bytes differ from pinned core/static metadata")
+    # Check exact spelling as well as resolved destinations: no symlink or
+    # alternate-directory redirection can enter the effective config digest.
+    settings = {}
+    for line in read_private_regular_file(config, 12 * 1024).decode("utf-8").splitlines():
+        match = re.fullmatch(r'([a-z0-9_]+) = "([^"\r\n]*)"', line)
+        if match is None or match[1] in settings:
+            raise SmokeBlocked("identity", "private core catalog configuration is malformed")
+        settings[match[1]] = match[2]
+    if (settings.get("libretro_directory") != str(core.parent) or
+            settings.get("libretro_info_path") != str(info.parent)):
+        raise SmokeBlocked("identity", "private core catalog configuration was redirected or omitted")
+    return core
+
+
+def _prepare_private_continuation_catalog(work: Path, source: Path, digest: str) -> None:
+    # The original observed artifact remains independently pinned at startup;
+    # read stable bounded bytes and verify before creating the canonical copy.
+    try:
+        if source.absolute() != source.resolve(strict=True):
+            raise SmokeBlocked("identity", "pinned catalog source uses a symlink")
+    except OSError as error:
+        raise SmokeBlocked("identity", "pinned catalog source is unavailable") from error
+    data = read_private_regular_file(source, PRIVATE_CONTINUATION_CORE_MAX_BYTES)
+    if not data or hashlib.sha256(data).hexdigest() != digest:
+        raise SmokeBlocked("identity", "private catalog source differs from the pinned core")
+    _private_catalog_path(work, directory=True)
+    for name in ("cores", "info"):
+        (work / name).mkdir(mode=0o700)
+    write_private_bytes(work / "cores/glueyneo_libretro.dylib", data,
+                        PRIVATE_CONTINUATION_CORE_MAX_BYTES)
+    write_private_bytes(work / "info/glueyneo_libretro.info",
+                        PRIVATE_CONTINUATION_CORE_INFO, 16 * 1024)
+
+
 def _continuation_work_tree(work: Path, savefiles: Path, *,
                             state_route: bool = True,
                             periodic_save: bool = False,
                             block_sram_overwrite: bool = False,
                             autosave_interval: int = 0,
-                            system_directory: Path | None = None) -> tuple[Path, Path]:
+                            system_directory: Path | None = None,
+                            catalog_core: Path | None = None,
+                            catalog_core_sha256: str | None = None) -> tuple[Path, Path]:
+    if (catalog_core is None) != (catalog_core_sha256 is None):
+        raise SmokeBlocked("identity", "private core catalog requires its pinned source hash")
     captures = work / "captures"
     savestates = work / "savestates"
     system = work / "system" if system_directory is None else system_directory
@@ -8773,6 +8868,13 @@ def _continuation_work_tree(work: Path, savefiles: Path, *,
         block_sram_overwrite=block_sram_overwrite,
         autosave_interval=autosave_interval, null_audio=True,
     )
+    if catalog_core is not None:
+        _prepare_private_continuation_catalog(work, catalog_core, catalog_core_sha256)
+        with config.open("a", encoding="utf-8") as stream:
+            stream.write(f'libretro_directory = "{work / "cores"}"\n'
+                         f'libretro_info_path = "{work / "info"}"\n')
+        config.chmod(0o600)
+        _validate_private_continuation_catalog(config, catalog_core_sha256)
     config_bytes = read_private_regular_file(config, 12 * 1024)
     if not validate_active_config_destinations(
             config_bytes.decode("utf-8"), work, captures,
@@ -8781,7 +8883,7 @@ def _continuation_work_tree(work: Path, savefiles: Path, *,
             stdin_commands=True,
             block_sram_overwrite=block_sram_overwrite,
             autosave_interval=autosave_interval,
-            system_directory=system):
+            system_directory=system, private_core_catalog=catalog_core is not None):
         raise SmokeBlocked("identity", "isolated SRAM policy configuration failed its contract")
     return config, captures
 
@@ -8794,13 +8896,16 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
                                  witness_digest: str, content_digest: str,
                                  core: Path, process_local: bool = False,
                                  replay_file: Path | None = None,
-                                 frame_limit: int | None = None
+                                 frame_limit: int | None = None,
+                                 catalog_required: bool = False
                                  ) -> tuple[subprocess.Popen[bytes], float, str]:
     deadline = time.monotonic() + args.timeout
     config_digest = sha256(config)
     process: subprocess.Popen[bytes] | None = None
     try:
-        if type(process_local) is not bool or (replay_file is not None and not process_local):
+        if (type(process_local) is not bool or type(catalog_required) is not bool or
+                (catalog_required and not process_local) or
+                (replay_file is not None and not process_local)):
             raise SmokeBlocked("input", "invalid process-local replay launch policy")
         if process_local and sys.version_info < (3, 11):
             raise SmokeBlocked(
@@ -8813,6 +8918,10 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
             raise SmokeBlocked("input", "invalid frontend frame limit")
         if not process_local:
             preflight_keyboard_posting()
+        launch_core = (_validate_private_continuation_catalog(config, observed_digest)
+                       if catalog_required else observed_core)
+        if catalog_required and observed_core.absolute() != observed_core.resolve(strict=True):
+            raise SmokeBlocked("identity", "pinned catalog source uses a symlink")
         if replay_file is not None:
             replay_path = Path(replay_file)
             replay_bytes = read_private_regular_file(replay_path, 2 * 1024 * 1024)
@@ -8828,7 +8937,7 @@ def _start_continuation_frontend(args: argparse.Namespace, *, executable: Path,
             raise SmokeBlocked("identity", "frontend evidence inputs changed before the owned launch")
         with process_log.open("wb") as output:
             command = [str(executable), "--verbose", "--config", str(config),
-                       "-L", str(observed_core), str(content)]
+                       "-L", str(launch_core), str(content)]
             if frame_limit is not None:
                 command.append(f"--max-frames={frame_limit}")
             if replay_file is not None:
@@ -8911,7 +9020,8 @@ class OwnedContinuationFrontend:
                  process_local: bool = False,
                  replay_file: Path | None = None,
                  require_guest_ready: bool = True,
-                 frame_limit: int | None = None):
+                 frame_limit: int | None = None,
+                 catalog_required: bool = False):
         self.args = args
         self.executable = executable
         self.content = content
@@ -8930,6 +9040,7 @@ class OwnedContinuationFrontend:
         self.replay_file = replay_file
         self.require_guest_ready = require_guest_ready
         self.frame_limit = frame_limit
+        self.catalog_required = catalog_required
         self.process: subprocess.Popen[bytes] | None = None
         self.deadline = 0.0
         self.config_digest = ""
@@ -8949,7 +9060,8 @@ class OwnedContinuationFrontend:
             observed_digest=self.observed_digest, witness=self.witness,
             witness_digest=self.witness_digest, content_digest=self.content_digest,
             core=self.core, process_local=self.process_local,
-            replay_file=self.replay_file, frame_limit=self.frame_limit)
+            replay_file=self.replay_file, frame_limit=self.frame_limit,
+            catalog_required=self.catalog_required)
         self.command_trace = self.process._glueyneo_command_trace
         self.process._glueyneo_require_guest_ready = self.require_guest_ready
         self.process._glueyneo_guest_ready = False
@@ -8986,10 +9098,46 @@ class OwnedContinuationFrontend:
         if self.process is None:
             raise SmokeBlocked("input", "owned frontend session was not started")
         before_size = len(read_frontend_log(self.process_log))
+        requested_monotonic_ns = time.monotonic_ns()
+        requested_wall_ns = time.time_ns()
         self.send(command)
-        return wait_for_frontend_stdin_reply(
-            self.process_log, command=command, previous_size=before_size,
-            process=self.process, deadline=self.deadline)
+        try:
+            return wait_for_frontend_stdin_reply(
+                self.process_log, command=command, previous_size=before_size,
+                process=self.process, deadline=self.deadline)
+        except SmokeBlocked as error:
+            # Failure-only observation: retain the attempted command and launch
+            # facts before cleanup appends QUIT. These are supplied config values,
+            # not proof of RetroArch's effective settings or its exit branch.
+            diagnostic = dict(error.diagnostic or {})
+            trace = getattr(self.process, "_glueyneo_command_trace", [])
+            trace = trace if isinstance(trace, list) else []
+            diagnostic.update(
+                schema="glueyneo.frontend.stdin-reply-diagnostic.v1",
+                command=command, stdout_previous_size=before_size,
+                query_request_monotonic_ns=requested_monotonic_ns,
+                reply_failure_monotonic_ns=time.monotonic_ns(),
+                query_request_wall_ns=requested_wall_ns,
+                reply_failure_wall_ns=time.time_ns(),
+                query_ordinal=trace.count(command), frame_limit=self.frame_limit,
+                last_nonquery_command=next((item for item in reversed(trace)
+                    if item in FRONTEND_STDIN_COMMANDS and item not in {
+                        "VERSION", "GET_STATUS", "PLAY_REPLAY_SLOT 0"}), ""),
+                command_trace_tail_json=json.dumps(trace[-16:]))
+            argv = getattr(self.process, "args", None)
+            if isinstance(argv, (list, tuple)) and all(isinstance(item, str) for item in argv):
+                diagnostic["launch_argv_json"] = json.dumps(
+                    [sanitize_diagnostic_text(item)[:512] for item in argv[:16]])
+            try:
+                supplied = read_private_regular_file(self.config, 12 * 1024).decode("utf-8")
+                settings = dict(re.findall(
+                    r'^(video_vsync|pause_nonactive|audio_driver|input_poll_type_behavior|stdin_cmd_enable) = "([^"\r\n]{0,64})"$',
+                    supplied, re.MULTILINE))
+                diagnostic["supplied_config_json"] = json.dumps(settings, sort_keys=True)
+            except (SmokeBlocked, OSError, UnicodeError):
+                pass  # A diagnostic read must not mask the original failure.
+            error.diagnostic = diagnostic
+            raise
 
     def quit(self, timeout: float) -> int:
         if (self.process is None or
@@ -9005,6 +9153,9 @@ class OwnedContinuationFrontend:
             raise SmokeBlocked("unload", "RetroArch process remained after stdin QUIT")
         self.exit_code = int(code)
         self.close_stdin()
+        if self.catalog_required:
+            _validate_private_continuation_catalog(
+                self.config, self.observed_digest, after_run=True)
         return int(code)
 
     def close_stdin(self) -> None:
@@ -10196,7 +10347,8 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
     config_work.mkdir(mode=0o700)
     config, _ = _continuation_work_tree(
         config_work, savefiles, state_route=True,
-        periodic_save=False, autosave_interval=0)
+        periodic_save=False, autosave_interval=0,
+        catalog_core=observed_core, catalog_core_sha256=observed_digest)
     savestates = config_work / "savestates"
     log = config_work / "retroarch.log"
     process_log = config_work / "process-output.log"
@@ -10206,7 +10358,7 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
         log=log, process_log=process_log, observed_digest=observed_digest,
         witness=witness, witness_digest=witness_digest,
         content_digest=content_digest, core=core, failure_root=base,
-        process_local=True, frame_limit=1024)
+        process_local=True, frame_limit=1024, catalog_required=True)
     invocation = hashlib.sha256(os.urandom(24)).hexdigest()[:24]
     collector = MVSObservationCollector(None, log, invocation)
     process: subprocess.Popen[bytes] | None = None
@@ -10914,6 +11066,11 @@ def _private_state_diagnostic_record(diagnostic: object) -> dict[str, object] | 
         "pending_tail_prefix_hex", "pending_tail_sha256", "pending_tail_truncated",
         "target_audio_frame_rows", "last_complete_audio_sequence",
         "row_wait_entry_budget_ms", "row_wait_reads",
+        "command", "exit_code", "stdout_bytes_after_request", "stdout_tail_sha256",
+        "stdout_previous_size", "query_request_monotonic_ns", "reply_failure_monotonic_ns",
+        "query_request_wall_ns", "reply_failure_wall_ns",
+        "query_ordinal", "frame_limit", "last_nonquery_command", "command_trace_tail_json",
+        "launch_argv_json", "supplied_config_json",
     }
     record: dict[str, object] = {}
     for key in allowed & diagnostic.keys():
@@ -10922,6 +11079,9 @@ def _private_state_diagnostic_record(diagnostic: object) -> dict[str, object] | 
             record[key] = sanitize_diagnostic_text(value)[:DIAGNOSTIC_OUTPUT_LIMIT]
         elif value is None or type(value) in (bool, int):
             record[key] = value
+    protocol = diagnostic.get("protocol_lines")
+    if isinstance(protocol, list) and all(isinstance(line, str) for line in protocol):
+        record["protocol_lines"] = [sanitize_diagnostic_text(line)[:256] for line in protocol[-8:]]
     return record or None
 
 
@@ -11372,7 +11532,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     export_config, _ = _continuation_work_tree(
         export_work, export_savefiles, state_route=True,
         block_sram_overwrite=sram_policy == "preserve-current", autosave_interval=0,
-        system_directory=export_system)
+        system_directory=export_system,
+        catalog_core=observed_core, catalog_core_sha256=observed_digest)
     export_config_digest = effective_frontend_configuration_sha256(
         export_config, export_work)
     export_log = export_work / "retroarch.log"
@@ -11397,7 +11558,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         witness=args.witness.resolve(), witness_digest=witness_digest,
         content_digest=content_digest, core=core, failure_root=base,
         process_local=True, replay_file=export_replay_path,
-        frame_limit=min(8192, capture_sequence + PROCESS_LOCAL_PAUSE_LEAD_FRAMES))
+        frame_limit=min(8192, capture_sequence + PROCESS_LOCAL_PAUSE_LEAD_FRAMES),
+        catalog_required=True)
     export_collector = MVSObservationCollector(None, export_log, invocation + "-export")
     export_frame_reader = PrivateFrontendFrameRows(export_log)
     exporter: dict[str, object] | None = None
@@ -11573,7 +11735,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
     import_config, import_captures = _continuation_work_tree(
         import_work, import_savefiles, state_route=True,
         block_sram_overwrite=sram_policy == "preserve-current", autosave_interval=0,
-        system_directory=import_system)
+        system_directory=import_system,
+        catalog_core=observed_core, catalog_core_sha256=observed_digest)
     import_config_digest = effective_frontend_configuration_sha256(
         import_config, import_work)
     if import_config_digest != export_config_digest:
@@ -11596,7 +11759,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         process_log=import_process_log, observed_digest=observed_digest,
         witness=args.witness.resolve(), witness_digest=witness_digest,
         content_digest=content_digest, core=core, failure_root=base,
-        process_local=True, frame_limit=256)
+        process_local=True, frame_limit=256, catalog_required=True)
     import_collector = MVSObservationCollector(None, import_log, import_invocation)
     importer: dict[str, object] | None = None
     importer_process = None
