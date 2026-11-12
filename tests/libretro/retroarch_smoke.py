@@ -2879,8 +2879,9 @@ def preserve_continuation_failure_log(base: Path, log: Path) -> None:
     try:
         write_private_bytes(base / "continuation-failure.log",
                             read_frontend_log(log), MVS_FRONTEND_LOG_LIMIT)
-    except SmokeBlocked:
-        pass
+    except SmokeBlocked as error:
+        if error.stage == "interrupted":
+            raise
 
 
 def press_owned_key(keys: "HeldMVSKeys", key_code: int, hold: float = 0.06) -> None:
@@ -9181,8 +9182,9 @@ class OwnedContinuationFrontend:
                     try:
                         send_frontend_stdin_command(process, "QUIT")
                         reap_frontend(process, 2.0)
-                    except SmokeBlocked:
-                        pass
+                    except SmokeBlocked as error:
+                        if error.stage == "interrupted":
+                            raise
                     if not frontend_exited(process):
                         kill_launched_group(process)
                 else:
@@ -9201,19 +9203,58 @@ class OwnedContinuationFrontend:
         process = self.process
         if process is None:
             return
-        if not frontend_exited(process):
-            process._glueyneo_cleanup_command_allowed = True
+        original_error = sys.exc_info()[1]
+        cleanup_error: BaseException | None = None
+
+        def finish() -> None:
+            # Use only the captured original child. Its unreaped leader pins
+            # the process group; kill_launched_group never signals after reap.
             try:
-                try:
-                    self.quit(min(2.0, max(0.1, float(self.args.timeout))))
-                except SmokeBlocked:
-                    self._fallback_cleanup(preserve=preserve)
+                stream = getattr(process, "stdin", None)
+                if stream is not None and not getattr(stream, "closed", False):
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
             finally:
                 process._glueyneo_cleanup_command_allowed = False
-            return
-        if self.exit_code is None:
-            self.exit_code = frontend_returncode(process)
-        self.close_stdin()
+                kill_launched_group(process)
+                if self.exit_code is None:
+                    self.exit_code = frontend_returncode(process)
+
+        try:
+            try:
+                try:
+                    if not frontend_exited(process):
+                        process._glueyneo_cleanup_command_allowed = True
+                        try:
+                            self.quit(min(2.0, max(0.1, float(self.args.timeout))))
+                        except SmokeBlocked as error:
+                            if error.stage == "interrupted":
+                                raise
+                            self._fallback_cleanup(preserve=preserve)
+                    elif self.exit_code is None:
+                        self.exit_code = frontend_returncode(process)
+                except BaseException as error:
+                    cleanup_error = error
+            finally:
+                # Include error capture and the handoff to finish in the guard:
+                # a first signal between those steps must still reap the child.
+                finish()
+        except BaseException as error:
+            if cleanup_error is None:
+                cleanup_error = error
+            # The first installed handler ignores subsequent signals before
+            # raising. Retry the same bounded teardown if it interrupted the
+            # close/sweep/reap itself; no launch, new owner or deadline is added.
+            try:
+                finish()
+            finally:
+                raise original_error if original_error is not None else cleanup_error
+        if cleanup_error is not None:
+            # A failure already being unwound owns its stage, reason and object.
+            # With no active failure, cancellation must still escape as failure.
+            raise original_error if original_error is not None else cleanup_error
 
     def __exit__(self, exc_type, exc, traceback) -> bool:
         if self.process is None:

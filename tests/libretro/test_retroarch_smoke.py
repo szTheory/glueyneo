@@ -282,6 +282,272 @@ class PrivateContinuationCatalogTests(unittest.TestCase):
                             owner.quit(1)
 
 
+class ContinuationCleanupInterruptionTests(unittest.TestCase):
+    """Exercise the real owner and reporting path without children or OS signals."""
+
+    def run_cleanup_case(self, boundary, signum=signal.SIGTERM, *, cli=True):
+        events, handlers, owners, escaped, interruptions = [], {}, [], [], []
+        original = smoke.SmokeBlocked("input", "synthetic original readiness failure")
+        cleanup_failure = smoke.SmokeBlocked("input", "synthetic cleanup liveness failure")
+        real_cleanup = smoke.OwnedContinuationFrontend.cleanup
+        real_run = smoke.run_private_state
+        real_preserve = smoke.preserve_continuation_failure_log
+        real_read = smoke.read_frontend_log
+        reads = 0
+        fired = False
+
+        def forbidden(*_args, **_kwargs):
+            self.fail("fake cleanup must not launch, deliver signals or inspect OS children")
+
+        def interrupt():
+            nonlocal fired
+            self.assertFalse(fired)
+            fired = True
+            events.append("first-handler")
+            try:
+                handlers[signum](signum, None)
+            except smoke.SmokeBlocked as error:
+                interruptions.append(error)
+                raise
+
+        class Stream(io.BytesIO):
+            def close(stream):
+                if boundary in {"final-close", "finish-close"} and not fired:
+                    interrupt()
+                if fired:
+                    self.assertEqual(handlers[signum], signal.SIG_IGN)
+                    events.append("second-signal-ignored")
+                events.append("stdin-close")
+                super().close()
+
+        class Process:
+            pid = 424242
+            returncode = None
+            alive = True
+            exit_status = -9
+            stdin = Stream()
+
+            def poll(process):
+                forbidden()
+
+            def wait(process, timeout=None):
+                self.assertFalse(process.alive)
+                if boundary in {"reap", "finish-reap"} and not fired:
+                    interrupt()
+                events.append("reap-original")
+                process.returncode = process.exit_status
+                return process.returncode
+
+        process = Process()
+        # Failed baseline/mutant assertions must not defer an injected close
+        # until BytesIO finalization, outside the fake handler patch lifetime.
+        self.addCleanup(io.BytesIO.close, process.stdin)
+
+        def start(owner):
+            owners.append(owner)
+            owner.process = process
+            owner.deadline = 120.0
+            owner.config_digest = "a" * 64
+            return owner
+
+        def cleanup(owner, *, preserve=True):
+            events.append("cleanup")
+            return real_cleanup(owner, preserve=preserve)
+
+        def ready(_owner, _invocation):
+            if boundary == "already-interrupted":
+                interrupt()
+            raise original
+
+        def exited(child):
+            nonlocal reads
+            self.assertIs(child, process)
+            reads += 1
+            if (boundary.startswith("finish-") or boundary == "capture-gap") and reads == 1:
+                raise cleanup_failure
+            if ((boundary == "initial-liveness" and reads == 1) or
+                    (boundary == "fallback-liveness" and reads == 2)):
+                interrupt()
+            return not child.alive
+
+        def send(child, command):
+            self.assertIs(child, process)
+            self.assertEqual(command, "QUIT")
+            events.append("QUIT")
+            if boundary == "clean":
+                child.alive = False
+                child.exit_status = 0
+                return
+            if boundary == "QUIT" and not fired:
+                interrupt()
+            raise smoke.SmokeBlocked("unload", "synthetic QUIT unavailable")
+
+        def killpg(pid, sent):
+            self.assertEqual((pid, sent), (process.pid, signal.SIGKILL))
+            self.assertIsNone(process.returncode, "never signal a reaped leader's group")
+            if boundary in {"sweep", "finish-sweep"} and not fired:
+                interrupt()
+            if fired:
+                # Simulate delivery using the installed disposition. The first
+                # handler has already ignored every subsequent termination signal.
+                self.assertTrue(all(handlers[s] == signal.SIG_IGN for s in
+                                     (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)))
+                events.append("second-signal-ignored")
+            events.append("sweep-original")
+            process.alive = False
+
+        def read_log(path):
+            caller = sys._getframe(1)
+            while caller is not None and caller.f_code is not real_preserve.__code__:
+                caller = caller.f_back
+            if (boundary == "preserve-body" and not fired and
+                    caller is not None and
+                    caller.f_back.f_code.co_name == "_fallback_cleanup"):
+                interrupt()
+            return real_read(path)
+
+        def trace(frame, event, _arg):
+            if (boundary == "capture-gap" and not fired and event == "line" and
+                    frame.f_code is real_cleanup.__code__ and
+                    frame.f_locals.get("error") is cleanup_failure):
+                interrupt()
+            if (boundary == "preserve-entry" and not fired and event == "call" and
+                    frame.f_code is real_preserve.__code__ and
+                    frame.f_back.f_code.co_name == "_fallback_cleanup"):
+                interrupt()
+            return trace
+
+        def observe(args):
+            try:
+                return real_run(args)
+            except smoke.SmokeBlocked as error:
+                escaped.append(error)
+                raise
+
+        with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as stack:
+            root = Path(temporary)
+            report, path = root / "report.json", root / "synthetic-input"
+            identity = {"core_sha256": "c" * 64,
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            output = io.StringIO()
+            patches = [
+                mock.patch.object(smoke.subprocess, "Popen", side_effect=forbidden),
+                mock.patch.object(smoke.os, "kill", side_effect=forbidden),
+                mock.patch.object(smoke.os, "waitid", side_effect=forbidden),
+                mock.patch.object(smoke.os, "killpg", side_effect=killpg),
+                mock.patch.object(smoke.signal, "signal", side_effect=
+                                  lambda s, h: handlers.__setitem__(s, h)),
+                mock.patch.object(smoke, "running_retroarch_pids", return_value=set()),
+                mock.patch.object(smoke, "private_public_state_workspace", return_value=(root, report)),
+                mock.patch.object(smoke, "_private_state_scene", return_value={"capture_frame": 1, "masks": [0] * 6}),
+                mock.patch.object(smoke, "_continuation_identity", return_value=
+                                  (path, path, path, path, identity, "o" * 64, "w" * 64, "d" * 64)),
+                mock.patch.object(smoke, "_validate_private_state_content_binding"),
+                mock.patch.object(smoke, "refuse_stacked_launch"),
+                mock.patch.object(smoke, "_run_private_state_production_control", return_value=
+                                  {"frontend_unloaded": True, "identity": identity}),
+                mock.patch.object(smoke, "_continuation_work_tree", return_value=(root / "synthetic.cfg", None)),
+                mock.patch.object(smoke, "effective_frontend_configuration_sha256", return_value="a" * 64),
+                mock.patch.object(smoke, "write_private_bsv_replay", return_value={"sha256": "b" * 64}),
+                mock.patch.object(smoke, "_read_owned_process_start", return_value="synthetic-start"),
+                mock.patch.object(smoke, "_exited_unreaped", side_effect=exited),
+                mock.patch.object(smoke, "send_frontend_stdin_command", side_effect=send),
+                mock.patch.object(smoke, "read_frontend_log", side_effect=read_log),
+                mock.patch.object(smoke.OwnedContinuationFrontend, "start", start),
+                mock.patch.object(smoke.OwnedContinuationFrontend, "ready", ready),
+                mock.patch.object(smoke.OwnedContinuationFrontend, "cleanup", cleanup),
+                mock.patch.object(smoke, "run_private_state", side_effect=observe),
+            ]
+            for patch in patches:
+                stack.enter_context(patch)
+            old_trace = sys.gettrace()
+            try:
+                sys.settrace(trace)
+                if cli:
+                    argv = ["retroarch_smoke.py", "--retroarch", str(path), "--core", str(path),
+                            "--content", str(path), "--observed-core", str(path),
+                            "--witness", str(path), "--report", str(report),
+                            "--continuation-route", "private-state", "--timeout", "1"]
+                    with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(output):
+                        self.assertEqual(smoke.main(), 1)
+                    self.assertEqual(len(escaped), 1)
+                    expected = interruptions[0] if boundary == "already-interrupted" else original
+                    self.assertIs(escaped[0], expected)
+                    result = json.loads(report.read_text())
+                    self.assertEqual(result["stage"], expected.stage)
+                    self.assertEqual(result["reason"], str(expected))
+                    self.assertEqual(result["status"], "blocked_or_unknown")
+                    self.assertEqual(json.loads(output.getvalue())["status"], "blocked_or_unknown")
+                    owner = owners[0]
+                else:
+                    smoke.install_signal_cleanup()
+                    owner = smoke.OwnedContinuationFrontend(
+                        argparse.Namespace(timeout=1), executable=path, content=path,
+                        observed_core=path, identity=identity, config=path, log=path,
+                        process_log=path, observed_digest="o" * 64, witness=path,
+                        witness_digest="w" * 64, content_digest="d" * 64,
+                        core=path, failure_root=root, process_local=True)
+                    owner.process = process
+                    if boundary == "clean":
+                        real_cleanup(owner)
+                    else:
+                        with self.assertRaises(smoke.SmokeBlocked) as raised:
+                            real_cleanup(owner)
+                        self.assertEqual(len(interruptions), 1)
+                        expected = cleanup_failure if boundary.startswith("finish-") else interruptions[0]
+                        self.assertIs(raised.exception, expected)
+                        self.assertEqual(raised.exception.stage, expected.stage)
+            finally:
+                sys.settrace(old_trace)
+            self.assertIs(owner.process, process)
+            self.assertFalse(process.alive)
+            self.assertTrue(process.stdin.closed)
+            self.assertEqual(process.returncode, 0 if boundary == "clean" else -9)
+            self.assertEqual(owner.exit_code, process.returncode)
+            self.assertFalse(process._glueyneo_cleanup_command_allowed)
+            self.assertIn("sweep-original", events)
+            self.assertIn("reap-original", events)
+            if cli:
+                self.assertEqual(events.count("cleanup"), 1)
+            if boundary not in {"baseline", "clean"}:
+                self.assertTrue(fired)
+                self.assertIn("second-signal-ignored", events)
+
+    def test_real_cli_cleanup_retains_original_failure_after_first_handler(self):
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            for boundary in ("initial-liveness", "preserve-entry", "fallback-liveness",
+                             "preserve-body", "QUIT", "final-close", "sweep", "reap",
+                             "finish-close", "finish-sweep", "finish-reap", "capture-gap"):
+                with self.subTest(signum=signum, boundary=boundary):
+                    self.run_cleanup_case(boundary, signum)
+
+    def test_cleanup_itself_rethrows_exact_interruption_after_teardown(self):
+        for boundary in ("initial-liveness", "preserve-entry", "fallback-liveness",
+                         "preserve-body", "QUIT", "final-close", "sweep", "reap",
+                         "finish-close", "finish-sweep", "finish-reap"):
+            with self.subTest(boundary=boundary):
+                self.run_cleanup_case(boundary, cli=False)
+
+    def test_normal_failed_and_clean_owner_baselines_still_reap(self):
+        self.run_cleanup_case("baseline")
+        self.run_cleanup_case("clean", cli=False)
+
+    def test_real_cli_preserves_an_already_interrupted_failure(self):
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            with self.subTest(signum=signum):
+                self.run_cleanup_case("already-interrupted", signum)
+
+    def test_already_reaped_owner_closes_stdin_without_signalling_its_group(self):
+        process = mock.Mock(pid=424242, returncode=0, stdin=io.BytesIO())
+        owner = object.__new__(smoke.OwnedContinuationFrontend)
+        owner.process, owner.exit_code = process, None
+        with mock.patch.object(smoke.os, "killpg", side_effect=AssertionError("reaped group")):
+            owner.cleanup()
+        self.assertTrue(process.stdin.closed)
+        self.assertEqual(owner.exit_code, 0)
+        self.assertFalse(process._glueyneo_cleanup_command_allowed)
+
+
 class ActivePNGSnapshotTests(unittest.TestCase):
     def test_complete_active_png_snapshot_is_unique_and_immutable(self):
         snapshot=getattr(smoke,"snapshot_active_scene_png",None)
@@ -3936,7 +4202,13 @@ class ActiveSceneObservationTests(unittest.TestCase):
         self.assertEqual(process.stdin.getvalue(), b"RESET\nQUIT\n")
 
     def test_owned_frontend_can_send_bounded_quit_when_startup_readiness_fails(self):
-        process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4322)
+        class TrackingStream(io.BytesIO):
+            def close(self):
+                if not self.closed:
+                    self.commands = self.getvalue()
+                super().close()
+
+        process = mock.Mock(returncode=None, stdin=TrackingStream(), pid=4322)
         process.poll.return_value = None
         process._glueyneo_require_guest_ready = True
         process._glueyneo_guest_ready = False
@@ -3951,9 +4223,11 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with mock.patch.object(smoke, "frontend_exited", return_value=False), \
              mock.patch.object(smoke, "reap_frontend", return_value=0), \
              mock.patch.object(smoke, "running_retroarch_pids", return_value=[]), \
-             mock.patch.object(owner, "close_stdin"):
+             mock.patch.object(smoke, "kill_launched_group") as sweep:
             owner.cleanup(preserve=False)
-        self.assertEqual(process.stdin.getvalue(), b"QUIT\n")
+        self.assertEqual(process.stdin.commands, b"QUIT\n")
+        self.assertTrue(process.stdin.closed)
+        sweep.assert_called_once_with(process)
         self.assertEqual(owner.exit_code, 0)
         self.assertFalse(process._glueyneo_cleanup_command_allowed)
 

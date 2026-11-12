@@ -30,6 +30,18 @@ state and capture identities and nested witness evidence. The receipt omits
 those fields, failure diagnostic text and exception identities from stdout
 and stderr. It is a reporting boundary, not additional continuation evidence.
 
+Private continuation owner cleanup closes the original child's stdin and
+attempts the existing bounded owned-group sweep and reap before propagating
+an interruption or cleanup failure. If the first installed termination handler
+interrupts that final teardown, cleanup retries the same bounded helper; the
+handler has already ignored subsequent termination signals. An existing
+failure retains its exception object, stage and reason, and interruption on an
+otherwise clean cleanup path remains a failure. Fake-process regressions cover
+the real CLI, transaction and owner path at initial liveness, fallback log
+preservation and final teardown boundaries without launching a frontend or
+delivering OS signals. These checks do not establish that a real signal occurred
+in an actual continuation run or qualify the changed source on the frontend.
+
 ## Four distinct byte formats
 
 | Bytes | Owner and meaning | Boundary |
