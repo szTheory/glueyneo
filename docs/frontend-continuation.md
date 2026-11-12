@@ -207,6 +207,10 @@ history rather than an assumption that the original marker remains unchanged.
 The importer startup is independently reproduced from the known current seed
 and its declared neutral input history. Its effective snapshot is an observed
 subject to compare, not the source of the expected current SRAM.
+The importer records its startup, restore and four-frame suffix observations,
+then quits and is confirmed dead before independent native reconstruction and
+full comparisons run. Those comparisons remain required for acceptance; their
+host cost does not consume the live frontend's frame or recovery budgets.
 
 Historical and current SRAM must differ. The historical or preserve-current
 hybrid state is constructed at the restore boundary, then independently

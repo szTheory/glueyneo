@@ -12026,22 +12026,11 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             import_owner, import_log,
             import_work / "savestates" / f"{content.stem}.state1",
             startup_state_started_ns, require_public_sram=False)
-        if startup_state["mem"] == saved_mem:
-            raise SmokeBlocked("state-container", "fresh importer startup slot unexpectedly equals exporter state")
         startup_rows = read_live_frontend_audio_frame_snapshot(
             import_log, importer_process, import_deadline)
         startup_masks = [row["sampled_mask"] for row in startup_rows]
         if not startup_masks or any(mask != 0 for mask in startup_masks):
             raise SmokeBlocked("sram-policy", "fresh importer startup history is not independently reproducible neutral input")
-        if sram_policy is not None:
-            startup_work = import_work / "startup-history"
-            startup_work.mkdir(mode=0o700)
-            independent_startup = invoke_independent_reset_prefix_state(
-                frontend_native_witness_runner(args), Path(context["content"]),
-                _independent_history_context(startup_masks), startup_work,
-                initial_sram=initial_current_sram)
-            require_matching_frontend_mem(startup_state["mem"], independent_startup["state"])
-            current_mem = independent_startup["state"]
         import_owner.send("STATE_SLOT_MINUS")
         import_owner.send("LOAD_STATE")
         _wait_continuation_event_count(
@@ -12051,7 +12040,6 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         restored_states = wait_for_continuation_restore_states(
             import_log, 1, importer_process, import_deadline)
         restored_mem = restored_states[0]
-        require_matching_frontend_mem(restored_mem, saved_mem)
         if (restore_event["executed_cycles"] <= 0 or
                 restore_event["successful_video_sequence"] <= 0):
             raise SmokeBlocked("continuation-observations", "fresh restore lacks a completed-frame witness")
@@ -12087,7 +12075,65 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 raise SmokeBlocked("input", "fresh BSV suffix sampled a mask outside the fixed schedule")
             import_collector.drain()
         records = import_collector.drain()
-        observed = parse_continuation_observations(read_frontend_log(import_log))
+        # Freeze the four-frame subject stream before its post-suffix save.
+        # Raw decoding, full comparisons and independent native execution must
+        # not consume the live frontend's frame/deadline/neutral-tail budgets.
+        suffix_observation_log = read_frontend_log(import_log)
+        post_suffix_started_ns = time.time_ns()
+        post_suffix_state = save_private_process_local_state(
+            import_owner, import_log, import_state_path,
+            post_suffix_started_ns, after_frame_advance=True, require_public_sram=False)
+        post_suffix_mem = post_suffix_state["mem"]
+        retire_private_bsv_replay(suffix_replay_path, str(suffix_replay["sha256"]))
+        import_exit = import_owner.quit(args.timeout)
+        import_exited_at_ns = time.time_ns()
+        if (import_exit != 0 or not frontend_exited(importer_process) or
+                running_retroarch_pids()):
+            raise SmokeBlocked("unload", "fresh importer remained alive after acceptance observations")
+        importer = {
+            "invocation_id": invocation,
+            "pid": importer_process.pid,
+            "process_start": import_start_identity,
+            "started_at_ns": import_started_at_ns,
+            "exited_at_ns": import_exited_at_ns,
+            "exited": True,
+            "exit_code": import_exit,
+            "restore_event": True,
+            "loaded_state_container_sha256": hashlib.sha256(state_container).hexdigest(),
+            "restored_mem_sha256": hashlib.sha256(restored_mem).hexdigest(),
+            "restored_mem_bytes": len(restored_mem),
+            "completed_frame_witness": True,
+            "autosave_interval_seconds": 0,
+            "input_transport": "pinned-two-port-bsv-plus-stdin",
+            "startup_slot_mem_sha256": startup_state["mem_sha256"],
+            "suffix_replay_sha256": suffix_replay["sha256"],
+            "suffix_replay_callback_samples": suffix_replay["callback_sample_count"],
+        }
+    except SmokeBlocked:
+        preserve_continuation_failure_log(base, import_log)
+        raise
+    finally:
+        import_owner.cleanup()
+        if import_owner.process is not None and import_exit is None:
+            import_exit = import_owner.exit_code
+    try:
+        if import_exit != 0 or importer is None or restored_mem is None:
+            raise SmokeBlocked("unload", "fresh importer did not terminate with complete restore evidence")
+        # Positive normal death and cleanup above are prerequisites for every
+        # independent importer history and full subject/oracle comparison.
+        if startup_state["mem"] == saved_mem:
+            raise SmokeBlocked("state-container", "fresh importer startup slot unexpectedly equals exporter state")
+        require_matching_frontend_mem(restored_mem, saved_mem)
+        if sram_policy is not None:
+            startup_work = import_work / "startup-history"
+            startup_work.mkdir(mode=0o700)
+            independent_startup = invoke_independent_reset_prefix_state(
+                frontend_native_witness_runner(args), Path(context["content"]),
+                _independent_history_context(startup_masks), startup_work,
+                initial_sram=initial_current_sram)
+            require_matching_frontend_mem(startup_state["mem"], independent_startup["state"])
+            current_mem = independent_startup["state"]
+        observed = parse_continuation_observations(suffix_observation_log)
         if ([frame["input_mask"] for frame in observed["frames"]] != future_masks or
                 observed["restore"].get("state") != saved_mem or
                 observed["restore"].get("completed_frames", 0) <= 0):
@@ -12098,12 +12144,6 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                  len(observed["paused_states"]) != 1 or
                  observed["paused_states"][0].get("state_bytes") != len(effective_mem))):
             raise SmokeBlocked("sram-policy", "policy effective state lacks one measured paused save event")
-        post_suffix_started_ns = time.time_ns()
-        post_suffix_state = save_private_process_local_state(
-            import_owner, import_log, import_state_path,
-            post_suffix_started_ns, after_frame_advance=True, require_public_sram=False)
-        post_suffix_mem = post_suffix_state["mem"]
-        retire_private_bsv_replay(suffix_replay_path, str(suffix_replay["sha256"]))
         replay_module = importlib.import_module("mvs.frontend_replay")
         alignment = replay_module.continuation_alignment(
             records, observed["frames"], invocation_id=import_invocation,
@@ -12164,49 +12204,22 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             policy_result = validate_sram_policy_outcome(
                 sram_policy, saved_mem, current_mem, effective_mem, 0,
                 independent_witness)
-        import_exit = import_owner.quit(args.timeout)
-        import_exited_at_ns = time.time_ns()
-        if not frontend_exited(importer_process) or running_retroarch_pids():
-            raise SmokeBlocked("unload", "fresh importer remained alive after acceptance observations")
-        importer = {
-            "invocation_id": invocation,
-            "pid": importer_process.pid,
-            "process_start": import_start_identity,
-            "started_at_ns": import_started_at_ns,
-            "exited_at_ns": import_exited_at_ns,
-            "exited": True,
-            "exit_code": import_exit,
-            "restore_event": True,
-            "loaded_state_container_sha256": hashlib.sha256(state_container).hexdigest(),
-            "restored_mem_sha256": hashlib.sha256(restored_mem).hexdigest(),
-            "restored_mem_bytes": len(restored_mem),
-            "completed_frame_witness": True,
-            "autosave_interval_seconds": 0,
-            "input_transport": "pinned-two-port-bsv-plus-stdin",
-            "startup_slot_mem_sha256": startup_state["mem_sha256"],
-            "suffix_replay_sha256": suffix_replay["sha256"],
-            "suffix_replay_callback_samples": suffix_replay["callback_sample_count"],
-        }
+        if witness is None or alignment is None:
+            raise SmokeBlocked("continuation-witness", "fresh importer lacks complete independent restore evidence")
+        if sram_policy is not None:
+            final_rows = parse_frontend_audio_frame_records(read_frontend_log(import_log))
+            final_masks = [row["sampled_mask"] for row in final_rows]
+            if final_masks[:suffix_row_base + 4] != [*startup_masks, *future_masks]:
+                raise SmokeBlocked("sram-policy", "importer exit history differs from startup and fixed suffix")
+            expected_exit_state = _invoke_independent_neutral_tail(
+                frontend_native_witness_runner(args), Path(context["content"]),
+                expected_suffix_state, final_masks[suffix_row_base + 4:], import_work)
+            _require_sram_writeback(import_savefiles, expected_exit_state)
+            if policy_result is None or not isinstance(effective_mem, bytes):
+                raise SmokeBlocked("sram-policy", "fresh policy result lacks effective-state evidence")
     except SmokeBlocked:
         preserve_continuation_failure_log(base, import_log)
         raise
-    finally:
-        import_owner.cleanup()
-        if import_owner.process is not None and import_exit is None:
-            import_exit = import_owner.exit_code
-    if import_exit != 0 or importer is None or restored_mem is None or witness is None or alignment is None:
-        raise SmokeBlocked("unload", "fresh importer did not terminate with complete restore evidence")
-    if sram_policy is not None:
-        final_rows = parse_frontend_audio_frame_records(read_frontend_log(import_log))
-        final_masks = [row["sampled_mask"] for row in final_rows]
-        if final_masks[:suffix_row_base + 4] != [*startup_masks, *future_masks]:
-            raise SmokeBlocked("sram-policy", "importer exit history differs from startup and fixed suffix")
-        expected_exit_state = _invoke_independent_neutral_tail(
-            frontend_native_witness_runner(args), Path(context["content"]),
-            expected_suffix_state, final_masks[suffix_row_base + 4:], import_work)
-        _require_sram_writeback(import_savefiles, expected_exit_state)
-        if policy_result is None or not isinstance(effective_mem, bytes):
-            raise SmokeBlocked("sram-policy", "fresh policy result lacks effective-state evidence")
 
     scene = context["scene"]
     media_identity = scene["media_identity"]

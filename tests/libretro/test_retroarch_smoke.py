@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import contextlib
 import hashlib
 import io
@@ -8336,6 +8337,7 @@ class InputOnlyReplayTests(unittest.TestCase):
                             self.special_pause = False
                             self.replay = True
                             self.saved_at = None
+                            self.save_history = []
                             self.commands = []
                             self.delayed = False
                             self.is_importer = len(owners) == 2
@@ -8401,6 +8403,7 @@ class InputOnlyReplayTests(unittest.TestCase):
                                     self.replay = False
                                 elif not self.special_pause and command == "SAVE_STATE":
                                     self.saved_at = len(self.rows)
+                                    self.save_history.append(self.saved_at)
                             # One stdin poll handles the atomic save sequence
                             # before the following core_run. The fail sentinel
                             # must therefore be replaced by one neutral sample.
@@ -8452,6 +8455,10 @@ class InputOnlyReplayTests(unittest.TestCase):
                             if through_suffix and not self.is_importer:
                                 self.returncode = 0
                                 return 0
+                            if self.is_importer:
+                                # Full raw decoding now follows positive death;
+                                # this protocol-only model stops at that boundary.
+                                raise RuntimeError("offline exact suffix completed")
                             raise RuntimeError("offline exact exporter completed")
 
                         def query(self, command):
@@ -8523,13 +8530,13 @@ class InputOnlyReplayTests(unittest.TestCase):
 
                     def save_records(_encoded):
                         owner = owners[-1]
-                        return ([] if owner.saved_at is None else
-                                [("S", (1, owner.saved_at + int(tail_mode == "wrong_save")))])
+                        return [("S", (1, count + int(tail_mode == "wrong_save")))
+                                for count in owner.save_history]
 
                     def wait_save_records(*_args, **_kwargs):
                         if asynchronous and _args[1] == "S":
                             for _ in range(8):
-                                if owners[-1].saved_at is not None:
+                                if len(owners[-1].save_history) >= _args[2]:
                                     break
                                 owners[-1].progress()
                         return save_records(b"")
@@ -8588,9 +8595,9 @@ class InputOnlyReplayTests(unittest.TestCase):
                                     ("completed_continuation_frame_count", 0),
                                     ("wait_for_continuation_frame", None)):
                                 stack.enter_context(mock.patch.object(smoke, name, return_value=value))
-                            stack.enter_context(mock.patch.object(
+                            decode = stack.enter_context(mock.patch.object(
                                 smoke, "parse_continuation_observations",
-                                side_effect=RuntimeError("offline exact suffix completed")))
+                                side_effect=AssertionError("full raw decoding preceded importer death")))
                         rejection = {
                             "incomplete_baseline": "fixed boundary",
                             "incomplete_capture": "fixed boundary",
@@ -8632,6 +8639,12 @@ class InputOnlyReplayTests(unittest.TestCase):
                         self.assertEqual(importer.commands.count("FRAMEADVANCE"), 4)
                         self.assertEqual(importer.frame_limit, 256)
                         self.assertEqual(importer.deadline, 120.0)
+                        self.assertEqual(importer.save_history,
+                                         [importer.suffix_base, importer.suffix_base + 4])
+                        self.assertEqual([command for command in importer.commands
+                                          if command != "GET_STATUS"][-3:],
+                                         ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
+                        decode.assert_not_called()
                     self.assertEqual(owner.saved_at, capture_sequence)
                     self.assertEqual([row["sampled_mask"] for row in owner.rows], [*prefix, 0])
                     self.assertFalse(owner.replay)
@@ -8652,11 +8665,17 @@ class InputOnlyReplayTests(unittest.TestCase):
                     self.assertLess(clock[0], owner.deadline)
                     # Preserve the exact prefix plus hostile (non-neutral)
                     # sentinel; successful halt must prevent its consumption.
-                    archived = list(root.rglob("*.halted"))
+                    archived = list(owner.config.parent.rglob("*.halted"))
                     self.assertEqual(len(archived), 1)
                     self.assertEqual(archived[0].read_bytes(), smoke.mvs_input_replay_bytes(
                         [*prefix, 32], dense_ranges=[(capture_sequence, capture_sequence + 1)],
                         force_two_ports=True))
+                    if through_suffix:
+                        suffix_archived = list(importer.config.parent.rglob("*.halted"))
+                        self.assertEqual(len(suffix_archived), 1)
+                        self.assertEqual(suffix_archived[0].read_bytes(), smoke.mvs_input_replay_bytes(
+                            [0, *future_masks, 32], dense_from=1, dense_until=len(future_masks) + 2,
+                            force_two_ports=True))
 
     def test_fresh_exporter_wires_bounded_capture_observations_for_long_prefix(self):
         # Exercise the real transaction and writer, stopping at the launch seam.
@@ -9931,14 +9950,59 @@ class PrivateSeededHistoryTests(unittest.TestCase):
             with self.subTest(policy=policy), tempfile.TemporaryDirectory() as temporary:
                 self.run_policy_model(Path(temporary).resolve(), policy)
 
-    def run_policy_model(self, root, policy):
+    def test_importer_independent_work_requires_positive_death(self):
+        for policy in (None, "restore-history", "preserve-current"):
+            with self.subTest(policy=policy), tempfile.TemporaryDirectory() as temporary:
+                self.run_policy_model(Path(temporary).resolve(), policy)
+
+    def test_importer_live_independent_work_would_spend_unchanged_budgets(self):
+        for policy, hazard in (("restore-history", "startup-cap"),
+                               ("preserve-current", "startup-cap"),
+                               (None, "suffix-tail"),
+                               ("restore-history", "suffix-tail"),
+                               ("preserve-current", "suffix-tail")):
+            with self.subTest(policy=policy, hazard=hazard), tempfile.TemporaryDirectory() as temporary:
+                self.run_policy_model(Path(temporary).resolve(), policy, hazard=hazard)
+
+    def test_importer_failed_lifecycle_prevents_deferred_work(self):
+        for failure in ("quit", "nonzero", "alive", "process-set", "cleanup"):
+            for policy in (None, "restore-history", "preserve-current"):
+                with self.subTest(failure=failure, policy=policy), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary).resolve()
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "model lifecycle|fresh importer"):
+                        self.run_policy_model(root, policy, lifecycle_failure=failure)
+
+    def test_importer_postdeath_mismatches_fail_and_retain_log(self):
+        for mismatch in ("startup", "restored", "effective", "suffix", "raw",
+                         "video", "audio", "cycle_delta", "audio_frames"):
+            with self.subTest(mismatch=mismatch), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                with self.assertRaises(smoke.SmokeBlocked):
+                    self.run_policy_model(root, "preserve-current", mismatch=mismatch)
+                retained = root / "continuation-failure.log"
+                self.assertTrue(retained.is_file(), "deferred rejection must retain importer observations")
+                self.assertIn(b"MVS audio frame", retained.read_bytes())
+
+    def test_importer_exit_tail_boundaries_remain_unchanged(self):
+        for policy in ("restore-history", "preserve-current"):
+            for tail_count in (0, 1, 8, 9):
+                with self.subTest(policy=policy, tail_count=tail_count), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary).resolve()
+                    if tail_count > 8:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, "eight-row neutral tail"):
+                            self.run_policy_model(root, policy, tail_count=tail_count)
+                    else:
+                        self.run_policy_model(root, policy, tail_count=tail_count)
+
+    def run_policy_model(self, root, policy, *, hazard=None, lifecycle_failure=None,
+                         mismatch=None, tail_count=1):
         paths = {name: root / name for name in ("retroarch", "core", "observed", "witness", "game.zip", "public.gnmv")}
         for name, path in paths.items():
             path.write_bytes(name.encode())
         identity = {"core_sha256": smoke.sha256(paths["core"]),
                     "retroarch_executable_sha256": smoke.sha256(paths["retroarch"])}
         observed_digest = smoke.sha256(paths["observed"])
-        a = self.public_update(bytes(65536), "A")
+        a = self.public_update(bytes(65536), "A") if policy is not None else bytes(65536)
         def advance(sram, count):
             changed = bytearray(sram)
             # The private guest may overwrite public marker locations as well
@@ -9950,11 +10014,12 @@ class PrivateSeededHistoryTests(unittest.TestCase):
         export_final = self.state(advance(a, 3), marker=12, private=True)
         b = self.public_update(smoke.extract_mvs_save_ram(export_final), "B")
         startup = self.state(advance(b, 2), marker=20, private=True)
-        boundary = (historical if policy == "restore-history" else
+        boundary = (historical if policy != "preserve-current" else
                     self.state(smoke.extract_mvs_save_ram(startup), marker=11, private=True))
         final = self.state(advance(smoke.extract_mvs_save_ram(boundary), 4), marker=30, private=True)
-        exit_state = self.state(advance(smoke.extract_mvs_save_ram(final), 1), marker=31, private=True)
-        owners, independent_calls, witness_inputs, seed_calls = [], [], [], []
+        exit_state = (self.state(advance(smoke.extract_mvs_save_ram(final), tail_count),
+                                 marker=31, private=True) if tail_count else final)
+        owners, independent_calls, witness_inputs, seed_calls, events = [], [], [], [], []
         test = self
         class Frontend(smoke.OwnedContinuationFrontend):
             def start(self):
@@ -9970,18 +10035,21 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                 self.process_log.write_bytes(b"")
                 self.suffix = False
                 self.measured_states = []
+                self.reaped = self.positive_death = self.cleaned = self.cap_spent = False
                 return self
             def ready(self, invocation):
                 return {"first_video_sequence": 1, "observation_epoch": 1}
             def send(self, command):
+                if self.cap_spent:
+                    raise smoke.SmokeBlocked("observations", "model cached redraws exhausted unchanged frame cap")
                 if command.startswith("PLAY_REPLAY_SLOT"):
                     self.suffix = True
                 elif command == "FRAMEADVANCE":
                     self.rows.append([32, 0, 64, 0][len(self.rows) - 2] if self.is_importer else 0)
                 elif command == "SAVE_STATE":
                     self.saves.append(("S", (1, len(self.rows))))
-                    if not self.is_importer or len(self.saves) == 3:
-                        self.rows.append(0)
+                    if not self.is_importer or len(self.saves) == (3 if policy is not None else 2):
+                        self.rows.extend([0] * (tail_count if self.is_importer else 1))
             def write(self, payload):
                 for command in payload.decode().splitlines():
                     self.send(command)
@@ -9991,14 +10059,23 @@ class PrivateSeededHistoryTests(unittest.TestCase):
             def query(self, command):
                 return "GET_STATUS PAUSED model" if command == "GET_STATUS" else command
             def quit(self, timeout):
-                self.returncode = 0
-                destination = self.config.parent.parent / "savefiles" / "game.srm"
+                events.append(("quit", self.is_importer))
+                if self.is_importer and lifecycle_failure == "quit":
+                    raise smoke.SmokeBlocked("unload", "model lifecycle quit failed")
+                self.returncode = 1 if self.is_importer and lifecycle_failure == "nonzero" else 0
+                self.reaped = True
+                events.append(("reap", self.is_importer))
+                destination = (self.config.parent.parent if policy is not None else
+                               self.config.parent) / "savefiles" / "game.srm"
                 # The real frontend alone owns this write in production.
                 destination.write_bytes(smoke.extract_mvs_save_ram(exit_state if self.is_importer else export_final))
                 destination.chmod(0o600)
-                return 0
+                return self.returncode
             def cleanup(self):
-                pass
+                if self.is_importer and lifecycle_failure == "cleanup":
+                    raise smoke.SmokeBlocked("unload", "model lifecycle cleanup failed")
+                self.cleaned = True
+                events.append(("cleanup", self.is_importer))
         class Collector:
             def __init__(self, process, log, invocation):
                 self.invocation_id, self.process = invocation, process
@@ -10015,7 +10092,12 @@ class PrivateSeededHistoryTests(unittest.TestCase):
         def captured(path, *_args):
             owner = owners[-1]
             state = historical if not owner.is_importer else (
-                startup if path.suffix == ".state1" else boundary if len(owner.saves) == 2 else final)
+                startup if path.suffix == ".state1" else boundary
+                if policy is not None and len(owner.saves) == 2 else final)
+            if owner.is_importer and ((mismatch == "startup" and path.suffix == ".state1") or
+                    (mismatch == "effective" and policy is not None and len(owner.saves) == 2) or
+                    (mismatch == "suffix" and len(owner.saves) == (3 if policy is not None else 2))):
+                state = test.state(smoke.extract_mvs_save_ram(state), marker=99, private=True)
             # Distinct actual observation object even when bytes match expected.
             state = bytes(bytearray(state))
             owner.measured_states.append(state)
@@ -10039,10 +10121,33 @@ class PrivateSeededHistoryTests(unittest.TestCase):
             path.chmod(0o600)
             return {"configuration_sha256": "8" * 64, "sha256": hashlib.sha256(updated).hexdigest(),
                     "state_mem": test.state(updated)}
+        def assert_dead(kind):
+            owner = owners[-1]
+            if owner.is_importer:
+                events.append((kind, True))
+                if (hazard is not None and owner.returncode is None and
+                        kind in ("decode", "full-state-comparison")):
+                    # Hostile callback controls model frontend progress during
+                    # native work; separate strict cases assert all full work
+                    # is after death rather than short-circuiting that model.
+                    return
+                if hazard == "startup-cap" and kind == "startup" and owner.returncode is None:
+                    # Ordinary pause can spend cached frontend video budget
+                    # without publishing any additional guest/audio row.
+                    test.assertEqual(owner.frame_limit, 256)
+                    owner.cap_spent = True
+                    return
+                if hazard == "suffix-tail" and kind == "suffix" and owner.returncode is None:
+                    owner.rows.extend([0] * 9)
+                    return
+            test.assertEqual(owner.returncode, 0, f"{kind} requires normal frontend death")
+            test.assertTrue(owner.reaped and owner.positive_death and owner.cleaned,
+                            f"{kind} requires reap, positive death and completed cleanup")
         def independent(runner, bundle, context, work, **kwargs):
+            assert_dead("startup" if len(independent_calls) else "export-prefix")
             independent_calls.append((context, kwargs))
             if len(independent_calls) == 1:
-                test.assertEqual(kwargs["initial_sram"], a)
+                test.assertEqual(kwargs["initial_sram"], a if policy is not None else None)
                 state = historical
             else:
                 test.assertEqual(kwargs["initial_sram"], b)
@@ -10053,22 +10158,61 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                     "assertions": 3, "started_from_reset": True, "prefix_replayed": True,
                     "independent_processes": True, "trace_sha256": "7" * 64}
         def witness(runner, bundle, state, observed, work, stem, **kwargs):
+            assert_dead("suffix")
             test.assertEqual(state, boundary)
             test.assertFalse(any(state is measured for measured in owners[-1].measured_states),
                              "the witness must never use the subject effective/startup snapshot")
             test.assertTrue(kwargs["capture_final_state"])
             witness_inputs.append(state)
+            if observed["frames"] != expected_frames:
+                raise smoke.SmokeBlocked("continuation-witness", "model raw four-frame output mismatch")
             return {"result": {"outcome": "pass"}, "final_state": final, "trace_sha256": "6" * 64,
                     "comparison": {"nonzero_audio_samples": 4, "nonzero_video_bytes": 4, "elapsed_cycles": 811008}}
         def tail(runner, bundle, state, masks, work):
-            test.assertEqual(masks, [0])
+            assert_dead("tail")
+            if len(masks) > 8:
+                raise smoke.SmokeBlocked("sram-policy", "model exceeds unchanged eight-row neutral tail")
+            test.assertEqual(masks, [0] * (tail_count if len(owners) == 2 else 1))
             test.assertEqual(state, historical if len(owners) == 1 else final)
             return export_final if len(owners) == 1 else exit_state
         frames = [{"input_mask": mask, "cycle_delta": (index + 1) * 202752,
                    "audio_frames": 811, "video": b"video", "audio": b"audio"}
                   for index, mask in enumerate((32, 0, 64, 0))]
+        expected_frames = copy.deepcopy(frames)
         observed = {"frames": frames, "restore": {"state": historical, "completed_frames": 2},
                     "paused_states": [{"state_bytes": len(boundary)}]}
+        if mismatch == "raw":
+            observed["frames"][0]["input_mask"] = 1
+        elif mismatch in ("video", "audio"):
+            observed["frames"][0][mismatch] = b"changed"
+        elif mismatch in ("cycle_delta", "audio_frames"):
+            observed["frames"][0][mismatch] += 1
+        frozen_observed = copy.deepcopy(observed)
+        decoded_logs = []
+        def decoded(raw, **_kwargs):
+            assert_dead("decode")
+            if not decoded_logs:
+                test.assertEqual([row["sampled_mask"] for row in
+                                  smoke.parse_frontend_audio_frame_records(raw)],
+                                 [0, 0, 32, 0, 64, 0],
+                                 "the frozen four-frame stream must precede recovery rows")
+            decoded_logs.append(raw)
+            return observed
+        real_matching = smoke.require_matching_frontend_mem
+        def matching(actual, expected):
+            assert_dead("full-state-comparison")
+            return real_matching(actual, expected)
+        def exited(process):
+            if process.is_importer and lifecycle_failure == "alive":
+                return False
+            dead = process.returncode is not None
+            if dead:
+                process.positive_death = True
+                events.append(("positive-death", process.is_importer))
+            return dead
+        def processes():
+            return {999} if (owners and owners[-1].is_importer and
+                             owners[-1].reaped and lifecycle_failure == "process-set") else set()
         context = {"content": paths["game.zip"], "capture_frame": 1,
                    "masks": [0, 0, 32, 0, 64, 0], "scene": {"media_identity": {"bios_sha256": "5" * 64},
                    "scene_sha256": "4" * 64}, "importer_path": paths["witness"],
@@ -10083,10 +10227,11 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                 "_prepare_private_policy_public_writer": writer, "_read_owned_process_start": "owned-start",
                 "effective_frontend_configuration_sha256": "a" * 64,
                 "_wait_for_private_paused_mvs_frontend": None, "sampled_mvs_masks": [0, 0],
-                "running_retroarch_pids": set(), "completed_continuation_frame_count": 0,
+                "completed_continuation_frame_count": 0,
                 "_wait_mvs_event": {"executed_cycles": 405504, "successful_video_sequence": 2},
-                "wait_for_continuation_restore_states": [historical], "wait_for_continuation_frame": None,
-                "parse_continuation_observations": observed, "_revalidate_phase09_scene": None,
+                "wait_for_continuation_restore_states": [historical if mismatch != "restored" else startup],
+                "wait_for_continuation_frame": None,
+                "_revalidate_phase09_scene": None,
                 "_private_state_identity": {}, "_phase09_scene_report": {}, "validate_fresh_process_lifecycle": {},
             }
             for name, value in values.items():
@@ -10096,19 +10241,37 @@ class PrivateSeededHistoryTests(unittest.TestCase):
             for name, effect in (("read_frontend_log", raw_log), ("_wait_for_private_rastate", captured),
                     ("continuation_marker_records", lambda _raw: owners[-1].saves),
                     ("_wait_continuation_event_count", lambda *_args, **_kwargs: owners[-1].saves),
-                    ("frontend_exited", lambda process: process.returncode is not None),
+                    ("frontend_exited", exited), ("running_retroarch_pids", processes),
+                    ("parse_continuation_observations", decoded),
+                    ("require_matching_frontend_mem", matching),
                     ("_run_sram_seed_frontend", seed), ("invoke_independent_reset_prefix_state", independent),
                     ("invoke_frontend_native_witness", witness), ("_invoke_independent_neutral_tail", tail)):
                 stack.enter_context(mock.patch.object(smoke, name, side_effect=effect))
             replay = mock.Mock(continuation_alignment=mock.Mock(return_value={}))
             stack.enter_context(mock.patch.object(smoke.importlib, "import_module", return_value=replay))
-            result = smoke._run_private_state_transaction(args, root, {"invocation_id": "a" * 24},
-                sram_policy=policy, production_control={"frontend_unloaded": True, "identity": identity})
+            try:
+                result = smoke._run_private_state_transaction(args, root, {"invocation_id": "a" * 24},
+                    sram_policy=policy, production_control={"frontend_unloaded": True, "identity": identity})
+            finally:
+                test.assertEqual(observed, frozen_observed, "subject raw observations must remain frozen")
+                if lifecycle_failure is not None:
+                    test.assertEqual(len(independent_calls), 1,
+                                     "failed importer lifecycle must prevent startup reconstruction")
+                    test.assertEqual(witness_inputs, [], "failed importer lifecycle must prevent suffix work")
+                    test.assertEqual(decoded_logs, [], "failed importer lifecycle must prevent full raw decoding")
+                if mismatch is not None:
+                    test.assertTrue(owners[-1].positive_death and owners[-1].cleaned,
+                                    "full comparisons must reject only after positive death and cleanup")
         self.assertEqual(result["status"], "pass")
-        self.assertEqual(len(seed_calls), 2)
-        self.assertEqual(len(independent_calls), 2)
+        self.assertEqual(len(seed_calls), 2 if policy is not None else 0)
+        self.assertEqual(len(independent_calls), 2 if policy is not None else 1)
         self.assertEqual(len(witness_inputs), 1)
-        self.assertTrue(result["sram_history"]["sram_policy_applied_before_suffix"])
+        importer_events = [kind for kind, is_importer in events if is_importer]
+        self.assertEqual(importer_events[:4], ["quit", "reap", "positive-death", "cleanup"])
+        self.assertTrue(all(owner.returncode == 0 and not owner.cap_spent for owner in owners))
+        if policy is not None:
+            self.assertTrue(result["sram_history"]["sram_policy_applied_before_suffix"])
+        return result
 
 
 if __name__ == "__main__":
