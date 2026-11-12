@@ -659,12 +659,12 @@
       },
       {
         "path": "docs/frontend-continuation.md",
-        "bytes": 17226,
-        "sha256": "13bb9c2c2d21990943098c45822da92ee89b78fe6a90e56485e5dbfa8425fbf2",
+        "bytes": 18070,
+        "sha256": "2a53ee127c54f62352f5cd3d517163b8aa2d898368c196ba1fe99a432ae64c72",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "b6ad25049a25eccf58ba1ece42e46dc29c5f8e02"
+        "source_revision": "9de72db34bf0a5552f3c28a042ae7a78a5addcce"
       },
       {
         "path": "docs/mvs-media.md",
@@ -857,12 +857,12 @@
       },
       {
         "path": "tests/libretro/retroarch_smoke.py",
-        "bytes": 649529,
-        "sha256": "1e931281c35d4c8673e241c909d0e5abbe5a276dfe2a1a7fb685c1d2566e4abc",
+        "bytes": 651628,
+        "sha256": "6ff0a626fa7b7172aa4ae9e19466fe5a36e4cb75f010903d9b29bdd4692c9da9",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "b6ad25049a25eccf58ba1ece42e46dc29c5f8e02"
+        "source_revision": "9de72db34bf0a5552f3c28a042ae7a78a5addcce"
       },
       {
         "path": "tests/libretro/state_safety.c",
@@ -902,12 +902,12 @@
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
-        "bytes": 541679,
-        "sha256": "c75221c2933f6d6b3786adfff6c3bfe1cffcc9f3909b6dca4821b82dea3e4516",
+        "bytes": 555624,
+        "sha256": "cbc8da3e2d04cd363bbf694e60ab66295b7ed1db203c328d7d5e66a5ca9cb061",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "b6ad25049a25eccf58ba1ece42e46dc29c5f8e02"
+        "source_revision": "9de72db34bf0a5552f3c28a042ae7a78a5addcce"
       },
       {
         "path": "tests/mvs/fuzz_import.c",
