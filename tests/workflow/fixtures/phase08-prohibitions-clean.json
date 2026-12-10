@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "subjects": {
+    "scope": {"append_segments": []},
+    "privacy": {"append_segments": []},
+    "firmware": {"manifest_fields": {}, "mutations": []},
+    "actual_zip": {"mutations": []},
+    "publication": {"mutations": []}
+  }
+}
