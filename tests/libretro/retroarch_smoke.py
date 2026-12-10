@@ -6117,14 +6117,14 @@ def frontmost_pid() -> int:
     import ctypes
     try:
         services = ctypes.CDLL(APPLICATION_SERVICES)
-        serial = (ctypes.c_uint32 * 2)()
+        serial_words = (ctypes.c_uint32 * 2)()
         pid = ctypes.c_int()
         services.GetFrontProcess.argtypes = [ctypes.c_void_p]
         services.GetFrontProcess.restype = ctypes.c_int32
         services.GetProcessPID.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
         services.GetProcessPID.restype = ctypes.c_int32
-        if (services.GetFrontProcess(ctypes.byref(serial)) != 0
-                or services.GetProcessPID(ctypes.byref(serial), ctypes.byref(pid)) != 0
+        if (services.GetFrontProcess(ctypes.byref(serial_words)) != 0
+                or services.GetProcessPID(ctypes.byref(serial_words), ctypes.byref(pid)) != 0
                 or pid.value <= 0):
             raise OSError("foreground readback unavailable")
         return pid.value

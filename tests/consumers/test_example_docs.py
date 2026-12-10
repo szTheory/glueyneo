@@ -194,7 +194,7 @@ def result_record(output: str, prefix: str, role: str) -> dict[str, object]:
 def blocked_network_environment() -> dict[str, str]:
     env = clean_environment()
     # The unserved local port makes an accidental network request fail closed.
-    blocked_proxy = "http://localhost:9"
+    blocked_proxy = "http://proxy.invalid:9"
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         env[name] = blocked_proxy
     env["NO_PROXY"] = ""
@@ -1125,7 +1125,7 @@ class ExampleGuideContractTests(unittest.TestCase):
         )
         seeded = {
             "PATH": r"C:\Windows\System32;C:\Tools\bin",
-            "HTTP_PROXY": "http://localhost:9",
+            "HTTP_PROXY": "http://proxy.invalid:9",
             "LD_LIBRARY_PATH": "stale-linux-loader",
             "DYLD_LIBRARY_PATH": "stale-darwin-loader",
             "DYLD_FALLBACK_LIBRARY_PATH": "stale-darwin-fallback",

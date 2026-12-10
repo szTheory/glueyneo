@@ -2905,6 +2905,15 @@ class LB2FrontendContractTests(unittest.TestCase):
         for private_value in ("41424344", "/owner/private", "game.zip", "capture.png"):
             self.assertNotIn(private_value, encoded)
 
+        production_log = self.output / "synthetic-production-fault.log"
+        production_log.write_text(
+            "[ERROR] glueyneo: MVS first fault: " + fields + "\n",
+            encoding="utf-8")
+        production = route.private_main_cpu_fault_diagnostic(production_log)
+        self.assertEqual("captured", production["status"])
+        self.assertEqual(0x100, production["logical_pc"])
+        self.assertEqual(0x21bc, production["opcode"])
+
         log.write_text(prefix + fields + " path=/owner/private/game.zip\n",
                        encoding="utf-8")
         invalid = route.private_main_cpu_fault_diagnostic(log)

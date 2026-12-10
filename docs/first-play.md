@@ -194,7 +194,7 @@ content to retry. The separate SRAM and state files are owned by RetroArch.
 | --- | --- |
 | Europe firmware was not found | Put a complete `neogeo.zip` in the configured System/BIOS directory, or beside the selected game ZIP. |
 | Europe BIOS, SM1, or zoom data is missing or incompatible | Confirm the `neogeo.zip` contains the required member and that its bytes match the supported source metadata. |
-| Game ZIP is unsupported or incomplete | The loader accepts only its selected set. Check the archive and use a supported ZIP32 archive with the expected complete set. |
+| Game ZIP is unsupported or incomplete | Glueyneo currently loads only the Metal Slug X (`mslugx`) and The Last Blade 2 (`lastbld2`) sets. Check the archive and use one of those complete ZIP32 sets. |
 | ZIP cannot be read, is malformed, or exceeds limits | Check file access and archive integrity; use a plain ZIP32 archive within the documented limits. |
 | `.bin` or `.gnmv` cannot be read | Check the selected file path, permissions, and whether the file is the expected bounded format. |
 

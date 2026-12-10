@@ -1627,7 +1627,7 @@ def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
                          "private scene bytes, paths, or content identities escaped local storage"))
     private_path = json.loads(json.dumps(manifest))
     private_path["frontend_continuation"]["selected_private_scene"]["media_path"] = (
-        "/Users/synthetic-account/private-title.zip")
+        "/Users/private-person/private-title.zip")
     controls.append((private_path,
                      "private scene bytes, paths, or content identities escaped local storage"))
     malformed_source = json.loads(json.dumps(manifest))
