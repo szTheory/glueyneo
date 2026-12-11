@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 7
+open_count: 8
 waived_count: 2
 fixed_count: 14
-total_count: 23
-last_updated: 2026-10-31T16:11:14.470Z
+total_count: 24
+last_updated: 2026-12-11T18:38:48.254Z
 ---
 
 # Broken Windows Ledger
@@ -38,6 +38,7 @@ last_updated: 2026-10-31T16:11:14.470Z
 | 21 | 04 | deviation | CMakeLists.txt |  | Release MVS test targets undefine NDEBUG so assertions remain active and strict Release builds pass. | fixed |  | 2026-10-26T03:31:26.952Z | 2026-10-26T03:31:40.572Z |
 | 22 | 05 | todo | src/instance.c | 956 | RTC serial interrupt-output commands 12–14 remain unsupported; the comment cites an upstream TODO. This pre-existing hardware gap is outside Plan 05-02 save ownership scope and does not prevent this plan’s goal. | open |  | 2026-10-26T23:33:58.392Z |  |
 | 23 | 08 | deviation | tests/workflow/test_phase08_prohibitions.py | 409 | Task 2 added an explicit target-existence assertion so missing adapters fail as named RED evidence instead of read_text setup errors. | fixed |  | 2026-10-31T16:11:02.843Z | 2026-10-31T16:11:14.470Z |
+| 24 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | Policies strict validator and the five final no-launch re-validators did not run: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record) on the seed-path audio-frame sequence restart; preserved at 6e245e30. | open |  | 2026-12-11T18:38:48.254Z |  |
 
 ````json
 [
@@ -338,6 +339,19 @@ last_updated: 2026-10-31T16:11:14.470Z
     "reason": "",
     "recorded_at": "2026-10-31T16:11:02.843Z",
     "resolved_at": "2026-10-31T16:11:14.470Z",
+    "milestone": null
+  },
+  {
+    "id": 24,
+    "kind": "unrun-verify",
+    "phase": "09",
+    "file": "tools/mvs/qualify_local_lb2.py",
+    "line": null,
+    "description": "Policies strict validator and the five final no-launch re-validators did not run: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record) on the seed-path audio-frame sequence restart; preserved at 6e245e30.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T18:38:48.254Z",
+    "resolved_at": null,
     "milestone": null
   }
 ]
