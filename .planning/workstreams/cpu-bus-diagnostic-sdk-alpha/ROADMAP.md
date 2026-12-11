@@ -80,7 +80,7 @@ requirements and their acceptance interpretation remain authoritative.
   3. Malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults produce actionable messages; rejected native replacements preserve the loaded machine, and a valid frontend load can follow a failed load without changing existing saved progress or input archives.
   4. Through the separately invoked qualifying shipping step, a player can obtain a source-bound release with the correct platform core and matching core information, identify its release/source relationship and install it without building the SDK.
   5. A player can follow the short current README and linked first-play guide for installation, BIOS placement, supported ZIP loading, controls, SRAM/state distinctions and failure recovery.
-**Plans**: All 8 original plans and gap Plans 08-09 through 08-15 have completed execution summaries, including Plan 06 at 2/2 tasks. Phase acceptance and all six Phase 08 requirements remain pending for phase-level gates.
+**Plans**: All 8 original plans and gap Plans 08-09 through 08-15 have completed execution summaries, including Plan 06 at 2/2 tasks; gap Plan 08-16 (G-08-3) is planned. Phase acceptance and all six Phase 08 requirements remain pending for phase-level gates.
 **UI hint**: no
 
 Plans:
@@ -124,6 +124,9 @@ Plans:
 
 **Wave 13** *(blocked on Wave 12)*
 - [x] 08-15-PLAN.md — Regenerate current native-save evidence and verify both repairs together (G-08-2).
+
+**Wave 14** *(after completed Wave 13)*
+- [ ] 08-16-PLAN.md — Refresh the current rights/provenance manifests and prove the verifier-facing gates (G-08-3).
 
 ### Phase 09: Last Blade 2 and safe progress
 
