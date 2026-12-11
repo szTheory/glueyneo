@@ -224,6 +224,36 @@ unchanged. Public synthetic checks establish harness behavior only. Actual LB2
 continuation and both policies remain pending fresh source-bound frontend
 evidence.
 
+## Fresh-importer restore observation channel
+
+The core emits its synchronous `continuation R <size> <completed_frames>
+<executed_cycles>` marker from `retro_unserialize`, followed by the raw state
+chunks, independent of pause or frame progress. The MVS `R` record is a
+successful-video callback marker; a paused importer cannot produce it. The fresh
+importer therefore waits for the continuation R marker instead of an MVS video
+event.
+
+The live wait reads the owned logfile, which the pinned RetroArch 1.22.2 build
+flushes after each log message (`verbosity.c` writes and flushes the owned
+logfile). Its macOS stdout mirror is written through `printf` with no explicit
+flush and is fully buffered, so it can strand a paused tail. That mirror
+(`process-output.log`) is retained as final evidence, not used as the live wait
+channel; a marker present only in it does not satisfy the live wait. The restore
+boundary is the continuation R record plus the last MVS video record observed
+before the pause; no post-restore video callback is required. The wait requires
+a new R record after `LOAD_STATE` (the prior-restore count is captured first),
+and its payload size must match the restored native GNST bytes. The pre-suffix
+completed-frame guard reads the same flushed logfile.
+
+This observation repair changes no cap, input, VSync/no-focus rule, guest-frame
+bound, admitted media/BIOS/core identity or strict validator. The importer keeps
+the established 3,660 frontend-frame ceiling, the 3,600 guest-frame cap and the
+180-second child deadline. The measured 2026-12-11 `frontend exited before
+capture evidence` failure at source `1b83e438` remains preserved and is not
+relabeled. The ordered actual re-acquisition on the repaired source is a
+separate step; this section makes no requirement, FRONT-04 or Phase 09
+acceptance claim, and its outcome is recorded only when that actual runs.
+
 ## Local command and evidence limits
 
 The public recurring callback and registration suite is

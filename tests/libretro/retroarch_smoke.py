@@ -8561,7 +8561,8 @@ def _wait_continuation_event_count(log: Path, event: str, count: int,
 
 
 def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
-                                        process, deadline: float
+                                        process, deadline: float, *,
+                                        previous_restores: int = 0
                                         ) -> dict[str, object]:
     """Bind a paused fresh importer's restore boundary to its synchronous marker.
 
@@ -8571,19 +8572,27 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
     callback, which a paused importer cannot produce, so the restore boundary is
     the continuation R marker plus the last MVS video record observed before the
     pause instead of a post-restore video callback.
+
+    ``log`` is the owned logfile, whose log callback is flushed after each
+    message. The child's macOS stdout mirror is fully buffered and can strand a
+    paused tail, so it is retained as final evidence rather than read live.
+    ``previous_restores`` is the continuation R count observed before LOAD_STATE;
+    the boundary uses the first R record emitted after that point.
     """
     if (not isinstance(pre_pause_video, dict) or
             type(pre_pause_video.get("successful_video_sequence")) is not int or
             pre_pause_video["successful_video_sequence"] <= 0):
         raise SmokeBlocked("continuation-observations",
                            "fresh importer lacks a pre-pause video boundary")
+    if type(previous_restores) is not int or previous_restores < 0:
+        raise SmokeBlocked("continuation-observations", "invalid prior restore marker count")
     records = _wait_continuation_event_count(
-        log, "R", 1, process, deadline, poll_interval=0.001)
+        log, "R", previous_restores + 1, process, deadline, poll_interval=0.001)
     restores = [values for kind, values in records if kind == "R"]
-    if not restores:
+    if len(restores) <= previous_restores:
         raise SmokeBlocked("continuation-observations",
-                           "fresh importer did not emit its restore marker")
-    payload_bytes, completed_frames, executed_cycles = restores[-1]
+                           "fresh importer did not emit a new restore marker")
+    payload_bytes, completed_frames, executed_cycles = restores[previous_restores]
     if executed_cycles <= 0 or payload_bytes <= 0:
         raise SmokeBlocked("continuation-observations",
                            "fresh restore lacks a positive executed-cycle witness")
@@ -8591,7 +8600,8 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
             "completed_frames": completed_frames,
             "payload_bytes": payload_bytes,
             "successful_video_sequence": pre_pause_video["successful_video_sequence"],
-            "restore_channel": "process-output",
+            "restore_channel": "owned-logfile",
+            "restore_ordinal": previous_restores + 1,
             "pre_pause_video": pre_pause_video}
 
 
@@ -12077,12 +12087,15 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         if not startup_masks or any(mask != 0 for mask in startup_masks):
             raise SmokeBlocked("sram-policy", "fresh importer startup history is not independently reproducible neutral input")
         import_owner.send("STATE_SLOT_MINUS")
+        previous_restores = continuation_event_count(read_frontend_log(import_log), "R")
         import_owner.send("LOAD_STATE")
-        # The synchronous continuation R marker is observed live on the child
-        # process-output channel; the raw restore payload stays on the flushed
-        # owned logfile (see the measured channel note in docs/frontend-continuation.md).
+        # The synchronous continuation R marker is observed live on the owned
+        # logfile, which the pinned frontend flushes after every log message.
+        # Its macOS stdout mirror is fully buffered, so process-output.log stays
+        # final evidence rather than the live wait channel.
         restore_boundary = _wait_continuation_restore_boundary(
-            import_process_log, pre_pause_video, importer_process, import_deadline)
+            import_log, pre_pause_video, importer_process, import_deadline,
+            previous_restores=previous_restores)
         restored_states = wait_for_continuation_restore_states(
             import_log, 1, importer_process, import_deadline)
         restored_mem = restored_states[0]
@@ -12091,7 +12104,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 restore_boundary["payload_bytes"] != len(restored_mem)):
             raise SmokeBlocked("continuation-observations", "fresh restore lacks a completed-frame witness")
         already_completed = completed_continuation_frame_count(
-            read_frontend_log(import_process_log))
+            read_frontend_log(import_log))
         if already_completed != 0:
             raise SmokeBlocked("continuation-observations",
                                "fresh importer advanced before its separate BSV suffix")

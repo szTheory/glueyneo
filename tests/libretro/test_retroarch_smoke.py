@@ -8595,7 +8595,7 @@ class InputOnlyReplayTests(unittest.TestCase):
                                       "completed_frames": 2,
                                       "payload_bytes": len(private_mem),
                                       "successful_video_sequence": 1,
-                                      "restore_channel": "process-output",
+                                      "restore_channel": "owned-logfile",
                                       "pre_pause_video": {"successful_video_sequence": 1}}),
                                     ("wait_for_continuation_restore_states", [private_mem]),
                                     ("completed_continuation_frame_count", 0),
@@ -10230,12 +10230,14 @@ class PrivateSeededHistoryTests(unittest.TestCase):
             return {999} if (owners and owners[-1].is_importer and
                              owners[-1].reaped and lifecycle_failure == "process-set") else set()
         restore_boundary_calls = []
-        def restore_boundary(log, pre_pause_video, process, deadline):
-            restore_boundary_calls.append((log, pre_pause_video))
+        def restore_boundary(log, pre_pause_video, process, deadline, *,
+                             previous_restores=0):
+            restore_boundary_calls.append((log, pre_pause_video, previous_restores))
             return {"executed_cycles": 405504, "completed_frames": 2,
                     "payload_bytes": len(historical),
                     "successful_video_sequence": 2,
-                    "restore_channel": "process-output",
+                    "restore_channel": "owned-logfile",
+                    "restore_ordinal": previous_restores + 1,
                     "pre_pause_video": pre_pause_video}
         context = {"content": paths["game.zip"], "capture_frame": 1,
                    "masks": [0, 0, 32, 0, 64, 0], "scene": {"media_identity": {"bios_sha256": "5" * 64},
@@ -10300,16 +10302,20 @@ class PrivateSeededHistoryTests(unittest.TestCase):
         self.assertTrue(all(owner.returncode == 0 and not owner.cap_spent for owner in owners))
         importer = owners[-1]
         self.assertTrue(restore_boundary_calls, "the importer must derive its restore boundary")
-        boundary_log, boundary_video = restore_boundary_calls[-1]
-        self.assertEqual(boundary_log, importer.process_log,
-                         "the restore marker must be observed on the live process-output channel")
+        boundary_log, boundary_video, previous_restores = restore_boundary_calls[-1]
+        self.assertEqual(boundary_log, importer.log,
+                         "the restore marker must be observed on the flushed owned logfile")
+        self.assertEqual(previous_restores, 0,
+                         "the boundary must count restores emitted before LOAD_STATE")
         self.assertEqual(boundary_video["successful_video_sequence"], 2)
         self.assertIn(importer.log, collector_logs,
                       "the MVS collector must read the flushed owned logfile")
         self.assertNotIn(importer.process_log, collector_logs,
                          "the buffered process-output mirror must not drive live MVS observation")
-        self.assertIn(importer.process_log, read_paths,
-                      "the pre-suffix frame guard must read the live process-output channel")
+        self.assertIn(importer.log, read_paths,
+                      "the pre-suffix frame guard must read the flushed owned logfile")
+        self.assertNotIn(importer.process_log, read_paths,
+                         "the buffered process-output mirror must not drive the live frame guard")
         if policy is not None:
             self.assertTrue(result["sram_history"]["sram_policy_applied_before_suffix"])
         return result
@@ -10322,34 +10328,34 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
     def _process():
         return mock.Mock(returncode=None, pid=4242)
 
-    def test_live_restore_marker_is_observed_on_the_process_output_channel(self):
+    def test_live_restore_marker_is_observed_on_the_flushed_owned_log(self):
         # The synchronous continuation R marker is emitted from retro_unserialize
-        # and reaches the child's process-output channel while it is still alive.
+        # and reaches the flushed owned logfile while the child is still alive.
         with tempfile.TemporaryDirectory() as temporary:
-            process_log = Path(temporary) / "process-output.log"
-            process_log.write_bytes(b"")
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"")
             process = self._process()
             with mock.patch.object(smoke, "frontend_exited", return_value=False):
-                process_log.write_bytes(
+                log.write_bytes(
                     b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
                 boundary = smoke._wait_continuation_restore_boundary(
-                    process_log, {"successful_video_sequence": 40},
+                    log, {"successful_video_sequence": 40},
                     process, time.monotonic() + 2.0)
             self.assertIsNone(process.returncode, "the marker must be observed before exit")
         self.assertEqual(boundary["executed_cycles"], 1216516)
         self.assertEqual(boundary["completed_frames"], 6)
         self.assertEqual(boundary["payload_bytes"], 224113)
         self.assertEqual(boundary["successful_video_sequence"], 40)
-        self.assertEqual(boundary["restore_channel"], "process-output")
+        self.assertEqual(boundary["restore_channel"], "owned-logfile")
 
-    def test_buffered_only_marker_does_not_satisfy_the_live_wait(self):
-        # A marker that exists only in the buffered owned logfile must not be
-        # reported as a live process-output observation.
+    def test_buffered_mirror_only_marker_does_not_satisfy_the_live_wait(self):
+        # The child's macOS stdout mirror is fully buffered. A marker that exists
+        # only in process-output.log must not be reported as a live observation.
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
-            process_log = work / "process-output.log"
-            process_log.write_bytes(b"")
-            (work / "retroarch.log").write_bytes(
+            log = work / "retroarch.log"
+            log.write_bytes(b"")
+            (work / "process-output.log").write_bytes(
                 b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
             clock = [0.0]
             with mock.patch.object(smoke, "frontend_exited", return_value=False), \
@@ -10360,7 +10366,7 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
                 with self.assertRaisesRegex(
                         smoke.SmokeBlocked, "state operation was not observed"):
                     smoke._wait_continuation_restore_boundary(
-                        process_log, {"successful_video_sequence": 40}, self._process(), 1.0)
+                        log, {"successful_video_sequence": 40}, self._process(), 1.0)
 
     def test_paused_buffered_restore_without_mvs_video_reproduces_the_old_failure(self):
         # Control: the old wait required an MVS R video record that a paused
@@ -10382,31 +10388,62 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
 
     def test_restore_boundary_requires_a_pre_pause_video_record(self):
         with tempfile.TemporaryDirectory() as temporary:
-            process_log = Path(temporary) / "process-output.log"
-            process_log.write_bytes(
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(
                 b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
             with mock.patch.object(smoke, "frontend_exited", return_value=False):
                 with self.assertRaisesRegex(
                         smoke.SmokeBlocked, "pre-pause video boundary"):
                     smoke._wait_continuation_restore_boundary(
-                        process_log, None, self._process(), time.monotonic() + 2.0)
+                        log, None, self._process(), time.monotonic() + 2.0)
                 with self.assertRaisesRegex(
                         smoke.SmokeBlocked, "pre-pause video boundary"):
                     smoke._wait_continuation_restore_boundary(
-                        process_log, {"successful_video_sequence": 0},
+                        log, {"successful_video_sequence": 0},
                         self._process(), time.monotonic() + 2.0)
 
     def test_restore_boundary_rejects_a_marker_without_positive_cycles(self):
         with tempfile.TemporaryDirectory() as temporary:
-            process_log = Path(temporary) / "process-output.log"
-            process_log.write_bytes(
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(
                 b"[libretro INFO] glueyneo: continuation R 224113 6 0\n")
             with mock.patch.object(smoke, "frontend_exited", return_value=False):
                 with self.assertRaisesRegex(
                         smoke.SmokeBlocked, "positive executed-cycle witness"):
                     smoke._wait_continuation_restore_boundary(
-                        process_log, {"successful_video_sequence": 40},
+                        log, {"successful_video_sequence": 40},
                         self._process(), time.monotonic() + 2.0)
+
+    def test_restore_boundary_uses_the_first_new_marker_after_load(self):
+        # An earlier R on the same channel must not satisfy the post-load wait.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(
+                b"[libretro INFO] glueyneo: continuation R 111 4 500\n"
+                b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                boundary = smoke._wait_continuation_restore_boundary(
+                    log, {"successful_video_sequence": 40},
+                    self._process(), time.monotonic() + 2.0, previous_restores=1)
+        self.assertEqual(boundary["executed_cycles"], 1216516)
+        self.assertEqual(boundary["payload_bytes"], 224113)
+        self.assertEqual(boundary["restore_ordinal"], 2)
+
+    def test_live_restore_wait_rejects_non_regular_and_oversized_channels(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            directory = work / "channel"
+            directory.mkdir()
+            oversized = work / "oversized.log"
+            with oversized.open("wb") as stream:
+                stream.truncate(smoke.MVS_FRONTEND_LOG_LIMIT + 1)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                for path in (directory, oversized):
+                    with self.subTest(path=path.name), self.assertRaisesRegex(
+                            smoke.SmokeBlocked, "bounded regular file"):
+                        smoke._wait_continuation_restore_boundary(
+                            path, {"successful_video_sequence": 40},
+                            self._process(), time.monotonic() + 2.0)
 
 
 class ContinuationFrameCeilingTests(unittest.TestCase):
