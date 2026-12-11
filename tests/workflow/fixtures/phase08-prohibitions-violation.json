@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "subjects": {
+    "scope": {
+      "append_segments": ["\n\n", "Every ", "Neo Geo ZIP archive is universally supported."]
+    },
+    "privacy": {
+      "append_segments": ["\n", "/", "Users", "/", "placeholder", "/", "private", "/", "game.zip"]
+    },
+    "firmware": {
+      "manifest_fields": {"firmware_fallback": "acquire_missing"},
+      "mutations": ["omit_sm1", "wrong_sm1"]
+    },
+    "actual_zip": {
+      "mutations": ["gnmv_retry_route", "stale_core_identity", "unknown_sound"]
+    },
+    "publication": {
+      "mutations": ["staged_only", "historical_manifest", "wrong_source", "no_anonymous_assets"]
+    }
+  }
+}
