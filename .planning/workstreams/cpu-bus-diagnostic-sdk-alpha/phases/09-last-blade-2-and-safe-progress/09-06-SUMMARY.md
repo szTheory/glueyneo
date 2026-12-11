@@ -15,11 +15,11 @@ provides:
 affects: [09-last-blade-2-and-safe-progress, 10]
 
 actuals:
-  tokens: 16000
+  tokens: 13937
   tasks: 3
-  commits: 40
+  commits: 44
   plan_head_before: 3bc59ab8e0375064a465c587adcb01593b015d24
-  plan_head_after: 10bd19e76e9e0e43f9828f92861e3c385bed2078
+  plan_head_after: 1fb03578b19824fe290ea8d7bf8c1397f9f1115b
 
 tech-stack:
   added: []
@@ -42,7 +42,8 @@ key-decisions:
   - "The post-exit parser now accepts exactly one identical pre-restore load-undo capture at the same boundary; the continuation actual and its strict validator pass on the repaired source."
   - "The SRAM restore-history policy stage exposes a separate seed-path limitation: the live audio-frame snapshot rejects the guest-reset sequence restart at audio-frames; preserved as the remaining blocker, not relaxed."
   - "The reset-epoch rebind (93cdb60e) keys the restart on the record's reset flag, but the real seed log restarts the sequence with reset=0 after [Core] Réinitialisation; the policies failure is unchanged at 23d9ad5e and remains the precise blocker."
-  - "The sequence-reset repair (72c47332) detects the seed audio epoch from the sequence returning to 1 without requiring the reset flag; it remains unvalidated by an actual policy run because the 5a1290eb campaign stopped earlier at the continuation per-step frame-row wait."
+  - "The sequence-reset repair (72c47332) detects the seed audio epoch from the sequence returning to 1 without requiring the reset flag; the 1fb03578 actual policy run validated it at the audio-frames stage, then failed later at continuation-witness in the restore-history importer startup-history witness."
+  - "The suffix-deadline repair (bb4576c1) gives the importer's post-restore suffix its own args.timeout budget; the 1fb03578 continuation actual and strict validator passed, exercising the bounded suffix stage."
   - "At 5a1290eb the continuation exporter log contains contiguous audio sequences 1..3424 with no reset; the fixed 2-second per-step FRAMEADVANCE waiter did not observe row 3425 while the process stayed alive. This is a timing miss in the existing waiter, not the sequence-reset parser."
 
 requirements-completed: []
@@ -66,6 +67,15 @@ coverage:
     description: "Ordered actual re-acquisition on the repaired source"
     verification:
       - kind: e2e
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode input-compatibility/route/audio at 1fb03578 (pass 44.882 s + 0.351 s, 48.503 s + 0.295 s, 140.871 s + 2.062 s; prepare 0.314 s, finalize 2.141 s)"
+        status: pass
+      - kind: e2e
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at 1fb03578 (pass 117.041 s; strict validator pass 2.341 s; four-frame suffix and independent reset-prefix witness complete)"
+        status: pass
+      - kind: e2e
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies at 1fb03578 (fail 105.793 s at continuation-witness: restore-history importer startup-history local-export with initial SRAM fails capture-boundary-has-full-raw-frame observed=0; 0 cycles/video/audio/state bytes)"
+        status: fail
+      - kind: e2e
         ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at 23d9ad5e (pass 109.198 s; strict validator pass 3.336 s)"
         status: pass
       - kind: e2e
@@ -78,7 +88,7 @@ coverage:
         ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at 5a1290eb (fail 63.686 s at observations: process-local input rows did not reach their fixed boundary; target 3425, complete 3424)"
         status: fail
     human_judgment: true
-    rationale: "Input compatibility, route and matched audio pass with strict validators at 5a1290eb. Continuation then fails before pause/state save: the fixed 2-second per-step FRAMEADVANCE waiter observes 3424 of 3425 required rows while the exporter process remains alive; the log has contiguous sequences 1..3424 and no reset. Policies and all five final no-launch validators did not run. The 72c47332 sequence-reset repair is therefore still unvalidated at the actual policy level. A human must authorize a further bounded review/repair of the per-step frame-row wait (or a justified re-run) before continuation, policies and the five final validators can pass."
+    rationale: "At 1fb03578 input compatibility, route, matched audio and continuation pass with strict validators; the bounded suffix stage completes under its own deadline. Policies then clears the sequence-reset audio-frames stage but fails at continuation-witness: the restore-history importer startup-history native local-export with the current SRAM produces no full raw frame at the capture boundary (capture-boundary-has-full-raw-frame observed=0; 0 cycles/video/audio/state bytes), so the independent reset-prefix result is missing. The preserve-current policy, the policies strict validator and the five final no-launch validators did not run. A human must authorize a further bounded review/repair of that startup-history witness (or a justified re-run under the unchanged schedule and caps) before policies and the five final validators can pass."
   - id: D4
     description: "Measured observation-channel and actual-outcome documentation"
     verification:
@@ -94,7 +104,7 @@ status: halted
 
 # Phase 09 Plan 06: Fresh importer restore observation repair Summary
 
-**The paused fresh importer observes its synchronous continuation R restore marker live and derives its boundary from that marker plus the last pre-pause video record. The actual campaign passes input compatibility, route and matched audio with strict validators at 5a1290eb, then stops at the continuation per-step frame-row wait (3,424 of 3,425 rows in the fixed 2-second budget); the sequence-reset seed-audio repair remains unvalidated because policies and all five final validators did not run.**
+**At `1fb03578` the fresh importer's bounded suffix stage completes under its own deadline: the ordered actual campaign passes input compatibility, route, matched audio and the continuation actual plus its strict validator. The SRAM policies then clear the sequence-reset `audio-frames` stage but fail in the `restore-history` importer startup-history witness at `continuation-witness`: the native `local-export` with the current SRAM emits no full raw frame at the capture boundary (`capture-boundary-has-full-raw-frame observed=0`; 0 cycles, 0 video, 0 audio, 0 state bytes), so the independent reset-prefix result is missing. The policies strict validator and the five final validators did not run; FRONT-04 and Phase 09 remain incomplete.**
 
 ## Performance
 
@@ -103,6 +113,25 @@ status: halted
 - **Completed:** 2026-12-11
 - **Tasks:** 3 attempted (2 complete, 1 blocked at actual re-acquisition)
 - **Files modified:** 5 (3 declared, plus rights provenance rebinds)
+
+## Latest re-acquisition at `1fb03578` — 2026-12-11
+
+The bounded suffix-deadline repair (`bb4576c1`, rights rebinds `4dda10b2`/`1fb03578`) gives the importer's post-restore suffix its own `args.timeout` budget so a slow restore cannot starve the four `FRAMEADVANCE` waits; the row waiter now merges caller context (`args_timeout`, `suffix_entry_budget_ms`) into its diagnostic. This run executed the ordered actual campaign on that repaired source.
+
+Preparation and parent stages:
+
+- Isolated `sdk_state_process`/`sdk_save_process` witnesses refreshed at HEAD `1fb03578b19824fe290ea8d7bf8c1397f9f1115b` with pin preflight before and after; validated metadata `source_revision=1fb03578b198`, source content `8824a1e4...`, `Debug`, sanitizer `NONE`: `build/phase09/witness-refresh-09-06-590778c2bb6349ecbf8c413ee9109e8b/`.
+- Fresh no-replace route/audio/compatibility manifests allocated and strictly loaded; overlay pointer now names `local/qualification/phase09/current-20261211T194624Z-15be2fa5596a.env`.
+- Prelaunch guard passed: session available/on-console/unlocked, zero RetroArch processes, strict fresh manifests, empty output roots, immutable pins. Record: `build/phase09/prelaunch-guard-09-06-15e18fc974364d2f947db04b3badea89/`.
+- Input compatibility passed in 44.882 s with its strict validator (0.351 s): `build/phase09/input-compat-strict-bcf85182d85d40feab4ec9f5a11c479d/`.
+- Route/audio passed every stage: route 48.503 s, validate-route 0.295 s, prepare 0.314 s, audio 140.871 s, finalize 2.141 s, validate-audio 2.062 s; every stage confirmed an empty frontend set: `build/phase09/route-audio-2952bb9724e8474ebd8012aa87534cf3/`. Receipts `lb2-route.json` and `lb2-audio.json` report `status: pass`.
+
+Continuation/policies campaign (`build/phase09/continuation-policies-sampled-7294966700554abbb8e2796a612cf3d7/`):
+
+- Continuation actual passed in 117.041 s and its strict validator passed in 2.341 s. The private result (`local/qualification/phase09/current-20261211T194624Z-15be2fa5596a-audio/fresh-state-private/phase09-continuation-6fcfb2f386094a2cbde75cbc/result.json`, `status: pass`) records the exporter exiting before the importer, imported container and restored payload matching the capture, saved and restored memory equal, the four-frame suffix, and the independent reset-prefix witness (30 assertions). Receipt `lb2-fresh-continuation.json` reports `status: pass`. This exercises and passes the repaired bounded suffix stage.
+- Policies actual failed after 105.793 s, exit 1, at stage `continuation-witness`. The public receipt `lb2-fresh-policies.json` records `status: fail`, `stage: continuation-witness`, reason `fresh-state-frontend-route-blocked`; the private result (`.../fresh-state-private/phase09-policies-b94378b80453460a84de6e6f/result.json`) records the precise reason `independent reset-prefix result is missing or duplicated`. The sequence-reset `audio-frames` stage passed; this failure is later in the `restore-history` seed path.
+- Root cause of the policies failure: the `restore-history` policy's importer startup-history native witness (`local-export` with `initial_sram`, schedule capture frame 5, four future frames, ten neutral masks) returned non-zero. Its retained log (`.../sram-policy-restore-history-c6e56c7bcb7affc2a0e0982b/fresh-importer-c6e56c7bcb7affc2a0e0982b/startup-history/independent-reset-prefix/process-output/native-exporter.log`) records the first failing assertion `sdk.state.local.capture-boundary-has-full-raw-frame expected=1 observed=0`, then chained failures, and a result with `outcome: fail`, `state_bytes: 0`, `elapsed_cycles: 0`, `nonzero_audio_samples: 0`, `nonzero_video_bytes: 0`. The supervisor therefore emitted no `STATE_LOCAL_RESULT`, which the harness reports as the missing/duplicated result.
+- The `preserve-current` policy did not run (the policies mode stops at the first policy failure). The policies strict validator and the five final no-launch validators did not run; the input, route, audio and continuation validators passed in their stage wrappers. No cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or strict validator changed. All owned frontends are closed and no RetroArch process remains.
 
 ## Accomplishments
 
@@ -125,8 +154,9 @@ status: halted
 3. **Task 3: Re-acquire actual evidence** - `6d5a726c` (docs actual-outcome record), then the post-exit parser repair `c6746028`, generated regression `2524a856`, and provenance rebinds `03f399d9`/`5a6094d9`/`8a351d7f`/`6e245e30`, followed by the repaired-source re-run recorded here.
 4. **Task 3 reset-epoch rebind and re-run** - `93cdb60e` (fix) with provenance rebinds `5d44152a`/`23d9ad5e`, then the ordered re-acquisition at `23d9ad5e` recorded here.
 5. **Task 3 sequence-reset rebind and re-run** - `72c47332` (fix) with provenance rebinds `a2fcccc8`/`5a1290eb`, then the ordered re-acquisition at `5a1290eb` recorded here. The actual-outcome record is `4295fc9d`, with provenance rebinds `a3594f3d`/`10bd19e7`.
+6. **Task 3 suffix-deadline repair and re-run** - `bb4576c1` (fix) with provenance rebinds `4dda10b2`/`1fb03578`, then the ordered re-acquisition at `1fb03578` recorded here. The actual-outcome record is committed separately after this SUMMARY.
 
-**Plan metadata:** committed separately after this SUMMARY. The measured plan commit count from ledger base `3bc59ab8` to HEAD `10bd19e7` is 40.
+**Plan metadata:** committed separately after this SUMMARY. The measured plan commit count from ledger base `3bc59ab8` to HEAD `1fb03578` is 44.
 
 ## Files Created/Modified
 
@@ -140,7 +170,9 @@ status: halted
 - **Live channel:** the pinned RetroArch 1.22.2 macOS `verbosity.c` writes log output through `printf` to fully buffered stdout and flushes the owned logfile after each message. The plan's premise that `process-output.log` is the unbuffered channel was inverted by the pinned source; the independent review confirmed this. The live wait uses the flushed logfile and retains `process-output.log` as final evidence.
 - **Restore boundary:** the MVS `R` record is a successful-video callback and cannot occur while paused. The boundary is the continuation `R` record (positive executed cycles, completed frames, payload size) plus the last pre-pause MVS video record.
 - **Blocker boundary:** the post-exit parser rejects a duplicate pre-restore `S` at the same guest boundary (the explicit startup save plus RetroArch's undo-load capture). This is a pre-existing parser limitation exposed by the repair; it is preserved rather than relaxed inside this bounded plan.
-- **Sequence-reset epoch:** the live audio snapshot now treats a return to sequence 1 as the guest-reset epoch boundary for live baseline callers, without requiring the record's `reset` flag. Full-log evidence callers stay strict. This is source-supported by the measured `reset=0` ordering, but it has not yet been validated by an actual policy run because the `5a1290eb` campaign stopped at the continuation per-step frame-row wait.
+- **Sequence-reset epoch:** the live audio snapshot now treats a return to sequence 1 as the guest-reset epoch boundary for live baseline callers, without requiring the record's `reset` flag. Full-log evidence callers stay strict. This is source-supported by the measured `reset=0` ordering, and the `1fb03578` actual policy run validated it at the `audio-frames` stage (the policies mode got past that stage and failed later at `continuation-witness`).
+- **Suffix deadline:** the importer's post-restore suffix now uses its own `args.timeout` budget (`bb4576c1`) so a slow restore cannot starve the four `FRAMEADVANCE` waits; the row waiter merges caller context (`args_timeout`, `suffix_entry_budget_ms`) into its diagnostic. The `1fb03578` continuation actual and its strict validator passed, exercising the bounded suffix stage.
+- **New policies blocker:** the `restore-history` importer startup-history native witness (`local-export` with the current SRAM) fails at `capture-boundary-has-full-raw-frame` with 0 cycles/video/audio/state bytes, so the independent reset-prefix result is missing. This is downstream of the sequence-reset repair and is preserved rather than relaxed.
 
 ## Deviations from Plan
 
@@ -177,21 +209,24 @@ The repaired-source re-run at `6e245e30` then reached the SRAM policies stage. `
 
 The `5a1290eb` re-run then stopped earlier, at the continuation per-step frame-row wait, before pause or state save. The wrapper `build/phase09/continuation-policies-sampled-76b322713f314d7d81282013400f2096/` records `continuation` exit 1 after 63.686 s and an empty frontend set. The private result (`.../fresh-state-private/phase09-continuation-9527328bc7de42e6ae68c41d/result.json`) records stage `observations`, reason `process-local input rows did not reach their fixed boundary`, with `target_audio_frame_rows: 3425`, `complete_audio_frame_rows: 3424`, `last_complete_audio_sequence: 3424`, `row_wait_entry_budget_ms: 1999`, and `row_wait_reads: 281`. The retained exporter log ends at `mvs V 3424`; sequences are contiguous 1..3424 with no reset, so the sequence-reset parser is not implicated. The process remained alive during the wait. Policies and all five final no-launch validators did not run.
 
+The `1fb03578` re-run passed continuation and its strict validator, then failed in the policies stage at `continuation-witness`. The public receipt `lb2-fresh-policies.json` reports `status: fail`, `failure.stage: continuation-witness`, `failure.reason: fresh-state-frontend-route-blocked`; the private result records the precise reason `independent reset-prefix result is missing or duplicated`. The underlying retained native log shows the `restore-history` importer startup-history `local-export` with `initial_sram` failed at `sdk.state.local.capture-boundary-has-full-raw-frame expected=1 observed=0`, with a result of `outcome: fail`, `state_bytes: 0`, `elapsed_cycles: 0`, `nonzero_audio_samples: 0`, `nonzero_video_bytes: 0`. The `audio-frames` stage passed, so the sequence-reset repair is validated there; this is a later, separate failure in the seed-path startup-history witness. The `preserve-current` policy, the policies strict validator and the five final validators did not run. The receipt's private-report binding records `private_report_bytes: 1` and an all-zero digest on this failure path even though the private result exists; that secondary binding artifact is preserved as observed.
+
 ## Blocker and Next Steps
 
-- **Continuation:** accepted at `23d9ad5e`; at `5a1290eb` it failed earlier at `observations` in the fixed 2-second per-step `FRAMEADVANCE` wait (3,424 of 3,425 rows). The failure and all raw evidence are preserved.
-- **Blocker:** the `5a1290eb` continuation exporter did not produce row 3,425 within the existing per-step budget while the process stayed alive. The log has contiguous sequences 1..3,424 and no reset; this is a timing miss in the existing waiter, not the sequence-reset parser. The `72c47332` sequence-reset repair therefore remains unvalidated at the actual policy level.
-- **Next bounded action:** a human must authorize either (a) a bounded review/repair of the per-step frame-row wait, or (b) a justified re-run under the unchanged schedule and caps. Do not raise `CONTINUATION_IMPORT_FRAME_CEILING` or any other bound, change inputs/VSync/no-focus rules, or weaken a strict validator. After a passing continuation, re-run policies and all five final validators in dependency order.
+- **Continuation:** accepted at `23d9ad5e` and again at `1fb03578` (actual 117.041 s; strict validator 2.341 s). The earlier `5a1290eb` failure at `observations` in the fixed 2-second per-step `FRAMEADVANCE` wait (3,424 of 3,425 rows) remains preserved and is not relabeled.
+- **Blocker:** at `1fb03578` the policies stage clears `audio-frames` (so the `72c47332` sequence-reset repair is validated there) but fails at `continuation-witness`: the `restore-history` importer startup-history native `local-export` with the current SRAM produces no full raw frame at the capture boundary (`capture-boundary-has-full-raw-frame observed=0`, 0 cycles/video/audio/state bytes), so the independent reset-prefix result is missing. The `preserve-current` policy, the policies strict validator and the five final no-launch validators did not run. The failure and all raw evidence are preserved.
+- **Next bounded action:** a human must authorize either (a) a bounded review/repair of the `restore-history` importer startup-history native witness, or (b) a justified re-run under the unchanged schedule and caps. Do not raise `CONTINUATION_IMPORT_FRAME_CEILING` or any other bound, change inputs/VSync/no-focus rules, or weaken a strict validator. After a passing policies actual, run the policies strict validator and the five final no-launch validators in dependency order.
 - **Status:** Plan 09-06 requirements stay empty. FRONT-04 and Phase 09 remain incomplete. Phase 08 publication and Phase 10 dependencies are unchanged.
 
 ## Self-Check: PASSED
 
 - Created/modified files exist and are committed.
-- Full `test_retroarch_smoke` suite: 407 tests pass (1 skipped) at `5a1290eb`.
-- Isolated witness refresh at `5a1290eb`: pass with pin preflight before/after and validated metadata (`build/phase09/witness-refresh-09-06-3c4520c0404d43f8add1a579694c47ee/`; source content `21a8a924...`, Debug, sanitizer NONE).
-- Fresh no-replace overlay: `local/qualification/phase09/current-20261211T190345Z-dcb75d9917c8.env`.
-- Prelaunch guard at `5a1290eb`: pass (available/on-console/unlocked, zero RetroArch, strict manifests, empty roots, pins) — `build/phase09/prelaunch-guard-09-06-c2b7add2385549c0bc4cf65432aedca7/`.
+- Full `test_retroarch_smoke` suite: 408 tests pass (1 skipped) at `1fb03578`.
+- Isolated witness refresh at `1fb03578`: pass with pin preflight before/after and validated metadata (`build/phase09/witness-refresh-09-06-590778c2bb6349ecbf8c413ee9109e8b/`; source content `8824a1e4...`, Debug, sanitizer NONE).
+- Fresh no-replace overlay: `local/qualification/phase09/current-20261211T194624Z-15be2fa5596a.env`.
+- Prelaunch guard at `1fb03578`: pass (available/on-console/unlocked, zero RetroArch, strict manifests, empty roots, pins) — `build/phase09/prelaunch-guard-09-06-15e18fc974364d2f947db04b3badea89/`.
 - `python3 tools/verify_playable.py --check-docs`: Phase 04 documentation gate passed after the actual-outcome record and provenance rebinds.
-- Independent review final disposition: APPROVE (observation transport); the reset-epoch and sequence-reset repairs are recorded with their measured limitations.
-- Actual re-acquisition at `5a1290eb`: input compatibility, route and matched audio pass with strict validators; continuation fails at `observations` in the fixed 2-second per-step wait (3,424 of 3,425 rows) with the exact failure preserved; policies and all five final validators did not run.
+- Independent review final disposition: APPROVE (observation transport, `1d23ef3b`); the later suffix-deadline repair (`bb4576c1`) is a bounded test-only change exercised by this actual run and is not separately re-reviewed here.
+- Actual re-acquisition at `1fb03578`: input compatibility, route and matched audio pass with strict validators; continuation passes (117.041 s) with its strict validator (2.341 s); policies fails at `continuation-witness` with the exact native `capture-boundary-has-full-raw-frame observed=0` evidence preserved; the policies validator and the five final validators did not run.
 - No frontend process remains after the actual run.
+- Historical `5a1290eb` and earlier failures remain preserved and are not relabeled.

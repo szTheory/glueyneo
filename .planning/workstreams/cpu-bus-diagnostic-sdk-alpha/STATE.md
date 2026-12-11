@@ -6,9 +6,9 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 6
 status: halted
-stopped_at: 09-06 re-acquisition at 5a1290eb passes input compatibility, route/audio with strict validators, then continuation fails at observations in the fixed 2-second per-step frame-row wait (3424 of 3425 rows, exporter alive, no reset); policies and all five final validators did not run; 09-05 and 09-06 remain incomplete
-last_updated: "2026-12-11T19:15:00.000Z"
-state_head: 10bd19e76e9e0e43f9828f92861e3c385bed2078
+stopped_at: 09-06 re-acquisition at 1fb03578 passes input compatibility, route/audio, continuation and four strict validators, then policies fails at continuation-witness in the restore-history importer startup-history native witness (capture-boundary-has-full-raw-frame observed=0; 0 cycles/video/audio/state); policies validator and five final validators did not run; 09-05 and 09-06 remain incomplete
+last_updated: "2026-12-11T20:02:05.000Z"
+state_head: 1fb03578b19824fe290ea8d7bf8c1397f9f1115b
 progress:
   total_phases: 3
   completed_phases: 1
@@ -16,7 +16,7 @@ progress:
   completed_plans: 21
   percent: 33
 last_activity: 2026-12-11
-last_activity_desc: Re-ran Plan 09-06 Task 03 at 5a1290eb: input compatibility, route and audio pass with strict validators; continuation stops at the per-step frame-row wait; policies and all five final validators did not run
+last_activity_desc: Re-ran Plan 09-06 Task 03 at 1fb03578: input compatibility, route, audio and continuation pass with strict validators; policies fails at continuation-witness in the restore-history startup-history native witness; policies and the five final validators did not run
 ---
 
 # Project State
@@ -31,7 +31,56 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-### 09-06 sequence-reset repair re-acquisition — 2026-12-11
+### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
+
+The bounded suffix-deadline repair (`bb4576c1`, rights rebinds `4dda10b2`/`1fb03578`)
+gives the importer's post-restore suffix its own `args.timeout` budget so a slow
+restore cannot starve the four `FRAMEADVANCE` waits; the row waiter records
+`args_timeout`/`suffix_entry_budget_ms` caller context. Its ordered re-acquisition
+ran at source `1fb03578` on 2026-12-11 with `umask 077` and supersedes the
+`5a1290eb` section below.
+
+- Isolated `sdk_state_process`/`sdk_save_process` witnesses refreshed with pin
+  preflight before and after and validated metadata at `1fb03578` (source
+  content `8824a1e4...`, Debug, sanitizer NONE):
+  `build/phase09/witness-refresh-09-06-590778c2bb6349ecbf8c413ee9109e8b/`.
+- Fresh no-replace manifests/output roots:
+  `local/qualification/phase09/current-20261211T194624Z-15be2fa5596a.env`.
+- Prelaunch guard passed: session available/on-console/unlocked, zero
+  RetroArch processes, strict fresh manifests, empty output roots, immutable
+  pins. Record: `build/phase09/prelaunch-guard-09-06-15e18fc974364d2f947db04b3badea89/`.
+- Input compatibility passed in 44.882 s with its strict validator (0.351 s):
+  `build/phase09/input-compat-strict-bcf85182d85d40feab4ec9f5a11c479d/`.
+- Route/audio passed every stage: route 48.503 s, validate-route 0.295 s,
+  prepare 0.314 s, audio 140.871 s, finalize 2.141 s, validate-audio 2.062 s:
+  `build/phase09/route-audio-2952bb9724e8474ebd8012aa87534cf3/`.
+- Continuation passed in 117.041 s and its strict validator passed in 2.341 s;
+  exporter exited before the fresh importer, imported container and restored
+  payload matched the capture, saved and restored memory were equal, and the
+  four-frame suffix plus independent reset-prefix witness completed. Receipt
+  `.../lb2-fresh-continuation.json` reports `status: pass`. Wrapper:
+  `build/phase09/continuation-policies-sampled-7294966700554abbb8e2796a612cf3d7/`.
+- Policies failed after 105.793 s at `continuation-witness`. The public receipt
+  `lb2-fresh-policies.json` records `status: fail`, stage `continuation-witness`,
+  reason `fresh-state-frontend-route-blocked`; the private result records
+  `independent reset-prefix result is missing or duplicated`. The
+  `restore-history` importer startup-history native `local-export` with
+  `initial_sram` failed at `capture-boundary-has-full-raw-frame observed=0`
+  with 0 cycles/video/audio/state bytes. The `audio-frames` stage passed, so the
+  sequence-reset repair is validated there; this is a later, separate failure.
+  The `preserve-current` policy, the policies strict validator and the five
+  final no-launch validators did not run.
+
+All owned frontends are closed. No cap, input, VSync/no-focus rule,
+guest-frame bound, admitted identity or strict validator changed. Plan 09-06,
+Plan 09-05, FRONT-04 and Phase 09 remain incomplete; Phase 08 publication and
+Phase 10 dependencies are unchanged. The next bounded action needs human
+authorization: review/repair the `restore-history` importer startup-history
+native witness, or justify a re-run under the unchanged schedule and caps; then
+run the policies strict validator and the five final validators in dependency
+order.
+
+### 09-06 sequence-reset repair re-acquisition — 2026-12-11 (superseded by the suffix-deadline section above)
 
 The sequence-reset repair (`72c47332`, rights rebinds `a2fcccc8`/`5a1290eb`)
 removes the `reset == 1` requirement and detects the seed audio epoch restart

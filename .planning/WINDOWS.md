@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 11
+open_count: 13
 waived_count: 2
 fixed_count: 14
-total_count: 27
-last_updated: 2026-12-11T19:14:21.343Z
+total_count: 29
+last_updated: 2026-12-11T19:59:36.075Z
 ---
 
 # Broken Windows Ledger
@@ -42,6 +42,8 @@ last_updated: 2026-12-11T19:14:21.343Z
 | 25 | 09 | unrun-verify | tests/libretro/retroarch_smoke.py |  | Policies strict validator and the five final no-launch re-validators did not run at 23d9ad5e: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record). The 93cdb60e current-epoch rebind requires reset==1, but the real post-reset seed row carries reset=0 after [Core] Réinitialisation; the restart is therefore not detected. Preserved. | open |  | 2026-12-11T18:56:29.467Z |  |
 | 26 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | Policies strict validator and the five final no-launch re-validators did not run at 5a1290eb: continuation failed at observations after 63.686 s in the fixed 2-second per-step FRAMEADVANCE wait (target 3425, complete 3424; exporter log contiguous 1..3424 with no reset; process alive). Preserved. | open |  | 2026-12-11T19:14:15.229Z |  |
 | 27 | 09 | unmet-truth | tests/libretro/retroarch_smoke.py |  | Continuation actual at 5a1290eb failed at observations: the fixed 2-second per-step FRAMEADVANCE waiter observed 3424 of 3425 rows while the exporter process stayed alive; the exporter log has contiguous sequences 1..3424 and no reset. The 72c47332 sequence-reset repair remains unvalidated by an actual policy run. Preserved. | open |  | 2026-12-11T19:14:21.343Z |  |
+| 28 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | At 1fb03578 the policies actual passed the sequence-reset audio-frames stage but failed at continuation-witness; the policies strict validator and the five final no-launch validators did not run. Preserved. | open |  | 2026-12-11T19:59:36.010Z |  |
+| 29 | 09 | unmet-truth | tests/libretro/retroarch_smoke.py |  | At 1fb03578 the restore-history policy importer startup-history native local-export with initial SRAM returned non-zero: capture-boundary-has-full-raw-frame observed=0 (0 cycles, 0 video, 0 audio, state_bytes 0), so the independent reset-prefix result was missing. Continuation actual and its strict validator passed. Preserved. | open |  | 2026-12-11T19:59:36.075Z |  |
 
 ````json
 [
@@ -393,6 +395,32 @@ last_updated: 2026-12-11T19:14:21.343Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-12-11T19:14:21.343Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 28,
+    "kind": "unrun-verify",
+    "phase": "09",
+    "file": "tools/mvs/qualify_local_lb2.py",
+    "line": null,
+    "description": "At 1fb03578 the policies actual passed the sequence-reset audio-frames stage but failed at continuation-witness; the policies strict validator and the five final no-launch validators did not run. Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:59:36.010Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 29,
+    "kind": "unmet-truth",
+    "phase": "09",
+    "file": "tests/libretro/retroarch_smoke.py",
+    "line": null,
+    "description": "At 1fb03578 the restore-history policy importer startup-history native local-export with initial SRAM returned non-zero: capture-boundary-has-full-raw-frame observed=0 (0 cycles, 0 video, 0 audio, state_bytes 0), so the independent reset-prefix result was missing. Continuation actual and its strict validator passed. Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:59:36.075Z",
     "resolved_at": null,
     "milestone": null
   }
