@@ -1,6 +1,6 @@
 # Requirements: Glueyneo
 
-**Planning milestone:** v0.3 — Ordinary ZIP play and Playstead readiness
+**Planning milestone:** v0.3 — Ordinary ZIP play and libfuturo readiness
 **Defined:** 2026-10-30
 **Status:** All 12 requirements approved by the user on 2026-10-30; execution roadmap approved on the same date. Phase 08 original non-GUI implementation and Plan 08-10 are complete; the production CLI recovery replan is checked. Actual ZIP acceptance, all six Phase 08 requirement admissions and publication remain Pending.
 **Core Value:** Trustworthy Neo Geo emulation that other software can embed easily.
@@ -8,7 +8,8 @@
 ## Scope and provenance
 
 The owner selected ordinary ZIP/BIOS loading for personal RetroArch gaming as
-the immediate priority, then Playstead. Their attempted Last Blade 2 load is
+the immediate priority, then a libfuturo consumer handoff; Playstead remains a
+longer-term consumer target. Their attempted Last Blade 2 load is
 the motivating failure. This supersedes the earlier generic spot-check/cohort
 proposal: **Last Blade 2 is the second target**, with Metal Slug X as the existing
 baseline, rather than an interchangeable easier game or a whole-library promise.
@@ -51,7 +52,7 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 - [ ] **DEL-07**: A player can obtain a source-bound release containing the correct platform core and matching RetroArch core information, identify its release/source relationship, and install it without building the SDK.
 - [ ] **DEL-08**: A maintainer can reproduce the release-to-download-to-install-to-RetroArch path using the exact delivered artifacts, with public-fixture startup/input/audio/progress/exit evidence and separately bound private evidence for the admitted commercial loading scope.
 - [ ] **DOC-04**: A player can follow a short current README and linked first-play guide to install the core, place BIOS files, load a supported ZIP, use controls, distinguish SRAM from states, and recover from common failures.
-- [ ] **HOST-01**: A Playstead integrator can use a source-linked core-side handoff covering artifact acquisition, content/BIOS loading, inputs, errors, lifecycle and progress policies, with remaining consumer implementation and paired acceptance identified explicitly.
+- [ ] **HOST-01**: A libfuturo integrator can use a source-linked core-side handoff covering artifact acquisition, content/BIOS loading, inputs, errors, lifecycle, cadence and progress/save policies, mapped onto libfuturo's `lf_*` interface, with the required libfuturo-side contract extensions and adapter/registration work identified explicitly; libretro remains the working near-term path.
 
 ## Acceptance interpretation
 
@@ -120,14 +121,17 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
   media, absolute locations, payload identities, saves, captures and raw outputs
   outside Git/public CI. Plain optional play reports are welcome; agents own
   reproduction and regression work. No recurring owner UAT or labeling tasks.
-- HOST-01 is a provider deliverable. Actual Playstead installer/cache/adapter,
-  focus/controller/window/device ownership and launch/play/progress/return
-  acceptance belong to a separately scoped consumer step in Playstead. A
-  handoff or direct RetroArch run cannot be reported as actual Playstead support.
+- HOST-01 is a provider deliverable. The current libfuturo interface carries one
+  in-memory content span and no BIOS slot, so the handoff must map Glueyneo's
+  BIOS/multi-region media, input ports, cadence and save topology onto `lf_*`
+  and name the libfuturo-side contract extensions it requires. Actual libfuturo
+  adapter/registration, player/focus/device ownership and launch/play/progress/
+  return acceptance belong to a separately scoped libfuturo step. A handoff or
+  direct RetroArch run cannot be reported as actual libfuturo support.
 
 ## Future Requirements
 
-- A real Playstead consumer can launch these exact artifacts and supported
+- A real libfuturo consumer can launch these exact artifacts and supported
   content, deliver controls, use a declared progress policy and return cleanly
   to the library, proved with paired source/config/artifact evidence.
 - More selected titles/board families, P2 controls, alternate BIOS/AES and
@@ -144,7 +148,7 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 | Universal merged/split/clones, ZIP64, 7z, `.neo` or arbitrary BIOS modes | Format/board families add independent obligations; add only if a selected target demonstrably requires them. |
 | Full-game completion or universal hardware fidelity | Bounded meaningful play is the measurable next result. |
 | New GUI, collection workbench or generic launcher framework | RetroArch is already installed; setup must lead quickly to play. |
-| Actual Playstead source changes or native host implementation here | Consumer project ownership and a separate workflow boundary remain. |
+| Actual libfuturo source changes or native host implementation here | Consumer project ownership and a separate workflow boundary remain. |
 | P2 controls, memory cards, broad AES/protection/raster/peripheral families | Separate user-visible capabilities beyond the initial single-player targets. |
 | Browser, AI/TAS, speculative optimization or dependency rewrite | They do not address the observed ZIP-loading failure. |
 | Firmware/game distribution or automatic acquisition | Inputs remain privately supplied; metadata does not confer distribution rights. |
@@ -190,4 +194,4 @@ unmapped or duplicate requirements. Requirements and roadmap approval are
 complete; no implementation or phase acceptance is claimed.
 
 ---
-*Last updated: 2026-10-30 after approval of the mapped execution roadmap.*
+*Last updated: 2026-12-11; Phase 10/HOST-01 retargeted from Playstead to libfuturo. Original approval: 2026-10-30.*

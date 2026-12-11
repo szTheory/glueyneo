@@ -1,7 +1,7 @@
 ---
 gsd_state_version: "1.0"
 milestone: v0.3
-milestone_name: Ordinary ZIP play and Playstead readiness
+milestone_name: Ordinary ZIP play and libfuturo readiness
 current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5

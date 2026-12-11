@@ -4,7 +4,7 @@
 
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25 with explicit identity/debt override; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans complete, archived 2026-10-30 with approved nonblocking debt and scanner acknowledgments; [full roadmap](milestones/v0.2-ROADMAP.md).
-- 📋 **v0.3 Ordinary ZIP play and Playstead readiness** — Phases 08–10 approved 2026-10-30; Plan 08-06 execution completed on current source 450f88ae. Phase 08 remains incomplete pending phase-level gates; bounded frontend work was explicitly resumed on 2026-11-10.
+- 📋 **v0.3 Ordinary ZIP play and libfuturo readiness** — Phases 08–10 approved 2026-10-30; Plan 08-06 execution completed on current source 450f88ae. Phase 08 remains incomplete pending phase-level gates; bounded frontend work was explicitly resumed on 2026-11-10.
 
 ## Current position
 
@@ -39,7 +39,8 @@ All four v0.2 phases are complete; final executed plan **07-09**. All 16 require
 
 **Completed workflow:** `$gsd-new-milestone --ws cpu-bus-diagnostic-sdk-alpha`.
 The owner selected ordinary ZIP/BIOS loading for personal RetroArch gaming,
-with Last Blade 2 as the new target, then Playstead. The installed state switch
+with Last Blade 2 as the new target, then a libfuturo consumer handoff (Playstead
+remains longer-term). The installed state switch
 started planning v0.3. The user approved all [12 requirements](REQUIREMENTS.md)
 on 2026-10-30; they are mapped exactly once below. The user also approved this
 roadmap on 2026-10-30. Milestone initialization is complete; numbering continues
@@ -49,12 +50,12 @@ phase-level gates.
 
 [Archive index](milestones/README.md) · [Current state](STATE.md) · [v0.2 requirements](milestones/v0.2-REQUIREMENTS.md).
 
-## v0.3 — Ordinary ZIP play and Playstead readiness
+## v0.3 — Ordinary ZIP play and libfuturo readiness
 
 **Milestone goal:** A player can install the intended core, load an admitted
 ordinary game ZIP and BIOS in RetroArch, play the selected Metal Slug X scene
 and Last Blade 2 P1 match route, and use the declared progress policy. A
-source-linked provider handoff then enables separately scoped Playstead work.
+source-linked provider handoff then enables separately scoped libfuturo work.
 
 **Granularity:** coarse; three complete delivery boundaries. These are goals
 and acceptance criteria, not detailed implementation plans. The current
@@ -64,7 +65,7 @@ requirements and their acceptance interpretation remain authoritative.
 
 - [ ] **Phase 08: ZIP and BIOS first play** - Make the selected Metal Slug X ZIP usable in RetroArch with validated BIOS discovery, clear failures, an installable release and first-play instructions.
 - [ ] **Phase 09: Last Blade 2 and safe progress** - Support both selected archive layouts and a genuine Last Blade 2 profile with P1 match play and fresh-process continuation.
-- [ ] **Phase 10: Downloaded player proof and Playstead handoff** - Prove the complete delivered-artifact player route and supply the core-side consumer contract.
+- [ ] **Phase 10: Downloaded player proof and libfuturo handoff** - Prove the complete delivered-artifact player route and supply the core-side consumer contract.
 
 ## Phase Details
 
@@ -155,15 +156,15 @@ Plans:
 **Current route:** Complete Phase 08 aggregation and its installed Nyquist, security, review/disposition and fresh-verifier gates. Then freeze/review shared helpers, refresh Phase 09 Task 01, and continue Tasks 02/03 under their existing limits. The retained [Task 01 report](phases/09-last-blade-2-and-safe-progress/09-05-01-INPUT-COMPATIBILITY.md) binds its actual pass; it does not qualify subsequent helper revisions. Bounded frontend tests and owned-PID activation remain authorized for this autonomous run. Keep before/after process-set guards and cleanup; CUA app/path binding and OS permission changes remain outside this route. Phase 10 depends on accepted Phases 08 and 09.
 **UI hint**: no
 
-### Phase 10: Downloaded player proof and Playstead handoff
+### Phase 10: Downloaded player proof and libfuturo handoff
 
-**Goal**: A maintainer can reproduce the exact release-to-install-to-RetroArch player path, and a Playstead integrator can consume the working core's source-linked provider handoff with remaining consumer work explicit.
+**Goal**: A maintainer can reproduce the exact release-to-install-to-RetroArch player path, and a libfuturo integrator can consume the working core's source-linked provider handoff with remaining consumer and contract-extension work explicit.
 **Depends on**: Phase 08, Phase 09
 **Requirements**: DEL-08, HOST-01
 **Success Criteria** (what must be TRUE):
   1. A maintainer reproduces release acquisition, download verification, installation and actual RetroArch public-fixture startup, delivered input, audio, progress and orderly exit using the exact delivered artifacts and recorded source/configuration identities.
   2. Separately bound private evidence covers the admitted commercial ZIP/BIOS loading scope on the claimed frontend; public fixture results, dynamic-link metadata and build-tree runs are not substituted for that evidence, and unavailable outcomes remain explicit.
-  3. A Playstead integrator can follow a source-linked handoff for immutable artifact acquisition/layout, admitted content/BIOS, inputs, errors, lifecycle and progress policies; the remaining Playstead installer/adapter/device/progress implementation and paired launch/play/return acceptance are identified as separately scoped consumer work.
+  3. A libfuturo integrator can follow a source-linked handoff for immutable artifact acquisition/layout, admitted content/BIOS, inputs, errors, lifecycle and progress policies; the remaining libfuturo adapter/registration, BIOS and multi-region load extension, input ports, cadence and save-topology work, and paired launch/play/return acceptance are identified as separately scoped consumer work.
 **Plans**: TBD
 **UI hint**: no
 
@@ -245,7 +246,7 @@ incomplete until its installed phase-level gates pass.
 |-------|-----------|----------------|--------|-----------|
 | 08. ZIP and BIOS first play | v0.3 | 15/15 | Local behavior/docs verified; phase remains incomplete for DEL-07 separate shipping | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 4/5 | Wave 4 offline acceptance complete (140/140; review clear); Wave 5 actual acceptance in progress; FRONT-04 pending | - |
-| 10. Downloaded player proof and Playstead handoff | v0.3 | 0/TBD | Not started | - |
+| 10. Downloaded player proof and libfuturo handoff | v0.3 | 0/TBD | Not started | - |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
 duplicates. Requirements and roadmap approval are complete. Phase 08 Plan 06
@@ -259,7 +260,7 @@ isolated witness metadata after the final report commit, check immutable pins,
 strict-load fresh no-replace manifests, then run compatibility → route → matched
 audio → fresh continuation → both SRAM policies and all five raw validators.
 All normal runs remain background-only. Phase 08 is ready for its separate
-DEL-07 shipping step (`$gsd-ship --ws cpu-bus-diagnostic-sdk-alpha`); do not
+DEL-07 shipping step (`$gsd-ship 08 --ws cpu-bus-diagnostic-sdk-alpha`); do not
 publish or generate a new implementation gap plan merely to clear that gate.
 The current [goal report](phases/08-zip-and-bios-first-play/08-VERIFICATION.md)
 and [STATE](STATE.md) own exact remaining work. Phase 10 remains blocked by its
@@ -297,8 +298,8 @@ Phase 08 remains incomplete; shipping and Phase 09 do not start here.
 
 ## Next milestone outline
 
-Actual Playstead launch/play/progress/return is the preferred next consumer
-deliverable, separately owned and scoped in Playstead after the core path is
+Actual libfuturo launch/play/progress/return is the preferred next consumer
+deliverable, separately owned and scoped in libfuturo after the core path is
 useful. A reproduced personal-gaming or pacing blocker is the competing
 priority. The [rolling product roadmap](PRODUCT-ROADMAP.md) owns horizons,
 alternatives and promotion triggers; no later milestone is allocated.

@@ -46,7 +46,7 @@ Approved delivery sequence, Phases 08–10:
    controls/picture/sound and supported fresh-process state continuation.
    Fix concrete first faults and add regressions. Missing supplied firmware
    remains a prerequisite; do not silently replace the chosen title or media.
-3. **Downloaded player delivery and Playstead provider handoff.** Complete the
+3. **Downloaded player delivery and libfuturo provider handoff.** Complete the
    source-to-release-to-install-to-play consumer proof and core metadata/docs,
    preserving the existing release controls. Finish a narrow source-linked
    handoff for the consumer. Documentation and useful incremental artifacts
@@ -56,18 +56,21 @@ No implementation is claimed. P1 is the current gaming scope; a two-player
 requirement would be an explicit addition. Exact set/layout/checkpoint and
 memory budgets belong to discussion/design after these requirements are agreed.
 
-## Next preferred — actual Playstead play
+## Next preferred — actual libfuturo play
 
-Implement and prove a Playstead-owned consumer using supported content and
+Implement and prove a libfuturo-owned consumer using supported content and
 exact source/artifact/config identities: library action → load → working
 controls/picture/sound → declared progress handling → orderly library return.
-The shortest candidate is an external RetroArch host plus Glueyneo core;
-current Playstead still needs composite artifact/BIOS/adapter work. Its working
-tree is active and must be rechecked before implementation.
+libfuturo links cores in-process through a static adapter with no plugin ABI;
+its `lf_load` takes one in-memory content span and has no BIOS slot, so Neo Geo
+support also needs libfuturo-side contract extensions (BIOS plus ROM
+regions/archives, input ports, master-clock cadence, save topology). libretro
+remains the working near-term path. Playstead remains a longer-term consumer
+target.
 
 **Promotion trigger:** ordinary RetroArch play is useful, provider artifacts
 and policies are available, and the consumer project is explicitly scoped.
-A handoff, fixture harness or direct RetroArch run does not satisfy Playstead
+A handoff, fixture harness or direct RetroArch run does not satisfy libfuturo
 acceptance. Exact Continue/history requires its own host capture/load and durable
 progress policy; recent-play UI alone establishes none of that.
 
@@ -115,6 +118,7 @@ needs rather than delaying the immediate gaming path.
 | 2026-10-30 | Ship useful player slices through existing machinery | Public v0.2.3 CI/CD and download exist; remaining work is user-facing loading/install/actual-host proof, not a new release framework. |
 | 2026-10-30 | Retain separate provider/consumer boundaries and trigger-based horizons | Source inspection and Muhtari lessons support ownership separation; current Playstead source is mutable and unqualified for Neo Geo. |
 | 2026-11-09 | Keep C the default and defer any `ymfm` C port | The user prefers straight C, considers C++ compiler support broadly mature, and accepts this isolated best-in-class sound dependency behind a private C interface. Porting may be substantial; revisit a gradual strangler-style C replacement only if a concrete portability problem appears. Backlog Phase 999.1 captures the option. |
+| 2026-12-11 | Retarget the Phase 10 consumer handoff from Playstead to libfuturo | The user reports Playstead is not ready yet; libfuturo is the near-term embedding target, with libretro as the working path in the meantime. libfuturo's current single-span `lf_load` lacks a BIOS slot, so the handoff must name its contract extensions. Playstead stays longer-term. |
 
 Primary evidence and tradeoffs:
 [ZIP/profile discovery](../../preparation/2026-10-30-zip-profile-discovery.md),
