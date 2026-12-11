@@ -106,14 +106,6 @@ SOURCE_FINDING_DISPOSITIONS = {
         "rules": {"private-identity"},
         "reason": "upstream public copyright contacts in unchanged zlib.h at da607da739fa6047df13e66a2af6b8bec7c2a498",
     },
-    ("tests/libretro/retroarch_smoke.py", "804e015cd02f24a2cbccf4f601c0de9e2668d5ec5788a42674def62fe9183107"): {
-        "rules": {"machine-identifier"},
-        "reason": "serial is a zero-initialized Carbon ProcessSerialNumber local variable, not a host identifier value",
-    },
-    ("tests/consumers/test_example_docs.py", "5dcfdcf13cfeff8d9529ecfc7746edce959bb505305ed7de2bdae3cb03f20d5b"): {
-        "rules": {"private-url"},
-        "reason": "the reviewed Visual Studio guide regression retains a synthetic localhost port-9 proxy; exact path and bytes are bound",
-    },
 }
 # Exact immutable history objects audited as bounded false positives. These
 # dispositions are tied to object IDs, not paths or rule classes globally:
