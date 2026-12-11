@@ -159,7 +159,7 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 6 | `memory` | Bounded allocation for the import failed | Free memory and retry |
 | 7 | `ambiguous` | Duplicate raw member name, more than one valid end record, conflicting role bytes or complete MSX and LB2 images in one archive | Remove the conflicting or competing image; ZIP order never selects a winner |
 | 8 | `missing_input` | A game or BIOS path does not exist or cannot be read | Check both paths |
-| 9 | `unsupported_set` | Game archive has a member that is not in the supported set, a wrong size or identity, or the set is incomplete | Supply the supported game archive |
+| 9 | `unsupported_set` | Game archive has a member that is not in the supported set, a wrong size or identity, or the set is incomplete. Glueyneo currently loads Metal Slug X (`mslugx`) and The Last Blade 2 (`lastbld2`) archives | Supply one of the two supported game archives |
 | 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
 | 11 | `bios_incompatible` | The selected main BIOS or optional audio BIOS member has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |

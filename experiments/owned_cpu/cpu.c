@@ -2349,6 +2349,37 @@ static void arithmetic_shift_left_word_data_register(owned_cpu *cpu,
     cpu->sr = flags;
 }
 
+/* ASL.B immediate-count form, admitted for the exact form reached by the
+ * bounded Metal Slug X route. Preserve Dn's upper 24 bits; overflow records
+ * any sign transition during the low-byte shift. */
+static void arithmetic_shift_left_byte_data_register(owned_cpu *cpu,
+                                                     unsigned reg,
+                                                     unsigned count) {
+    const uint32_t before = cpu->data_registers[reg];
+    uint8_t result = (uint8_t)before;
+    unsigned last_out = 0u;
+    unsigned overflow = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        const unsigned old_sign = (unsigned)(result >> 7);
+        last_out = old_sign;
+        result = (uint8_t)(result << 1);
+        const unsigned new_sign = (unsigned)(result >> 7);
+        if (old_sign != new_sign) overflow = 1u;
+    }
+
+    uint16_t flags = (uint16_t)(cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (count == 0u)
+        flags = (uint16_t)(flags | (cpu->sr & SR_X));
+    else if (last_out != 0u)
+        flags = (uint16_t)(flags | SR_C | SR_X);
+    if ((result & UINT8_C(0x80)) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    if (overflow != 0u) flags = (uint16_t)(flags | SR_V);
+    cpu->data_registers[reg] = (before & UINT32_C(0xffffff00)) | result;
+    cpu->sr = flags;
+}
+
 /* Logical shift right for register-result data-register forms. Width is in
  * bytes (1, 2 or 4); the decoder preflights timing before committing state. */
 static void logical_shift_right_data_register(owned_cpu *cpu, unsigned reg,
@@ -2513,6 +2544,32 @@ static void rotate_left_word_data_register_through_extend(
     for (unsigned step = 0u; step < count; ++step) {
         last_out = (unsigned)((result >> 15) & UINT16_C(1));
         result = (uint16_t)((uint16_t)(result << 1) | (uint16_t)extend);
+        extend = last_out;
+    }
+
+    uint16_t flags = (uint16_t)(cpu->sr &
+        (uint16_t)~SR_ARITHMETIC_FLAGS);
+    if (last_out != 0u) flags = (uint16_t)(flags | SR_X | SR_C);
+    if ((result & UINT16_C(0x8000)) != 0u)
+        flags = (uint16_t)(flags | SR_N);
+    if (result == 0u) flags = (uint16_t)(flags | SR_Z);
+    cpu->data_registers[reg] = (before & UINT32_C(0xffff0000)) |
+                               (uint32_t)result;
+    cpu->sr = flags;
+}
+
+/* ROXR.W immediate-count form, admitted for the exact form reached by the
+ * bounded Metal Slug X route. Rotate one bit at a time through X so word-sized
+ * results, flags and preserved upper Dn bits are explicit and defined. */
+static void rotate_right_word_data_register_through_extend(
+    owned_cpu *cpu, unsigned reg, unsigned count) {
+    const uint32_t before = cpu->data_registers[reg];
+    uint16_t result = (uint16_t)before;
+    unsigned extend = (cpu->sr & SR_X) != 0u ? 1u : 0u;
+    unsigned last_out = 0u;
+    for (unsigned step = 0u; step < count; ++step) {
+        last_out = (unsigned)(result & UINT16_C(1));
+        result = (uint16_t)((result >> 1) | (uint16_t)(extend << 15));
         extend = last_out;
     }
 
@@ -8223,6 +8280,39 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         rotate_left_word_data_register_through_extend(
             cpu, (unsigned)(*opcode & 7u), count);
         *cycles = rotate_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe050)) {
+        /* ROXR.W #<1..8>,Dn, reached by the bounded Metal Slug X route. The
+         * immediate-count field zero means eight; each step rotates the old
+         * X into bit 15 and the old bit 0 into both X and C. Dn's upper word
+         * is preserved, N/Z follow the result and V clears. PRM §4 ROXL/ROXR
+         * pp. 4-163–4-165 defines the operation and flags; UM Rev. 9.1 Table
+         * 8-7 p. 8-6 gives word-register timing of 6+2n (1/0). Dynamic ROXR,
+         * byte/long sizes and memory forms remain unsupported. */
+        unsigned count = (unsigned)((*opcode >> 9) & 7u);
+        if (count == 0u) count = 8u;
+        const uint64_t rotate_cycles = UINT64_C(6) +
+                                       (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, rotate_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        rotate_right_word_data_register_through_extend(
+            cpu, (unsigned)(*opcode & 7u), count);
+        *cycles = rotate_cycles;
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe100)) {
+        /* ASL.B #<1..8>,Dn, reached by the bounded Metal Slug X route. Count
+         * field zero means eight. X/C take the last bit shifted out; V is set
+         * when the sign bit changes at any step, and N/Z follow the final
+         * byte. PRM §4 ASL/ASR pp. 4-21–4-23 defines operation and flags;
+         * UM Rev. 9.1 Table 8-7 p. 8-6 gives byte register timing 6+2n (1/0).
+         * Dynamic counts and memory forms remain unsupported. */
+        unsigned count = (unsigned)((*opcode >> 9) & 7u);
+        if (count == 0u) count = 8u;
+        const uint64_t shift_cycles = UINT64_C(6) +
+                                      (uint64_t)(2u * count);
+        status = preflight_event(cpu, STEP_INSTRUCTION, shift_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        arithmetic_shift_left_byte_data_register(
+            cpu, (unsigned)(*opcode & 7u), count);
+        *cycles = shift_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xe180)) {
         /* ASL.L #<1..8>,Dn, reached by the bounded Phase 09 route. Count field
          * zero means eight. X/C take the last bit shifted out; V is set when
@@ -10742,6 +10832,23 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_reg,
             cpu->address_registers[destination_reg] + immediate);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x90c0)) {
+        /* SUBA.W Dm,An is the reached word register-direct source form.
+         * Sign-extend the low word of Dm before subtracting it from all 32
+         * bits of An; SUBA leaves every condition code unchanged. UM Rev. 9.1
+         * Table 8-4 p. 8-4 gives the SUB byte/word op<ea>,An base as 8(1/0)+;
+         * register-direct has no additional EA clocks, so this is eight
+         * clocks, one opcode read and no writes. PRM §4 SUBA pp. 4-177–4-178
+         * specifies sign extension of the word source and unchanged condition
+         * codes. Other SUBA word source EAs remain gated separately. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        write_address_register(cpu, destination_reg,
+            cpu->address_registers[destination_reg] -
+            sign_extend_word((uint16_t)cpu->data_registers[source_reg]));
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x91c0)) {
         /* SUBA.L Dm,An is the reached long register-direct source form.
          * Subtract all 32 bits of Dm from An and leave every condition code

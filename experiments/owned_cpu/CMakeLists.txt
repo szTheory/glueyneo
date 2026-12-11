@@ -136,6 +136,18 @@ add_test(NAME owned_cpu_suba_long_data_register_to_address_register
 set_tests_properties(owned_cpu_suba_long_data_register_to_address_register PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_suba_word_data_register_to_address_register
+  COMMAND owned_cpu_semantics --test
+          suba_word_data_register_to_address_register_sign_extends_in_8_cycles)
+set_tests_properties(owned_cpu_suba_word_data_register_to_address_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_suba_word_direct_neighbors
+  COMMAND owned_cpu_semantics --test
+          suba_word_data_register_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_suba_word_direct_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_move_word_an_to_indirect
   COMMAND owned_cpu_semantics --test
           move_word_address_register_to_address_indirect_covers_all_pairs_in_8_cycles)
@@ -170,6 +182,30 @@ add_test(NAME owned_cpu_lsr_word_register_count_neighbors
   COMMAND owned_cpu_semantics --test
           lsr_word_register_count_neighbors_stay_unsupported)
 set_tests_properties(owned_cpu_lsr_word_register_count_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_roxr_word_immediate_count
+  COMMAND owned_cpu_semantics --test
+          roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles)
+set_tests_properties(owned_cpu_roxr_word_immediate_count PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_roxr_word_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          roxr_word_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_roxr_word_immediate_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_asl_byte_immediate_count
+  COMMAND owned_cpu_semantics --test
+          asl_byte_immediate_count_shifts_in_6_plus_2n_cycles)
+set_tests_properties(owned_cpu_asl_byte_immediate_count PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_asl_byte_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          asl_byte_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_asl_byte_immediate_neighbors PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
 add_test(NAME owned_cpu_add_byte_pc_indexed_source

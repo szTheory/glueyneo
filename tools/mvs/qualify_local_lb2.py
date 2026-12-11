@@ -4511,11 +4511,13 @@ def private_main_cpu_fault_diagnostic(log: Path) -> dict[str, object]:
     except OSError:
         return {**unavailable, "reason": "log-unavailable"}
 
-    prefix = b"glueyneo: MVS private first fault: "
-    line = next((item for item in contents.splitlines()
-                 if prefix in item), None)
-    if line is None:
+    prefixes = (b"glueyneo: MVS first fault: ",
+                b"glueyneo: MVS private first fault: ")
+    found = next(((item, prefix) for item in contents.splitlines()
+                  for prefix in prefixes if prefix in item), None)
+    if found is None:
         return {"schema": unavailable["schema"], "status": "not-observed"}
+    line, prefix = found
     marker_offset = line.find(prefix)
     if (len(line) > MAX_MAIN_CPU_FAULT_LINE_BYTES or
             line.count(prefix) != 1):

@@ -9758,15 +9758,15 @@ static void lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
 }
 
 /* Immediate-count LSL and ASL.W/L register forms are covered separately;
- * register-count LSL, ASL.B, and memory forms remain outside this family.
- * ASR register-result forms are covered separately. */
+ * register-count LSL and memory forms remain outside this family. ASL.B
+ * immediate is covered separately; ASR register-result forms are covered
+ * separately. */
 static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
         {{0xe1, 0x28}, "LSL.B D0,D0"},
-        {{0xe3, 0x00}, "ASL.B #1,D0"},
         {{0xe3, 0xd0}, "LSL.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -11538,6 +11538,120 @@ static void roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(
     }
 }
 
+/* ROXR.W #<1..8>,Dn reached by the bounded Metal Slug X route. PRM §4
+ * ROXL/ROXR pp. 4-163–4-165 defines a right rotate through X: old bit 0
+ * enters X/C and the old X enters bit 15. UM Rev. 9.1 Table 8-7 p. 8-6 gives
+ * 6+2n clocks for word-register forms. */
+static void roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(void) {
+    static const uint16_t initial_words[8] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x8000),
+        UINT16_C(0x8001), UINT16_C(0x7fff), UINT16_C(0xffff),
+        UINT16_C(0x5555), UINT16_C(0xa55a)};
+
+    for (unsigned initial_extend = 0u; initial_extend < 2u;
+         ++initial_extend) {
+        if (initial_extend != 0u) setUp();
+        create_cpu();
+        uint8_t program[128];
+        size_t length = 0u;
+        for (unsigned count_field = 0u; count_field < 8u; ++count_field) {
+            for (unsigned destination = 0u; destination < 8u; ++destination) {
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xe050) |
+                    (uint16_t)(count_field << 9) | (uint16_t)destination);
+                emit_word(program, &length, opcode);
+            }
+        }
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = UINT32_C(0xa5300000) |
+                ((uint32_t)reg << 16) | initial_words[reg];
+        }
+        before.sr = initial_extend != 0u
+            ? UINT16_C(0x271f) : UINT16_C(0x270f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        uint32_t expected_registers[8];
+        memcpy(expected_registers, before.data_registers,
+               sizeof(expected_registers));
+        uint16_t expected_sr = before.sr;
+        uint32_t expected_pc = UINT32_C(0x100);
+        for (unsigned count_field = 0u; count_field < 8u; ++count_field) {
+            const unsigned count = count_field == 0u ? 8u : count_field;
+            const uint64_t cycles = UINT64_C(6) +
+                                    (uint64_t)(2u * count);
+            for (unsigned destination = 0u; destination < 8u; ++destination) {
+                const uint32_t before_value = expected_registers[destination];
+                uint16_t word = (uint16_t)before_value;
+                unsigned extend = (expected_sr & UINT16_C(0x0010)) != 0u;
+                unsigned last_out = 0u;
+                for (unsigned step = 0u; step < count; ++step) {
+                    last_out = (unsigned)(word & UINT16_C(1));
+                    word = (uint16_t)((word >> 1) |
+                                      (uint16_t)(extend << 15));
+                    extend = last_out;
+                }
+                expected_registers[destination] =
+                    (before_value & UINT32_C(0xffff0000)) | (uint32_t)word;
+                expected_sr = (uint16_t)(expected_sr &
+                    (uint16_t)~UINT16_C(0x001f));
+                if (extend != 0u) expected_sr |= UINT16_C(0x0011);
+                if ((word & UINT16_C(0x8000)) != 0u)
+                    expected_sr |= UINT16_C(0x0008);
+                if (word == 0u) expected_sr |= UINT16_C(0x0004);
+
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result run = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, run.reason,
+                    "ROXR.W immediate-count instruction must execute");
+                TEST_ASSERT_EQUAL_UINT64(cycles, run.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                expected_pc += UINT32_C(2);
+                TEST_ASSERT_EQUAL_HEX32(expected_pc, after.pc);
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    TEST_ASSERT_EQUAL_HEX32(expected_registers[reg],
+                                            after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            }
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Only immediate-count ROXR.W to Dn is admitted. Dynamic count, the long
+ * width, and memory destinations remain unsupported. */
+static void roxr_word_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe2, 0x70}, "ROXR.W D1,D0"},
+        {{0xe2, 0x90}, "ROXR.L #1,D0"},
+        {{0xe4, 0xd0}, "ROXR.W (A0)"},
+        {{0xe4, 0xe8}, "ROXR.W d16(A0)"},
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
+                                                      2u);
+        tearDown();
+    }
+}
+
 /* Only immediate-count ROXL.W to Dn is admitted. Dynamic count, other widths,
  * and memory destinations remain unsupported. */
 static void roxl_word_immediate_neighbors_stay_unsupported(void) {
@@ -11561,14 +11675,13 @@ static void roxl_word_immediate_neighbors_stay_unsupported(void) {
 }
 
 /* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:
- * LSR.B Dm,Dn; ASL.B #n,Dn; LSR.W Dn (invalid memory-form EA). */
+ * LSR.B Dm,Dn; LSR.W Dn (invalid memory-form EA). */
 static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
         {{0xe0, 0x28}, "LSR.B D0,D0"},
-        {{0xe3, 0x00}, "ASL.B #1,D0"},
         {{0xe2, 0xc0}, "LSR.W D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -11584,8 +11697,9 @@ static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
-/* Only the immediate-count byte register ROXR form is admitted. Dynamic
- * ROXR, other widths/directions and memory destinations remain unsupported. */
+/* Only the immediate-count byte and word register ROXR forms are admitted.
+ * Dynamic ROXR, the long width, other directions and memory destinations
+ * remain unsupported. */
 static void roxr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -11593,7 +11707,6 @@ static void roxr_byte_immediate_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0xe2, 0x30}, "ROXR.B D1,D0"},
         {{0xe3, 0x10}, "ROXL.B #1,D0"},
-        {{0xe2, 0x50}, "ROXR.W #1,D0"},
         {{0xe4, 0xd0}, "ROXR.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -12745,12 +12858,124 @@ static void asl_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     }
 }
 
+static void asl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
+    static const uint8_t operands[] = {
+        UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0x40), UINT8_C(0x7f),
+        UINT8_C(0x80), UINT8_C(0x81), UINT8_C(0xc0), UINT8_C(0xff),
+    };
+    for (unsigned count_field = 0u; count_field < 8u; ++count_field) {
+        const unsigned count = count_field == 0u ? 8u : count_field;
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            for (size_t operand_index = 0u;
+                 operand_index < sizeof(operands) / sizeof(operands[0]);
+                 ++operand_index) {
+                for (unsigned old_extend = 0u; old_extend < 2u; ++old_extend) {
+                    setUp();
+                    create_cpu();
+                    const uint16_t opcode = (uint16_t)(UINT16_C(0xe100) |
+                        (uint16_t)(count_field << 9) | (uint16_t)reg);
+                    uint8_t program[2];
+                    size_t length = 0u;
+                    emit_word(program, &length, opcode);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      reset_with_program(program, length));
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned other = 0u; other < 8u; ++other)
+                        before.data_registers[other] =
+                            UINT32_C(0xa5a50000) | (uint32_t)other;
+                    const uint8_t operand = operands[operand_index];
+                    before.data_registers[reg] =
+                        UINT32_C(0xcafe0000) | (uint32_t)operand;
+                    before.sr = old_extend != 0u ? UINT16_C(0x271f)
+                                                 : UINT16_C(0x270f);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_restore_state(cpu, &before));
+
+                    const uint8_t shifted = (uint8_t)(
+                        (uint32_t)operand << count);
+                    const unsigned last_out =
+                        (unsigned)((operand >> (8u - count)) & UINT8_C(1));
+                    const unsigned sign_run_bits = count + 1u;
+                    const uint32_t sign_run_mask =
+                        (UINT32_C(1) << sign_run_bits) - UINT32_C(1);
+                    const uint32_t high_sign_run = count == 8u
+                        ? (uint32_t)operand
+                        : (uint32_t)operand >> (8u - sign_run_bits);
+                    const unsigned overflow = high_sign_run != 0u &&
+                        high_sign_run != sign_run_mask;
+                    uint16_t expected_sr = (uint16_t)(before.sr &
+                        (uint16_t)~UINT16_C(0x001f));
+                    if (last_out != 0u)
+                        expected_sr = (uint16_t)(expected_sr |
+                            UINT16_C(0x0011));
+                    if ((shifted & UINT8_C(0x80)) != 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                    if (shifted == 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                    if (overflow != 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+
+                    const uint64_t cycles = UINT64_C(6) +
+                                            (uint64_t)(2u * count);
+                    const size_t reads_before = memory.reads;
+                    const size_t writes_before = memory.write_attempts;
+                    const owned_cpu_run_result result =
+                        owned_cpu_run(cpu, cycles);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                    TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                            memory.read_addresses[reads_before]);
+                    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                    owned_cpu_state after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &after));
+                    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                    for (unsigned other = 0u; other < 8u; ++other) {
+                        const uint32_t expected_data = other == reg
+                            ? (before.data_registers[reg] & UINT32_C(0xffffff00)) |
+                                (uint32_t)shifted
+                            : before.data_registers[other];
+                        TEST_ASSERT_EQUAL_HEX32(expected_data,
+                                                after.data_registers[other]);
+                        TEST_ASSERT_EQUAL_HEX32(before.address_registers[other],
+                                                after.address_registers[other]);
+                    }
+                    tearDown();
+                }
+            }
+        }
+    }
+}
+
+static void asl_byte_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe1u, 0x20u}, "ASL.B D0,D0"},
+        {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
+        {{0xe1u, 0xd0u}, "ASL.W (A0)"},
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(
+            neighbors[index].program, sizeof(neighbors[index].program));
+        tearDown();
+    }
+}
+
 static void asl_long_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe3u, 0x00u}, "ASL.B #1,D0"},
         {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
         {{0xe1u, 0xd0u}, "ASL.W (A0)"},
     };
@@ -12768,7 +12993,6 @@ static void asl_word_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe3u, 0x00u}, "ASL.B #1,D0"},
         {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
         {{0xe1u, 0xd0u}, "ASL.W (A0)"},
         {{0xe0u, 0xfau}, "ASR.W d16(PC)"},
@@ -13099,7 +13323,6 @@ static void asr_register_count_register_forms_cover_widths_counts_and_aliases(vo
 
 static void asr_register_result_unlisted_forms_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0xe1u, 0x00u}, /* ASL.B #1,D0 */
         {0xe1u, 0x20u}, /* ASL.B D0,D0 */
         {0xe0u, 0xc0u}, /* invalid Dn EA in word-memory shift encoding */
         {0xe0u, 0xfa}, /* ASR.W (d16,PC) */
@@ -37626,9 +37849,114 @@ static void suba_long_data_register_to_address_register_covers_all_pairs_in_8_cy
     cpu = NULL;
 }
 
+static void suba_word_data_register_to_address_register_sign_extends_in_8_cycles(void) {
+    static const uint32_t data_values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x00007fff), UINT32_C(0x00008000),
+        UINT32_C(0x0000ffff), UINT32_C(0x12345678),
+        UINT32_C(0xffff8000), UINT32_C(0xffffffff),
+    };
+    static const uint32_t address_values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0xffffffff),
+        UINT32_C(0x80000000), UINT32_C(0x7fffffff),
+        UINT32_C(0x10000000), UINT32_C(0x12345678),
+        UINT32_C(0x00000001), UINT32_C(0xdeadbeef),
+    };
+    uint8_t program[4] = {0u, 0u, 0u, 0u};
+
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, sizeof(program)));
+    owned_cpu_state reset_state;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &reset_state));
+
+    const size_t writes_start = memory.write_attempts;
+    for (unsigned source = 0u; source < 8u; ++source) {
+        for (unsigned destination = 0u; destination < 8u; ++destination) {
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x90c0) |
+                (uint16_t)(destination << 9) | (uint16_t)source);
+            memory.rom[0x100u] = (uint8_t)(opcode >> 8);
+            memory.rom[0x101u] = (uint8_t)opcode;
+
+            owned_cpu_state before = reset_state;
+            before.sr = ((source + destination) & 1u) == 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x2700);
+            before.usp = UINT32_C(0x1d0);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = data_values[reg];
+                before.address_registers[reg] = address_values[reg];
+            }
+            before.ssp = before.address_registers[7];
+            const uint32_t expected_destination =
+                address_values[destination] -
+                expected_sign_extend_word((uint16_t)data_values[source]);
+
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+            const size_t reads_before = memory.reads;
+            const size_t ordered_before = memory.ordered_read_count;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(8));
+            TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, result.reason,
+                                      "SUBA.W Dm,An must be supported");
+            TEST_ASSERT_EQUAL_UINT64(8u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(writes_start, memory.write_attempts);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                    memory.read_addresses[reads_before]);
+            TEST_ASSERT_EQUAL_UINT(1u,
+                                   memory.ordered_read_count - ordered_before);
+            TEST_ASSERT_EQUAL_UINT8(2u, memory.ordered_read_widths[ordered_before]);
+
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+            TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(
+                destination == 7u ? expected_destination : before.ssp,
+                after.ssp);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(
+                    reg == destination ? expected_destination
+                                       : before.address_registers[reg],
+                    after.address_registers[reg]);
+            }
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
+static void suba_word_data_register_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
+        {{0x90u, 0xc8u}, "SUBA.W A0,A0"},
+        {{0x90u, 0xd0u}, "SUBA.W (A0),A0"},
+        {{0x90u, 0xe8u}, "SUBA.W d16(A0),A0"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(0u, result.elapsed_cycles,
+                                         neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, result.instructions,
+                                       neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(0u, memory.write_attempts,
+                                       neighbors[index].name);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
 static void suba_long_displacement_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
-        {{0x90u, 0xc0u}, "SUBA.W D0,A0"},
         {{0x91u, 0xc8u}, "SUBA.L A0,A0"},
         {{0x91u, 0xd0u}, "SUBA.L (A0),A0"},
         {{0x91u, 0xf0u}, "SUBA.L (d8,A0,X0),A0"},
@@ -37657,7 +37985,6 @@ static void suba_long_displacement_neighbors_stay_unsupported(void) {
 
 static void suba_word_immediate_to_address_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
-        {{0x90u, 0xc0u}, "SUBA.W D0,A0"},
         {{0x90u, 0xd0u}, "SUBA.W (A0),A0"},
         {{0x91u, 0xfcu}, "SUBA.L #imm,A0"},
     };
@@ -43307,6 +43634,12 @@ int main(int argc, char **argv) {
                         "suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles") == 0)
             RUN_TEST(suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);
         else if (strcmp(argv[2],
+                        "suba_word_data_register_to_address_register_sign_extends_in_8_cycles") == 0)
+            RUN_TEST(suba_word_data_register_to_address_register_sign_extends_in_8_cycles);
+        else if (strcmp(argv[2],
+                        "suba_word_data_register_neighbors_stay_unsupported") == 0)
+            RUN_TEST(suba_word_data_register_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "suba_long_displacement_neighbors_stay_unsupported") == 0)
             RUN_TEST(suba_long_displacement_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
@@ -43325,11 +43658,23 @@ int main(int argc, char **argv) {
                         "roxr_byte_immediate_neighbors_stay_unsupported") == 0)
             RUN_TEST(roxr_byte_immediate_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles") == 0)
+            RUN_TEST(roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
+        else if (strcmp(argv[2],
+                        "roxr_word_immediate_neighbors_stay_unsupported") == 0)
+            RUN_TEST(roxr_word_immediate_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles") == 0)
             RUN_TEST(roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
         else if (strcmp(argv[2],
                         "roxl_word_immediate_neighbors_stay_unsupported") == 0)
             RUN_TEST(roxl_word_immediate_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
+                        "asl_byte_immediate_count_shifts_in_6_plus_2n_cycles") == 0)
+            RUN_TEST(asl_byte_immediate_count_shifts_in_6_plus_2n_cycles);
+        else if (strcmp(argv[2],
+                        "asl_byte_immediate_neighbors_stay_unsupported") == 0)
+            RUN_TEST(asl_byte_immediate_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
                         "asl_long_immediate_count_shifts_in_8_plus_2n_cycles") == 0)
             RUN_TEST(asl_long_immediate_count_shifts_in_8_plus_2n_cycles);
@@ -43720,6 +44065,8 @@ int main(int argc, char **argv) {
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
     RUN_TEST(roxr_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
+    RUN_TEST(roxr_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
     RUN_TEST(roxl_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
@@ -43728,6 +44075,8 @@ int main(int argc, char **argv) {
     RUN_TEST(lsr_word_register_count_neighbors_stay_unsupported);
     RUN_TEST(lsr_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(lsr_long_immediate_neighbors_stay_unsupported);
+    RUN_TEST(asl_byte_immediate_count_shifts_in_6_plus_2n_cycles);
+    RUN_TEST(asl_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(asl_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(asl_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(asl_word_immediate_count_shifts_in_6_plus_2n_cycles);
@@ -43935,6 +44284,8 @@ int main(int argc, char **argv) {
     RUN_TEST(suba_word_immediate_to_address_register_neighbors_stay_unsupported);
     RUN_TEST(suba_long_displacement_to_address_register_covers_all_pairs_in_18_cycles);
     RUN_TEST(suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);
+    RUN_TEST(suba_word_data_register_to_address_register_sign_extends_in_8_cycles);
+    RUN_TEST(suba_word_data_register_neighbors_stay_unsupported);
     RUN_TEST(suba_long_displacement_neighbors_stay_unsupported);
     RUN_TEST(andi_word_immediate_to_absolute_long_ands_in_24_cycles);
     RUN_TEST(andi_word_immediate_to_absolute_long_odd_target_takes_vector_three);

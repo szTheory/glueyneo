@@ -54,9 +54,7 @@ static bool av_timing_update_pending;
 static size_t mvs_state_capacity;
 static bool mvs_start_indication_logged;
 static bool mvs_runtime_failure_logged;
-#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
 static bool mvs_first_failure_logged;
-#endif
 static unsigned mvs_video_frames;
 static uint32_t pixels[GN_FRAME_WIDTH * GN_FRAME_HEIGHT];
 static int16_t audio_samples[GN_AUDIO_MAX_FRAMES * 2u];
@@ -485,25 +483,26 @@ static void log_mvs_runtime_failure(const char *message) {
     mvs_runtime_failure_logged = true;
 }
 
-#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
-/* The local qualification core retains the first structured guest failure in
- * its private process log. This bounded row contains execution coordinates,
- * never media bytes, paths, or digest material. */
+/* Retain the first structured guest failure in the frontend log. This bounded
+ * row contains execution coordinates, never media bytes, paths, or digest
+ * material. It is logged once per loaded instance and stays within the fixed
+ * frontend log budget. */
 static void log_mvs_first_failure(void) {
     if (log_cb == NULL || mvs_first_failure_logged) return;
     gn_mvs_failure failure;
     if (gn_private_mvs_failure(instance, &failure) != GN_STATUS_OK) {
         mvs_first_failure_logged = true;
         log_mvs_outcome(RETRO_LOG_ERROR,
-                        "glueyneo: MVS private first fault unavailable");
+                        "glueyneo: MVS first fault unavailable");
         return;
     }
     mvs_first_failure_logged = true;
-    log_cb(RETRO_LOG_ERROR,
-        "glueyneo: MVS private first fault: valid=%u component=%u stage=%u"
+    char line[256];
+    const int written = snprintf(line, sizeof(line),
+        "glueyneo: MVS first fault: valid=%u component=%u stage=%u"
         " reason=%u site=%u cause=%u status=%u pc_valid=%u pc=%08" PRIx32
         " opcode_valid=%u opcode=%04" PRIx16
-        " bus_valid=%u bus_operation=%u bus_width=%u bus_address=%08" PRIx32 "\n",
+        " bus_valid=%u bus_operation=%u bus_width=%u bus_address=%08" PRIx32,
         (unsigned)failure.valid, (unsigned)failure.component,
         (unsigned)failure.stage, (unsigned)failure.reason,
         (unsigned)failure.site, (unsigned)failure.device_cause,
@@ -511,8 +510,8 @@ static void log_mvs_first_failure(void) {
         failure.pc, (unsigned)failure.opcode_valid, failure.opcode,
         (unsigned)failure.bus_access_valid, (unsigned)failure.operation,
         (unsigned)failure.bus_width, failure.bus_address);
+    if (written > 0) log_cb(RETRO_LOG_ERROR, "%s\n", line);
 }
-#endif
 
 static bool reject_mvs(const char *message) {
     log_mvs_outcome(RETRO_LOG_ERROR, message);
@@ -539,9 +538,7 @@ static void unload_instance(void) {
     av_timing_update_pending = false;
     mvs_start_indication_logged = false;
     mvs_runtime_failure_logged = false;
-#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
     mvs_first_failure_logged = false;
-#endif
     mvs_video_frames = 0u;
     mvs_audio_capacity_frames = 0u;
     mvs_state_capacity = 0u;
@@ -1140,7 +1137,7 @@ static const char *archive_player_message(gn_mvs_archive_status status,
         case GN_MVS_ARCHIVE_MISSING_INPUT:
             return "glueyneo: Selected media or BIOS could not be read. Check the files and access permissions.";
         case GN_MVS_ARCHIVE_UNSUPPORTED_SET:
-            return "glueyneo: This game ZIP is not the supported set. Use the supported game archive layout.";
+            return "glueyneo: This game ZIP is not a supported set. Glueyneo currently loads Metal Slug X (mslugx) and The Last Blade 2 (lastbld2) archives.";
         case GN_MVS_ARCHIVE_OUTPUT:
             return "glueyneo: Game data could not be prepared in memory. Free memory and retry.";
         case GN_MVS_ARCHIVE_OK:
@@ -1412,9 +1409,8 @@ void retro_run(void) {
             continuation_incomplete();
 #endif
             log_mvs_runtime_failure(failure_message);
-#ifdef GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC
-            log_mvs_first_failure();
-#endif
+            if (result.reason == GN_RUN_FAULT)
+                log_mvs_first_failure();
             submit_blank_video_frame();
             return;
         }

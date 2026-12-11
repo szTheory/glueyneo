@@ -3358,7 +3358,13 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(retro_load_game(&game));
     expect_one_log_line("glueyneo: MVS bundle loaded");
     retro_run();
-    expect_one_log_line("glueyneo: MVS guest run fault");
+    assert(log_line_count == 2u);
+    assert(strcmp(log_lines[0], "glueyneo: MVS guest run fault") == 0);
+    static const char fault_prefix[] = "glueyneo: MVS first fault: ";
+    assert(strncmp(log_lines[1], fault_prefix, sizeof(fault_prefix) - 1u) == 0);
+    assert(strstr(log_lines[1], "status=16") != NULL);
+    assert(strstr(log_lines[1], "pc_valid=1") != NULL);
+    log_line_count = 0u;
     assert(count_observation_kind('B') == 1u && count_observation_kind('S') == 1u);
     assert(count_observation_kind('V') == 0u && count_observation_kind('P') == 0u &&
            count_observation_kind('R') == 0u);
