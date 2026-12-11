@@ -9097,6 +9097,20 @@ class LiveAudioFrameSnapshotTests(unittest.TestCase):
                 reader.read(path)
                 self.assertEqual(parse.call_count, 2, "unchanged bytes require no numeric reparsing")
 
+    def test_live_snapshot_rebinds_to_the_current_epoch_after_a_guest_reset(self):
+        reset = (b"[libretro INFO] glueyneo: MVS audio frame: "
+                 b"1 0 202752 811 1 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
+        after = (b"[libretro INFO] glueyneo: MVS audio frame: "
+                 b"2 0 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n")
+        encoded = self.FIRST + self.SECOND + reset + after
+        rows, pending = smoke.parse_live_frontend_audio_frame_snapshot(encoded)
+        self.assertFalse(pending)
+        self.assertEqual([row["sequence"] for row in rows], [1, 2])
+        self.assertTrue(rows[0]["chip"]["chip_reset"])
+        # Full-log evidence callers keep strict continuity and reject the restart.
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_frontend_audio_frame_records(encoded)
+
     def test_incremental_rows_reject_rewrite_truncation_replacement_and_wrong_path(self):
         for damage in ("rewrite", "truncate", "replace", "wrong-path"):
             with self.subTest(damage=damage), tempfile.TemporaryDirectory() as temporary:

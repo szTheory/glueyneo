@@ -4090,10 +4090,19 @@ def stop_owned_frontend_recording(process, keys, timeout: float) -> None:
 
 
 def parse_frontend_audio_frame_records(
-        encoded: bytes, *, start_sequence: int = 1) -> list[dict[str, object]]:
-    """Validate bounded complete per-frame records starting at a known sequence."""
+        encoded: bytes, *, start_sequence: int = 1,
+        current_epoch_only: bool = False) -> list[dict[str, object]]:
+    """Validate bounded complete per-frame records starting at a known sequence.
+
+    A guest reset restarts the chip sequence at 1 with ``reset=1``. Live
+    baseline callers that use the row count as an exact ordinal pass
+    ``current_epoch_only=True`` so the returned rows are the post-reset epoch
+    and their sequences start at ``start_sequence`` again. Full-log evidence
+    callers keep the strict single-epoch behavior.
+    """
     if (not isinstance(encoded, bytes) or len(encoded) > MVS_FRONTEND_LOG_LIMIT or
-            type(start_sequence) is not int or not 1 <= start_sequence <= 8192):
+            type(start_sequence) is not int or not 1 <= start_sequence <= 8192 or
+            type(current_epoch_only) is not bool):
         raise SmokeBlocked("audio-frames", "invalid audio frame record input")
     marker = "glueyneo: MVS audio frame:"
     counters = ("chip_clocks", "fm_key_on_writes", "fm_key_off_writes", "fm_register_writes",
@@ -4101,6 +4110,7 @@ def parse_frontend_audio_frame_records(
                 "adpcm_a_control_writes", "adpcm_a_reads", "adpcm_b_register_writes",
                 "adpcm_b_control_writes", "adpcm_b_reads", "native_nonzero_frames")
     rows = []
+    epoch_start = 0
     text = encoded.decode("utf-8", errors="replace")
     if "glueyneo: MVS audio frame unavailable" in text:
         raise SmokeBlocked("audio-frames", "chip observation unavailable")
@@ -4112,30 +4122,40 @@ def parse_frontend_audio_frame_records(
                 any(re.fullmatch(r"0|[1-9][0-9]{0,6}", value) is None for value in numbers)):
             raise SmokeBlocked("audio-frames", "malformed chip frame record")
         sequence, mask, cycles, frames, reset, *values = map(int, numbers)
-        if (sequence != start_sequence + len(rows) or sequence > 8192 or
+        sequence_ok = sequence == start_sequence + (len(rows) - epoch_start)
+        # A guest reset restarts the sequence at 1 with reset=1. Accept it only
+        # for live baseline callers; a third-party record still fails closed.
+        restart = (current_epoch_only and reset == 1 and sequence == 1 and
+                   len(rows) > epoch_start)
+        if (not (sequence_ok or restart) or sequence > 8192 or
                 mask > MVS_INPUT_SUPPORTED_MASK or
                 not 202752 - 159 <= cycles <= 202752 + 159 or not 0 < frames <= 812 or
                 reset not in (0, 1) or any(value > 1_000_000 for value in values) or
                 values[-1] > 100_000):
             raise SmokeBlocked("audio-frames", "inconsistent chip frame record")
+        if restart:
+            epoch_start = len(rows)
         rows.append(dict(sequence=sequence, sampled_mask=mask, elapsed_cycles=cycles,
                          audio_frames=frames, chip=dict(chip_reset=bool(reset), **dict(zip(counters, values)))))
-    return rows
+    return rows[epoch_start:] if current_epoch_only else rows
 
 
 def parse_live_frontend_audio_frame_snapshot(
-        encoded: bytes, *, start_sequence: int = 1
+        encoded: bytes, *, start_sequence: int = 1,
+        current_epoch_only: bool = True
         ) -> tuple[list[dict[str, object]], bool]:
     """Parse complete live-log lines and report whether the final line is pending."""
     if not isinstance(encoded, bytes) or len(encoded) > MVS_FRONTEND_LOG_LIMIT:
         raise SmokeBlocked("audio-frames", "invalid audio frame record input")
     if not encoded or encoded.endswith(b"\n"):
         return parse_frontend_audio_frame_records(
-            encoded, start_sequence=start_sequence), False
+            encoded, start_sequence=start_sequence,
+            current_epoch_only=current_epoch_only), False
     complete_end = encoded.rfind(b"\n") + 1
     complete_lines = encoded[:complete_end]
     rows = parse_frontend_audio_frame_records(
-        complete_lines, start_sequence=start_sequence)
+        complete_lines, start_sequence=start_sequence,
+        current_epoch_only=current_epoch_only)
     return rows, True
 
 
