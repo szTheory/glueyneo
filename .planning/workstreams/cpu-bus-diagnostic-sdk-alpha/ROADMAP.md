@@ -126,7 +126,7 @@ Plans:
 - [x] 08-15-PLAN.md — Regenerate current native-save evidence and verify both repairs together (G-08-2).
 
 **Wave 14** *(after completed Wave 13)*
-- [ ] 08-16-PLAN.md — Refresh the current rights/provenance manifests and prove the verifier-facing gates (G-08-3).
+- [x] 08-16-PLAN.md — Refresh the current rights/provenance manifests and prove the verifier-facing gates (G-08-3).
 
 ### Phase 09: Last Blade 2 and safe progress
 
@@ -247,7 +247,7 @@ incomplete until its installed phase-level gates pass.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 08. ZIP and BIOS first play | v0.3 | 15/15 | Local behavior/docs verified; phase remains incomplete for DEL-07 separate shipping | - |
+| 08. ZIP and BIOS first play | v0.3 | 16/16 | Local behavior/docs verified; phase remains incomplete for DEL-07 separate shipping | - |
 | 09. Last Blade 2 and safe progress | v0.3 | 4/5 | Wave 4 offline acceptance complete (140/140; review clear); Wave 5 actual acceptance in progress; FRONT-04 pending | - |
 | 10. Downloaded player proof and libfuturo handoff | v0.3 | 0/TBD | Not started | - |
 

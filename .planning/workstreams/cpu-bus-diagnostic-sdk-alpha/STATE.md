@@ -7,15 +7,15 @@ current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: paused
 stopped_at: "User-requested pause during Phase09 Plan09-05; actuals unstarted at reviewed source, prior locked-session hold preserved"
-last_updated: "2026-11-12T14:59:51.877Z"
-last_activity: 2026-11-12
-last_activity_desc: Explicit pause saved; preserve locked-session hold and refresh native metadata after pause commit before authorized actuals
+last_updated: "2026-12-11T15:15:00.000Z"
+last_activity: 2026-12-11
+last_activity_desc: Completed coverage-only Plan 08-16 (G-08-3 rights/provenance refresh); Phase 09 Plan 09-05 pause and native witness hold unchanged
 state_head: 5292b45c
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 20
-  completed_plans: 19
+  total_plans: 21
+  completed_plans: 20
   percent: 0
 ---
 
@@ -795,6 +795,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 08 P13 | 1h+ | 2 tasks | 7 files |
 | Phase 08 P14 | 6m30s | 3 tasks | 7 files |
 | Phase 08 P15 | 14m | 2 tasks | 3 files |
+| Phase 08 P16 | 7m | 3 tasks | 5 files |
 | Phase 09 P01 | multi-session, about 23h15m elapsed from first task commit; active time unmeasured | 3 tasks | 34 files |
 | Phase 09 P02 | 30m | 3 tasks | 14 files |
 | Phase 09 P04 | 395min | 2 tasks | 22 files |
@@ -1053,6 +1054,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 08]: Plan 08-13: Require exact gap test identities with positive, no-skip recurring evidence.
 - [Phase 08]: Plan 08-13: Refresh only current Phase 08 byte/rights identities; preserve historical qualification evidence.
 - [Phase 08]: Plan 08-13: Keep GUIHOLD, all six Phase 08 requirements Pending, and publication separate from non-GUI repair.
+- [Phase 08]: Plan 08-16: Closed G-08-3 by refreshing stale rights/provenance rows on the committed tree; removed the out-of-scope test_state_exchange.py row rather than widening FRONTEND_PHASE_SOURCE_FILES; kept requirements arrays empty and all six Phase 08 requirements Pending.
 - [Phase 08]: Revalidated existing task commits and resumed at the remaining provenance task; did not duplicate the already-committed implementation.
 - [Phase 08]: Updated only the parent rights-inventory row required by the existing repository-inventory control after refreshing the nested manifest.
 - [Phase 08]: Kept plan coverage empty and all six Phase 08 requirements Pending.
