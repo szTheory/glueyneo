@@ -10502,6 +10502,15 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
                 smoke.read_frontend_log(log, expected_identity=old_identity)
             self.assertEqual(smoke.read_frontend_log(log), b"new\n")
 
+    def test_bounded_read_returns_the_identity_that_supplied_the_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"data\n")
+            info = log.lstat()
+            data, identity = smoke._read_frontend_log_with_identity(log)
+        self.assertEqual(data, b"data\n")
+        self.assertEqual(identity, (info.st_dev, info.st_ino))
+
     def test_read_frontend_log_rejects_a_missing_bound_path(self):
         # A bound read must not treat a removed channel as empty evidence.
         with tempfile.TemporaryDirectory() as temporary:

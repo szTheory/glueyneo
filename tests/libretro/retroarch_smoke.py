@@ -2047,14 +2047,17 @@ def write_private_public_state_report(path: Path, report: dict[str, object]) -> 
             os.close(descriptor)
 
 
-def read_frontend_log(path: Path, *, expected_identity: tuple[int, int] | None = None) -> bytes:
+def _read_frontend_log_with_identity(
+        path: Path, *, expected_identity: tuple[int, int] | None = None
+) -> tuple[bytes, tuple[int, int] | None]:
+    """Read one bounded regular logfile and return the identity that supplied it."""
     descriptor = -1
     try:
         before_path = path.lstat()
     except FileNotFoundError:
         if expected_identity is not None:
             raise SmokeBlocked("observations", "frontend log disappeared before read")
-        return b""
+        return b"", None
     try:
         if (not stat_module.S_ISREG(before_path.st_mode) or
                 before_path.st_size > MVS_FRONTEND_LOG_LIMIT):
@@ -2082,12 +2085,17 @@ def read_frontend_log(path: Path, *, expected_identity: tuple[int, int] | None =
                 after_fd.st_size < before_fd.st_size or
                 after_fd.st_size > MVS_FRONTEND_LOG_LIMIT):
             raise SmokeBlocked("observations", "frontend log changed during read")
-        return b"".join(chunks)
+        return b"".join(chunks), identity(before_fd)
     except OSError as error:
         raise SmokeBlocked("observations", "frontend log could not be read safely") from error
     finally:
         if descriptor >= 0:
             os.close(descriptor)
+
+
+def read_frontend_log(path: Path, *, expected_identity: tuple[int, int] | None = None) -> bytes:
+    return _read_frontend_log_with_identity(
+        path, expected_identity=expected_identity)[0]
 
 
 def send_frontend_stdin_command(process, command: str) -> dict[str, object]:
@@ -8618,8 +8626,14 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
                 raise SmokeBlocked("continuation-observations",
                                    "restore channel was truncated")
             last_size = info.st_size
-        records = continuation_marker_records(
-            read_frontend_log(log, expected_identity=identity))
+        data, read_identity = _read_frontend_log_with_identity(
+            log, expected_identity=identity)
+        if identity is None and read_identity is not None:
+            # The channel appeared between the stat and the read; bind the
+            # identity returned by the read that supplied these bytes.
+            identity = read_identity
+            last_size = len(data)
+        records = continuation_marker_records(data)
         restores = [values for kind, values in records if kind == "R"]
         if len(restores) > previous_restores:
             payload_bytes, completed_frames, executed_cycles = restores[previous_restores]
@@ -8627,15 +8641,8 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
                 raise SmokeBlocked("continuation-observations",
                                    "fresh restore lacks a positive executed-cycle witness")
             if identity is None:
-                # The channel appeared between the stat and the read; bind the
-                # identity before any downstream wait reuses it.
-                info = log.lstat()
-                if (not stat_module.S_ISREG(info.st_mode) or
-                        info.st_size > MVS_FRONTEND_LOG_LIMIT):
-                    raise SmokeBlocked("continuation-observations",
-                                       "frontend log is not a bounded regular file")
-                identity = (info.st_dev, info.st_ino)
-                last_size = info.st_size
+                raise SmokeBlocked("continuation-observations",
+                                   "restore channel identity was not established")
             return {"executed_cycles": executed_cycles,
                     "completed_frames": completed_frames,
                     "payload_bytes": payload_bytes,
