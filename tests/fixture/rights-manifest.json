@@ -860,12 +860,12 @@
       },
       {
         "path": "tests/libretro/retroarch_smoke.py",
-        "bytes": 674190,
-        "sha256": "4de0b806ff67c54414d5bf8f77b50fd21365adfcdd2a2a05842ce9e17d46e4d9",
+        "bytes": 674783,
+        "sha256": "ff1c126aa8295a9b7494e4e1720b2b2b097d9545d3de193e1f60489ad3aa47cf",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "72c473327dd34cb6a610897c6ca10faba8f4e0cf"
+        "source_revision": "bb4576c1d8eed2e366f22ba8ec2c86584ca2884f"
       },
       {
         "path": "tests/libretro/state_safety.c",
@@ -905,12 +905,12 @@
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
-        "bytes": 611090,
-        "sha256": "612f10208ea9c8ed84ae4f44d8dc9e759fa05179d2eabe2278c6d48e4a3fc0b4",
+        "bytes": 611922,
+        "sha256": "5ad5f482c2513b3a7b1ec79eef78cdae795a4aadb088f106ecf2ed9fdb830523",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "72c473327dd34cb6a610897c6ca10faba8f4e0cf"
+        "source_revision": "bb4576c1d8eed2e366f22ba8ec2c86584ca2884f"
       },
       {
         "path": "tests/mvs/fuzz_import.c",
