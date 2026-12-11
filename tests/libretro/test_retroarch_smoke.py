@@ -9279,6 +9279,18 @@ class LiveAudioFrameSnapshotTests(unittest.TestCase):
                 self.assertEqual(diagnostic["row_wait_reads"], 0)
                 read.assert_not_called()
 
+    def test_row_wait_failure_merges_caller_context(self):
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 2.0, 2.0]), \
+                mock.patch.object(smoke.time, "sleep"), \
+                mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary") as caught:
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("core.log"), mock.Mock(), 2, 1.0,
+                    context={"args_timeout": 120, "suffix_entry_budget_ms": 999})
+        self.assertEqual(caught.exception.diagnostic["args_timeout"], 120)
+        self.assertEqual(caught.exception.diagnostic["suffix_entry_budget_ms"], 999)
+
     def test_exited_row_wait_retains_only_the_previous_live_read(self):
         with mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST) as read, \
                 mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \

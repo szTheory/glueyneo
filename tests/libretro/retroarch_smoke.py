@@ -3373,7 +3373,8 @@ def retire_private_bsv_replay(path: Path, expected_sha256: str) -> str:
 def wait_for_private_frontend_frame_rows(process_log: Path, process,
                                          target_count: int,
                                          deadline: float, *,
-                                         frame_reader: "PrivateFrontendFrameRows | None" = None
+                                         frame_reader: "PrivateFrontendFrameRows | None" = None,
+                                         context: dict[str, object] | None = None
                                          ) -> list[dict[str, object]]:
     """Wait for exact per-frame input/audio rows from an owned frontend child."""
     if type(target_count) is not int or not 1 <= target_count <= 8192:
@@ -3388,6 +3389,8 @@ def wait_for_private_frontend_frame_rows(process_log: Path, process,
         "last_complete_audio_sequence": None,
         "row_wait_reads": 0,
     }
+    if context:
+        diagnostic.update(context)
     while now < deadline:
         if frontend_exited(process):
             raise SmokeBlocked(
@@ -12204,16 +12207,23 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         suffix_replay_path = import_state_path.with_suffix(".replay0")
         suffix_replay = start_private_bsv_replay(
             import_owner, suffix_replay_path, [0, *future_masks, 32])
+        # The restore can consume most of the importer's original deadline. Give
+        # the bounded suffix stage its own args.timeout budget so a slow restore
+        # cannot starve the four FRAMEADVANCE waits.
+        suffix_deadline = time.monotonic() + args.timeout
         rows_before_suffix = read_live_frontend_audio_frame_snapshot(
-            import_log, importer_process, import_deadline)
+            import_log, importer_process, suffix_deadline)
         suffix_row_base = len(rows_before_suffix)
         for index, expected_mask in enumerate(future_masks):
             import_owner.send("FRAMEADVANCE")
             wait_for_continuation_frame(
-                import_log, index + 1, importer_process, import_deadline)
+                import_log, index + 1, importer_process, suffix_deadline)
             frame_rows = wait_for_private_frontend_frame_rows(
                 import_log, importer_process,
-                suffix_row_base + index + 1, import_deadline)
+                suffix_row_base + index + 1, suffix_deadline,
+                context={"args_timeout": args.timeout,
+                         "suffix_entry_budget_ms":
+                             int((suffix_deadline - time.monotonic()) * 1000)})
             if (len(frame_rows) != suffix_row_base + index + 1 or
                     frame_rows[-1].get("sampled_mask") != expected_mask):
                 raise SmokeBlocked("input", "fresh BSV suffix sampled a mask outside the fixed schedule")
