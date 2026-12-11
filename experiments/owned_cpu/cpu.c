@@ -11022,6 +11022,34 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (cpu->sr & (uint16_t)~SR_ARITHMETIC_FLAGS) |
             (immediate & SR_ARITHMETIC_FLAGS));
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x46c0)) {
+        /* MOVE.W Dn,SR (reached by the broad-MVS Last Resort route). On
+         * MC68000 this operation is privileged; user mode takes vector 8
+         * before any effect. In supervisor mode the low word of Dn supplies
+         * the implemented SR bits, including S, and unimplemented bits are
+         * ignored. UM Rev. 9.1 Table 8-12 p. 8-10 gives 12(1/0) for a
+         * register source; this core fetches only the opcode and performs no
+         * memory access. PRM MOVE to SR, p. 6-19, defines the privilege and
+         * status load. */
+        if ((cpu->sr & SR_S) == 0u) {
+            status = preflight_event(cpu, STEP_INSTRUCTION_EXCEPTION,
+                                     EXCEPTION_INSTRUCTION_CYCLES, 1u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            status = enter_short_exception(cpu, 8u, cpu->sr,
+                                           instruction_pc, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_INSTRUCTION_EXCEPTION;
+            *cycles = EXCEPTION_INSTRUCTION_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        set_supervisor_status(
+            cpu, (uint16_t)(cpu->data_registers[source_register] &
+                            SR_IMPLEMENTED_MASK));
+        *cycles = UINT64_C(12);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x46d8)) {
         /* MOVE.W (An)+,SR (guest-observed, plan 05-02 task 2). On MC68000
          * this operation is privileged; user mode takes vector 8 before EA

@@ -38279,7 +38279,6 @@ static void move_status_register_predecrement_neighbors_stay_unsupported(void) {
         {{0x40u, 0xc8u}, "MOVE SR,A0"},
         {{0x40u, 0xf0u}, "MOVE SR,d8(A0,Xn)"},
         {{0x44u, 0xe0u}, "MOVE -(A0),CCR"},
-        {{0x46u, 0xc0u}, "MOVE D0,SR"},
         {{0x46u, 0xe0u}, "MOVE -(A0),SR"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
@@ -38371,6 +38370,132 @@ static void move_status_register_to_data_register_reads_implemented_bits_for_all
             TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
             TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
         }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Guest-observed broad-MVS Last Resort form: MOVE.W Dn,SR. Privileged on
+ * MC68000; supervisor mode loads the implemented SR bits from Dn[15:0],
+ * including S and the active stack bank, and leaves Dn and every other
+ * register unchanged. UM Rev. 9.1 Table 8-12 p. 8-10 gives 12 clocks and one
+ * opcode read. The source words exercise both S=1 and S=0 transitions. */
+static void move_data_register_to_status_register_loads_all_dn_in_supervisor_mode(void) {
+    static const uint16_t source_statuses[8] = {
+        UINT16_C(0x271f), UINT16_C(0x2008), UINT16_C(0x0710),
+        UINT16_C(0x0005), UINT16_C(0x231f), UINT16_C(0x2704),
+        UINT16_C(0x0012), UINT16_C(0x58e0)};
+    for (unsigned source_register = 0u; source_register < 8u;
+         ++source_register) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            UINT8_C(0x46), (uint8_t)(UINT8_C(0xc0) | source_register)};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.ssp = UINT32_C(0x600);
+        before.usp = UINT32_C(0x700);
+        before.sr = UINT16_C(0x2700);
+        before.address_registers[7] = before.ssp;
+        for (unsigned reg = 0u; reg < 8u; ++reg)
+            before.data_registers[reg] = UINT32_C(0x5a5a0000) | reg;
+        const uint16_t source_status = source_statuses[source_register];
+        before.data_registers[source_register] =
+            (before.data_registers[source_register] &
+             UINT32_C(0xffff0000)) | source_status;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t reads_before = memory.reads;
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(1u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &after));
+        const uint16_t expected_status =
+            (uint16_t)(source_status & UINT16_C(0xa71f));
+        TEST_ASSERT_EQUAL_HEX16(expected_status, after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+        TEST_ASSERT_EQUAL_MEMORY(before.data_registers, after.data_registers,
+                                 sizeof(before.data_registers));
+        for (unsigned reg = 0u; reg < 7u; ++reg)
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                    after.address_registers[reg]);
+        TEST_ASSERT_EQUAL_HEX32(before.ssp, after.ssp);
+        if ((expected_status & UINT16_C(0x2000)) != 0u) {
+            TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+            TEST_ASSERT_EQUAL_HEX32(before.ssp, after.address_registers[7]);
+        } else {
+            TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+            TEST_ASSERT_EQUAL_HEX32(before.usp, after.address_registers[7]);
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* MOVE.W Dn,SR is privileged on MC68000. User mode takes vector 8 before any
+ * status or stack effect; the old user SR/PC are saved on SSP and the full
+ * 34-clock exception entry runs for every Dn. */
+static void move_data_register_to_status_register_user_mode_raises_vector_eight(void) {
+    for (unsigned source_register = 0u; source_register < 8u;
+         ++source_register) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        const uint8_t program[] = {
+            UINT8_C(0x46), (uint8_t)(UINT8_C(0xc0) | source_register)};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        set_vector(32u, UINT32_C(0x160));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        before.ssp = UINT32_C(0x340);
+        before.usp = UINT32_C(0x360);
+        before.address_registers[7] = before.usp;
+        before.sr = UINT16_C(0x0015);
+        for (unsigned reg = 0u; reg < 8u; ++reg)
+            before.data_registers[reg] = UINT32_C(0x12340000) | reg;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const size_t writes_before = memory.write_attempts;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(34));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(34u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        TEST_ASSERT_EQUAL_UINT8(8u, after.last_exception_vector);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x160), after.pc);
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x2015), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(before.ssp - UINT32_C(6), after.ssp);
+        TEST_ASSERT_EQUAL_HEX32(before.usp, after.usp);
+        TEST_ASSERT_EQUAL_HEX32(after.ssp, after.address_registers[7]);
+        TEST_ASSERT_EQUAL_MEMORY(before.data_registers, after.data_registers,
+                                 sizeof(before.data_registers));
+        TEST_ASSERT_EQUAL_UINT(3u, memory.write_attempts - writes_before);
+        int saved_sr_written = 0;
+        for (size_t write = writes_before; write < memory.write_attempts;
+             ++write) {
+            if (memory.write_addresses[write] == after.ssp &&
+                memory.write_values[write] == before.sr) {
+                saved_sr_written = 1;
+            }
+        }
+        TEST_ASSERT_EQUAL(1, saved_sr_written);
         owned_cpu_destroy(cpu);
         cpu = NULL;
     }
@@ -38535,7 +38660,6 @@ static void move_status_register_postincrement_user_mode_traps_before_operand_ac
 static void move_status_register_postincrement_neighbors_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
         {UINT8_C(0x46), UINT8_C(0xd0)}, /* MOVE.W (A0),SR */
-        {UINT8_C(0x46), UINT8_C(0xc0)}, /* MOVE.W D0,SR */
         {UINT8_C(0x44), UINT8_C(0xd8)}, /* MOVE.W (A0)+,CCR */
     };
     for (size_t index = 0u;
@@ -43856,6 +43980,12 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "cmpm_long_odd_source_and_destination_take_vector_three_in_order") == 0)
             RUN_TEST(cmpm_long_odd_source_and_destination_take_vector_three_in_order);
+        else if (strcmp(argv[2],
+                        "move_data_register_to_status_register_loads_all_dn_in_supervisor_mode") == 0)
+            RUN_TEST(move_data_register_to_status_register_loads_all_dn_in_supervisor_mode);
+        else if (strcmp(argv[2],
+                        "move_data_register_to_status_register_user_mode_raises_vector_eight") == 0)
+            RUN_TEST(move_data_register_to_status_register_user_mode_raises_vector_eight);
         else
             return 2;
         return UNITY_END();
@@ -43931,6 +44061,8 @@ int main(int argc, char **argv) {
     RUN_TEST(move_status_register_predecrement_odd_destination_enters_address_error);
     RUN_TEST(move_status_register_predecrement_neighbors_stay_unsupported);
     RUN_TEST(move_status_register_to_data_register_reads_implemented_bits_for_all_dn);
+    RUN_TEST(move_data_register_to_status_register_loads_all_dn_in_supervisor_mode);
+    RUN_TEST(move_data_register_to_status_register_user_mode_raises_vector_eight);
     RUN_TEST(move_status_register_postincrement_loads_word_for_all_address_registers);
     RUN_TEST(move_status_register_postincrement_odd_source_enters_vector_three);
     RUN_TEST(move_status_register_postincrement_user_mode_traps_before_operand_access);

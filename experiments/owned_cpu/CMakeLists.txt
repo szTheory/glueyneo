@@ -166,6 +166,18 @@ add_test(NAME owned_cpu_move_word_an_to_memory_neighbors
 set_tests_properties(owned_cpu_move_word_an_to_memory_neighbors PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_move_dn_to_sr_supervisor
+  COMMAND owned_cpu_semantics --test
+          move_data_register_to_status_register_loads_all_dn_in_supervisor_mode)
+set_tests_properties(owned_cpu_move_dn_to_sr_supervisor PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_dn_to_sr_privilege
+  COMMAND owned_cpu_semantics --test
+          move_data_register_to_status_register_user_mode_raises_vector_eight)
+set_tests_properties(owned_cpu_move_dn_to_sr_privilege PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_suba_long_direct_neighbors
   COMMAND owned_cpu_semantics --test
           suba_long_displacement_neighbors_stay_unsupported)
