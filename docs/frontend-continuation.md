@@ -250,9 +250,28 @@ bound, admitted media/BIOS/core identity or strict validator. The importer keeps
 the established 3,660 frontend-frame ceiling, the 3,600 guest-frame cap and the
 180-second child deadline. The measured 2026-12-11 `frontend exited before
 capture evidence` failure at source `1b83e438` remains preserved and is not
-relabeled. The ordered actual re-acquisition on the repaired source is a
-separate step; this section makes no requirement, FRONT-04 or Phase 09
-acceptance claim, and its outcome is recorded only when that actual runs.
+relabeled.
+
+The ordered actual re-acquisition on the repaired source ran at `5eca318c` on
+2026-12-11. Isolated witness refresh and its public diagnostic metadata passed;
+input compatibility (44 s), route (48 s) and matched audio (141 s) passed with
+their strict validators. The continuation stage then progressed past the
+previous observation failure and reached the post-exit parser, which rejected
+the retained log with `continuation records are malformed` (`invalid capture
+boundary`): the importer emits two pre-restore `continuation S` records at the
+same guest boundary, the explicit startup save and RetroArch's undo-load
+capture. This is a pre-existing post-exit parser limitation exposed by the
+repaired live observation, not a failure to observe the restore marker. The
+failed receipt, private result and retained log are preserved; no SRAM policy or
+final no-launch validator ran. A first attempt under a permissive process umask
+was rejected by the existing owner-only catalog check; that receipt is preserved
+and the re-run used owner-only artifacts.
+
+The next bounded repair is to recognize the duplicate same-boundary pre-restore
+capture in the post-exit parser (or avoid the undo-load capture) with a
+generated regression and independent review, then re-run in dependency order.
+No requirement, FRONT-04 or Phase 09 acceptance is claimed; both remain
+incomplete.
 
 ## Local command and evidence limits
 
