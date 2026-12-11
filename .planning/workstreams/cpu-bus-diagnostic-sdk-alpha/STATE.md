@@ -6,14 +6,14 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
 status: executing
-stopped_at: Phase 08 complete, ready to execute Phase 09
-last_updated: "2026-12-11T16:12:07.447Z"
-state_head: 358359473b2e158b20ae18dc1106e519c0331b17
+stopped_at: 09-06 halted at the post-exit duplicate-capture parser blocker; 09-05 remains incomplete
+last_updated: "2026-12-11T18:09:19.278Z"
+state_head: 4921f53d1e6806a9cc280939111b8b036d0e8938
 progress:
   total_phases: 3
   completed_phases: 1
-  total_plans: 21
-  completed_plans: 20
+  total_plans: 22
+  completed_plans: 21
   percent: 33
 last_activity: 2026-12-11
 last_activity_desc: Completed coverage-only Plan 08-16 (G-08-3 rights/provenance refresh); Phase 09 Plan 09-05 pause and native witness hold unchanged
@@ -799,6 +799,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 09 P01 | multi-session, about 23h15m elapsed from first task commit; active time unmeasured | 3 tasks | 34 files |
 | Phase 09 P02 | 30m | 3 tasks | 14 files |
 | Phase 09 P04 | 395min | 2 tasks | 22 files |
+| Phase 09 P06 | 75m | 3 tasks | 5 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1065,12 +1066,15 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 09]: Native process evidence does not close actual RetroArch fresh-process acceptance; Plan 09-03 owns that proof.
 - [Phase 09]: Generated offline evidence does not close live route, receipt or FRONT-04 acceptance.
 - [Phase 09]: Plan 09-04 is offline-only; clear its public suite and independent implementation review before completing Wave 4. Actual receipt acceptance remains owned by 09-05.
+- [Phase 09]: 09-06: the pinned RetroArch macOS stdout mirror is buffered; live restore observation reads the flushed owned logfile and keeps process-output.log as final evidence.
+- [Phase 09]: 09-06: the paused importer restore boundary is the synchronous continuation R marker plus the last pre-pause MVS video record; no post-restore video callback is required.
 
 ### Blockers
 
 - Plan 08-06 actual ZIP acceptance remains incomplete at 1/2 tasks. The preserved report has a stale core identity, and no Phase08 receipt exists. The current Terminal launcher refreshes the observation core and checks keyboard event access. The assistant's CUA surface cannot drive Terminal; the user must run the bounded campaign. Until then, new scene, sound, notification, retry/sentinel, recovery and memory outcomes remain unaccepted.
 - Plan 09-04 offline execution is complete: all 140 public CTests pass after the measured timeout adjustment and current-source runner rebuilds; independent review is clear. Plan 09-05 remains deferred until explicit live resume and changed usable access, and owns actual current-source route/audio and continuation/policy acceptance. Phase 09 and FRONT-04 remain incomplete.
 - Phase 09 Plan 09-05 Task 01 stopped before frontend launch: input-compatibility manifest validation failed at identity/build-identity-mismatch because rebuilt ordinary and observed core binaries do not match the preserved pinned manifest. Do not proceed to Tasks 02/03 or refresh pinned identities; resume only after the original binaries match the manifest, or after separate user authorization supplies new evidence.
+- 09-06 halted at actual continuation: the fresh importer emits two pre-restore continuation S records at the same guest boundary (startup save plus RetroArch undo-load capture); the strict post-exit parser rejects the duplicate as 'continuation records are malformed' (invalid capture boundary). The observation repair itself advanced past the prior frontend-exited failure. No SRAM policy or final validator ran; FRONT-04 and Phase 09 remain incomplete.
 
 ## Current Pause After Replay Optimization (2026-11-01)
 
@@ -1235,9 +1239,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-11-09T04:14:53.485Z
-**Stopped at:** Phase 08 complete, ready to execute Phase 09
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-05-CHECKPOINT.md
+**Last session:** 2026-12-11T18:09:19.047Z
+**Stopped at:** 09-06 halted at the post-exit duplicate-capture parser blocker; 09-05 remains incomplete
+**Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 

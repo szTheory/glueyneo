@@ -139,8 +139,10 @@ Plans:
   3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
   4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
   5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
-**Plans**: 4/5 plans complete across 5 waves. Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete. On 2026-11-10, Wave 5 Task 01 passed an actual no-focus export/import and four-frame suffix comparison at its covered source, with all 1,214 scheduled input samples and strict receipt validation. Shared helper changes require a fresh Task 01 run after final source freeze. Earlier failed runs remain in the checkpoint record. Tasks 02/03 require current bound evidence; FRONT-04 and Phase 09 remain incomplete.
+**Plans**: 5/6 plans executed across 5 waves. Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete. On 2026-11-10, Wave 5 Task 01 passed an actual no-focus export/import and four-frame suffix comparison at its covered source, with all 1,214 scheduled input samples and strict receipt validation. Shared helper changes require a fresh Task 01 run after final source freeze. Earlier failed runs remain in the checkpoint record. Tasks 02/03 require current bound evidence; FRONT-04 and Phase 09 remain incomplete.
 Plans:
+- [x] 09-06-PLAN.md
+
 **Wave 1**
 - [x] 09-01-PLAN.md — Prove one genuine LB2 match route end to end.
 
@@ -248,7 +250,7 @@ incomplete until its installed phase-level gates pass.
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 08. ZIP and BIOS first play | v0.3 | 16/16 | Complete    | 2026-12-11 |
-| 09. Last Blade 2 and safe progress | v0.3 | 4/5 | Wave 4 offline acceptance complete (140/140; review clear); Wave 5 actual acceptance in progress; FRONT-04 pending | - |
+| 09. Last Blade 2 and safe progress | v0.3 | 5/6 | Wave 4 offline acceptance complete (140/140; review clear); Wave 5 actual acceptance in progress; FRONT-04 pending | - |
 | 10. Downloaded player proof and libfuturo handoff | v0.3 | 0/TBD | Not started | - |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
