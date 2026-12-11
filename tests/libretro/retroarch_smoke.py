@@ -2052,6 +2052,8 @@ def read_frontend_log(path: Path, *, expected_identity: tuple[int, int] | None =
     try:
         before_path = path.lstat()
     except FileNotFoundError:
+        if expected_identity is not None:
+            raise SmokeBlocked("observations", "frontend log disappeared before read")
         return b""
     try:
         if (not stat_module.S_ISREG(before_path.st_mode) or
@@ -8624,6 +8626,16 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
             if executed_cycles <= 0 or payload_bytes <= 0:
                 raise SmokeBlocked("continuation-observations",
                                    "fresh restore lacks a positive executed-cycle witness")
+            if identity is None:
+                # The channel appeared between the stat and the read; bind the
+                # identity before any downstream wait reuses it.
+                info = log.lstat()
+                if (not stat_module.S_ISREG(info.st_mode) or
+                        info.st_size > MVS_FRONTEND_LOG_LIMIT):
+                    raise SmokeBlocked("continuation-observations",
+                                       "frontend log is not a bounded regular file")
+                identity = (info.st_dev, info.st_ino)
+                last_size = info.st_size
             return {"executed_cycles": executed_cycles,
                     "completed_frames": completed_frames,
                     "payload_bytes": payload_bytes,

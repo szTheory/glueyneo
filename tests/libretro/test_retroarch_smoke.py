@@ -10360,6 +10360,8 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
         self.assertEqual(boundary["payload_bytes"], 224113)
         self.assertEqual(boundary["successful_video_sequence"], 40)
         self.assertEqual(boundary["restore_channel"], "owned-logfile")
+        self.assertIsInstance(boundary["channel_identity"], tuple)
+        self.assertEqual(len(boundary["channel_identity"]), 2)
 
     def test_buffered_mirror_only_marker_does_not_satisfy_the_live_wait(self):
         # The child's macOS stdout mirror is fully buffered. A marker that exists
@@ -10499,6 +10501,18 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
             with self.assertRaisesRegex(smoke.SmokeBlocked, "replaced before read"):
                 smoke.read_frontend_log(log, expected_identity=old_identity)
             self.assertEqual(smoke.read_frontend_log(log), b"new\n")
+
+    def test_read_frontend_log_rejects_a_missing_bound_path(self):
+        # A bound read must not treat a removed channel as empty evidence.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"noise\n")
+            info = log.lstat()
+            identity = (info.st_dev, info.st_ino)
+            log.unlink()
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "disappeared before read"):
+                smoke.read_frontend_log(log, expected_identity=identity)
+            self.assertEqual(smoke.read_frontend_log(log), b"")
 
     def test_live_restore_wait_rejects_non_regular_and_oversized_channels(self):
         with tempfile.TemporaryDirectory() as temporary:
