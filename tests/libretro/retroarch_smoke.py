@@ -10667,18 +10667,30 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
         # paused boundary here; the later neutral-recovery save can follow a
         # second masked execution and would then observe the written bytes.
         writer_readback_mem: bytes | None = None
+        released_replay: dict[str, object] | None = None
+        released_replay_path = savestates / f"{content.stem}.released.replay0"
         if known_incoming_sram is not None:
             readback_started_ns = time.time_ns()
             readback_state = save_private_process_local_state(
                 owner, log, savestates / f"{content.stem}.state",
-                readback_started_ns, after_frame_advance=False,
+                readback_started_ns, after_frame_advance=True,
                 require_public_sram=False)
             writer_readback_mem = readback_state["mem"]
+            # The atomic save sequence clears FRAMEADVANCE's special pause and
+            # halts the seed replay. Re-pause and start one fresh masked replay
+            # so the released-frame evidence still observes the fixed input.
+            owner.send("PAUSE_TOGGLE")
+            _wait_for_private_paused_mvs_frontend(owner, collector)
+            released_replay = start_private_bsv_replay(
+                owner, released_replay_path, [input_mask, 0, 0])
         owner.send("FRAMEADVANCE")
         released_frame = wait_for_mvs_completed_mask(
             log, input_mask,
             int(reset_frame["successful_video_sequence"]),
             process, invocation, deadline)
+        if released_replay is not None:
+            retire_private_bsv_replay(
+                released_replay_path, str(released_replay["sha256"]))
         if (released_frame.get("sampled_mask") != input_mask or
                 reset_epoch <= startup.get("observation_epoch", 0)):
             raise SmokeBlocked(
