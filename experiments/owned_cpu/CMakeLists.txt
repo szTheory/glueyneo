@@ -136,6 +136,18 @@ add_test(NAME owned_cpu_suba_long_data_register_to_address_register
 set_tests_properties(owned_cpu_suba_long_data_register_to_address_register PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_suba_word_data_register_to_address_register
+  COMMAND owned_cpu_semantics --test
+          suba_word_data_register_to_address_register_sign_extends_in_8_cycles)
+set_tests_properties(owned_cpu_suba_word_data_register_to_address_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_suba_word_direct_neighbors
+  COMMAND owned_cpu_semantics --test
+          suba_word_data_register_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_suba_word_direct_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_move_word_an_to_indirect
   COMMAND owned_cpu_semantics --test
           move_word_address_register_to_address_indirect_covers_all_pairs_in_8_cycles)

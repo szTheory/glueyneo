@@ -10785,6 +10785,23 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_reg,
             cpu->address_registers[destination_reg] + immediate);
         *cycles = UINT64_C(16);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x90c0)) {
+        /* SUBA.W Dm,An is the reached word register-direct source form.
+         * Sign-extend the low word of Dm before subtracting it from all 32
+         * bits of An; SUBA leaves every condition code unchanged. UM Rev. 9.1
+         * Table 8-4 p. 8-4 gives the SUB byte/word op<ea>,An base as 8(1/0)+;
+         * register-direct has no additional EA clocks, so this is eight
+         * clocks, one opcode read and no writes. PRM §4 SUBA pp. 4-177–4-178
+         * specifies sign extension of the word source and unchanged condition
+         * codes. Other SUBA word source EAs remain gated separately. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(8), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        write_address_register(cpu, destination_reg,
+            cpu->address_registers[destination_reg] -
+            sign_extend_word((uint16_t)cpu->data_registers[source_reg]));
+        *cycles = UINT64_C(8);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x91c0)) {
         /* SUBA.L Dm,An is the reached long register-direct source form.
          * Subtract all 32 bits of Dm from An and leave every condition code
