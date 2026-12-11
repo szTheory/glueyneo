@@ -10708,7 +10708,7 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             owner.send("PAUSE_TOGGLE")
             _wait_for_private_paused_mvs_frontend(owner, collector)
             released_replay = start_private_bsv_replay(
-                owner, released_replay_path, [input_mask, 0, 0])
+                owner, released_replay_path, [0, input_mask, 0])
         owner.send("FRAMEADVANCE")
         released_frame = wait_for_mvs_completed_mask(
             log, input_mask,
