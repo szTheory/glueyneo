@@ -127,8 +127,9 @@
       },
       {
         "path": "src/mvs/mvs_bus.c",
-        "sha256": "7ee70aa47074ef7eb23b89e30760fb3c73fe5a228be0bd4f592b36c36408537a",
-        "bytes": 46279,
+        "sha256": "d3e049dac14a506eef9e689d8e8880d382dacbc6c2d521db9e65f5f8a460c9f9",
+        "bytes": 47535,
+        "source_revision": "0c6473aecff198b17fc46d30d755a5c9884587f6",
         "license": "MIT",
         "role": "Glueyneo runtime mixer, fixed-point coefficient table, and streaming converter."
       },
@@ -188,15 +189,17 @@
         "path": "tests/sdk/state_fixture.h",
         "license": "MIT",
         "provenance": "Original Glueyneo in-memory reuse and bounded patch recipe for the public_sound_guest fixture; no third-party guest or firmware bytes.",
-        "sha256": "72ce83de88d7a0c5b543aeac81a0f0d408bb6edb2edf009380066acb3226721b",
-        "bytes": 15011
+        "sha256": "4c995cd5a77978239697b0490e41d88ea9ddff284a557936e673fc234a743164",
+        "bytes": 19310,
+        "source_revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
       },
       "assertion_source": {
         "path": "tests/sdk/test_state.c",
         "license": "MIT",
         "provenance": "Original Glueyneo continuation, observation, repeated-restore, isolation, and future-effect omission assertions.",
-        "sha256": "c5f39a73ff4243e6d500adb193abb1369941e9020b1b5aea9e6f5be3e7c3a8f0",
-        "bytes": 30641
+        "sha256": "c1d4d7de041329af36a3866b35f9441572aac6d4b8fb1b336f8613c185e1e1cf",
+        "bytes": 47845,
+        "source_revision": "06d29cef4d3628cf8ff0fc044231ee976f03ebe0"
       },
       "control_supervisor": {
         "path": "tests/sdk/state_controls.py",
