@@ -1509,8 +1509,15 @@ def parse_continuation_observations(
                     "completed_frames": integer(fields[2], (1 << 64) - 1),
                     "executed_cycles": integer(fields[3], (1 << 64) - 1),
                 }
+                # A paused frontend can serialize twice at one boundary: the explicit
+                # startup save and RetroArch's load-undo capture. Accept exactly one
+                # identical duplicate before the restore marker; a repeated or later
+                # capture must still advance.
+                same_boundary_undo = (
+                    state == "restore" and restore is None and len(captures) == 1 and
+                    candidate == captures[-1])
                 if (candidate["state_bytes"] < 72 or candidate["completed_frames"] == 0 or
-                        (captures and (
+                        (captures and not same_boundary_undo and (
                             candidate["state_bytes"] != captures[0]["state_bytes"] or
                             candidate["completed_frames"] <= captures[-1]["completed_frames"] or
                             candidate["executed_cycles"] <= captures[-1]["executed_cycles"]))):

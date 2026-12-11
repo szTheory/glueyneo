@@ -2168,6 +2168,27 @@ class RetroArchContinuationLogTests(unittest.TestCase):
         self.assertEqual(parsed["captures"][-1]["completed_frames"],
                          parsed["restore"]["completed_frames"])
 
+    def test_identical_load_undo_capture_at_the_same_boundary_is_accepted(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 200".encode())
+        parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(len(parsed["captures"]), 2)
+        self.assertEqual(parsed["captures"][0], parsed["captures"][1])
+        self.assertEqual(parsed["capture"]["completed_frames"], 2)
+
+    def test_repeated_identical_capture_after_the_undo_pair_still_fails(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 200".encode())
+        records.insert(2, prefix + f"S {size} 2 200".encode())
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+
     def test_public_save_route_compares_exact_silent_output(self):
         parsed = smoke.parse_continuation_observations(b"\n".join(self.records()) + b"\n")
         comparison = smoke.compare_frontend_trace(self.witness_trace(parsed["frames"]), parsed)
@@ -2251,7 +2272,7 @@ class RetroArchContinuationLogTests(unittest.TestCase):
                           if line.startswith(prefix + b"V "))
         mutations = []
         mutations.append(base[1:])
-        mutations.append(base[:1] + [base[0]] + base[1:])
+        mutations.append(base[:2] + [base[1]] + base[2:])
         mutations.append(base[:video_line] + [base[video_line].replace(b"V 0 0 ", b"V 0 1 ", 1)] +
                          base[video_line + 1:])
         mutations.append(base[:video_line] + [prefix + b"X 0"] + base[video_line:])
