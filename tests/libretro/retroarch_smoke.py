@@ -12046,13 +12046,14 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 expected_prefix[:paused_at]):
             raise SmokeBlocked("input", "process-local BSV prefix diverged before its neutral capture row")
         frame_advance_steps = 1  # Includes the step that entered special pause.
+        # A loaded host can need longer than the frontend's original launch
+        # budget for the full fixed prefix. Give the exact-row stage its own
+        # timeout; the fixed boundary and mask checks are unchanged.
+        prefix_deadline = time.monotonic() + args.timeout
         while paused_at < capture_sequence:
             export_owner.send("FRAMEADVANCE")
-            # A slow host can take more than two seconds to publish one row.
-            # The fixed row boundary and exact mask checks are unchanged; the
-            # wait uses the exporter's own timeout instead of a 2 s slice.
             advanced_rows = wait_for_private_frontend_frame_rows(
-                export_log, export_process, paused_at + 1, deadline,
+                export_log, export_process, paused_at + 1, prefix_deadline,
                 frame_reader=export_frame_reader)
             if (len(advanced_rows) != paused_at + 1 or
                     advanced_rows[-1].get("sequence") != paused_at + 1 or
