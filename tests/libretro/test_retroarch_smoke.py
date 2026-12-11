@@ -8485,7 +8485,7 @@ class InputOnlyReplayTests(unittest.TestCase):
                             return [{"event_kind": "V", "sampled_mask": owner.rows[-1]["sampled_mask"],
                                      "successful_video_sequence": len(owner.rows)}]
 
-                    def read_log(path):
+                    def read_log(path, **_kwargs):
                         owner = next(item for item in owners if path in (item.log, item.process_log))
                         if owner.returncode is None:
                             owner.progress()
@@ -8596,6 +8596,7 @@ class InputOnlyReplayTests(unittest.TestCase):
                                       "payload_bytes": len(private_mem),
                                       "successful_video_sequence": 1,
                                       "restore_channel": "owned-logfile",
+                                      "channel_identity": (1, 1),
                                       "pre_pause_video": {"successful_video_sequence": 1}}),
                                     ("wait_for_continuation_restore_states", [private_mem]),
                                     ("completed_continuation_frame_count", 0),
@@ -10098,7 +10099,7 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                 return [{"event_kind": "V", "sampled_mask": 0,
                          "successful_video_sequence": 2, "executed_cycles": 405504}]
         read_paths = []
-        def raw_log(path):
+        def raw_log(path, **_kwargs):
             read_paths.append(path)
             owner = next(owner for owner in owners if path in (owner.log, owner.process_log))
             return b"".join((f"glueyneo: MVS audio frame: {index} {mask} 202752 811 0 "
@@ -10238,6 +10239,7 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                     "successful_video_sequence": 2,
                     "restore_channel": "owned-logfile",
                     "restore_ordinal": previous_restores + 1,
+                    "channel_identity": (1, 1),
                     "pre_pause_video": pre_pause_video}
         context = {"content": paths["game.zip"], "capture_frame": 1,
                    "masks": [0, 0, 32, 0, 64, 0], "scene": {"media_identity": {"bios_sha256": "5" * 64},
@@ -10482,6 +10484,21 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
                 with self.assertRaisesRegex(smoke.SmokeBlocked, "truncated"):
                     smoke._wait_continuation_restore_boundary(
                         log, {"successful_video_sequence": 40}, self._process(), 10.0)
+
+    def test_read_frontend_log_binds_the_expected_identity_to_the_read(self):
+        # The identity check must be inside the same open as the read; a
+        # replacement between a caller's lstat and this read is rejected.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"old\n")
+            info = log.lstat()
+            old_identity = (info.st_dev, info.st_ino)
+            replacement = log.with_name("replacement.log")
+            replacement.write_bytes(b"new\n")
+            replacement.replace(log)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "replaced before read"):
+                smoke.read_frontend_log(log, expected_identity=old_identity)
+            self.assertEqual(smoke.read_frontend_log(log), b"new\n")
 
     def test_live_restore_wait_rejects_non_regular_and_oversized_channels(self):
         with tempfile.TemporaryDirectory() as temporary:

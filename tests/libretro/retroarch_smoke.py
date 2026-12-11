@@ -2047,7 +2047,7 @@ def write_private_public_state_report(path: Path, report: dict[str, object]) -> 
             os.close(descriptor)
 
 
-def read_frontend_log(path: Path) -> bytes:
+def read_frontend_log(path: Path, *, expected_identity: tuple[int, int] | None = None) -> bytes:
     descriptor = -1
     try:
         before_path = path.lstat()
@@ -2063,6 +2063,8 @@ def read_frontend_log(path: Path) -> bytes:
         identity = lambda item: (item.st_dev, item.st_ino)
         if not stat_module.S_ISREG(before_fd.st_mode) or identity(before_fd) != identity(before_path):
             raise SmokeBlocked("observations", "frontend log changed before read")
+        if expected_identity is not None and identity(before_fd) != expected_identity:
+            raise SmokeBlocked("observations", "frontend log was replaced before read")
         chunks: list[bytes] = []
         remaining = before_fd.st_size
         while remaining:
@@ -2456,7 +2458,9 @@ def parse_continuation_restore_states(log: bytes, *,
 
 
 def wait_for_continuation_restore_states(log: Path, count: int, process,
-                                         deadline: float) -> list[bytes]:
+                                         deadline: float, *,
+                                         expected_identity: tuple[int, int] | None = None
+                                         ) -> list[bytes]:
     """Wait for complete chunked restore payloads after their early R markers."""
     if type(count) is not int or not 1 <= count <= 16:
         raise SmokeBlocked("continuation-observations", "invalid restore payload count")
@@ -2465,7 +2469,8 @@ def wait_for_continuation_restore_states(log: Path, count: int, process,
             raise SmokeBlocked("continuation-observations",
                                "RetroArch exited before restore payload completion")
         restores = parse_continuation_restore_states(
-            read_frontend_log(log), allow_partial_tail=True)
+            read_frontend_log(log, expected_identity=expected_identity),
+            allow_partial_tail=True)
         if len(restores) >= count:
             return restores
         time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
@@ -8611,7 +8616,8 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
                 raise SmokeBlocked("continuation-observations",
                                    "restore channel was truncated")
             last_size = info.st_size
-        records = continuation_marker_records(read_frontend_log(log))
+        records = continuation_marker_records(
+            read_frontend_log(log, expected_identity=identity))
         restores = [values for kind, values in records if kind == "R"]
         if len(restores) > previous_restores:
             payload_bytes, completed_frames, executed_cycles = restores[previous_restores]
@@ -8624,6 +8630,7 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
                     "successful_video_sequence": pre_pause_video["successful_video_sequence"],
                     "restore_channel": "owned-logfile",
                     "restore_ordinal": previous_restores + 1,
+                    "channel_identity": identity,
                     "pre_pause_video": pre_pause_video}
         time.sleep(min(0.001, max(0.0, deadline - time.monotonic())))
     raise SmokeBlocked("continuation-observations",
@@ -12113,6 +12120,9 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             raise SmokeBlocked("sram-policy", "fresh importer startup history is not independently reproducible neutral input")
         import_owner.send("STATE_SLOT_MINUS")
         previous_restores = continuation_event_count(read_frontend_log(import_log), "R")
+        if previous_restores != 0:
+            raise SmokeBlocked("continuation-observations",
+                               "fresh importer had an unexpected prior restore")
         import_owner.send("LOAD_STATE")
         # The synchronous continuation R marker is observed live on the owned
         # logfile, which the pinned frontend flushes after every log message.
@@ -12122,14 +12132,16 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             import_log, pre_pause_video, importer_process, import_deadline,
             previous_restores=previous_restores)
         restored_states = wait_for_continuation_restore_states(
-            import_log, previous_restores + 1, importer_process, import_deadline)
-        restored_mem = restored_states[previous_restores]
+            import_log, 1, importer_process, import_deadline,
+            expected_identity=restore_boundary["channel_identity"])
+        restored_mem = restored_states[0]
         if (restore_boundary["executed_cycles"] <= 0 or
                 restore_boundary["successful_video_sequence"] <= 0 or
                 restore_boundary["payload_bytes"] != len(restored_mem)):
             raise SmokeBlocked("continuation-observations", "fresh restore lacks a completed-frame witness")
         already_completed = completed_continuation_frame_count(
-            read_frontend_log(import_log))
+            read_frontend_log(import_log,
+                              expected_identity=restore_boundary["channel_identity"]))
         if already_completed != 0:
             raise SmokeBlocked("continuation-observations",
                                "fresh importer advanced before its separate BSV suffix")
