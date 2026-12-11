@@ -662,12 +662,12 @@
       },
       {
         "path": "docs/frontend-continuation.md",
-        "bytes": 23901,
-        "sha256": "ec5f33f0728db55027b43af3eff046d842e490239d9769d49758f07ac534b490",
+        "bytes": 25805,
+        "sha256": "eaf5291c90afa7f552e0f963677956b1aba42c0e74025caf08fddeb9d229ce92",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "6d5a726cf78b5319c4c01db61375097b6137eb70"
+        "source_revision": "abd569ef049aa85717a7d203e2a5a9d3a0bff308"
       },
       {
         "path": "docs/mvs-media.md",
