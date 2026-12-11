@@ -860,12 +860,12 @@
       },
       {
         "path": "tests/libretro/retroarch_smoke.py",
-        "bytes": 676885,
-        "sha256": "baf06deb8da32b4e0f9013be19c99042a65389adaf067e7d049aaf0e257b2b32",
+        "bytes": 678190,
+        "sha256": "db5276582a69ad5eda058c2afae6f920179bf15ea7efba820cc99a692e6b692d",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "8fe7c30ac72022b9ed274abfe9c58e141d5338b4"
+        "source_revision": "5b6fac9a1b7571849ec4267092bb74ee333c216a"
       },
       {
         "path": "tests/libretro/state_safety.c",
