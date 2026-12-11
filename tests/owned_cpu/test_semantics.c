@@ -37724,6 +37724,79 @@ static void suba_word_immediate_to_address_register_sign_extends_in_12_cycles(vo
     cpu = NULL;
 }
 
+/* Neo Bomberman reaches SUBA.L #imm,An. The full 32-bit immediate is
+ * subtracted modulo 2^32 and SUBA leaves every condition code unchanged.
+ * UM Rev. 9.1 Table 8-4 p. 8-4: long immediate source to An is 12(3/0). */
+static void suba_long_immediate_to_address_register_subtracts_in_12_cycles(void) {
+    static const uint32_t immediates[8] = {
+        UINT32_C(0x00000001), UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0x00000000), UINT32_C(0x12345678),
+        UINT32_C(0xfffffffe), UINT32_C(0x00000002),
+    };
+    static const uint32_t initial_addresses[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x7ffffff0), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0x00000000), UINT32_C(0x12345678),
+        UINT32_C(0xffff0000), UINT32_C(0x00000001),
+    };
+    static const uint32_t initial_data[8] = {
+        UINT32_C(0x01234567), UINT32_C(0x89abcdef), UINT32_C(0x10203040),
+        UINT32_C(0x50607080), UINT32_C(0x90a0b0c0), UINT32_C(0xd0e0f001),
+        UINT32_C(0x11223344), UINT32_C(0x55667788),
+    };
+    uint8_t program[64];
+    size_t length = 0u;
+    for (unsigned address = 0u; address < 8u; ++address) {
+        emit_word(program, &length,
+                  (uint16_t)(UINT16_C(0x91fc) | (uint16_t)(address << 9)));
+        emit_word(program, &length, (uint16_t)(immediates[address] >> 16));
+        emit_word(program, &length, (uint16_t)immediates[address]);
+    }
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.sr = UINT16_C(0x271f);
+    for (unsigned address = 0u; address < 8u; ++address) {
+        before.address_registers[address] = initial_addresses[address];
+        before.data_registers[address] = initial_data[address];
+    }
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    uint32_t expected_addresses[8];
+    memcpy(expected_addresses, initial_addresses, sizeof(expected_addresses));
+    const size_t writes_start = memory.write_attempts;
+    for (unsigned address = 0u; address < 8u; ++address) {
+        expected_addresses[address] -= immediates[address];
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(12));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(12u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(3u, memory.reads - reads_before);
+        TEST_ASSERT_EQUAL_UINT(writes_start, memory.write_attempts);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100) + 6u * address,
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102) + 6u * address,
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104) + 6u * address,
+                                memory.read_addresses[reads_before + 2u]);
+
+        owned_cpu_state after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+        TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106) + 6u * address, after.pc);
+        TEST_ASSERT_EQUAL_HEX32(expected_addresses[7], after.ssp);
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            TEST_ASSERT_EQUAL_HEX32(initial_data[reg], after.data_registers[reg]);
+            TEST_ASSERT_EQUAL_HEX32(expected_addresses[reg],
+                                    after.address_registers[reg]);
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* SUBA.L d16(An),An is a valid MC68000 source/destination combination. The
  * displacement is signed, the long source is subtracted modulo 2^32, SR is
  * unchanged, and the source EA uses the original base even when it aliases
@@ -38023,7 +38096,6 @@ static void suba_long_displacement_neighbors_stay_unsupported(void) {
         {{0x91u, 0xd0u}, "SUBA.L (A0),A0"},
         {{0x91u, 0xf0u}, "SUBA.L (d8,A0,X0),A0"},
         {{0x91u, 0xf8u}, "SUBA.L (xxx).W,A0"},
-        {{0x91u, 0xfcu}, "SUBA.L #imm,A0"},
         {{0x90u, 0xe8u}, "SUBA.W d16(A0),A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -38048,7 +38120,6 @@ static void suba_long_displacement_neighbors_stay_unsupported(void) {
 static void suba_word_immediate_to_address_register_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0x90u, 0xd0u}, "SUBA.W (A0),A0"},
-        {{0x91u, 0xfcu}, "SUBA.L #imm,A0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -44344,6 +44415,7 @@ int main(int argc, char **argv) {
     RUN_TEST(add_word_postincrement_host_read_and_write_faults_keep_distinct_contracts);
     RUN_TEST(add_data_register_memory_non_alterable_destinations_and_addx_byte_long_predecrement_stay_unsupported);
     RUN_TEST(suba_word_immediate_to_address_register_sign_extends_in_12_cycles);
+    RUN_TEST(suba_long_immediate_to_address_register_subtracts_in_12_cycles);
     RUN_TEST(suba_word_immediate_to_address_register_neighbors_stay_unsupported);
     RUN_TEST(suba_long_displacement_to_address_register_covers_all_pairs_in_18_cycles);
     RUN_TEST(suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles);

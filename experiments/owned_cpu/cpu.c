@@ -10952,6 +10952,28 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->address_registers[destination_reg] -
             sign_extend_word(immediate));
         *cycles = UINT64_C(12);
+    } else if ((*opcode & UINT16_C(0xf1ff)) == UINT16_C(0x91fc)) {
+        /* SUBA.L #<data>,An for the long-immediate source. The full 32-bit
+         * immediate is subtracted from all 32 bits of An and SUBA leaves SR
+         * unchanged. PRM §4 SUBA pp. 4-177–4-178; UM Rev. 9.1 Table 8-4
+         * p. 8-4 gives long op<ea>,An base 6(1/0)+, plus 6(2/0) for the long
+         * immediate, totaling 12(3/0). */
+        uint16_t high = 0u;
+        uint16_t low = 0u;
+        status = fetch_word(cpu, &cursor, &high);
+        if (status == OWNED_CPU_OK) status = fetch_word(cpu, &cursor, &low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint32_t immediate = ((uint32_t)high << 16) | (uint32_t)low;
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(12), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        write_address_register(cpu, destination_reg,
+            cpu->address_registers[destination_reg] - immediate);
+        *cycles = UINT64_C(12);
     } else if (*opcode == UINT16_C(0x4afc)) {
         /* P01-C-14: candidate capability boundary, not silicon behavior.
          * Successful fetch rejects before exception preflight or bus effects. */
