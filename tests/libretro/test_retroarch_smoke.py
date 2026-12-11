@@ -2179,6 +2179,29 @@ class RetroArchContinuationLogTests(unittest.TestCase):
         self.assertEqual(parsed["captures"][0], parsed["captures"][1])
         self.assertEqual(parsed["capture"]["completed_frames"], 2)
 
+    def test_identical_undo_capture_restoring_at_the_same_boundary_is_accepted(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 200".encode())
+        records[2] = prefix + f"R {size} 2 200".encode()
+        parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(parsed["captures"][-1]["completed_frames"],
+                         parsed["restore"]["completed_frames"])
+        self.assertEqual(parsed["captures"][-1]["executed_cycles"],
+                         parsed["restore"]["executed_cycles"])
+        self.assertEqual(parsed["restore"]["completed_frames"], 2)
+
+    def test_non_identical_non_advancing_capture_is_rejected(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 201".encode())
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+
     def test_repeated_identical_capture_after_the_undo_pair_still_fails(self):
         prefix = b"glueyneo: continuation "
         records = self.records()
