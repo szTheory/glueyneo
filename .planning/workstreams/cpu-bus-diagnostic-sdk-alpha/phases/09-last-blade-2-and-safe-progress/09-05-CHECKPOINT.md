@@ -1,5 +1,91 @@
 # Phase 09 Plan 05 Checkpoint
 
+## Fresh re-acquisition at 1b83e438: importer bound measured; continuation still fails at observations — 2026-12-11
+
+Authorized resume ran at source/HEAD
+`1b83e438e7c618a8c0d9c4ba1a55b43ab9cea84a` (the owner-approved ceiling repair;
+the earlier 256-bound failure remains preserved and is not relabeled). No
+tracked source, cap, input, VSync-on Phase09 profile or no-focus rule changed
+during this run.
+
+Preparation:
+
+- Immutable pin preflight passed before and after the isolated witness refresh.
+  Only `sdk_state_process` and `sdk_save_process` were rebuilt in
+  `build/owned-debug-isolated`; the tiny public diagnostic export validated
+  `source_revision=1b83e438e7c6`, source-content digest
+  `3fb514a0687318df10bf29666a2d7de3129396cf8ea2ccb89948688ce71b2a87`,
+  `Debug` and sanitizer `NONE`. Record:
+  `build/phase09/witness-refresh-1b83e438-8d16ed1339184ed8a28d197a394920be/`.
+- Fresh no-replace route/audio/compatibility manifests were allocated and
+  strictly loaded; `build/phase09/current_overlay.txt` now names
+  `local/qualification/phase09/current-20261211T035000Z-59768e6e1299.env`.
+  Output roots were fresh and empty apart from the allocator's
+  `shared-screenshots` directory.
+- Prelaunch guard passed: session available/on-console/unlocked, zero
+  RetroArch processes, strict manifests, empty output roots, pin check.
+  Record:
+  `build/phase09/prelaunch-guard-1b83e438-084fcfb4c5784a1ab2ab0c5a7ee1bdef/`.
+
+Results at that source:
+
+- Input compatibility actual passed in 46.538 s and its strict no-launch
+  validator passed in 0.259 s. Wrapper:
+  `build/phase09/input-compat-strict-fc886f9fdb084ec7850f8d9953522f03/`.
+- Route/audio campaign passed every stage: route 48.401 s, validate-route
+  0.302 s, prepare 0.322 s, audio 150.718 s, finalize 3.230 s, validate-audio
+  2.988 s; owned frontend set empty after each stage. Wrapper:
+  `build/phase09/route-audio-12d9befc1ab74238ac62a3ff8f512f40/`. Receipts
+  `lb2-route.json` and `lb2-audio.json` report `status: pass`.
+- Continuation then failed after 217.579 s with exit code 1 at stage
+  `observations`, reason `frontend exited before capture evidence`
+  (`drain` -> `_wait_mvs_event` -> `_run_private_state_transaction` ->
+  `run_private_state`). Wrapper:
+  `build/phase09/continuation-policies-sampled-25d34bb37d844d418cf9369ed70a809f/`.
+  Private root:
+  `local/qualification/phase09/current-20261211T035000Z-59768e6e1299-audio/fresh-state-private/phase09-continuation-aacdfdfebdc84230947d1594/`
+  (`result.json` sha256 `3cc64fe945fccbd9857a4dc89b88656f414394e0cb5d0d57c4b298cad45c8f7e`;
+  `continuation-failure.log` sha256
+  `619481de69c8a0be007b748cf4ade7d86cfc7b235842f96d145d3b808b656b3f`).
+
+Measured importer bound/exit evidence (recorded in
+`build/phase09/continuation-policies-sampled-25d34bb37d844d418cf9369ed70a809f/importer-bound-evidence.json`):
+
+- The live importer process (PID 98833) was observed with the exact launch
+  argv ending `--max-frames=3660`; the effective frame limit was 3660, not
+  256. The importer ran from about 22:57:52 to 22:58:58 UTC (about 66 s), so
+  the full bound was consumed.
+- The final importer log contains `continuation S` at lines 92 and 95,
+  `continuation R` at line 97, and `continuation X 0` at line 1280, followed
+  by a clean unload. The log is 518,786 bytes / 1,288 lines.
+- The harness at 1b83e438 does not retain the importer process return code on
+  this failure path; cleanup reaps it after the observation failure. The clean
+  unload sequence is consistent with a normal `--max-frames` exit, but the
+  exact code is not measured and is not claimed.
+- The passing input-compatibility importer in the same run wrote a
+  3,143,697-byte dense log with `continuation R` at line 102 and observed it
+  live. The continuation importer's paused 518,786-byte log exposed `R` only
+  at/after exit. This points to frontend log buffering/flush visibility for
+  the restore marker, not the frame ceiling: raising 256 to 3,660 delayed the
+  same failure but did not make the marker observable live.
+
+No policies or final validators ran; the continuation receipt is a preserved
+failure, not acceptance. All owned frontends were closed after the stage. No
+09-05 SUMMARY exists.
+
+**Next decision (required before another actual).** The measured bound
+evidence disproves the frame-ceiling hypothesis as the sole cause. A bounded
+repair must make the fresh importer's restore marker observable while the
+process is alive (for example, a flushed observation channel or an equivalent
+source-supported wait), with a generated regression and independent review,
+before any new manifests or re-acquisition. Do not raise the frame bound
+again. Re-acquisition must restart from input compatibility in dependency
+order on the repaired source.
+
+Plan 09-05, FRONT-04 and Phase 09 remain incomplete. Phase 08 remains 41/42
+at its historical identity with DEL-07 publication open; Phase 10 remains
+blocked by both phases.
+
 ## Approved bounded repair: fresh importer frame ceiling — 2026-12-11
 
 The owner approved raising only the fresh continuation importer's frontend-frame
