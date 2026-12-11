@@ -32,14 +32,14 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 
 ### Ordinary game loading
 
-- [ ] **LOAD-01**: A RetroArch player can select an admitted game ZIP through normal Load Content and reach the matching native machine without extracting ROM chips or manually generating a GNMV bundle.
+- [x] **LOAD-01**: A RetroArch player can select an admitted game ZIP through normal Load Content and reach the matching native machine without extracting ROM chips or manually generating a GNMV bundle.
 - [x] **LOAD-02**: A player can use the selected Metal Slug X and Last Blade 2 ZIP layouts, including verified renamed members and unambiguous extra revisions in merged archives, without renaming or rebuilding those archives.
-- [ ] **LOAD-03**: A player can supply the admitted board/BIOS files in documented RetroArch locations and have them found and validated deterministically, with a clear missing-member or incompatible-firmware message when they cannot be used.
-- [ ] **LOAD-04**: A player receives an actionable explanation of malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults; rejected native replacements preserve the loaded machine, while a failed frontend load permits a subsequent valid load without modifying existing saved progress or input archives.
+- [x] **LOAD-03**: A player can supply the admitted board/BIOS files in documented RetroArch locations and have them found and validated deterministically, with a clear missing-member or incompatible-firmware message when they cannot be used.
+- [x] **LOAD-04**: A player receives an actionable explanation of malformed/oversized archives, unknown or ambiguous sets, missing dependencies and first runtime faults; rejected native replacements preserve the loaded machine, while a failed frontend load permits a subsequent valid load without modifying existing saved progress or input archives.
 
 ### Useful single-player gaming
 
-- [ ] **PLAY-01**: A player can use the ordinary ZIP path for the existing selected Metal Slug X opening scenario with the accepted movement, actions, scrolling/composition and representative sound preserved.
+- [x] **PLAY-01**: A player can use the ordinary ZIP path for the existing selected Metal Slug X opening scenario with the accepted movement, actions, scrolling/composition and representative sound preserved.
 - [x] **PLAY-02**: A player can use the admitted Last Blade 2 set in actual RetroArch, advance through title/start and character selection into an active match, and use P1 movement and attacks with coherent video and representative sound.
 
 ### Safe progress and compatibility
@@ -49,9 +49,9 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 
 ### Usable releases and integration
 
-- [ ] **DEL-07**: A player can obtain a source-bound release containing the correct platform core and matching RetroArch core information, identify its release/source relationship, and install it without building the SDK.
+- [x] **DEL-07**: A player can obtain a source-bound release containing the correct platform core and matching RetroArch core information, identify its release/source relationship, and install it without building the SDK.
 - [ ] **DEL-08**: A maintainer can reproduce the release-to-download-to-install-to-RetroArch path using the exact delivered artifacts, with public-fixture startup/input/audio/progress/exit evidence and separately bound private evidence for the admitted commercial loading scope.
-- [ ] **DOC-04**: A player can follow a short current README and linked first-play guide to install the core, place BIOS files, load a supported ZIP, use controls, distinguish SRAM from states, and recover from common failures.
+- [x] **DOC-04**: A player can follow a short current README and linked first-play guide to install the core, place BIOS files, load a supported ZIP, use controls, distinguish SRAM from states, and recover from common failures.
 - [ ] **HOST-01**: A libfuturo integrator can use a source-linked core-side handoff covering artifact acquisition, content/BIOS loading, inputs, errors, lifecycle, cadence and progress/save policies, mapped onto libfuturo's `lf_*` interface, with the required libfuturo-side contract extensions and adapter/registration work identified explicitly; libretro remains the working near-term path.
 
 ## Acceptance interpretation
@@ -176,17 +176,17 @@ qualifying release at a separately invoked Phase 08 shipping boundary.
 
 | Requirement | Phase | Status |
 |---|---|---|
-| LOAD-01 | Phase 08 | Pending|
+| LOAD-01 | Phase 08 | Complete |
 | LOAD-02 | Phase 09 | Complete |
-| LOAD-03 | Phase 08 | Pending|
-| LOAD-04 | Phase 08 | Pending|
-| PLAY-01 | Phase 08 | Pending|
+| LOAD-03 | Phase 08 | Complete |
+| LOAD-04 | Phase 08 | Complete |
+| PLAY-01 | Phase 08 | Complete |
 | PLAY-02 | Phase 09 | Complete |
 | FRONT-04 | Phase 09 | Pending |
 | STATE-05 | Phase 09 | Complete |
-| DEL-07 | Phase 08 | Pending|
+| DEL-07 | Phase 08 | Complete |
 | DEL-08 | Phase 10 | Pending |
-| DOC-04 | Phase 08 | Pending|
+| DOC-04 | Phase 08 | Complete |
 | HOST-01 | Phase 10 | Pending |
 
 **Coverage:** 12/12 approved current requirements allocated exactly once; zero

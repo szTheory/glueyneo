@@ -5,18 +5,18 @@ milestone_name: Ordinary ZIP play and libfuturo readiness
 current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 5
-status: paused
-stopped_at: "User-requested pause during Phase09 Plan09-05; actuals unstarted at reviewed source, prior locked-session hold preserved"
-last_updated: "2026-12-11T15:15:00.000Z"
-last_activity: 2026-12-11
-last_activity_desc: Completed coverage-only Plan 08-16 (G-08-3 rights/provenance refresh); Phase 09 Plan 09-05 pause and native witness hold unchanged
-state_head: 5292b45c
+status: executing
+stopped_at: Phase 08 complete, ready to execute Phase 09
+last_updated: "2026-12-11T16:12:07.447Z"
+state_head: 358359473b2e158b20ae18dc1106e519c0331b17
 progress:
   total_phases: 3
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 21
   completed_plans: 20
-  percent: 0
+  percent: 33
+last_activity: 2026-12-11
+last_activity_desc: Completed coverage-only Plan 08-16 (G-08-3 rights/provenance refresh); Phase 09 Plan 09-05 pause and native witness hold unchanged
 ---
 
 # Project State
@@ -746,10 +746,10 @@ hold and failed attempts below remain historical evidence.
 
 ### Previous locked-session handoff — superseded by the active resumption above
 
-Phase: 08 (ZIP and BIOS first play) — Plan 08-06 execution has its historical completed summary; current phase acceptance is incomplete.
-Current Plan: 6
+Phase: 09 — Last Blade 2 and safe progress
+Current Plan: 5
 Total Plans in Phase: 15
-Status: Autonomous v0.3 run waits for an available unlocked session. No task-owned test, RetroArch process or worker remains running. Do not start another native attempt while this condition is unchanged.
+Status: Ready to execute
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.
 
@@ -769,7 +769,7 @@ Context can be cleared: these instructions and the linked phase notes own the ha
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 33%
 
 ## Performance Metrics
 
@@ -1236,7 +1236,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-11-09T04:14:53.485Z
-**Stopped at:** Blocked at Phase 09 Plan 09-05 Task 01 before frontend launch
+**Stopped at:** Phase 08 complete, ready to execute Phase 09
 **Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/09-last-blade-2-and-safe-progress/09-05-CHECKPOINT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
