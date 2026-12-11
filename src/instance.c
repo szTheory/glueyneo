@@ -67,7 +67,45 @@ static uint32_t gn_mvs_state_configuration(uint32_t profile) {
 }
 
 static int gn_mvs_profile_supported(uint32_t profile) {
-    return profile == GN_MVS_PROFILE_MSX || profile == GN_MVS_PROFILE_LB2;
+    return profile == GN_MVS_PROFILE_MSX || profile == GN_MVS_PROFILE_LB2 ||
+           profile == GN_MVS_PROFILE_GENERIC;
+}
+
+/* Exact-size contracts stay in force for the selected MSX/LB2 profiles. The
+ * additive generic profile relaxes only the board-capacity role sizes: program,
+ * samples and sprites become variable within the MVS maxima. BIOS, fixed,
+ * audio-program, audio-BIOS and Y-zoom remain exact because the board and
+ * sound paths consume those regions at fixed sizes. */
+static int gn_mvs_region_size_valid(uint32_t profile, unsigned role,
+                                    size_t size) {
+    switch (role) {
+        case GN_MVS_REGION_BIOS:
+            return size == GN_MVS_BIOS_BYTES;
+        case GN_MVS_REGION_PROGRAM:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size != 0u && size <= GN_MVS_PROGRAM_BYTES &&
+                       (size & 1u) == 0u;
+            return size == GN_MVS_PROGRAM_BYTES;
+        case GN_MVS_REGION_FIXED:
+            return size == GN_MVS_FIXED_BYTES;
+        case GN_MVS_REGION_AUDIO_PROGRAM:
+            return size == GN_MVS_AUDIO_PROGRAM_BYTES;
+        case GN_MVS_REGION_SAMPLES:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size != 0u && size <= GN_MVS_LB2_SAMPLES_BYTES;
+            return size == (profile == GN_MVS_PROFILE_LB2
+                ? GN_MVS_LB2_SAMPLES_BYTES : GN_MVS_SAMPLES_BYTES);
+        case GN_MVS_REGION_SPRITES:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size != 0u && size <= GN_MVS_SPRITES_BYTES;
+            return size == GN_MVS_SPRITES_BYTES;
+        case GN_MVS_REGION_AUDIO_BIOS:
+            return size == GN_MVS_AUDIO_BIOS_BYTES;
+        case GN_MVS_REGION_Y_ZOOM:
+            return size == GN_MVS_Y_ZOOM_BYTES;
+        default:
+            return 0;
+    }
 }
 
 static const uint8_t gn_fixture_guest_program[] = {
@@ -2856,7 +2894,8 @@ static gn_status gn_build_mvs_candidate(
     if ((!is_v3 && version != GN_MVS_MANIFEST_VERSION &&
          version != GN_MVS_MANIFEST_VERSION_LEGACY) ||
         !gn_mvs_profile_supported(profile) ||
-        (profile == GN_MVS_PROFILE_LB2 && !is_v3)) {
+        ((profile == GN_MVS_PROFILE_LB2 ||
+          profile == GN_MVS_PROFILE_GENERIC) && !is_v3)) {
         return GN_STATUS_UNSUPPORTED_PROFILE;
     }
     const size_t required_regions = version == GN_MVS_MANIFEST_VERSION_LEGACY
@@ -2867,16 +2906,10 @@ static gn_status gn_build_mvs_candidate(
         region_count > region_capacity) return GN_STATUS_INVALID_MEDIA;
     uint32_t roles = 0u;
     size_t total = 0u;
-    const size_t expected_sizes[GN_MVS_V3_MAX_REGIONS] = {
-        GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
-        GN_MVS_AUDIO_PROGRAM_BYTES,
-        profile == GN_MVS_PROFILE_LB2 ? GN_MVS_LB2_SAMPLES_BYTES
-                                      : GN_MVS_SAMPLES_BYTES,
-        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES,
-        GN_MVS_Y_ZOOM_BYTES};
     const size_t media_limit = profile == GN_MVS_PROFILE_LB2
         ? GN_MVS_LB2_MAX_MEDIA_BYTES : GN_MVS_MAX_MEDIA_BYTES;
-    if (profile == GN_MVS_PROFILE_LB2 &&
+    if ((profile == GN_MVS_PROFILE_LB2 ||
+         profile == GN_MVS_PROFILE_GENERIC) &&
         region_count != GN_MVS_V3_MAX_REGIONS)
         return GN_STATUS_INVALID_MEDIA;
     const unsigned max_role = is_v3 ? GN_MVS_V3_MAX_REGIONS :
@@ -2887,7 +2920,8 @@ static gn_status gn_build_mvs_candidate(
             (unsigned)region->role > max_role ||
             region->source == NULL || region->source_size == 0u ||
             region->source_size != region->mapped_size ||
-            region->source_size != expected_sizes[(unsigned)region->role - 1u] ||
+            !gn_mvs_region_size_valid(profile, (unsigned)region->role,
+                                       region->source_size) ||
             region->source_size > GN_MVS_MAX_REGION_BYTES ||
             region->source_size > media_limit - total ||
             (region->layout != GN_MVS_LAYOUT_LINEAR &&

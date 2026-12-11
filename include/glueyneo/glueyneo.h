@@ -29,6 +29,10 @@ extern "C" {
 #define GN_MVS_MANIFEST_VERSION_ZOOM UINT32_C(3)
 #define GN_MVS_PROFILE_MSX UINT32_C(0x4d53584d)
 #define GN_MVS_PROFILE_LB2 UINT32_C(0x4c42324d)
+/* Additive variable-size profile for ordinary MVS sets. The host importer
+ * still resolves only its finite verified set manifests; this identifier
+ * describes the native eight-role contract, not a generic name classifier. */
+#define GN_MVS_PROFILE_GENERIC UINT32_C(0x47454e4d)
 #define GN_MVS_INPUT_COIN1 UINT32_C(0x00000001)
 #define GN_MVS_INPUT_P1_START UINT32_C(0x00000002)
 #define GN_MVS_INPUT_P1_UP UINT32_C(0x00000004)

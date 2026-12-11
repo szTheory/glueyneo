@@ -128,11 +128,12 @@ the cause and the user action in
 [MVS import and load errors](ownership-and-errors.md#mvs-import-and-load-errors);
 the Libretro adapter's load and rejection log lines are documented there too.
 
-The selected mode accepts either the pinned `mslugx` game archive or the
-selected later-revision `lastbld2` archive, plus a separate BIOS archive. It
-resolves each game only against its finite source identity table and emits the
-corresponding MSX or LB2 GNMV v3 profile. Europe MVS BIOS, `sm1.sm1` audio BIOS,
-and `000-lo.lo` board zoom data are required for either selected profile. This
+The selected mode accepts the pinned `mslugx` game archive, the selected
+later-revision `lastbld2` archive, or one of the three verified generic sets
+described below, plus a separate BIOS archive. It resolves each game only
+against its finite source identity table and emits the corresponding MSX, LB2
+or generic GNMV v3 profile. Europe MVS BIOS, `sm1.sm1` audio BIOS, and
+`000-lo.lo` board zoom data are required for every selected profile. This
 requirement is separate from the native v1/v2 compatibility contract; the
 importer does not synthesize missing firmware or board data. Each archive may
 also contain safe flat extras. They are fully expanded within the per-entry
@@ -140,8 +141,8 @@ bound and CRC-checked before being discarded. Renaming, reordering or changing
 stored members to DEFLATE does not change role assignment or normalized bytes;
 each candidate must still match the pinned payload identity. Byte-identical
 aliases may collapse after validation, while conflicting role data is rejected.
-If both complete selected game profiles occur in the same archive, the stable
-`ambiguous` status is returned independent of ZIP order. Duplicate names,
+If more than one complete selected game profile occurs in the same archive, the
+stable `ambiguous` status is returned independent of ZIP order. Duplicate names,
 path-like or unsafe names, malformed extents, ZIP64, unsupported
 compression/features, invalid CRCs, and missing or mismatched required roles
 are rejected. ZIP32 entries may use only the DEFLATE compression-level hint
@@ -226,6 +227,55 @@ Member extents are half-open byte ranges: overlaps are rejected and exactly
 touching ranges are valid. Duplicate raw names and multiple valid end records
 are ambiguous; ZIP64, multi-disk, encryption, and data descriptors are refused.
 
+## Generic variable-size profile and verified ordinary-set manifests
+
+`GN_MVS_PROFILE_GENERIC` (`0x47454e4d`) is the additive native profile for
+ordinary MVS sets whose program, samples and sprite regions are smaller or
+larger than the MSX/LB2 values. It is v3-only and keeps the eight-role layout.
+The exact-size MSX and LB2 contracts are unchanged; the generic profile relaxes
+only the board-capacity role sizes:
+
+| Role | Generic size rule |
+|---|---|
+| BIOS | exact `0x80000` |
+| Program | `1..0x500000`, even |
+| Fixed | exact `0x20000` |
+| Audio program | exact `0x20000` |
+| Samples | `1..0x1000000` |
+| Sprites | `1..0x3000000` |
+| Audio BIOS | exact `0x20000` |
+| Y-zoom lookup | exact `0x20000` |
+
+Every region is still bounded by the existing per-region `48 MiB` and
+total-media `64 MiB` limits. A candidate that exceeds a capacity is rejected
+with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
+
+The host importer currently resolves three additional verified set manifests
+from the same pinned MAME revision. This is not a general name classifier:
+selection still requires the exact member size, CRC-32 and SHA-1, and the
+finite tables live in `src/host/mvs_archive.c`.
+
+| Set | Program | Samples | Sprites | Normalized v3 bytes |
+|---|---:|---:|---:|---:|
+| Last Resort (`lresort`) | `0x080000` | `0x200000` | `0x300000` | 6.5 MiB + 112 |
+| Neo Bomberman (`neobombe`) | `0x100000` | `0x600000` | `0x900000` | 17 MiB + 112 |
+| The Last Blade (`lastblad`) | `0x500000` | `0x1000000` | `0x2800000` | 62 MiB + 112 |
+
+| Region | `lresort` members | `neobombe` members | `lastblad` members |
+|---|---|---|---|
+| Program | `024-p1.p1` word-swap at `0` | `093-p1.p1` word-swap at `0` | `234-p1.p1`, `234-p2.sp2` word-swap at `0`, `0x100000` |
+| Fixed | `024-s1.s1` | `093-s1.s1` | `234-s1.s1` |
+| Audio program | `024-m1.m1` | `093-m1.m1` | `234-m1.m1` |
+| Samples | `024-v1.v1`, `024-v2.v2` concatenated at `0`, `0x100000` | `093-v1.v1`, `093-v2.v2` at `0`, `0x400000` | `234-v1.v1` through `234-v4.v4` at `0`, `0x400000`, `0x800000`, `0xc00000` |
+| Sprites | `024-c1.c1` through `024-c4.c4`, even/odd pairs at `0`, `0x200000` | `093-c1.c1` through `093-c4.c4`, even/odd pairs at `0`, `0x800000` | `234-c1.c1` through `234-c6.c6`, even/odd pairs at `0`, `0x1000000`, `0x2000000` |
+| BIOS / audio BIOS / Y-zoom | shared `sp-s2.sp1`, `sm1.sm1`, `000-lo.lo` roles | shared | shared |
+
+The importer tries the verified manifests in the stable order MSX, LB2,
+Last Resort, Neo Bomberman, The Last Blade. After one manifest matches, any
+later complete manifest in the same archive makes the result `ambiguous`
+regardless of ZIP entry order. These maps are differential source metadata and
+do not claim boot, gameplay or physical-hardware compatibility.
+
 ## Selected importer resource budget and parser isolation
 
 The selected ZIP importer applies these inclusive limits to both source
@@ -238,28 +288,31 @@ archives together:
 | Central-directory entries per archive | 64 |
 | Expanded bytes in one entry | 8 MiB |
 | Expanded bytes across both archives | 134 MiB |
-| Candidate comparisons per import | 1,920 |
+| Candidate comparisons per import | 3,968 |
 | Reusable member expansion scratch | 8 MiB |
-| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes |
+| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 64 MiB + 112 bytes |
 
 The output ceiling is the profile maximum of 70 MiB of LB2 role-region data
-plus a 16-byte bundle header and eight 12-byte role descriptors; the existing
-MSX output remains capped at 64 MiB. Only the selected MSX and later-revision
-LB2 identity tables participate in resolution. Changed names, order or
-compression do not select a profile. Full pinned identity is checked before
-normalized aliases are collapsed, and an archive containing complete images
-for both profiles returns the stable `ambiguous` status regardless of entry
-order. Safe unrelated members remain extras.
+plus a 16-byte bundle header and eight 12-byte role descriptors; the MSX and
+generic profiles remain capped at 64 MiB, and the three current generic sets
+normalize to 6.5, 17 and 62 MiB of role data. Only the five verified identity
+tables participate in resolution: MSX, LB2, Last Resort, Neo Bomberman and
+The Last Blade. Changed names, order or compression do not select a profile.
+Full pinned identity is checked before normalized aliases are collapsed, and an
+archive containing more than one complete verified image returns the stable
+`ambiguous` status regardless of entry order. Safe unrelated members remain
+extras.
 
 The resolver checks raw archive, combined raw input, entry-count and expanded
 limits before allocating output or scratch. Each member and safe extra is
 expanded into the same scratch buffer and CRC-checked before processing the
 next member. The shared BIOS candidates are compared once; the bounded game
-passes consider at most 13 MSX plus 14 LB2 identities per archive entry. The
-1,920-comparison ceiling is 64 entries times those 27 game identities plus 64
-entries times three shared BIOS/board identities. There is no combinatorial
-search over role assignments. Each aggregate decompression, CRC or SHA-1 pass
-processes no more than 134 MiB of expanded input.
+passes consider at most 13 MSX, 14 LB2, 9 Last Resort, 9 Neo Bomberman and 14
+The Last Blade identities per archive entry. The 3,968-comparison ceiling is 64
+entries times those 59 game identities plus 64 entries times three shared
+BIOS/board identities. There is no combinatorial search over role assignments.
+Each aggregate decompression, CRC or SHA-1 pass processes no more than 134 MiB
+of expanded input.
 
 During normalization, the caller still owns the bounded input buffers while the
 parser owns one profile output bundle, its one 8 MiB scratch area, and transient

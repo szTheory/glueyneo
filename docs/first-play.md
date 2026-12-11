@@ -83,7 +83,7 @@ members produce one complete target image. Competing complete images,
 conflicting aliases, incompatible role members, malformed ZIP structure and
 resource-limit overruns are rejected. The selected importer limits both ZIPs
 to 96 MiB each and 128 MiB combined, 64 entries per archive, 8 MiB per expanded
-entry, 134 MiB combined expanded input, 1,920 identity comparisons, and a
+entry, 134 MiB combined expanded input, 3,968 identity comparisons, and a
 70 MiB plus 112-byte normalized LB2 bundle. These are parser bounds, not an RSS
 cap or a claim about arbitrary archives.
 
@@ -194,7 +194,7 @@ content to retry. The separate SRAM and state files are owned by RetroArch.
 | --- | --- |
 | Europe firmware was not found | Put a complete `neogeo.zip` in the configured System/BIOS directory, or beside the selected game ZIP. |
 | Europe BIOS, SM1, or zoom data is missing or incompatible | Confirm the `neogeo.zip` contains the required member and that its bytes match the supported source metadata. |
-| Game ZIP is unsupported or incomplete | Glueyneo currently loads only the Metal Slug X (`mslugx`) and The Last Blade 2 (`lastbld2`) sets. Check the archive and use one of those complete ZIP32 sets. |
+| Game ZIP is unsupported or incomplete | Glueyneo loads the verified Metal Slug X (`mslugx`), The Last Blade 2 (`lastbld2`), Last Resort (`lresort`), Neo Bomberman (`neobombe`) and The Last Blade (`lastblad`) sets. Check the archive and use one of those complete ZIP32 sets. |
 | ZIP cannot be read, is malformed, or exceeds limits | Check file access and archive integrity; use a plain ZIP32 archive within the documented limits. |
 | `.bin` or `.gnmv` cannot be read | Check the selected file path, permissions, and whether the file is the expected bounded format. |
 

@@ -295,31 +295,159 @@ static const source_member selected_lb2_sources[] = {
     {"243-c6.c6", 0x800000u, 6u, 0x2000000u, TRANSFORM_ODD, 0xec9c36d0u, "e145e9e359000dda6e1dfe95a996bc6d29cfca21"},
 };
 
-enum { SELECTED_PROFILE_MSX, SELECTED_PROFILE_LB2 };
+/* Pinned MAME ordinary-MVS source manifests, neogeo.cpp at
+ * 31e52312c59e4d60d70235118bcbccd220f5232e. These are verified set manifests,
+ * not a general name classifier: production selection requires the exact
+ * member size, CRC-32 and SHA-1 before applying the load below. */
+static const source_member selected_lresort_sources[] = {
+    {"024-p1.p1", 0x080000u, 2u, 0x000000u, TRANSFORM_WORD_SWAP, 0x89c4ab97u, "3a1817c427185ea1b44fe52f009c00b0a9007c85"},
+    {"024-s1.s1", 0x020000u, 3u, 0u, TRANSFORM_COPY, 0x5cef5cc6u, "9ec305007bdb356e9f8f279beae5e2bcb3f2cf7b"},
+    {"024-m1.m1", 0x020000u, 4u, 0u, TRANSFORM_COPY, 0xcec19742u, "ab6c6ba7737e68d2420a0617719c6d4c89039c45"},
+    {"024-v1.v1", 0x100000u, 5u, 0x000000u, TRANSFORM_COPY, 0xefdfa063u, "e4609ecbcc1c820758f229da5145f51285b50555"},
+    {"024-v2.v2", 0x100000u, 5u, 0x100000u, TRANSFORM_COPY, 0x3c7997c0u, "8cb7e8e69892b19d318978370dbc510d51b06a69"},
+    {"024-c1.c1", 0x100000u, 6u, 0x000000u, TRANSFORM_EVEN, 0x3617c2dcu, "8de2643a618272f8aa1c705363edb007f4a5f5b7"},
+    {"024-c2.c2", 0x100000u, 6u, 0x000000u, TRANSFORM_ODD, 0x3f0a7fd8u, "d0c9c7a9dde9ce175fb243d33ec11fa719d0158c"},
+    {"024-c3.c3", 0x080000u, 6u, 0x200000u, TRANSFORM_EVEN, 0xe9f745f8u, "bbe6141da28b0db7bf5cf321d69b7e613e2414d7"},
+    {"024-c4.c4", 0x080000u, 6u, 0x200000u, TRANSFORM_ODD, 0x7382fefbu, "e916dec5bb5462eb9ae9711f08c7388937abb980"},
+};
+
+static const source_member selected_neobombe_sources[] = {
+    {"093-p1.p1", 0x100000u, 2u, 0x000000u, TRANSFORM_WORD_SWAP, 0xa1a71d0du, "059284c84f61a825923d86d2f29c91baa2c439cd"},
+    {"093-s1.s1", 0x020000u, 3u, 0u, TRANSFORM_COPY, 0x4b3fa119u, "41cb0909bfb017eb6f2c530cb92a423319ed7ab1"},
+    {"093-m1.m1", 0x020000u, 4u, 0u, TRANSFORM_COPY, 0xe81e780bu, "c56c53984e0f92e180e850c60a75f550ee84917c"},
+    {"093-v1.v1", 0x400000u, 5u, 0x000000u, TRANSFORM_COPY, 0x02abd4b0u, "6bf33ebc9b01cd4a029f6a555694a9835e30ca1b"},
+    {"093-v2.v2", 0x200000u, 5u, 0x400000u, TRANSFORM_COPY, 0xa92b8b3du, "b672c97b85d2f52eba3cb26025008ebc7a18312a"},
+    {"093-c1.c1", 0x400000u, 6u, 0x000000u, TRANSFORM_EVEN, 0xd1f328f8u, "ddf71280c2ce85225f15fe9e973f330609281878"},
+    {"093-c2.c2", 0x400000u, 6u, 0x000000u, TRANSFORM_ODD, 0x82c49540u, "5f37c1bc0d63c98a13967b44da3d2c85e6dbbe50"},
+    {"093-c3.c3", 0x080000u, 6u, 0x800000u, TRANSFORM_EVEN, 0xe37578c5u, "20024caa0f09ee887a6418dd02d02a0df93786fd"},
+    {"093-c4.c4", 0x080000u, 6u, 0x800000u, TRANSFORM_ODD, 0x59826783u, "0110a2b6186cca95f75225d4d0269d61c2ad25b1"},
+};
+
+static const source_member selected_lastblad_sources[] = {
+    {"234-p1.p1", 0x100000u, 2u, 0x000000u, TRANSFORM_WORD_SWAP, 0xe123a5a3u, "a3ddabc00feeb54272b145246612ad4632b0e413"},
+    {"234-p2.sp2", 0x400000u, 2u, 0x100000u, TRANSFORM_WORD_SWAP, 0x0fdc289eu, "1ff31c0b0f4f9ddbedaf4bcf927faaae81892ec7"},
+    {"234-s1.s1", 0x020000u, 3u, 0u, TRANSFORM_COPY, 0x95561412u, "995de272f572fd08d909d3d0af4251b9957b3640"},
+    {"234-m1.m1", 0x020000u, 4u, 0u, TRANSFORM_COPY, 0x087628eau, "48dcf739bb16699af4ab8ed632b7dcb25e470e06"},
+    {"234-v1.v1", 0x400000u, 5u, 0x000000u, TRANSFORM_COPY, 0xed66b76fu, "8a05ff06d9b6f01c6c16b3026282eaabb0e25b44"},
+    {"234-v2.v2", 0x400000u, 5u, 0x400000u, TRANSFORM_COPY, 0xa0e7f6e2u, "753ff74fa9294f695aae511ae01ead119b114a57"},
+    {"234-v3.v3", 0x400000u, 5u, 0x800000u, TRANSFORM_COPY, 0xa506e1e2u, "b3e04ba1a5cb50b77c6fbe9fe353b9b64b6f3f74"},
+    {"234-v4.v4", 0x400000u, 5u, 0xc00000u, TRANSFORM_COPY, 0x0e34157fu, "20a1f4833e5e29ba0073c1712d7a17ab7a2a035c"},
+    {"234-c1.c1", 0x800000u, 6u, 0x0000000u, TRANSFORM_EVEN, 0x9f7e2bd3u, "2828aca0c0f5802110f10453c1cf640f69736554"},
+    {"234-c2.c2", 0x800000u, 6u, 0x0000000u, TRANSFORM_ODD, 0x80623d3cu, "ad460615115ec8fb25206f012da59ecfc8059b64"},
+    {"234-c3.c3", 0x800000u, 6u, 0x1000000u, TRANSFORM_EVEN, 0x91ab1a30u, "e3cf9133784bef2c8f1bfe45f277ccf82cc6f6a1"},
+    {"234-c4.c4", 0x800000u, 6u, 0x1000000u, TRANSFORM_ODD, 0x3d60b037u, "78a50233bcd19e92c7b6f7ee1a53417d9db21f6a"},
+    {"234-c5.c5", 0x400000u, 6u, 0x2000000u, TRANSFORM_EVEN, 0x1ba80ceeu, "0c59057183b5279b747e73213b4cd3c6d7ad9eb1"},
+    {"234-c6.c6", 0x400000u, 6u, 0x2000000u, TRANSFORM_ODD, 0xbeafd091u, "55df9cc128eb0f00856de3996c946e3efe8f09a5"},
+};
+
+enum {
+    SELECTED_PROFILE_MSX,
+    SELECTED_PROFILE_LB2,
+    SELECTED_PROFILE_LRESORT,
+    SELECTED_PROFILE_NEOBOMBE,
+    SELECTED_PROFILE_LASTBLAD,
+    SELECTED_PROFILE_COUNT
+};
+
+#define SELECTED_SOURCES_MAX 14u
+_Static_assert(sizeof(selected_sources) / sizeof(selected_sources[0]) <=
+                   SELECTED_SOURCES_MAX, "MSX source table exceeds mask bound");
+_Static_assert(sizeof(selected_lb2_sources) / sizeof(selected_lb2_sources[0]) <=
+                   SELECTED_SOURCES_MAX, "LB2 source table exceeds mask bound");
+_Static_assert(sizeof(selected_lresort_sources) /
+                   sizeof(selected_lresort_sources[0]) <= SELECTED_SOURCES_MAX,
+               "lresort source table exceeds mask bound");
+_Static_assert(sizeof(selected_neobombe_sources) /
+                   sizeof(selected_neobombe_sources[0]) <= SELECTED_SOURCES_MAX,
+               "neobombe source table exceeds mask bound");
+_Static_assert(sizeof(selected_lastblad_sources) /
+                   sizeof(selected_lastblad_sources[0]) <= SELECTED_SOURCES_MAX,
+               "lastblad source table exceeds mask bound");
 
 static uint32_t expected_size(uint32_t role);
 
 static const source_member *selected_sources_for_profile(int profile) {
-    return profile == SELECTED_PROFILE_LB2 ? selected_lb2_sources : selected_sources;
+    switch (profile) {
+        case SELECTED_PROFILE_LB2: return selected_lb2_sources;
+        case SELECTED_PROFILE_LRESORT: return selected_lresort_sources;
+        case SELECTED_PROFILE_NEOBOMBE: return selected_neobombe_sources;
+        case SELECTED_PROFILE_LASTBLAD: return selected_lastblad_sources;
+        default: return selected_sources;
+    }
 }
 
 static size_t selected_source_count(int profile) {
-    return profile == SELECTED_PROFILE_LB2
-        ? sizeof(selected_lb2_sources) / sizeof(selected_lb2_sources[0])
-        : sizeof(selected_sources) / sizeof(selected_sources[0]);
+    switch (profile) {
+        case SELECTED_PROFILE_LB2:
+            return sizeof(selected_lb2_sources) / sizeof(selected_lb2_sources[0]);
+        case SELECTED_PROFILE_LRESORT:
+            return sizeof(selected_lresort_sources) /
+                   sizeof(selected_lresort_sources[0]);
+        case SELECTED_PROFILE_NEOBOMBE:
+            return sizeof(selected_neobombe_sources) /
+                   sizeof(selected_neobombe_sources[0]);
+        case SELECTED_PROFILE_LASTBLAD:
+            return sizeof(selected_lastblad_sources) /
+                   sizeof(selected_lastblad_sources[0]);
+        default:
+            return sizeof(selected_sources) / sizeof(selected_sources[0]);
+    }
 }
 
 static size_t selected_source_base(int profile) {
-    return profile == SELECTED_PROFILE_LB2
-        ? sizeof(selected_sources) / sizeof(selected_sources[0]) : 0u;
+    switch (profile) {
+        case SELECTED_PROFILE_LB2:
+            return sizeof(selected_sources) / sizeof(selected_sources[0]);
+        case SELECTED_PROFILE_LRESORT:
+            return selected_source_base(SELECTED_PROFILE_LB2) +
+                   selected_source_count(SELECTED_PROFILE_LB2);
+        case SELECTED_PROFILE_NEOBOMBE:
+            return selected_source_base(SELECTED_PROFILE_LRESORT) +
+                   selected_source_count(SELECTED_PROFILE_LRESORT);
+        case SELECTED_PROFILE_LASTBLAD:
+            return selected_source_base(SELECTED_PROFILE_NEOBOMBE) +
+                   selected_source_count(SELECTED_PROFILE_NEOBOMBE);
+        default:
+            return 0u;
+    }
+}
+
+static uint32_t selected_bundle_profile(int profile) {
+    switch (profile) {
+        case SELECTED_PROFILE_LB2: return GN_MVS_PROFILE_LB2;
+        case SELECTED_PROFILE_LRESORT:
+        case SELECTED_PROFILE_NEOBOMBE:
+        case SELECTED_PROFILE_LASTBLAD:
+            return GN_MVS_PROFILE_GENERIC;
+        default: return GN_MVS_PROFILE_MSX;
+    }
 }
 
 static uint32_t expected_selected_size(uint32_t role, int profile) {
+    if (role == 0u || role > SELECTED_ROLE_MAX) return 0u;
     if (profile == SELECTED_PROFILE_LB2) {
         static const uint32_t sizes[SELECTED_ROLE_MAX] = {
             0x80000u, 0x500000u, 0x20000u, 0x20000u, 0x1000000u,
             0x3000000u, 0x20000u, 0x20000u};
-        return role == 0u || role > SELECTED_ROLE_MAX ? 0u : sizes[role - 1u];
+        return sizes[role - 1u];
+    }
+    if (profile == SELECTED_PROFILE_LRESORT) {
+        static const uint32_t sizes[SELECTED_ROLE_MAX] = {
+            0x80000u, 0x080000u, 0x20000u, 0x20000u, 0x200000u,
+            0x300000u, 0x20000u, 0x20000u};
+        return sizes[role - 1u];
+    }
+    if (profile == SELECTED_PROFILE_NEOBOMBE) {
+        static const uint32_t sizes[SELECTED_ROLE_MAX] = {
+            0x80000u, 0x100000u, 0x20000u, 0x20000u, 0x600000u,
+            0x900000u, 0x20000u, 0x20000u};
+        return sizes[role - 1u];
+    }
+    if (profile == SELECTED_PROFILE_LASTBLAD) {
+        static const uint32_t sizes[SELECTED_ROLE_MAX] = {
+            0x80000u, 0x500000u, 0x20000u, 0x20000u, 0x1000000u,
+            0x2800000u, 0x20000u, 0x20000u};
+        return sizes[role - 1u];
     }
     return expected_size(role);
 }
@@ -1102,8 +1230,8 @@ static int selected_profile_game_complete(const uint8_t *game_zip,
     const source_member *sources = selected_sources_for_profile(profile);
     const size_t source_count = selected_source_count(profile);
     const size_t source_base = selected_source_base(profile);
-    uint8_t seen[14] = {0u};
-    char seen_digests[14][41] = {{0}};
+    uint8_t seen[SELECTED_SOURCES_MAX] = {0u};
+    char seen_digests[SELECTED_SOURCES_MAX][41] = {{0}};
     uint8_t *temporary = (uint8_t *)archive_malloc(0x800000u);
     if (temporary == NULL) return IMPORT_MEMORY;
 
@@ -1152,7 +1280,7 @@ static int selected_profile_game_complete(const uint8_t *game_zip,
 #endif
         char digest[41];
         sha1_hex(temporary, entries[i].expanded, digest);
-        size_t matched[14];
+        size_t matched[SELECTED_SOURCES_MAX];
         size_t matched_count = 0u;
         for (size_t local = 0u; local < source_count; ++local) {
             const size_t candidate = source_base + local;
@@ -1284,8 +1412,7 @@ static int normalize_selected_profile(const uint8_t *game_zip, size_t game_size,
     if (bundle == NULL) return IMPORT_MEMORY;
     memcpy(bundle, "GNMV", 4u);
     put32(bundle + 4u, GNMV_VERSION_Y_ZOOM);
-    put32(bundle + 8u, profile == SELECTED_PROFILE_LB2
-        ? GN_MVS_PROFILE_LB2 : GN_MVS_PROFILE_MSX);
+    put32(bundle + 8u, selected_bundle_profile(profile));
     put32(bundle + 12u, output_count);
     uint8_t *regions[SELECTED_ROLE_MAX + 1u] = {NULL}; size_t cursor = BUNDLE_HEADER;
     for (uint32_t index = 0u; index < output_count; ++index) {
@@ -1296,7 +1423,7 @@ static int normalize_selected_profile(const uint8_t *game_zip, size_t game_size,
     }
     uint8_t *temporary = (uint8_t *)archive_malloc(0x800000u);
     if (temporary == NULL) { status = IMPORT_MEMORY; goto selected_fail; }
-    uint8_t game_seen[14] = {0};
+    uint8_t game_seen[SELECTED_SOURCES_MAX] = {0};
     uint8_t bios_seen[3] = {0};
     /* The shared BIOS identity set was verified once before either profile is
      * considered, keeping the candidate-work ceiling independent of fallback. */
@@ -1334,7 +1461,7 @@ static int normalize_selected_profile(const uint8_t *game_zip, size_t game_size,
                 }
                 continue;
             }
-            size_t matched[14];
+            size_t matched[SELECTED_SOURCES_MAX];
             size_t matched_count = 0u;
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
             const source_member *named_fixture = find_source(
@@ -1495,24 +1622,36 @@ static int normalize_selected(const uint8_t *game_zip, size_t game_size,
         game_expanded_total, &bios_index, failure_role);
     if (status != IMPORT_OK) return status;
 
-    status = normalize_selected_profile(game_zip, game_size, bios_zip,
-        bios_size, &bios_index, SELECTED_PROFILE_MSX, out_bundle, out_size,
-        failure_role);
-    if (status == IMPORT_UNSUPPORTED_SET) {
-        return normalize_selected_profile(game_zip, game_size, bios_zip,
-            bios_size, &bios_index, SELECTED_PROFILE_LB2, out_bundle, out_size,
+    /* Try the finite verified set manifests in a stable order. A profile that
+     * reports UNSUPPORTED_SET is known incomplete, so only profiles later in
+     * this order need a completeness check after one succeeds. A merged archive
+     * that also contains a complete later profile is ambiguous regardless of
+     * ZIP entry order. */
+    static const int profile_order[SELECTED_PROFILE_COUNT] = {
+        SELECTED_PROFILE_MSX, SELECTED_PROFILE_LB2, SELECTED_PROFILE_LRESORT,
+        SELECTED_PROFILE_NEOBOMBE, SELECTED_PROFILE_LASTBLAD};
+    int matched = -1;
+    for (int index = 0; index < SELECTED_PROFILE_COUNT; ++index) {
+        status = normalize_selected_profile(game_zip, game_size, bios_zip,
+            bios_size, &bios_index, profile_order[index], out_bundle, out_size,
             failure_role);
+        if (status == IMPORT_UNSUPPORTED_SET) continue;
+        if (status != IMPORT_OK) return status;
+        matched = index;
+        break;
     }
-    if (status != IMPORT_OK) return status;
+    if (matched < 0) return IMPORT_UNSUPPORTED_SET;
 
-    int lb2_complete = 0;
-    status = selected_profile_game_complete(game_zip, game_size,
-        SELECTED_PROFILE_LB2, &lb2_complete);
-    if (status != IMPORT_OK || lb2_complete) {
-        archive_free(*out_bundle);
-        *out_bundle = NULL;
-        *out_size = 0u;
-        return status != IMPORT_OK ? status : IMPORT_AMBIGUOUS;
+    for (int index = matched + 1; index < SELECTED_PROFILE_COUNT; ++index) {
+        int complete = 0;
+        status = selected_profile_game_complete(game_zip, game_size,
+            profile_order[index], &complete);
+        if (status != IMPORT_OK || complete) {
+            archive_free(*out_bundle);
+            *out_bundle = NULL;
+            *out_size = 0u;
+            return status != IMPORT_OK ? status : IMPORT_AMBIGUOUS;
+        }
     }
     return IMPORT_OK;
 }

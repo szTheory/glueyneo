@@ -157,9 +157,9 @@ codes 1 to 7 (`IMPORT_PROFILE` = 4 is returned only there).
 | 3 | `limit_exceeded` | Source archive over 96 MiB, combined raw input over 128 MiB, expanded input over 134 MiB, over 64 entries or member over 8 MiB | Supply the expected archive; the limits are not configurable |
 | 5 | `decompress_failed` | DEFLATE stream, expanded size or member CRC validation failed | Re-obtain the archive |
 | 6 | `memory` | Bounded allocation for the import failed | Free memory and retry |
-| 7 | `ambiguous` | Duplicate raw member name, more than one valid end record, conflicting role bytes or complete MSX and LB2 images in one archive | Remove the conflicting or competing image; ZIP order never selects a winner |
+| 7 | `ambiguous` | Duplicate raw member name, more than one valid end record, conflicting role bytes or more than one complete verified set image in one archive | Remove the conflicting or competing image; ZIP order never selects a winner |
 | 8 | `missing_input` | A game or BIOS path does not exist or cannot be read | Check both paths |
-| 9 | `unsupported_set` | Game archive has a member that is not in the supported set, a wrong size or identity, or the set is incomplete. Glueyneo currently loads Metal Slug X (`mslugx`) and The Last Blade 2 (`lastbld2`) archives | Supply one of the two supported game archives |
+| 9 | `unsupported_set` | Game archive has a member that is not in a supported set, a wrong size or identity, or the set is incomplete. Glueyneo loads the verified Metal Slug X (`mslugx`), The Last Blade 2 (`lastbld2`), Last Resort (`lresort`), Neo Bomberman (`neobombe`) and The Last Blade (`lastblad`) manifests | Supply one of the verified complete game archives |
 | 10 | `bios_missing` | BIOS archive has no `sp-s2.sp1` member | Supply the Europe MVS v2 BIOS archive |
 | 11 | `bios_incompatible` | The selected main BIOS or optional audio BIOS member has the wrong size, CRC or SHA-1 | Supply bytes matching the pinned public source metadata |
 | 12 | `output_failed` | The normalized bundle could not be published atomically | Check the output directory is writable |
@@ -176,11 +176,12 @@ causes, the first failing check reports; fix it and run again. Exit 2 from the
 command line with the wrong number of arguments is a usage error printed as
 `usage: ...`, not an import class.
 
-Selected mode recognizes only the pinned Metal Slug X and later-revision Last
-Blade 2 member identities. Renamed, reordered or DEFLATE-packaged aliases still
-need the complete pinned content identity and byte-equal normalized role data.
-If both complete profiles are present, the importer returns `ambiguous`
-independently of member order and writes no output.
+Selected mode recognizes only the pinned Metal Slug X, later-revision Last Blade
+2, Last Resort, Neo Bomberman and The Last Blade member identities. Renamed,
+reordered or DEFLATE-packaged aliases still need the complete pinned content
+identity and byte-equal normalized role data. If more than one complete profile
+is present, the importer returns `ambiguous` independently of member order and
+writes no output.
 
 The local qualification wrapper removes the configured importer artifact before
 building the `build/owned-debug/mvs_importer` and `mvs_qualify` targets, forcing the

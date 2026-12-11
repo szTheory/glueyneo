@@ -1462,13 +1462,15 @@ static int gn_mvs_qualify_parse_bundle_v3(
         memcmp(bytes, "GNMV", 4u) != 0 ||
         read32be(bytes + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM) return 0;
     const uint32_t profile = read32be(bytes + 8u);
-    if (profile != GN_MVS_PROFILE_MSX && profile != GN_MVS_PROFILE_LB2)
+    if (profile != GN_MVS_PROFILE_MSX && profile != GN_MVS_PROFILE_LB2 &&
+        profile != GN_MVS_PROFILE_GENERIC)
         return 0;
     const uint32_t region_count = read32be(bytes + 12u);
     if ((profile == GN_MVS_PROFILE_MSX &&
          region_count != GN_MVS_V3_MAX_REGIONS - 1u &&
          region_count != GN_MVS_V3_MAX_REGIONS) ||
-        (profile == GN_MVS_PROFILE_LB2 &&
+        ((profile == GN_MVS_PROFILE_LB2 ||
+          profile == GN_MVS_PROFILE_GENERIC) &&
          region_count != GN_MVS_V3_MAX_REGIONS)) return 0;
     memset(manifest, 0, sizeof(*manifest));
     manifest->version = GN_MVS_MANIFEST_VERSION_ZOOM;

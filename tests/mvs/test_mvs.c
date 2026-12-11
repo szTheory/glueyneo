@@ -476,6 +476,204 @@ static void check_lb2_zip_normalizes_and_loads(void) {
     gn_destroy(instance);
     gn_mvs_archive_result_dispose(&normalized);
 }
+static void check_generic_set_zip_normalizes_and_loads(
+    const char *const *game_names, const uint32_t *game_sizes,
+    size_t game_count, const uint32_t *expected_sizes) {
+    static const char *const bios_names[] = {
+        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"};
+    static const uint32_t bios_sizes[] = {0x20000u, 0x20000u, 0x20000u};
+    size_t game_size = 0u, bios_size = 0u;
+    uint8_t *game = build_source_fixture_zip(game_names, game_sizes, game_count,
+                                             0x30u, &game_size);
+    uint8_t *bios = build_source_fixture_zip(bios_names, bios_sizes,
+                                             sizeof(bios_sizes) /
+                                                 sizeof(bios_sizes[0]),
+                                             0x70u, &bios_size);
+    const gn_mvs_archive_input input = {
+        GN_MVS_ARCHIVE_SELECTED, game, game_size, bios, bios_size};
+    gn_mvs_archive_result normalized = gn_mvs_archive_normalize(&input);
+    free(game);
+    free(bios);
+    assert(normalized.status == GN_MVS_ARCHIVE_OK);
+    assert(normalized.bytes != NULL);
+    assert(get32be(normalized.bytes + 4u) == GN_MVS_MANIFEST_VERSION_ZOOM);
+    assert(get32be(normalized.bytes + 8u) == GN_MVS_PROFILE_GENERIC);
+    assert(get32be(normalized.bytes + 12u) == GN_MVS_V3_MAX_REGIONS);
+
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_GENERIC;
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    size_t cursor = 16u;
+    for (uint32_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        const uint32_t role = get32be(normalized.bytes + cursor);
+        const uint64_t bytes = get64be(normalized.bytes + cursor + 4u);
+        cursor += 12u;
+        assert(role == index + 1u && bytes == expected_sizes[index]);
+        assert(bytes <= normalized.size - cursor);
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, normalized.bytes + cursor,
+            (size_t)bytes, (size_t)bytes, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)bytes;
+    }
+    assert(cursor == normalized.size);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    gn_destroy(instance);
+    gn_mvs_archive_result_dispose(&normalized);
+}
+
+static void build_size_test_manifest(gn_mvs_manifest_v3 *manifest,
+                                     uint32_t profile, size_t program,
+                                     gn_mvs_layout program_layout,
+                                     size_t samples, size_t sprites,
+                                     uint8_t *dummy) {
+    static const gn_mvs_region_role roles[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_REGION_BIOS, GN_MVS_REGION_PROGRAM, GN_MVS_REGION_FIXED,
+        GN_MVS_REGION_AUDIO_PROGRAM, GN_MVS_REGION_SAMPLES,
+        GN_MVS_REGION_SPRITES, GN_MVS_REGION_AUDIO_BIOS,
+        GN_MVS_REGION_Y_ZOOM};
+    static const size_t fixed_sizes[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0u, 0x20000u, 0x20000u, 0u, 0u, 0x20000u, 0x20000u};
+    memset(manifest, 0, sizeof(*manifest));
+    manifest->version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest->profile = profile;
+    manifest->region_count = GN_MVS_V3_MAX_REGIONS;
+    for (uint32_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        size_t size = fixed_sizes[index];
+        gn_mvs_layout layout = GN_MVS_LAYOUT_LINEAR;
+        if (roles[index] == GN_MVS_REGION_PROGRAM) {
+            size = program;
+            layout = program_layout;
+        } else if (roles[index] == GN_MVS_REGION_SAMPLES) {
+            size = samples;
+        } else if (roles[index] == GN_MVS_REGION_SPRITES) {
+            size = sprites;
+        }
+        manifest->regions[index] = (gn_mvs_region){
+            roles[index], dummy, size, size, layout};
+    }
+}
+
+static void check_generic_capacity_rejection(void) {
+    uint8_t dummy[2] = {0u, 0u};
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    gn_mvs_manifest_v3 manifest;
+
+    /* Program must stay even and within the 5 MiB board window. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x500002u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x1000000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100001u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x1000000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0u,
+                             GN_MVS_LAYOUT_LINEAR, 0x1000000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* Samples and sprites are bounded by their generic maxima. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x1000001u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x1000000u, 0x3000001u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* The exact-size MSX and LB2 contracts are unchanged. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_MSX, 0x400000u,
+                             GN_MVS_LAYOUT_LINEAR, 0xa00000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_LB2, 0x500000u,
+                             GN_MVS_LAYOUT_LINEAR, 0xa00000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    gn_destroy(instance);
+}
+
+static void check_generic_profile_contract(void) {
+    static const char *const lresort_names[] = {
+        "024-p1.p1", "024-s1.s1", "024-m1.m1", "024-v1.v1", "024-v2.v2",
+        "024-c1.c1", "024-c2.c2", "024-c3.c3", "024-c4.c4"};
+    static const uint32_t lresort_sizes[] = {
+        0x080000u, 0x020000u, 0x020000u, 0x100000u, 0x100000u,
+        0x100000u, 0x100000u, 0x080000u, 0x080000u};
+    static const uint32_t lresort_expected[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0x080000u, 0x20000u, 0x20000u, 0x200000u, 0x300000u,
+        0x20000u, 0x20000u};
+    static const char *const neobombe_names[] = {
+        "093-p1.p1", "093-s1.s1", "093-m1.m1", "093-v1.v1", "093-v2.v2",
+        "093-c1.c1", "093-c2.c2", "093-c3.c3", "093-c4.c4"};
+    static const uint32_t neobombe_sizes[] = {
+        0x100000u, 0x020000u, 0x020000u, 0x400000u, 0x200000u,
+        0x400000u, 0x400000u, 0x080000u, 0x080000u};
+    static const uint32_t neobombe_expected[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0x100000u, 0x20000u, 0x20000u, 0x600000u, 0x900000u,
+        0x20000u, 0x20000u};
+    static const char *const lastblad_names[] = {
+        "234-p1.p1", "234-p2.sp2", "234-s1.s1", "234-m1.m1", "234-v1.v1",
+        "234-v2.v2", "234-v3.v3", "234-v4.v4", "234-c1.c1", "234-c2.c2",
+        "234-c3.c3", "234-c4.c4", "234-c5.c5", "234-c6.c6"};
+    static const uint32_t lastblad_sizes[] = {
+        0x100000u, 0x400000u, 0x020000u, 0x020000u, 0x400000u, 0x400000u,
+        0x400000u, 0x400000u, 0x800000u, 0x800000u, 0x800000u, 0x800000u,
+        0x400000u, 0x400000u};
+    static const uint32_t lastblad_expected[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0x500000u, 0x20000u, 0x20000u, 0x1000000u, 0x2800000u,
+        0x20000u, 0x20000u};
+
+    check_generic_set_zip_normalizes_and_loads(
+        lresort_names, lresort_sizes,
+        sizeof(lresort_sizes) / sizeof(lresort_sizes[0]), lresort_expected);
+    check_generic_set_zip_normalizes_and_loads(
+        neobombe_names, neobombe_sizes,
+        sizeof(neobombe_sizes) / sizeof(neobombe_sizes[0]), neobombe_expected);
+    check_generic_set_zip_normalizes_and_loads(
+        lastblad_names, lastblad_sizes,
+        sizeof(lastblad_sizes) / sizeof(lastblad_sizes[0]), lastblad_expected);
+
+    /* A merged archive containing two complete verified sets is ambiguous
+     * regardless of entry order. */
+    static const char *const merged_names[] = {
+        "024-p1.p1", "024-s1.s1", "024-m1.m1", "024-v1.v1", "024-v2.v2",
+        "024-c1.c1", "024-c2.c2", "024-c3.c3", "024-c4.c4",
+        "093-p1.p1", "093-s1.s1", "093-m1.m1", "093-v1.v1", "093-v2.v2",
+        "093-c1.c1", "093-c2.c2", "093-c3.c3", "093-c4.c4"};
+    static const uint32_t merged_sizes[] = {
+        0x080000u, 0x020000u, 0x020000u, 0x100000u, 0x100000u,
+        0x100000u, 0x100000u, 0x080000u, 0x080000u,
+        0x100000u, 0x020000u, 0x020000u, 0x400000u, 0x200000u,
+        0x400000u, 0x400000u, 0x080000u, 0x080000u};
+    static const char *const bios_names[] = {
+        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"};
+    static const uint32_t bios_sizes[] = {0x20000u, 0x20000u, 0x20000u};
+    size_t merged_size = 0u, bios_size = 0u;
+    uint8_t *merged = build_source_fixture_zip(
+        merged_names, merged_sizes,
+        sizeof(merged_sizes) / sizeof(merged_sizes[0]), 0x40u, &merged_size);
+    uint8_t *bios = build_source_fixture_zip(
+        bios_names, bios_sizes,
+        sizeof(bios_sizes) / sizeof(bios_sizes[0]), 0x70u, &bios_size);
+    const gn_mvs_archive_input input = {
+        GN_MVS_ARCHIVE_SELECTED, merged, merged_size, bios, bios_size};
+    gn_mvs_archive_result normalized = gn_mvs_archive_normalize(&input);
+    free(merged);
+    free(bios);
+    assert(normalized.status == GN_MVS_ARCHIVE_AMBIGUOUS);
+    assert(normalized.bytes == NULL && normalized.size == 0u);
+    gn_mvs_archive_result_dispose(&normalized);
+
+    check_generic_capacity_rejection();
+}
+
 #endif
 
 static gn_mvs_manifest bundle_manifest(const uint8_t *bundle, size_t size,
@@ -7673,6 +7871,11 @@ int main(int argc, char **argv) {
 #if defined(MVS_IMPORT_TEST_IDENTITIES)
     if (argc == 6 && strcmp(argv[1], "--media-contract") == 0) {
         check_archive_call_lifecycle(argv[2], argv[3], argv[4], argv[5]);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--generic-profile-contract") == 0) {
+        check_generic_profile_contract();
+        puts("MVS generic profile contract passed");
         return 0;
     }
 #endif

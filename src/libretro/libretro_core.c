@@ -960,16 +960,18 @@ static bool load_content_buffer(const uint8_t *content, size_t content_size) {
         const uint32_t count = read_u32_be(content + 12u);
         const int is_v3 = version == GN_MVS_MANIFEST_VERSION_ZOOM;
         const int is_lb2 = profile == GN_MVS_PROFILE_LB2;
+        const int is_generic = profile == GN_MVS_PROFILE_GENERIC;
         const size_t media_limit = is_lb2 ? GN_MVS_LB2_MAX_MEDIA_BYTES
                                          : GN_MVS_MAX_MEDIA_BYTES;
-        if ((profile != GN_MVS_PROFILE_MSX && !is_lb2) ||
+        if ((profile != GN_MVS_PROFILE_MSX && !is_lb2 && !is_generic) ||
             !((version == GN_MVS_MANIFEST_VERSION_LEGACY &&
                count == GN_MVS_LEGACY_REGIONS) ||
               (version == GN_MVS_MANIFEST_VERSION &&
                count == GN_MVS_MAX_REGIONS) ||
               (is_v3 && (count == GN_MVS_V3_MAX_REGIONS - 1u ||
                          count == GN_MVS_V3_MAX_REGIONS))) ||
-            (is_lb2 && (!is_v3 || count != GN_MVS_V3_MAX_REGIONS)) ||
+            ((is_lb2 || is_generic) &&
+             (!is_v3 || count != GN_MVS_V3_MAX_REGIONS)) ||
             content_size > media_limit + 16u +
                          GN_MVS_V3_MAX_REGIONS * 12u)
             return reject_mvs("glueyneo: MVS bundle rejected: unsupported profile");
@@ -1137,7 +1139,7 @@ static const char *archive_player_message(gn_mvs_archive_status status,
         case GN_MVS_ARCHIVE_MISSING_INPUT:
             return "glueyneo: Selected media or BIOS could not be read. Check the files and access permissions.";
         case GN_MVS_ARCHIVE_UNSUPPORTED_SET:
-            return "glueyneo: This game ZIP is not a supported set. Glueyneo currently loads Metal Slug X (mslugx) and The Last Blade 2 (lastbld2) archives.";
+            return "glueyneo: This game ZIP is not a supported set. Glueyneo loads the verified Metal Slug X, The Last Blade 2, Last Resort, Neo Bomberman and The Last Blade set manifests.";
         case GN_MVS_ARCHIVE_OUTPUT:
             return "glueyneo: Game data could not be prepared in memory. Free memory and retry.";
         case GN_MVS_ARCHIVE_OK:
