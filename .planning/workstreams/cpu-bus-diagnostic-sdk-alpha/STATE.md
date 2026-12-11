@@ -6,9 +6,9 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 6
 status: halted
-stopped_at: 09-06 re-acquisition at 23d9ad5e passes input compatibility, route/audio and continuation with strict validators; SRAM restore-history policies still fail at audio-frames (inconsistent chip frame record; real post-reset row reset=0); 09-05 remains incomplete
-last_updated: "2026-12-11T19:00:00.000Z"
-state_head: 23d9ad5e6d58f444be7ca99253cb62f363806fb6
+stopped_at: 09-06 re-acquisition at 5a1290eb passes input compatibility, route/audio with strict validators, then continuation fails at observations in the fixed 2-second per-step frame-row wait (3424 of 3425 rows, exporter alive, no reset); policies and all five final validators did not run; 09-05 and 09-06 remain incomplete
+last_updated: "2026-12-11T19:15:00.000Z"
+state_head: 10bd19e76e9e0e43f9828f92861e3c385bed2078
 progress:
   total_phases: 3
   completed_phases: 1
@@ -16,7 +16,7 @@ progress:
   completed_plans: 21
   percent: 33
 last_activity: 2026-12-11
-last_activity_desc: Completed coverage-only Plan 08-16 (G-08-3 rights/provenance refresh); Phase 09 Plan 09-05 pause and native witness hold unchanged
+last_activity_desc: Re-ran Plan 09-06 Task 03 at 5a1290eb: input compatibility, route and audio pass with strict validators; continuation stops at the per-step frame-row wait; policies and all five final validators did not run
 ---
 
 # Project State
@@ -31,7 +31,51 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-### 09-06 reset-epoch repair re-acquisition — 2026-12-11
+### 09-06 sequence-reset repair re-acquisition — 2026-12-11
+
+The sequence-reset repair (`72c47332`, rights rebinds `a2fcccc8`/`5a1290eb`)
+removes the `reset == 1` requirement and detects the seed audio epoch restart
+from the sequence returning to 1. Its ordered re-acquisition ran at source
+`5a1290eb` on 2026-12-11 with `umask 077` and supersedes the `23d9ad5e`
+section below.
+
+- Isolated `sdk_state_process`/`sdk_save_process` witnesses refreshed with pin
+  preflight before and after and validated metadata at `5a1290eb` (source
+  content `21a8a924...`, Debug, sanitizer NONE):
+  `build/phase09/witness-refresh-09-06-3c4520c0404d43f8add1a579694c47ee/`.
+- Fresh no-replace manifests/output roots:
+  `local/qualification/phase09/current-20261211T190345Z-dcb75d9917c8.env`.
+- Prelaunch guard passed: session available/on-console/unlocked, zero
+  RetroArch processes, strict fresh manifests, empty output roots, immutable
+  pins. Record:
+  `build/phase09/prelaunch-guard-09-06-c2b7add2385549c0bc4cf65432aedca7/`.
+- Input compatibility passed in 43.740 s with its strict validator (0.210 s):
+  `build/phase09/input-compat-strict-b39b73d7d7484dcd8a9d2d82adf3a710/`.
+- Route/audio passed every stage: route 47.058 s, validate-route 0.241 s,
+  prepare 0.278 s, audio 140.147 s, finalize 2.023 s, validate-audio 2.015 s:
+  `build/phase09/route-audio-1028d0d7167e4ff6a39da4eaac0a6fae/`.
+- Continuation failed after 63.686 s at `observations` with
+  `process-local input rows did not reach their fixed boundary`. The exporter
+  log had 3,424 complete rows with contiguous sequences 1..3,424 and no reset;
+  the fixed 2-second per-step `FRAMEADVANCE` waiter required row 3,425 and did
+  not observe it while the process stayed alive. Private result:
+  `local/qualification/phase09/current-20261211T190345Z-dcb75d9917c8-audio/fresh-state-private/phase09-continuation-9527328bc7de42e6ae68c41d/result.json`.
+  Wrapper:
+  `build/phase09/continuation-policies-sampled-76b322713f314d7d81282013400f2096/`.
+- Policies and all five final no-launch validators did not run. The
+  `72c47332` sequence-reset repair remains unvalidated at the actual policy
+  level. The failed receipt, private result, retained exporter log and
+  buffered process-output mirror are preserved.
+
+All owned frontends are closed. No cap, input, VSync/no-focus rule,
+guest-frame bound, admitted identity or strict validator changed. Plan 09-06,
+Plan 09-05, FRONT-04 and Phase 09 remain incomplete; Phase 08 publication and
+Phase 10 dependencies are unchanged. The next bounded action needs human
+authorization: review/repair the per-step frame-row wait, or justify a re-run
+under the unchanged schedule and caps; then re-run policies and all five final
+validators in dependency order.
+
+### 09-06 reset-epoch repair re-acquisition — 2026-12-11 (superseded by the sequence-reset section above)
 
 The reset-epoch rebind (`93cdb60e`, rights rebinds `5d44152a`/`23d9ad5e`)
 was re-run at source `23d9ad5e` on 2026-12-11 with `umask 077`. This supersedes

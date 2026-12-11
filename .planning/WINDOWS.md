@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 9
+open_count: 11
 waived_count: 2
 fixed_count: 14
-total_count: 25
-last_updated: 2026-12-11T18:56:29.467Z
+total_count: 27
+last_updated: 2026-12-11T19:14:21.343Z
 ---
 
 # Broken Windows Ledger
@@ -40,6 +40,8 @@ last_updated: 2026-12-11T18:56:29.467Z
 | 23 | 08 | deviation | tests/workflow/test_phase08_prohibitions.py | 409 | Task 2 added an explicit target-existence assertion so missing adapters fail as named RED evidence instead of read_text setup errors. | fixed |  | 2026-10-31T16:11:02.843Z | 2026-10-31T16:11:14.470Z |
 | 24 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | Policies strict validator and the five final no-launch re-validators did not run: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record) on the seed-path audio-frame sequence restart; preserved at 6e245e30. | open |  | 2026-12-11T18:38:48.254Z |  |
 | 25 | 09 | unrun-verify | tests/libretro/retroarch_smoke.py |  | Policies strict validator and the five final no-launch re-validators did not run at 23d9ad5e: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record). The 93cdb60e current-epoch rebind requires reset==1, but the real post-reset seed row carries reset=0 after [Core] Réinitialisation; the restart is therefore not detected. Preserved. | open |  | 2026-12-11T18:56:29.467Z |  |
+| 26 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | Policies strict validator and the five final no-launch re-validators did not run at 5a1290eb: continuation failed at observations after 63.686 s in the fixed 2-second per-step FRAMEADVANCE wait (target 3425, complete 3424; exporter log contiguous 1..3424 with no reset; process alive). Preserved. | open |  | 2026-12-11T19:14:15.229Z |  |
+| 27 | 09 | unmet-truth | tests/libretro/retroarch_smoke.py |  | Continuation actual at 5a1290eb failed at observations: the fixed 2-second per-step FRAMEADVANCE waiter observed 3424 of 3425 rows while the exporter process stayed alive; the exporter log has contiguous sequences 1..3424 and no reset. The 72c47332 sequence-reset repair remains unvalidated by an actual policy run. Preserved. | open |  | 2026-12-11T19:14:21.343Z |  |
 
 ````json
 [
@@ -365,6 +367,32 @@ last_updated: 2026-12-11T18:56:29.467Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-12-11T18:56:29.467Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 26,
+    "kind": "unrun-verify",
+    "phase": "09",
+    "file": "tools/mvs/qualify_local_lb2.py",
+    "line": null,
+    "description": "Policies strict validator and the five final no-launch re-validators did not run at 5a1290eb: continuation failed at observations after 63.686 s in the fixed 2-second per-step FRAMEADVANCE wait (target 3425, complete 3424; exporter log contiguous 1..3424 with no reset; process alive). Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:14:15.229Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 27,
+    "kind": "unmet-truth",
+    "phase": "09",
+    "file": "tests/libretro/retroarch_smoke.py",
+    "line": null,
+    "description": "Continuation actual at 5a1290eb failed at observations: the fixed 2-second per-step FRAMEADVANCE waiter observed 3424 of 3425 rows while the exporter process stayed alive; the exporter log has contiguous sequences 1..3424 and no reset. The 72c47332 sequence-reset repair remains unvalidated by an actual policy run. Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:14:21.343Z",
     "resolved_at": null,
     "milestone": null
   }
