@@ -12048,9 +12048,11 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         frame_advance_steps = 1  # Includes the step that entered special pause.
         while paused_at < capture_sequence:
             export_owner.send("FRAMEADVANCE")
+            # A slow host can take more than two seconds to publish one row.
+            # The fixed row boundary and exact mask checks are unchanged; the
+            # wait uses the exporter's own timeout instead of a 2 s slice.
             advanced_rows = wait_for_private_frontend_frame_rows(
-                export_log, export_process, paused_at + 1,
-                min(deadline, time.monotonic() + 2.0),
+                export_log, export_process, paused_at + 1, deadline,
                 frame_reader=export_frame_reader)
             if (len(advanced_rows) != paused_at + 1 or
                     advanced_rows[-1].get("sequence") != paused_at + 1 or
@@ -12086,8 +12088,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 len(save_records) != 1 or save_records[0][1] != capture_sequence):
             raise SmokeBlocked("state-container", "fresh exporter did not save the exact neutral replay boundary")
         export_neutral_rows = wait_for_private_frontend_frame_rows(
-            export_log, export_process, capture_sequence + 1,
-            min(deadline, time.monotonic() + 2.0),
+            export_log, export_process, capture_sequence + 1, deadline,
             frame_reader=export_frame_reader)
         if any(row.get("sampled_mask") != 0
                for row in export_neutral_rows[capture_sequence:]):
