@@ -6,9 +6,9 @@ current_phase: 09
 current_phase_name: Last Blade 2 and safe progress
 current_plan: 6
 status: halted
-stopped_at: 09-06 continuation and its strict validator pass at 6e245e30; SRAM restore-history policies fail at audio-frames (inconsistent chip frame record); 09-05 remains incomplete
-last_updated: "2026-12-11T18:40:00.000Z"
-state_head: 6e245e30cc4c31a834e386ee74e93ce90c695407
+stopped_at: 09-06 re-acquisition at 23d9ad5e passes input compatibility, route/audio and continuation with strict validators; SRAM restore-history policies still fail at audio-frames (inconsistent chip frame record; real post-reset row reset=0); 09-05 remains incomplete
+last_updated: "2026-12-11T19:00:00.000Z"
+state_head: 23d9ad5e6d58f444be7ca99253cb62f363806fb6
 progress:
   total_phases: 3
   completed_phases: 1
@@ -31,45 +31,46 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-### 09-06 repaired-source re-acquisition — 2026-12-11
+### 09-06 reset-epoch repair re-acquisition — 2026-12-11
 
-The post-exit parser repair (`c6746028`, generated regression `2524a856`,
-provenance rebinds through `6e245e30`) accepts exactly one identical
-pre-restore load-undo capture at the same boundary. The ordered actual
-re-acquisition re-ran at repaired source `6e245e30` on 2026-12-11 with
-`umask 077`.
+The reset-epoch rebind (`93cdb60e`, rights rebinds `5d44152a`/`23d9ad5e`)
+was re-run at source `23d9ad5e` on 2026-12-11 with `umask 077`. This supersedes
+the earlier `6e245e30` section, whose results and preserved failure are recorded
+in [09-06-SUMMARY.md](phases/09-last-blade-2-and-safe-progress/09-06-SUMMARY.md).
 
+- Isolated `sdk_state_process`/`sdk_save_process` witnesses refreshed with pin
+  preflight before and after and validated metadata at `23d9ad5e`:
+  `build/phase09/witness-refresh-09-06-51a237c9b76f4979ae6b9055b2fdc058/`.
+- Fresh no-replace manifests/output roots:
+  `local/qualification/phase09/current-20261211T184646Z-23ccf65fbeb1.env`.
 - Prelaunch guard passed: session available/on-console/unlocked, zero
   RetroArch processes, strict fresh manifests, empty output roots, immutable
-  pins. Record: `build/phase09/prelaunch-guard-09-06-43dbae87495e4739bd2ba2a845be94f1/`.
-- Isolated `sdk_state_process`/`sdk_save_process` witnesses refreshed with pin
-  preflight before and after and validated metadata at `6e245e30`:
-  `build/phase09/witness-refresh-09-06-06900839f26c4da2b405d4e54d7f9587/`.
-- Fresh no-replace manifests/output roots:
-  `local/qualification/phase09/current-20261211T182602Z-3ebb7f0f4513.env`.
-- Input compatibility passed in 43.855 s with its strict validator (0.229 s):
-  `build/phase09/input-compat-strict-87259ac6ca574de1b3bba7ddb263a45b/`.
-- Route/audio passed every stage: route 47.610 s, validate-route 0.249 s,
-  prepare 0.277 s, audio 139.838 s, finalize 2.021 s, validate-audio 1.963 s:
-  `build/phase09/route-audio-8b35f882166c4b7fa42a00876885642a/`.
-- Continuation passed in 105.562 s and its strict validator passed in 2.277 s.
+  pins. Record: `build/phase09/prelaunch-guard-09-06-59c4e21d84a44985a5136524d4237def/`.
+- Input compatibility passed in 43.933 s with its strict validator (0.313 s):
+  `build/phase09/input-compat-strict-44ab6649e9a84f90ab32e94bcde0c2a5/`.
+- Route/audio passed every stage: route 47.857 s, validate-route 0.460 s,
+  prepare 0.511 s, audio 141.730 s, finalize 2.885 s, validate-audio 2.646 s:
+  `build/phase09/route-audio-d05928ccf0e645448dab44cb4690ef7c/`.
+- Continuation passed in 109.198 s and its strict validator passed in 3.336 s.
   The exporter exited before the fresh importer and the imported container and
   restored payload matched the capture.
-- SRAM `restore-history` policies failed after 15.541 s at `audio-frames` with
-  `inconsistent chip frame record`. The seed frontend log emits seven audio
-  frames (sequences 1-7), then `[Core] Réinitialisation`, then a new sequence
-  beginning at 1; the live snapshot reader rejects the restart. Failed receipt,
-  private result and seed log are preserved. No policy validator or final
-  no-launch validator ran. Wrapper:
-  `build/phase09/continuation-policies-sampled-fa66c86aaaa743bebd737a82a8e9de4f/`.
+- SRAM `restore-history` policies failed after 16.838 s at `audio-frames` with
+  `inconsistent chip frame record`. Measured cause: the real seed log restarts
+  its audio sequence at 1 after `[INFO] [Core] Réinitialisation.`, but the
+  post-reset row's `reset` field is `0`; the `93cdb60e` rebind requires
+  `reset == 1`, so the restart is not detected. The failed receipt, private
+  result and seed log are preserved. No policy validator or final no-launch
+  validator ran. Wrapper:
+  `build/phase09/continuation-policies-sampled-8d8524f647cb494d9e90f718e660be6a/`.
 
 All owned frontends are closed. No cap, input, VSync/no-focus rule,
 guest-frame bound, admitted identity or strict validator changed. Plan 09-06,
 Plan 09-05, FRONT-04 and Phase 09 remain incomplete; Phase 08 publication and
-Phase 10 dependencies are unchanged. The next bounded repair is the SRAM seed
-live audio-frame snapshot reset-epoch handling, with a generated regression and
-independent review, followed by a fresh ordered campaign from input
-compatibility.
+Phase 10 dependencies are unchanged. The next bounded repair must detect the
+seed audio epoch restart from the observed reset boundary without requiring the
+record's reset flag, with a generated regression using the real `reset=0`
+ordering and independent review, followed by a fresh ordered campaign from
+input compatibility.
 
 ### Explicit user-requested pause — 2026-11-12T14:59:51.877Z
 

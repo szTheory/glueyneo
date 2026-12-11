@@ -15,11 +15,11 @@ provides:
 affects: [09-last-blade-2-and-safe-progress, 10]
 
 actuals:
-  tokens: 11000
+  tokens: 15301
   tasks: 3
-  commits: 26
+  commits: 33
   plan_head_before: 3bc59ab8e0375064a465c587adcb01593b015d24
-  plan_head_after: 6e245e30cc4c31a834e386ee74e93ce90c695407
+  plan_head_after: 23d9ad5e6d58f444be7ca99253cb62f363806fb6
 
 tech-stack:
   added: []
@@ -41,6 +41,7 @@ key-decisions:
   - "A paused importer cannot emit an MVS R video record; the restore boundary uses the synchronous continuation R marker plus the last pre-pause MVS video record."
   - "The post-exit parser now accepts exactly one identical pre-restore load-undo capture at the same boundary; the continuation actual and its strict validator pass on the repaired source."
   - "The SRAM restore-history policy stage exposes a separate seed-path limitation: the live audio-frame snapshot rejects the guest-reset sequence restart at audio-frames; preserved as the remaining blocker, not relaxed."
+  - "The reset-epoch rebind (93cdb60e) keys the restart on the record's reset flag, but the real seed log restarts the sequence with reset=0 after [Core] Réinitialisation; the policies failure is unchanged at 23d9ad5e and remains the precise blocker."
 
 requirements-completed: []
 
@@ -63,13 +64,13 @@ coverage:
     description: "Ordered actual re-acquisition on the repaired source"
     verification:
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation (pass 105.6 s; strict validator pass 2.3 s)"
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at 23d9ad5e (pass 109.198 s; strict validator pass 3.336 s)"
         status: pass
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies (fail 15.5 s at audio-frames: inconsistent chip frame record)"
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies at 23d9ad5e (fail 16.838 s at audio-frames: inconsistent chip frame record; real post-reset row carries reset=0)"
         status: fail
     human_judgment: true
-    rationale: "Continuation is accepted at the repaired source. The SRAM restore-history seed path exposes a separate live audio-frame parser limitation (guest-reset sequence restart). A human must authorize the next bounded parser repair before policies and the five final validators can pass."
+    rationale: "Continuation and its strict validator pass at 23d9ad5e. The SRAM restore-history seed path still fails because the real post-reset audio row carries reset=0 while the 93cdb60e rebind requires reset==1. A human must authorize a further bounded parser repair (epoch detection independent of the reset flag) before policies and the five final validators can pass."
   - id: D4
     description: "Measured observation-channel and actual-outcome documentation"
     verification:
@@ -89,7 +90,7 @@ status: halted
 
 ## Performance
 
-- **Duration:** ~1h 15m
+- **Duration:** ~1h 30m
 - **Started:** 2026-12-11
 - **Completed:** 2026-12-11
 - **Tasks:** 3 attempted (2 complete, 1 blocked at actual re-acquisition)
@@ -106,14 +107,16 @@ status: halted
 - The ordered actual re-acquisition at `5eca318c` passed isolated witness refresh, its public diagnostic metadata, input compatibility, route and matched audio with all strict validators. Continuation advanced past the previous `frontend exited before capture evidence` failure.
 - The repaired-source re-run at `6e245e30` passed isolated witness refresh with pin preflight before/after, fresh no-replace manifest allocation, input compatibility (43.9 s), route (47.6 s) and matched audio (139.8 s) with all strict validators, then continuation (105.6 s) and its strict validator (2.3 s). The exporter exited before the fresh importer and the imported container and restored payload matched the capture.
 - The SRAM `restore-history` policy stage then failed after 15.5 s at `audio-frames` with `inconsistent chip frame record`: the seed frontend log restarts its audio-frame sequence at 1 after the guest reset, and the live snapshot reader rejects the restart. The failure is preserved; no policy validator or final no-launch validator ran.
+- The reset-epoch rebind (`93cdb60e`, with rights rebinds `5d44152a`/`23d9ad5e`) was re-run at `23d9ad5e` on 2026-12-11. The isolated witnesses were refreshed with pin preflight before and after, fresh no-replace manifests were allocated, and the prelaunch guard passed. Input compatibility (43.933 s + 0.313 s strict), route (47.857 s + 0.460 s strict), prepare (0.511 s), matched audio (141.730 s), finalize (2.885 s) and strict audio validator (2.646 s), and continuation (109.198 s + 3.336 s strict) all passed. Policies then failed after 16.838 s at `audio-frames` with `inconsistent chip frame record`. The precise cause is measured: the real seed log restarts its audio sequence at 1 after `[INFO] [Core] Réinitialisation.`, but the post-reset row's `reset` field is `0`; the rebind's `current_epoch_only` restart requires `reset == 1`, so it does not fire. No policy strict validator or final no-launch validator ran.
 
 ## Task Commits
 
 1. **Task 1: Observe the fresh importer restore marker** - `a93bd06e` (fix), with review-fix commits `1d23ef3b`, `64329a1f`, `4eaa8f96`, `40f9555c`, `5c33e16c` and rights rebinds.
 2. **Task 2: Independent review and measured documentation** - `1d23ef3b` (fix/docs), review-fix and rights-rebind commits through `5eca318c`.
 3. **Task 3: Re-acquire actual evidence** - `6d5a726c` (docs actual-outcome record), then the post-exit parser repair `c6746028`, generated regression `2524a856`, and provenance rebinds `03f399d9`/`5a6094d9`/`8a351d7f`/`6e245e30`, followed by the repaired-source re-run recorded here.
+4. **Task 3 reset-epoch rebind and re-run** - `93cdb60e` (fix) with provenance rebinds `5d44152a`/`23d9ad5e`, then the ordered re-acquisition at `23d9ad5e` recorded here.
 
-**Plan metadata:** committed separately after this SUMMARY. The measured plan commit count from ledger base `3bc59ab8` to repaired HEAD `6e245e30` is 26.
+**Plan metadata:** committed separately after this SUMMARY. The measured plan commit count from ledger base `3bc59ab8` to HEAD `23d9ad5e` is 33.
 
 ## Files Created/Modified
 
@@ -163,17 +166,18 @@ The repaired-source re-run at `6e245e30` then reached the SRAM policies stage. `
 
 ## Blocker and Next Steps
 
-- **Continuation:** accepted at the repaired source; exporter exited before the fresh importer, imported container and restored payload matched.
-- **Blocker:** the SRAM `restore-history` seed path's live audio-frame snapshot rejects the guest-reset sequence restart (`audio-frames` / `inconsistent chip frame record`). This is separate from the continuation parser repair.
-- **Next bounded repair:** make the seed live audio-frame snapshot handle the guest-reset sequence restart (or bind it to a reset epoch) with a generated regression and independent review, then re-run the ordered actual campaign from input compatibility and all five strict validators.
+- **Continuation:** accepted at `23d9ad5e`; exporter exited before the fresh importer, imported container and restored payload matched.
+- **Blocker:** the SRAM `restore-history` seed path still fails at `audio-frames` / `inconsistent chip frame record` after 16.838 s. The `93cdb60e` rebind requires `reset == 1`, but the real post-reset audio row carries `reset = 0`; the sequence restart at 1 is therefore not detected. This is the precise remaining limitation, preserved rather than relaxed.
+- **Next bounded repair:** detect the seed audio epoch restart from the observed reset boundary (the `[Core] Réinitialisation` transition or a sequence reset) without requiring the record's reset flag, add a generated regression that uses the real `reset=0` ordering, obtain independent review, then re-run the ordered actual campaign from input compatibility and all five strict validators.
 - **Status:** Plan 09-06 requirements stay empty. FRONT-04 and Phase 09 remain incomplete. Phase 08 publication and Phase 10 dependencies are unchanged.
 
 ## Self-Check: PASSED
 
 - Created/modified files exist and are committed.
-- Full `test_retroarch_smoke` suite: 406 tests pass (1 skipped) at the repaired source.
-- Isolated witness refresh at `6e245e30`: pass with pin preflight before/after and validated metadata.
-- `python3 tools/verify_playable.py --check-docs`: Phase 04 documentation gate passed after this record.
-- Independent review final disposition: APPROVE.
-- Actual re-acquisition: input compatibility, route and matched audio pass with strict validators; continuation and its strict validator pass; SRAM `restore-history` policies fail at `audio-frames` with the exact failure preserved.
+- Full `test_retroarch_smoke` suite: 407 tests pass (1 skipped) at `23d9ad5e`.
+- Isolated witness refresh at `23d9ad5e`: pass with pin preflight before/after and validated metadata (`build/phase09/witness-refresh-09-06-51a237c9b76f4979ae6b9055b2fdc058/`).
+- Fresh no-replace overlay: `local/qualification/phase09/current-20261211T184646Z-23ccf65fbeb1.env`.
+- `python3 tools/verify_playable.py --check-docs`: Phase 04 documentation gate passed after the prior record; this continuation changes only plan bookkeeping.
+- Independent review final disposition: APPROVE (observation transport); the reset-epoch rebind is recorded with its measured limitation.
+- Actual re-acquisition at `23d9ad5e`: input compatibility, route and matched audio pass with strict validators; continuation and its strict validator pass; SRAM `restore-history` policies fail at `audio-frames` (`inconsistent chip frame record`) with the exact failure and `reset=0` cause preserved.
 - No frontend process remains after the actual run.
