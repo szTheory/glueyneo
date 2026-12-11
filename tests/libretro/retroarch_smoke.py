@@ -10693,93 +10693,102 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             log, input_mask, -1, process, invocation, deadline, first=True)
         # The public writer must prove the guest's first masked execution after
         # reset read the incoming SRAM before it wrote. Capture that exact
-        # paused boundary here; the later neutral-recovery save can follow a
-        # second masked execution and would then observe the written bytes.
+        # paused boundary and exit before a later masked execution can persist
+        # the guest's unlock probe (0x5a at 0x5555).
         writer_readback_mem: bytes | None = None
-        released_replay: dict[str, object] | None = None
-        released_replay_path = savestates / f"{content.stem}.released.replay0"
+        writer_state: dict[str, object] | None = None
         if known_incoming_sram is not None:
             readback_started_ns = time.time_ns()
-            readback_state = save_private_process_local_state(
+            writer_state = save_private_process_local_state(
                 owner, log, savestates / f"{content.stem}.state",
                 readback_started_ns, after_frame_advance=True,
                 require_public_sram=False)
-            writer_readback_mem = readback_state["mem"]
-            # The atomic save sequence clears FRAMEADVANCE's special pause and
-            # halts the seed replay. Re-pause and start one fresh masked replay
-            # so the released-frame evidence still observes the fixed input.
-            owner.send("PAUSE_TOGGLE")
-            _wait_for_private_paused_mvs_frontend(owner, collector)
-            released_replay = start_private_bsv_replay(
-                owner, released_replay_path, [0, input_mask, 0])
-        owner.send("FRAMEADVANCE")
-        released_frame = wait_for_mvs_completed_mask(
-            log, input_mask,
-            int(reset_frame["successful_video_sequence"]),
-            process, invocation, deadline)
-        if released_replay is not None:
-            retire_private_bsv_replay(
-                released_replay_path, str(released_replay["sha256"]))
-        if (released_frame.get("sampled_mask") != input_mask or
-                reset_epoch <= startup.get("observation_epoch", 0)):
-            raise SmokeBlocked(
-                "sram-persistence",
-                "SRAM seed reset did not start a new observed input epoch under its BSV mask")
-        write_seed = {
-            **released_frame,
-            "observation_epoch": reset_epoch,
-            "reset_trigger_video_sequence": reset_frame["successful_video_sequence"],
-            "reset_action": "RetroArch stdin RESET",
-            "reset_menu_probe": reset_probe,
-            "reset_pending_sample": {"status": "not-applicable-process-local"},
-            "input_replay": seed_replay,
-            "first_input_video_sequence": first_seed_frame["successful_video_sequence"],
-        }
-        if not owner.query("GET_STATUS").startswith("GET_STATUS PAUSED "):
-            raise SmokeBlocked("input", "SRAM seed reset frame steps did not preserve the paused frontend")
-        owner.send("HALT_REPLAY")
-        retired_seed_replay = retire_private_bsv_replay(
-            replay_path, str(seed_replay["sha256"]))
-        neutral_replay = start_private_bsv_replay(
-            owner, replay_path, [0, 0])
-        rows_before_neutral = read_live_frontend_audio_frame_snapshot(
-            log, process, deadline)
-        if not rows_before_neutral:
-            raise SmokeBlocked("observations", "SRAM seed has no completed frame baseline")
-        neutral_target = len(rows_before_neutral) + 1
-        owner.send("FRAMEADVANCE")
-        neutral_rows = wait_for_private_frontend_frame_rows(
-            log, process, neutral_target, deadline)
-        if (len(neutral_rows) != neutral_target or
-                neutral_rows[-1].get("sequence") != neutral_target or
-                neutral_rows[-1].get("sampled_mask") != 0):
-            raise SmokeBlocked("input", "SRAM seed replay did not release to a neutral sampled frame")
-        save_started_ns = time.time_ns()
-        seed_state = save_private_process_local_state(
-            owner, log, savestates / f"{content.stem}.state",
-            save_started_ns, after_frame_advance=True)
-        retire_private_bsv_replay(replay_path, str(neutral_replay["sha256"]))
-        write_seed["input_replay"] = {
-            "seed": seed_replay,
-            "seed_retired_name": retired_seed_replay,
-            "neutral": neutral_replay,
-            "neutral_sample_sequence": neutral_target,
-        }
-        before_exit = frontend_sram_snapshot(savefiles)
-        if ((initial_sram is None and before_exit is not None) or
-                (initial_sram is not None and
-                 (before_exit is None or before_exit.get("sha256") !=
-                  initial_sram.get("sha256")))):
-            raise SmokeBlocked(
-                "sram-persistence",
-                "autosave-disabled SRAM seed changed bytes before normal frontend exit")
-        if seed_state.get("sram_outcome") != expected_outcome:
-            raise SmokeBlocked(
-                "sram-persistence",
-                "SRAM seed did not hold the declared guest bytes before exit")
-        if sha256(config) != config_digest:
-            raise SmokeBlocked("identity", "SRAM seed configuration changed during execution")
-        exit_code = owner.quit(args.timeout)
+            writer_readback_mem = writer_state["mem"]
+            write_seed = {
+                **reset_frame,
+                "observation_epoch": reset_epoch,
+                "reset_trigger_video_sequence": reset_frame["successful_video_sequence"],
+                "reset_action": "RetroArch stdin RESET",
+                "reset_menu_probe": reset_probe,
+                "reset_pending_sample": {"status": "not-applicable-process-local"},
+                "input_replay": seed_replay,
+                "first_input_video_sequence": first_seed_frame["successful_video_sequence"],
+                "released_boundary": "first-masked-frame-before-further-execution",
+            }
+            if writer_state.get("sram_outcome") != expected_outcome:
+                raise SmokeBlocked(
+                    "sram-persistence",
+                    "public writer did not hold the declared guest bytes before exit")
+            if sha256(config) != config_digest:
+                raise SmokeBlocked("identity", "SRAM seed configuration changed during execution")
+            exit_code = owner.quit(args.timeout)
+            seed_state = writer_state
+        else:
+            owner.send("FRAMEADVANCE")
+            released_frame = wait_for_mvs_completed_mask(
+                log, input_mask,
+                int(reset_frame["successful_video_sequence"]),
+                process, invocation, deadline)
+            if (released_frame.get("sampled_mask") != input_mask or
+                    reset_epoch <= startup.get("observation_epoch", 0)):
+                raise SmokeBlocked(
+                    "sram-persistence",
+                    "SRAM seed reset did not start a new observed input epoch under its BSV mask")
+            write_seed = {
+                **released_frame,
+                "observation_epoch": reset_epoch,
+                "reset_trigger_video_sequence": reset_frame["successful_video_sequence"],
+                "reset_action": "RetroArch stdin RESET",
+                "reset_menu_probe": reset_probe,
+                "reset_pending_sample": {"status": "not-applicable-process-local"},
+                "input_replay": seed_replay,
+                "first_input_video_sequence": first_seed_frame["successful_video_sequence"],
+            }
+            if not owner.query("GET_STATUS").startswith("GET_STATUS PAUSED "):
+                raise SmokeBlocked("input", "SRAM seed reset frame steps did not preserve the paused frontend")
+            owner.send("HALT_REPLAY")
+            retired_seed_replay = retire_private_bsv_replay(
+                replay_path, str(seed_replay["sha256"]))
+            neutral_replay = start_private_bsv_replay(
+                owner, replay_path, [0, 0])
+            rows_before_neutral = read_live_frontend_audio_frame_snapshot(
+                log, process, deadline)
+            if not rows_before_neutral:
+                raise SmokeBlocked("observations", "SRAM seed has no completed frame baseline")
+            neutral_target = len(rows_before_neutral) + 1
+            owner.send("FRAMEADVANCE")
+            neutral_rows = wait_for_private_frontend_frame_rows(
+                log, process, neutral_target, deadline)
+            if (len(neutral_rows) != neutral_target or
+                    neutral_rows[-1].get("sequence") != neutral_target or
+                    neutral_rows[-1].get("sampled_mask") != 0):
+                raise SmokeBlocked("input", "SRAM seed replay did not release to a neutral sampled frame")
+            save_started_ns = time.time_ns()
+            seed_state = save_private_process_local_state(
+                owner, log, savestates / f"{content.stem}.state",
+                save_started_ns, after_frame_advance=True)
+            retire_private_bsv_replay(replay_path, str(neutral_replay["sha256"]))
+            write_seed["input_replay"] = {
+                "seed": seed_replay,
+                "seed_retired_name": retired_seed_replay,
+                "neutral": neutral_replay,
+                "neutral_sample_sequence": neutral_target,
+            }
+            before_exit = frontend_sram_snapshot(savefiles)
+            if ((initial_sram is None and before_exit is not None) or
+                    (initial_sram is not None and
+                     (before_exit is None or before_exit.get("sha256") !=
+                      initial_sram.get("sha256")))):
+                raise SmokeBlocked(
+                    "sram-persistence",
+                    "autosave-disabled SRAM seed changed bytes before normal frontend exit")
+            if seed_state.get("sram_outcome") != expected_outcome:
+                raise SmokeBlocked(
+                    "sram-persistence",
+                    "SRAM seed did not hold the declared guest bytes before exit")
+            if sha256(config) != config_digest:
+                raise SmokeBlocked("identity", "SRAM seed configuration changed during execution")
+            exit_code = owner.quit(args.timeout)
     finally:
         owner.cleanup()
         if process is not None and exit_code is None:
