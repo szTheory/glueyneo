@@ -8586,23 +8586,48 @@ def _wait_continuation_restore_boundary(log: Path, pre_pause_video: object,
                            "fresh importer lacks a pre-pause video boundary")
     if type(previous_restores) is not int or previous_restores < 0:
         raise SmokeBlocked("continuation-observations", "invalid prior restore marker count")
-    records = _wait_continuation_event_count(
-        log, "R", previous_restores + 1, process, deadline, poll_interval=0.001)
-    restores = [values for kind, values in records if kind == "R"]
-    if len(restores) <= previous_restores:
-        raise SmokeBlocked("continuation-observations",
-                           "fresh importer did not emit a new restore marker")
-    payload_bytes, completed_frames, executed_cycles = restores[previous_restores]
-    if executed_cycles <= 0 or payload_bytes <= 0:
-        raise SmokeBlocked("continuation-observations",
-                           "fresh restore lacks a positive executed-cycle witness")
-    return {"executed_cycles": executed_cycles,
-            "completed_frames": completed_frames,
-            "payload_bytes": payload_bytes,
-            "successful_video_sequence": pre_pause_video["successful_video_sequence"],
-            "restore_channel": "owned-logfile",
-            "restore_ordinal": previous_restores + 1,
-            "pre_pause_video": pre_pause_video}
+    identity: tuple[int, int] | None = None
+    last_size = 0
+    while time.monotonic() < deadline:
+        if frontend_exited(process):
+            raise SmokeBlocked("continuation-observations",
+                               "RetroArch exited before the restore marker")
+        try:
+            info = log.lstat()
+        except FileNotFoundError:
+            info = None
+        if info is not None:
+            if (not stat_module.S_ISREG(info.st_mode) or
+                    info.st_size > MVS_FRONTEND_LOG_LIMIT):
+                raise SmokeBlocked("continuation-observations",
+                                   "frontend log is not a bounded regular file")
+            current = (info.st_dev, info.st_ino)
+            if identity is None:
+                identity = current
+            elif current != identity:
+                raise SmokeBlocked("continuation-observations",
+                                   "restore channel was replaced")
+            if info.st_size < last_size:
+                raise SmokeBlocked("continuation-observations",
+                                   "restore channel was truncated")
+            last_size = info.st_size
+        records = continuation_marker_records(read_frontend_log(log))
+        restores = [values for kind, values in records if kind == "R"]
+        if len(restores) > previous_restores:
+            payload_bytes, completed_frames, executed_cycles = restores[previous_restores]
+            if executed_cycles <= 0 or payload_bytes <= 0:
+                raise SmokeBlocked("continuation-observations",
+                                   "fresh restore lacks a positive executed-cycle witness")
+            return {"executed_cycles": executed_cycles,
+                    "completed_frames": completed_frames,
+                    "payload_bytes": payload_bytes,
+                    "successful_video_sequence": pre_pause_video["successful_video_sequence"],
+                    "restore_channel": "owned-logfile",
+                    "restore_ordinal": previous_restores + 1,
+                    "pre_pause_video": pre_pause_video}
+        time.sleep(min(0.001, max(0.0, deadline - time.monotonic())))
+    raise SmokeBlocked("continuation-observations",
+                       "frontend state operation was not observed")
 
 
 def continuation_event_count(log: bytes, event: str) -> int:
@@ -12097,8 +12122,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             import_log, pre_pause_video, importer_process, import_deadline,
             previous_restores=previous_restores)
         restored_states = wait_for_continuation_restore_states(
-            import_log, 1, importer_process, import_deadline)
-        restored_mem = restored_states[0]
+            import_log, previous_restores + 1, importer_process, import_deadline)
+        restored_mem = restored_states[previous_restores]
         if (restore_boundary["executed_cycles"] <= 0 or
                 restore_boundary["successful_video_sequence"] <= 0 or
                 restore_boundary["payload_bytes"] != len(restored_mem)):

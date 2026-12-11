@@ -10331,17 +10331,28 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
     def test_live_restore_marker_is_observed_on_the_flushed_owned_log(self):
         # The synchronous continuation R marker is emitted from retro_unserialize
         # and reaches the flushed owned logfile while the child is still alive.
+        # The marker arrives during the wait, not before it starts.
         with tempfile.TemporaryDirectory() as temporary:
             log = Path(temporary) / "retroarch.log"
             log.write_bytes(b"")
             process = self._process()
-            with mock.patch.object(smoke, "frontend_exited", return_value=False):
-                log.write_bytes(
-                    b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+            clock = [0.0]
+            calls = [0]
+            def alive(_process):
+                calls[0] += 1
+                if calls[0] == 2:
+                    log.write_bytes(
+                        b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+                return False
+            with mock.patch.object(smoke, "frontend_exited", side_effect=alive), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
                 boundary = smoke._wait_continuation_restore_boundary(
-                    log, {"successful_video_sequence": 40},
-                    process, time.monotonic() + 2.0)
+                    log, {"successful_video_sequence": 40}, process, 10.0)
             self.assertIsNone(process.returncode, "the marker must be observed before exit")
+            self.assertGreaterEqual(calls[0], 2, "the marker must arrive during the wait")
         self.assertEqual(boundary["executed_cycles"], 1216516)
         self.assertEqual(boundary["completed_frames"], 6)
         self.assertEqual(boundary["payload_bytes"], 224113)
@@ -10428,6 +10439,49 @@ class ContinuationRestoreBoundaryTests(unittest.TestCase):
         self.assertEqual(boundary["executed_cycles"], 1216516)
         self.assertEqual(boundary["payload_bytes"], 224113)
         self.assertEqual(boundary["restore_ordinal"], 2)
+
+    def test_live_restore_wait_rejects_a_replaced_channel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"noise\n")
+            clock = [0.0]
+            calls = [0]
+            def alive(_process):
+                calls[0] += 1
+                if calls[0] == 2:
+                    replacement = log.with_name("replacement.log")
+                    replacement.write_bytes(
+                        b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+                    replacement.replace(log)
+                return False
+            with mock.patch.object(smoke, "frontend_exited", side_effect=alive), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "replaced"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, {"successful_video_sequence": 40}, self._process(), 10.0)
+
+    def test_live_restore_wait_rejects_a_truncated_channel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"noise\n")
+            clock = [0.0]
+            calls = [0]
+            def alive(_process):
+                calls[0] += 1
+                if calls[0] == 2:
+                    log.write_bytes(b"")
+                return False
+            with mock.patch.object(smoke, "frontend_exited", side_effect=alive), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "truncated"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, {"successful_video_sequence": 40}, self._process(), 10.0)
 
     def test_live_restore_wait_rejects_non_regular_and_oversized_channels(self):
         with tempfile.TemporaryDirectory() as temporary:
