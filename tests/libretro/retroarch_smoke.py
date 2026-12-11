@@ -2713,7 +2713,10 @@ def wait_for_new_public_state_file(directory: Path, expected_count: int,
 
 
 def wait_for_mvs_completed_mask(log: Path, mask: int, baseline_video: int,
-                                process, invocation_id: str, deadline: float) -> dict[str, object]:
+                                process, invocation_id: str, deadline: float,
+                                *, first: bool = False) -> dict[str, object]:
+    if type(first) is not bool:
+        raise SmokeBlocked("observations", "invalid completed-mask selection")
     while time.monotonic() < deadline:
         if frontend_exited(process):
             raise SmokeBlocked("observations", "RetroArch exited before the requested input frame")
@@ -2723,7 +2726,7 @@ def wait_for_mvs_completed_mask(log: Path, mask: int, baseline_video: int,
                   record["sampled_mask"] == mask and
                   record["successful_video_sequence"] > baseline_video]
         if videos:
-            return videos[-1]
+            return videos[0] if first else videos[-1]
         time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
     raise SmokeBlocked("observations", "requested guest input did not reach a completed frame")
 
@@ -10687,7 +10690,7 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
         # reset's new begin record on the next drain.
         collector.rebase_epoch()
         reset_frame = wait_for_mvs_completed_mask(
-            log, input_mask, -1, process, invocation, deadline)
+            log, input_mask, -1, process, invocation, deadline, first=True)
         # The public writer must prove the guest's first masked execution after
         # reset read the incoming SRAM before it wrote. Capture that exact
         # paused boundary here; the later neutral-recovery save can follow a
