@@ -273,6 +273,35 @@ generated regression and independent review, then re-run in dependency order.
 No requirement, FRONT-04 or Phase 09 acceptance is claimed; both remain
 incomplete.
 
+After that bounded post-exit parser repair (commit `c6746028`, generated
+regression `2524a856`, provenance rebinds `03f399d9`/`5a6094d9`/`8a351d7f`/
+`6e245e30`), the ordered actual re-acquisition re-ran at repaired source
+`6e245e30` on 2026-12-11. Isolated witness refresh and its public diagnostic
+metadata passed with immutable pin preflight before and after; fresh no-replace
+manifests and empty output roots were allocated. Input compatibility (43.9 s),
+route (47.6 s) and matched audio (139.8 s) passed with their strict validators.
+The continuation stage then passed in 105.6 s and its strict validator passed in
+2.3 s: the repaired parser accepted the single identical pre-restore load-undo
+capture at the same boundary, the exporter exited before the fresh importer, and
+the imported container and restored payload matched the capture.
+
+The SRAM `restore-history` policy stage then failed after 15.5 s at
+`audio-frames` with `inconsistent chip frame record`. The seed frontend's owned
+log contains seven pre-reset audio-frame records, then `[Core] Réinitialisation`,
+then a second audio-frame sequence beginning at 1. The live snapshot reader
+parses from sequence 1 and rejects the restart. This is a harness parsing
+limitation in the SRAM seed path, not a continuation or emulator witness
+failure. The failed receipt, private result and retained seed log are preserved;
+no policy strict validator and none of the five final no-launch validators ran.
+No cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or
+strict validator changed.
+
+The next bounded repair is to make the SRAM seed live audio-frame snapshot
+handle the guest-reset sequence restart (or bind it to a reset epoch) with a
+generated regression and independent review, then re-run the ordered campaign
+from input compatibility. No requirement, FRONT-04 or Phase 09 acceptance is
+claimed; both remain incomplete.
+
 ## Local command and evidence limits
 
 The public recurring callback and registration suite is

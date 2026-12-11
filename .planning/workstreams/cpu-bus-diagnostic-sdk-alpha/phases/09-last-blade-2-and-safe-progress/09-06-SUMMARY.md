@@ -15,9 +15,11 @@ provides:
 affects: [09-last-blade-2-and-safe-progress, 10]
 
 actuals:
-  tokens: 9200
+  tokens: 11000
   tasks: 3
-  commits: 19
+  commits: 26
+  plan_head_before: 3bc59ab8e0375064a465c587adcb01593b015d24
+  plan_head_after: 6e245e30cc4c31a834e386ee74e93ce90c695407
 
 tech-stack:
   added: []
@@ -37,7 +39,8 @@ key-files:
 key-decisions:
   - "The pinned RetroArch 1.22.2 macOS build writes log lines to buffered stdout and flushes the owned logfile per message; the live wait reads the logfile, and process-output.log stays final evidence."
   - "A paused importer cannot emit an MVS R video record; the restore boundary uses the synchronous continuation R marker plus the last pre-pause MVS video record."
-  - "The post-exit parser's duplicate same-boundary pre-restore S is preserved as a blocker, not relaxed inside this bounded observation repair."
+  - "The post-exit parser now accepts exactly one identical pre-restore load-undo capture at the same boundary; the continuation actual and its strict validator pass on the repaired source."
+  - "The SRAM restore-history policy stage exposes a separate seed-path limitation: the live audio-frame snapshot rejects the guest-reset sequence restart at audio-frames; preserved as the remaining blocker, not relaxed."
 
 requirements-completed: []
 
@@ -60,10 +63,13 @@ coverage:
     description: "Ordered actual re-acquisition on the repaired source"
     verification:
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation"
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation (pass 105.6 s; strict validator pass 2.3 s)"
+        status: pass
+      - kind: e2e
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies (fail 15.5 s at audio-frames: inconsistent chip frame record)"
         status: fail
     human_judgment: true
-    rationale: "The observation repair advanced past the prior failure, but the post-exit parser rejects a pre-existing duplicate same-boundary pre-restore capture. A human must authorize the next bounded parser repair."
+    rationale: "Continuation is accepted at the repaired source. The SRAM restore-history seed path exposes a separate live audio-frame parser limitation (guest-reset sequence restart). A human must authorize the next bounded parser repair before policies and the five final validators can pass."
   - id: D4
     description: "Measured observation-channel and actual-outcome documentation"
     verification:
@@ -79,7 +85,7 @@ status: halted
 
 # Phase 09 Plan 06: Fresh importer restore observation repair Summary
 
-**The paused fresh importer now observes its synchronous continuation R restore marker live and derives its boundary from that marker plus the last pre-pause video record; the actual continuation run advanced past the previous capture-evidence failure and stopped at a pre-existing post-exit parser duplicate-capture limitation.**
+**The paused fresh importer observes its synchronous continuation R restore marker live and derives its boundary from that marker plus the last pre-pause video record; on the repaired source the actual continuation stage and its strict validator pass, and the SRAM restore-history policy stage stops at a separate seed-path audio-frame sequence-restart limitation.**
 
 ## Performance
 
@@ -96,15 +102,18 @@ status: halted
 - The restore payload and pre-suffix frame guard are bound to the same verified channel identity and restore ordinal; replacement, truncation, missing-path and non-regular/oversized channels fail closed.
 - Generated regressions cover the live marker arriving during the wait, the buffered-mirror-only control, the old paused/MVS-R failure, boundary derivation, prior-restore fail-fast, identity binding and channel pins.
 - Independent Codex review ran six passes; accepted findings (buffered channel, marker/payload ordinal, identity binding, missing bound path) were fixed and the final disposition is APPROVE.
+- The post-exit parser repair (`c6746028`, regression `2524a856`, provenance rebinds) accepts exactly one identical pre-restore load-undo capture at the same boundary.
 - The ordered actual re-acquisition at `5eca318c` passed isolated witness refresh, its public diagnostic metadata, input compatibility, route and matched audio with all strict validators. Continuation advanced past the previous `frontend exited before capture evidence` failure.
+- The repaired-source re-run at `6e245e30` passed isolated witness refresh with pin preflight before/after, fresh no-replace manifest allocation, input compatibility (43.9 s), route (47.6 s) and matched audio (139.8 s) with all strict validators, then continuation (105.6 s) and its strict validator (2.3 s). The exporter exited before the fresh importer and the imported container and restored payload matched the capture.
+- The SRAM `restore-history` policy stage then failed after 15.5 s at `audio-frames` with `inconsistent chip frame record`: the seed frontend log restarts its audio-frame sequence at 1 after the guest reset, and the live snapshot reader rejects the restart. The failure is preserved; no policy validator or final no-launch validator ran.
 
 ## Task Commits
 
 1. **Task 1: Observe the fresh importer restore marker** - `a93bd06e` (fix), with review-fix commits `1d23ef3b`, `64329a1f`, `4eaa8f96`, `40f9555c`, `5c33e16c` and rights rebinds.
 2. **Task 2: Independent review and measured documentation** - `1d23ef3b` (fix/docs), review-fix and rights-rebind commits through `5eca318c`.
-3. **Task 3: Re-acquire actual evidence** - `6d5a726c` (docs actual-outcome record) plus rights rebinds.
+3. **Task 3: Re-acquire actual evidence** - `6d5a726c` (docs actual-outcome record), then the post-exit parser repair `c6746028`, generated regression `2524a856`, and provenance rebinds `03f399d9`/`5a6094d9`/`8a351d7f`/`6e245e30`, followed by the repaired-source re-run recorded here.
 
-**Plan metadata:** committed separately after this SUMMARY.
+**Plan metadata:** committed separately after this SUMMARY. The measured plan commit count from ledger base `3bc59ab8` to repaired HEAD `6e245e30` is 26.
 
 ## Files Created/Modified
 
@@ -148,18 +157,23 @@ status: halted
 
 ## Issues Encountered
 
-The Task 3 continuation stage failed after 127 s at `continuation-observations` with `continuation records are malformed` (`invalid capture boundary`). The retained importer log contains two pre-restore `continuation S` records at the same guest boundary (`224113 6 1216516`): the explicit startup save and RetroArch's undo-load capture. The post-exit parser requires strictly advancing captures and rejects the duplicate. This is a pre-existing parser limitation, not a failure to observe the restore marker; the run reached the post-exit parser only because the repair worked. The failed receipt, private result and 3.1 MB retained log are preserved. No SRAM policy or final no-launch validator ran.
+The earlier Task 3 continuation stage at `5eca318c` failed after 127 s at `continuation-observations` with `continuation records are malformed` (`invalid capture boundary`). The retained importer log contains two pre-restore `continuation S` records at the same guest boundary (`224113 6 1216516`): the explicit startup save and RetroArch's undo-load capture. The post-exit parser required strictly advancing captures and rejected the duplicate. That was a pre-existing parser limitation, not a failure to observe the restore marker. The parser repair `c6746028` now accepts exactly one identical load-undo capture at the same boundary, and the repaired-source continuation actual plus its strict validator pass.
+
+The repaired-source re-run at `6e245e30` then reached the SRAM policies stage. `--mode policies` failed after 15.5 s at `audio-frames` with `inconsistent chip frame record`. The private result and seed log show the cause: the `restore-history` seed frontend emits seven audio-frame records (sequences 1-7), then `[Core] Réinitialisation`, then a new audio-frame sequence beginning at 1. The live snapshot reader parses the whole log from sequence 1 and rejects the restart. The failed receipt, private result and retained seed log are preserved (seed log sha256 `aaa86a00...`); no policy strict validator or final no-launch validator ran.
 
 ## Blocker and Next Steps
 
-- **Blocker:** duplicate same-boundary pre-restore `continuation S` in the fresh importer log; the strict post-exit parser rejects it.
-- **Next bounded repair:** recognize the undo-load capture (or avoid it) with a generated regression and independent review, then re-run the ordered actual re-acquisition from input compatibility.
+- **Continuation:** accepted at the repaired source; exporter exited before the fresh importer, imported container and restored payload matched.
+- **Blocker:** the SRAM `restore-history` seed path's live audio-frame snapshot rejects the guest-reset sequence restart (`audio-frames` / `inconsistent chip frame record`). This is separate from the continuation parser repair.
+- **Next bounded repair:** make the seed live audio-frame snapshot handle the guest-reset sequence restart (or bind it to a reset epoch) with a generated regression and independent review, then re-run the ordered actual campaign from input compatibility and all five strict validators.
 - **Status:** Plan 09-06 requirements stay empty. FRONT-04 and Phase 09 remain incomplete. Phase 08 publication and Phase 10 dependencies are unchanged.
 
 ## Self-Check: PASSED
 
 - Created/modified files exist and are committed.
-- Full `test_retroarch_smoke` suite: 402 tests pass (1 skipped).
-- `python3 tools/verify_playable.py --check-docs`: Phase 04 documentation gate passed.
+- Full `test_retroarch_smoke` suite: 406 tests pass (1 skipped) at the repaired source.
+- Isolated witness refresh at `6e245e30`: pass with pin preflight before/after and validated metadata.
+- `python3 tools/verify_playable.py --check-docs`: Phase 04 documentation gate passed after this record.
 - Independent review final disposition: APPROVE.
+- Actual re-acquisition: input compatibility, route and matched audio pass with strict validators; continuation and its strict validator pass; SRAM `restore-history` policies fail at `audio-frames` with the exact failure preserved.
 - No frontend process remains after the actual run.
