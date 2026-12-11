@@ -3874,6 +3874,18 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         write_address_register(cpu, destination_register,
                                cpu->data_registers[source_register]);
         *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x3040)) {
+        const unsigned source_register = (unsigned)(*opcode & 7u);
+        const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);
+        /* MOVEA.W Dn,An sign-extends the low word into the full address
+         * register and leaves CCR unchanged. PRM §4 MOVEA, pp. 4-119–4-120;
+         * UM Rev. 9.1 Table 8-3 p. 8-3: Dn to An costs 4(1/0). */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        write_address_register(cpu, destination_register,
+                               sign_extend_word(
+                                   (uint16_t)cpu->data_registers[source_register]));
+        *cycles = UINT64_C(4);
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0x2048)) {
         const unsigned source_register = (unsigned)(*opcode & 7u);
         const unsigned destination_register = (unsigned)((*opcode >> 9) & 7u);

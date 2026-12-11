@@ -1164,6 +1164,68 @@ static void movea_long_address_register_to_address_register_uses_4_cycles(void) 
     /* MOVE.L (An),Dn is covered by the shared memory-source family. */
 }
 
+/* MOVEA.W Dn,An sign-extends the low source word into the full address
+ * register and leaves CCR unchanged. UM Rev. 9.1 Table 8-3 p. 8-3 gives
+ * Dn to An as 4(1/0); PRM §4 MOVEA pp. 4-119–4-120 defines the transfer. */
+static void movea_word_data_register_to_address_register_uses_4_cycles(void) {
+    static const uint16_t values[8] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x7fff),
+        UINT16_C(0x8000), UINT16_C(0xffff), UINT16_C(0x1234),
+        UINT16_C(0x8001), UINT16_C(0x00ff)};
+    uint8_t program[128];
+    size_t length = 0u;
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        for (unsigned source = 0u; source < 8u; ++source) {
+            const uint16_t opcode = (uint16_t)(UINT16_C(0x3040) |
+                (uint16_t)(destination << 9) | (uint16_t)source);
+            emit_word(program, &length, opcode);
+        }
+    }
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(program, length));
+    owned_cpu_state before;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.sr = UINT16_C(0x271f);
+    before.usp = UINT32_C(0x1d0);
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        before.data_registers[reg] = UINT32_C(0xa5a50000) | values[reg];
+        before.address_registers[reg] = UINT32_C(0x10000000) + reg;
+    }
+    before.ssp = before.address_registers[7];
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+
+    uint32_t expected_address[8];
+    memcpy(expected_address, before.address_registers, sizeof(expected_address));
+    for (unsigned destination = 0u; destination < 8u; ++destination) {
+        for (unsigned source = 0u; source < 8u; ++source) {
+            expected_address[destination] =
+                expected_sign_extend_word(values[source]);
+            const size_t reads_before = memory.reads;
+            const size_t writes_before = memory.write_attempts;
+            const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(4));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+            owned_cpu_state after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &after));
+            TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x271f), after.sr);
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(expected_address[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX32(
+                destination == 7u ? expected_address[7] : before.ssp,
+                after.ssp);
+        }
+    }
+    owned_cpu_destroy(cpu);
+    cpu = NULL;
+}
+
 /* Guest-observed encoding (05-11): MOVE.L An,(d16,An). The MOVEA.L An,An
  * decode mask once ignored the destination mode, so this store ran as a
  * register copy, overwrote the base register and desynchronized the PC. */
@@ -43867,6 +43929,7 @@ int main(int argc, char **argv) {
     RUN_TEST(movem_long_postincrement_odd_address_enters_address_error);
     RUN_TEST(movea_long_postincrement_loads_address_register_in_12_cycles);
     RUN_TEST(movea_long_address_register_to_address_register_uses_4_cycles);
+    RUN_TEST(movea_word_data_register_to_address_register_uses_4_cycles);
     RUN_TEST(move_long_address_register_to_displacement_stores_in_16_cycles);
     RUN_TEST(move_long_address_register_to_predecrement_stores_in_12_cycles);
     RUN_TEST(move_long_address_register_to_predecrement_odd_address_enters_address_error);
