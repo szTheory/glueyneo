@@ -131,7 +131,7 @@ class Phase08CompletionTests(unittest.TestCase):
             make_project(root)
             phase = (root / ".planning" / "workstreams" / WORKSTREAM / "phases"
                      / PHASE_DIR)
-            for number in range(9, 16):
+            for number in range(9, 17):
                 plan_id = f"08-{number:02d}"
                 (phase / f"{plan_id}-PLAN.md").write_text(
                     f"---\nphase: {PHASE_DIR}\nplan: \"{number:02d}\"\n"
@@ -142,7 +142,7 @@ class Phase08CompletionTests(unittest.TestCase):
                 self.assertEqual(requirements, ["DEL-07", "DOC-04"])
 
             with self.assertRaises(completion.CompletionError):
-                completion._plan_requirements(root, "08-16")
+                completion._plan_requirements(root, "08-17")
             with self.assertRaises(completion.CompletionError):
                 completion._plan_requirements(root, "08-99")
 
@@ -154,7 +154,7 @@ class Phase08CompletionTests(unittest.TestCase):
             phase = (root / ".planning" / "workstreams" / WORKSTREAM / "phases"
                      / PHASE_DIR)
 
-            for number in (14, 15):
+            for number in (14, 15, 16):
                 plan_id = f"08-{number:02d}"
                 (phase / f"{plan_id}-PLAN.md").write_text(
                     f"---\nphase: {PHASE_DIR}\nplan: \"{number:02d}\"\n"
@@ -206,7 +206,7 @@ class Phase08CompletionTests(unittest.TestCase):
                                  before_check)
 
             with self.assertRaises(completion.CompletionError):
-                completion._plan_requirements(root, "08-16")
+                completion._plan_requirements(root, "08-17")
 
     def test_execute_reconcile_demotes_stale_generic_completion(self) -> None:
         with tempfile.TemporaryDirectory(prefix="phase08-completion-") as directory:

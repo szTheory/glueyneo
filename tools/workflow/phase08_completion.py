@@ -21,7 +21,7 @@ PHASE_DIR = "08-zip-and-bios-first-play"
 PHASE_REQUIREMENTS = ("LOAD-01", "LOAD-03", "LOAD-04", "PLAY-01", "DEL-07", "DOC-04")
 # Include the checked gap plans added after the original 08-01..08-08 set.
 # Keep this allowlist aligned with the canonical plan files in the active phase.
-PHASE_PLANS = frozenset(f"08-{number:02d}" for number in range(1, 16))
+PHASE_PLANS = frozenset(f"08-{number:02d}" for number in range(1, 17))
 SOURCE_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 LOCK_WAIT_SECONDS = 10.0
