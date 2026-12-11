@@ -497,11 +497,12 @@ static void log_mvs_first_failure(void) {
         return;
     }
     mvs_first_failure_logged = true;
-    log_cb(RETRO_LOG_ERROR,
+    char line[256];
+    const int written = snprintf(line, sizeof(line),
         "glueyneo: MVS first fault: valid=%u component=%u stage=%u"
         " reason=%u site=%u cause=%u status=%u pc_valid=%u pc=%08" PRIx32
         " opcode_valid=%u opcode=%04" PRIx16
-        " bus_valid=%u bus_operation=%u bus_width=%u bus_address=%08" PRIx32 "\n",
+        " bus_valid=%u bus_operation=%u bus_width=%u bus_address=%08" PRIx32,
         (unsigned)failure.valid, (unsigned)failure.component,
         (unsigned)failure.stage, (unsigned)failure.reason,
         (unsigned)failure.site, (unsigned)failure.device_cause,
@@ -509,6 +510,7 @@ static void log_mvs_first_failure(void) {
         failure.pc, (unsigned)failure.opcode_valid, failure.opcode,
         (unsigned)failure.bus_access_valid, (unsigned)failure.operation,
         (unsigned)failure.bus_width, failure.bus_address);
+    if (written > 0) log_cb(RETRO_LOG_ERROR, "%s\n", line);
 }
 
 static bool reject_mvs(const char *message) {
