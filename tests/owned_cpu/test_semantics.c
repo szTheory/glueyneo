@@ -11538,6 +11538,120 @@ static void roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(
     }
 }
 
+/* ROXR.W #<1..8>,Dn reached by the bounded Metal Slug X route. PRM §4
+ * ROXL/ROXR pp. 4-163–4-165 defines a right rotate through X: old bit 0
+ * enters X/C and the old X enters bit 15. UM Rev. 9.1 Table 8-7 p. 8-6 gives
+ * 6+2n clocks for word-register forms. */
+static void roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles(void) {
+    static const uint16_t initial_words[8] = {
+        UINT16_C(0x0000), UINT16_C(0x0001), UINT16_C(0x8000),
+        UINT16_C(0x8001), UINT16_C(0x7fff), UINT16_C(0xffff),
+        UINT16_C(0x5555), UINT16_C(0xa55a)};
+
+    for (unsigned initial_extend = 0u; initial_extend < 2u;
+         ++initial_extend) {
+        if (initial_extend != 0u) setUp();
+        create_cpu();
+        uint8_t program[128];
+        size_t length = 0u;
+        for (unsigned count_field = 0u; count_field < 8u; ++count_field) {
+            for (unsigned destination = 0u; destination < 8u; ++destination) {
+                const uint16_t opcode = (uint16_t)(UINT16_C(0xe050) |
+                    (uint16_t)(count_field << 9) | (uint16_t)destination);
+                emit_word(program, &length, opcode);
+            }
+        }
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, length));
+
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            before.data_registers[reg] = UINT32_C(0xa5300000) |
+                ((uint32_t)reg << 16) | initial_words[reg];
+        }
+        before.sr = initial_extend != 0u
+            ? UINT16_C(0x271f) : UINT16_C(0x270f);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        uint32_t expected_registers[8];
+        memcpy(expected_registers, before.data_registers,
+               sizeof(expected_registers));
+        uint16_t expected_sr = before.sr;
+        uint32_t expected_pc = UINT32_C(0x100);
+        for (unsigned count_field = 0u; count_field < 8u; ++count_field) {
+            const unsigned count = count_field == 0u ? 8u : count_field;
+            const uint64_t cycles = UINT64_C(6) +
+                                    (uint64_t)(2u * count);
+            for (unsigned destination = 0u; destination < 8u; ++destination) {
+                const uint32_t before_value = expected_registers[destination];
+                uint16_t word = (uint16_t)before_value;
+                unsigned extend = (expected_sr & UINT16_C(0x0010)) != 0u;
+                unsigned last_out = 0u;
+                for (unsigned step = 0u; step < count; ++step) {
+                    last_out = (unsigned)(word & UINT16_C(1));
+                    word = (uint16_t)((word >> 1) |
+                                      (uint16_t)(extend << 15));
+                    extend = last_out;
+                }
+                expected_registers[destination] =
+                    (before_value & UINT32_C(0xffff0000)) | (uint32_t)word;
+                expected_sr = (uint16_t)(expected_sr &
+                    (uint16_t)~UINT16_C(0x001f));
+                if (extend != 0u) expected_sr |= UINT16_C(0x0011);
+                if ((word & UINT16_C(0x8000)) != 0u)
+                    expected_sr |= UINT16_C(0x0008);
+                if (word == 0u) expected_sr |= UINT16_C(0x0004);
+
+                const size_t reads_before = memory.reads;
+                const size_t writes_before = memory.write_attempts;
+                const owned_cpu_run_result run = owned_cpu_run(cpu, cycles);
+                TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_BUDGET, run.reason,
+                    "ROXR.W immediate-count instruction must execute");
+                TEST_ASSERT_EQUAL_UINT64(cycles, run.elapsed_cycles);
+                TEST_ASSERT_EQUAL_UINT64(1u, run.instructions);
+                TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                owned_cpu_observation after;
+                TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                  owned_cpu_observe(cpu, &after));
+                expected_pc += UINT32_C(2);
+                TEST_ASSERT_EQUAL_HEX32(expected_pc, after.pc);
+                for (unsigned reg = 0u; reg < 8u; ++reg)
+                    TEST_ASSERT_EQUAL_HEX32(expected_registers[reg],
+                                            after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            }
+        }
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* Only immediate-count ROXR.W to Dn is admitted. Dynamic count, the long
+ * width, and memory destinations remain unsupported. */
+static void roxr_word_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe2, 0x70}, "ROXR.W D1,D0"},
+        {{0xe2, 0x90}, "ROXR.L #1,D0"},
+        {{0xe4, 0xd0}, "ROXR.W (A0)"},
+        {{0xe4, 0xe8}, "ROXR.W d16(A0)"},
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(neighbors[index].program,
+                                                      2u);
+        tearDown();
+    }
+}
+
 /* Only immediate-count ROXL.W to Dn is admitted. Dynamic count, other widths,
  * and memory destinations remain unsupported. */
 static void roxl_word_immediate_neighbors_stay_unsupported(void) {
@@ -11584,8 +11698,9 @@ static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     }
 }
 
-/* Only the immediate-count byte register ROXR form is admitted. Dynamic
- * ROXR, other widths/directions and memory destinations remain unsupported. */
+/* Only the immediate-count byte and word register ROXR forms are admitted.
+ * Dynamic ROXR, the long width, other directions and memory destinations
+ * remain unsupported. */
 static void roxr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
@@ -11593,7 +11708,6 @@ static void roxr_byte_immediate_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0xe2, 0x30}, "ROXR.B D1,D0"},
         {{0xe3, 0x10}, "ROXL.B #1,D0"},
-        {{0xe2, 0x50}, "ROXR.W #1,D0"},
         {{0xe4, 0xd0}, "ROXR.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -43325,6 +43439,12 @@ int main(int argc, char **argv) {
                         "roxr_byte_immediate_neighbors_stay_unsupported") == 0)
             RUN_TEST(roxr_byte_immediate_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles") == 0)
+            RUN_TEST(roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
+        else if (strcmp(argv[2],
+                        "roxr_word_immediate_neighbors_stay_unsupported") == 0)
+            RUN_TEST(roxr_word_immediate_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles") == 0)
             RUN_TEST(roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
         else if (strcmp(argv[2],
@@ -43720,6 +43840,8 @@ int main(int argc, char **argv) {
     RUN_TEST(lsr_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(roxr_byte_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
     RUN_TEST(roxr_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
+    RUN_TEST(roxr_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(roxl_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles);
     RUN_TEST(roxl_word_immediate_neighbors_stay_unsupported);
     RUN_TEST(lsr_word_immediate_count_shifts_in_6_plus_2n_cycles);
