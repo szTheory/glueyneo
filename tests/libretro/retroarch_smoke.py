@@ -4123,9 +4123,11 @@ def parse_frontend_audio_frame_records(
             raise SmokeBlocked("audio-frames", "malformed chip frame record")
         sequence, mask, cycles, frames, reset, *values = map(int, numbers)
         sequence_ok = sequence == start_sequence + (len(rows) - epoch_start)
-        # A guest reset restarts the sequence at 1 with reset=1. Accept it only
-        # for live baseline callers; a third-party record still fails closed.
-        restart = (current_epoch_only and reset == 1 and sequence == 1 and
+        # A guest reset restarts the sequence at 1. The record's `reset` flag is
+        # not reliable here: the real seed log's first post-reset frame carries
+        # reset=0. Detect the epoch restart from the sequence returning to 1 for
+        # live baseline callers; full-log evidence callers stay strict.
+        restart = (current_epoch_only and sequence == 1 and
                    len(rows) > epoch_start)
         if (not (sequence_ok or restart) or sequence > 8192 or
                 mask > MVS_INPUT_SUPPORTED_MASK or
