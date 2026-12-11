@@ -1,5 +1,72 @@
 # Phase 09 Plan 05 Checkpoint
 
+## Fresh continuation stopped at the importer frame bound — 2026-12-10
+
+Authorized resume ran at current source `8a9d0cf90ccbd5cb023e7fa50510f9ed169fd0a1`
+(the pause commit; source content unchanged from `5292b45c`). Native
+`sdk_state_process`/`sdk_save_process` witnesses were rebuilt only in
+`build/owned-debug-isolated` after pin preflight, and their diagnostic export
+validated `source_revision=8a9d0cf90ccb`, the unchanged source-content digest,
+`Debug` and sanitizer `NONE`; pin preflight passed again afterward. Record:
+`build/phase09/witness-refresh-pause-8a9d0cf9-3a9183108044440386f54711997d06ec/`.
+The pre-pause binaries remain preserved under `build/phase09/pause-20261112/`.
+
+Session readback immediately before launch was available/on-console/unlocked and
+no RetroArch was running. Results at that source:
+
+- Input compatibility actual passed in 45.248 s and its strict no-launch
+  validator returned `LB2_INPUT_COMPATIBILITY {"outcome":"pass"}`.
+  Wrapper: `build/phase09/input-compat-1ae9d297e57640f18f676eb88c240f08/`.
+- Route/audio campaign passed every stage: route 52.489 s, validate-route
+  0.762 s, prepare 0.941 s, audio 143.646 s, finalize 3.232 s, validate-audio
+  2.734 s; owned frontend set empty after each stage.
+  Wrapper: `build/phase09/route-audio-3c79265b89ee4e4f95a31f1c360bc762/`.
+  Receipts `lb2-route.json` and `lb2-audio.json` both report `status: pass`.
+- Continuation then failed after 105.089 s. Receipt
+  `local/qualification/phase09/current-20261112T051556Z-e8c49da44d4b-audio/lb2-fresh-continuation.json`
+  records `status: fail`, `stage: observations`, reason
+  `fresh-state-frontend-route-blocked`; private result
+  `fresh-state-private/phase09-continuation-66fe8a96f8af44759815058b/result.json`
+  records `reason: "frontend exited before capture evidence"` with frames
+  `drain -> _wait_mvs_event -> _run_private_state_transaction -> run_private_state`.
+  Wrapper: `build/phase09/continuation-policies-6c3cc880ed6b47799b943bd2c3cab91c/`.
+
+The exporter completed and the fresh importer loaded the copied state: the
+importer log emits `continuation R 224113 6 1216516`, then the complete state
+memory dump, then a clean unload. File times show the importer launched about
+22:28:07, saved its startup state at 22:28:11, and exited at 22:28:15. The
+harness created that importer with `frame_limit=256`
+(`tests/libretro/retroarch_smoke.py`, `_run_private_state_transaction`), while
+the exporter uses `min(8192, capture_sequence + PROCESS_LOCAL_PAUSE_LEAD_FRAMES)`
+(about 3,613) and the input-compatibility importer uses the established 3,660
+frontend allowance. Display frames run at the measured ~59 fps, so 256 frames is
+about 4.3 s; the importer's own startup/restore sequence takes about 8 s and
+exhausts the bound before the harness observes the restore event. The exact
+importer exit code and a max-frames marker were not retained, so this cause is
+inferred from the clean unload, the emitted R event, the file timings and the
+code path; it is not proven by a recorded exit code.
+
+No source, cap, input, VSync profile or focus behavior was changed. Policies and
+the five final validators did not run; the continuation receipt is a preserved
+failure, not acceptance. No owned frontend remains. All old receipts and failed
+roots are untouched.
+
+**Next decision (required before another actual).** The plan requires a separate
+decision for a cap change and the resume instructions require preserving the
+original caps. The leading repair is to raise only the fresh importer's frontend
+frame allowance from 256 to the existing 3,660 ceiling (not a new allowance),
+add a generated regression that proves the bounded startup/restore/suffix work
+fits and never exceeds the accepted allowance, obtain independent review, then
+re-allocate fresh no-replace manifests and re-acquire in dependency order:
+input compatibility -> route/audio/finalize -> continuation/both policies -> all
+five strict validators. A bounded diagnostic that first records the importer exit
+code/frame-limit marker is the alternative if the cause must be proven before
+authorizing the repair. Neither action is authorized by this checkpoint.
+
+Plan 09-05, FRONT-04 and Phase 09 remain incomplete; no 09-05 SUMMARY exists.
+Phase 08 remains 41/42 at its historical identity with DEL-07 publication open,
+and Phase 10 remains blocked by both phases.
+
 ## Explicit user-requested pause — 2026-11-12T14:59:51.877Z
 
 User explicitly paused on 2026-11-12. This overrides prior text saying root continues or waits for unlock. Stay paused even if the Mac becomes available; resume only when the user invokes resume/continuation. The last session readback was locked; no new lock-state probe was run during pause. RetroArch is not running and all delegated workers are terminal.
