@@ -9867,6 +9867,11 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                     (state, incoming, {**disk, "sha256": "0" * 64}),
                     (self.state(expected, bytes(value ^ 1 for value in readback)), incoming, disk),
                     (state, bytes(value ^ 1 for value in incoming), disk),
+                    # A later masked execution can observe the written bytes
+                    # instead of the incoming read-before-write values.
+                    (self.state(expected, bytes.fromhex(
+                        "123456789abc" if outcome == "A" else "a1b2c3d4e5f6")),
+                     incoming, disk),
                 ]
                 changed = bytearray(expected)
                 changed[0x100] ^= 1  # Outside the six documented writes.

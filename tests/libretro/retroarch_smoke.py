@@ -10662,6 +10662,18 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
             log, previous_epochs, process, deadline)
         reset_frame = wait_for_mvs_completed_mask(
             log, input_mask, -1, process, invocation, deadline)
+        # The public writer must prove the guest's first masked execution after
+        # reset read the incoming SRAM before it wrote. Capture that exact
+        # paused boundary here; the later neutral-recovery save can follow a
+        # second masked execution and would then observe the written bytes.
+        writer_readback_mem: bytes | None = None
+        if known_incoming_sram is not None:
+            readback_started_ns = time.time_ns()
+            readback_state = save_private_process_local_state(
+                owner, log, savestates / f"{content.stem}.state",
+                readback_started_ns, after_frame_advance=False,
+                require_public_sram=False)
+            writer_readback_mem = readback_state["mem"]
         owner.send("FRAMEADVANCE")
         released_frame = wait_for_mvs_completed_mask(
             log, input_mask,
@@ -10741,7 +10753,8 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
         persisted_state_match = validate_final_policy_sram(
             seed_state["mem"], persisted, expected_outcome)
     else:
-        _validate_public_writer_state(seed_state["mem"], known_incoming_sram,
+        _validate_public_writer_state(writer_readback_mem or seed_state["mem"],
+                                      known_incoming_sram,
                                       expected_outcome, persisted)
         persisted_state_match = {"live_disk_bytes_match": True}
     result = {**persisted, "frontend_pid": process.pid,
