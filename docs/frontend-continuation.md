@@ -296,10 +296,45 @@ no policy strict validator and none of the five final no-launch validators ran.
 No cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or
 strict validator changed.
 
-The next bounded repair is to make the SRAM seed live audio-frame snapshot
-handle the guest-reset sequence restart (or bind it to a reset epoch) with a
-generated regression and independent review, then re-run the ordered campaign
-from input compatibility. No requirement, FRONT-04 or Phase 09 acceptance is
+The next bounded repair was to make the SRAM seed live audio-frame snapshot
+handle the guest-reset sequence restart. The first attempt (`93cdb60e`) keyed
+the restart on the record's `reset` flag and was re-run at source `23d9ad5e`:
+the seed log restarts its audio sequence at 1 after `[INFO] [Core]
+Réinitialisation.`, but the first post-reset row carries `reset = 0`, so the
+restart was not detected and the same `audio-frames` / `inconsistent chip frame
+record` failure was preserved. The sequence-reset repair (`72c47332`) then
+detected the epoch restart from the sequence returning to 1, without requiring
+the `reset` flag, and updated the generated regression; full-log evidence
+callers remain strict.
+
+The ordered actual re-acquisition at source `5a1290eb` on 2026-12-11 refreshed
+the isolated `sdk_state_process`/`sdk_save_process` witnesses with immutable
+pin preflight before and after and validated their public diagnostic metadata,
+then allocated fresh no-replace manifests and empty output roots. The prelaunch
+guard passed (available, on-console, unlocked session; zero RetroArch
+processes; strict manifests; empty roots; pins). Input compatibility passed in
+43.740 s with its strict validator (0.210 s). Route passed in 47.058 s with its
+strict validator (0.241 s); audio binding preparation took 0.278 s, matched
+audio passed in 140.147 s, finalization took 2.023 s, and the strict audio
+validator passed in 2.015 s. Every stage reported an empty frontend process set.
+
+The continuation stage then failed after 63.686 s at `observations` with
+`process-local input rows did not reach their fixed boundary`. The fresh
+exporter's owned log contains 3,424 complete audio-frame rows with contiguous
+sequences 1 through 3,424 and no reset; the per-step `FRAMEADVANCE` waiter
+required row 3,425 and did not observe it within its fixed 2-second step budget
+(1,999 ms, 281 reads, last complete sequence 3,424). The process was still
+alive during the wait and cleanup reaped it; the frontend set was empty after
+the stage. This is a timing miss in the existing per-step wait, not the
+sequence-reset parser: no reset occurred in this exporter log. The failure
+receipt, private result, retained exporter log and buffered process-output
+mirror are preserved. Policies and all five final no-launch validators did not
+run. The `72c47332` sequence-reset repair therefore remains unvalidated by an
+actual policy run, because the campaign stopped earlier in the ordered
+sequence.
+
+No cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or
+strict validator changed. No requirement, FRONT-04 or Phase 09 acceptance is
 claimed; both remain incomplete.
 
 ## Local command and evidence limits
