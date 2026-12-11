@@ -9758,15 +9758,15 @@ static void lsl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
 }
 
 /* Immediate-count LSL and ASL.W/L register forms are covered separately;
- * register-count LSL, ASL.B, and memory forms remain outside this family.
- * ASR register-result forms are covered separately. */
+ * register-count LSL and memory forms remain outside this family. ASL.B
+ * immediate is covered separately; ASR register-result forms are covered
+ * separately. */
 static void lsl_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
         {{0xe1, 0x28}, "LSL.B D0,D0"},
-        {{0xe3, 0x00}, "ASL.B #1,D0"},
         {{0xe3, 0xd0}, "LSL.W (A0)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -11675,14 +11675,13 @@ static void roxl_word_immediate_neighbors_stay_unsupported(void) {
 }
 
 /* Unobserved neighbors of LSR.B #n,Dn stay unsupported with no side effect:
- * LSR.B Dm,Dn; ASL.B #n,Dn; LSR.W Dn (invalid memory-form EA). */
+ * LSR.B Dm,Dn; LSR.W Dn (invalid memory-form EA). */
 static void lsr_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
         {{0xe0, 0x28}, "LSR.B D0,D0"},
-        {{0xe3, 0x00}, "ASL.B #1,D0"},
         {{0xe2, 0xc0}, "LSR.W D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
@@ -12859,12 +12858,124 @@ static void asl_word_immediate_count_shifts_in_6_plus_2n_cycles(void) {
     }
 }
 
+static void asl_byte_immediate_count_shifts_in_6_plus_2n_cycles(void) {
+    static const uint8_t operands[] = {
+        UINT8_C(0x00), UINT8_C(0x01), UINT8_C(0x40), UINT8_C(0x7f),
+        UINT8_C(0x80), UINT8_C(0x81), UINT8_C(0xc0), UINT8_C(0xff),
+    };
+    for (unsigned count_field = 0u; count_field < 8u; ++count_field) {
+        const unsigned count = count_field == 0u ? 8u : count_field;
+        for (unsigned reg = 0u; reg < 8u; ++reg) {
+            for (size_t operand_index = 0u;
+                 operand_index < sizeof(operands) / sizeof(operands[0]);
+                 ++operand_index) {
+                for (unsigned old_extend = 0u; old_extend < 2u; ++old_extend) {
+                    setUp();
+                    create_cpu();
+                    const uint16_t opcode = (uint16_t)(UINT16_C(0xe100) |
+                        (uint16_t)(count_field << 9) | (uint16_t)reg);
+                    uint8_t program[2];
+                    size_t length = 0u;
+                    emit_word(program, &length, opcode);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      reset_with_program(program, length));
+                    owned_cpu_state before;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &before));
+                    for (unsigned other = 0u; other < 8u; ++other)
+                        before.data_registers[other] =
+                            UINT32_C(0xa5a50000) | (uint32_t)other;
+                    const uint8_t operand = operands[operand_index];
+                    before.data_registers[reg] =
+                        UINT32_C(0xcafe0000) | (uint32_t)operand;
+                    before.sr = old_extend != 0u ? UINT16_C(0x271f)
+                                                 : UINT16_C(0x270f);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_restore_state(cpu, &before));
+
+                    const uint8_t shifted = (uint8_t)(
+                        (uint32_t)operand << count);
+                    const unsigned last_out =
+                        (unsigned)((operand >> (8u - count)) & UINT8_C(1));
+                    const unsigned sign_run_bits = count + 1u;
+                    const uint32_t sign_run_mask =
+                        (UINT32_C(1) << sign_run_bits) - UINT32_C(1);
+                    const uint32_t high_sign_run = count == 8u
+                        ? (uint32_t)operand
+                        : (uint32_t)operand >> (8u - sign_run_bits);
+                    const unsigned overflow = high_sign_run != 0u &&
+                        high_sign_run != sign_run_mask;
+                    uint16_t expected_sr = (uint16_t)(before.sr &
+                        (uint16_t)~UINT16_C(0x001f));
+                    if (last_out != 0u)
+                        expected_sr = (uint16_t)(expected_sr |
+                            UINT16_C(0x0011));
+                    if ((shifted & UINT8_C(0x80)) != 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+                    if (shifted == 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+                    if (overflow != 0u)
+                        expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+
+                    const uint64_t cycles = UINT64_C(6) +
+                                            (uint64_t)(2u * count);
+                    const size_t reads_before = memory.reads;
+                    const size_t writes_before = memory.write_attempts;
+                    const owned_cpu_run_result result =
+                        owned_cpu_run(cpu, cycles);
+                    TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+                    TEST_ASSERT_EQUAL_UINT64(cycles, result.elapsed_cycles);
+                    TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+                    TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                            memory.read_addresses[reads_before]);
+                    TEST_ASSERT_EQUAL_UINT(writes_before, memory.write_attempts);
+
+                    owned_cpu_state after;
+                    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                                      owned_cpu_capture_state(cpu, &after));
+                    TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+                    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102), after.pc);
+                    for (unsigned other = 0u; other < 8u; ++other) {
+                        const uint32_t expected_data = other == reg
+                            ? (before.data_registers[reg] & UINT32_C(0xffffff00)) |
+                                (uint32_t)shifted
+                            : before.data_registers[other];
+                        TEST_ASSERT_EQUAL_HEX32(expected_data,
+                                                after.data_registers[other]);
+                        TEST_ASSERT_EQUAL_HEX32(before.address_registers[other],
+                                                after.address_registers[other]);
+                    }
+                    tearDown();
+                }
+            }
+        }
+    }
+}
+
+static void asl_byte_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[2];
+        const char *name;
+    } neighbors[] = {
+        {{0xe1u, 0x20u}, "ASL.B D0,D0"},
+        {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
+        {{0xe1u, 0xd0u}, "ASL.W (A0)"},
+    };
+    for (size_t index = 0u;
+         index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        setUp();
+        assert_unobserved_encoding_has_no_side_effect(
+            neighbors[index].program, sizeof(neighbors[index].program));
+        tearDown();
+    }
+}
+
 static void asl_long_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe3u, 0x00u}, "ASL.B #1,D0"},
         {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
         {{0xe1u, 0xd0u}, "ASL.W (A0)"},
     };
@@ -12882,7 +12993,6 @@ static void asl_word_immediate_neighbors_stay_unsupported(void) {
         uint8_t program[2];
         const char *name;
     } neighbors[] = {
-        {{0xe3u, 0x00u}, "ASL.B #1,D0"},
         {{0xe1u, 0xa0u}, "ASL.L D0,D0"},
         {{0xe1u, 0xd0u}, "ASL.W (A0)"},
         {{0xe0u, 0xfau}, "ASR.W d16(PC)"},
@@ -13213,7 +13323,6 @@ static void asr_register_count_register_forms_cover_widths_counts_and_aliases(vo
 
 static void asr_register_result_unlisted_forms_stay_unsupported(void) {
     static const uint8_t neighbors[][2] = {
-        {0xe1u, 0x00u}, /* ASL.B #1,D0 */
         {0xe1u, 0x20u}, /* ASL.B D0,D0 */
         {0xe0u, 0xc0u}, /* invalid Dn EA in word-memory shift encoding */
         {0xe0u, 0xfa}, /* ASR.W (d16,PC) */
@@ -43561,6 +43670,12 @@ int main(int argc, char **argv) {
                         "roxl_word_immediate_neighbors_stay_unsupported") == 0)
             RUN_TEST(roxl_word_immediate_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
+                        "asl_byte_immediate_count_shifts_in_6_plus_2n_cycles") == 0)
+            RUN_TEST(asl_byte_immediate_count_shifts_in_6_plus_2n_cycles);
+        else if (strcmp(argv[2],
+                        "asl_byte_immediate_neighbors_stay_unsupported") == 0)
+            RUN_TEST(asl_byte_immediate_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
                         "asl_long_immediate_count_shifts_in_8_plus_2n_cycles") == 0)
             RUN_TEST(asl_long_immediate_count_shifts_in_8_plus_2n_cycles);
         else if (strcmp(argv[2],
@@ -43960,6 +44075,8 @@ int main(int argc, char **argv) {
     RUN_TEST(lsr_word_register_count_neighbors_stay_unsupported);
     RUN_TEST(lsr_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(lsr_long_immediate_neighbors_stay_unsupported);
+    RUN_TEST(asl_byte_immediate_count_shifts_in_6_plus_2n_cycles);
+    RUN_TEST(asl_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(asl_long_immediate_count_shifts_in_8_plus_2n_cycles);
     RUN_TEST(asl_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(asl_word_immediate_count_shifts_in_6_plus_2n_cycles);

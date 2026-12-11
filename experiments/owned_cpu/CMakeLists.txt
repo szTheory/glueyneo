@@ -196,6 +196,18 @@ add_test(NAME owned_cpu_roxr_word_immediate_neighbors
 set_tests_properties(owned_cpu_roxr_word_immediate_neighbors PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_asl_byte_immediate_count
+  COMMAND owned_cpu_semantics --test
+          asl_byte_immediate_count_shifts_in_6_plus_2n_cycles)
+set_tests_properties(owned_cpu_asl_byte_immediate_count PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_asl_byte_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          asl_byte_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_asl_byte_immediate_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_add_byte_pc_indexed_source
   COMMAND owned_cpu_semantics --test
           add_byte_pc_indexed_source_to_data_register_loads_in_14_cycles)
