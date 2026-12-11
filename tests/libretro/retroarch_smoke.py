@@ -51,6 +51,12 @@ CONTINUATION_WINDOW_FRAMES = 4
 PROCESS_LOCAL_REPLAY_MAX_BYTES = 2 * 1024 * 1024
 PROCESS_LOCAL_PAUSE_LEAD_FRAMES = 180
 PROCESS_LOCAL_SEED_HOLD_FRAMES = 256
+# The fresh continuation importer must cover its own startup, restore and
+# suffix work within the same established LB2 frontend ceiling the
+# compatibility importer uses (tools/mvs/qualify_local_lb2.py
+# MAX_FRONTEND_FRAMES). The prior 256 seed-hold value was shorter than the
+# observed startup/restore sequence and produced a false frontend-exit.
+CONTINUATION_IMPORT_FRAME_CEILING = 3660
 RESET_PREFIX_SUPERVISOR_OUTPUT_LIMIT = 256 * 1024
 CONTINUATION_CHUNK_BYTES = 192
 CONTINUATION_AUDIO_MAX_FRAMES = 812
@@ -11994,7 +12000,8 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
         process_log=import_process_log, observed_digest=observed_digest,
         witness=args.witness.resolve(), witness_digest=witness_digest,
         content_digest=content_digest, core=core, failure_root=base,
-        process_local=True, frame_limit=256, catalog_required=True)
+        process_local=True, frame_limit=CONTINUATION_IMPORT_FRAME_CEILING,
+        catalog_required=True)
     import_collector = MVSObservationCollector(None, import_log, import_invocation)
     importer: dict[str, object] | None = None
     importer_process = None

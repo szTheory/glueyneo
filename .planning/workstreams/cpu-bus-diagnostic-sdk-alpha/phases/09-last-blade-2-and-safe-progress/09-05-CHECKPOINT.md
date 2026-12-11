@@ -1,5 +1,38 @@
 # Phase 09 Plan 05 Checkpoint
 
+## Approved bounded repair: fresh importer frame ceiling — 2026-12-11
+
+The owner approved raising only the fresh continuation importer's frontend-frame
+allowance from 256 to the established 3,660 ceiling, which the compatibility
+importer already uses (`tools/mvs/qualify_local_lb2.py MAX_FRONTEND_FRAMES`).
+The prior 256 value is below the observed startup/restore sequence (~8 s at
+~59 fps) and is the **leading inferred cause** of the false `frontend exited
+before capture evidence` failure; the exact importer exit code and max-frames
+marker were not retained. Record them during re-acquisition so the hypothesis is
+evidence-backed. No input, VSync, focus, guest-frame or strict-validator
+allowance changed.
+
+- `tests/libretro/retroarch_smoke.py`: added
+  `CONTINUATION_IMPORT_FRAME_CEILING = 3660` and passed it to the fresh
+  importer; the exporter's existing bounded `min(8192, capture_sequence +
+  PROCESS_LOCAL_PAUSE_LEAD_FRAMES)` path is unchanged.
+- `tests/libretro/test_retroarch_smoke.py`: the generated regression binds the
+  ceiling to the route's `MAX_FRONTEND_FRAMES`; the two transaction assertions
+  pin the actual importer call site. The re-acquisition, not the unit test,
+  proves the bound covers the real startup/restore/suffix work.
+- Full `test_retroarch_smoke` suite: 390 tests pass (1 skipped).
+- Independent review: APPROVE WITH NOTES; the path-dependence and
+  over-specified source-text checks were fixed in this commit, and this
+  section now records the cause as inferred rather than measured.
+
+Next: refresh the isolated `sdk_state_process`/`sdk_save_process` witnesses at
+this commit, re-allocate fresh no-replace manifests, and re-acquire in
+dependency order: compatibility -> route/audio/finalize -> continuation/both
+policies -> all five strict validators. The earlier failed continuation receipt
+remains preserved and is not relabeled. If re-acquisition still fails at
+observations, do not raise the bound again without the exit-code/frame-limit
+evidence.
+
 ## Fresh continuation stopped at the importer frame bound — 2026-12-10
 
 Authorized resume ran at current source `8a9d0cf90ccbd5cb023e7fa50510f9ed169fd0a1`

@@ -8637,7 +8637,8 @@ class InputOnlyReplayTests(unittest.TestCase):
                         self.assertEqual([row["sampled_mask"] for row in importer.rows],
                                          [0] * importer.suffix_base + future_masks)
                         self.assertEqual(importer.commands.count("FRAMEADVANCE"), 4)
-                        self.assertEqual(importer.frame_limit, 256)
+                        self.assertEqual(importer.frame_limit,
+                                         smoke.CONTINUATION_IMPORT_FRAME_CEILING)
                         self.assertEqual(importer.deadline, 120.0)
                         self.assertEqual(importer.save_history,
                                          [importer.suffix_base, importer.suffix_base + 4])
@@ -10134,7 +10135,8 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                 if hazard == "startup-cap" and kind == "startup" and owner.returncode is None:
                     # Ordinary pause can spend cached frontend video budget
                     # without publishing any additional guest/audio row.
-                    test.assertEqual(owner.frame_limit, 256)
+                    test.assertEqual(owner.frame_limit,
+                                     smoke.CONTINUATION_IMPORT_FRAME_CEILING)
                     owner.cap_spent = True
                     return
                 if hazard == "suffix-tail" and kind == "suffix" and owner.returncode is None:
@@ -10272,6 +10274,22 @@ class PrivateSeededHistoryTests(unittest.TestCase):
         if policy is not None:
             self.assertTrue(result["sram_history"]["sram_policy_applied_before_suffix"])
         return result
+
+
+class ContinuationFrameCeilingTests(unittest.TestCase):
+    """The fresh importer must use the established frontend frame ceiling."""
+
+    def test_fresh_importer_uses_the_established_frontend_ceiling(self):
+        self.assertEqual(smoke.CONTINUATION_IMPORT_FRAME_CEILING, 3660)
+        self.assertLessEqual(smoke.CONTINUATION_IMPORT_FRAME_CEILING, 8192)
+        self.assertGreater(smoke.CONTINUATION_IMPORT_FRAME_CEILING,
+                           smoke.PROCESS_LOCAL_SEED_HOLD_FRAMES)
+        tools_path = REPOSITORY_ROOT / "tools" / "mvs"
+        if str(tools_path) not in sys.path:
+            sys.path.insert(0, str(tools_path))
+        import qualify_local_lb2 as route
+        self.assertEqual(smoke.CONTINUATION_IMPORT_FRAME_CEILING,
+                         route.MAX_FRONTEND_FRAMES)
 
 
 if __name__ == "__main__":
