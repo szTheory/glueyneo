@@ -782,6 +782,23 @@ def verify_seeded_native_history(runner: Path) -> int:
         check(with_sram(historical, bytes(0x10000)) !=
               with_sram(current, bytes(0x10000)), "seed-changes-machine-history")
 
+        # The unrendered-prefix admission relaxes only rendered-output checks.
+        # For a rendered boundary it must produce byte-identical state, SRAM and
+        # trace to the full export.
+        unrendered_state = root / "unrendered.gnst"
+        unrendered_trace = root / "unrendered.trace"
+        unrendered_sram = root / "unrendered.saved"
+        child(["local-export", str(bundle), str(schedule),
+               str(unrendered_state), str(unrendered_trace),
+               str(unrendered_sram), "--initial-sram", str(root / "a.srm"),
+               "--allow-unrendered"])
+        check(unrendered_state.read_bytes() == historical,
+              "unrendered-state-equals-rendered-export")
+        check(unrendered_sram.read_bytes() == sram(historical),
+              "unrendered-sram-equals-rendered-export")
+        check(unrendered_trace.read_bytes() == (root / "a.trace").read_bytes(),
+              "unrendered-trace-equals-rendered-export")
+
         def resume(state: bytes, stem: str, *, final: bool = True):
             source, sidecar, trace, target = [root / (stem + suffix) for suffix in
                                              (".gnst", ".srm", ".trace", ".final")]
@@ -873,6 +890,22 @@ def verify_seeded_native_history(runner: Path) -> int:
               supervised.returncode == 0 and
               parse_local_metadata(supervised).get("full_trace_equal") is True,
               "supervisor-forwards-initial-sram-and-retains-paired-proof")
+        prefix_output = root / "supervised-unrendered"
+        prefix_output.mkdir(mode=0o700)
+        prefix_supervised = run_child(
+            [sys.executable, str(Path(__file__).resolve()), "--mode", "local",
+             "--runner", str(runner), "--bundle", str(bundle),
+             "--schedule", str(schedule), "--initial-sram", str(root / "a.srm"),
+             "--allow-unrendered", "--output-dir", str(prefix_output)],
+            timeout=MAX_LOCAL_CHILD_SECONDS,
+            cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        prefix_metadata = parse_local_metadata(prefix_supervised)
+        check(not prefix_supervised.timed_out and
+              not prefix_supervised.output_overflow and
+              prefix_supervised.returncode == 0 and
+              prefix_metadata.get("full_trace_equal") is True and
+              prefix_metadata.get("unrendered_boundary") is True,
+              "supervisor-forwards-unrendered-prefix-admission")
     return assertions
 
 
@@ -1066,7 +1099,8 @@ def verify_private_child_output_writer() -> int:
 
 
 def run_local_state(runner: Path, bundle: Path, schedule: Path,
-                    output_dir: Path, *, initial_sram: Path | None = None) -> int:
+                    output_dir: Path, *, initial_sram: Path | None = None,
+                    allow_unrendered: bool = False) -> int:
     report: dict[str, object] = {"mode": "local"}
     try:
         require(runner.is_file() and bundle.is_file() and schedule.is_file() and
@@ -1096,9 +1130,11 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
             require(len(initial_bytes) == 0x10000,
                     "sdk.state.local.initial-sram-exact-size", report)
             initial_arguments = ["--initial-sram", str(initial_sram.resolve())]
+        unrendered_arguments = ["--allow-unrendered"] if allow_unrendered else []
         exporter = run_child(
             [str(runner), "local-export", str(bundle), str(schedule),
-             str(state), str(witness), str(saved_sram)] + initial_arguments,
+             str(state), str(witness), str(saved_sram)] +
+            initial_arguments + unrendered_arguments,
             timeout=MAX_LOCAL_CHILD_SECONDS,
             cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
         write_private_child_output(exporter_log, exporter)
@@ -1133,17 +1169,25 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
                 len(witness_bytes) >= 16,
                 "sdk.state.local.private-artifacts-have-exact-bounds", report)
         future_frames = export_metadata.get("future_frames")
-        require(isinstance(future_frames, int) and
-                1 <= future_frames <= MAX_LOCAL_FUTURE_FRAMES and
-                export_metadata.get("state_bytes") == len(state_bytes) and
-                export_metadata.get("elapsed_cycles", 0) > 0 and
-                export_metadata.get("nonzero_audio_samples", 0) > 0 and
-                export_metadata.get("nonzero_video_bytes", 0) > 0,
-                "sdk.state.local.exporter-observations-nonzero", report)
+        if allow_unrendered:
+            require(isinstance(future_frames, int) and
+                    1 <= future_frames <= MAX_LOCAL_FUTURE_FRAMES and
+                    export_metadata.get("state_bytes") == len(state_bytes) and
+                    export_metadata.get("elapsed_cycles", 0) > 0,
+                    "sdk.state.local.unrendered-exporter-observations-complete",
+                    report)
+        else:
+            require(isinstance(future_frames, int) and
+                    1 <= future_frames <= MAX_LOCAL_FUTURE_FRAMES and
+                    export_metadata.get("state_bytes") == len(state_bytes) and
+                    export_metadata.get("elapsed_cycles", 0) > 0 and
+                    export_metadata.get("nonzero_audio_samples", 0) > 0 and
+                    export_metadata.get("nonzero_video_bytes", 0) > 0,
+                    "sdk.state.local.exporter-observations-nonzero", report)
 
         importer = run_child(
             [str(runner), "local-import", str(bundle), str(schedule),
-             str(state), str(saved_sram), str(resumed)],
+             str(state), str(saved_sram), str(resumed)] + unrendered_arguments,
             timeout=MAX_LOCAL_CHILD_SECONDS,
             cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
         write_private_child_output(importer_log, importer)
@@ -1200,6 +1244,7 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
             "invalid_import_atomic": True,
             "native_child_output_preserved": True,
             "full_trace_equal": True,
+            "unrendered_boundary": allow_unrendered,
         }, sort_keys=True))
         return 0
     except ExchangeFailure as error:
@@ -1217,7 +1262,8 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-identity", action="store_true")
-    parser.add_argument("--mode", choices=("process", "exchange", "local", "seeded-history"),
+    parser.add_argument("--mode", choices=("process", "exchange", "local",
+                                           "seeded-history"),
                         default="process")
     parser.add_argument("--runner", type=Path)
     parser.add_argument("--debug-runner", type=Path)
@@ -1226,9 +1272,12 @@ def main() -> int:
     parser.add_argument("--schedule", type=Path)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--initial-sram", type=Path)
+    parser.add_argument("--allow-unrendered", action="store_true")
     args = parser.parse_args()
     if args.initial_sram is not None and args.mode != "local":
         parser.error("--initial-sram requires --mode local")
+    if args.allow_unrendered and args.mode != "local":
+        parser.error("--allow-unrendered requires --mode local")
     if args.source_identity:
         print(source_identity())
         return 0
@@ -1244,7 +1293,8 @@ def main() -> int:
                   file=sys.stderr)
             return 2
         return run_local_state(args.runner, args.bundle, args.schedule,
-                               args.output_dir, initial_sram=args.initial_sram)
+                               args.output_dir, initial_sram=args.initial_sram,
+                               allow_unrendered=args.allow_unrendered)
     if args.runner is None or not args.runner.is_file():
         print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
         return 2

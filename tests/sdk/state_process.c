@@ -1066,8 +1066,9 @@ static int state_local_public_fixture_start(gn_instance *instance) {
            raw.elapsed_cycles == raw.requested_cycles + raw.overshoot_cycles;
 }
 
-static int state_local_advance(gn_instance *instance, uint32_t input,
-                               state_local_observation *out) {
+static int state_local_advance_common(gn_instance *instance, uint32_t input,
+                                      state_local_observation *out,
+                                      int require_rendered) {
     memset(out, 0, sizeof(*out));
     const gn_mvs_frame_request_v1 request = {
         GN_MVS_FRAME_REQUEST_V1_VERSION, input, GN_PIXEL_XRGB8888,
@@ -1078,11 +1079,12 @@ static int state_local_advance(gn_instance *instance, uint32_t input,
     if (gn_mvs_advance_frame_v1(instance, &request, sizeof(request),
                                 &out->result, sizeof(out->result)) !=
             GN_STATUS_OK ||
-        out->result.video_pixels_produced !=
-            STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT ||
-        out->result.audio_frames_generated !=
-            out->result.audio_frames_delivered ||
-        out->result.audio_frames_discarded != 0u ||
+        (require_rendered &&
+         (out->result.video_pixels_produced !=
+              STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT ||
+          out->result.audio_frames_generated !=
+              out->result.audio_frames_delivered ||
+          out->result.audio_frames_discarded != 0u)) ||
         out->result.audio_frames_delivered >
             GN_MVS_AUDIO_CAPACITY_FRAMES_V1 ||
         gn_observe_mvs_progress(instance, &out->progress,
@@ -1101,6 +1103,19 @@ static int state_local_advance(gn_instance *instance, uint32_t input,
     for (size_t index = 0u; index < out->audio_frames * 2u; ++index)
         out->nonzero_audio_samples += out->audio[index] != 0;
     return 1;
+}
+
+static int state_local_advance(gn_instance *instance, uint32_t input,
+                               state_local_observation *out) {
+    return state_local_advance_common(instance, input, out, 1);
+}
+
+/* A reset-prefix startup history can end before the BIOS completes its first
+ * full raw frame. The unrendered witness still requires a successful advance
+ * and complete observation reads; it omits only the rendered-output checks. */
+static int state_local_advance_unrendered(gn_instance *instance, uint32_t input,
+                                          state_local_observation *out) {
+    return state_local_advance_common(instance, input, out, 0);
 }
 
 static int state_local_write_observation(FILE *trace, uint32_t input,
@@ -1181,6 +1196,7 @@ static int state_local_write_observation(FILE *trace, uint32_t input,
 static int state_local_trace_future(gn_instance *instance,
                                    const state_local_schedule *schedule,
                                    const char *trace_path,
+                                   int allow_unrendered,
                                    uint64_t *out_frames,
                                    uint64_t *out_elapsed,
                                    uint64_t *out_nonzero_audio,
@@ -1199,8 +1215,13 @@ static int state_local_trace_future(gn_instance *instance,
     for (uint32_t index = schedule->capture_frame + 1u;
          ok && index < schedule->frame_count; ++index) {
         state_local_observation observation;
-        if (!state_local_advance(instance, schedule->inputs[index],
-                                 &observation) || observation.bus.valid != 0u ||
+        if (!(allow_unrendered
+                  ? state_local_advance_unrendered(instance,
+                                                   schedule->inputs[index],
+                                                   &observation)
+                  : state_local_advance(instance, schedule->inputs[index],
+                                        &observation)) ||
+            observation.bus.valid != 0u ||
             !state_local_write_observation(trace, schedule->inputs[index],
                                            &observation) ||
             UINT64_MAX - *out_elapsed < observation.result.elapsed_cycles) {
@@ -1372,6 +1393,7 @@ static int state_local_export(const char *bundle_path,
                               const char *witness_path,
                               const char *sram_path,
                               const char *initial_sram_path,
+                              int allow_unrendered,
                               uint64_t *out_payload,
                               uint64_t *out_frames,
                               uint64_t *out_elapsed,
@@ -1401,7 +1423,10 @@ static int state_local_export(const char *bundle_path,
     state_local_observation boundary;
     memset(&boundary, 0, sizeof(boundary));
     for (uint32_t index = 0u; ok && index <= schedule.capture_frame; ++index) {
-        ok = state_local_advance(instance, schedule.inputs[index], &boundary);
+        ok = allow_unrendered
+            ? state_local_advance_unrendered(instance, schedule.inputs[index],
+                                             &boundary)
+            : state_local_advance(instance, schedule.inputs[index], &boundary);
         if (index == schedule.capture_frame) break;
     }
     const uint64_t timer_writes = boundary.sound.timer_register_writes[0] +
@@ -1410,28 +1435,34 @@ static int state_local_export(const char *bundle_path,
     gn_mvs_sound_observation sound;
     memset(&sound, 0, sizeof(sound));
     ok = ok && gn_private_mvs_sound_observe(instance, &sound) == GN_STATUS_OK;
-    ok = process_check("sdk.state.local.capture-boundary-has-full-raw-frame",
-                       ok && boundary.result.video_pixels_produced ==
-                           STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT &&
-                       boundary.nonzero_video_bytes > 0u) && ok;
-    ok = process_check("sdk.state.local.capture-boundary-has-nonzero-pcm",
-                       ok && boundary.audio_frames > 0u &&
-                           boundary.nonzero_audio_samples > 0u) && ok;
-    ok = process_check("sdk.state.local.capture-boundary-has-filter-phase",
-                       ok && boundary.sound.native_samples > 0u &&
-                           boundary.sound.pcm_output_phase != 0u &&
-                           boundary.sound.filter_history_next != 0u &&
-                           boundary.sound.filter_history_digest != 0u) && ok;
-    if (schedule.flags == 0u) {
+    if (allow_unrendered) {
         ok = process_check(
-            "sdk.state.local.capture-boundary-has-ym-timer-activity",
-            ok && timer_writes > 0u &&
-                (sound.chip.timer_programs > 0u ||
-                 sound.chip.timer_expirations > 0u)) && ok;
+            "sdk.state.local.unrendered-prefix-boundary-admitted",
+            ok && boundary.result.elapsed_cycles > 0u) && ok;
+    } else {
+        ok = process_check("sdk.state.local.capture-boundary-has-full-raw-frame",
+                           ok && boundary.result.video_pixels_produced ==
+                               STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT &&
+                           boundary.nonzero_video_bytes > 0u) && ok;
+        ok = process_check("sdk.state.local.capture-boundary-has-nonzero-pcm",
+                           ok && boundary.audio_frames > 0u &&
+                               boundary.nonzero_audio_samples > 0u) && ok;
+        ok = process_check("sdk.state.local.capture-boundary-has-filter-phase",
+                           ok && boundary.sound.native_samples > 0u &&
+                               boundary.sound.pcm_output_phase != 0u &&
+                               boundary.sound.filter_history_next != 0u &&
+                               boundary.sound.filter_history_digest != 0u) && ok;
+        if (schedule.flags == 0u) {
+            ok = process_check(
+                "sdk.state.local.capture-boundary-has-ym-timer-activity",
+                ok && timer_writes > 0u &&
+                    (sound.chip.timer_programs > 0u ||
+                     sound.chip.timer_expirations > 0u)) && ok;
+        }
+        ok = process_check("sdk.state.local.capture-boundary-has-frame-and-time",
+                           ok && boundary.machine.frame_count > 0u &&
+                               boundary.result.elapsed_cycles > 0u) && ok;
     }
-    ok = process_check("sdk.state.local.capture-boundary-has-frame-and-time",
-                       ok && boundary.machine.frame_count > 0u &&
-                           boundary.result.elapsed_cycles > 0u) && ok;
     ok = ok && gn_state_capacity_v1(instance, &capacity) == GN_STATUS_OK &&
          capacity > 0u && capacity <= STATE_PROCESS_MAX_PAYLOAD;
     if (ok) {
@@ -1451,6 +1482,7 @@ static int state_local_export(const char *bundle_path,
     if (ok) {
         *out_payload = state_size;
         ok = state_local_trace_future(instance, &schedule, witness_path,
+                                      allow_unrendered,
                                       out_frames, out_elapsed, out_audio,
                                       out_video);
     }
@@ -1470,6 +1502,7 @@ static int state_local_import(const char *bundle_path,
                               const char *sram_path,
                               const char *trace_path,
                               const char *final_state_path,
+                              int allow_unrendered,
                               uint64_t *out_payload,
                               uint64_t *out_frames,
                               uint64_t *out_elapsed,
@@ -1553,6 +1586,7 @@ static int state_local_import(const char *bundle_path,
     if (ok) {
         *out_payload = state_size;
         ok = state_local_trace_future(instance, &schedule, trace_path,
+                                      allow_unrendered,
                                       out_frames, out_elapsed, out_audio,
                                       out_video);
     }
@@ -1627,34 +1661,49 @@ int main(int argc, char **argv) {
                               nonzero_video, payload_bytes);
         return passed ? 0 : 1;
     }
-    if ((argc == 7 || (argc == 9 &&
-          ((strcmp(argv[1], "local-export") == 0 &&
-            strcmp(argv[7], "--initial-sram") == 0) ||
-           (strcmp(argv[1], "local-import") == 0 &&
-            strcmp(argv[7], "--final-state") == 0)))) &&
-        (strcmp(argv[1], "local-export") == 0 ||
-         strcmp(argv[1], "local-import") == 0)) {
-        const clock_t cpu_started = clock();
-        process_assertions = 0u;
-        process_failures = 0u;
-        uint64_t payload_bytes = 0u, frames = 0u, elapsed = 0u,
-                 nonzero_audio = 0u, nonzero_video = 0u;
-        const int exported = strcmp(argv[1], "local-export") == 0;
-        int ok = exported
-            ? state_local_export(argv[2], argv[3], argv[4], argv[5], argv[6],
-                                 argc == 9 ? argv[8] : NULL,
-                                 &payload_bytes, &frames, &elapsed, &nonzero_audio,
-                                 &nonzero_video)
-            : state_local_import(argv[2], argv[3], argv[4], argv[5], argv[6],
-                                 argc == 9 ? argv[8] : NULL,
-                                 &payload_bytes, &frames, &elapsed, &nonzero_audio,
-                                 &nonzero_video);
-        ok = process_check("sdk.state.local.child-completes-observations", ok) && ok;
-        const int passed = ok && process_failures == 0u;
-        (void)cpu_started;
-        print_local_result(argv[1], passed, payload_bytes, frames, elapsed,
-                           nonzero_audio, nonzero_video);
-        return passed ? 0 : 1;
+    const int exported = strcmp(argv[1], "local-export") == 0;
+    const int imported = strcmp(argv[1], "local-import") == 0;
+    if ((exported || imported) && argc >= 7) {
+        const char *path_flag = exported ? "--initial-sram" : "--final-state";
+        const char *path_value = NULL;
+        int allow_unrendered = 0;
+        int tail_ok = 1;
+        for (int index = 7; index < argc; ) {
+            if (strcmp(argv[index], path_flag) == 0 && path_value == NULL &&
+                index + 1 < argc) {
+                path_value = argv[index + 1];
+                index += 2;
+            } else if (strcmp(argv[index], "--allow-unrendered") == 0 &&
+                       !allow_unrendered) {
+                allow_unrendered = 1;
+                index += 1;
+            } else {
+                tail_ok = 0;
+                break;
+            }
+        }
+        if (tail_ok) {
+            const clock_t cpu_started = clock();
+            process_assertions = 0u;
+            process_failures = 0u;
+            uint64_t payload_bytes = 0u, frames = 0u, elapsed = 0u,
+                     nonzero_audio = 0u, nonzero_video = 0u;
+            int ok = exported
+                ? state_local_export(argv[2], argv[3], argv[4], argv[5],
+                                     argv[6], path_value, allow_unrendered,
+                                     &payload_bytes, &frames, &elapsed,
+                                     &nonzero_audio, &nonzero_video)
+                : state_local_import(argv[2], argv[3], argv[4], argv[5],
+                                     argv[6], path_value, allow_unrendered,
+                                     &payload_bytes, &frames, &elapsed,
+                                     &nonzero_audio, &nonzero_video);
+            ok = process_check("sdk.state.local.child-completes-observations", ok) && ok;
+            const int passed = ok && process_failures == 0u;
+            (void)cpu_started;
+            print_local_result(argv[1], passed, payload_bytes, frames, elapsed,
+                               nonzero_audio, nonzero_video);
+            return passed ? 0 : 1;
+        }
     }
     if (argc != 5 ||
         (strcmp(argv[1], "export") != 0 && strcmp(argv[1], "import") != 0) ||

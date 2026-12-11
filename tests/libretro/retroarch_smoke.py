@@ -3475,8 +3475,13 @@ def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
                                           work: Path, *,
                                           expected_future_frames: int =
                                           CONTINUATION_WINDOW_FRAMES,
-                                          initial_sram: bytes | None = None) -> dict[str, object]:
+                                          initial_sram: bytes | None = None,
+                                          allow_unrendered: bool = False) -> dict[str, object]:
     """Start from reset, replay the selected private prefix, and capture GNST.
+
+    ``allow_unrendered`` admits a reset-prefix boundary that precedes the
+    BIOS's first full raw frame. It relaxes only the rendered-output checks;
+    the paired export/import trace equality is still required.
 
     ``work`` must be an existing owned directory; this helper creates its
     exclusive ``independent-reset-prefix`` child without creating parents.
@@ -3526,13 +3531,14 @@ def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
         initial_path = root / "initial-sram.bin"
         write_private_bytes(initial_path, initial_sram, 0x10000)
         initial_arguments = ["--initial-sram", str(initial_path)]
+    unrendered_arguments = ["--allow-unrendered"] if allow_unrendered else []
     supervisor = Path(__file__).resolve().parents[2] / "tests/sdk/test_state_exchange.py"
     try:
         child = subprocess.run(
             [sys.executable, str(supervisor), "--mode", "local", "--runner",
              str(runner.resolve()), "--bundle", str(bundle.resolve()),
              "--schedule", str(schedule_path), *initial_arguments,
-             "--output-dir", str(output)],
+             *unrendered_arguments, "--output-dir", str(output)],
             cwd=Path(__file__).resolve().parents[2], stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, check=False, timeout=180)
     except (OSError, subprocess.SubprocessError) as error:
@@ -3568,6 +3574,8 @@ def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
             result.get("full_trace_equal") is not True or
             result.get("future_frames") != expected_future_frames or
             result.get("state_bytes") != len(state) or len(saved_sram) != 0x10000 or
+            (allow_unrendered and
+             result.get("unrendered_boundary") is not True) or
             len(trace) <= 12 or trace[:4] != b"GNSL"):
         raise SmokeBlocked("continuation-witness", "independent reset-prefix evidence did not pass")
     return {"state": state, "trace_sha256": hashlib.sha256(trace).hexdigest(),
@@ -3575,7 +3583,7 @@ def invoke_independent_reset_prefix_state(runner: Path, bundle: Path,
             "future_frames": result["future_frames"],
             "assertions": result["assertions"],
             "independent_processes": True, "started_from_reset": True,
-            "prefix_replayed": True}
+            "prefix_replayed": True, "unrendered_boundary": allow_unrendered}
 
 
 def invoke_frontend_native_witness(runner: Path, bundle: Path, mem: bytes,
@@ -12284,7 +12292,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
             independent_startup = invoke_independent_reset_prefix_state(
                 frontend_native_witness_runner(args), Path(context["content"]),
                 _independent_history_context(startup_masks), startup_work,
-                initial_sram=initial_current_sram)
+                initial_sram=initial_current_sram, allow_unrendered=True)
             require_matching_frontend_mem(startup_state["mem"], independent_startup["state"])
             current_mem = independent_startup["state"]
         observed = parse_continuation_observations(suffix_observation_log)

@@ -207,6 +207,13 @@ history rather than an assumption that the original marker remains unchanged.
 The importer startup is independently reproduced from the known current seed
 and its declared neutral input history. Its effective snapshot is an observed
 subject to compare, not the source of the expected current SRAM.
+A frontend startup history can end before the BIOS completes its first full
+raw frame. That startup witness therefore admits an unrendered capture
+boundary: it still requires a successful frame advance, complete native
+observation reads, exact state capture and the paired export/import future
+trace equality, but it does not require nonzero raw video or PCM at a boundary
+that precedes the first rendered frame. The main capture boundary and the
+four-frame continuation witness remain strict.
 The importer records its startup, restore and four-frame suffix observations,
 then quits and is confirmed dead before independent native reconstruction and
 full comparisons run. Those comparisons remain required for acceptance; their

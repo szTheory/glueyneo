@@ -9934,6 +9934,37 @@ class PrivateSeededHistoryTests(unittest.TestCase):
                     initial_sram=incoming)
             self.assertEqual(result["state"], state)
 
+    def test_unrendered_prefix_witness_keeps_paired_trace_equality(self):
+        incoming = bytes(range(256)) * 256
+        state = self.state(incoming, private=True)
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            def supervisor(argv, **kwargs):
+                self.assertIn("--allow-unrendered", argv)
+                self.assertIn("--initial-sram", argv)
+                initial = Path(argv[argv.index("--initial-sram") + 1])
+                self.assertEqual(initial.read_bytes(), incoming)
+                schedule = Path(argv[argv.index("--schedule") + 1]).read_bytes()
+                self.assertEqual(struct.unpack_from(">5I", schedule, 4), (1, 1, 4, 2, 6))
+                output = Path(argv[-1])
+                smoke.write_private_bytes(output / "continuation.bin", state, 1024 * 1024)
+                smoke.write_private_bytes(output / "historical-sram.bin", incoming, 65536)
+                smoke.write_private_bytes(output / "uninterrupted.trace", b"GNSL" + bytes(16), 100)
+                result = {"schema_version": 1, "outcome": "pass", "cases": 1, "assertions": 12,
+                          "independent_processes": True, "full_trace_equal": True,
+                          "future_frames": 4, "state_bytes": len(state),
+                          "unrendered_boundary": True}
+                return subprocess.CompletedProcess(argv, 0,
+                    b"STATE_LOCAL_RESULT " + json.dumps(result).encode() + b"\n", b"")
+            with mock.patch.object(smoke.subprocess, "run", side_effect=supervisor):
+                result = smoke.invoke_independent_reset_prefix_state(
+                    Path("not-executed"), Path("public.gnmv"),
+                    {"capture_frame": 1, "masks": [0, 0, 32, 0, 64, 0]}, work,
+                    initial_sram=incoming, allow_unrendered=True)
+            self.assertEqual(result["state"], state)
+            self.assertTrue(result["unrendered_boundary"])
+            self.assertTrue(result["prefix_replayed"])
+
     def test_auxiliary_writer_media_is_public_with_only_a_controlled_scratch_basename(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
