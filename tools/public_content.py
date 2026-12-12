@@ -44,6 +44,7 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",
     "tests/consumers/header.cpp", "tests/consumers/test_exports.py",
     "tests/consumers/test_release_consumer.py",
+    "tests/consumers/test_phase10_report.py",
     "tests/consumers/test_verify_delivered_player.py", "tests/cpu/guest_fixture.c",
     "tests/cpu/guest_fixture.h", "tests/cpu/isolation_fixture.h",
     "tests/cpu/isolation_negative.py", "tests/cpu/negative.py",
