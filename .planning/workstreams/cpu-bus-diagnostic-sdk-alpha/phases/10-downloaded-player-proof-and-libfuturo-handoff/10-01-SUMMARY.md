@@ -79,11 +79,11 @@ coverage:
         status: pass
     human_judgment: false
 actuals:
-  tokens: 16430
+  tokens: 16613
   tasks: 3
-  commits: 12
+  commits: 16
   plan_head_before: 9a4a91449365d4fca71f0f4761bf4c623991d084
-  plan_head_after: 1adbd84ba0d1114a106fe3fd6fe1ba5a9e483887
+  plan_head_after: cfb45d43f23124c5398f7016a99966ac22c41d62
 duration: "~40 min"
 completed: 2026-12-12
 status: complete
@@ -97,7 +97,7 @@ status: complete
 
 - **Duration:** ~40 min from the first Task 1 commit through the final rights commit
 - **Started:** 2026-12-12T13:10:01-05:00 (first task commit)
-- **Completed:** 2026-12-12T13:37:17-05:00 (final task commit)
+- **Completed:** 2026-12-12T13:45:30-05:00 (final task commit)
 - **Tasks:** 3
 - **Files modified:** 9
 
@@ -132,7 +132,8 @@ Each task was committed atomically (rights rebinding used follow-up commits):
 2. **Task 2: Prove the delivered sound route** - `e85fd2cb` (feat)
 3. **Task 3: Add delivered-route regressions and reconcile the docs and rights gates** -
    `a805da09` (test), `adc51226`, `ef5f39e6`, `263a4b8f`, `301a753e`,
-   `bd2476a4`, `48e8393f`, `c024ea58`, `1adbd84b` (docs/rights)
+   `bd2476a4`, `48e8393f`, `c024ea58`, `1adbd84b`, `93da676e`, `d488b0d7`,
+   `cfb45d43` (docs/rights)
 
 ## Files Created/Modified
 
