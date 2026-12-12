@@ -187,7 +187,20 @@ macOS arm64 assets only. Execute the steps in this exact order:
    `0.4.1`.
 4. Copy `docs/install-macos.md` to the release-tree root as `INSTALL.md`.
 5. Commit one public root commit in the release tree.
-6. Run `python3 tools/verify_playable.py --check-docs` in the release tree.
+6. Run the Phase 04 documentation gate against the release-tree bytes with the
+   main repository history as its binding. The release tree is built from
+   `release_manifest.SOURCE_PATHS`, which does not contain
+   `tools/verify_playable.py` or its `tools/private_paths.py` dependency, and a
+   standalone root commit cannot resolve the main-branch history allowlist base
+   or the Phase 04 review-round anchors by itself. Either run the gate from the
+   main checkout against the release-tree bytes, or copy both tools into the
+   release tree and run it where the main history resolves the allowlist base
+   and review anchors:
+
+   ```sh
+   python3 tools/verify_playable.py --check-docs
+   ```
+
    Rebind only the rights rows that the gate reports to the release commit;
    do not widen the rebinding to unrelated rows.
 7. Commit that rebinding and use the resulting final commit as
