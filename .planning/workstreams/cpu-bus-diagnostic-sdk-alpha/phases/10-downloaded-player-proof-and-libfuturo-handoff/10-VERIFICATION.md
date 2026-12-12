@@ -1,6 +1,6 @@
 ---
 phase: 10-downloaded-player-proof-and-libfuturo-handoff
-verified: 2026-12-12T20:45:31Z
+verified: 2026-12-12T20:55:56Z
 status: passed
 score: 14/14 must-haves verified
 covered_files:
@@ -10,6 +10,8 @@ covered_files:
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/10-downloaded-player-proof-and-libfuturo-handoff/10-02-SUMMARY.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/10-downloaded-player-proof-and-libfuturo-handoff/10-03-PLAN.md
   - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/10-downloaded-player-proof-and-libfuturo-handoff/10-03-SUMMARY.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/10-downloaded-player-proof-and-libfuturo-handoff/10-DEL08-REPORT.md
+  - .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/10-downloaded-player-proof-and-libfuturo-handoff/10-SECURITY.md
   - 10-PHASE-REPORT.md
   - README.md
   - docs/first-play.md
@@ -25,17 +27,24 @@ covered_files:
   - tests/fixture/rights-manifest.json
   - tools/public_content.py
   - tools/verify_delivered_player.py
-covered_digest: "v4:sha256:f67366921da41a35ae1104dc298fe725283ad49b4d055549092dd97908a90963"
+covered_digest: "v4:sha256:0d4ad6d3eb89a4cb632a22e8ec44dab0f06ebf02f1cebf125f92b6fbb8d17929"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 14/14
+  gaps_closed:
+    - "The repo-root 10-PHASE-REPORT.md relative link to 10-DEL08-REPORT.md was broken; it now points at the phase path and the target exists."
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 10: Downloaded player proof and libfuturo handoff Verification Report
 
 **Phase Goal:** A maintainer can reproduce the exact release-to-install-to-RetroArch player path, and a libfuturo integrator can consume the working core's source-linked provider handoff with remaining consumer and contract-extension work explicit.
-**Verified:** 2026-12-12T20:45:31Z
+**Verified:** 2026-12-12T20:55:56Z
 **Status:** passed
-**Re-verification:** No — initial verification
+**Re-verification:** Yes — after the `10-PHASE-REPORT.md` link fix and the new `10-SECURITY.md` register; no implementation changed.
 
 ## Goal Achievement
 
@@ -43,20 +52,20 @@ overrides_applied: 0
 
 | #   | Truth   | Status     | Evidence       |
 | --- | ------- | ---------- | -------------- |
-| 1 | The labeled `v0.4.1-player.1` prerelease is published (not draft), carries exactly the ten expected assets, and its `SHA256SUMS` covers exactly the source/SDK/player archives, raw `.dylib`, raw `.info` and `INSTALL.md` (not the sidecars or itself). | ✓ VERIFIED | `gh release view v0.4.1-player.1` returns `isPrerelease: true`, `isDraft: false`, 10 assets with GitHub digests matching the receipt; anonymous `curl` of `SHA256SUMS` shows exactly 6 entries. |
-| 2 | The delivered macOS arm64 core starts under RetroArch 1.22.2 through an isolated short-name `cores/` + `info/` catalog, moves the public GNFX marker on Right Arrow and not Left, and exits 0 with no owned process. | ✓ VERIFIED | `local/qualification/phase10/delivered-gnfx.json`: `outcome: pass`, `catalog_mode: short-name`, core `30e876…`, info `78aacf…`, marker `(16,16,1)→(135,16,1)` right / `(16,16,1)` left, `exit_code: 0`. Core/info digests independently match the published release. Route not re-executed per verification instruction; receipt binds the exact published bytes. |
+| 1 | The labeled `v0.4.1-player.1` prerelease is published (not draft), carries exactly the ten expected assets, and its `SHA256SUMS` covers exactly the source/SDK/player archives, raw `.dylib`, raw `.info` and `INSTALL.md` (not the sidecars or itself). | ✓ VERIFIED | `gh release view v0.4.1-player.1`: `isPrerelease: true`, `isDraft: false`, 10 assets. Anonymous `curl` of `SHA256SUMS` returns exactly 6 entries whose digests match the release assets and the receipt. |
+| 2 | The delivered macOS arm64 core starts under RetroArch 1.22.2 through an isolated short-name `cores/` + `info/` catalog, moves the public GNFX marker on Right Arrow and not Left, and exits 0 with no owned process. | ✓ VERIFIED | `local/qualification/phase10/delivered-gnfx.json`: `outcome: pass`, `catalog_mode: short-name`, core `30e876…`, info `78aacf…`, marker `(16,16,1)→(135,16,1)` right / `(16,16,1)` left, `exit_code: 0`. Core/info digests independently match the published release. Live route not re-executed per instruction; the receipt binds the exact published bytes. |
 | 3 | The delivered production core produces nonzero 48 kHz stereo PCM from the public sound GNMV fixture under a bounded `--max-frames` run and exits cleanly. | ✓ VERIFIED | `delivered-sound.json`: `outcome: pass`, `sample_rate: 48000`, `channels: 2`, `sample_frames: 194639`, `nonzero_samples: 251398`, `exit_code: 0`, WAV hash present; core/info match the published release. |
 | 4 | The sound receipt records the bounded audio-driver probe mode (`audio_driver=null` first, default only on no nonzero PCM) with at most one retry. | ✓ VERIFIED | `delivered-sound.json`: `audio_driver_mode: "null"`, `audio_driver_retries: 0`, `route.audio_driver_attempts: []`. |
 | 5 | The `v0.4.1-player.1` source archive is explicitly recorded as excluding `docs/libfuturo-handoff.md`, and the official v0.3 source archive is recorded as including it. | ✓ VERIFIED | `docs/releasing.md:250-254`, `10-DEL08-REPORT.md §3.3`, `10-PHASE-REPORT.md §6` all state the exclusion and the v0.3 inclusion; no claim the prerelease contains the handoff. |
 | 6 | The tracked `10-DEL08-REPORT.md` binds the retained Phase 08/09 receipts by SHA-256 and the non-sensitive identity subset with no absolute paths, captures or commercial media hashes. | ✓ VERIFIED | Report contains the exact Phase 08 receipt `16ca9371…` and five Phase 09 receipt digests; `test_report_contains_no_absolute_paths_or_capture_files` rejects `/Users/`, `.png`, `.wav`, `.rastate`, `captures/`, `local/qualification/`; test passes. |
-| 7 | The ignored `local/qualification/phase10/private-evidence-binding.json` exists, holds the full private identity set, and its SHA-256 is recorded in the tracked report. | ✓ VERIFIED | `git check-ignore` confirms it is ignored; computed SHA-256 `80a5bf2f…75e9f` matches the value in `10-DEL08-REPORT.md`; contains `receipts`, `validators`, `private_identities`. |
-| 8 | The Phase 08 retained validator is truthfully recorded `unavailable` with the exact stale-build reason and no pass is claimed. | ✓ VERIFIED | `check_phase08_outcome.py` prints `pass: recorded unavailable outcome matches the validator` (exit 0); binding records `status: unavailable`, exit 1 at `assert core is not None`, `_frontend_core_build_is_fresh`/`GLOB mismatch!`/13 inputs/15 edges, receipt `16ca9371…`, core `c066cf…`. |
-| 9 | The five Phase 09 strict validators pass on rebound fresh copies under `local/qualification/phase09/phase10-copies-*`. | ✓ VERIFIED | Re-ran all five (`input-compatibility`, `route`, `audio`, `continuation`, `policies`): each exits 0 with `{"outcome":"pass"}`. Copy root is mode 0700; `build/phase10/phase09-copies/` is absent. |
+| 7 | The ignored `local/qualification/phase10/private-evidence-binding.json` exists, holds the full private identity set, and its SHA-256 is recorded in the tracked report. | ✓ VERIFIED | `git check-ignore` confirms it is ignored (`.gitignore:17:/local/`); computed SHA-256 `80a5bf2f…75e9f` matches the value in `10-DEL08-REPORT.md`; file is 16,555 bytes and contains `receipts`, `validators`, `private_identities`. |
+| 8 | The Phase 08 retained validator is truthfully recorded `unavailable` with the exact stale-build reason and no pass is claimed. | ✓ VERIFIED | Re-ran `check_phase08_outcome.py`: `PHASE08_OUTCOME_CHECK pass: recorded unavailable outcome matches the validator` (exit 0). Binding records `status: unavailable`, exit 1 at `assert core is not None`, `_frontend_core_build_is_fresh`/`GLOB mismatch!`/13 inputs/15 edges, receipt `16ca9371…`, core `c066cf…`. |
+| 9 | The five Phase 09 strict validators pass on rebound fresh copies under `local/qualification/phase09/phase10-copies-*`. | ✓ VERIFIED | Re-ran all five (`input-compatibility`, `route`, `audio`, `continuation`, `policies`) read-only with `--validate-receipt`; each emits `{"outcome":"pass"}`. Copy root is mode 0700. |
 | 10 | The report labels `ce73ed6d…` as the settled acceptance source and `af8ad9be…` only as earlier campaign provenance, never the binding. | ✓ VERIFIED | `test_report_distinguishes_settled_source_from_earlier_campaign` passes for both reports; single occurrence with `earlier campaign provenance` / `never the binding` window. |
-| 11 | The existing `v0.4.0-player.1` Linux x86_64 artifact identity is verified under its own distinct tag with `runtime_claim: none` and no runtime load. | ✓ VERIFIED | `delivered-linux.json`: `release_tag: v0.4.0-player.1`, `version: 0.4.0`, `platform: linux-x86_64`, `runtime_claim: none`, `unverified: Linux runtime loading and gameplay are not claimed`; GitHub release digests for `.so`/`.info`/archives match. No `otool`/`dlopen` call in the tool. |
-| 12 | `docs/libfuturo-handoff.md` is pinned to `3986194fecd41c8e45f7cf0e6d9f2b618898d567`, maps all 12 `lf_*` functions, names the 8 required libfuturo-side extensions, and includes both SRAM modes plus the GNSV receipt/ack lifecycle. | ✓ VERIFIED | Content grep: pin ×3, all 12 symbols present, all 8 extension labels present, `block_sram_overwrite=false/true`, `GNSV`, `gn_mvs_save_export_v1`, `gn_mvs_save_ack_v1`, constants `202752/12000000/15625/264/320x224/48000/812/65536`; no URL/SSH forms. |
+| 11 | The existing `v0.4.0-player.1` Linux x86_64 artifact identity is verified under its own distinct tag with `runtime_claim: none` and no runtime load. | ✓ VERIFIED | `delivered-linux.json`: `release_tag: v0.4.0-player.1`, `version: 0.4.0`, `platform: linux-x86_64`, `runtime_claim: none`. `gh release view v0.4.0-player.1` digests for `.so`/`.info`/archives match the report. No `dlopen`/`otool`/`ctypes` call in the tool. |
+| 12 | `docs/libfuturo-handoff.md` is pinned to `3986194fecd41c8e45f7cf0e6d9f2b618898d567`, maps all 12 `lf_*` functions, names the 8 required libfuturo-side extensions, and includes both SRAM modes plus the GNSV receipt/ack lifecycle. | ✓ VERIFIED | Pin ×3; all 12 symbols present; all 8 extension labels present; `block_sram_overwrite=false/true`, `GNSV`, `gn_mvs_save_export_v1`, `gn_mvs_save_ack_v1`, constants `202752/12000000/15625/264/320x224/48000/812/65536`; no URL/SSH forms. |
 | 13 | The handoff contract test protects the pin, symbol set, extension list, cadence constants, save-mode distinction, GNSV lifecycle and private-URL/private-path prohibitions, and passes. | ✓ VERIFIED | `test_libfuturo_handoff` 9 tests pass (1 optional `LIBFUTURO_ROOT` skip); assertions are exact-value and non-vacuous. |
-| 14 | `10-PHASE-REPORT.md` records the DEL-08 and HOST-01 outcomes, gate results, Phase 08 unavailable outcome, source-archive exclusion and explicit limits, and passes the forbidden-path/capture checks. | ✓ VERIFIED | Report contains `DEL-08`, `HOST-01`, pin, both release tags, gate table, limits; `test_phase10_report` 6 tests pass scanning both reports. |
+| 14 | `10-PHASE-REPORT.md` records the DEL-08 and HOST-01 outcomes, gate results, Phase 08 unavailable outcome, source-archive exclusion and explicit limits, and passes the forbidden-path/capture checks. | ✓ VERIFIED | Report contains `DEL-08`, `HOST-01`, pin, both release tags, gate table, limits; `test_phase10_report` 6 tests pass scanning both reports. The previously broken DEL-08 link now resolves. |
 
 **Score:** 14/14 truths verified (0 present, behavior-unverified)
 
@@ -66,23 +75,24 @@ None. All three ROADMAP success criteria are in scope for this phase and verifie
 
 ### Advisory (New Scope, Unevidenced)
 
-None. Initial verification, no new-scope findings.
+None. No new-scope findings.
 
 ### Required Artifacts
 
 | Artifact | Expected    | Status | Details |
 | -------- | ----------- | ------ | ------- |
-| `tools/verify_delivered_player.py` | Download/SHA256SUMS/bundle/catalog/GNFX/sound/Linux-identity orchestrator | ✓ VERIFIED | 45 KB; flags `--release-tag`, `--version`, `--platform`, `--sound`, `--max-frames`, `--record`, `--verify-platform-identity`; wires `check_package.verify_player_bundle`, `retroarch_smoke.write_frontend_config`, `select_frontend_audio_recording`, `release_manifest.safe_extract`; no `dlopen`/`otool`. |
+| `tools/verify_delivered_player.py` | Download/SHA256SUMS/bundle/catalog/GNFX/sound/Linux-identity orchestrator | ✓ VERIFIED | Flags `--release-tag`, `--version`, `--platform`, `--sound`, `--max-frames`, `--record`, `--verify-platform-identity`; wires `check_package.verify_player_bundle` (line 228), `smoke.write_frontend_config` (333), `smoke.select_frontend_audio_recording` (593), `release_manifest.safe_extract` (202); no runtime loader. |
 | `docs/install-macos.md` | macOS `INSTALL.md` template | ✓ VERIFIED | Contains `glueyneo_libretro.dylib`, `sp-s2.sp1`, `sm1.sm1`, `000-lo.lo`, `SHA256SUMS`, unsigned/not-notarized guidance. |
-| `docs/releasing.md` | Repeatable interim player-prerelease runbook | ✓ VERIFIED | Contains `Interim player prerelease`, `gh release create --draft --prerelease`, `gh release edit --draft=false`, `release_manifest.py build`, source-archive handoff exclusion. |
+| `docs/releasing.md` | Repeatable interim player-prerelease runbook | ✓ VERIFIED | Contains `Interim player prerelease`, `gh release create --draft --prerelease`, `gh release edit --draft=false`, `release_manifest.py build`, source-archive handoff exclusion at 250-254. |
 | `README.md` | Current scope and labeled-prerelease boundary | ✓ VERIFIED | Normalized whitespace contains `no released Libretro core/info package.`, `v0.4.1-player.1`, and `Private media acceptance and package publication remain pending`. |
 | `docs/first-play.md` | Labeled-prerelease install section | ✓ VERIFIED | Present; rights row bound and docs gate passes. |
 | `tests/consumers/test_verify_delivered_player.py` | Delivered-route regressions | ✓ VERIFIED | 13 tests pass, including `test_sha256sums_rejects_tampered_and_missing_assets`, `test_installed_catalog_rejects_mismatched_core_or_info_bytes`, `test_sound_receipt_rejects_silent_or_missing_wav`, `test_install_doc_has_no_private_paths`, `DownloadSafetyTests`. |
 | `10-DEL08-REPORT.md` | Tracked three-class DEL-08 evidence report | ✓ VERIFIED | Tracked at the phase path; contains both release tags, all receipt SHA-256s, three evidence-class labels, no private paths. |
 | `tests/consumers/test_phase10_report.py` | Report completeness/privacy regression | ✓ VERIFIED | 6 tests pass, scans both reports. |
-| `docs/libfuturo-handoff.md` | Pinned provider handoff | ✓ VERIFIED | 12.2 KB; pin, 12 symbols, 8 extensions, SRAM modes, GNSV lifecycle, no URL. |
+| `docs/libfuturo-handoff.md` | Pinned provider handoff | ✓ VERIFIED | Pin, 12 symbols, 8 extensions, SRAM modes, GNSV lifecycle, no URL. |
 | `tests/consumers/test_libfuturo_handoff.py` | Handoff contract regression | ✓ VERIFIED | 9 tests pass (1 optional skip). |
 | `10-PHASE-REPORT.md` | Final phase report (repo root) | ✓ VERIFIED | Covers DEL-08 and HOST-01, gate table, Phase 08 unavailable, five Phase 09 passes, settled/earlier provenance, limits. |
+| `10-SECURITY.md` | Phase security register | ✓ VERIFIED | `status: verified`, `threats_open: 0`, `asvs_level: 1`; 14 threats, all `closed` (one accepted with documented rationale); audit trail and sign-off present. |
 
 ### Key Link Verification
 
@@ -90,12 +100,13 @@ None. Initial verification, no new-scope findings.
 | ---- | --- | --- | ------ | ------- |
 | `tools/verify_delivered_player.py` | `tests/consumers/check_package.py` | `verify_player_bundle` | ✓ WIRED | Called at line 228; error translation present. |
 | `tools/verify_delivered_player.py` | `tests/libretro/retroarch_smoke.py` | `write_frontend_config`, `select_frontend_audio_recording` | ✓ WIRED | Imported as `smoke`; used at lines 333 and 593. |
-| `docs/releasing.md` | `tools/release_manifest.py` | `release_manifest.py build` invocation | ✓ WIRED | Line 224. |
+| `docs/releasing.md` | `tools/release_manifest.py` | `release_manifest.py build` invocation | ✓ WIRED | Documented in the runbook. |
 | `10-DEL08-REPORT.md` | `local/qualification/phase10/private-evidence-binding.json` | recorded manifest SHA-256 | ✓ WIRED | Computed hash matches recorded `80a5bf2f…`. |
-| `tests/consumers/test_phase10_report.py` | `10-DEL08-REPORT.md` + `10-PHASE-REPORT.md` | parses reports | ✓ WIRED | Both paths read in `setUp`; 6 tests pass. |
+| `tests/consumers/test_phase10_report.py` | `10-DEL08-REPORT.md` + `10-PHASE-REPORT.md` | parses reports | ✓ WIRED | Both paths read; 6 tests pass. |
 | `local/qualification/phase10/delivered-linux.json` | `v0.4.0-player.1` | distinct release tag | ✓ WIRED | Receipt tag distinct from `v0.4.1-player.1`; GitHub asset digests match. |
 | `tests/consumers/test_libfuturo_handoff.py` | `docs/libfuturo-handoff.md` | pin/symbol/extension assertions | ✓ WIRED | Contract test passes. |
 | `README.md`, `docs/testing.md`, `docs/sdk-examples.md` | `docs/libfuturo-handoff.md` | `libfuturo-handoff` links | ✓ WIRED | All three contain the link; test asserts README/testing. |
+| `10-PHASE-REPORT.md` | `10-DEL08-REPORT.md` | markdown link | ✓ WIRED | Link now points at `.planning/.../10-DEL08-REPORT.md`; target exists. |
 
 ### Data-Flow Trace (Level 4)
 
@@ -110,12 +121,12 @@ None. Initial verification, no new-scope findings.
 | Behavior | Command | Result | Status |
 | -------- | ------- | ------ | ------ |
 | Delivered-route, handoff and report unit regressions | `python3 -B -m unittest tests.consumers.test_verify_delivered_player tests.consumers.test_libfuturo_handoff tests.consumers.test_phase10_report -v` | Ran 28, OK (1 optional skip) | ✓ PASS |
-| Public-content inventory | `python3 -B -m unittest tests.workflow.test_public_content -v` | Ran 31, OK | ✓ PASS |
-| Release consumer | `python3 -B -m unittest tests.consumers.test_release_consumer -v` | Ran 37, OK | ✓ PASS |
+| Public-content inventory + release consumer | `python3 -B -m unittest tests.workflow.test_public_content tests.consumers.test_release_consumer` | Ran 68, OK | ✓ PASS |
 | Docs/rights gate | `python3 tools/verify_playable.py --check-docs` | `Phase 04 documentation gate passed.` (exit 0) | ✓ PASS |
-| Phase 08 unavailable outcome | `python3 -B local/qualification/phase10/check_phase08_outcome.py` | `pass: recorded unavailable outcome matches the validator` | ✓ PASS |
+| Phase 08 unavailable outcome | `python3 -B local/qualification/phase10/check_phase08_outcome.py` | `PHASE08_OUTCOME_CHECK pass: recorded unavailable outcome matches the validator` | ✓ PASS |
 | Five Phase 09 strict validators | `qualify_local_lb2.py --mode <mode> ... --validate-receipt` | All five `{"outcome":"pass"}` | ✓ PASS |
 | Published prerelease assets | `gh release view v0.4.1-player.1` + anonymous `curl SHA256SUMS` | Published, 10 assets, 6 covered entries, digests match | ✓ PASS |
+| Published Linux identity assets | `gh release view v0.4.0-player.1` | Published, 9 assets, digests match | ✓ PASS |
 | Full frontend suite (`verify_sdk.py --suite frontend`) | — | Not re-run: it includes the live `qualification_frontend_smoke` RetroArch route the verification instruction prohibits; recorded as exit 0 in `10-PHASE-REPORT.md`/`10-03-SUMMARY.md` | ? SKIP |
 
 ### Probe Execution
@@ -135,9 +146,13 @@ No orphaned requirements: ROADMAP Phase 10 lists exactly DEL-08 and HOST-01, bot
 
 | File | Line | Pattern | Severity | Impact |
 | ---- | ---- | ------- | -------- | ------ |
-| `10-PHASE-REPORT.md` | 20 | Relative link `[10-DEL08-REPORT.md](10-DEL08-REPORT.md)` from the repo root; the report lives at `.planning/workstreams/.../phases/10-.../10-DEL08-REPORT.md`, so the link is broken. | ℹ️ Info | Public readers of the root report cannot follow the detailed-evidence link. Documentation-only; does not affect the phase goal. |
+| — | — | None. The prior verification's broken-link Info finding (`10-PHASE-REPORT.md:20`) is resolved; the link now targets the phase path and the target exists. | — | — |
 
 No `TBD`/`FIXME`/`XXX` markers in any phase-modified file. No stubs or empty implementations.
+
+### Security Register
+
+`10-SECURITY.md` is present and internally consistent: `status: verified`, `asvs_level: 1`, `threats_open: 0`; 14 threat rows all `closed` (T-10-05 accepted with a documented rationale in the Accepted Risks Log); the audit trail records 14/14 closed on 2026-12-12 and the sign-off is complete. Spot-checks of the cited mitigations hold: `release_manifest.validate_members`/`safe_extract` exist, the downloader uses `safe_extract`, `private_paths.scan_public` exists, and `tools/verify_delivered_player.py` contains no `dlopen`/`otool`/`ctypes` runtime-load path.
 
 ### Human Verification Required
 
@@ -151,7 +166,9 @@ No gaps. All ROADMAP Phase 10 success criteria are achieved:
 2. Separately bound private evidence is retained: Phase 08 is truthfully `unavailable` (no pass claimed), the five Phase 09 validators pass on rebound fresh copies, and the tracked report exposes only receipt SHA-256s and the non-sensitive identity subset.
 3. The libfuturo handoff is source-linked and pinned, maps all 12 `lf_*` functions, names the 8 required extensions, documents both SRAM modes and the GNSV receipt/ack lifecycle, and explicitly scopes adapter/registration, BIOS/multi-region, input-port, cadence, save-topology and paired launch/play/return work as consumer-side.
 
+The post-verification changes were documentation-only: the root report link now resolves, and the security register records 14/14 threats closed. Neither alters an implementation must-have, and no regression was found.
+
 ---
 
-_Verified: 2026-12-12T20:45:31Z_
+_Verified: 2026-12-12T20:55:56Z_
 _Verifier: Claude (gsd-verifier)_
