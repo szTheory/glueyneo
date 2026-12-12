@@ -53,7 +53,7 @@ coverage:
     requirement: FRONT-04
     verification:
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at c477e2b3 (pass 109.172 s; validate 2.574 s); earlier af8ad9be pass 151.039 s + 3.186 s retained"
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at ce73ed6d (pass 126.083 s; validate 2.380 s); earlier c477e2b3 and af8ad9be passes retained"
         status: pass
     human_judgment: false
   - id: D2
@@ -61,14 +61,14 @@ coverage:
     requirement: FRONT-04
     verification:
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies at c477e2b3 (pass 212.059 s; validate 2.542 s); earlier af8ad9be pass 230.381 s + 2.390 s retained"
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies at ce73ed6d (pass 251.367 s; validate 2.297 s); earlier c477e2b3 and af8ad9be passes retained"
         status: pass
     human_judgment: false
   - id: D3
     description: "Five final no-launch validators over the current-source receipts"
     verification:
       - kind: e2e
-        ref: "final input-compatibility/route/audio/continuation/policies --validate-receipt at c477e2b3 (all pass)"
+        ref: "final input-compatibility/route/audio/continuation/policies --validate-receipt at ce73ed6d (all pass)"
         status: pass
     human_judgment: false
 
@@ -89,23 +89,24 @@ status: complete
 
 ## Accomplishments
 
-- Actual input compatibility, fixed route and matched audio pass with their strict validators (47.4 s, 48.0 s, 140.3 s respectively).
-- Actual continuation passes in 109.172 s and its strict validator in 2.574 s: the exporter exits before the fresh importer, the imported container and restored payload match, saved and restored memory are equal, and the four-frame suffix plus independent reset-prefix witness complete.
-- Actual SRAM policies pass in 212.059 s and their strict validator in 2.542 s: `restore-history` restores the historical SRAM and `preserve-current` retains the current SRAM with its hybrid witness; autosave is disabled and the public writer's read-before-write and writeback evidence agree.
+- Actual input compatibility, fixed route and matched audio pass with their strict validators (43.3 s, 76.0 s, 139.4 s respectively).
+- Actual continuation passes in 126.083 s and its strict validator in 2.380 s: the exporter exits before the fresh importer, the imported container and restored payload match, saved and restored memory are equal, and the four-frame suffix plus independent reset-prefix witness complete.
+- Actual SRAM policies pass in 251.367 s and their strict validator in 2.297 s: `restore-history` restores the historical SRAM and `preserve-current` retains the current SRAM with its hybrid witness; autosave is disabled and the public writer's read-before-write and writeback evidence agree.
 - All five final no-launch validators pass against the current-source receipts.
 - Every stage confirmed an empty owned-frontend set; no cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or strict validator was relaxed.
 
 ## Evidence
 
-Current-source re-acceptance at `c477e2b3` (2026-12-12), after the code-review fixes changed the witness and state runner. The manifests pin witness `09524ad5…`; the earlier `af8ad9be` campaign remains preserved as historical evidence.
+Final settled-source acceptance at `ce73ed6d` (2026-12-12). The code-review fixes changed the witness and state runner, so this campaign re-acquired every actual stage with manifests that pin witness `09524ad5…` and the isolated runner built at the accepted revision. Earlier `c477e2b3` and `af8ad9be` campaigns remain preserved as historical evidence.
 
-- Private overlays: `local/qualification/phase09/current-20261212T151055Z-a4dd00a40964.env` (input compatibility/route) and `...-r3.env` (audio onward).
-- Input compatibility: `...-input-compat/` (47.383 s + 0.233 s).
-- Route: `...-route/` (48.009 s + 0.254 s).
-- Audio: `...-audio-r3/` (140.299 s, finalize 2.205 s, validate 2.087 s).
-- Continuation/policies: `...-audio-r3/` (continuation 109.172 s, validate 2.574 s; policies 212.059 s, validate 2.542 s; five final validators pass).
-- Preserved failures: `...-audio/` stopped at `shared-screenshot-directory-unavailable` because the fresh audio root lacked its screenshot directory; `...-audio-r2/` passed audio but its continuation was rejected post-run with `private core catalog path is not owner-only and direct` because the runner omitted `umask 077`. Neither was a source defect; both receipts remain.
-- Earlier accepted campaign at `af8ad9be`: input compatibility `build/phase09/input-compat-strict-dd8fdd4a904c4c8c93c337eee8583ba2/` (47.602 s + 0.278 s); route/audio `build/phase09/route-audio-2bd8291bb2cb4ec4b1fa139a86903aab/`; continuation/policies `build/phase09/continuation-policies-sampled-bb3bb06789de456abc56bc4a17a01d02/` (continuation 151.039 s, policies 230.381 s).
+- Private overlay: `local/qualification/phase09/current-20261212T154046Z-4ba4fb87a244.env`.
+- Input compatibility: `...-input-compat/` (43.289 s + 0.220 s).
+- Route: `...-route/` (76.026 s + 0.230 s).
+- Audio: `...-audio/` (139.423 s, finalize 2.075 s, validate 2.121 s).
+- Continuation/policies: `...-audio/` (continuation 126.083 s, validate 2.380 s; policies 251.367 s, validate 2.297 s).
+- Final gates without rebuilding: preflight pass; focused isolated CTest 6/6 in 48.13 s; `verify_playable.py --check-docs` pass.
+- Preserved failures: a missing audio `shared-screenshots` directory (`...-audio/` at `...a4dd00a40964`), an omitted `umask 077` catalog-ownership rejection (`...-audio-r2/`), and one public-writer `sram-persistence` timing miss (`...-audio/` at `...6f6d57ded9de`). None was a source defect; every receipt remains.
+- Earlier accepted campaigns: `c477e2b3` (input compatibility 47.383 s, route 48.009 s, audio 140.299 s, continuation 109.172 s, policies 212.059 s) and `af8ad9be` (continuation 151.039 s, policies 230.381 s; `build/phase09/input-compat-strict-dd8fdd4a904c4c8c93c337eee8583ba2/`).
 
 ## Deviations from Plan
 

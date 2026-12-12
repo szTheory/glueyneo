@@ -261,12 +261,14 @@ three auto-fixed deviations.
 The verifier's evidence-currency gap is closed. The `af8ad9be` receipts carried
 witness `2d2860…`, while the post-acceptance code-review fixes changed the
 witness to `09524ad5…` and the state runner. Fresh no-replace manifests at
-current HEAD pin the new witness, and the ordered actual campaign at `c477e2b3`
-passed every stage: input compatibility (47.383 s + 0.233 s), route
-(48.009 s + 0.254 s), audio (140.299 s, finalize 2.205 s, validate 2.087 s),
-continuation (109.172 s + 2.574 s), policies (212.059 s + 2.542 s), and all five
-final no-launch validators at the final HEAD. Two earlier attempts are
-preserved: a missing audio `shared-screenshots` directory and an omitted
-`umask 077` catalog-ownership failure. Both were runner/environment omissions,
-not source defects. No core, observed-core, route-tool, witness, input or
-frontend identity changed during this re-acceptance.
+the settled source pin the new witness, and the final ordered campaign at
+`ce73ed6d` passed every stage: input compatibility (43.289 s + 0.220 s), route
+(76.026 s + 0.230 s), audio (139.423 s, finalize 2.075 s, validate 2.121 s),
+continuation (126.083 s + 2.380 s), policies (251.367 s + 2.297 s), and all five
+final no-launch validators. The focused isolated CTest passed 6/6 without a
+rebuild and the docs/rights gate passed. Earlier attempts are preserved: a
+missing audio `shared-screenshots` directory, an omitted `umask 077`
+catalog-ownership failure, and one public-writer `sram-persistence` timing miss.
+All were runner/environment or live-timing failures, not source defects. No
+core, observed-core, route-tool, witness, input or frontend identity changed
+during this re-acceptance.

@@ -347,14 +347,15 @@ current-source acceptance below supersedes its "incomplete" status.
 ## Current-source acceptance (2026-12-12)
 
 After the bounded observation, writer-timing, startup-witness and deadline
-repairs, the ordered actual campaign at `c477e2b3` passed every stage on the
-pinned macOS arm64 RetroArch 1.22.2 route. Input compatibility took 47.383 s
-with a 0.233 s strict validation; the fixed route took 48.009 s with a 0.254 s
-validation; matched audio took 140.299 s, finalization 2.205 s and validation
-2.087 s. Fresh-process continuation then passed in 109.172 s with a 2.574 s
-validation, and both SRAM policies passed in 212.059 s with a 2.542 s
-validation. All five no-launch validators revalidated the raw receipts, and
-every stage ended with an empty owned-frontend set.
+repairs, the final settled-source campaign at `ce73ed6d` passed every stage on
+the pinned macOS arm64 RetroArch 1.22.2 route. Input compatibility took 43.289 s
+with a 0.220 s strict validation; the fixed route took 76.026 s with a 0.230 s
+validation; matched audio took 139.423 s, finalization 2.075 s and validation
+2.121 s. Fresh-process continuation then passed in 126.083 s with a 2.380 s
+validation, and both SRAM policies passed in 251.367 s with a 2.297 s
+validation. All five no-launch validators revalidated the raw receipts, the
+focused isolated CTest passed 6/6, and every stage ended with an empty
+owned-frontend set.
 
 The continuation receipt records the exporter exiting before the distinct fresh
 importer, the imported container and restored payload matching the capture,
