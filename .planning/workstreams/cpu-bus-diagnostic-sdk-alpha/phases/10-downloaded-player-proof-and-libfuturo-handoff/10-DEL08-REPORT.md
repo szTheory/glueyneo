@@ -6,8 +6,9 @@
 **Scope:** DEL-08 delivered artifact route and separately bound private commercial-scope evidence. This report separates three evidence classes and makes no claim outside them.
 
 This report records identities, not payloads. It contains no commercial media or BIOS
-hash, no absolute path, no capture path and no raw private report path. The full private
-identity set is held in the ignored manifest named under "Private evidence binding".
+hash, no absolute path, no capture path and no raw private report path. Receipts are
+cited by SHA-256 only; their relative paths remain in the ignored manifest named under
+"Private evidence binding". The full private identity set is held in that ignored manifest.
 
 ## 1. public-fixture delivered-artifact route
 
@@ -111,7 +112,7 @@ themselves, with their media/BIOS hashes, absolute paths and captures, remain ig
 
 ### 2.1 Phase 08 retained receipt
 
-- Receipt: `local/qualification/phase08-zip-3c86a36a3c1745db8c0a089fc4c5d5c9.json`.
+- Receipt: retained Phase 08 receipt (ignored path; identified by SHA-256 below).
 - Receipt SHA-256: `16ca937169dd94fef6b483c2b7ab262abaf2231a5e560506d79d8fa84e66deed`.
 - Status `complete`; `identity_binding_status` `pass`; `content_route` `zip`.
 - Source revision `3eea675d42ee137c2b53173a9ea3c81b415b600b`.
@@ -122,13 +123,13 @@ themselves, with their media/BIOS hashes, absolute paths and captures, remain ig
 
 ### 2.2 Phase 09 retained receipts
 
-| Evidence | Receipt (relative, ignored) | SHA-256 |
-|---|---|---|
-| Input compatibility | `local/qualification/phase09/current-20261212T154046Z-4ba4fb87a244-input-compat/lb2-input-compatibility.json` | `6edfd1f5d162ff4a48cf0cfb04df6584e30c6f4c759b87d45106ec7adec01fe8` |
-| Route | `local/qualification/phase09/current-20261212T154046Z-4ba4fb87a244-route/lb2-route.json` | `38ead26be2e27af6d37bf535a742df10911cc865768129028cff21ae00adc0dc` |
-| Audio | `local/qualification/phase09/current-20261212T154046Z-4ba4fb87a244-audio/lb2-audio.json` | `4edeac8e50d79a168e662f96fec770e619963d9b3a2713d480b39e8a23365a3c` |
-| Continuation | `local/qualification/phase09/current-20261212T154046Z-4ba4fb87a244-audio/lb2-fresh-continuation.json` | `654e5634c5b20af5d0cabfaacf0f028b62e88485918c61b4a4059026306d1655` |
-| Policies | `local/qualification/phase09/current-20261212T154046Z-4ba4fb87a244-audio/lb2-fresh-policies.json` | `59ae2f037acbdd58ff11e6146904c4e61a7560ce6261ba11f3dcb83de15e5624` |
+| Evidence | Retained receipt SHA-256 |
+|---|---|
+| Input compatibility | `6edfd1f5d162ff4a48cf0cfb04df6584e30c6f4c759b87d45106ec7adec01fe8` |
+| Route | `38ead26be2e27af6d37bf535a742df10911cc865768129028cff21ae00adc0dc` |
+| Audio | `4edeac8e50d79a168e662f96fec770e619963d9b3a2713d480b39e8a23365a3c` |
+| Continuation | `654e5634c5b20af5d0cabfaacf0f028b62e88485918c61b4a4059026306d1655` |
+| Policies | `59ae2f037acbdd58ff11e6146904c4e61a7560ce6261ba11f3dcb83de15e5624` |
 
 Shared non-sensitive identity subset:
 
@@ -153,8 +154,8 @@ receipts do not embed a commit, so this report does not invent one.
 
 ### 2.4 Fresh-copy revalidation
 
-The five strict Phase 09 validators ran on rebound fresh copies under
-`local/qualification/phase09/phase10-copies-*`, not on the retained directories. The
+The five strict Phase 09 validators ran on rebound fresh copies under the ignored
+`phase10-copies-*` directories, not on the retained directories. The
 rebinding rewrote only path-derived fields and their derived hashes: the manifest
 `output_dir`/`shared_screenshot_directory`, the receipt screenshot/route-manifest
 references, the Task-01 binding paths and manifest hash, the copied log/override absolute
@@ -181,7 +182,7 @@ This class records what was not proven.
 
 The Phase 08 retained validator is recorded as `unavailable`, not a pass. Running the
 exact command
-`PHASE08_REPORT=local/qualification/phase08-zip-3c86a36a3c1745db8c0a089fc4c5d5c9.json PYTHONPATH=. python3 -B build/phase08-06/validate_retained.py`
+`PHASE08_REPORT=<ignored-phase08-receipt> PYTHONPATH=. python3 -B build/phase08-06/validate_retained.py`
 exits 1 at `assert core is not None` because
 `_current_frontend_core(observations=True)` returns None when
 `_frontend_core_build_is_fresh(build/local-frontend-observations-release)` is false:
@@ -224,8 +225,8 @@ source archive contains the handoff.
 ## Private evidence binding
 
 The full private identity set — commercial media and BIOS hashes, absolute paths,
-capture paths and raw private report paths — is held in the ignored manifest
-`local/qualification/phase10/private-evidence-binding.json`, whose SHA-256 is
+capture paths and raw private report paths — is held in the ignored private-evidence
+binding manifest, whose SHA-256 is
 `80a5bf2fe4706ecf2528bfdddcc8334f33f946c9da7fe78ee932272b53575e9f`.
 
 That manifest also records each retained receipt's relative path, SHA-256 and status, the
@@ -244,10 +245,10 @@ python3 tools/verify_delivered_player.py --release-tag v0.4.1-player.1 --version
 # Linux x86_64 identity only (no runtime load, no gameplay claim)
 python3 tools/verify_delivered_player.py --release-tag v0.4.0-player.1 --version 0.4.0 \
   --platform linux-x86_64 --verify-platform-identity \
-  --output-dir <fresh-dir> --receipt local/qualification/phase10/delivered-linux.json
+  --output-dir <fresh-dir> --receipt <ignored-receipt>
 
 # Phase 09 strict validators on rebound fresh copies
-ROOT=$(cat local/qualification/phase10/phase09-copy-root.txt)
+ROOT=$(cat <ignored-copy-root>)
 for mode in input-compatibility route audio continuation policies; do
   python3 tools/mvs/qualify_local_lb2.py --mode "$mode" \
     --input-manifest "$ROOT/$mode-manifest.json" --output-dir "$ROOT/$mode" \

@@ -34,6 +34,7 @@ LIBFUTURO_PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
 FORBIDDEN_PATTERNS = (
     r"/Users/", r"/home/", r"[A-Za-z]:[\\/]Users",
     r"\.png\b", r"\.wav\b", r"\.rastate\b", r"captures/",
+    r"local/qualification/", r"private-evidence-binding\.json",
 )
 
 
@@ -60,10 +61,11 @@ class Phase10ReportTests(unittest.TestCase):
                 self.assertIsNone(re.search(pattern, text), pattern)
 
     def test_report_cites_ignored_binding_manifest_sha256(self) -> None:
-        self.assertIn(
-            "local/qualification/phase10/private-evidence-binding.json", self.text)
         self.assertIn(BINDING_MANIFEST_SHA256, self.text)
-        self.assertIn("ignored manifest", self.text)
+        self.assertIn("ignored private-evidence", self.text)
+        self.assertIn("binding manifest", self.text)
+        self.assertNotIn("local/qualification/", self.text)
+        self.assertNotIn("private-evidence-binding.json", self.text)
 
     def test_report_states_unverified_outcomes(self) -> None:
         self.assertIn("`unavailable`", self.text)
