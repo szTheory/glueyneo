@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.3
-milestone_name: Ordinary ZIP play and libfuturo readiness
+milestone: v0.4
+milestone_name: Broad MVS compatibility
 current_plan: Not started
-status: Awaiting next milestone
-stopped_at: Phase 10 complete — all phases complete
-last_updated: "2026-12-12T22:37:47.224Z"
+status: planning
+stopped_at: v0.3 complete and archived; v0.4 initialized, ready to discuss Phase 11
+last_updated: "2026-12-12T22:45:00.000Z"
 last_activity: 2026-12-12
-last_activity_desc: Milestone v0.3 completed and archived
-state_head: c10fcd5d73ac82318228263ea6b1961c348d247f
+last_activity_desc: v0.4 milestone initialized with seven requirements across Phases 11–15
+state_head: 0a90fa23
 progress:
-  total_phases: 3
-  completed_phases: 3
-  total_plans: 25
-  completed_plans: 25
-  percent: 100
-current_phase: 10
+  total_phases: 5
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+current_phase: 11
 ---
 
 # Project State
@@ -25,7 +25,7 @@ current_phase: 10
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.3 milestone close — Phases 08, 09 and 10 are complete and verified; milestone audit/complete/cleanup and the official v0.3 release remain
+**Current focus:** v0.4 Broad MVS compatibility — Phase 11 (generic MVS media admission and verified manifests) is next; v0.3 is shipped and archived
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position

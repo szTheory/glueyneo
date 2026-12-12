@@ -5,7 +5,7 @@
 - ✅ **v0.1 CPU/bus diagnostic SDK alpha** — Phases 01–03, archived 2026-10-25; [full roadmap](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Playable continuation and durable saves** — Phases 04–07, 29 plans, archived 2026-10-30; [full roadmap](milestones/v0.2-ROADMAP.md).
 - ✅ **v0.3 Ordinary ZIP play and libfuturo readiness** — Phases 08–10, 25 plans, shipped 2026-12-12; [full roadmap](milestones/v0.3-ROADMAP.md) · [requirements](milestones/v0.3-REQUIREMENTS.md) · [audit](milestones/v0.3-MILESTONE-AUDIT.md).
-- 🚧 **v0.4 Broad MVS compatibility** — approved scope (five phases A–E); not yet initialized. Run `/gsd-new-milestone` to plan it.
+- 🚧 **v0.4 Broad MVS compatibility** — Phases 11–15 approved 2026-12-12; in progress.
 
 ## Phases
 
@@ -19,6 +19,35 @@
 All 12 requirements are Complete; the milestone audit is `tech_debt` with no blocking gaps. See the archived roadmap and audit for full phase detail, evidence identities and declared limits.
 
 </details>
+
+## v0.4 — Broad MVS compatibility
+
+**Milestone goal:** Broaden ordinary MVS compatibility beyond the accepted MSX/LB2 controls by admitting and proving additional ordinary sets (Last Resort, Neo Bomberman, The Last Blade) through the generic variable-size media profile, while retaining MSX/LB2 as regression controls and shipping an official v0.4 release.
+
+**Depends on:** accepted v0.3 Phases 08–10.
+
+### Phase 11: Generic MVS media admission and verified manifests
+
+- [ ] Admit variable-size program/sample/sprite roles within board capacities with exact BIOS/fixed/audio/zoom roles.
+- [ ] Verify manifests for Last Resort, Neo Bomberman and The Last Blade; reject ambiguity/conflicts without mutation.
+- [ ] Keep the selected MSX and LB2 profiles accepted.
+
+### Phase 12: Last Resort playable route
+
+- [ ] Actual RetroArch bounded boot/attract/start route to a controllable first playable state with video and representative sound.
+
+### Phase 13: Neo Bomberman playable route
+
+- [ ] Actual RetroArch bounded boot/attract/start route to a controllable first playable state with video and representative sound.
+
+### Phase 14: CPU and board coverage for the new titles
+
+- [ ] Implement and regression-test the owned CPU/board behavior the new titles require, including the recorded `MOVEA.W`/`SUBA.L` coverage and first-fault sites.
+
+### Phase 15: Regression controls and official v0.4 release
+
+- [ ] Re-prove MSX/LB2 routes, state/continuation and isolation as regression controls.
+- [ ] Publish the official v0.4 release from tested source with exact delivered artifacts, anonymous-download verification and the delivered-byte public route.
 
 ## Backlog
 
