@@ -146,10 +146,43 @@ def verify_sha256sums(download_dir: Path, *, version: str,
             "sha256sums_sha256": sha256_file(download_dir / "SHA256SUMS")}
 
 
+def _download_one(url: str, destination: Path, *, maximum: int) -> None:
+    """Stream one anonymous HTTPS asset into a fresh owner-only file.
+
+    The file is opened by this process with ``O_EXCL|O_NOFOLLOW`` and the bytes
+    are piped through it, so a symlink swapped into the destination path cannot
+    redirect the write. ``--max-filesize`` aborts the transfer once the byte
+    cap is exceeded; the size check after the transfer is a second guard.
+    """
+    temporary = destination.with_name(destination.name + ".part")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(temporary, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            result = subprocess.run(
+                ["curl", "-fsSL", "--retry", "3", "--connect-timeout", "20",
+                 "--max-time", "600", "--max-filesize", str(maximum),
+                 "--proto", "=https", "--proto-redir", "=https", url],
+                stdout=stream, stderr=subprocess.PIPE, check=False, timeout=660,
+            )
+        if result.returncode:
+            raise DeliveredError(
+                "download",
+                f"anonymous download failed for {destination.name}: "
+                f"{result.stderr.decode(errors='replace')[-400:]}")
+        if temporary.stat().st_size > maximum:
+            raise DeliveredError(
+                "download", f"anonymous download exceeded its byte bound for {destination.name}")
+        os.replace(temporary, destination)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 def download_release(release_tag: str, download_dir: Path, *,
                      version: str, platform_name: str) -> None:
     """Anonymous download; never use an authenticated ``gh`` path."""
-    download_dir.mkdir(parents=True, exist_ok=True)
+    download_dir = _owner_only_directory(download_dir, stage="download")
     base = (f"https://github.com/szTheory/glueyneo/releases/download/"
             f"{urllib.parse.quote(release_tag, safe='')}")
     names = expected_asset_names(version, platform_name)
@@ -158,16 +191,7 @@ def download_release(release_tag: str, download_dir: Path, *,
         if destination.exists() or destination.is_symlink():
             raise DeliveredError("download", "download destination is not fresh")
         url = f"{base}/{urllib.parse.quote(name, safe='')}"
-        result = subprocess.run(
-            ["curl", "-fL", "--retry", "3", "--connect-timeout", "20",
-             "--max-time", "600", "-o", str(destination), url],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
-            timeout=660,
-        )
-        if result.returncode:
-            destination.unlink(missing_ok=True)
-            raise DeliveredError(
-                "download", f"anonymous download failed for {name}: {result.stderr.decode(errors='replace')[-400:]}")
+        _download_one(url, destination, maximum=MAX_DOWNLOAD_BYTES)
 
 
 def extract_player_bundle(download_dir: Path, destination: Path, *,
@@ -213,13 +237,13 @@ def verify_delivered_bundle(bundle_root: Path, *, platform_name: str,
             "artifact_manifest_sha256": sha256_file(manifest_path)}
 
 
-def _owner_only_directory(path: Path) -> Path:
+def _owner_only_directory(path: Path, *, stage: str = "catalog") -> Path:
     path = Path(path)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077
             or path.absolute() != path.resolve(strict=True)):
-        raise DeliveredError("catalog", "catalog directory is not owner-only and direct")
+        raise DeliveredError(stage, f"{stage} directory is not owner-only and direct")
     return path
 
 
@@ -665,7 +689,10 @@ def _receipt(release: dict[str, object], *, route: dict[str, object],
 
 
 def _write_receipt(path: Path, receipt: dict[str, object]) -> None:
-    private_paths.scan_public_value(receipt, (ROOT,))
+    try:
+        private_paths.scan_public_value(receipt, (ROOT,))
+    except private_paths.PrivatePathError as error:
+        raise DeliveredError("receipt", "receipt contains a private path") from error
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
@@ -889,7 +916,8 @@ def main(argv: list[str] | None = None) -> int:
                           "audio_driver_mode": route.get("audio_driver_mode")},
                          sort_keys=True))
         return 0
-    except (DeliveredError, smoke.SmokeBlocked, OSError, ValueError) as error:
+    except (DeliveredError, smoke.SmokeBlocked, OSError, ValueError,
+            private_paths.PrivatePathError, subprocess.SubprocessError) as error:
         stage = getattr(error, "stage", "delivered")
         print(json.dumps({"outcome": "fail", "stage": stage,
                           "reason": str(error)[:600]}, sort_keys=True), file=sys.stderr)
