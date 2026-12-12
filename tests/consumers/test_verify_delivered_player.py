@@ -89,6 +89,72 @@ class Sha256SumsTests(unittest.TestCase):
                     directory, version=VERSION, platform_name=PLATFORM)
 
 
+class DownloadSafetyTests(unittest.TestCase):
+    def test_download_uses_bounded_https_flags_and_exclusive_open(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "asset.bin"
+            observed: dict[str, object] = {}
+            real_open = os.open
+
+            def recording_open(path: object, flags: int, mode: int = 0o777) -> int:
+                observed["path"] = Path(path)
+                observed["flags"] = flags
+                observed["mode"] = mode
+                return real_open(path, flags, mode)
+
+            def fake_run(argv: list[str], **kwargs: object) -> mock.Mock:
+                kwargs["stdout"].write(b"payload\n")  # type: ignore[union-attr]
+                return mock.Mock(returncode=0, stderr=b"")
+
+            with mock.patch.object(delivered.subprocess, "run", side_effect=fake_run) as run:
+                with mock.patch.object(delivered.os, "open", side_effect=recording_open):
+                    delivered._download_one(
+                        "https://example.test/asset", destination, maximum=1024)
+
+            argv = run.call_args.args[0]
+            self.assertEqual(argv[0], "curl")
+            self.assertEqual(argv[argv.index("--max-filesize") + 1], "1024")
+            self.assertEqual(argv[argv.index("--proto") + 1], "=https")
+            self.assertEqual(argv[argv.index("--proto-redir") + 1], "=https")
+            expected_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            self.assertEqual(observed["flags"], expected_flags)
+            self.assertEqual(observed["path"], destination.with_name("asset.bin.part"))
+            self.assertEqual(observed["mode"], 0o600)
+            self.assertEqual(destination.read_bytes(), b"payload\n")
+
+    def test_download_rejects_preexisting_part_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "asset.bin"
+            part = destination.with_name(destination.name + ".part")
+            part.write_bytes(b"stale\n")
+            with mock.patch.object(delivered.subprocess, "run") as run:
+                with self.assertRaises(FileExistsError):
+                    delivered._download_one(
+                        "https://example.test/asset", destination, maximum=1024)
+            run.assert_not_called()
+            self.assertEqual(part.read_bytes(), b"stale\n")
+
+    def test_download_release_rejects_unsafe_download_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            group_writable = root / "group-writable"
+            group_writable.mkdir()
+            group_writable.chmod(0o755)
+            target = root / "real"
+            target.mkdir()
+            symlinked = root / "symlinked"
+            symlinked.symlink_to(target, target_is_directory=True)
+            for directory in (group_writable, symlinked):
+                with self.subTest(directory=directory.name), mock.patch.object(
+                        delivered.subprocess, "run") as run:
+                    with self.assertRaisesRegex(
+                            delivered.DeliveredError, "not owner-only and direct"):
+                        delivered.download_release(
+                            "v0.4.1-player.1", directory,
+                            version=VERSION, platform_name=PLATFORM)
+                    run.assert_not_called()
+
+
 class PlayerBundleTests(unittest.TestCase):
     @staticmethod
     def write_manifest(bundle: Path, manifest: dict[str, object]) -> None:
