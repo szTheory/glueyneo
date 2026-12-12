@@ -40,6 +40,7 @@ snapshots, replay, durable saves, CPU plugins, or gameplay performance.
 - [Ownership, lifecycle, and errors](docs/ownership-and-errors.md)
 - [Native state format](docs/native-state.md)
 - [Native durable-save contract](docs/native-save.md)
+- [libfuturo provider handoff](docs/libfuturo-handoff.md)
 - [Build and test instructions](docs/testing.md)
 
 The commands below build and install separate static and shared packages, then

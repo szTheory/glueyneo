@@ -181,6 +181,12 @@ consumption, native state exchange, host persistence and frontend policy
 evidence separate. A passing package or portable API run does not qualify a
 different host's state exchange or file durability.
 
+For a libfuturo integrator, start from the [libfuturo provider
+handoff](libfuturo-handoff.md). It maps the native SDK onto the pinned `lf_*`
+interface and names the libfuturo-side extensions that do not exist yet. It is
+documentation only: this repository does not ship a libfuturo adapter or
+registration, and the examples above do not establish libfuturo support.
+
 For support rows, exact source/build identities and sanitizer package
 limitations, see [testing and support](testing.md). A successful return is
 only the example's reported result; it does not add game, BIOS, board,

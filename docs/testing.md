@@ -176,6 +176,16 @@ input or unsupported host is reported as a narrow blocked/unknown outcome; it
 does not substitute a public fixture or turn the private route into CI
 coverage.
 
+## Provider handoff for libfuturo
+
+The [libfuturo provider handoff](libfuturo-handoff.md) maps the native MVS SDK
+onto the pinned libfuturo `lf_*` interface at revision
+`3986194fecd41c8e45f7cf0e6d9f2b618898d567`. It is docs-only: no libfuturo
+adapter, registration, or paired launch/play/return route is implemented or
+qualified here, and libretro remains the working near-term path. The handoff
+names the required libfuturo-side extensions and keeps the native provider
+contract separate from the Libretro core/info package.
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:
