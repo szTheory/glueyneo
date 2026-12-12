@@ -19,7 +19,7 @@ created: "2026-12-12"
 |----------|-------|
 | **Framework** | Python 3.15.2 `unittest` + CTest/CMake 4.4.3 |
 | **Config file** | `CMakePresets.json`, `CMakeLists.txt` |
-| **Quick run command** | `python3 -B -m unittest tests.libretro.test_retroarch_smoke -v` (or the new delivered-route class) |
+| **Quick run command** | `python3 -B -m unittest tests.consumers.test_verify_delivered_player -v` |
 | **Full suite command** | `python3 tools/verify_sdk.py --suite frontend` + `python3 tools/verify_playable.py --check-docs` |
 | **Estimated runtime** | ~450 seconds for the full frontend suite; focused units under 30 seconds |
 
@@ -27,9 +27,9 @@ created: "2026-12-12"
 
 ## Sampling Rate
 
-- **After every task commit:** focused unit tests (`python3 -B -m unittest tests.libretro.test_retroarch_smoke -v`, new release/handoff tests).
+- **After every task commit:** focused unit tests (`python3 -B -m unittest tests.consumers.test_verify_delivered_player -v`, `tests.consumers.test_libfuturo_handoff`, `tests.consumers.test_phase10_report`).
 - **After every plan wave:** `python3 tools/verify_sdk.py --suite frontend` + `python3 tools/verify_playable.py --check-docs`.
-- **Before `/gsd-verify-work`:** the full actual delivered route, private no-launch validators, `PlayerArchiveTests`, and docs/rights gates must be green.
+- **Before `/gsd-verify-work`:** the full actual delivered route, the Phase 08 unavailable record, the five rebound Phase 09 no-launch validators, and the docs/rights gates must be recorded and green where applicable.
 - **Max feedback latency:** 30 seconds for focused units; the live frontend and release gates are phase-level acceptance, not per-task feedback.
 
 ---
@@ -38,14 +38,15 @@ created: "2026-12-12"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 10-01-01 | 01 | 1 | DEL-08 | T-10-01 / T-10-02 | Exact released bytes, digest-checked before install; no build-tree substitute | integration | `python3 tools/verify_delivered_player.py --release-tag v0.4.1-player.1 --version 0.4.1 --platform macos-arm64 ...` | ❌ W0 | ⬜ pending |
-| 10-01-02 | 01 | 1 | DEL-08 | T-10-03 | Nonzero public-fixture PCM and bounded progress; no audio overclaim | integration | `python3 tools/verify_delivered_player.py ... --sound ... --max-frames 240 --record ...` | ❌ W0 | ⬜ pending |
-| 10-01-03 | 01 | 1 | DEL-08 | T-10-04 / T-10-05 | New docs and tool scanned for private paths; rights rows rebound before gates | unit/gate | `python3 -B -m unittest tests.consumers.test_verify_delivered_player -v`; `python3 tools/verify_playable.py --check-docs` | ❌ W0 | ⬜ pending |
-| 10-02-01 | 02 | 2 | DEL-08 | T-10-06 / T-10-07 | Private receipts revalidated on fresh copies; no private path in tracked output | no-launch validation | `python3 tools/mvs/validate_retained.py ...`; five `qualify_local_lb2.py --validate-receipt` modes | ✅ existing | ⬜ pending |
-| 10-02-02 | 02 | 2 | DEL-08 | T-10-08 | Report carries only receipt hashes and the non-sensitive identity subset | unit | `python3 -B -m unittest tests.consumers.test_phase10_report -v` | ❌ W0 | ⬜ pending |
-| 10-03-01 | 03 | 3 | HOST-01 | T-10-09 / T-10-10 | Handoff pinned to `3986194f`; all `lf_*` functions and extensions named | unit/contract | `python3 -B -m unittest tests.consumers.test_libfuturo_handoff -v` | ❌ W0 | ⬜ pending |
-| 10-03-02 | 03 | 3 | HOST-01 | T-10-11 | Handoff links resolve; no private repository URLs | unit/gate | `python3 -B -m unittest tests.consumers.test_libfuturo_handoff -v`; `python3 tools/verify_playable.py --check-docs` | ❌ W0 | ⬜ pending |
-| 10-03-03 | 03 | 3 | DEL-08, HOST-01 | T-10-12 | Phase report scanned for private paths; all gates green | gate | `python3 tools/verify_sdk.py --suite frontend`; `python3 tools/verify_playable.py --check-docs` | ✅ existing | ⬜ pending |
+| 10-01-01 | 01 | 1 | DEL-08 | T-10-01 / T-10-02 / T-10-04 | Exact released bytes, digest-checked before install; no build-tree substitute; docs committed before the release tree | integration | `python3 tools/verify_delivered_player.py --release-tag v0.4.1-player.1 --version 0.4.1 --platform macos-arm64 ...` | ❌ W0 | ⬜ pending |
+| 10-01-02 | 01 | 1 | DEL-08 | T-10-03 / T-10-06 | Nonzero public-fixture PCM, bounded audio-driver probe and bounded progress; no audio overclaim | integration | `python3 tools/verify_delivered_player.py ... --sound ... --max-frames 240 --record ...` | ❌ W0 | ⬜ pending |
+| 10-01-03 | 01 | 1 | DEL-08 | T-10-03 / T-10-05 | New docs and tool scanned for private paths; rights rows rebound before gates | unit/gate | `python3 -B -m unittest tests.consumers.test_verify_delivered_player -v`; `python3 tools/verify_playable.py --check-docs` | ❌ W0 | ⬜ pending |
+| 10-02-01 | 02 | 2 | DEL-08 | T-10-07 / T-10-08 / T-10-09 | Phase 08 recorded as truthfully unavailable; five Phase 09 receipts revalidated on rebound fresh copies; no private path in tracked output | no-launch validation | `python3 -B local/qualification/phase10/check_phase08_outcome.py`; five `python3 tools/mvs/qualify_local_lb2.py --mode <mode> --input-manifest "$ROOT/<mode>-manifest.json" --output-dir "$ROOT/<mode>" --validate-receipt` modes | ✅ existing validator + fresh copies | ⬜ pending |
+| 10-02-02 | 02 | 2 | DEL-08 | T-10-13 | Linux identity verified by digest, archive and member checks; no runtime load or gameplay claim | integration | `python3 tools/verify_delivered_player.py --release-tag v0.4.0-player.1 --version 0.4.0 --platform linux-x86_64 --verify-platform-identity ...` | ❌ W0 | ⬜ pending |
+| 10-02-03 | 02 | 2 | DEL-08 | T-10-07 / T-10-08 | Report carries only receipt hashes and the non-sensitive identity subset; settled source distinguished from earlier campaign | unit | `python3 -B -m unittest tests.consumers.test_phase10_report -v` | ❌ W0 | ⬜ pending |
+| 10-03-01 | 03 | 3 | HOST-01 | T-10-10 / T-10-11 | Handoff pinned to `3986194f`; all `lf_*` functions and extensions named | unit/contract | `python3 -c "..."` handoff doc assertions | ❌ W0 | ⬜ pending |
+| 10-03-02 | 03 | 3 | HOST-01 | T-10-10 / T-10-11 | Handoff links resolve; no private repository URLs | unit/gate | `python3 -B -m unittest tests.consumers.test_libfuturo_handoff -v`; `python3 tools/verify_playable.py --check-docs` | ❌ W0 | ⬜ pending |
+| 10-03-03 | 03 | 3 | DEL-08, HOST-01 | T-10-10 / T-10-12 | Phase report scanned for private paths; settled source and source-archive exclusion recorded; all gates green | gate | `python3 tools/verify_sdk.py --suite frontend`; `python3 tools/verify_playable.py --check-docs`; `python3 -B -m unittest tests.consumers.test_release_consumer tests.consumers.test_verify_delivered_player tests.consumers.test_libfuturo_handoff tests.consumers.test_phase10_report -v` | ✅ existing | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -53,14 +54,13 @@ created: "2026-12-12"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/libretro/retroarch_smoke.py` — delivered-player route (installed catalog, GNFX input/exit, sound `--max-frames`/`--record`).
-- [ ] `tests/libretro/test_retroarch_smoke.py` — delivered-route unit tests (exact bytes, wrong core/info, silent audio, missing progress, cleanup).
-- [ ] `tools/verify_delivered_player.py` — anonymous download, digest verification, bundle verification, installed catalog and route.
+- [ ] `tests/consumers/test_verify_delivered_player.py` — delivered-route regressions (digest tamper/missing, archive, installed catalog, audio-driver probe/silent audio, missing progress, cleanup, install-doc privacy). The existing `tests/libretro/retroarch_smoke.py` harness is reused unchanged, not edited.
+- [ ] `tools/verify_delivered_player.py` — anonymous download, digest verification, bundle verification, installed catalog, GNFX/sound routes and Linux identity mode.
 - [ ] `docs/libfuturo-handoff.md` + `tests/consumers/test_libfuturo_handoff.py`.
-- [ ] `docs/install-macos.md` and the `docs/releasing.md` interim-player-prerelease runbook.
+- [ ] `docs/install-macos.md` and the `docs/releasing.md` interim-player-prerelease runbook (including the source-archive handoff exclusion).
 - [ ] `README.md`, `docs/first-play.md`, `docs/testing.md`, `docs/sdk-examples.md` — current wording and links.
 - [ ] Rights/provenance refresh for every changed frontend-phase source (`docs/rights-inventory.md`, `tests/fixture/rights-manifest.json`).
-- [ ] Ignored `local/qualification/phase10/private-evidence-binding.json` + tracked report section.
+- [ ] Ignored `local/qualification/phase10/private-evidence-binding.json`, `local/qualification/phase10/phase09-copy-root.txt`, `local/qualification/phase10/rebind_phase09_copies.py`, `local/qualification/phase10/check_phase08_outcome.py` and `local/qualification/phase09/phase10-copies-*/` + tracked report section.
 
 ---
 
