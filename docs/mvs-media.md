@@ -20,9 +20,11 @@ The selected MSX ordinary ZIP route passes bounded local qualification for the
 first-character Mission 1 opening, including movement, firing/release,
 scrolling/composition, representative sound and BIOS-error recovery in pinned
 macOS arm64 RetroArch. The later-revision LB2 profile and its archive-layout
-controls are implemented, but current-source private route, audio and
-fresh-process restore acceptance remain pending in Phase 09 Plan 09-05. The
-MSX result does not qualify LB2 or a published player artifact. Dated frontend,
+controls are implemented; its current-source private route, audio,
+fresh-process restore and both SRAM policies pass the bounded local macOS arm64
+qualification with privately retained receipts, while private-media
+publication remains pending. The MSX result alone does not qualify LB2 or a
+published player artifact. Dated frontend,
 audio and visual observations apply only to their stated inputs, source and
 configuration; broad compatibility remains unqualified. See
 [audio-contract.md](audio-contract.md) for the separate public sound guest and

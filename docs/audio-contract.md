@@ -417,7 +417,8 @@ output or a listener's experience. Later shared-helper and route-tool changes
 make those retained receipts fail current identity validation; the historical
 pass does not qualify today's source. Refresh input compatibility, route and
 audio evidence after source freeze. Task 03 continuation and SRAM-policy
-evidence remain pending, so this result does not complete Phase 09 or FRONT-04.
+evidence subsequently passed at the settled source with privately retained
+receipts; this historical result alone still does not establish FRONT-04.
 The action and omission runs use the same base frontend configuration and a
 per-run append-config containing only that child's owner-only savestate
 directory. The receipt binds that override by digest, and the observed

@@ -18,8 +18,9 @@ only a fixed channel label and `pass`, `fail`, or `blocked_or_unknown` outcome.
 Private media/core/frontend identities, paths, captures, PCM, and failure
 detail stay in the owner-only local receipts and are not fields in the public
 SDK schema. Generated validator controls establish validator behavior, not
-actual RetroArch acceptance. Current-source actual acceptance remains pending
-Plan 09-05.
+actual RetroArch acceptance. Current-source actual acceptance passed at the
+settled source with privately retained receipts; the public schema still
+carries only the fixed outcome.
 
 ## Identity and result records
 

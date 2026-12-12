@@ -84,8 +84,9 @@ manifest or staged draft does not establish publication. The public source,
 build, and consumer checks do not qualify the private game/BIOS combination.
 Separate local qualification covers the selected MSX opening ZIP route,
 including movement, firing/release, scrolling/composition and representative
-sound in pinned macOS arm64 RetroArch. Current-source Last Blade 2 route,
-audio and restore acceptance remains pending. Player delivery and
+sound in pinned macOS arm64 RetroArch. The current-source Last Blade 2 route,
+audio, fresh-process restore and both SRAM policies pass the bounded local
+macOS arm64 qualification with privately retained receipts. Player delivery and
 anonymous-download qualification remain pending the separate shipping workflow
 after phase verification.
 The published v0.2.1 package remains
