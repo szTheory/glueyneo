@@ -1,15 +1,21 @@
 ---
 phase: "09"
 slug: "last-blade-2-and-safe-progress"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-01"
+updated: "2026-12-11"
 ---
 
 # Phase 09 — Validation Strategy
 
-> Revised 2026-11-08: Plans 09-01/02 evidence and the 09-03 offline checkpoint remain source-bound. Offline 09-04 implementation, focused checks, independent review and the final public CTest run are complete. All 140 tests passed; qualification_runner completed in 283.19 seconds under a measured 420-second timeout. Earlier failures remain recorded in 09-04-SUMMARY.md. Actual 09-05 acceptance is still separate; FRONT-04 stays pending. Per D9-07, its first task must prove simulated input through the exact RetroArch build/core route and callback without treating source support as local compatibility evidence.
+> Revised 2026-12-11: Actual Wave 5 acceptance passed at source `af8ad9be`.
+> Input compatibility, fixed route, matched audio, fresh-process continuation,
+> both SRAM policies and all five final no-launch validators passed with an
+> empty owned-frontend set. The deferred actual items are closed; all four
+> phase requirements have automated verification. Earlier offline and failure
+> evidence remains recorded in the 09-04 and 09-06 summaries.
 
 ---
 
@@ -43,8 +49,8 @@ The revised mapping separates existing registered suites/saved evidence, offline
 | Requirement | Plan / Wave / Task | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|--------------------|------------|-----------------|-----------|-------------------|-------------|--------|
 | LOAD-02 | 09-01 / W1 / 01,02; 09-04 / W4 / 02 | T-09-01,02,04,16,17 | Finite whole-container validation, pinned digest/unique complete image, exact profile caps and atomic failure; both selected layouts. | Generated importer/mutation plus private supplied-layout validation | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_import_contract|mvs_import_contract|mvs_media_contract|mvs_failure_diagnostics|mvs_import_mutation)$' --output-on-failure --no-tests=error` | Registered; saved 09-01 evidence | Existing admission retained; offline generated controls pass; full public CTest passes 140/140 |
-| PLAY-02 | 09-01 / W1 / 01,03; 09-04 / W4 / 02 offline; 09-05 / W5 / 01 input-path proof and 02 actual route/audio refresh | T-09-03,04,05,15,17 | Genuine profile, ordered active-match/input/release, actual BSV-sampled P1/P2 selector controls, complete aligned callback PCM and action omission; no private public output. | Generated replay controls plus actual pinned RetroArch | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_profile_contract|libretro_lb2_route_contract|qualification_frontend_replay)$' --output-on-failure --no-tests=error`; local wrapper modes `route` and `audio` | Registered; saved 09-01 evidence | Generated route controls pass; pinned-build BSV delivery/progression and actual refresh remain deferred to 09-05; full public CTest passes 140/140 |
-| FRONT-04 | 09-02 / W2 / 01,03; 09-03 / W3 / 01,02 offline; 09-04 / W4 / 02 validator; 09-05 / W5 / 03 actual continuation and policies | T-09-06,07,08,11,12,13,14 | Neutral completed-frame capture; terminated exporter/distinct actual frontend importer, independent reset-prefix witness, separate post-restore replay suffix, both policy-specific comparisons/autosave off. | Native/process and generated frontend controls plus actual fresh-process routes | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_state_contract|sdk_state_process|libretro_lb2_fresh_process_contract|libretro_mvs_retention)$' --output-on-failure --no-tests=error`; local wrapper modes `continuation` and `policies` | Registered; 09-02 native and 09-03 generated evidence saved | Actual FRONT-04 pending 09-05 |
+| PLAY-02 | 09-01 / W1 / 01,03; 09-04 / W4 / 02 offline; 09-05 / W5 / 01 input-path proof and 02 actual route/audio refresh | T-09-03,04,05,15,17 | Genuine profile, ordered active-match/input/release, actual BSV-sampled P1/P2 selector controls, complete aligned callback PCM and action omission; no private public output. | Generated replay controls plus actual pinned RetroArch | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_profile_contract|libretro_lb2_route_contract|qualification_frontend_replay)$' --output-on-failure --no-tests=error`; local wrapper modes `route` and `audio` | Registered; 09-01 evidence saved; actual route/audio pass at `af8ad9be` | COVERED — actual route 48.871 s and audio 140.210 s pass with strict validators |
+| FRONT-04 | 09-02 / W2 / 01,03; 09-03 / W3 / 01,02 offline; 09-04 / W4 / 02 validator; 09-05 / W5 / 03 actual continuation and policies | T-09-06,07,08,11,12,13,14 | Neutral completed-frame capture; terminated exporter/distinct actual frontend importer, independent reset-prefix witness, separate post-restore replay suffix, both policy-specific comparisons/autosave off. | Native/process and generated frontend controls plus actual fresh-process routes | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_state_contract|sdk_state_process|libretro_lb2_fresh_process_contract|libretro_mvs_retention)$' --output-on-failure --no-tests=error`; local wrapper modes `continuation` and `policies` | Registered; 09-02 native and 09-03 generated evidence saved; actual continuation/policies pass at `af8ad9be` | COVERED — continuation 151.039 s and policies 230.381 s pass with strict validators and all five final validators |
 | STATE-05 | 09-02 / W2 / 01,02,03; 09-04 / W4 / 02 | T-09-06,07,08,09,10,17,19 | Separate identities, cross-game rejection without mutation, old-writer snapshot continuation, per-instance state/receipt ownership. | Identity/hostile/old-state/isolation and adapter regressions | `cmake --build --preset owned-debug && ctest --preset owned-debug -R '^(mvs_lb2_state_contract|mvs_lb2_isolation_contract|sdk_state_identity|sdk_state_hostile|libretro_mvs_state_rejection|libretro_mvs_retention)$' --output-on-failure --no-tests=error` | Registered; saved 09-02 evidence | Existing admission retained; focused current-source controls pass; full public CTest passes 140/140 |
 
 All commands fail on nonzero exit or missing/zero-case required suite. Each actual local command requires a complete current-identity private receipt and all required semantic/output channels; blocked/skipped/unknown is not pass. Use the full runnable command forms and adjacent `<fails_when>` clauses in the plans. `$PHASE09_INPUT_MANIFEST` and `$PHASE09_OUTPUT_DIR` are execution-only explicit private inputs, never printed or committed. `--validate-receipt` reopens raw evidence without launching any game.
@@ -63,12 +69,12 @@ P09-01 through P09-08 all remain status unresolved and verification null in Plan
 
 ## Wave 0 Requirements
 
-- [ ] 09-01-01: Generate rights-safe normalized LB2 fixtures; register `mvs_lb2_profile_contract` and `libretro_lb2_route_contract` before the tracer verification.
-- [ ] 09-01-02: Register `mvs_lb2_import_contract`; add verified renames, extra revisions, unique merged images, conflicting roles, competing images, empty/encoding, limits and allocation cases.
-- [ ] 09-01-01/03: Add bank edge/fallback, protection/sample bounds, deterministic match/input/video/PCM semantic and omission controls.
-- [ ] 09-02-01: Register `mvs_lb2_state_contract` and `mvs_lb2_isolation_contract` with actual nonzero cases; extend independent native process/old-snapshot witnesses in 09-02-02/03.
-- [ ] 09-03-01: Register `libretro_lb2_fresh_process_contract`; add private-local actual restart/state comparison with no public media/output.
-- [ ] 09-03-02: Add distinct historical/hybrid SRAM, autosave-zero, repeated/stale/competing invocation controls.
+- [x] 09-01-01: Generate rights-safe normalized LB2 fixtures; register `mvs_lb2_profile_contract` and `libretro_lb2_route_contract` before the tracer verification.
+- [x] 09-01-02: Register `mvs_lb2_import_contract`; add verified renames, extra revisions, unique merged images, conflicting roles, competing images, empty/encoding, limits and allocation cases.
+- [x] 09-01-01/03: Add bank edge/fallback, protection/sample bounds, deterministic match/input/video/PCM semantic and omission controls.
+- [x] 09-02-01: Register `mvs_lb2_state_contract` and `mvs_lb2_isolation_contract` with actual nonzero cases; extend independent native process/old-snapshot witnesses in 09-02-02/03.
+- [x] 09-03-01: Register `libretro_lb2_fresh_process_contract`; add private-local actual restart/state comparison with no public media/output.
+- [x] 09-03-02: Add distinct historical/hybrid SRAM, autosave-zero, repeated/stale/competing invocation controls.
 - [x] 09-04-02: Add non-vacuous per-prohibition clean/known-bad receipt/privacy controls and retain MSX/GNFX/GNMV/state/save/ABI identities.
 
 ---
@@ -85,11 +91,19 @@ No manual activation is required by default. The actual-RetroArch route should u
 
 ## Validation Sign-Off
 
-- [ ] All plan tasks have an `<automated>` verify command or an explicit Wave 0 dependency.
-- [ ] Sampling continuity: no three consecutive tasks without automated verification.
-- [ ] Wave 0 covers every missing LB2 test reference.
-- [ ] No watch-mode flags.
+- [x] All plan tasks have an `<automated>` verify command or an explicit Wave 0 dependency.
+- [x] Sampling continuity: no three consecutive tasks without automated verification.
+- [x] Wave 0 covers every missing LB2 test reference.
+- [x] No watch-mode flags.
 - [x] Feedback latency measured; the focused 12-test slice took 95.83 seconds and exceeded the 30-second target.
-- [ ] Set `nyquist_compliant: true` only after validation gaps are closed.
+- [x] Set `nyquist_compliant: true` after the actual Wave 5 evidence closed the deferred items.
 
-**Approval:** Offline Wave 4 implementation review and the full public-suite gate are clear. Keep nyquist_compliant false until deferred actual Wave 5 evidence and phase-level verification are complete.
+**Approval:** Offline Wave 4 implementation review, the full public-suite gate and the actual Wave 5 route/audio/continuation/policies campaign at `af8ad9be` are clear. All four phase requirements have automated verification.
+
+## Validation Audit 2026-12-12
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
