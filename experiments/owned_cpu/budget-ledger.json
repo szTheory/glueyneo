@@ -1,0 +1,2520 @@
+{
+  "caps": {
+    "active_effort_seconds": 115200,
+    "diagnostic_gate_seconds": 28800,
+    "runtime_churn_added_deleted_nonblank_lines": 6000,
+    "test_tool_churn_added_deleted_nonblank_lines": 8000
+  },
+  "churn_baseline": {
+    "commit": "7acc36e4538cc2c152d791763f9b39425122f6db",
+    "measurement": "cumulative Git diff added/deleted nonblank lines from code_start, counted by category.",
+    "runtime_added": 0,
+    "runtime_deleted": 0,
+    "test_tool_added": 636,
+    "test_tool_deleted": 0
+  },
+  "code_start": {
+    "commit": "7acc36e4538cc2c152d791763f9b39425122f6db",
+    "contract_sha256": "6ec5b901efb87618b2a03e348bd3fc068e28ae0fc24665a4c041067a1f0c2f73"
+  },
+  "diagnostic_gate": {
+    "active_seconds": 2565,
+    "cap_seconds": 28800,
+    "completed_at": "2026-10-02T19:49:49.507600Z",
+    "completion_condition": "The unmodified original guest and its named wrong-behavior control both execute with their expected outcomes.",
+    "excluded_stage": "plan-01-07-governance",
+    "started_at": "2026-10-02T19:07:00Z",
+    "starts_on": "first owned emulation-runtime or behavioral-test change in Plan 01-08",
+    "status": "passed"
+  },
+  "effort_checkpoints": [
+    {
+      "action": "Review diagnostic gate and remaining implementation/review reserve.",
+      "cumulative_seconds": 28800
+    },
+    {
+      "action": "Reconcile scope, findings, and repair/re-review reserve before further expansion.",
+      "cumulative_seconds": 57600
+    },
+    {
+      "action": "User-controlled scope review before consuming the final effort tranche.",
+      "cumulative_seconds": 86400
+    },
+    {
+      "action": "Hard cumulative cap; stop mutation and preserve GAPS_FOUND unless the supported outcome is already recorded.",
+      "cumulative_seconds": 115200
+    }
+  ],
+  "entries": [
+    {
+      "active_seconds": 3360,
+      "agent_intervals": [
+        {
+          "agent": "primary-agent",
+          "end": "2026-10-02T19:03:00Z",
+          "reason": "Conservative full interval, rounded down to the last complete minute from the earliest observed GSD activity timestamp; includes initialization, source/manual review, implementation, control repair, end-to-end recording coverage, tests, and scope reconciliation.",
+          "start": "2026-10-02T18:07:00Z"
+        }
+      ],
+      "commit": "44ecf9ecc7e523bf552a1924a139397831d61095",
+      "cumulative_churn": {
+        "runtime_added": 0,
+        "runtime_deleted": 0,
+        "test_tool_added": 636,
+        "test_tool_deleted": 0
+      },
+      "diagnostic_gate": false,
+      "recorded_at": "2026-10-02T19:03:00Z",
+      "stage": "plan-01-07-governance",
+      "test_results": {
+        "contract_validate": {
+          "canonical_story_errors": [],
+          "canonical_story_valid": true,
+          "historical_files": 10,
+          "phase_02": "gated",
+          "requirements_pending": [
+            "CPU-01",
+            "CPU-02",
+            "CPU-03",
+            "CPU-04",
+            "CPU-05"
+          ],
+          "status": "pass"
+        },
+        "expected": 9,
+        "observed": 9,
+        "resolved_control_failures": [
+          "Empty-record self-test first hit the deliberately mutated historical-file fixture; the control now restores that fixture before testing the ledger.",
+          "Optimized-Python self-test first matched a text fragment against JSON output; the control now parses and checks the named JSON rejection reason.",
+          "Primary-manual review corrected the overbroad continuous-level-7 statement and added exact MOVE absolute encoding patterns; final normal/-O self-tests, eight unit tests, and GSD story validation passed.",
+          "End-to-end record-path control initially omitted creating its temporary test directory; fixture setup now creates it and the nine-test suite passes."
+        ],
+        "resolved_manual_review": {
+          "result": "Contract and direct contract test corrected; no runtime code or cap changed.",
+          "rule": "Level 7 is transition-triggered from a lower request level and can also be accepted by level comparison when the SR mask is below 7.",
+          "source": "NXP-hosted Motorola MC68000 User's Manual MC68000UM Rev 9.1, \u00a76.3.2",
+          "status": "pass"
+        },
+        "self_test": {
+          "commands": [
+            [
+              "python3",
+              "tools/owned_cpu/contract.py",
+              "self-test"
+            ],
+            [
+              "python3",
+              "-O",
+              "tools/owned_cpu/contract.py",
+              "self-test"
+            ]
+          ],
+          "negative_controls": 6,
+          "positive_cases": 2,
+          "status": "pass"
+        },
+        "status": "pass",
+        "unit_tests": {
+          "command": [
+            "python3",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests/owned_cpu",
+            "-p",
+            "test_contract.py"
+          ],
+          "expected": 9,
+          "observed": 9,
+          "status": "pass"
+        }
+      },
+      "tested_source_sha256": {
+        "contract": "6ec5b901efb87618b2a03e348bd3fc068e28ae0fc24665a4c041067a1f0c2f73",
+        "tests": "19385e744bd2f3dcecd20cd76967e948ffbaf8985efc309e8e0345205d67d867",
+        "validator": "b894fee5596088554396d123e423760099018466fda6e569eb3b40c0a37c2c45"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 2565,
+      "agent_intervals": [
+        {
+          "agent": "primary-agent",
+          "end": "2026-10-02T19:49:45Z",
+          "start": "2026-10-02T19:07:00Z"
+        }
+      ],
+      "build_dir": "build/owned-cpu",
+      "build_identity": {
+        "build_ninja_sha256": "d8ca2246d43a520b7f84004f1e53f26d158488ac0432ea60d93d0a55e8f3c01d",
+        "cmake_cache_sha256": "b9e61114fccbf023cad78f30e909c11f96dec0dbae878bd58b9560a588131e1e"
+      },
+      "commit": "d8c5450ff40fc5121605d8429773098caac29f2c",
+      "cumulative_churn": {
+        "runtime_added": 489,
+        "runtime_deleted": 28,
+        "test_tool_added": 1593,
+        "test_tool_deleted": 30
+      },
+      "diagnostic_gate": true,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-02T19:49:49.507600Z",
+      "stage": "diagnostic",
+      "test_results": {
+        "cases": [
+          "owned_cpu_negative",
+          "owned_cpu_diagnostic",
+          "owned_cpu_semantics"
+        ],
+        "expected": 3,
+        "log_sha256": "55f2aa15dc3f5e8a6c00aa617afb9b1948c31b6cdfeb906929cb1e2071f75407",
+        "observed": 3,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 3488,
+      "agent_intervals": [
+        {
+          "agent": "primary-agent",
+          "end": "2026-10-02T20:47:53Z",
+          "start": "2026-10-02T19:49:45Z"
+        }
+      ],
+      "build_dir": "build/owned-cpu",
+      "build_identity": {
+        "build_ninja_sha256": "47fbe929d2b773deb59a3b9b02a35dd7325ef52acee63c38f17b14df32d8fb56",
+        "cmake_cache_sha256": "b9e61114fccbf023cad78f30e909c11f96dec0dbae878bd58b9560a588131e1e"
+      },
+      "commit": "9323b1f3b416588777a31c81306f2113f6c76c5d",
+      "cumulative_churn": {
+        "runtime_added": 938,
+        "runtime_deleted": 51,
+        "test_tool_added": 2489,
+        "test_tool_deleted": 42
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-02T20:48:05.796100Z",
+      "stage": "plan-01-09",
+      "test_results": {
+        "cases": [
+          "owned_cpu_negative",
+          "owned_cpu_diagnostic",
+          "owned_cpu_semantics",
+          "owned_cpu_timing",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 5,
+        "log_sha256": "e06ea3916ab4ad74ebbd06251ff2bbfa76bc44978dbb7899019cd63b7a0de21e",
+        "observed": 5,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 2217,
+      "agent_intervals": [
+        {
+          "agent": "primary-agent",
+          "end": "2026-10-02T21:24:50Z",
+          "start": "2026-10-02T20:47:53Z"
+        }
+      ],
+      "build_dir": "build/owned-cpu",
+      "build_identity": {
+        "build_ninja_sha256": "5700c3e1aa6cb6bdd5d92cf59d3d8f2b3d7916788a842283deea1d8701918a90",
+        "cmake_cache_sha256": "9122ef4cb48e4e903f3fc3f305dc0ee9b9d885c1999fd9d8970674330b1d8d3b"
+      },
+      "commit": "1d5c287c30728e0ace1be5c0c5e092119cc1c7ce",
+      "cumulative_churn": {
+        "runtime_added": 938,
+        "runtime_deleted": 51,
+        "test_tool_added": 3683,
+        "test_tool_deleted": 45
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-02T21:25:07.690550Z",
+      "stage": "plan-01-10",
+      "test_results": {
+        "cases": [
+          "owned_cpu_negative",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_diagnostic",
+          "owned_cpu_semantics",
+          "owned_cpu_timing",
+          "owned_cpu_timing_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_cold",
+          "owned_cpu_faults",
+          "owned_cpu_inventory",
+          "owned_cpu_inventory_check"
+        ],
+        "expected": 11,
+        "log_sha256": "1027b9e3a3aaaae7e14c73f569fc7262c739c0dd97e714388f5de15408f4b0ba",
+        "observed": 11,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 4766,
+      "agent_intervals": [
+        {
+          "agent": "primary-agent",
+          "end": "2026-10-02T22:45:33Z",
+          "start": "2026-10-02T21:26:07Z"
+        }
+      ],
+      "build_dir": "build/owned-cpu",
+      "build_identity": {
+        "build_ninja_sha256": "f6bf68327b2c91e8265b742d17f18e20e2918645e87c6dfadfb68596992b9ae6",
+        "cmake_cache_sha256": "9122ef4cb48e4e903f3fc3f305dc0ee9b9d885c1999fd9d8970674330b1d8d3b"
+      },
+      "commit": "9fb59a1cd4ed0e7b80f837f8eab6e7743f374aec",
+      "cumulative_churn": {
+        "runtime_added": 1143,
+        "runtime_deleted": 51,
+        "test_tool_added": 4422,
+        "test_tool_deleted": 50
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-02T22:47:34.362991Z",
+      "stage": "plan-01-11",
+      "test_results": {
+        "cases": [
+          "owned_cpu_negative",
+          "owned_cpu_state"
+        ],
+        "expected": 2,
+        "log_sha256": "1348e404dc40a735fc2c89c8aeaec486f0181fa70a09bde49c348d4166960cdb",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 13972,
+      "agent_intervals": [
+        {
+          "agent": "primary-agent",
+          "end": "2026-10-03T00:54:26Z",
+          "start": "2026-10-02T22:55:51Z"
+        },
+        {
+          "agent": "plan12-independent-review",
+          "end": "2026-10-03T00:42:32Z",
+          "start": "2026-10-02T22:55:51Z"
+        },
+        {
+          "agent": "plan12-state-fixer",
+          "end": "2026-10-03T00:50:08Z",
+          "start": "2026-10-03T00:42:32Z"
+        }
+      ],
+      "build_dir": "build/owned-cpu",
+      "build_identity": {
+        "build_ninja_sha256": "f6bf68327b2c91e8265b742d17f18e20e2918645e87c6dfadfb68596992b9ae6",
+        "cmake_cache_sha256": "9122ef4cb48e4e903f3fc3f305dc0ee9b9d885c1999fd9d8970674330b1d8d3b"
+      },
+      "commit": "8678438ec414a46101b83c662df019299dc0d0f6",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 4473,
+        "test_tool_deleted": 65
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T00:54:44.661734Z",
+      "stage": "plan-01-12",
+      "test_results": {
+        "cases": [
+          "owned_cpu_negative",
+          "owned_cpu_diagnostic",
+          "owned_cpu_semantics",
+          "owned_cpu_state"
+        ],
+        "expected": 4,
+        "log_sha256": "4901a6c481dc61a20379b7e6e745317e0fa94ef59bdb0490ab4cdde503f38737",
+        "observed": 4,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 1183,
+      "agent_intervals": [
+        {
+          "agent": "plan13-executor",
+          "end": "2026-10-03T01:20:43Z",
+          "start": "2026-10-03T01:01:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "dfd281091626b05c40c4e90789442e7c19fd97c2",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5079,
+        "test_tool_deleted": 67
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T01:20:43.222377Z",
+      "stage": "plan-01-13",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_faults",
+          "owned_cpu_semantics",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "042d0abac38aa8bd41d341ada9d80b9374665192740530245035f0b49b8e4213",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 174,
+      "agent_intervals": [
+        {
+          "agent": "plan13-executor",
+          "end": "2026-10-03T01:23:37Z",
+          "start": "2026-10-03T01:20:43Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "89fa40e7508faa2dc62ba033ceafdd14b8754677",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5079,
+        "test_tool_deleted": 67
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T01:23:37.462476Z",
+      "stage": "plan-01-13-metadata",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_faults",
+          "owned_cpu_semantics",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "042d0abac38aa8bd41d341ada9d80b9374665192740530245035f0b49b8e4213",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 1527,
+      "agent_intervals": [
+        {
+          "agent": "executor",
+          "end": "2026-10-03T01:36:00Z",
+          "start": "2026-10-03T01:23:38Z"
+        },
+        {
+          "agent": "independent-reviewer",
+          "end": "2026-10-03T01:35:00Z",
+          "start": "2026-10-03T01:25:00Z"
+        },
+        {
+          "agent": "non-author-fixer",
+          "end": "2026-10-03T01:31:05Z",
+          "start": "2026-10-03T01:28:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "34bf236ffbc872e70fee59fc506a8d44e7137829",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T01:35:55.436673Z",
+      "stage": "plan-01-14-review-repair",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "be1e5b36b639d918e53e90b8afcd01c2cd3d461920006c46beebf40b24bb03e0",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 254,
+      "agent_intervals": [
+        {
+          "agent": "executor",
+          "end": "2026-10-03T01:38:30Z",
+          "start": "2026-10-03T01:36:00Z"
+        },
+        {
+          "agent": "reviewer-alias",
+          "end": "2026-10-03T01:36:11Z",
+          "start": "2026-10-03T01:35:36Z"
+        },
+        {
+          "agent": "reviewer-final-closure",
+          "end": "2026-10-03T01:38:19Z",
+          "start": "2026-10-03T01:37:10Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "3cd2d7d5192d0e85ebc4be9f472deace1a4511de",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T01:38:47.552503Z",
+      "stage": "plan-01-14-final-seal",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "98427c3784bc8dcb1205c8c7f0e13196d2294ee643c621505720c3aa61494367",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 870,
+      "agent_intervals": [
+        {
+          "agent": "executor-closeout",
+          "end": "2026-10-03T01:53:00Z",
+          "start": "2026-10-03T01:38:30Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "e83df14d5764e10f4b61e0e32437959855eb8ece",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T01:53:23.141126Z",
+      "stage": "plan-01-14-closeout",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "98427c3784bc8dcb1205c8c7f0e13196d2294ee643c621505720c3aa61494367",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 120,
+      "agent_intervals": [
+        {
+          "agent": "conservative-administration-allowance",
+          "end": "2026-10-03T01:55:00Z",
+          "start": "2026-10-03T01:53:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "c93a0763924ded0aff3dbde077bbfea401e49926",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T01:54:59.538075Z",
+      "stage": "plan-01-14-final-administration",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "98427c3784bc8dcb1205c8c7f0e13196d2294ee643c621505720c3aa61494367",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 496,
+      "agent_intervals": [
+        {
+          "agent": "plan15-executor",
+          "end": "2026-10-03T13:22:00Z",
+          "start": "2026-10-03T13:15:00Z"
+        },
+        {
+          "agent": "primary-source-challenger",
+          "end": "2026-10-03T13:18:36Z",
+          "start": "2026-10-03T13:17:20Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "2e3a44f75ed6c5c9053672eda69dc9dab823fe7d",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T13:22:20.282539Z",
+      "stage": "plan-01-15-source-unresolved",
+      "test_results": {
+        "cases": [
+          "owned_cpu_timing"
+        ],
+        "expected": 1,
+        "log_sha256": "7e3410fec7fb2f42baf9eed71ed50b684db5d46d6a9f6856dcac5f01285d7590",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 60,
+      "agent_intervals": [
+        {
+          "agent": "plan15-executor",
+          "end": "2026-10-03T13:23:00Z",
+          "start": "2026-10-03T13:22:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "0e391ca9a64125c1c48135e5da2421f11b5601af",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T13:23:07.651123Z",
+      "stage": "plan-01-15-direct-withheld",
+      "test_results": {
+        "cases": [
+          "owned_cpu_timing"
+        ],
+        "expected": 1,
+        "log_sha256": "3ea25566d9b2f7dc63ed1658ffab44360ead2880fa54e897e7015e0e76841def",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 120,
+      "agent_intervals": [
+        {
+          "agent": "conservative-closeout-allowance",
+          "end": "2026-10-03T13:25:00Z",
+          "start": "2026-10-03T13:23:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "6a54e2c0b2747861276853c8e036bd3f2a42ed04",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T13:23:41.798579Z",
+      "stage": "plan-01-15-closeout-allowance",
+      "test_results": {
+        "cases": [
+          "owned_cpu_timing"
+        ],
+        "expected": 1,
+        "log_sha256": "3ea25566d9b2f7dc63ed1658ffab44360ead2880fa54e897e7015e0e76841def",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 120,
+      "agent_intervals": [
+        {
+          "agent": "conservative-administration-allowance",
+          "end": "2026-10-03T13:27:00Z",
+          "start": "2026-10-03T13:25:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "6a54e2c0b2747861276853c8e036bd3f2a42ed04",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T13:26:19.127003Z",
+      "stage": "plan-01-15-final-administration",
+      "test_results": {
+        "cases": [
+          "owned_cpu_timing"
+        ],
+        "expected": 1,
+        "log_sha256": "3ea25566d9b2f7dc63ed1658ffab44360ead2880fa54e897e7015e0e76841def",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 533,
+      "agent_intervals": [
+        {
+          "agent": "executor",
+          "end": "2026-10-03T13:34:00Z",
+          "start": "2026-10-03T13:25:07Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "17a2e90ca4535dd9ee8353f238c2867602722d35",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T13:34:00.203316Z",
+      "stage": "plan16-qualification",
+      "test_results": {
+        "cases": [
+          "owned_cpu_cold",
+          "owned_cpu_inventory",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "65a8d9e12be14396772152108ab3c16803877bb5149459faf6e76dd4ce166691",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 659,
+      "agent_intervals": [
+        {
+          "agent": "executor-closeout-allowance",
+          "end": "2026-10-03T13:42:00Z",
+          "start": "2026-10-03T13:34:00Z"
+        },
+        {
+          "agent": "independent-review",
+          "end": "2026-10-03T13:36:42Z",
+          "start": "2026-10-03T13:33:43Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "04e7f84b23957c2e4a7a6115bb6da653740183a8",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T13:37:11.858003Z",
+      "stage": "plan16-review-closeout",
+      "test_results": {
+        "cases": [
+          "owned_cpu_cold",
+          "owned_cpu_inventory",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "65a8d9e12be14396772152108ab3c16803877bb5149459faf6e76dd4ce166691",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 23,
+      "agent_intervals": [
+        {
+          "agent": "independent-final-rebind",
+          "end": "2026-10-03T13:37:53Z",
+          "start": "2026-10-03T13:37:30Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "04e7f84b23957c2e4a7a6115bb6da653740183a8",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T13:38:12.520059Z",
+      "stage": "plan16-final-rebind",
+      "test_results": {
+        "cases": [
+          "owned_cpu_cold",
+          "owned_cpu_inventory",
+          "owned_cpu_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 12,
+        "log_sha256": "65a8d9e12be14396772152108ab3c16803877bb5149459faf6e76dd4ce166691",
+        "observed": 12,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 527,
+      "agent_intervals": [
+        {
+          "agent": "plan17-evidence-author-including-initial-read-and-failed-pending-gate-check",
+          "end": "2026-10-03T15:33:54Z",
+          "start": "2026-10-03T15:25:07Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "f0af6bc3815d35c52c06db3c04cf75da6f147991",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "inherited_identity_status": "Historical build/fixture identities copied from Plan16; not freshly built/tested. Churn unchanged; only evidence and accounting added.",
+      "recorded_at": "2026-10-03T15:33:54Z",
+      "stage": "plan17-document-acquisition",
+      "test_results": {
+        "cases": [
+          "evidence-schema-nine-checks",
+          "protected-file-hashes",
+          "frozen-contract-archive"
+        ],
+        "expected": 193,
+        "kind": "document-integrity; no native execution",
+        "log_sha256": "52794351aeba837b0db4f058ecca303ad1a1d6e5d0f2065a686e2f2a201568d7",
+        "observed": 193,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 918,
+      "agent_intervals": [
+        {
+          "agent": "plan17-author-handoff-and-commit-recovery",
+          "end": "2026-10-03T15:37:52Z",
+          "start": "2026-10-03T15:33:54Z"
+        },
+        {
+          "agent": "plan17-executor-closeout-script-preparation",
+          "end": "2026-10-03T15:40:20Z",
+          "start": "2026-10-03T15:39:52Z"
+        },
+        {
+          "agent": "fresh-non-author-independent-adjudicator",
+          "end": "2026-10-03T15:43:01Z",
+          "start": "2026-10-03T15:37:32Z"
+        },
+        {
+          "agent": "independent-review-initial-read-conservative-allowance",
+          "end": "2026-10-03T15:37:32Z",
+          "start": "2026-10-03T15:36:32Z"
+        },
+        {
+          "agent": "plan17-executor-document-verification-and-checkpoint-summary",
+          "end": "2026-10-03T15:44:24Z",
+          "start": "2026-10-03T15:43:01Z"
+        },
+        {
+          "agent": "plan17-final-commit-and-checkpoint-closeout-allowance",
+          "end": "2026-10-03T15:47:24Z",
+          "start": "2026-10-03T15:44:24Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "23291ff5e0a239693b8df81508b2d55a7fec1c21",
+      "cumulative_churn": {
+        "runtime_added": 1154,
+        "runtime_deleted": 52,
+        "test_tool_added": 5173,
+        "test_tool_deleted": 79
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "inherited_identity_status": "Historical build/fixture identities only; no fresh native qualification. Summary and checkpoint closeout allowance charged conservatively; no runtime/test churn.",
+      "recorded_at": "2026-10-03T15:44:24Z",
+      "stage": "plan17-independent-adjudication-and-blocking-decision-closeout",
+      "test_results": {
+        "cases": [
+          "adjudication-eight-structural-and-protected-checks",
+          "ledger-three-prefix-and-fixed-field-checks"
+        ],
+        "expected": 11,
+        "kind": "document-integrity/preservation; not architectural behavior",
+        "log_sha256": "22f647c2e9c56d63aeb9f6a909f7a38622d97fc9f3b282216ebe3b40b80dfadb",
+        "observed": 11,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 859,
+      "agent_intervals": [
+        {
+          "agent": "executor-measured-includes-red-and-failed-gate-checks",
+          "end": "2026-10-03T20:30:33Z",
+          "start": "2026-10-03T20:21:14Z"
+        },
+        {
+          "agent": "executor-conservative-initial-context-allowance180s",
+          "end": "2026-10-03T20:21:14Z",
+          "start": "2026-10-03T20:18:14Z"
+        },
+        {
+          "agent": "executor-conservative-closeout-allowance120s",
+          "end": "2026-10-03T20:32:33Z",
+          "start": "2026-10-03T20:30:33Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "67393f23e4d573b2e7708ef32cd444461d034c2b",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5504,
+        "test_tool_deleted": 90
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:30:33.803494Z",
+      "stage": "plan-01-18-runtime-amendment",
+      "supplemental_checks": [
+        {
+          "command": "python3 -m unittest discover -s tests/owned_cpu -p test_contract.py",
+          "exit": 0,
+          "expected": 23,
+          "observed": 23,
+          "status": "pass"
+        },
+        {
+          "command": "python3 -O -m unittest discover -s tests/owned_cpu -p test_contract.py",
+          "exit": 0,
+          "expected": 23,
+          "observed": 23,
+          "status": "pass"
+        },
+        {
+          "assertion": "canonical unsupported result-status assertion",
+          "case": "canonical_unsupported_wrong_status_expectation",
+          "command": "owned_cpu_timing --mutate-unsupported",
+          "exit": 1,
+          "expected": 1,
+          "expected_failures": 1,
+          "observed": 1,
+          "observed_failures": 1,
+          "status": "expected-failure"
+        }
+      ],
+      "test_results": {
+        "cases": [
+          "owned_cpu_timing"
+        ],
+        "expected": 1,
+        "log_sha256": "32e4a685ad1c4b2120b1a0cbb727b1b698f286d2aab4ee8f33f740bc3689f612",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 203,
+      "agent_intervals": [
+        {
+          "agent": "executor-measured-closeout-beyond-earlier-allowance",
+          "end": "2026-10-03T20:34:56Z",
+          "start": "2026-10-03T20:32:33Z"
+        },
+        {
+          "agent": "executor-conservative-final-metadata-allowance60s",
+          "end": "2026-10-03T20:35:56Z",
+          "start": "2026-10-03T20:34:56Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "654a78b0226ebf1142ebbcd9bdab8e42e888d042",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5504,
+        "test_tool_deleted": 90
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:34:57.108152Z",
+      "stage": "plan-01-18-closeout",
+      "test_results": {
+        "cases": [
+          "owned_cpu_timing"
+        ],
+        "expected": 1,
+        "log_sha256": "32e4a685ad1c4b2120b1a0cbb727b1b698f286d2aab4ee8f33f740bc3689f612",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 189,
+      "agent_intervals": [
+        {
+          "agent": "executor",
+          "end": "2026-10-03T20:39:05Z",
+          "start": "2026-10-03T20:35:56Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "967c9a02045564149768dcc43bdbef6e8cc75010",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5537,
+        "test_tool_deleted": 98
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:39:05.898633Z",
+      "stage": "plan-01-19-continuation",
+      "test_results": {
+        "cases": [
+          "owned_cpu_state",
+          "owned_cpu_semantics"
+        ],
+        "expected": 2,
+        "log_sha256": "62caca4bbb85926195a634cbbbd810f0ea7ebf47e3f1b123b09643bb734676e7",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 96,
+      "agent_intervals": [
+        {
+          "agent": "executor",
+          "end": "2026-10-03T20:40:41Z",
+          "start": "2026-10-03T20:39:05Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "65a60b19b5d9c6365fb63861542ad056cd2501e1",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5585,
+        "test_tool_deleted": 105
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:40:41.409663Z",
+      "stage": "plan-01-19-negative",
+      "test_results": {
+        "cases": [
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 2,
+        "log_sha256": "a90d2bb1b0a46bafb519d04335973a5aef1413d38f8746108717c35db1c9242a",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 417,
+      "agent_intervals": [
+        {
+          "agent": "executor",
+          "end": "2026-10-03T20:47:38Z",
+          "start": "2026-10-03T20:40:41Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "3e822a10e417a8f664fd262c4ccb8ff0449dbba3",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5964,
+        "test_tool_deleted": 132
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:47:38.393651Z",
+      "stage": "plan-01-19-receipt-controls",
+      "test_results": {
+        "cases": [
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 2,
+        "log_sha256": "a90d2bb1b0a46bafb519d04335973a5aef1413d38f8746108717c35db1c9242a",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 967,
+      "agent_intervals": [
+        {
+          "agent": "executor",
+          "end": "2026-10-03T20:50:45Z",
+          "start": "2026-10-03T20:47:38Z"
+        },
+        {
+          "agent": "independent-review-conservative600s",
+          "end": "2026-10-03T20:49:50Z",
+          "start": "2026-10-03T20:39:50Z"
+        },
+        {
+          "agent": "executor-closeout-conservative180s",
+          "end": "2026-10-03T20:52:50Z",
+          "start": "2026-10-03T20:49:50Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "7195b76010b604f1aa8399cf5cd88aaf447f17e7",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:50:46.160209Z",
+      "stage": "plan-01-19-reviewed-receipts",
+      "supplemental_checks": [
+        {
+          "command": "python3 -m unittest discover -s tests/owned_cpu -p test_acceptance.py",
+          "exit": 0,
+          "expected": 21,
+          "observed": 21,
+          "status": "pass"
+        },
+        {
+          "command": "python3 -O -m unittest discover -s tests/owned_cpu -p test_acceptance.py",
+          "exit": 0,
+          "expected": 21,
+          "observed": 21,
+          "status": "pass"
+        },
+        {
+          "classification_controls": 2,
+          "command": "python3 tools/owned_cpu/acceptance.py self-test",
+          "exit": 0,
+          "negative_controls": 6,
+          "status": "pass"
+        },
+        {
+          "classification_controls": 2,
+          "command": "python3 -O tools/owned_cpu/acceptance.py self-test",
+          "exit": 0,
+          "negative_controls": 6,
+          "status": "pass"
+        },
+        {
+          "findings": 2,
+          "fresh_mode_checks": "normal and -O",
+          "kind": "independent read-only review and re-review",
+          "qualification": "not performed",
+          "resolved": 2
+        }
+      ],
+      "test_results": {
+        "cases": [
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 2,
+        "log_sha256": "ec92e41d903ae3d190e758af067c8de602039f452e2ae18b906696531f585d9f",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 180,
+      "agent_intervals": [
+        {
+          "agent": "executor-final-metadata-conservative180s",
+          "end": "2026-10-03T20:55:50Z",
+          "start": "2026-10-03T20:52:50Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "4edcd12b30ec97682de4c76acd33fbd83ea18e33",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:53:32.023266Z",
+      "stage": "plan-01-19-final-metadata",
+      "test_results": {
+        "cases": [
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 2,
+        "log_sha256": "ec92e41d903ae3d190e758af067c8de602039f452e2ae18b906696531f585d9f",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 9,
+      "agent_intervals": [
+        {
+          "agent": "plan20-executor",
+          "end": "2026-10-03T20:57:19Z",
+          "start": "2026-10-03T20:57:10Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "e6ee5981de4bb4c44d6ff0a2553cfcb8df07431a",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:57:19.321527Z",
+      "stage": "plan-01-20-scope",
+      "test_results": {
+        "cases": [
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative"
+        ],
+        "expected": 2,
+        "log_sha256": "ec92e41d903ae3d190e758af067c8de602039f452e2ae18b906696531f585d9f",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 45,
+      "agent_intervals": [
+        {
+          "agent": "plan20-executor",
+          "end": "2026-10-03T20:58:33Z",
+          "start": "2026-10-03T20:57:48Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "7411a33bf63428516a3efee289c393e1a8418b28",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:58:33.728298Z",
+      "stage": "plan-01-20-native",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_negative",
+          "owned_cpu_timing_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic"
+        ],
+        "expected": 13,
+        "log_sha256": "7367647dae6762e9fad63bcab66d4ca8571970b2c60e524b4d8bbfb2eea585bf",
+        "observed": 13,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 418,
+      "agent_intervals": [
+        {
+          "agent": "plan20-initial-read-allowance",
+          "end": "2026-10-03T20:57:10Z",
+          "start": "2026-10-03T20:54:10Z"
+        },
+        {
+          "agent": "plan20-scope-commit",
+          "end": "2026-10-03T20:57:48Z",
+          "start": "2026-10-03T20:57:19Z"
+        },
+        {
+          "agent": "plan20-closeout",
+          "end": "2026-10-03T20:59:02Z",
+          "start": "2026-10-03T20:58:33Z"
+        },
+        {
+          "agent": "plan20-finalization-allowance",
+          "end": "2026-10-03T21:02:00Z",
+          "start": "2026-10-03T20:59:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "7411a33bf63428516a3efee289c393e1a8418b28",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T20:59:02.765465Z",
+      "stage": "plan-01-20-closeout",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory",
+          "owned_cpu_cold",
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_negative",
+          "owned_cpu_timing_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic"
+        ],
+        "expected": 13,
+        "log_sha256": "7367647dae6762e9fad63bcab66d4ca8571970b2c60e524b4d8bbfb2eea585bf",
+        "observed": 13,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 812,
+      "agent_intervals": [
+        {
+          "agent": "reviewer-measured",
+          "end": "2026-10-03T21:07:59Z",
+          "start": "2026-10-03T21:05:27Z"
+        },
+        {
+          "agent": "reviewer-prior-conservative-allowance",
+          "end": "2026-10-03T21:05:27Z",
+          "start": "2026-10-03T21:00:27Z"
+        },
+        {
+          "agent": "executor-initial-read-conservative-allowance",
+          "end": "2026-10-03T21:04:17Z",
+          "start": "2026-10-03T21:02:17Z"
+        },
+        {
+          "agent": "executor-task1-measured",
+          "end": "2026-10-03T21:08:17Z",
+          "start": "2026-10-03T21:04:17Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "a3cec086a75c3c7783bcde610f6e8c4234354eeb",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T21:08:25.220439Z",
+      "stage": "plan21-review",
+      "test_results": {
+        "cases": [
+          "owned_cpu_timing_negative",
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_timing",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_isolation",
+          "owned_cpu_state"
+        ],
+        "expected": 8,
+        "log_sha256": "cf11a9772aa0024c5f44eb3e456b897745f90853c9539537d5cd089e9bba2add",
+        "observed": 8,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 523,
+      "agent_intervals": [
+        {
+          "agent": "security-assessor-measured",
+          "end": "2026-10-03T21:12:15Z",
+          "start": "2026-10-03T21:07:45Z"
+        },
+        {
+          "agent": "executor-task2-wall-conservative",
+          "end": "2026-10-03T21:12:30Z",
+          "start": "2026-10-03T21:08:17Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "0e2003fe8fdb4a1e804fb6a5fe92c618b909b43a",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T21:12:53.182767Z",
+      "stage": "plan21-security",
+      "test_results": {
+        "cases": [
+          "owned_cpu_negative",
+          "owned_cpu_cold"
+        ],
+        "expected": 2,
+        "log_sha256": "a09a0402bfb21e9421ae5de427cc27fce53d4c0d3c7ab360134a5666a5459dcf",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 1500,
+      "agent_intervals": [
+        {
+          "agent": "executor-final-seal-summary-state-commits-reporting-conservative-allowance",
+          "end": "2026-10-03T21:27:30Z",
+          "start": "2026-10-03T21:12:30Z"
+        },
+        {
+          "agent": "reviewer-final-confirmation-conservative-allowance",
+          "end": "2026-10-03T21:18:00Z",
+          "start": "2026-10-03T21:13:00Z"
+        },
+        {
+          "agent": "assessor-final-confirmation-conservative-allowance",
+          "end": "2026-10-03T21:18:00Z",
+          "start": "2026-10-03T21:13:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "635714631770a6450e1f2e46bef6a377571aabd5",
+      "cumulative_churn": {
+        "runtime_added": 1160,
+        "runtime_deleted": 61,
+        "test_tool_added": 5991,
+        "test_tool_deleted": 135
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-03T21:13:24.688518Z",
+      "stage": "plan21-final-conservative-allowances",
+      "test_results": {
+        "cases": [
+          "owned_cpu_negative",
+          "owned_cpu_cold"
+        ],
+        "expected": 2,
+        "log_sha256": "a09a0402bfb21e9421ae5de427cc27fce53d4c0d3c7ab360134a5666a5459dcf",
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 808,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T01:56:51Z",
+          "start": "2026-10-04T01:43:23Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "7f55bf75842d5056a6efd885472913f076214065",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6086,
+        "test_tool_deleted": 145
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T01:57:00.001733Z",
+      "stage": "plan-01-22-task-1-odd-continuation",
+      "test_results": {
+        "cases": [
+          "owned_cpu_state"
+        ],
+        "expected": 1,
+        "log_sha256": "df86f9b3e79d9b05d2a052024d640d8e2d2dc9899cea76712279cd74941c6a3d",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 455,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T02:04:35Z",
+          "start": "2026-10-04T01:57:00Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "3932594df7556398e514422a8ebe5c81af8877a5",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6194,
+        "test_tool_deleted": 170
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T02:04:41.237622Z",
+      "stage": "plan-01-22-task-2-continuation-profile",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory"
+        ],
+        "expected": 1,
+        "log_sha256": "2bb58ee4c06aff8cb812928b5a5b40b59e6244cbb367dcce35c1cd06c1b2591f",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 612,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T02:18:42Z",
+          "start": "2026-10-04T02:08:30Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "7861217ecd62855677be5071928b8a08b86a89bb",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6289,
+        "test_tool_deleted": 176
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T02:18:51.000077Z",
+      "stage": "plan-01-23-task-1-monotonic-churn",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory"
+        ],
+        "expected": 1,
+        "log_sha256": "a5fe15de907716efe73da6a13d11641f1b37748360b6e8da97c6cdb62eeb3441",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 2015,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T02:52:17Z",
+          "start": "2026-10-04T02:18:42Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "306500a99152b7b62db06464dafc9711365461ea",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6327,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T02:52:23.000233Z",
+      "stage": "plan-01-23-task-2-inclusive-seal-and-readme",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory"
+        ],
+        "expected": 1,
+        "log_sha256": "8188f6a939b7cff70a1475c3bc577f74af9022eda8d10136d1e8fa4e3a4c0cf8",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": false
+    },
+    {
+      "active_seconds": 9831,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T05:36:15Z",
+          "start": "2026-10-04T02:52:24Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "a513da40bcebbfcba8dc3e9fb8d920e85ef04fdc",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T05:36:25.727032Z",
+      "stage": "plan-01-24-task-1-source-docs",
+      "test_results": {
+        "cases": [
+          "owned_cpu_inventory"
+        ],
+        "expected": 1,
+        "log_sha256": "f44db6282bea161ba5a637fe56e22165c88f00e3b205a3872d795b562330da99",
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 1202,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T05:56:42Z",
+          "start": "2026-10-04T05:36:40Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "bd390a7f5f6ede0a69df42f8df1fc98905d171ea",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T05:56:49.131164Z",
+      "stage": "plan-01-24-task-2-four-lane-evidence",
+      "test_results": {
+        "cases": [
+          "owned_cpu_cold",
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_timing",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_inventory"
+        ],
+        "expected": 13,
+        "log_sha256": "4c0cb0e7f42c21328bef1aaff7631e5efb08dd7f29637545892739c092c54630",
+        "observed": 13,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 451,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T06:04:13Z",
+          "start": "2026-10-04T05:56:42Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "1e4abfdba1e3c3c1241ba2448aca1a62d59806d6",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T06:05:30.288721Z",
+      "stage": "plan-01-24-closeout-summary",
+      "test_results": {
+        "cases": [
+          "owned_cpu_cold",
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_timing",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_inventory"
+        ],
+        "expected": 13,
+        "log_sha256": "4c0cb0e7f42c21328bef1aaff7631e5efb08dd7f29637545892739c092c54630",
+        "observed": 13,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "active_seconds": 146,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T06:06:39Z",
+          "start": "2026-10-04T06:04:13Z"
+        }
+      ],
+      "build_dir": "build/owned-debug",
+      "build_identity": {
+        "build_ninja_sha256": "22e9fad5c86b1e9bc48708c054e98ec0d2582afde79cb5d4e205620d44c0ce57",
+        "cmake_cache_sha256": "ed9275b4e3884b1cc8dc26a699d60bdc50c8be8b34fd7b201be1630a78c9602e"
+      },
+      "commit": "1e4abfdba1e3c3c1241ba2448aca1a62d59806d6",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "fixture_sha256": {
+        "tests/cpu/ORACLE.md": "8a1f9c113ea4fe7608a41b2fedd856c69533a1009b07f9dda6dafd276dc93ade",
+        "tests/cpu/guest_fixture.c": "3a85140f2c50f0958d15b4d028108539a84486016c6931f8304b533f8889a83d",
+        "tests/cpu/guest_fixture.h": "12b0156be07ff491870da8be98ae9b4b853e883f0b52f8f52917deaff2e7381c"
+      },
+      "recorded_at": "2026-10-04T06:06:52.524659Z",
+      "stage": "plan-01-24-closeout-commit",
+      "test_results": {
+        "cases": [
+          "owned_cpu_cold",
+          "owned_cpu_unsupported_negative",
+          "owned_cpu_timing_negative",
+          "owned_cpu_inventory_check",
+          "owned_cpu_isolation_negative",
+          "owned_cpu_negative",
+          "owned_cpu_isolation",
+          "owned_cpu_semantics",
+          "owned_cpu_faults",
+          "owned_cpu_timing",
+          "owned_cpu_state",
+          "owned_cpu_diagnostic",
+          "owned_cpu_inventory"
+        ],
+        "expected": 13,
+        "log_sha256": "4c0cb0e7f42c21328bef1aaff7631e5efb08dd7f29637545892739c092c54630",
+        "observed": 13,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "accounting_notes": "Root interval conservatively charges elapsed orchestration and command/tool time. Reviewer intervals are 767 seconds plus a separate 71-second README follow-up. Assessor reported 830 active seconds excluding 60 seconds of explicit waits; this ledger charges the full 890-second elapsed interval as a conservative allowance. The first draft declared 4,066 seconds; contract.py budget rejected that draft because the explicit intervals sum to 4,028 seconds. Corrected to the exact interval sum before commit; the failed validation is retained here.",
+      "active_seconds": 4028,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T06:46:35Z",
+          "start": "2026-10-04T06:08:15Z"
+        },
+        {
+          "agent": "plan25-independent-reviewer",
+          "end": "2026-10-04T06:24:44Z",
+          "start": "2026-10-04T06:11:57Z"
+        },
+        {
+          "agent": "plan25-independent-reviewer",
+          "end": "2026-10-04T06:29:40Z",
+          "start": "2026-10-04T06:28:29Z"
+        },
+        {
+          "agent": "plan25-security-assessor",
+          "end": "2026-10-04T06:27:47Z",
+          "start": "2026-10-04T06:12:57Z"
+        }
+      ],
+      "commit": "9fba16b864cf74e3b8a9c97047bb27a5db544b59",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "recorded_at": "2026-10-04T06:46:35Z",
+      "stage": "plan-01-25-independent-assessment-and-four-UAT-outcomes",
+      "test_results": {
+        "cases": [
+          "CR-01",
+          "CR-02",
+          "WR-01",
+          "WR-02"
+        ],
+        "expected": 4,
+        "observed": 4,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "accounting_notes": "Measured intervals cover executor report reconciliation, the reviewer final rebind (115 seconds), and assessor final metadata rebind (24 seconds). The pre-rebind review-check at 780c720 detected stale current attestation identities and was corrected by the reviewer; this intermediate failure remains in SECURITY/VALIDATION. A report-edit precondition assertion also failed because a provisional revision occurred once rather than twice; it changed no files and is recorded here. The original ledger draft duration mismatch and rejected budget check remain in the prior entry note. Prepaid conservative 900-second allowance reserves executor final seal/verify/budget, independent post-seal read-only confirmation, summary/state/roadmap updates, and final commit/reporting. It is charged whether or not fully used and is not refunded; if closeout exceeds the reserved window, append actual excess time before final budget reporting.",
+      "active_seconds": 1635,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T06:56:31Z",
+          "start": "2026-10-04T06:46:35Z"
+        },
+        {
+          "agent": "plan25-independent-reviewer",
+          "end": "2026-10-04T06:50:22Z",
+          "start": "2026-10-04T06:48:27Z"
+        },
+        {
+          "agent": "plan25-security-assessor",
+          "end": "2026-10-04T06:53:38Z",
+          "start": "2026-10-04T06:53:14Z"
+        },
+        {
+          "agent": "codex-conservative-closeout-allowance",
+          "end": "2026-10-04T07:11:31Z",
+          "start": "2026-10-04T06:56:31Z"
+        }
+      ],
+      "commit": "780c720c4e20ac8e9b61eff40da02fbe601a6f38",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "recorded_at": "2026-10-04T06:56:31Z",
+      "stage": "plan-01-25-final-report-rebind-and-closeout-reserve",
+      "test_results": {
+        "cases": [
+          "final-independent-review-rebind"
+        ],
+        "expected": 1,
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "accounting_notes": "Charged the full executor interval from the end of the prepaid allowance through 07:20:35, including coordination/wait time, plus the assessor-reported 1,337-second read-only interval. The assessor pass recorded acceptance verify, review-check, contract validation and budget checks on the previous 65,353-second snapshot; it stopped before raw receipt/security/source hash comparison, so that budget snapshot is superseded by this charge. A new 600-second conservative allowance covers the refresh seal, final independent identity comparison, summary/state/roadmap update and final commit. It is non-refundable; if exceeded, append actual excess before final budget reporting.",
+      "active_seconds": 2481,
+      "agent_intervals": [
+        {
+          "agent": "codex",
+          "end": "2026-10-04T07:20:35Z",
+          "start": "2026-10-04T07:11:31Z"
+        },
+        {
+          "agent": "plan25-security-assessor",
+          "end": "2026-10-04T07:20:35Z",
+          "start": "2026-10-04T06:58:18Z"
+        },
+        {
+          "agent": "codex-conservative-final-closeout-allowance",
+          "end": "2026-10-04T07:30:35Z",
+          "start": "2026-10-04T07:20:35Z"
+        }
+      ],
+      "commit": "780c720c4e20ac8e9b61eff40da02fbe601a6f38",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "recorded_at": "2026-10-04T07:20:35Z",
+      "stage": "plan-01-25-budget-reserve-overrun-and-postseal-checkpoint",
+      "test_results": {
+        "cases": [
+          "intermediate-postseal-acceptance-verify"
+        ],
+        "expected": 1,
+        "observed": 1,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "accounting_notes": "Measured executor Task 1/Task 2 wall interval: 365 seconds from 2026-10-04T21:14:00.741794Z through 2026-10-04T21:20:06.693812Z, including archive, expected stale-report reproduction, metadata-only receipt recovery, contract/budget/receipt checks and preservation comparison. A 60-second non-refundable capture-recovery allowance covers the first wrapper attempt whose subprocess streams were not persisted; exact successful reproductions are retained in the archive. A 600-second non-refundable Task 2 allowance covers ledger finalization, its read-only validation, and the checkpoint commit. Task 3 reserves 1800 seconds each for executor closeout, independent review rebinding, and independent security assessment/final comparison. These are conservative estimates, not measured execution. Any measured overrun must be appended before report rebinding/seal.",
+      "active_seconds": 6425,
+      "agent_intervals": [
+        {
+          "agent": "codex-executor-measured-plan27-task1-task2",
+          "end": "2026-10-04T21:20:06.693812Z",
+          "start": "2026-10-04T21:14:00.741794Z"
+        },
+        {
+          "agent": "codex-executor-capture-recovery-allowance",
+          "end": "2026-10-04T21:14:00.741794Z",
+          "start": "2026-10-04T21:13:00.741794Z"
+        },
+        {
+          "agent": "codex-executor-task2-ledger-validation-checkpoint-allowance",
+          "end": "2026-10-04T21:30:06.693812Z",
+          "start": "2026-10-04T21:20:06.693812Z"
+        },
+        {
+          "agent": "codex-executor-final-closeout-allowance",
+          "end": "2026-10-04T22:00:06.693812Z",
+          "start": "2026-10-04T21:30:06.693812Z"
+        },
+        {
+          "agent": "plan27-independent-reviewer-rebinding-allowance",
+          "end": "2026-10-04T22:30:06.693812Z",
+          "start": "2026-10-04T22:00:06.693812Z"
+        },
+        {
+          "agent": "plan27-independent-security-assessor-allowance",
+          "end": "2026-10-04T23:00:06.693812Z",
+          "start": "2026-10-04T22:30:06.693812Z"
+        }
+      ],
+      "commit": "2d84fa9357be02c25a8901c68334f8870162591d",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "recorded_at": "2026-10-04T21:20:06.693812Z",
+      "stage": "plan-01-27-derived-closeout-and-final-reserve",
+      "test_results": {
+        "cases": [
+          "Task 1 contract validate passed",
+          "Task 1 stale sealed security rejection reproduced as expected",
+          "Task 1 six archived byte snapshots verified",
+          "Task 2 unsealed contract validate passed",
+          "Task 2 unsealed acceptance verify passed with six collections and no lane blockers",
+          "Task 2 frozen receipt, collection, superseded history and 45-entry ledger prefix comparison passed"
+        ],
+        "expected": 6,
+        "observed": 6,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "accounting_notes": "Measured executor final-closeout overrun after the paid 1800-second reserve: 2431 seconds from 2026-10-04T22:00:06.693812Z through 2026-10-04T22:40:38Z. Separately charges the security assessor reserve excess of 73 seconds, exactly 2026-10-04T22:17:48Z through 22:19:01Z. Adds non-refundable 600-second allowances for reviewer and security rebinds required after this replacement checkpoint, plus a 1800-second executor allowance for final regression, seal, independent read-only seal comparison, summary, closeout hooks and metadata. No cap, collection, source or churn value changes; if any allowance is exceeded, charge it before another seal.",
+      "active_seconds": 5504,
+      "agent_intervals": [
+        {
+          "agent": "codex-executor-measured-final-closeout-overrun",
+          "end": "2026-10-04T22:40:38Z",
+          "start": "2026-10-04T22:00:06.693812Z"
+        },
+        {
+          "agent": "plan27-independent-security-assessor-measured-reserve-overrun",
+          "end": "2026-10-04T22:19:01Z",
+          "start": "2026-10-04T22:17:48Z"
+        },
+        {
+          "agent": "plan27-reviewer-rebind-allowance-after-replacement-checkpoint",
+          "end": "2026-10-04T22:50:38Z",
+          "start": "2026-10-04T22:40:38Z"
+        },
+        {
+          "agent": "plan27-security-rebind-allowance-after-replacement-checkpoint",
+          "end": "2026-10-04T23:00:38Z",
+          "start": "2026-10-04T22:50:38Z"
+        },
+        {
+          "agent": "codex-executor-final-closeout-allowance-after-replacement-checkpoint",
+          "end": "2026-10-04T23:10:38Z",
+          "start": "2026-10-04T22:40:38Z"
+        }
+      ],
+      "commit": "7ac8e65a1fea00b3eac2dee885da3c83c8571441",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "recorded_at": "2026-10-04T22:40:38Z",
+      "stage": "plan-01-27-measured-overrun-and-rebind-reserve",
+      "test_results": {
+        "cases": [
+          "Measured executor overrun charged",
+          "Measured security-assessor reserve overrun charged before replacement report binding"
+        ],
+        "expected": 2,
+        "observed": 2,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    },
+    {
+      "accounting_notes": "Root execution interval is conservatively charged from the recorded STATE handoff at 2026-10-05T18:17:04Z through this entry. The independent reviewer reported a 900-second all-in assessment charge; the security assessment is conservatively charged 600 seconds. Two 120-second independent final-ledger read allowances and a 600-second executor closeout allowance are prepaid and non-refundable. Plan-local checker/test churn is 712 added/deleted nonblank lines across RED, GREEN and preservation-fix commits (counted per-commit); these workflow files are outside the owned-core contract churn globs, so the frozen contract cumulative tool/test counters remain unchanged at 6,540. No runtime or diagnostic work was done.",
+      "active_seconds": 6463,
+      "agent_intervals": [
+        {
+          "agent": "codex-plan01-29-executor-measured-through-ledger",
+          "end": "2026-10-05T19:25:47Z",
+          "start": "2026-10-05T18:17:04Z"
+        },
+        {
+          "agent": "gsd-code-reviewer-plan01-29-conservative-900s-including-closeout-read",
+          "end": "2026-10-05T19:25:47Z",
+          "start": "2026-10-05T19:10:47Z"
+        },
+        {
+          "agent": "gsd-code-reviewer-final-ledger-read-reserve",
+          "end": "2026-10-05T19:27:47Z",
+          "start": "2026-10-05T19:25:47Z"
+        },
+        {
+          "agent": "gsd-security-auditor-plan01-29-conservative-600s",
+          "end": "2026-10-05T19:25:47Z",
+          "start": "2026-10-05T19:15:47Z"
+        },
+        {
+          "agent": "gsd-security-auditor-final-ledger-read-reserve",
+          "end": "2026-10-05T19:27:47Z",
+          "start": "2026-10-05T19:25:47Z"
+        },
+        {
+          "agent": "codex-plan01-29-task2-final-closeout-reserve",
+          "end": "2026-10-05T19:35:47Z",
+          "start": "2026-10-05T19:25:47Z"
+        }
+      ],
+      "commit": "54136cf0ce36a57238debfa0c1e027c6b626c14f",
+      "cumulative_churn": {
+        "runtime_added": 1164,
+        "runtime_deleted": 64,
+        "test_tool_added": 6355,
+        "test_tool_deleted": 185
+      },
+      "diagnostic_gate": false,
+      "plan_tool_test_churn_nonblank_added_deleted": 712,
+      "recorded_at": "2026-10-05T19:25:47Z",
+      "stage": "plan-01-29-independent-admission-and-closeout",
+      "test_results": {
+        "cases": [
+          "Admission controls: normal Python 15/15",
+          "Admission controls: optimized Python 15/15",
+          "contract.py validate passed",
+          "contract.py budget passed",
+          "acceptance.py verify passed"
+        ],
+        "expected": 5,
+        "observed": 5,
+        "status": "pass"
+      },
+      "working_tree_dirty": true
+    }
+  ],
+  "freeze_amendments": [
+    {
+      "from_revision": 1,
+      "preceding_commit": "b3c2951b3a4abcc38be6a12f617af9ba7f9aabaa",
+      "previous_contract_sha256": "aa8e9fddee5312460b3206a4aad62674bf64cff20071e133a0e3fc09d72b3567",
+      "reason": "Before owned runtime work, the official MC68000 manual check refined level-7 interrupt acceptance and exact MOVE absolute opcode patterns. No supported scope, effort cap, churn threshold, or historical Musashi record changed.",
+      "recorded_at": "2026-10-02T18:56:18Z"
+    },
+    {
+      "from_revision": 2,
+      "preceding_commit": "44ecf9ecc7e523bf552a1924a139397831d61095",
+      "previous_contract_sha256": "6ec5b901efb87618b2a03e348bd3fc068e28ae0fc24665a4c041067a1f0c2f73",
+      "reason": "Added and passed an end-to-end temporary-subject test of interval parsing, build and fixture identities, CTest counts, path privacy, and churn measurement before first runtime work. No scope or cap changed.",
+      "recorded_at": "2026-10-02T19:03:00Z"
+    }
+  ],
+  "freeze_recorded_at": "2026-10-02T19:03:00Z",
+  "freeze_revision": 3,
+  "historical_sha256": {
+    "experiments/cpu/ACCEPTANCE.md": "00b2da4548384c78e921d0085ced2147f0ec7eca30635a2961f49279dcd6cf3b",
+    "experiments/cpu/REVIEW.md": "35bf8e3a849d05e90e7291c9868cffcae014ada4d1607ad3542de7f912e9be6e",
+    "experiments/cpu/acceptance-results.json": "6e5efacd1ec655d803b4edb56570615ea8b8a81f89deda725ffc551a17bc3641",
+    "experiments/cpu/budget-ledger.json": "62266377e31f81cba19526c78fb23390bb21448181c06cdea1c77d385da43800",
+    "experiments/cpu/evidence/attempt-1/receipt.json": "c63d0fcfb2588498f7f0672a3a4d00d7f823a35fec6a575ea72163281a9fa721",
+    "experiments/cpu/evidence/attempt-1/source.patch": "b69a0c887e92cd588892c024c33ebebe58e2031cac26ec83bb6175fea36772ce",
+    "experiments/cpu/evidence/attempt-2/qualification.json": "fffc599d92dea0a401651f8e323805ce471cb26b54140c8876b0e7f74eb7ca55",
+    "experiments/cpu/evidence/plan-01-05/prior-REVIEW.md": "254fae71bfdb3a468dec1126bfd4f8b4e73f8c194b6cc594945219243b17c649",
+    "experiments/cpu/evidence/plan-01-05/prior-acceptance-results.json": "3b9d6a736fb7ac8e647aed77f1ca9c10cc17233b3f1991c2d3be13ae25f9a2d3",
+    "experiments/cpu/evidence/recovery-accounting/history.json": "27879b678585ba229303620469fa22cb25f1716412c4090e1962b53efcf1f3c4"
+  },
+  "pause": null,
+  "phase": "01-cpu-acceptance-experiment",
+  "schema": 1,
+  "status": "frozen-pre-implementation",
+  "threshold_policy": "pause-for-user-scope-review"
+}

@@ -1,0 +1,1328 @@
+{
+  "schema": 1,
+  "configuration": "C17; actual m68kconf.h; 68000 only; prefetch/address errors ON; callback features OFF",
+  "source_hashes": {
+    "experiments/cpu/cpu_adapter.c": "71745c08b1954685c64a3b7bae4b7a89070a2c1fb29c7093c883efc7bb6fb110",
+    "experiments/cpu/cpu_adapter.h": "e4d3f67daea476bec85ff104c6b32319217857d98afe6142dc0f0c84b822849a",
+    "third_party/musashi/m68kcpu.h": "3472bb3dd777b24950e076ac68f08c67862b39100d333dd0e121f9ffb5836a75",
+    "third_party/musashi/m68kcpu.c": "15b7fdab836935e8ff5d5471bd5bac05a7aebacc948c4a5cf25b1d73e8d1aa17",
+    "third_party/musashi/m68kops.c": "c76b272ccaf90ddd09de03307e703a184a3974ea097791cb6b47d6c205d92680",
+    "third_party/musashi/m68kops.h": "ca121603347991ca99656bc7c49682a01560460a22ff6a9cb7f088e8c53f78fe",
+    "third_party/musashi/m68k.h": "408807a9cd8f6e94e3e10ba822416709be0c7f36ea329e5292243fd4c61a55d1",
+    "third_party/musashi/m68kconf.h": "5f0e6734df160fc6c4516550c7f251a2805503adc35ca2f41e20d3ba2e28875c"
+  },
+  "objects": [
+    {
+      "name": "cpu_allocator.userdata",
+      "type": "void *",
+      "source": "experiments/cpu/cpu_adapter.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:create/reset/run/destroy"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "cpu_allocator.allocate",
+      "type": "void *(*)(void *, size_t)",
+      "source": "experiments/cpu/cpu_adapter.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:create/reset/run/destroy"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "cpu_allocator.release",
+      "type": "void (*)(void *, void *)",
+      "source": "experiments/cpu/cpu_adapter.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:create/reset/run/destroy"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.cpu_type",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.dar",
+      "type": "uint[16]",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.dar"
+    },
+    {
+      "name": "m68ki_cpu_core.dar_save",
+      "type": "uint[16]",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.dar_save"
+    },
+    {
+      "name": "m68ki_cpu_core.ppc",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.ppc"
+    },
+    {
+      "name": "m68ki_cpu_core.pc",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.pc"
+    },
+    {
+      "name": "m68ki_cpu_core.sp",
+      "type": "uint[7]",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.sp"
+    },
+    {
+      "name": "m68ki_cpu_core.vbr",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.vbr"
+    },
+    {
+      "name": "m68ki_cpu_core.sfc",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.dfc",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.cacr",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.caar",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.ir",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.ir"
+    },
+    {
+      "name": "m68ki_cpu_core.fpiar",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.fpsr",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.fpcr",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.t1_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.t1_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.t0_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.t0_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.s_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.s_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.m_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.m_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.x_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.x_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.n_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.n_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.not_z_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.not_z_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.v_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.v_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.c_flag",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.c_flag"
+    },
+    {
+      "name": "m68ki_cpu_core.int_mask",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.int_mask"
+    },
+    {
+      "name": "m68ki_cpu_core.int_level",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.int_level"
+    },
+    {
+      "name": "m68ki_cpu_core.stopped",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.stopped"
+    },
+    {
+      "name": "m68ki_cpu_core.pref_addr",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.pref_addr"
+    },
+    {
+      "name": "m68ki_cpu_core.pref_data",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.pref_data"
+    },
+    {
+      "name": "m68ki_cpu_core.address_mask",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.sr_mask",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.instr_mode",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.instr_mode"
+    },
+    {
+      "name": "m68ki_cpu_core.run_mode",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.run_mode"
+    },
+    {
+      "name": "m68ki_cpu_core.has_pmmu",
+      "type": "int",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.pmmu_enabled",
+      "type": "int",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.fpu_just_reset",
+      "type": "int",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.reset_cycles",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.reset_cycles"
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_bcc_notake_b",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_bcc_notake_w",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_dbcc_f_noexp",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_dbcc_f_exp",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_scc_r_true",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_movem_w",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_movem_l",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_shift",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_reset",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.virq_state",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.virq_state"
+    },
+    {
+      "name": "m68ki_cpu_core.nmi_pending",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c: execute/reset/set_reg/set_irq",
+        "m68kcpu.h: instruction/exception helpers",
+        "m68kops.c: generated instruction handlers"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.nmi_pending"
+    },
+    {
+      "name": "m68ki_cpu_core.mmu_crp_aptr",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.mmu_crp_limit",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.mmu_srp_aptr",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.mmu_srp_limit",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.mmu_tc",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.mmu_sr",
+      "type": "uint16",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest-inert",
+      "mutation_sites": [
+        "Zeroed by cpu_create; later-model mutations excluded by m68kconf.h; retained storage remains inventoried"
+      ],
+      "restore": "Invariant zero from destination creation: later-model writes excluded in compiled 68000 closure; PMMU reset also writes zero. Not transported; no supported API mutates these fields."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_instruction",
+      "type": "const uint8 *",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.cyc_exception",
+      "type": "const uint8 *",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_cpu_core.int_ack_callback",
+      "type": "int (*)(m68ki_context *, int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.bkpt_ack_callback",
+      "type": "void (*)(m68ki_context *, unsigned int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.reset_instr_callback",
+      "type": "void (*)(m68ki_context *)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.cmpild_instr_callback",
+      "type": "void (*)(m68ki_context *, unsigned int, int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.rte_instr_callback",
+      "type": "void (*)(m68ki_context *)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.tas_instr_callback",
+      "type": "int (*)(m68ki_context *)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.illg_instr_callback",
+      "type": "int (*)(m68ki_context *, int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.trap_instr_callback",
+      "type": "int (*)(m68ki_context *, int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.pc_changed_callback",
+      "type": "void (*)(m68ki_context *, unsigned int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.set_fc_callback",
+      "type": "void (*)(m68ki_context *, unsigned int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_cpu_core.instr_hook_callback",
+      "type": "void (*)(m68ki_context *, unsigned int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_init and callback setters"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_context.cpu",
+      "type": "m68ki_cpu_core",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "container",
+      "mutation_sites": [
+        "All member sites listed separately"
+      ],
+      "restore": "Apply each m68ki_cpu_core member disposition"
+    },
+    {
+      "name": "m68ki_context.initial_cycles",
+      "type": "int",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "transient",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_execute",
+        "m68kcpu.h:cycle/trace/address-error macros"
+      ],
+      "restore": "initial_cycles/remaining_cycles normalized to zero; next non-early m68k_execute replaces both before traps/IRQ; early reset-debt return reads neither. Not guest work debt (reset_cycles is captured)."
+    },
+    {
+      "name": "m68ki_context.remaining_cycles",
+      "type": "int",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "transient",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_execute",
+        "m68kcpu.h:cycle/trace/address-error macros"
+      ],
+      "restore": "initial_cycles/remaining_cycles normalized to zero; next non-early m68k_execute replaces both before traps/IRQ; early reset-debt return reads neither. Not guest work debt (reset_cycles is captured)."
+    },
+    {
+      "name": "m68ki_context.tracing",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_execute",
+        "m68kcpu.h:cycle/trace/address-error macros"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.tracing"
+    },
+    {
+      "name": "m68ki_context.address_space",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_execute",
+        "m68kcpu.h:cycle/trace/address-error macros"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.address_space"
+    },
+    {
+      "name": "m68ki_context.aerr_address",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_execute",
+        "m68kcpu.h:cycle/trace/address-error macros"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.aerr_address"
+    },
+    {
+      "name": "m68ki_context.aerr_write_mode",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_execute",
+        "m68kcpu.h:cycle/trace/address-error macros"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.aerr_write_mode"
+    },
+    {
+      "name": "m68ki_context.aerr_fc",
+      "type": "uint",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_execute",
+        "m68kcpu.h:cycle/trace/address-error macros"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.aerr_fc"
+    },
+    {
+      "name": "m68ki_context.aerr_trap",
+      "type": "jmp_buf",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:reset/run setjmp",
+        "m68kcpu.h:address/bus trap setjmp"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_context.bus_error_trap",
+      "type": "jmp_buf",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:reset/run setjmp",
+        "m68kcpu.h:address/bus trap setjmp"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_context.host_fault",
+      "type": "jmp_buf",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:reset/run setjmp",
+        "m68kcpu.h:address/bus trap setjmp"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_context.dispatch",
+      "type": "void (*[65536])(m68ki_context *)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_context.cycles",
+      "type": "unsigned char[5][65536]",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "derived",
+      "mutation_sites": [
+        "m68kcpu.c:m68k_set_cpu_type",
+        "m68kops.c:m68ki_build_opcode_table"
+      ],
+      "restore": "Destination creation builds own dispatch/cycles; cpu_restore calls m68k_set_cpu_type(68000) to reconstruct masks/constants and rebind own cycle-table pointer; no pointer copied."
+    },
+    {
+      "name": "m68ki_context.bus_data",
+      "type": "void *",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:cpu_create/cpu_reset",
+        "m68kcpu.c:m68k_execute increments instructions"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_context.bus_read",
+      "type": "int (*)(void *, unsigned int, unsigned int, unsigned int *)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:cpu_create/cpu_reset",
+        "m68kcpu.c:m68k_execute increments instructions"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_context.bus_write",
+      "type": "int (*)(void *, unsigned int, unsigned int, unsigned int)",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:cpu_create/cpu_reset",
+        "m68kcpu.c:m68k_execute increments instructions"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "m68ki_context.instructions",
+      "type": "unsigned long long",
+      "source": "third_party/musashi/m68kcpu.h",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "guest",
+      "mutation_sites": [
+        "cpu_adapter.c:cpu_create/cpu_reset",
+        "m68kcpu.c:m68k_execute increments instructions"
+      ],
+      "restore": "cpu_capture/cpu_restore explicit field (scalar macro or indexed array); validated temporary before any application. Raw flags preserved; CCR consumers mask their defined bits.",
+      "codec": "cpu_guest_state.instructions"
+    },
+    {
+      "name": "cpu_instance.backend",
+      "type": "m68ki_context",
+      "source": "experiments/cpu/cpu_adapter.c",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "container",
+      "mutation_sites": [
+        "cpu_adapter.c:create/reset/run/destroy"
+      ],
+      "restore": "Retain destination allocator and bindings; lifecycle must be eligible for restore; apply backend member dispositions"
+    },
+    {
+      "name": "cpu_instance.allocator",
+      "type": "cpu_allocator",
+      "source": "experiments/cpu/cpu_adapter.c",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:create/reset/run/destroy"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "cpu_instance.faulted",
+      "type": "int",
+      "source": "experiments/cpu/cpu_adapter.c",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:create/reset/run/destroy"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "cpu_instance.ready",
+      "type": "int",
+      "source": "experiments/cpu/cpu_adapter.c",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_adapter.c:create/reset/run/destroy"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    },
+    {
+      "name": "global.m68ki_cpu_names",
+      "type": "const char *const[11]",
+      "source": "third_party/musashi/m68kcpu.c",
+      "owner": "shared immutable",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "immutable",
+      "mutation_sites": [
+        "Static const initializer only; descriptor builder reads into per-instance arrays, no writes to shared object"
+      ],
+      "restore": "Retain immutable program storage"
+    },
+    {
+      "name": "global.m68ki_shift_8_table",
+      "type": "const uint8[65]",
+      "source": "third_party/musashi/m68kcpu.c",
+      "owner": "shared immutable",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "immutable",
+      "mutation_sites": [
+        "Static const initializer only; descriptor builder reads into per-instance arrays, no writes to shared object"
+      ],
+      "restore": "Retain immutable program storage"
+    },
+    {
+      "name": "global.m68ki_shift_16_table",
+      "type": "const uint16[65]",
+      "source": "third_party/musashi/m68kcpu.c",
+      "owner": "shared immutable",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "immutable",
+      "mutation_sites": [
+        "Static const initializer only; descriptor builder reads into per-instance arrays, no writes to shared object"
+      ],
+      "restore": "Retain immutable program storage"
+    },
+    {
+      "name": "global.m68ki_shift_32_table",
+      "type": "const uint[65]",
+      "source": "third_party/musashi/m68kcpu.c",
+      "owner": "shared immutable",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "immutable",
+      "mutation_sites": [
+        "Static const initializer only; descriptor builder reads into per-instance arrays, no writes to shared object"
+      ],
+      "restore": "Retain immutable program storage"
+    },
+    {
+      "name": "global.m68ki_exception_cycle_table",
+      "type": "const uint8[5][256]",
+      "source": "third_party/musashi/m68kcpu.c",
+      "owner": "shared immutable",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "immutable",
+      "mutation_sites": [
+        "Static const initializer only; descriptor builder reads into per-instance arrays, no writes to shared object"
+      ],
+      "restore": "Retain immutable program storage"
+    },
+    {
+      "name": "global.m68ki_ea_idx_cycle_table",
+      "type": "const uint8[64]",
+      "source": "third_party/musashi/m68kcpu.c",
+      "owner": "shared immutable",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "immutable",
+      "mutation_sites": [
+        "Static const initializer only; descriptor builder reads into per-instance arrays, no writes to shared object"
+      ],
+      "restore": "Retain immutable program storage"
+    },
+    {
+      "name": "global.m68k_opcode_handler_table",
+      "type": "const opcode_handler_struct[1968]",
+      "source": "third_party/musashi/m68kops.c",
+      "owner": "shared immutable",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "immutable",
+      "mutation_sites": [
+        "Static const initializer only; descriptor builder reads into per-instance arrays, no writes to shared object"
+      ],
+      "restore": "Retain immutable program storage"
+    },
+    {
+      "name": "cpu_instance.active",
+      "type": "int",
+      "source": "experiments/cpu/cpu_adapter.c",
+      "owner": "containing explicit instance",
+      "callback_access": "Only the passed context or its explicit bus userdata; no current-context routing",
+      "class": "host",
+      "mutation_sites": [
+        "cpu_reset/cpu_run entry and all exits including longjmp"
+      ],
+      "restore": "Retain destination allocator/bus/callback bindings. Jump targets installed only by next active reset/run. Terminal/active capture and restore reject; ready is set only after validated application."
+    }
+  ],
+  "review": {
+    "method": "Independent compiled-state review from plan02 plus read-only plan03 codec review180 seconds; concrete reset/zero counterexamples corrected. Field mapping is checked against compiled declarations and both codec directions.",
+    "limitations": [
+      "Private same-build field codec, no durable/public ABI",
+      "Backend instruction/exception boundaries only",
+      "RTE restores normal instruction/run modes in actual 68000 template; retained modes at exception boundary are captured",
+      "Inactive later-model fields remain invariant zero; no later-model claim"
+    ]
+  }
+}
