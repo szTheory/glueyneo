@@ -108,7 +108,7 @@ failed stage and exact source revision without adding successful counts.
 The direct `Get a release by tag` lookup is retained for published releases. If
 it returns 404, recovery makes read-only `List releases` requests and selects
 only a case-sensitive exact `tag_name` match. GitHub documents that the list
-includes draft releases only for users with push access. This fallback reads at
+includes draft releases only for accounts with push access. This fallback reads at
 most five pages of 100 releases, uses a 10-second timeout per page request, and
 rejects a response body larger than 8 MiB. Malformed entries, duplicate exact
 tags, an unavailable list endpoint, or a full five-page result fail closed;
