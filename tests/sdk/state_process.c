@@ -1525,6 +1525,8 @@ static int state_local_import(const char *bundle_path,
              capacity == state_size;
     ok = process_check("sdk.state.local.independently-load-matching-media", ok) && ok;
     uintptr_t save_ram = ok ? gn_test_mvs_save_ram_address(instance) : 0u;
+    ok = process_check("sdk.state.local.save-ram-owner-present",
+                       save_ram != (uintptr_t)0) && ok;
     if (ok) {
         before = (uint8_t *)malloc(capacity);
         after = (uint8_t *)malloc(capacity);
@@ -1632,6 +1634,13 @@ static void print_local_result(const char *mode, int passed,
 }
 
 int main(int argc, char **argv) {
+    if (argc < 2) {
+        (void)fprintf(stderr,
+                      "usage: sdk_state_process <export|import> "
+                      "<diagnostic|mvs|lb2> <payload-path> <trace-path> or "
+                      "frontend-import <bundle> <GNST> <inputs> <trace>\n");
+        return 2;
+    }
     if (argc == 3 && strcmp(argv[1], "local-seeded-history-fixture") == 0)
         return state_local_write_seeded_history_fixture(argv[2]) ? 0 : 1;
     if (argc == 2 && strcmp(argv[1], "local-lb2-profile-admission") == 0) {

@@ -14,8 +14,9 @@ for movement, firing, scrolling/composition and representative sound on macOS
 arm64. Start with that route in the first-play guide. Current-source Last Blade
 2 route, audio and restore qualification still require fresh receipts; its
 private media acceptance remains pending. Player-package publication has a
-separate post-verification shipping gate. These bounded results do not establish
-general game compatibility. No game or BIOS files are included.
+separate post-verification shipping gate. The bounded acceptance covers loader
+routes, not general game compatibility. Private media acceptance and package
+publication remain pending. No game or BIOS files are included.
 
 The owned CPU candidate documents a bounded subset: `MOVEQ #imm8,Dn`,
 `ADDQ.L #1..8,Dn`, `MOVE.L Dn,(abs.L)`, `NOP`, `RESET`, `RTE`, `TRAP #0`,

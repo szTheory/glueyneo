@@ -426,6 +426,10 @@ class FrontendRegistrationTests(unittest.TestCase):
             candidate[key] = candidate[key].replace(expected, replacement)
             if expected in {"`GNST`", "`RASTATE`", "`GNSV`", "Undo Load State", "65,536-byte"}:
                 candidate[key] = candidate[key].replace(expected, replacement)
+                if expected.startswith("`") and expected.endswith("`"):
+                    # The contract checker also requires the bare token in prose.
+                    candidate[key] = candidate[key].replace(
+                        expected.strip("`"), replacement.strip("`"))
             with self.subTest(document=key, mutation=expected), self.assertRaises(VERIFY.VerificationError):
                 VERIFY.validate_frontend_documentation(candidate)
 

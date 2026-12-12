@@ -5360,29 +5360,6 @@ class MVSObservationCollector:
         if missing:
             raise SmokeBlocked("observations", "missing expected sampled input transition")
 
-    def rebase_epoch(self) -> None:
-        """Restart collection at the newest owned guest-reset observation epoch."""
-        if frontend_exited(self.process):
-            raise SmokeBlocked("observations", "frontend exited before observation rebase")
-        data = read_frontend_log(self.log)
-        starts = [match.start() for match in
-                  re.finditer(rb"glueyneo: mvs B 0 0 0 0\n", data)]
-        if not starts:
-            raise SmokeBlocked("observations", "observation rebase lacks a begin record")
-        self.protocol = data[starts[-1]:].decode("utf-8", errors="replace")
-        self.protocol_bytes = len(self.protocol.encode("utf-8"))
-        self.records = parse_mvs_input_observations(
-            self.protocol, invocation_id=self.invocation_id, complete=False)
-        self.pending = b""
-        self.offset = len(data)
-        self.expected_mask = None
-        self.expected_schedule = None
-        self.expected_schedule_exact_changes = False
-        self.expected_schedule_initial_mask = 0
-        self.expected_schedule_seen.clear()
-        self.previous_mask = None
-        self.transition_seen = False
-
     def drain(self) -> list[dict[str, object]]:
         """Drain all current backlog before readiness; later failures win."""
         if self.log_guard is not None:
@@ -10686,9 +10663,6 @@ def _run_sram_seed_frontend(args: argparse.Namespace, *, base: Path,
         owner.send("FRAMEADVANCE")
         reset_epoch = wait_for_new_mvs_observation_epoch(
             log, previous_epochs, process, deadline)
-        # The collector otherwise keeps the pre-reset epoch and rejects the
-        # reset's new begin record on the next drain.
-        collector.rebase_epoch()
         reset_frame = wait_for_mvs_completed_mask(
             log, input_mask, -1, process, invocation, deadline, first=True)
         # The public writer must prove the guest's first masked execution after
@@ -12089,7 +12063,7 @@ def _run_private_state_transaction(args: argparse.Namespace, base: Path,
                 len(save_records) != 1 or save_records[0][1] != capture_sequence):
             raise SmokeBlocked("state-container", "fresh exporter did not save the exact neutral replay boundary")
         export_neutral_rows = wait_for_private_frontend_frame_rows(
-            export_log, export_process, capture_sequence + 1, deadline,
+            export_log, export_process, capture_sequence + 1, prefix_deadline,
             frame_reader=export_frame_reader)
         if any(row.get("sampled_mask") != 0
                for row in export_neutral_rows[capture_sequence:]):
