@@ -644,12 +644,12 @@
       },
       {
         "path": "docs/first-play.md",
-        "bytes": 11582,
-        "sha256": "ea1529a9644488545ce47aea40de24a0ca1dba73ebdb3b004ca2d437a429868e",
+        "bytes": 11632,
+        "sha256": "73e83b34c4b23c7dc827a95b497daee48b60ac3d8fd5043e136ce5460be9e343",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "c58b4a4d27468a51cac60b6cbdbb3a5b44d0f2dd"
+        "source_revision": "9b99c721098e410f3f78e1ea789d0540ee89d2be"
       },
       {
         "path": "docs/first-playable-build.md",
