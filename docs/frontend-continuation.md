@@ -228,8 +228,9 @@ the same result because the guest may consume or modify SRAM during the suffix.
 The bounded initial-SRAM input and final-state output belong only to the
 internal test witness; public SDK, native state, replay and save formats remain
 unchanged. Public synthetic checks establish harness behavior only. Actual LB2
-continuation and both policies remain pending fresh source-bound frontend
-evidence.
+continuation and both policies passed the bounded settled-source frontend
+qualification with privately retained receipts; private-media publication
+remains pending.
 
 ## Fresh-importer restore observation channel
 
