@@ -4,16 +4,16 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and libfuturo readiness
 current_phase: 10
 current_phase_name: Downloaded player proof and libfuturo handoff
-current_plan: Not started
+current_plan: 2
 status: executing
-stopped_at: Phase 09 complete, ready to plan Phase 10
-last_updated: "2026-12-12T18:00:05.032Z"
-state_head: 0ef0c54939373ba7387b4d533c41eaf70d9687fc
+stopped_at: Completed 10-01-PLAN.md; v0.4.1-player.1 published and proved
+last_updated: "2026-12-12T18:42:00.367Z"
+state_head: 1adbd84ba0d1114a106fe3fd6fe1ba5a9e483887
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 25
-  completed_plans: 22
+  completed_plans: 23
   percent: 67
 last_activity: 2026-12-12
 last_activity_desc: "Phase 09 accepted at the settled source ce73ed6d: input compatibility, route, audio, continuation and both SRAM policies pass with strict validators; all five no-launch validators, the focused isolated CTest and the docs/rights gate pass; the independent verifier passed 8/8 must-haves; Phase 10 is next"
@@ -30,6 +30,9 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
+
+Current Plan: 2
+Total Plans in Phase: 3
 
 ### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
 
@@ -934,6 +937,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 09 P02 | 30m | 3 tasks | 14 files |
 | Phase 09 P04 | 395min | 2 tasks | 22 files |
 | Phase 09 P06 | 75m | 3 tasks | 5 files |
+| Phase 10 P01 | 40 | 3 tasks | 9 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1202,6 +1206,8 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 09]: Plan 09-04 is offline-only; clear its public suite and independent implementation review before completing Wave 4. Actual receipt acceptance remains owned by 09-05.
 - [Phase 09]: 09-06: the pinned RetroArch macOS stdout mirror is buffered; live restore observation reads the flushed owned logfile and keeps process-output.log as final evidence.
 - [Phase 09]: 09-06: the paused importer restore boundary is the synchronous continuation R marker plus the last pre-pause MVS video record; no post-restore video callback is required.
+- [Phase 10]: Published v0.4.1-player.1 as a labeled macOS arm64-only prerelease from a public root commit; staged draft assets were digest-verified before publication and the exact published bytes were downloaded anonymously for the proof.
+- [Phase 10]: The delivered GNFX route uses process-local BSV replay and --max-frames-ss screenshots instead of OS foreground input; the sound route uses the null audio driver first and permits one retry.
 
 ### Blockers
 
@@ -1373,8 +1379,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-11T18:09:19.047Z
-**Stopped at:** Phase 09 complete, ready to plan Phase 10
+**Last session:** 2026-12-12T18:41:59.902Z
+**Stopped at:** Completed 10-01-PLAN.md; v0.4.1-player.1 published and proved
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
