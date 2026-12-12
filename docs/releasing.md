@@ -188,21 +188,34 @@ macOS arm64 assets only. Execute the steps in this exact order:
 4. Copy `docs/install-macos.md` to the release-tree root as `INSTALL.md`.
 5. Commit one public root commit in the release tree.
 6. Run the Phase 04 documentation gate against the release-tree bytes with the
-   main repository history as its binding. The release tree is built from
-   `release_manifest.SOURCE_PATHS`, which does not contain
-   `tools/verify_playable.py` or its `tools/private_paths.py` dependency, and a
-   standalone root commit cannot resolve the main-branch history allowlist base
-   or the Phase 04 review-round anchors by itself. Either run the gate from the
-   main checkout against the release-tree bytes, or copy both tools into the
-   release tree and run it where the main history resolves the allowlist base
-   and review anchors:
+   main repository history as its binding. `tools/verify_playable.py` resolves
+   its source root from its own location, has no source-root argument, and reads
+   the `.planning` review anchors, so it cannot run inside the release tree.
+   `release_manifest.SOURCE_PATHS` also omits `tools/verify_playable.py` and its
+   `tools/private_paths.py` dependency, and the release tree is a separate root
+   commit that cannot resolve the main-branch history allowlist base or the
+   Phase 04 review anchors. Overlay the release-tree bytes into a clean
+   main-history worktree and run the gate there, then restore the worktree:
 
    ```sh
-   python3 tools/verify_playable.py --check-docs
+   # <release-source-commit> is the main-repository commit the release tree was
+   # built from; its rights rows cite that history.
+   git worktree add --detach <gate-worktree> <release-source-commit>
+   cp -R <release-repo>/docs/. <gate-worktree>/docs/
+   cp <release-repo>/README.md <gate-worktree>/README.md
+   cp <release-repo>/tests/fixture/rights-manifest.json \
+      <gate-worktree>/tests/fixture/rights-manifest.json
+   (cd <gate-worktree> && python3 tools/verify_playable.py --check-docs)
+   # Restore the worktree and remove it; the main checkout is untouched.
+   git -C <gate-worktree> restore .
+   git worktree remove --force <gate-worktree>
    ```
 
-   Rebind only the rights rows that the gate reports to the release commit;
-   do not widen the rebinding to unrelated rows.
+   The gate binds the overlaid manifest and inventory to the worktree's checked
+   head, so check out the exact main commit the release tree was built from; a
+   later main commit with different rights rows fails that binding. Rebind only
+   the rights rows that the gate reports to the release commit; do not widen the
+   rebinding to unrelated rows.
 7. Commit that rebinding and use the resulting final commit as
    `<release-commit>`. The release tree must be clean before the build.
 8. Build on a macOS arm64 host:
