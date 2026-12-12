@@ -599,12 +599,12 @@
       },
       {
         "path": "README.md",
-        "bytes": 4413,
-        "sha256": "b4be23f0e46b09c465a8e4648ed1c5c7d2ebffaba466347e3cd20403839e5734",
+        "bytes": 4471,
+        "sha256": "198bc4c451e11b6c9cb179ff10333a7bcdf6646ea3ea2fd53468709a6793f394",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "2c8c64e3d5ad3b4b019bcbeb5fe8f6d1deeac457"
+        "source_revision": "c4661fe1a1a180d144b80f72a74b17321758dacb"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -716,12 +716,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 79047,
-        "sha256": "413cdb1af62d21dc148c444fd0e606bb48f3c4d20bf7ddf31c8c4e91c22d3dfa",
+        "bytes": 79574,
+        "sha256": "76df578a83153c18550da6d687ead64024cb161359d3bbaf599ed186c1338d3e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "faf037826dddbb68e8c75dbd21ecd8dbfd2d6b9a"
+        "source_revision": "c4661fe1a1a180d144b80f72a74b17321758dacb"
       },
       {
         "path": "src/host/mvs_archive.c",
@@ -1130,12 +1130,12 @@
       },
       {
         "path": "tools/public_content.py",
-        "bytes": 52407,
-        "sha256": "be7764b5d470cf812ffe4b8c264c603c4d6772e967dc3c1b6514c0421dfa5053",
+        "bytes": 52456,
+        "sha256": "1ff04da60d3a72df425fa183b37b035e2736e40d069ba79694cb4e9e45cdf147",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "9d415a1f0a13c116c20df65096c65e07e7c0394e"
+        "source_revision": "c4661fe1a1a180d144b80f72a74b17321758dacb"
       },
       {
         "path": "tools/release_manifest.py",
