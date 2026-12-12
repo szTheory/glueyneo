@@ -90,7 +90,37 @@ class Sha256SumsTests(unittest.TestCase):
 
 
 class PlayerBundleTests(unittest.TestCase):
-    def test_wrong_platform_extra_and_missing_members_are_rejected(self) -> None:
+    @staticmethod
+    def write_manifest(bundle: Path, manifest: dict[str, object]) -> None:
+        (bundle / "artifact-manifest.json").write_text(
+            json.dumps(manifest), encoding="utf-8")
+
+    def make_platform_bundle(self, root: Path, *, version: str = "0.4.0") -> dict[str, object]:
+        root.mkdir(parents=True, exist_ok=True)
+        assets = []
+        for member in sorted(delivered._expected_platform_members("linux-x86_64")):
+            candidate = root / member
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            body = f"member:{member}\n".encode()
+            candidate.write_bytes(body)
+            assets.append({"path": member, "size": len(body),
+                           "sha256": hashlib.sha256(body).hexdigest()})
+        manifest = {
+            "schema_version": 1,
+            "kind": "player",
+            "version": version,
+            "platform": "linux",
+            "architecture": "x86_64",
+            "configuration": "Release",
+            "source_commit": "a" * 40,
+            "source_archive": {"name": f"glueyneo-source-{version}.tar.gz",
+                               "sha256": "b" * 64},
+            "assets": assets,
+        }
+        self.write_manifest(root, manifest)
+        return manifest
+
+    def test_bundle_verification_error_is_translated(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             bundle = Path(temp) / "bundle"
             bundle.mkdir()
@@ -108,17 +138,55 @@ class PlayerBundleTests(unittest.TestCase):
                             bundle, platform_name=PLATFORM, version=VERSION,
                             source_archive_sha256="b" * 64)
 
-    def test_wrong_platform_identity_is_refused_before_the_consumer(self) -> None:
+    def test_unsupported_delivered_platform_is_refused_before_catalog_creation(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             bundle = Path(temp) / "bundle"
             bundle.mkdir()
-            (bundle / "artifact-manifest.json").write_text(
-                json.dumps({"source_commit": "a" * 40}), encoding="utf-8")
-            with mock.patch.object(check_package, "verify_player_bundle") as verify:
-                with self.assertRaisesRegex(delivered.DeliveredError, "unsupported delivered platform"):
-                    delivered.install_catalog(bundle, Path(temp) / "work",
-                                              platform_name="linux-x86_64")
-                verify.assert_not_called()
+            work = Path(temp) / "work"
+            with self.assertRaisesRegex(delivered.DeliveredError, "unsupported delivered platform"):
+                delivered.install_catalog(bundle, work, platform_name="linux-x86_64")
+            self.assertFalse(work.exists())
+
+    def test_platform_members_accept_exact_bundle_and_reject_bad_ones(self) -> None:
+        version = "0.4.0"
+        with tempfile.TemporaryDirectory() as temp:
+            bundle = Path(temp) / "bundle"
+            manifest = self.make_platform_bundle(bundle)
+            result = delivered.verify_platform_members(
+                bundle, version=version, platform_name="linux-x86_64")
+            self.assertEqual(result["source_commit"], manifest["source_commit"])
+            self.assertEqual(len(result["members"]), len(manifest["assets"]))
+
+            manifest["platform"] = "macos"
+            self.write_manifest(bundle, manifest)
+            with self.assertRaisesRegex(delivered.DeliveredError, "wrong platform or version identity"):
+                delivered.verify_platform_members(
+                    bundle, version=version, platform_name="linux-x86_64")
+
+            manifest["platform"] = "linux"
+            extra = bundle / "extra.bin"
+            extra.write_bytes(b"extra")
+            manifest["assets"].append({"path": "extra.bin", "size": 5,
+                                       "sha256": hashlib.sha256(b"extra").hexdigest()})
+            self.write_manifest(bundle, manifest)
+            with self.assertRaisesRegex(delivered.DeliveredError, "exactly the delivered members"):
+                delivered.verify_platform_members(
+                    bundle, version=version, platform_name="linux-x86_64")
+
+            manifest["assets"].pop()
+            missing = manifest["assets"].pop()
+            (bundle / missing["path"]).unlink()
+            self.write_manifest(bundle, manifest)
+            with self.assertRaisesRegex(delivered.DeliveredError, "exactly the delivered members"):
+                delivered.verify_platform_members(
+                    bundle, version=version, platform_name="linux-x86_64")
+
+            manifest = self.make_platform_bundle(bundle)
+            victim = manifest["assets"][0]
+            (bundle / victim["path"]).write_bytes(b"changed")
+            with self.assertRaisesRegex(delivered.DeliveredError, "member digest differs"):
+                delivered.verify_platform_members(
+                    bundle, version=version, platform_name="linux-x86_64")
 
 
 class CatalogTests(unittest.TestCase):
