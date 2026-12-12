@@ -283,6 +283,12 @@ def validate_sound_capture(recording: dict[str, object], *, max_frames: int) -> 
         raise DeliveredError("audio", "recorded PCM exceeds the bounded run")
 
 
+def validate_audio_driver_retries(retries: object) -> None:
+    """The bounded probe permits at most one audio-driver retry."""
+    if type(retries) is not int or not 0 <= retries <= 1:
+        raise DeliveredError("audio", "audio-driver retry count exceeds its bound")
+
+
 def validate_exit(exit_code: object) -> None:
     """A delivered route must reach its bounded end with a successful exit."""
     if type(exit_code) is not int or exit_code != 0:
@@ -613,6 +619,8 @@ def run_sound_route(work: Path, *, identity: dict[str, object],
                                     fixture=fixture, max_frames=max_frames,
                                     audio_driver_mode=mode, timeout=timeout)
             result["audio_driver_retries"] = len(attempts)
+            result["bounded_run_frames"] = max_frames
+            validate_audio_driver_retries(result["audio_driver_retries"])
             result["audio_driver_attempts"] = attempts
             return result
         except DeliveredError as error:
@@ -649,8 +657,8 @@ def _receipt(release: dict[str, object], *, route: dict[str, object],
         "unverified": unverified,
     }
     for key in ("catalog_mode", "audio_driver_mode", "audio_driver_retries",
-                "sample_rate", "channels", "sample_frames", "exit_code",
-                "wav_sha256", "pcm_sha256", "end_screenshot_sha256"):
+                "bounded_run_frames", "sample_rate", "channels", "sample_frames",
+                "exit_code", "wav_sha256", "pcm_sha256", "end_screenshot_sha256"):
         if key in route:
             receipt[key] = route[key]
     return receipt
