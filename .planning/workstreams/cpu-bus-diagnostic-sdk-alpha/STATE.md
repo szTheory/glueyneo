@@ -5,15 +5,15 @@ milestone_name: Ordinary ZIP play and libfuturo readiness
 current_phase: 10
 current_phase_name: Downloaded player proof and libfuturo handoff
 current_plan: 3
-status: executing
-stopped_at: Completed 10-02-PLAN.md; retained private evidence bound and Linux identity verified
-last_updated: "2026-12-12T19:12:38.304Z"
-state_head: 9c2a87a331d0bbc5767b50d95de34ad0cceaa8c6
+status: verifying
+stopped_at: Completed 10-03-PLAN.md; libfuturo handoff and final Phase 10 report written
+last_updated: "2026-12-12T19:32:24.727Z"
+state_head: fd20f91541d4d1308308e941b03ebd47bf6a410c
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 25
-  completed_plans: 24
+  completed_plans: 25
   percent: 67
 last_activity: 2026-12-12
 last_activity_desc: "Phase 09 accepted at the settled source ce73ed6d: input compatibility, route, audio, continuation and both SRAM policies pass with strict validators; all five no-launch validators, the focused isolated CTest and the docs/rights gate pass; the independent verifier passed 8/8 must-haves; Phase 10 is next"
@@ -886,7 +886,7 @@ hold and failed attempts below remain historical evidence.
 Phase: 10 — Downloaded player proof and libfuturo handoff
 Current Plan: Not started
 Total Plans in Phase: 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.
 
@@ -939,6 +939,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 09 P06 | 75m | 3 tasks | 5 files |
 | Phase 10 P01 | 40 | 3 tasks | 9 files |
 | Phase 10 P02 | 19m | 3 tasks | 6 files |
+| Phase 10 P03 | 14m | 3 tasks | 10 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1211,6 +1212,9 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 10]: The delivered GNFX route uses process-local BSV replay and --max-frames-ss screenshots instead of OS foreground input; the sound route uses the null audio driver first and permits one retry.
 - [Phase 10]: Bound the retained Phase 08/09 receipts by SHA-256 and revalidated all five Phase 09 strict validators on rebound fresh copies; recorded Phase 08 as truthfully unavailable without rebuilding.
 - [Phase 10]: Verified the existing v0.4.0-player.1 Linux x86_64 identity by SHA256SUMS, archive and member digests with runtime_claim none and no runtime load.
+- [Phase 10]: Pinned the libfuturo handoff to 3986194f and cited only libfuturo@<pin>:<path>, with no repository URL.
+- [Phase 10]: Mapped all 12 lf_* functions and named the 8 required libfuturo-side extensions, including historical-SRAM vs preserve-current and the GNSV receipt/ack lifecycle.
+- [Phase 10]: Completed the rights refresh before the docs/frontend gates so those gates compare committed rights rows and source bytes.
 
 ### Blockers
 
@@ -1382,8 +1386,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-12T19:12:37.895Z
-**Stopped at:** Completed 10-02-PLAN.md; retained private evidence bound and Linux identity verified
+**Last session:** 2026-12-12T19:32:24.315Z
+**Stopped at:** Completed 10-03-PLAN.md; libfuturo handoff and final Phase 10 report written
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault

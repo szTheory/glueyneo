@@ -52,7 +52,7 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 - [x] **DEL-07**: A player can obtain a source-bound release containing the correct platform core and matching RetroArch core information, identify its release/source relationship, and install it without building the SDK.
 - [x] **DEL-08**: A maintainer can reproduce the release-to-download-to-install-to-RetroArch path using the exact delivered artifacts, with public-fixture startup/input/audio/progress/exit evidence and separately bound private evidence for the admitted commercial loading scope.
 - [x] **DOC-04**: A player can follow a short current README and linked first-play guide to install the core, place BIOS files, load a supported ZIP, use controls, distinguish SRAM from states, and recover from common failures.
-- [ ] **HOST-01**: A libfuturo integrator can use a source-linked core-side handoff covering artifact acquisition, content/BIOS loading, inputs, errors, lifecycle, cadence and progress/save policies, mapped onto libfuturo's `lf_*` interface, with the required libfuturo-side contract extensions and adapter/registration work identified explicitly; libretro remains the working near-term path.
+- [x] **HOST-01**: A libfuturo integrator can use a source-linked core-side handoff covering artifact acquisition, content/BIOS loading, inputs, errors, lifecycle, cadence and progress/save policies, mapped onto libfuturo's `lf_*` interface, with the required libfuturo-side contract extensions and adapter/registration work identified explicitly; libretro remains the working near-term path.
 
 ## Acceptance interpretation
 
@@ -187,7 +187,7 @@ qualifying release at a separately invoked Phase 08 shipping boundary.
 | DEL-07 | Phase 08 | Complete |
 | DEL-08 | Phase 10 | Complete |
 | DOC-04 | Phase 08 | Complete |
-| HOST-01 | Phase 10 | Pending |
+| HOST-01 | Phase 10 | Complete |
 
 **Coverage:** 12/12 approved current requirements allocated exactly once; zero
 unmapped or duplicate requirements. Requirements and roadmap approval are
