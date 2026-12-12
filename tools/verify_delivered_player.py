@@ -254,6 +254,47 @@ def install_catalog(bundle_root: Path, work: Path, *, platform_name: str) -> dic
             "core_relative": f"cores/{core.name}", "info_relative": "info/glueyneo_libretro.info"}
 
 
+def verify_installed_catalog(catalog: dict[str, object], *,
+                             expected_core_sha256: str,
+                             expected_info_sha256: str) -> None:
+    """Reject a catalog whose installed bytes differ from the verified delivered bundle."""
+    core = Path(catalog["core_path"])
+    info = Path(catalog["info_path"])
+    _require_regular(core, "installed core", maximum=128 * 1024 * 1024)
+    _require_regular(info, "installed info", maximum=16 * 1024)
+    if (sha256_file(core) != expected_core_sha256
+            or sha256_file(info) != expected_info_sha256):
+        raise DeliveredError("catalog", "installed catalog bytes differ from the delivered bundle")
+
+
+def validate_sound_capture(recording: dict[str, object], *, max_frames: int) -> None:
+    """Reject an empty, silent, wrong-format or out-of-bound callback recording."""
+    if not isinstance(recording, dict):
+        raise DeliveredError("audio", "recording receipt is not an object")
+    if recording.get("sample_rate_hz") != 48000 or recording.get("channels") != 2:
+        raise DeliveredError("audio", "recorded PCM is not 48 kHz stereo")
+    sample_frames = recording.get("sample_frames")
+    nonzero = recording.get("nonzero_samples")
+    if type(sample_frames) is not int or sample_frames <= 0:
+        raise DeliveredError("audio", "recorded PCM is empty")
+    if type(nonzero) is not int or nonzero <= 0:
+        raise DeliveredError("audio", "recorded PCM is silent")
+    if sample_frames > max_frames * GN_MVS_AUDIO_CAPACITY_FRAMES:
+        raise DeliveredError("audio", "recorded PCM exceeds the bounded run")
+
+
+def validate_exit(exit_code: object) -> None:
+    """A delivered route must reach its bounded end with a successful exit."""
+    if type(exit_code) is not int or exit_code != 0:
+        raise DeliveredError("unload", "frontend did not exit successfully")
+
+
+def require_clean_frontend(pids: set[int]) -> None:
+    """Reject a run that leaves any owned frontend process behind."""
+    if pids:
+        raise DeliveredError("cleanup", "an owned RetroArch process remained after exit")
+
+
 def write_delivered_config(work: Path, screenshots: Path, *, null_audio: bool,
                            record: bool = False, audio_driver_mode: str = "null") -> Path:
     """Write the isolated frontend config through the qualified harness writer."""
@@ -346,63 +387,53 @@ def _terminate_and_reap(process, timeout: float) -> int:
     return process.returncode if process.returncode is not None else -1
 
 
-def _frontend_gone() -> bool:
-    return not smoke.running_retroarch_pids()
-
-
-def _attempt_gnfx(work: Path, *, identity: dict[str, object], bundle_root: Path,
-                  fixture: Path, core_argument: str, timeout: float) -> dict[str, object]:
+def _run_gnfx_scenario(work: Path, *, identity: dict[str, object],
+                       bundle_root: Path, fixture: Path, catalog_mode: str,
+                       mask: int, frames: int, timeout: float) -> dict[str, object]:
+    """One bounded process-local replay run with an end-of-run screenshot."""
     work.mkdir(mode=0o700, parents=True)
     catalog = install_catalog(bundle_root, work, platform_name="macos-arm64")
+    verify_installed_catalog(
+        catalog,
+        expected_core_sha256=sha256_file(bundle_root / "core/glueyneo_libretro.dylib"),
+        expected_info_sha256=sha256_file(bundle_root / "info/glueyneo_libretro.info"))
+    core_argument = ("glueyneo_libretro" if catalog_mode == "short-name"
+                     else str(catalog["core_path"]))
     screenshots = work / "screenshots"
     screenshots.mkdir(mode=0o700)
     config = write_delivered_config(work, screenshots, null_audio=True)
+    replay = work / "replay.bsv"
+    smoke.write_private_bsv_replay(replay, [0] + [mask] * frames)
+    screenshot = screenshots / "end-of-run.png"
     process_log = work / "process-output.log"
     process = None
     try:
         smoke.refuse_stacked_launch()
-        smoke.preflight_keyboard_posting()
-        process = _launch(identity["executable"], config, core_argument, fixture, process_log)
-        time.sleep(0.5)
-        if smoke.frontend_exited(process):
-            raise DeliveredError("launch", "RetroArch exited before the startup screenshot")
-        first = smoke.request_screenshot(process, screenshots, {}, timeout)
-        first_frame = smoke.decode_png(first)
-        first_marker = smoke.find_marker(first_frame)
-        time.sleep(0.25)
-        second = smoke.request_screenshot(
-            process, screenshots, smoke.screenshot_snapshot(screenshots), timeout)
-        if smoke.find_marker(smoke.decode_png(second)) != first_marker:
-            raise DeliveredError("input", "no-input control changed the guest marker")
-        smoke.inject_key(smoke.LEFT_KEY_CODE, hold=smoke.ARROW_HOLD_SECONDS)
-        time.sleep(0.25)
-        wrong = smoke.request_screenshot(
-            process, screenshots, smoke.screenshot_snapshot(screenshots), timeout)
-        if smoke.find_marker(smoke.decode_png(wrong)) != first_marker:
-            raise DeliveredError("input", "Left Arrow wrong-input control moved the guest marker")
-        smoke.inject_key(smoke.RIGHT_KEY_CODE, hold=smoke.ARROW_HOLD_SECONDS)
-        time.sleep(0.25)
-        third = smoke.request_screenshot(
-            process, screenshots, smoke.screenshot_snapshot(screenshots), timeout)
-        right_marker = smoke.find_marker(smoke.decode_png(third))
-        if (right_marker[1] != first_marker[1] or right_marker[2] != first_marker[2]
-                or right_marker[0] <= first_marker[0]):
-            raise DeliveredError("input", "Right Arrow did not move the guest marker right")
-        if not smoke.request_frontend_quit(identity["bundle_id"], process, timeout):
-            raise DeliveredError("unload", "RetroArch did not quit cleanly")
-        exit_code = process.returncode if process.returncode is not None else _terminate_and_reap(process, 2.0)
-        if exit_code != 0:
-            raise DeliveredError("unload", "RetroArch did not exit successfully")
-        if not _frontend_gone():
-            raise DeliveredError("cleanup", "an owned RetroArch process remained after exit")
+        process = _launch(
+            identity["executable"], config, core_argument, fixture, process_log,
+            extra=["--play-replay", str(replay), f"--max-frames={frames}",
+                   "--max-frames-ss", f"--max-frames-ss-path={screenshot}"])
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                break
+            time.sleep(0.05)
+        if process.poll() is None:
+            raise DeliveredError("unload", "bounded GNFX run did not exit")
+        exit_code = process.returncode
+        _terminate_and_reap(process, 2.0)
+        validate_exit(exit_code)
+        require_clean_frontend(smoke.running_retroarch_pids())
+        _require_regular(screenshot, "GNFX end screenshot", maximum=32 * 1024 * 1024)
+        width, height, _, _ = smoke.decode_png(screenshot)
+        if (width, height) != (320, 224):
+            raise DeliveredError("video", "GNFX screenshot geometry is not 320x224")
         return {
-            "outcome": "pass", "stage": "gnfx", "exit_code": exit_code,
-            "marker_before": list(first_marker), "marker_after_right": list(right_marker),
-            "startup_screenshot_sha256": sha256_file(first),
-            "post_input_screenshot_sha256": sha256_file(third),
-            "screenshots": [sha256_file(path) for path in sorted(screenshots.glob("*.png"))],
+            "marker": list(smoke.find_marker(smoke.decode_png(screenshot))),
+            "screenshot_sha256": sha256_file(screenshot),
             "configuration_sha256": smoke.effective_frontend_configuration_sha256(config, work),
-            "core_sha256": catalog["core_sha256"], "info_sha256": catalog["info_sha256"],
+            "core_sha256": catalog["core_sha256"],
+            "info_sha256": catalog["info_sha256"],
         }
     except (DeliveredError, smoke.SmokeBlocked) as error:
         diagnostic = {
@@ -417,13 +448,48 @@ def _attempt_gnfx(work: Path, *, identity: dict[str, object], bundle_root: Path,
             _terminate_and_reap(process, 2.0)
 
 
+def _attempt_gnfx(work: Path, *, identity: dict[str, object], bundle_root: Path,
+                  fixture: Path, catalog_mode: str, timeout: float) -> dict[str, object]:
+    neutral = _run_gnfx_scenario(
+        work / "neutral", identity=identity, bundle_root=bundle_root,
+        fixture=fixture, catalog_mode=catalog_mode, mask=0, frames=120,
+        timeout=timeout)
+    left = _run_gnfx_scenario(
+        work / "left", identity=identity, bundle_root=bundle_root,
+        fixture=fixture, catalog_mode=catalog_mode, mask=0x10, frames=120,
+        timeout=timeout)
+    right = _run_gnfx_scenario(
+        work / "right", identity=identity, bundle_root=bundle_root,
+        fixture=fixture, catalog_mode=catalog_mode, mask=0x20, frames=120,
+        timeout=timeout)
+    before = neutral["marker"]
+    wrong = left["marker"]
+    after = right["marker"]
+    if wrong != before:
+        raise DeliveredError("input", "Left Arrow wrong-input control moved the guest marker")
+    if (after[1] != before[1] or after[2] != before[2] or after[0] <= before[0]):
+        raise DeliveredError("input", "Right Arrow did not move the guest marker right")
+    return {
+        "outcome": "pass", "stage": "gnfx",
+        "exit_code": 0,
+        "marker_before": before,
+        "marker_after_right": after,
+        "startup_screenshot_sha256": neutral["screenshot_sha256"],
+        "post_input_screenshot_sha256": right["screenshot_sha256"],
+        "wrong_input_screenshot_sha256": left["screenshot_sha256"],
+        "configuration_sha256": neutral["configuration_sha256"],
+        "core_sha256": neutral["core_sha256"],
+        "info_sha256": neutral["info_sha256"],
+    }
+
+
 def run_gnfx_route(work: Path, *, identity: dict[str, object],
                    bundle_root: Path, fixture: Path, timeout: float) -> dict[str, object]:
     """Prefer the installed short-name catalog; fall back to the full installed path."""
     attempts: list[dict[str, object]] = []
     try:
         result = _attempt_gnfx(work / "short-name", identity=identity, bundle_root=bundle_root,
-                               fixture=fixture, core_argument="glueyneo_libretro",
+                               fixture=fixture, catalog_mode="short-name",
                                timeout=timeout)
         result["catalog_mode"] = "short-name"
         result["catalog_attempts"] = attempts
@@ -432,8 +498,7 @@ def run_gnfx_route(work: Path, *, identity: dict[str, object],
         attempts.append({"catalog_mode": "short-name", "outcome": "fail",
                          "stage": error.stage, "reason": str(error)[:400]})
     result = _attempt_gnfx(work / "full-path", identity=identity, bundle_root=bundle_root,
-                           fixture=fixture, core_argument=str(
-                               work / "full-path" / "cores" / "glueyneo_libretro.dylib"),
+                           fixture=fixture, catalog_mode="full-path",
                            timeout=timeout)
     result["catalog_mode"] = "full-path"
     result["catalog_attempts"] = attempts
@@ -462,6 +527,10 @@ def _sound_attempt(work: Path, *, identity: dict[str, object], bundle_root: Path
                    timeout: float) -> dict[str, object]:
     work.mkdir(mode=0o700, parents=True)
     catalog = install_catalog(bundle_root, work, platform_name="macos-arm64")
+    verify_installed_catalog(
+        catalog,
+        expected_core_sha256=sha256_file(bundle_root / "core/glueyneo_libretro.dylib"),
+        expected_info_sha256=sha256_file(bundle_root / "info/glueyneo_libretro.info"))
     screenshots = work / "captures"
     screenshots.mkdir(mode=0o700)
     config = write_delivered_config(
@@ -489,23 +558,16 @@ def _sound_attempt(work: Path, *, identity: dict[str, object], bundle_root: Path
             raise DeliveredError("unload", "bounded sound run did not exit")
         exit_code = process.returncode
         _terminate_and_reap(process, 2.0)
-        if exit_code != 0:
-            raise DeliveredError("unload", f"bounded sound run exited {exit_code}")
-        if not _frontend_gone():
-            raise DeliveredError("cleanup", "an owned RetroArch process remained after exit")
+        validate_exit(exit_code)
+        require_clean_frontend(smoke.running_retroarch_pids())
         recording = smoke.select_frontend_audio_recording(
             screenshots, started_ns=started_ns, finished_ns=finished_ns)
         pcm = smoke.extract_frontend_audio_pcm(
             screenshots / recording["recording_relative_path"],
             owned_directory=screenshots, started_ns=started_ns,
             finished_ns=finished_ns, expected_capture=recording)
-        if recording["sample_rate_hz"] != 48000 or recording["channels"] != 2:
-            raise DeliveredError("audio", "recorded PCM is not 48 kHz stereo")
+        validate_sound_capture(recording, max_frames=max_frames)
         sample_frames = int(recording["sample_frames"])
-        if sample_frames <= 0:
-            raise DeliveredError("audio", "recorded PCM is empty")
-        if sample_frames > max_frames * GN_MVS_AUDIO_CAPACITY_FRAMES:
-            raise DeliveredError("audio", "recorded PCM exceeds the bounded run")
         _require_regular(end_png, "end screenshot", maximum=32 * 1024 * 1024)
         width, height, _, _ = smoke.decode_png(end_png)
         if (width, height) != (320, 224):
@@ -565,7 +627,7 @@ def _receipt(release: dict[str, object], *, route: dict[str, object],
              identity: dict[str, object], catalog: dict[str, object],
              fixture: dict[str, str], platform_name: str,
              unverified: list[str]) -> dict[str, object]:
-    return {
+    receipt = {
         "schema_version": 1,
         "outcome": "pass",
         "platform": platform_name,
@@ -586,6 +648,12 @@ def _receipt(release: dict[str, object], *, route: dict[str, object],
         "route": route,
         "unverified": unverified,
     }
+    for key in ("catalog_mode", "audio_driver_mode", "audio_driver_retries",
+                "sample_rate", "channels", "sample_frames", "exit_code",
+                "wav_sha256", "pcm_sha256", "end_screenshot_sha256"):
+        if key in route:
+            receipt[key] = route[key]
+    return receipt
 
 
 def _write_receipt(path: Path, receipt: dict[str, object]) -> None:
@@ -646,6 +714,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("invalid delivered-player arguments")
     try:
         identity = frontend_identity(args.retroarch)
+        args.output_dir = args.output_dir.resolve()
+        if args.download_dir is not None:
+            args.download_dir = args.download_dir.resolve()
         if args.output_dir.exists():
             raise DeliveredError("output", "output directory is not fresh")
         args.output_dir.mkdir(parents=True)
