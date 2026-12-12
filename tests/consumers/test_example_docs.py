@@ -397,13 +397,31 @@ def validate_evidence_matrices(documents: dict[str, str]) -> int:
 
     frontend_rows = loaded["docs/frontend-continuation.md"]
     frontend_text = " ".join(documents["docs/frontend-continuation.md"].casefold().split())
+    # The measured public MSX pair must remain exactly one row per policy. A later
+    # private-evidence LB2 pair may also be recorded as `pass`; it is validated
+    # separately below so it cannot stand in for the measured public rows.
+    def _measured(row: dict[str, str]) -> bool:
+        return "Phase 09 LB2" not in row["Frontend/core source identity"]
+
     false_policy = [row for row in frontend_rows
                     if "block_sram_overwrite=false" in row["Host / configuration"]
-                    and row["Outcome"] == "pass"]
+                    and row["Outcome"] == "pass" and _measured(row)]
     true_policy = [row for row in frontend_rows
                    if "block_sram_overwrite=true" in row["Host / configuration"]
-                   and row["Outcome"] == "pass"]
-    if (len(false_policy) != 1 or false_policy[0]["Outcome"] != "pass" or
+                   and row["Outcome"] == "pass" and _measured(row)]
+    lb2_false = [row for row in frontend_rows
+                 if "Phase 09 LB2" in row["Frontend/core source identity"]
+                 and "block_sram_overwrite=false" in row["Host / configuration"]
+                 and row["Outcome"] == "pass"
+                 and "Exact historical continuation" in row["Claim or limit"]]
+    lb2_true = [row for row in frontend_rows
+                if "Phase 09 LB2" in row["Frontend/core source identity"]
+                and "block_sram_overwrite=true" in row["Host / configuration"]
+                and row["Outcome"] == "pass"
+                and "Preserve-current SRAM only" in row["Claim or limit"]
+                and "not exact historical whole-machine continuation" in row["Claim or limit"]]
+    if (len(lb2_false) != 1 or len(lb2_true) != 1 or
+            len(false_policy) != 1 or false_policy[0]["Outcome"] != "pass" or
             "Exact historical continuation" not in false_policy[0]["Claim or limit"] or
             len(true_policy) != 1 or true_policy[0]["Outcome"] != "pass" or
             "Preserve-current SRAM only" not in true_policy[0]["Claim or limit"] or
