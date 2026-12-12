@@ -26,11 +26,13 @@ requirements and records the final gate results.
 
 - The labeled macOS arm64 player prerelease `v0.4.1-player.1` was published
   from release commit `05a0cc83c230a20a9eea181c6b6344bf2202e807` with exactly
-  ten assets: source, SDK and player archives, the raw core and info files,
-  `INSTALL.md` and `SHA256SUMS`.
-- Every asset was downloaded anonymously with `curl`, not through an
-  authenticated API. `shasum -a 256 -c SHA256SUMS` covered exactly the
-  delivered asset set and every digest matched.
+  ten assets: the source, SDK and player archives, their three `.sha256`
+  sidecars, the raw core and info files, `INSTALL.md` and `SHA256SUMS`.
+- The verifier downloaded eight names anonymously with `curl`, not through an
+  authenticated API: the six `SHA256SUMS`-covered assets, the player archive's
+  `.sha256` sidecar and `SHA256SUMS` itself. The source and SDK sidecars were
+  not fetched. `shasum -a 256 -c SHA256SUMS` covered exactly the delivered
+  asset set and every digest matched.
 - The player bundle passed `check_package.verify_player_bundle` with eight
   assertions, a real core load, the expected system-info identity and a
   self-contained dylib.
@@ -42,8 +44,9 @@ requirements and records the final gate results.
   `(135, 16, 1)` on Right Arrow and stayed at `(16, 16, 1)` on Left Arrow. The
   process exited 0 and left no owned frontend.
 - The public sound GNMV fixture ran under a 240-frame bound with the null audio
-  driver. The delivered production core produced 194,639 nonzero 48 kHz stereo
-  sample frames, wrote the end screenshot, exited 0 and left no owned frontend.
+  driver. The delivered production core produced 194,639 48 kHz stereo sample
+  frames with 251,398 nonzero samples, wrote the end screenshot, exited 0 and
+  left no owned frontend.
 - Identities (core, info, artifact manifest, frontend, configurations and
   fixtures) are recorded in `10-DEL08-REPORT.md`.
 
