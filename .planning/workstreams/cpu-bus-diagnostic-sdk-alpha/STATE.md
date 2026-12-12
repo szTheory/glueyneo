@@ -4,16 +4,16 @@ milestone: v0.3
 milestone_name: Ordinary ZIP play and libfuturo readiness
 current_phase: 10
 current_phase_name: Downloaded player proof and libfuturo handoff
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 10-01-PLAN.md; v0.4.1-player.1 published and proved
-last_updated: "2026-12-12T18:42:00.367Z"
-state_head: 1adbd84ba0d1114a106fe3fd6fe1ba5a9e483887
+stopped_at: Completed 10-02-PLAN.md; retained private evidence bound and Linux identity verified
+last_updated: "2026-12-12T19:12:38.304Z"
+state_head: 9c2a87a331d0bbc5767b50d95de34ad0cceaa8c6
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 25
-  completed_plans: 23
+  completed_plans: 24
   percent: 67
 last_activity: 2026-12-12
 last_activity_desc: "Phase 09 accepted at the settled source ce73ed6d: input compatibility, route, audio, continuation and both SRAM policies pass with strict validators; all five no-launch validators, the focused isolated CTest and the docs/rights gate pass; the independent verifier passed 8/8 must-haves; Phase 10 is next"
@@ -31,7 +31,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 3
 
 ### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
@@ -938,6 +938,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 09 P04 | 395min | 2 tasks | 22 files |
 | Phase 09 P06 | 75m | 3 tasks | 5 files |
 | Phase 10 P01 | 40 | 3 tasks | 9 files |
+| Phase 10 P02 | 19m | 3 tasks | 6 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1208,6 +1209,8 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 09]: 09-06: the paused importer restore boundary is the synchronous continuation R marker plus the last pre-pause MVS video record; no post-restore video callback is required.
 - [Phase 10]: Published v0.4.1-player.1 as a labeled macOS arm64-only prerelease from a public root commit; staged draft assets were digest-verified before publication and the exact published bytes were downloaded anonymously for the proof.
 - [Phase 10]: The delivered GNFX route uses process-local BSV replay and --max-frames-ss screenshots instead of OS foreground input; the sound route uses the null audio driver first and permits one retry.
+- [Phase 10]: Bound the retained Phase 08/09 receipts by SHA-256 and revalidated all five Phase 09 strict validators on rebound fresh copies; recorded Phase 08 as truthfully unavailable without rebuilding.
+- [Phase 10]: Verified the existing v0.4.0-player.1 Linux x86_64 identity by SHA256SUMS, archive and member digests with runtime_claim none and no runtime load.
 
 ### Blockers
 
@@ -1379,8 +1382,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-12T18:41:59.902Z
-**Stopped at:** Completed 10-01-PLAN.md; v0.4.1-player.1 published and proved
+**Last session:** 2026-12-12T19:12:37.895Z
+**Stopped at:** Completed 10-02-PLAN.md; retained private evidence bound and Linux identity verified
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
