@@ -65,7 +65,7 @@ requirements and their acceptance interpretation remain authoritative.
 
 - [x] **Phase 08: ZIP and BIOS first play** - Make the selected Metal Slug X ZIP usable in RetroArch with validated BIOS discovery, clear failures, an installable release and first-play instructions. (completed 2026-12-11)
 - [x] **Phase 09: Last Blade 2 and safe progress** - Support both selected archive layouts and a genuine Last Blade 2 profile with P1 match play and fresh-process continuation. (completed 2026-12-12)
-- [ ] **Phase 10: Downloaded player proof and libfuturo handoff** - Prove the complete delivered-artifact player route and supply the core-side consumer contract.
+- [x] **Phase 10: Downloaded player proof and libfuturo handoff** - Prove the complete delivered-artifact player route and supply the core-side consumer contract. (completed 2026-12-12)
 
 ## Phase Details
 
@@ -170,7 +170,7 @@ Plans:
   1. A maintainer reproduces release acquisition, download verification, installation and actual RetroArch public-fixture startup, delivered input, audio, progress and orderly exit using the exact delivered artifacts and recorded source/configuration identities.
   2. Separately bound private evidence covers the admitted commercial ZIP/BIOS loading scope on the claimed frontend; public fixture results, dynamic-link metadata and build-tree runs are not substituted for that evidence, and unavailable outcomes remain explicit.
   3. A libfuturo integrator can follow a source-linked handoff for immutable artifact acquisition/layout, admitted content/BIOS, inputs, errors, lifecycle and progress policies; the remaining libfuturo adapter/registration, BIOS and multi-region load extension, input ports, cadence and save-topology work, and paired launch/play/return acceptance are identified as separately scoped consumer work.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 - [x] 10-01-PLAN.md
 - [x] 10-02-PLAN.md
 - [x] 10-03-PLAN.md
@@ -254,7 +254,7 @@ incomplete until its installed phase-level gates pass.
 |-------|-----------|----------------|--------|-----------|
 | 08. ZIP and BIOS first play | v0.3 | 16/16 | Complete    | 2026-12-11 |
 | 09. Last Blade 2 and safe progress | v0.3 | 6/6 | Complete    | 2026-12-12 |
-| 10. Downloaded player proof and libfuturo handoff | v0.3 | 3/3 | In Progress | - |
+| 10. Downloaded player proof and libfuturo handoff | v0.3 | 3/3 | Complete    | 2026-12-12 |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or
 duplicates. Requirements and roadmap approval are complete. Phase 08 Plan 06

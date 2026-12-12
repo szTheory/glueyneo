@@ -3,18 +3,17 @@ gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and libfuturo readiness
 current_phase: 10
-current_phase_name: Downloaded player proof and libfuturo handoff
-current_plan: 3
-status: verifying
-stopped_at: Completed 10-03-PLAN.md; libfuturo handoff and final Phase 10 report written
-last_updated: "2026-12-12T19:32:24.727Z"
-state_head: fd20f91541d4d1308308e941b03ebd47bf6a410c
+current_plan: Not started
+status: completed
+stopped_at: Phase 10 complete — all phases complete
+last_updated: "2026-12-12T20:57:25.356Z"
+state_head: 8da0b1b90d4a624d4221d7409cd6f4b15f1aee15
 progress:
   total_phases: 3
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 25
   completed_plans: 25
-  percent: 67
+  percent: 100
 last_activity: 2026-12-12
 last_activity_desc: "Phase 09 accepted at the settled source ce73ed6d: input compatibility, route, audio, continuation and both SRAM policies pass with strict validators; all five no-launch validators, the focused isolated CTest and the docs/rights gate pass; the independent verifier passed 8/8 must-haves; Phase 10 is next"
 ---
@@ -31,7 +30,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Current Plan: 3
+Current Plan: Not started
 Total Plans in Phase: 3
 
 ### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
@@ -883,10 +882,10 @@ hold and failed attempts below remain historical evidence.
 
 ### Previous locked-session handoff — superseded by the active resumption above
 
-Phase: 10 — Downloaded player proof and libfuturo handoff
+Phase: 10
 Current Plan: Not started
 Total Plans in Phase: 3
-Status: Phase complete — ready for verification
+Status: All phases complete
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.
 
@@ -906,7 +905,7 @@ Context can be cleared: these instructions and the linked phase notes own the ha
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
-Progress: [███████░░░] 67%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -1387,7 +1386,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-12-12T19:32:24.315Z
-**Stopped at:** Completed 10-03-PLAN.md; libfuturo handoff and final Phase 10 report written
+**Stopped at:** Phase 10 complete — all phases complete
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
