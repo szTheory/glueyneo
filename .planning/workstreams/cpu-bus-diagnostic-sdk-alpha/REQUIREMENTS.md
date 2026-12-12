@@ -44,7 +44,7 @@ STATE after 04. Previous acceptance identities remain in the v0.1/v0.2 archives.
 
 ### Safe progress and compatibility
 
-- [ ] **FRONT-04**: A Last Blade 2 player can save and restore a supported game position through actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation policy.
+- [x] **FRONT-04**: A Last Blade 2 player can save and restore a supported game position through actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation policy.
 - [x] **STATE-05**: A host can identify the newly admitted board/media/configuration and its separate state, replay, save and ABI compatibility, reject incompatible restoration without mutation, and retain the accepted existing-profile loading and progress contracts.
 
 ### Usable releases and integration
@@ -182,7 +182,7 @@ qualifying release at a separately invoked Phase 08 shipping boundary.
 | LOAD-04 | Phase 08 | Complete |
 | PLAY-01 | Phase 08 | Complete |
 | PLAY-02 | Phase 09 | Complete |
-| FRONT-04 | Phase 09 | Pending |
+| FRONT-04 | Phase 09 | Complete |
 | STATE-05 | Phase 09 | Complete |
 | DEL-07 | Phase 08 | Complete |
 | DEL-08 | Phase 10 | Pending |

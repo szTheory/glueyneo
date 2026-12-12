@@ -64,7 +64,7 @@ requirements and their acceptance interpretation remain authoritative.
 ## Phases
 
 - [x] **Phase 08: ZIP and BIOS first play** - Make the selected Metal Slug X ZIP usable in RetroArch with validated BIOS discovery, clear failures, an installable release and first-play instructions. (completed 2026-12-11)
-- [ ] **Phase 09: Last Blade 2 and safe progress** - Support both selected archive layouts and a genuine Last Blade 2 profile with P1 match play and fresh-process continuation.
+- [x] **Phase 09: Last Blade 2 and safe progress** - Support both selected archive layouts and a genuine Last Blade 2 profile with P1 match play and fresh-process continuation. (completed 2026-12-12)
 - [ ] **Phase 10: Downloaded player proof and libfuturo handoff** - Prove the complete delivered-artifact player route and supply the core-side consumer contract.
 
 ## Phase Details
@@ -139,7 +139,7 @@ Plans:
   3. A Last Blade 2 player saves and restores a supported position in actual RetroArch, including a fresh process, with subsequent guest/video/audio/time behavior matching the declared continuation and SRAM policy.
   4. A host can identify the new board/media/configuration and separate state, replay, save and ABI compatibility; wrong-game or incompatible restoration rejects without mutation, while valid older snapshots remain restorable under the declared SRAM policy.
   5. Existing selected-profile, GNFX and GNMV loading/progress behavior and per-instance isolation remain valid; historical-SRAM and preserve-current-SRAM behavior remain distinct from native receipt ownership and frontend raw SAVE_RAM.
-**Plans**: 5/6 plans executed across 5 waves. Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete. At `1fb03578` on 2026-12-11, the ordered actual re-acquisition passed isolated witness refresh with pin preflight before/after, input compatibility, route and matched audio with strict validators, and the continuation actual plus its strict validator (117.041 s + 2.341 s), exercising the repaired bounded suffix deadline. The policies stage then cleared the sequence-reset `audio-frames` stage but failed after 105.793 s at `continuation-witness`: the `restore-history` importer startup-history native `local-export` with the current SRAM produced no full raw frame at the capture boundary (`capture-boundary-has-full-raw-frame observed=0`; 0 cycles/video/audio/state bytes), so the independent reset-prefix result was missing. The `preserve-current` policy, the policies strict validator and the five final no-launch validators did not run. The exact failure is preserved and the next bounded action needs human authorization: review/repair that startup-history witness or justify a re-run under the unchanged schedule and caps. FRONT-04 and Phase 09 remain incomplete.
+**Plans**: 6/6 plans complete across 5 waves. Plan 09-04's offline docs/validator work, independent review and full public CTest gate are complete. The earlier `1fb03578` policies failure was repaired by the unrendered reset-prefix admission and public-writer timing fixes. The final settled-source campaign at `ce73ed6d` on 2026-12-12 passed input compatibility (43.289 s + 0.220 s), route (76.026 s + 0.230 s), audio (139.423 s, finalize 2.075 s, validate 2.121 s), continuation (126.083 s + 2.380 s) and both SRAM policies (251.367 s + 2.297 s), with all five no-launch validators, the focused isolated CTest (6/6) and the docs/rights gate passing. Earlier failures and campaigns remain preserved. The independent verifier passed 8/8 must-haves; FRONT-04 and Phase 09 are complete.
 Plans:
 - [x] 09-06-PLAN.md
 
@@ -156,9 +156,9 @@ Plans:
 - [x] 09-04-PLAN.md — Offline docs/privacy and source-bound validator implementation, independent review, and full public CTest gate complete (140/140).
 
 **Wave 5** *(depends on 09-04; actual acceptance in progress)*
-- [ ] 09-05-PLAN.md — Refresh current-source route/audio and prove actual fresh-process continuation under both SRAM policies.
+- [x] 09-05-PLAN.md — Refresh current-source route/audio and prove actual fresh-process continuation under both SRAM policies.
 
-**Current route:** Complete Phase 08 aggregation and its installed Nyquist, security, review/disposition and fresh-verifier gates. Then freeze/review shared helpers, refresh Phase 09 Task 01, and continue Tasks 02/03 under their existing limits. The retained [Task 01 report](phases/09-last-blade-2-and-safe-progress/09-05-01-INPUT-COMPATIBILITY.md) binds its actual pass; it does not qualify subsequent helper revisions. Bounded frontend tests and owned-PID activation remain authorized for this autonomous run. Keep before/after process-set guards and cleanup; CUA app/path binding and OS permission changes remain outside this route. Phase 10 depends on accepted Phases 08 and 09.
+**Current route:** Phases 08 and 09 are accepted; Phase 08's re-verification is refreshed for the Phase 09 rights-bookkeeping delta. Proceed to Phase 10 (downloaded player proof and libfuturo handoff) under the authorized autonomous run. Bounded frontend tests and owned-PID activation remain authorized. Keep before/after process-set guards and cleanup; CUA app/path binding and OS permission changes remain outside this route. Phase 10 depends on accepted Phases 08 and 09, both now complete.
 **UI hint**: no
 
 ### Phase 10: Downloaded player proof and libfuturo handoff
@@ -250,7 +250,7 @@ incomplete until its installed phase-level gates pass.
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 08. ZIP and BIOS first play | v0.3 | 16/16 | Complete    | 2026-12-11 |
-| 09. Last Blade 2 and safe progress | v0.3 | 5/6 | Wave 4 offline acceptance complete (140/140; review clear); at 23d9ad5e continuation and its strict validator pass, SRAM restore-history policies still fail at audio-frames (post-reset row reset=0; preserved); FRONT-04 pending | - |
+| 09. Last Blade 2 and safe progress | v0.3 | 6/6 | Complete    | 2026-12-12 |
 | 10. Downloaded player proof and libfuturo handoff | v0.3 | 0/TBD | Not started | - |
 
 **Coverage:** 12/12 approved requirements mapped exactly once; no orphans or

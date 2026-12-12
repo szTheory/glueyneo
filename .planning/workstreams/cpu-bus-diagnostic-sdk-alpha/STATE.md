@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and libfuturo readiness
-current_phase: 09
-current_phase_name: Last Blade 2 and safe progress
-current_plan: 6
-status: halted
-stopped_at: 09-06 re-acquisition at 1fb03578 passes input compatibility, route/audio, continuation and four strict validators, then policies fails at continuation-witness in the restore-history importer startup-history native witness (capture-boundary-has-full-raw-frame observed=0; 0 cycles/video/audio/state); policies validator and five final validators did not run; 09-05 and 09-06 remain incomplete
-last_updated: "2026-12-11T20:02:05.000Z"
-state_head: 1fb03578b19824fe290ea8d7bf8c1397f9f1115b
+current_phase: 10
+current_phase_name: Downloaded player proof and libfuturo handoff
+current_plan: Not started
+status: planning
+stopped_at: Phase 09 complete, ready to plan Phase 10
+last_updated: "2026-12-12T16:19:59.964Z"
+state_head: 0655969e5bf25960488090e49ea55f68b30eeccf
 progress:
   total_phases: 3
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 22
-  completed_plans: 21
-  percent: 33
-last_activity: 2026-12-11
-last_activity_desc: Re-ran Plan 09-06 Task 03 at 1fb03578: input compatibility, route, audio and continuation pass with strict validators; policies fails at continuation-witness in the restore-history startup-history native witness; policies and the five final validators did not run
+  completed_plans: 22
+  percent: 67
+last_activity: 2026-12-12
+last_activity_desc: "Phase 09 accepted at the settled source ce73ed6d: input compatibility, route, audio, continuation and both SRAM policies pass with strict validators; all five no-launch validators, the focused isolated CTest and the docs/rights gate pass; the independent verifier passed 8/8 must-haves; Phase 10 is next"
 ---
 
 # Project State
@@ -880,10 +880,10 @@ hold and failed attempts below remain historical evidence.
 
 ### Previous locked-session handoff — superseded by the active resumption above
 
-Phase: 09 — Last Blade 2 and safe progress
-Current Plan: 5
+Phase: 10 — Downloaded player proof and libfuturo handoff
+Current Plan: Not started
 Total Plans in Phase: 15
-Status: Ready to execute
+Status: Ready to plan
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.
 
@@ -903,7 +903,7 @@ Context can be cleared: these instructions and the linked phase notes own the ha
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
-Progress: [███░░░░░░░] 33%
+Progress: [███████░░░] 67%
 
 ## Performance Metrics
 
@@ -1374,7 +1374,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-12-11T18:09:19.047Z
-**Stopped at:** 09-06 halted at the post-exit duplicate-capture parser blocker; 09-05 remains incomplete
+**Stopped at:** Phase 09 complete, ready to plan Phase 10
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
