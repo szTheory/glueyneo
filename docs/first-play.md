@@ -11,6 +11,18 @@ private media acceptance remain pending. Player-package publication follows a
 separate shipping gate. No game or BIOS files are included.
 Use media only when you have the right to use it.
 
+## Install the labeled player prerelease
+
+The interim `v0.4.1-player.1` prerelease is a labeled, unsigned and
+not-notarized macOS arm64 player build. It is separate from the native SDK
+archives and is not a stable release. Download it with a command-line client,
+verify the published assets with `shasum -a 256 -c SHA256SUMS`, and follow the
+[macOS install guide](install-macos.md) for the `cores/`, `info/` and `system/`
+destinations. That guide also covers the `neogeo.zip` roles, the Load Core →
+Glueyneo → Load Content route, and the `glueyneo: MVS first fault:` line.
+It contains no game or BIOS files. The source-build route below remains the
+development path.
+
 ## Build the core and metadata
 
 Build on the same operating system and architecture where you will run

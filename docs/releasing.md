@@ -160,6 +160,77 @@ the current guard and archive scanner do not cover every such layout, and a
 clean scan does not qualify an unrecognized workspace. Separate path coverage
 and artifact validation are required before claiming those workspace profiles.
 
+## Interim player prerelease
+
+An interim player prerelease publishes the exact player artifact for an
+in-progress milestone without using the official `main`-based release flow.
+`.github/workflows/release.yml` remains the official release flow and is not
+changed by this interim path. The prerelease is disposable and clearly labeled;
+it is not a stable release. Autonomous publication is authorized by the
+workstream context decision D-01 and the project rule that automated releases
+are authorized within the selected step, so this runbook adds no separate human
+checkpoint.
+
+The current interim version is `0.4.1`, published as `v0.4.1-player.1` with
+macOS arm64 assets only. Execute the steps in this exact order:
+
+1. Commit the player documentation changes (`docs/install-macos.md`,
+   `docs/releasing.md`, `README.md`, `docs/first-play.md`) in the main
+   repository **before** creating the release tree. `copy_release_fixture`
+   copies only `git ls-files` entries, so uncommitted docs are absent from the
+   release source.
+2. Create a fresh public release tree from the tracked
+   `release_manifest.SOURCE_PATHS`. Reuse
+   `tests/consumers/test_release_consumer.py::copy_release_fixture` or
+   `git archive`; do not copy private planning, evidence or capture paths.
+3. Set `.release-please-manifest.json` in the release tree to the single value
+   `0.4.1`.
+4. Copy `docs/install-macos.md` to the release-tree root as `INSTALL.md`.
+5. Commit one public root commit in the release tree.
+6. Run `python3 tools/verify_playable.py --check-docs` in the release tree.
+   Rebind only the rights rows that the gate reports to the release commit;
+   do not widen the rebinding to unrelated rows.
+7. Commit that rebinding and use the resulting final commit as
+   `<release-commit>`. The release tree must be clean before the build.
+8. Build on a macOS arm64 host:
+
+   ```sh
+   python3 tools/release_manifest.py build \
+     --repo <release-repo> --commit <release-commit> \
+     --output-dir <out> --workspace-dir <neutral-temp>
+   ```
+
+9. Verify the player archive with
+   `tests/consumers/check_package.py::verify_player_bundle` against the exact
+   source commit, version, platform and source-archive digest.
+10. Write `SHA256SUMS` over the raw `.dylib`, `.info`, the player, source and
+    SDK archives, and `INSTALL.md`. It does not cover the `.sha256` sidecar or
+    itself.
+11. Push the release commit and tag, then create a staged draft:
+
+    ```sh
+    gh release create v0.4.1-player.1 --draft --prerelease \
+      --title "Glueyneo player prerelease 0.4.1 (macOS arm64)" \
+      --notes-file <notes> <assets...>
+    ```
+
+12. Upload every asset plus `SHA256SUMS`, verify every uploaded asset digest
+    and the `SHA256SUMS` contents, then publish the prerelease:
+
+    ```sh
+    gh release edit v0.4.1-player.1 --draft=false
+    ```
+
+The `v0.4.1-player.1` source archive is built from the wave-1 release commit
+and therefore excludes `docs/libfuturo-handoff.md`, which is added in wave 3.
+The official v0.3 release source archive, built from `main` after Phase 10
+merges, includes it because `docs` is in `release_manifest.SOURCE_PATHS`. Do
+not claim the prerelease source archive contains the handoff.
+
+The release carries macOS arm64 assets only. The Linux x86_64 identity check
+uses the existing published `v0.4.0-player.1` assets and publishes no new Linux
+artifacts.
+
 ## Current qualification boundary
 
 The local recovery fixtures cover exact and partial drafts, retry lookup when

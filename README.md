@@ -2,9 +2,11 @@
 
 Glueyneo is a C17 Neo Geo MVS/AES core and SDK project. The source tree contains
 a Libretro adapter and a bounded MVS ZIP loader, but no released Libretro
-core/info package. The published SDK packages are native C libraries; they
-cannot be installed as RetroArch cores. Build the adapter from source with the
-[first-play guide](docs/first-play.md).
+core/info package. The labeled `v0.4.1-player.1` prerelease is interim, separate
+from the SDK and not a stable release. The published SDK packages are native C
+libraries; they cannot be installed as RetroArch cores. Build the adapter from
+source with the [first-play guide](docs/first-play.md), or use the
+[macOS install guide](docs/install-macos.md) for the labeled prerelease.
 
 The adapter recognizes `.bin`, `.gnmv`, and `.zip` content. The source includes
 selected MSX and later-revision Last Blade 2 ZIP profiles, each requiring its
