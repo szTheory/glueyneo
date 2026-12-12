@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 10 DEL-08 report completeness and privacy regressions."""
+"""Phase 10 report completeness and privacy regressions."""
 
 from __future__ import annotations
 
@@ -8,8 +8,10 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-REPORT = (ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/"
-          "10-downloaded-player-proof-and-libfuturo-handoff/10-DEL08-REPORT.md")
+PHASE_DIR = (ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/"
+             "10-downloaded-player-proof-and-libfuturo-handoff")
+REPORT = PHASE_DIR / "10-DEL08-REPORT.md"
+PHASE_REPORT = ROOT / "10-PHASE-REPORT.md"
 BINDING_MANIFEST_SHA256 = (
     "80a5bf2fe4706ecf2528bfdddcc8334f33f946c9da7fe78ee932272b53575e9f"
 )
@@ -28,11 +30,17 @@ PHASE09_RECEIPT_SHA256 = (
 )
 SETTLED_SOURCE = "ce73ed6d8a2506806e2fab0758ce29a7c95e7e7a"
 EARLIER_CAMPAIGN = "af8ad9be1b3c02ad0750795ca8409b1bcd13bed2"
+LIBFUTURO_PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
+FORBIDDEN_PATTERNS = (
+    r"/Users/", r"/home/", r"[A-Za-z]:[\\/]Users",
+    r"\.png\b", r"\.wav\b", r"\.rastate\b", r"captures/",
+)
 
 
 class Phase10ReportTests(unittest.TestCase):
     def setUp(self) -> None:
         self.text = REPORT.read_text(encoding="utf-8")
+        self.phase_text = PHASE_REPORT.read_text(encoding="utf-8")
 
     def test_report_contains_required_evidence_classes_and_receipt_hashes(self) -> None:
         for label in (
@@ -47,12 +55,9 @@ class Phase10ReportTests(unittest.TestCase):
             self.assertIn(digest, self.text)
 
     def test_report_contains_no_absolute_paths_or_capture_files(self) -> None:
-        forbidden = (
-            r"/Users/", r"/home/", r"[A-Za-z]:[\\/]Users",
-            r"\.png\b", r"\.wav\b", r"\.rastate\b", r"captures/",
-        )
-        for pattern in forbidden:
-            self.assertIsNone(re.search(pattern, self.text), pattern)
+        for text in (self.text, self.phase_text):
+            for pattern in FORBIDDEN_PATTERNS:
+                self.assertIsNone(re.search(pattern, text), pattern)
 
     def test_report_cites_ignored_binding_manifest_sha256(self) -> None:
         self.assertIn(
@@ -74,24 +79,34 @@ class Phase10ReportTests(unittest.TestCase):
         self.assertIn("No private commercial scope was re-run", self.text)
         self.assertIn("Linux x86_64 gameplay", self.text)
         self.assertIn("no Linux asset exists", self.text)
+        for fragment in (
+                "DEL-08", "HOST-01", "v0.4.1-player.1", LIBFUTURO_PIN,
+                "macOS arm64 only", "No Linux gameplay",
+                "No commercial-media re-run", "No libfuturo adapter implementation",
+                "No stable package publication"):
+            self.assertIn(fragment, self.phase_text)
+        self.assertIn("unavailable", self.phase_text)
+        self.assertIn("_frontend_core_build_is_fresh", self.phase_text)
 
     def test_report_distinguishes_settled_source_from_earlier_campaign(self) -> None:
-        settled = re.search(
-            r"settled acceptance source is `" + re.escape(SETTLED_SOURCE) + r"`",
-            self.text)
-        self.assertIsNotNone(settled)
-        self.assertEqual(self.text.count(EARLIER_CAMPAIGN), 1)
-        window_start = self.text.index(EARLIER_CAMPAIGN) - 120
-        window_end = self.text.index(EARLIER_CAMPAIGN) + 260
-        window = self.text[max(0, window_start):window_end]
-        self.assertIn("earlier campaign provenance", window)
-        self.assertIn("never the binding", window)
+        for text in (self.text, self.phase_text):
+            settled = re.search(
+                r"settled acceptance source is `" + re.escape(SETTLED_SOURCE) + r"`",
+                text)
+            self.assertIsNotNone(settled)
+            self.assertEqual(text.count(EARLIER_CAMPAIGN), 1)
+            window_start = text.index(EARLIER_CAMPAIGN) - 120
+            window_end = text.index(EARLIER_CAMPAIGN) + 260
+            window = text[max(0, window_start):window_end]
+            self.assertIn("earlier campaign provenance", window)
+            self.assertIn("never the binding", window)
 
     def test_report_records_source_archive_handoff_exclusion(self) -> None:
-        self.assertIn("`v0.4.1-player.1` source archive excludes", self.text)
-        self.assertIn("docs/libfuturo-handoff.md", self.text)
-        self.assertIn("official v0.3 release source archive includes", self.text)
-        self.assertIn("does not claim the prerelease", self.text)
+        for text in (self.text, self.phase_text):
+            self.assertIn("`v0.4.1-player.1` source archive excludes", text)
+            self.assertIn("docs/libfuturo-handoff.md", text)
+            self.assertIn("official v0.3 release source archive includes", text)
+            self.assertIn("does not claim the prerelease", text)
 
 
 if __name__ == "__main__":
