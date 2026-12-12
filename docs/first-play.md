@@ -8,8 +8,8 @@ in RetroArch 1.22.2 on macOS arm64; other titles, routes and frontend platforms
 remain unqualified. The later-revision Last Blade 2 source profile is also
 implemented; its current-source route, audio, fresh-process restore and both
 SRAM policies pass the same bounded local macOS arm64 qualification with
-privately retained receipts, while its private media acceptance remains
-pending. Player-package publication follows a
+privately retained receipts. Its private media acceptance, other frontend
+platforms and general game compatibility remain pending. Player-package publication follows a
 separate shipping gate. No game or BIOS files are included.
 Use media only when you have the right to use it.
 
