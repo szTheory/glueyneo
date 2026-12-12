@@ -341,8 +341,30 @@ actual policy run, because the campaign stopped earlier in the ordered
 sequence.
 
 No cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or
-strict validator changed. No requirement, FRONT-04 or Phase 09 acceptance is
-claimed; both remain incomplete.
+strict validator changed. That failed campaign did not claim acceptance; the
+current-source acceptance below supersedes its "incomplete" status.
+
+## Current-source acceptance (2026-12-12)
+
+After the bounded observation, writer-timing, startup-witness and deadline
+repairs, the ordered actual campaign at `c477e2b3` passed every stage on the
+pinned macOS arm64 RetroArch 1.22.2 route. Input compatibility took 47.383 s
+with a 0.233 s strict validation; the fixed route took 48.009 s with a 0.254 s
+validation; matched audio took 140.299 s, finalization 2.205 s and validation
+2.087 s. Fresh-process continuation then passed in 109.172 s with a 2.574 s
+validation, and both SRAM policies passed in 212.059 s with a 2.542 s
+validation. All five no-launch validators revalidated the raw receipts, and
+every stage ended with an empty owned-frontend set.
+
+The continuation receipt records the exporter exiting before the distinct fresh
+importer, the imported container and restored payload matching the capture,
+saved and restored memory equal, the four-frame suffix, and the independent
+reset-prefix witness. The policies receipt records `restore-history` restoring
+the historical SRAM and `preserve-current` retaining the current SRAM with its
+hybrid witness, with autosave disabled. The acceptance is bounded to this route
+and these callback/video/SRAM claims: it is emulator continuation, not the
+game's own durable save or crash durability, and it makes no broad hardware,
+platform or whole-game claim.
 
 ## Local command and evidence limits
 

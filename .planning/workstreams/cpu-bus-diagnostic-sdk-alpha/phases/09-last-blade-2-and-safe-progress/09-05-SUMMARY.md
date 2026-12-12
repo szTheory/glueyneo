@@ -53,7 +53,7 @@ coverage:
     requirement: FRONT-04
     verification:
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at af8ad9be (pass 151.039 s; validate 3.186 s)"
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode continuation at c477e2b3 (pass 109.172 s; validate 2.574 s); earlier af8ad9be pass 151.039 s + 3.186 s retained"
         status: pass
     human_judgment: false
   - id: D2
@@ -61,14 +61,14 @@ coverage:
     requirement: FRONT-04
     verification:
       - kind: e2e
-        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies at af8ad9be (pass 230.381 s; validate 2.390 s)"
+        ref: "python3 tools/mvs/qualify_local_lb2.py --mode policies at c477e2b3 (pass 212.059 s; validate 2.542 s); earlier af8ad9be pass 230.381 s + 2.390 s retained"
         status: pass
     human_judgment: false
   - id: D3
     description: "Five final no-launch validators over the current-source receipts"
     verification:
       - kind: e2e
-        ref: "final input-compatibility/route/audio/continuation/policies --validate-receipt (all pass)"
+        ref: "final input-compatibility/route/audio/continuation/policies --validate-receipt at c477e2b3 (all pass)"
         status: pass
     human_judgment: false
 
@@ -89,18 +89,23 @@ status: complete
 
 ## Accomplishments
 
-- Actual input compatibility, fixed route and matched audio pass with their strict validators (44–78 s, 49 s, 140 s respectively).
-- Actual continuation passes in 151.039 s and its strict validator in 3.186 s: the exporter exits before the fresh importer, the imported container and restored payload match, saved and restored memory are equal, and the four-frame suffix plus independent reset-prefix witness complete.
-- Actual SRAM policies pass in 230.381 s and their strict validator in 2.390 s: `restore-history` restores the historical SRAM and `preserve-current` retains the current SRAM with its hybrid witness; autosave is disabled and the public writer's read-before-write and writeback evidence agree.
+- Actual input compatibility, fixed route and matched audio pass with their strict validators (47.4 s, 48.0 s, 140.3 s respectively).
+- Actual continuation passes in 109.172 s and its strict validator in 2.574 s: the exporter exits before the fresh importer, the imported container and restored payload match, saved and restored memory are equal, and the four-frame suffix plus independent reset-prefix witness complete.
+- Actual SRAM policies pass in 212.059 s and their strict validator in 2.542 s: `restore-history` restores the historical SRAM and `preserve-current` retains the current SRAM with its hybrid witness; autosave is disabled and the public writer's read-before-write and writeback evidence agree.
 - All five final no-launch validators pass against the current-source receipts.
 - Every stage confirmed an empty owned-frontend set; no cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or strict validator was relaxed.
 
 ## Evidence
 
-- Fresh private overlay: `local/qualification/phase09/current-20261212T023855Z-b5730fb8d5ab.env`.
-- Input compatibility: `build/phase09/input-compat-strict-69f856f5efd14024bbc42874039e5183/` (47.602 s + 0.278 s).
-- Route/audio: `build/phase09/route-audio-2bd8291bb2cb4ec4b1fa139a86903aab/` (route 48.871 s, validate-route 0.335 s, prepare 0.332 s, audio 140.210 s, finalize 2.271 s, validate-audio 2.150 s).
-- Continuation/policies: `build/phase09/continuation-policies-sampled-bb3bb06789de456abc56bc4a17a01d02/` (continuation 151.039 s, validate-continuation 3.186 s, policies 230.381 s, validate-policies 2.390 s, five final validators 0.223–2.442 s).
+Current-source re-acceptance at `c477e2b3` (2026-12-12), after the code-review fixes changed the witness and state runner. The manifests pin witness `09524ad5…`; the earlier `af8ad9be` campaign remains preserved as historical evidence.
+
+- Private overlays: `local/qualification/phase09/current-20261212T151055Z-a4dd00a40964.env` (input compatibility/route) and `...-r3.env` (audio onward).
+- Input compatibility: `...-input-compat/` (47.383 s + 0.233 s).
+- Route: `...-route/` (48.009 s + 0.254 s).
+- Audio: `...-audio-r3/` (140.299 s, finalize 2.205 s, validate 2.087 s).
+- Continuation/policies: `...-audio-r3/` (continuation 109.172 s, validate 2.574 s; policies 212.059 s, validate 2.542 s; five final validators pass).
+- Preserved failures: `...-audio/` stopped at `shared-screenshot-directory-unavailable` because the fresh audio root lacked its screenshot directory; `...-audio-r2/` passed audio but its continuation was rejected post-run with `private core catalog path is not owner-only and direct` because the runner omitted `umask 077`. Neither was a source defect; both receipts remain.
+- Earlier accepted campaign at `af8ad9be`: input compatibility `build/phase09/input-compat-strict-dd8fdd4a904c4c8c93c337eee8583ba2/` (47.602 s + 0.278 s); route/audio `build/phase09/route-audio-2bd8291bb2cb4ec4b1fa139a86903aab/`; continuation/policies `build/phase09/continuation-policies-sampled-bb3bb06789de456abc56bc4a17a01d02/` (continuation 151.039 s, policies 230.381 s).
 
 ## Deviations from Plan
 

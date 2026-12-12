@@ -98,7 +98,7 @@ No manual activation is required by default. The actual-RetroArch route should u
 - [x] Feedback latency measured; the focused 12-test slice took 95.83 seconds and exceeded the 30-second target.
 - [x] Set `nyquist_compliant: true` after the actual Wave 5 evidence closed the deferred items.
 
-**Approval:** Offline Wave 4 implementation review, the full public-suite gate and the actual Wave 5 route/audio/continuation/policies campaign at `af8ad9be` are clear. All four phase requirements have automated verification.
+**Approval:** Offline Wave 4 implementation review, the full public-suite gate and the actual Wave 5 route/audio/continuation/policies campaign at `c477e2b3` on 2026-12-12 are clear. All four phase requirements have automated verification. The earlier `af8ad9be` campaign remains preserved as historical evidence.
 
 ## Validation Audit 2026-12-12
 
