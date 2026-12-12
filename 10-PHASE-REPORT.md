@@ -17,7 +17,7 @@ supplied a source-linked native provider handoff for a libfuturo integrator. It
 did not add libfuturo adapter or registration code, extend the libfuturo
 interface, or claim Linux gameplay, commercial-media re-runs, or a stable
 package. The detailed DEL-08 evidence is in
-[10-DEL08-REPORT.md](10-DEL08-REPORT.md); this report summarizes both
+[10-DEL08-REPORT.md](.planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/10-downloaded-player-proof-and-libfuturo-handoff/10-DEL08-REPORT.md); this report summarizes both
 requirements and records the final gate results.
 
 ## 2. DEL-08: downloaded player proof
