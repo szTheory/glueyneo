@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.3
 milestone_name: Ordinary ZIP play and libfuturo readiness
-current_phase: 10
 current_plan: Not started
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 10 complete — all phases complete
-last_updated: "2026-12-12T20:57:25.356Z"
-state_head: 8da0b1b90d4a624d4221d7409cd6f4b15f1aee15
+last_updated: "2026-12-12T22:37:47.224Z"
+last_activity: 2026-12-12
+last_activity_desc: Milestone v0.3 completed and archived
+state_head: c10fcd5d73ac82318228263ea6b1961c348d247f
 progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 25
   completed_plans: 25
   percent: 100
-last_activity: 2026-12-12
-last_activity_desc: "Phase 09 accepted at the settled source ce73ed6d: input compatibility, route, audio, continuation and both SRAM policies pass with strict validators; all five no-launch validators, the focused isolated CTest and the docs/rights gate pass; the independent verifier passed 8/8 must-haves; Phase 10 is next"
+current_phase: 10
 ---
 
 # Project State
@@ -30,8 +30,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Current Plan: Not started
-Total Plans in Phase: 3
+Phase: Milestone v0.3 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-12 — Milestone v0.3 completed and archived
 
 ### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
 
@@ -885,7 +887,7 @@ hold and failed attempts below remain historical evidence.
 Phase: 10
 Current Plan: Not started
 Total Plans in Phase: 3
-Status: All phases complete
+Status: v0.3 milestone complete
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.
 
@@ -2043,3 +2045,15 @@ frozen and reviewed. The authorized autonomous scope is Phases 08, 09 and 10;
 future backlog 999.1 is excluded. No user action is needed while root continues
 this run. Keep this checkout and its ignored qualification/build evidence; a
 fresh clone does not contain the private fixtures, receipts, captures and pins.
+
+## Deferred Items
+
+| Item | Category | Status | Disclosed |
+|------|----------|--------|-----------|
+| Phase 08 UAT partial (`08-UAT.md`, 0 pending scenarios) | uat_gaps | deferred | 2026-12-12 |
+| Phase 08 vendored YMFM unused-parameter warnings | deferred_items | deferred | 2026-12-12 |
+| Phase 08 Plan 13 full-suite identity-context failure | deferred_items | deferred | 2026-12-12 |
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone

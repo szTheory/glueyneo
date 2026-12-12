@@ -1,5 +1,34 @@
 # Milestones: Glueyneo
 
+## v0.3 Ordinary ZIP play and libfuturo readiness (Shipped: 2026-12-12)
+
+**Phases completed:** 3 phases, 25 plans, 57 tasks
+
+**Key accomplishments:**
+- A buffer-only C17 ZIP module now validates complete archives before routing normalized MVS media through the existing importer contract.
+- Selected MSX ZIPs now resolve complete pinned role images, preserve native continuation across equivalent packaging, and expose bounded test-only allocation and concurrency evidence.
+- The libretro core now loads whole ZIPs through deterministic BIOS lookup and native MVS admission while preserving bounded fullpath fallbacks.
+- Failed ZIP/BIOS loads now report a fixed recovery message and can be followed by valid media in the same frontend process, while native rejected replacement retains the live machine and pending save ownership.
+- Libretro runtime, info metadata, package paths, and player guidance now share one checked source identity and bounded content contract.
+- The fresh
+- Three platform player bundles now derive from existing static installs and enter the release contract without claiming publication.
+- Current public ZIP sources, rights records, CI routing, sanitizer coverage, and offline release consumers now pass; actual private playback and publication remain unverified.
+- The ordinary ZIP CLI now constructs a pinned, owned two-child recovery lifecycle and serializes its same-run evidence through the existing fail-closed validator.
+- Interrupted CMake identity pairs and player archives remain private or fail closed until complete metadata and runtime identity checks pass.
+- Five isolated Node targets now bind each ZIP/BIOS prohibition to a content-aware Python check and paired synthetic controls.
+- Five original Phase 08 prohibitions now map to isolated installed checks with named clean and violation evidence.
+- Exact recovery, prohibition and rights evidence is now registered in existing consumers, with full-suite failures and held acceptance kept explicit.
+- Restored the exact source-byte, disposition, and frontend-provenance bindings for G-08-3 without widening the Phase 06/08 source set or changing any requirement outcome.
+- The selected LB2 ZIP now reaches a verified first-match exchange through the pinned frontend, and its matched 120-row callback audio pair passes the evidence-bound acceptance checks.
+- LB2 now has profile-specific state identity and GNSV eligibility, with old MSX snapshots, rejected imports, independent processes, and mixed-profile owners covered by regression evidence.
+- The pinned LB2 ZIP/system-BIOS route now passes actual fresh-process continuation and both SRAM policies, with strict no-launch validation of every receipt.
+- At `1fb03578` the fresh importer's bounded suffix stage completes under its own deadline: the ordered actual campaign passes input compatibility, route, matched audio and the continuation actual plus its strict validator. The SRAM policies then clear the sequence-reset `audio-frames` stage but fail in the `restore-history` importer startup-history witness at `continuation-witness`: the native `local-export` with the current SRAM emits no full raw frame at the capture boundary (`capture-boundary-has-full-raw-frame observed=0`; 0 cycles, 0 video, 0 audio, 0 state bytes), so the independent reset-prefix result is missing. The policies strict validator and the five final validators did not run; FRONT-04 and Phase 09 remain incomplete.
+- Published and proved the exact v0.4.1-player.1 macOS arm64 player artifact through anonymous download, SHA256SUMS, isolated install, public GNFX input and public sound audio under RetroArch 1.22.2.
+- Bound the retained Phase 08/09 commercial-scope receipts by exact identity, revalidated the five Phase 09 strict validators on rebound fresh copies, verified the existing v0.4.0-player.1 Linux artifact identity without loading it, and wrote the tracked three-class DEL-08 report.
+- Supplied a source-linked libfuturo provider handoff pinned to `3986194f`, protected it with a contract test, and wrote the final Phase 10 report covering DEL-08 and HOST-01 with exact gate results and explicit limits.
+
+---
+
 ## v0.2 Playable continuation and durable saves (Shipped: 2026-10-30)
 
 **Delivered:** Accepted native continuation and durable MVS SRAM, pinned actual RetroArch policies, runnable installed examples and source-bound SDK delivery. Public SDK v0.2.3 retains its immutable source/artifact identity.

@@ -1,0 +1,10 @@
+{
+  "command": "PYTHONPATH=tests/libretro python3 -m unittest test_frontend_replay.ReplayTests.test_audio_binding_requires_stages_contract_converter_and_complete_receipt",
+  "exitCode": 1,
+  "output": "F\n======================================================================\nFAIL: test_audio_binding_requires_stages_contract_converter_and_complete_receipt (test_frontend_replay.ReplayTests)\n----------------------------------------------------------------------\nTraceback: replay_binding rejected the audio-only invocation because its captures list was empty; the test then failed its intended behavior assertion.\nAssertionError: ZIP audio replay must validate complete callback audio without screenshots\n----------------------------------------------------------------------\nRan 1 test in 0.014s\n\nFAILED (failures=1)",
+  "targetTest": "test_audio_binding_requires_stages_contract_converter_and_complete_receipt",
+  "targetFile": "tests/libretro/test_frontend_replay.py",
+  "expected": "A ZIP audio-bound replay invocation with complete audio and video callback evidence can validate with zero screenshots.",
+  "actual": "The focused test failed because replay evidence rejects an empty captures list before audio receipt validation.",
+  "semanticAssessment": "The named unittest reached the new audio-only ZIP case after all existing audio binding and corruption checks passed. It failed on the absent screenshot-free receipt behavior, not on fixture setup or an unrelated parse error."
+}

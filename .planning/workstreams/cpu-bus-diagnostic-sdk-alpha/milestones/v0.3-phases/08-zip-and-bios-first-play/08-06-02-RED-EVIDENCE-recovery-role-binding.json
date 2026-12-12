@@ -1,0 +1,10 @@
+{
+  "command": "PYTHONPATH=/private/tmp/phase08-red-identities/repo/tests/libretro:/private/tmp/phase08-red-identities/repo/tests/mvs python3 -B -m unittest test_mvs_qualification.Phase08RecoveryContinuationCliTests.test_ordered_zip_manifest_identity_is_role_bound_for_recovery",
+  "exitCode": 1,
+  "output": "E\n======================================================================\nERROR: test_ordered_zip_manifest_identity_is_role_bound_for_recovery (test_mvs_qualification.Phase08RecoveryContinuationCliTests)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/phase08-red-identities/repo/tests/mvs/test_mvs_qualification.py\", line 1654, in test_ordered_zip_manifest_identity_is_role_bound_for_recovery\n    self.assertEqual([row[\"role\"] for row in bound], [\"game_zip\", \"bios_zip\"])\n                                             ^^^^^\nTypeError: 'NoneType' object is not iterable\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (errors=1)\n",
+  "targetTest": "test_ordered_zip_manifest_identity_is_role_bound_for_recovery",
+  "targetFile": "tests/mvs/test_mvs_qualification.py",
+  "expected": "Manifest-ordered ZIP identities are tagged as game then BIOS before the owned recovery producer receives them, and the digest reader resolves both roles.",
+  "actual": "The recovery input identity helper returned no role-bound identity, so the new regression failed before the recovery producer call.",
+  "semanticAssessment": "The named test error occurs in its first role-binding assertion with no GUI execution; the helper's implementation resolves the manifest's established game-then-BIOS ordering and passes the regression."
+}

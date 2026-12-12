@@ -1,0 +1,10 @@
+{
+  "command": "python3 tests/mvs/test_mvs_qualification.py --importer build/owned-debug/mvs_importer --mode archive-mutation",
+  "exitCode": 1,
+  "output": "test_selected_archive_structure_is_fully_validated_before_membership (__main__.ImporterTests.test_selected_archive_structure_is_fully_validated_before_membership) ... ok\ntest_selected_renamed_members_normalize_to_same_media_identity (__main__.ImporterTests.test_selected_renamed_members_normalize_to_same_media_identity) ... ok\ntest_selected_import_reports_bounded_allocation_and_candidate_stats (__main__.ImporterTests.test_selected_import_reports_bounded_allocation_and_candidate_stats) ... FAIL\n\n======================================================================\nFAIL: test_selected_import_reports_bounded_allocation_and_candidate_stats (__main__.ImporterTests.test_selected_import_reports_bounded_allocation_and_candidate_stats)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"tests/mvs/test_mvs_qualification.py\", line 2706, in test_selected_import_reports_bounded_allocation_and_candidate_stats\n    self.assertEqual(len(reports), 1, imported.stderr)\nAssertionError: 0 != 1 : \n\n----------------------------------------------------------------------\nRan 3 tests in 4.861s\n\nFAILED (failures=1)",
+  "targetTest": "test_selected_import_reports_bounded_allocation_and_candidate_stats",
+  "targetFile": "tests/mvs/test_mvs_qualification.py",
+  "expected": "A successful selected import reports live bytes, peak bytes, allocation attempts, and candidate attempts from test-only parser hooks.",
+  "actual": "The selected import succeeded but produced no test-only stats report.",
+  "semanticAssessment": "The new named test ran the successful import path and failed only because the planned bounded-allocation and candidate instrumentation is absent."
+}
