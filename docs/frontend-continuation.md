@@ -408,7 +408,8 @@ This isolation follows a successful bounded first-pause diagnostic with the
 owned catalog and unchanged pause helper. The historical NULL-string
 GET_STATUS crash's selected source branch remains unknown. The diagnostic did
 not save or import state or prove SRAM behavior; production continuation and
-policy acceptance still require fresh source-bound actuals. The existing exact
+policy acceptance were subsequently proven at the settled source with
+privately retained receipts. The existing exact
 input prefix, two-query pause assurance, complete-row equality, state/guest/SRAM
 checks, VSync setting and time/frame limits remain in force.
 
