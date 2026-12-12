@@ -209,16 +209,16 @@ macOS arm64 assets only. Execute the steps in this exact order:
 11. Push the release commit and tag, then create a staged draft:
 
     ```sh
-    gh release create v0.4.1-player.1 --draft --prerelease \
+    gh release create --draft --prerelease \
       --title "Glueyneo player prerelease 0.4.1 (macOS arm64)" \
-      --notes-file <notes> <assets...>
+      --notes-file <notes> v0.4.1-player.1 <assets...>
     ```
 
 12. Upload every asset plus `SHA256SUMS`, verify every uploaded asset digest
     and the `SHA256SUMS` contents, then publish the prerelease:
 
     ```sh
-    gh release edit v0.4.1-player.1 --draft=false
+    gh release edit --draft=false v0.4.1-player.1
     ```
 
 The `v0.4.1-player.1` source archive is built from the wave-1 release commit
