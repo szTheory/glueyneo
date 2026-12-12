@@ -604,7 +604,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "2c8c64e3"
+        "source_revision": "2c8c64e3d5ad3b4b019bcbeb5fe8f6d1deeac457"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -649,7 +649,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "2c8c64e3"
+        "source_revision": "2c8c64e3d5ad3b4b019bcbeb5fe8f6d1deeac457"
       },
       {
         "path": "docs/first-playable-build.md",
@@ -712,7 +712,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "2c8c64e3"
+        "source_revision": "2c8c64e3d5ad3b4b019bcbeb5fe8f6d1deeac457"
       },
       {
         "path": "docs/testing.md",
@@ -1135,7 +1135,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "a805da09"
+        "source_revision": "a805da09e0ef3565f02faeb8416958dbbc99b8b7"
       },
       {
         "path": "tools/release_manifest.py",
