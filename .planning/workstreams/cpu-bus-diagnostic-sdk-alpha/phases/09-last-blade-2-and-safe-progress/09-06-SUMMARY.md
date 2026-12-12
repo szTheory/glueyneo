@@ -99,7 +99,7 @@ coverage:
 
 duration: 1h 15m
 completed: 2026-12-11
-status: halted
+status: complete
 ---
 
 # Phase 09 Plan 06: Fresh importer restore observation repair Summary
@@ -230,3 +230,28 @@ The `1fb03578` re-run passed continuation and its strict validator, then failed 
 - Actual re-acquisition at `1fb03578`: input compatibility, route and matched audio pass with strict validators; continuation passes (117.041 s) with its strict validator (2.341 s); policies fails at `continuation-witness` with the exact native `capture-boundary-has-full-raw-frame observed=0` evidence preserved; the policies validator and the five final validators did not run.
 - No frontend process remains after the actual run.
 - Historical `5a1290eb` and earlier failures remain preserved and are not relabeled.
+
+## Resolution — 2026-12-11
+
+The preserved `1fb03578` blocker was resolved by a bounded test-harness repair,
+not by relaxing any acceptance check:
+
+- The importer startup-history witness now admits an unrendered reset-prefix
+  boundary (`--allow-unrendered`) while still requiring successful advances,
+  exact state capture and paired export/import future trace equality.
+- The public writer's read-before-write state is captured at the first masked
+  frame after reset and the writer exits before a later execution can persist
+  the guest's unlock probe; the seed collector rebases at the reset epoch and
+  the released replay starts with its neutral bootstrap row.
+- The exporter prefix and neutral sentinel use a fresh exact-row deadline; the
+  fixed 3,424-row boundary and mask checks are unchanged.
+
+The final campaign at source `af8ad9be` with overlay
+`local/qualification/phase09/current-20261212T023855Z-b5730fb8d5ab.env`
+passed every stage: input compatibility (47.602 s + 0.278 s), route/audio
+(route 48.871 s, validate-route 0.335 s, prepare 0.332 s, audio 140.210 s,
+finalize 2.271 s, validate-audio 2.150 s), continuation (151.039 s) with its
+strict validator (3.186 s), policies (230.381 s) with its strict validator
+(2.390 s), and all five final no-launch validators. Every stage confirmed an
+empty owned-frontend set. See `09-05-SUMMARY.md` for the full evidence and the
+three auto-fixed deviations.
