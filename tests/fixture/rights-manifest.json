@@ -599,12 +599,12 @@
       },
       {
         "path": "README.md",
-        "bytes": 4228,
-        "sha256": "f7e6a0ac4bd98b082121099d90b0aa007ed81924aa4cd1be645b094fa2723782",
+        "bytes": 4413,
+        "sha256": "b4be23f0e46b09c465a8e4648ed1c5c7d2ebffaba466347e3cd20403839e5734",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "1166afd1c5af43a9a6dab6acae19f658cd62bdb0"
+        "source_revision": "85d0d9b1f0ce06755797a29aa454922ca1c25b91"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -644,12 +644,12 @@
       },
       {
         "path": "docs/first-play.md",
-        "bytes": 10734,
-        "sha256": "422a03bd9dc16660b7d20308bc43206772de097988e440f82c066eb5a7edd50e",
+        "bytes": 11406,
+        "sha256": "157257066fe5449d673e5884216203475827b652a749116fa3076c841a058b06",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "0c4e968fc551bc44652f11e28dbf932d53160d61"
+        "source_revision": "85d0d9b1f0ce06755797a29aa454922ca1c25b91"
       },
       {
         "path": "docs/first-playable-build.md",
@@ -707,12 +707,12 @@
       },
       {
         "path": "docs/releasing.md",
-        "bytes": 22847,
-        "sha256": "85ea0b4187746199d06f9b005d330aec21fd163cab52a0015ef2c6d6398e9a0a",
+        "bytes": 26226,
+        "sha256": "d70be502d11ea2cf1e39ee57fcd7c1aea73b62a4ddec507d223c29174dbb2e38",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "db26752013e0f806c10283dbbe1bf7f95518f2d1"
+        "source_revision": "85d0d9b1f0ce06755797a29aa454922ca1c25b91"
       },
       {
         "path": "docs/testing.md",
