@@ -698,6 +698,118 @@ def _load_delivered(download_dir: Path, work: Path, *, release_tag: str,
     }, bundle
 
 
+def _expected_platform_members(platform_name: str) -> set[str]:
+    if platform_name != "linux-x86_64":
+        raise DeliveredError("platform", f"unsupported identity platform: {platform_name}")
+    return ({"core/glueyneo_libretro.so", "info/glueyneo_libretro.info",
+             "docs/first-play.md", "LICENSE"}
+            | set(release_manifest.PLAYER_NOTICE_PATHS))
+
+
+def verify_platform_members(bundle_root: Path, *, version: str,
+                            platform_name: str) -> dict[str, object]:
+    """Validate a non-macOS player manifest and every member digest without loading it."""
+    manifest_path = bundle_root / "artifact-manifest.json"
+    _require_regular(manifest_path, "artifact manifest", maximum=1024 * 1024)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise DeliveredError("manifest", "player artifact manifest is unreadable") from error
+    source = manifest.get("source_archive") if isinstance(manifest, dict) else None
+    if (not isinstance(manifest, dict) or manifest.get("schema_version") != 1
+            or manifest.get("kind") != "player" or manifest.get("version") != version
+            or manifest.get("platform") != "linux"
+            or manifest.get("architecture") != "x86_64"
+            or manifest.get("configuration") != "Release"
+            or not isinstance(manifest.get("source_commit"), str)
+            or re.fullmatch(r"[0-9a-f]{40}", manifest["source_commit"]) is None):
+        raise DeliveredError("manifest", "player artifact manifest has a wrong platform or version identity")
+    if (not isinstance(source, dict) or set(source) != {"name", "sha256"}
+            or source.get("name") != f"glueyneo-source-{version}.tar.gz"
+            or re.fullmatch(r"[0-9a-f]{64}", str(source.get("sha256", ""))) is None):
+        raise DeliveredError("manifest", "player artifact manifest has a wrong source archive identity")
+    assets = manifest.get("assets")
+    expected = _expected_platform_members(platform_name)
+    if not isinstance(assets, list) or not assets:
+        raise DeliveredError("manifest", "player artifact manifest has no members")
+    records: dict[str, dict[str, object]] = {}
+    for item in assets:
+        if (not isinstance(item, dict) or set(item) != {"path", "size", "sha256"}
+                or not isinstance(item.get("path"), str)
+                or Path(item["path"]).is_absolute() or ".." in Path(item["path"]).parts
+                or "\\" in item["path"]
+                or type(item.get("size")) is not int
+                or not 0 <= item["size"] <= MAX_DOWNLOAD_BYTES
+                or re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", ""))) is None):
+            raise DeliveredError("manifest", "player artifact manifest has a malformed member")
+        if item["path"] in records:
+            raise DeliveredError("manifest", "player artifact manifest has a duplicate member")
+        candidate = bundle_root / item["path"]
+        _require_regular(candidate, item["path"], maximum=MAX_DOWNLOAD_BYTES)
+        if candidate.stat().st_size != item["size"] or sha256_file(candidate) != item["sha256"]:
+            raise DeliveredError("manifest", f"player member digest differs for {item['path']}")
+        records[item["path"]] = item
+    if set(records) != expected:
+        raise DeliveredError("manifest", "player artifact manifest does not cover exactly the delivered members")
+    return {
+        "source_commit": manifest["source_commit"],
+        "source_archive": source,
+        "members": [{"path": path, "size": records[path]["size"],
+                     "sha256": records[path]["sha256"]}
+                    for path in sorted(records)],
+        "artifact_manifest_sha256": sha256_file(manifest_path),
+    }
+
+
+def verify_platform_identity(download_dir: Path | None, work: Path, *,
+                             release_tag: str, version: str,
+                             platform_name: str) -> dict[str, object]:
+    """Verify an existing non-macOS artifact's download/archive/member identity only.
+
+    This mode never loads the shared object: no runtime loader, ``otool`` or
+    gameplay claim. It verifies the published ``SHA256SUMS``, safe-extracts the
+    player archive, and checks the manifest and every member digest.
+    """
+    if download_dir is None:
+        download_dir = work / "download"
+        download_release(release_tag, download_dir, version=version,
+                         platform_name=platform_name)
+    digest = verify_sha256sums(download_dir, version=version, platform_name=platform_name)
+    bundle, player_sha256 = extract_player_bundle(
+        download_dir, work / "extracted", version=version, platform_name=platform_name)
+    verified = verify_platform_members(bundle, version=version, platform_name=platform_name)
+    source_sha = digest["assets"][f"glueyneo-source-{version}.tar.gz"]
+    if verified["source_archive"]["sha256"] != source_sha:
+        raise DeliveredError("manifest", "player source archive differs from the published digest")
+    for raw_name, member in (("glueyneo_libretro.so", "core/glueyneo_libretro.so"),
+                             ("glueyneo_libretro.info", "info/glueyneo_libretro.info")):
+        raw = download_dir / raw_name
+        _require_regular(raw, raw_name, maximum=MAX_DOWNLOAD_BYTES)
+        member_record = next(item for item in verified["members"] if item["path"] == member)
+        if sha256_file(raw) != member_record["sha256"]:
+            raise DeliveredError("manifest", f"raw {raw_name} differs from its archive member")
+    core = next(item for item in verified["members"] if item["path"] == "core/glueyneo_libretro.so")
+    info = next(item for item in verified["members"] if item["path"] == "info/glueyneo_libretro.info")
+    return {
+        "schema_version": 1,
+        "outcome": "pass",
+        "release_tag": release_tag,
+        "version": version,
+        "release_commit": verified["source_commit"],
+        "platform": platform_name,
+        "runtime_claim": "none",
+        "assets": [{"name": name, "sha256": value}
+                   for name, value in sorted(digest["assets"].items())],
+        "source_archive_sha256": source_sha,
+        "player_archive_sha256": player_sha256,
+        "artifact_manifest_sha256": verified["artifact_manifest_sha256"],
+        "core_sha256": core["sha256"],
+        "info_sha256": info["sha256"],
+        "members": verified["members"],
+        "unverified": ["Linux runtime loading and gameplay are not claimed"],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release-tag", required=True)
@@ -712,8 +824,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=120.0)
+    parser.add_argument("--verify-platform-identity", action="store_true")
     args = parser.parse_args(argv)
-    if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version)
+    if args.verify_platform_identity:
+        if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version)
+                or args.platform != "linux-x86_64"
+                or args.gnfx is not None or args.sound is not None):
+            parser.error("invalid platform-identity arguments")
+    elif (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version)
             or args.platform not in PLATFORM_SUFFIX
             or not 0 < args.timeout <= 120
             or not MIN_SOUND_FRAMES <= args.max_frames <= MAX_SOUND_FRAMES
@@ -721,7 +839,6 @@ def main(argv: list[str] | None = None) -> int:
             or (args.sound is not None and not args.record)):
         parser.error("invalid delivered-player arguments")
     try:
-        identity = frontend_identity(args.retroarch)
         args.output_dir = args.output_dir.resolve()
         if args.download_dir is not None:
             args.download_dir = args.download_dir.resolve()
@@ -730,6 +847,18 @@ def main(argv: list[str] | None = None) -> int:
         args.output_dir.mkdir(parents=True)
         work = args.output_dir / "work"
         work.mkdir(mode=0o700)
+        if args.verify_platform_identity:
+            receipt = verify_platform_identity(
+                args.download_dir, work, release_tag=args.release_tag,
+                version=args.version, platform_name=args.platform)
+            _write_receipt(args.receipt, receipt)
+            print(json.dumps({"outcome": "pass", "receipt": args.receipt.name,
+                              "release_tag": args.release_tag,
+                              "platform": args.platform,
+                              "runtime_claim": receipt["runtime_claim"]},
+                             sort_keys=True))
+            return 0
+        identity = frontend_identity(args.retroarch)
         release, bundle = _load_delivered(
             args.download_dir, work, release_tag=args.release_tag,
             version=args.version, platform_name=args.platform)
