@@ -6,8 +6,10 @@ Libretro core/info pair. Start with the selected Metal Slug X (MSX) ZIP and its
 locally qualified opening route below. Qualification covers that bounded route
 in RetroArch 1.22.2 on macOS arm64; other titles, routes and frontend platforms
 remain unqualified. The later-revision Last Blade 2 source profile is also
-implemented, but its current-source route, audio and restore receipts and
-private media acceptance remain pending. Player-package publication follows a
+implemented; its current-source route, audio, fresh-process restore and both
+SRAM policies pass the same bounded local macOS arm64 qualification with
+privately retained receipts, while its private media acceptance remains
+pending. Player-package publication follows a
 separate shipping gate. No game or BIOS files are included.
 Use media only when you have the right to use it.
 
@@ -102,10 +104,10 @@ cap or a claim about arbitrary archives.
 To try this additional source profile, use **Load Content → select the intact
 Last Blade 2 ZIP**. RetroArch looks for `neogeo.zip` in System/BIOS first and checks beside
 the selected game ZIP only if no system copy exists. These source and loader
-checks do not prove a current private-media route: Plan 09-01's earlier local
-route/audio evidence is historical for the implementation then tested, and
-current-source actual route/audio acceptance remains pending.
-They also do not establish general Neo Geo compatibility.
+checks do not publish a private-media route or establish general Neo Geo
+compatibility. The current-source actual route/audio and restore acceptance
+passed at the settled source with privately retained receipts; Plan 09-01's
+earlier local route/audio evidence remains historical provenance.
 
 ## Load content
 
@@ -159,8 +161,9 @@ The core reports these P1 controls through the Libretro input descriptors:
 For the additional Last Blade 2 first-match route, use **Select** for P1 coin, **Start**,
 direction and **B** for P1 Button A, then release each control between the
 scheduled inputs.
-The actual current-source Last Blade 2 first-match acceptance is still pending;
-the earlier route is retained as historical evidence only. This limited
+The actual current-source Last Blade 2 first-match route passed the bounded
+local qualification with privately retained receipts; the earlier route remains
+historical provenance. This limited
 first-exchange route does not establish a full game, later stage, roster,
 opponent-two route, or hardware result. Frontend keyboard bindings depend on
 your RetroArch input configuration. Check **Settings → Input → Port 1
@@ -180,8 +183,8 @@ from its capture point. These frontend files are separate from the native
 | `block_sram_overwrite = true` | Restores machine state but preserves current SRAM, creating a hybrid. This is not an exact historical continuation. |
 
 The second policy depends on the frontend's SRAM backup allocation. Current
-LB2 fresh-process restore and both policies have not been accepted in the
-current-source RetroArch route; Plan 09-05 owns that evidence. State capture is
+LB2 fresh-process restore and both policies passed the bounded local
+qualification at the settled source with privately retained receipts. State capture is
 requested at a neutral completed-frame boundary. The continuation check uses a
 fresh process with the same pinned input and an independent reset-prefix
 witness. Periodic autosave is disabled during state operations so a background

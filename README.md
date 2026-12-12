@@ -13,9 +13,10 @@ selected MSX and later-revision Last Blade 2 ZIP profiles, each requiring its
 matching game set and complete Europe MVS BIOS, SM1 audio BIOS, and zoom data.
 The selected Metal Slug X opening route passes local RetroArch qualification
 for movement, firing, scrolling/composition and representative sound on macOS
-arm64. Start with that route in the first-play guide. Current-source Last Blade
-2 route, audio and restore qualification still require fresh receipts; its
-private media acceptance remains pending. Player-package publication has a
+arm64. Start with that route in the first-play guide. The current-source Last
+Blade 2 route, audio, fresh-process restore and both SRAM policies pass the
+same bounded local macOS arm64 qualification; their receipts are retained
+privately, and its private media acceptance remains pending. Player-package publication has a
 separate post-verification shipping gate. The bounded acceptance covers loader
 routes, not general game compatibility. Private media acceptance and package
 publication remain pending. No game or BIOS files are included.
