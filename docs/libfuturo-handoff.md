@@ -186,7 +186,7 @@ acknowledgments.
 | `lf_get_snapshot_size` | `gn_state_capacity_v1`. | Snapshot compatibility identity. |
 | `lf_capture_snapshot` | `gn_state_capture_v1`. | Snapshot compatibility identity. |
 | `lf_restore_snapshot` | `gn_state_restore_v1`. | Snapshot compatibility identity. |
-| `lf_copy_media` | `gn_mvs_save_export_v1`; map the `65536`-byte battery SRAM span with identity `glueyneo-mvs-sram-v1`; `guest_generation` from the save query. | **Save topology**. |
+| `lf_copy_media` | `gn_mvs_save_export_v1`; the exported span is the 65,632-byte GNSV v1 envelope (96-byte header plus 65,536-byte battery SRAM payload) with identity `glueyneo-mvs-sram-v1`; derive a profile-defined `guest_generation` from `gn_mvs_save_info_v1`'s `load_generation` and `save_id` (the query exposes `load_generation`, `save_id`, `media_identity_sha256` and `envelope_bytes`, not a guest-generation token). | **Save topology**. |
 | `lf_import_media` | `gn_mvs_save_import_baseline_v1`. | **Save topology**. |
 | `lf_create` | `gn_create`. | None. |
 | `lf_destroy` | `gn_destroy_checked_v1` with a host work-resolution policy. | **Lifecycle policy**. |
