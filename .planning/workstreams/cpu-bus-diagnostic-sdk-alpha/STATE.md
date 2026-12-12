@@ -5,14 +5,14 @@ milestone_name: Ordinary ZIP play and libfuturo readiness
 current_phase: 10
 current_phase_name: Downloaded player proof and libfuturo handoff
 current_plan: Not started
-status: planning
+status: executing
 stopped_at: Phase 09 complete, ready to plan Phase 10
-last_updated: "2026-12-12T16:19:59.964Z"
-state_head: 0655969e5bf25960488090e49ea55f68b30eeccf
+last_updated: "2026-12-12T18:00:05.032Z"
+state_head: 0ef0c54939373ba7387b4d533c41eaf70d9687fc
 progress:
   total_phases: 3
   completed_phases: 2
-  total_plans: 22
+  total_plans: 25
   completed_plans: 22
   percent: 67
 last_activity: 2026-12-12
@@ -882,8 +882,8 @@ hold and failed attempts below remain historical evidence.
 
 Phase: 10 — Downloaded player proof and libfuturo handoff
 Current Plan: Not started
-Total Plans in Phase: 15
-Status: Ready to plan
+Total Plans in Phase: 3
+Status: Ready to execute
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.
 
