@@ -255,3 +255,18 @@ strict validator (3.186 s), policies (230.381 s) with its strict validator
 (2.390 s), and all five final no-launch validators. Every stage confirmed an
 empty owned-frontend set. See `09-05-SUMMARY.md` for the full evidence and the
 three auto-fixed deviations.
+
+## Re-verification — 2026-12-12
+
+The verifier's evidence-currency gap is closed. The `af8ad9be` receipts carried
+witness `2d2860…`, while the post-acceptance code-review fixes changed the
+witness to `09524ad5…` and the state runner. Fresh no-replace manifests at
+current HEAD pin the new witness, and the ordered actual campaign at `c477e2b3`
+passed every stage: input compatibility (47.383 s + 0.233 s), route
+(48.009 s + 0.254 s), audio (140.299 s, finalize 2.205 s, validate 2.087 s),
+continuation (109.172 s + 2.574 s), policies (212.059 s + 2.542 s), and all five
+final no-launch validators at the final HEAD. Two earlier attempts are
+preserved: a missing audio `shared-screenshots` directory and an omitted
+`umask 077` catalog-ownership failure. Both were runner/environment omissions,
+not source defects. No core, observed-core, route-tool, witness, input or
+frontend identity changed during this re-acceptance.
