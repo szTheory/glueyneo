@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Investigate issue G-08-2 from the active Phase 08 UAT. Find the root cause only; do not fix source or docs."
 created: 2026-10-31T18:10:04Z
 updated: 2026-10-31T18:13:56Z
+audit_acknowledged:
+  milestone: v0.3
+  at: 2026-12-12
+  status: diagnosed
 ---
 
 ## Current Focus

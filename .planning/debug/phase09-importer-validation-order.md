@@ -3,6 +3,10 @@ status: verifying
 trigger: Independent native comparisons overlap the bounded live importer
 created: 2026-11-12
 updated: 2026-11-12
+audit_acknowledged:
+  milestone: v0.3
+  at: 2026-12-12
+  status: verifying
 ---
 
 ## Finding

@@ -3,6 +3,10 @@ status: verifying
 trigger: Paired action/omission audio startup alignment diverges by one frame
 created: 2026-11-11
 updated: 2026-11-11
+audit_acknowledged:
+  milestone: v0.3
+  at: 2026-12-12
+  status: verifying
 ---
 
 ## Symptoms

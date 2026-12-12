@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "G-08-1: Full frontend SDK suite passes CTest then fails interrupted install identity mismatch assertion; isolated controls pass."
 created: 2026-10-31T18:00:00Z
 updated: 2026-10-31T18:08:56Z
+audit_acknowledged:
+  milestone: v0.3
+  at: 2026-12-12
+  status: diagnosed
 ---
 
 ## Current Focus

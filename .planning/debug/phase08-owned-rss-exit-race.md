@@ -3,6 +3,10 @@ status: verifying
 trigger: "Phase08 retained acceptance rejects one owned process RSS sampler with invalid_owned_process_readback"
 created: 2026-11-11
 updated: 2026-11-11
+audit_acknowledged:
+  milestone: v0.3
+  at: 2026-12-12
+  status: verifying
 ---
 
 ## Current Focus

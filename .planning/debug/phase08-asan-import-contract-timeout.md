@@ -3,6 +3,10 @@ status: verifying
 trigger: "Phase 08 Plan 08-02: SDK ASan/UBSan mvs_import_contract CTest exceeds its existing 180-second timeout"
 created: 2026-10-30
 updated: 2026-10-30
+audit_acknowledged:
+  milestone: v0.3
+  at: 2026-12-12
+  status: verifying
 ---
 
 ## Current Focus

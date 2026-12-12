@@ -3,6 +3,10 @@ status: verifying
 trigger: Phase 09 exporter cannot reach fixed pause target within overall deadline
 created: 2026-11-11
 updated: 2026-11-11
+audit_acknowledged:
+  milestone: v0.3
+  at: 2026-12-12
+  status: verifying
 ---
 
 ## Symptoms
