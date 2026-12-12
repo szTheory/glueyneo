@@ -626,21 +626,21 @@
       },
       {
         "path": "docs/audio-contract.md",
-        "bytes": 29896,
-        "sha256": "acc7e3695e2e8df08029d3207e1411e369328b4553bc77b69b60cf3ec89b5e03",
+        "bytes": 29965,
+        "sha256": "af04209df74d86d5e7010440c22d08b4580e6b8f6a3d4df13647cdcc3c4f700c",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo audio contract documenting the bounded callback-PCM contract and current LB2 acceptance boundary; no private media, captures, or PCM bytes.",
-        "source_revision": "842dd20ce5a8171c865f4ae89762b7c3763b5955"
+        "source_revision": "9c3ef17723a7dc1de363abc8653817d3f951870f"
       },
       {
         "path": "docs/evidence-schema.md",
-        "bytes": 13677,
-        "sha256": "b4cd8b21dc14f8fea5484ab5a3f0ef6033d1002c4b6ecae5ebda8b63fa895baf",
+        "bytes": 13768,
+        "sha256": "717efe745c1e673a95a024e3b41c0e706f927ed01f8f62b833169e07d68c05af",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo public SDK evidence schema with separate owner-only LB2 receipt boundaries; no private identities or local results.",
-        "source_revision": "bb0ecb8ef5547c9b469dacde7d11a433ea6327d5"
+        "source_revision": "9c3ef17723a7dc1de363abc8653817d3f951870f"
       },
       {
         "path": "docs/first-play.md",
@@ -671,12 +671,12 @@
       },
       {
         "path": "docs/mvs-media.md",
-        "bytes": 259112,
-        "sha256": "6a226e693c67675e1b7efd88c3e42a0ba978f0b2d782edff3bcba6f4879de3af",
+        "bytes": 259220,
+        "sha256": "9cdce99414f791017ed044bcea19e3c1369fa1a57722152f0a39534941119b84",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "0c4e968fc551bc44652f11e28dbf932d53160d61"
+        "source_revision": "9c3ef17723a7dc1de363abc8653817d3f951870f"
       },
       {
         "path": "docs/native-save.md",
@@ -707,12 +707,12 @@
       },
       {
         "path": "docs/releasing.md",
-        "bytes": 27754,
-        "sha256": "08e3060925182b9fa3115d89cd886a47a7ae1812742512b09d6a0fb4084710f2",
+        "bytes": 27847,
+        "sha256": "ae0decf3827be4a756be196518ea665a34d7b88711ca47facd5e298d1897deaf",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "c1e545ca1ad3cc5f9fc11e9bbb454fde474deeea"
+        "source_revision": "9c3ef17723a7dc1de363abc8653817d3f951870f"
       },
       {
         "path": "docs/testing.md",
