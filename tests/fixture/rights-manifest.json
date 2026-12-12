@@ -599,12 +599,12 @@
       },
       {
         "path": "README.md",
-        "bytes": 4471,
-        "sha256": "198bc4c451e11b6c9cb179ff10333a7bcdf6646ea3ea2fd53468709a6793f394",
+        "bytes": 4563,
+        "sha256": "eded33ebde5a660fddee11337181c850476e24e54e372417f87222b00ae0f507",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "c4661fe1a1a180d144b80f72a74b17321758dacb"
+        "source_revision": "c58b4a4d27468a51cac60b6cbdbb3a5b44d0f2dd"
       },
       {
         "path": "cmake/GlueyneoBuildIdentity.cmake",
@@ -644,12 +644,12 @@
       },
       {
         "path": "docs/first-play.md",
-        "bytes": 11406,
-        "sha256": "157257066fe5449d673e5884216203475827b652a749116fa3076c841a058b06",
+        "bytes": 11582,
+        "sha256": "ea1529a9644488545ce47aea40de24a0ca1dba73ebdb3b004ca2d437a429868e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "2c8c64e3d5ad3b4b019bcbeb5fe8f6d1deeac457"
+        "source_revision": "c58b4a4d27468a51cac60b6cbdbb3a5b44d0f2dd"
       },
       {
         "path": "docs/first-playable-build.md",
@@ -662,12 +662,12 @@
       },
       {
         "path": "docs/frontend-continuation.md",
-        "bytes": 30061,
-        "sha256": "977375189fd053632113537dfb4d2216544b4dea72985148acc4ab988a15ced3",
+        "bytes": 30238,
+        "sha256": "8747a9a058ec5618d5906e449cae00b45bea9c1440dcb27af57ebe62b0e9ec1e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "bf52a2c11e3ee56b70a135cfc3c9031090f2b1a6"
+        "source_revision": "c58b4a4d27468a51cac60b6cbdbb3a5b44d0f2dd"
       },
       {
         "path": "docs/mvs-media.md",
