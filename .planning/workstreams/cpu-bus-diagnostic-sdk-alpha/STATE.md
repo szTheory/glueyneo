@@ -25,7 +25,7 @@ last_activity_desc: "Phase 09 accepted at the settled source ce73ed6d: input com
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 09 — Plan 09-05 actual continuation; Phase 08 remains incomplete for separate shipping
+**Current focus:** v0.3 milestone close — Phases 08, 09 and 10 are complete and verified; milestone audit/complete/cleanup and the official v0.3 release remain
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position

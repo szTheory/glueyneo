@@ -167,6 +167,10 @@ policies in Plan 09-05. Plan 09-03 is complete for offline implementation only;
 09-04's offline docs/validator work cannot fulfill actual acceptance. This
 sequencing clarification changes no requirement wording or status.
 
+Superseded 2026-12-12: all three v0.3 phases are complete. The final settled-source
+Phase 09 campaign, Phase 10 delivered-artifact proof and the traceability table
+below record 12/12 requirements Complete.
+
 Phase 08 includes the working Metal Slug X archive layout, useful installable
 artifacts and player instructions immediately. Phase 09 owns final acceptance
 of both games' selected layouts. Later extension of Phase 08's loading/error,
