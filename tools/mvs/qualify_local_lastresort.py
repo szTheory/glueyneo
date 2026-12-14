@@ -539,8 +539,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (LastResortError, OSError, ValueError) as error:
+    except LastResortError as error:
         print(f"LAST_RESORT {{\"outcome\":\"fail\",\"error\":{json.dumps(str(error)[:256])}}}",
+              file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as error:
+        # Host OSError text can embed absolute paths; expose only the class.
+        print(f"LAST_RESORT {{\"outcome\":\"fail\",\"error\":{json.dumps(type(error).__name__)}}}",
               file=sys.stderr)
         return 1
 

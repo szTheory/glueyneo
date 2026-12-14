@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import io
 import json
 from pathlib import Path
 import sys
@@ -376,6 +377,30 @@ class RunRefusalTests(unittest.TestCase):
         message = str(context.exception)
         self.assertIn("input", message)
         self.assertNotIn("/", message)
+
+
+class MainErrorTests(unittest.TestCase):
+    def test_oserror_is_reported_without_its_path(self) -> None:
+        stderr = io.StringIO()
+        with mock.patch.object(
+                qll, "_prepare_command",
+                side_effect=OSError("/Users/private/secret")), \
+                mock.patch("sys.stderr", stderr):
+            code = qll.main(["prepare", "--manifest", "m", "--output", "o"])
+        self.assertEqual(code, 1)
+        text = stderr.getvalue()
+        self.assertIn("OSError", text)
+        self.assertNotIn("/Users", text)
+
+    def test_last_resort_error_keeps_its_finite_token(self) -> None:
+        stderr = io.StringIO()
+        with mock.patch.object(
+                qll, "_prepare_command",
+                side_effect=qll.LastResortError("manifest file is missing")), \
+                mock.patch("sys.stderr", stderr):
+            code = qll.main(["prepare", "--manifest", "m", "--output", "o"])
+        self.assertEqual(code, 1)
+        self.assertIn("manifest file is missing", stderr.getvalue())
 
 
 class PrepareTests(unittest.TestCase):
