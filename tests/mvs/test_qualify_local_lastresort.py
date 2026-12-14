@@ -236,7 +236,7 @@ class RunRefusalTests(unittest.TestCase):
             "bundle": ROOT / "build" / "phase11" / "lresort.gnmv",
             "core": qll.OBSERVATION_CORE,
             "retroarch": RETROARCH_BUNDLE,
-            "schedule": qll.DEFAULT_SCHEDULE,
+            "schedule": Path("schedule.json"),
             "active_frames": 1800,
             "capture_frames": [120, 400, 900, 1000, 1400],
             "sound_window": [900, 1500],

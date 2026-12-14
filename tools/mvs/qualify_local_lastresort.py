@@ -28,10 +28,6 @@ from tools.mvs import replay_route  # noqa: E402
 
 PHASE12_ROOT = ROOT / "build" / "phase12"
 MANIFEST_ROOT = ROOT / "local" / "qualification" / "phase12"
-DEFAULT_MANIFEST = MANIFEST_ROOT / "lresort-manifest.json"
-DEFAULT_SCHEDULE = PHASE12_ROOT / "lresort-schedule.json"
-DEFAULT_PLAN = PHASE12_ROOT / "lresort-plan.json"
-DEFAULT_RECEIPT = PHASE12_ROOT / "lastresort-actual-receipt.json"
 DEFAULT_READINESS = PHASE12_ROOT / "host-readiness.json"
 OBSERVATION_CORE = (
     ROOT / "build" / "local-frontend-observations-release" / "glueyneo_libretro.dylib")
