@@ -98,6 +98,40 @@ class CapturePredicateTests(unittest.TestCase):
             qll._capture_pixels(
                 fake, [{"path": "ignored.png", "target_frame": 1}])
 
+    def _moved(self, image: tuple[int, int, int, bytes],
+               start: int, count: int) -> tuple[int, int, int, bytes]:
+        changed = bytearray(image[3])
+        for offset in range(start, start + count):
+            changed[offset] = 255
+        return (image[0], image[1], image[2], bytes(changed))
+
+    def test_movement_ignores_changes_outside_the_playfield(self) -> None:
+        image = self._image(0)
+        stride = qll.CAPTURE_WIDTH * image[2]
+        # A full status row changes far more than the old 64-byte floor.
+        status = self._moved(image, 0, stride)
+        self.assertFalse(qll._movement_changed(
+            {1000: image, 1400: status}, [1000, 1400]))
+
+    def test_movement_rejects_a_tiny_playfield_change(self) -> None:
+        image = self._image(0)
+        stride = qll.CAPTURE_WIDTH * image[2]
+        start = stride * qll.MOVEMENT_PLAYFIELD_TOP
+        tiny = self._moved(image, start, qll.MOVEMENT_MIN_DIFFERING_BYTES)
+        self.assertFalse(qll._movement_changed(
+            {1000: image, 1400: tiny}, [1000, 1400]))
+
+    def test_movement_accepts_a_substantial_playfield_change(self) -> None:
+        image = self._image(0)
+        stride = qll.CAPTURE_WIDTH * image[2]
+        start = stride * qll.MOVEMENT_PLAYFIELD_TOP
+        region = (qll.MOVEMENT_PLAYFIELD_BOTTOM -
+                  qll.MOVEMENT_PLAYFIELD_TOP) * stride
+        threshold = region * qll.MOVEMENT_MIN_DIFFERING_PERCENT // 100
+        moved = self._moved(image, start, threshold)
+        self.assertTrue(qll._movement_changed(
+            {1000: image, 1400: moved}, [1000, 1400]))
+
 
 class ManifestTests(unittest.TestCase):
     def setUp(self) -> None:

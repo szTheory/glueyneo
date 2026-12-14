@@ -52,6 +52,9 @@ START_MASK = 2
 RIGHT_FIRE_MASK = 0x60
 LEFT_FIRE_MASK = 0x50
 MOVEMENT_MIN_DIFFERING_BYTES = 64
+MOVEMENT_MIN_DIFFERING_PERCENT = 1
+MOVEMENT_PLAYFIELD_TOP = 24
+MOVEMENT_PLAYFIELD_BOTTOM = 208
 
 MANIFEST_KEYS = frozenset({
     "schema", "content_route", "bundle", "core", "retroarch", "schedule",
@@ -366,11 +369,19 @@ def _movement_changed(pixels: dict[int, tuple[int, int, int, bytes]],
     last_image = pixels[in_game[-1]]
     if first_image[:3] != last_image[:3]:
         return False
-    first, last = first_image[3], last_image[3]
-    if len(first) != len(last):
+    width, height, channels, first = first_image
+    last = last_image[3]
+    stride = width * channels
+    start = min(height, MOVEMENT_PLAYFIELD_TOP) * stride
+    stop = min(height, MOVEMENT_PLAYFIELD_BOTTOM) * stride
+    if len(first) != len(last) or stop <= start:
         return False
-    differing = sum(1 for left, right in zip(first, last) if left != right)
-    return differing >= MOVEMENT_MIN_DIFFERING_BYTES
+    region = stop - start
+    differing = sum(1 for left, right in zip(first[start:stop], last[start:stop])
+                    if left != right)
+    threshold = max(MOVEMENT_MIN_DIFFERING_BYTES,
+                    region * MOVEMENT_MIN_DIFFERING_PERCENT // 100)
+    return differing >= threshold
 
 
 def _chip_window_totals(smoke, log_path: Path, sound_window: list[int],
