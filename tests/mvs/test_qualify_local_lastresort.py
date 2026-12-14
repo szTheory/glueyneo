@@ -438,11 +438,9 @@ class PrepareTests(unittest.TestCase):
         self.directory.cleanup()
 
     def test_prepare_writes_path_free_plan_without_launch(self) -> None:
-        fake_smoke = mock.Mock()
-        with mock.patch.object(qll, "_load_smoke", return_value=fake_smoke):
-            plan = qll.prepare(self.manifest, self.root)
-        fake_smoke.run_mvs_active_scene.assert_not_called()
+        plan = qll.prepare(self.manifest, self.root)
         self.assertFalse(plan["launch_authorized"])
+        self.assertFalse((self.root / "lastresort-actual").exists())
         self.assertEqual(plan["active_frames"], 1800)
         schedule = json.loads((self.root / "lresort-schedule.json").read_text())
         self.assertEqual(schedule["schema"], 1)
