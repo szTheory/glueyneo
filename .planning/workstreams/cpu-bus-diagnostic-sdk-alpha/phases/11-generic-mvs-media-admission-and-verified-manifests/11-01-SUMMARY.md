@@ -24,7 +24,7 @@ tech-stack:
   added: []
   patterns:
     - "Generic v3 media contract stays additive; exact MSX/LB2 profiles are unchanged regression controls."
-    - "Rejected replacement is proven transactional on a loaded machine via a work-RAM sentinel and audio-capacity query."
+    - "Rejected replacement is proven transactional on a loaded machine via a work-RAM sentinel and save-RAM ownership identity."
     - "Private real-set evidence stays ignored, path-free and receipt-based; no new sweep harness."
 
 key-files:
@@ -38,7 +38,7 @@ key-decisions:
   - "The three private game sets import through the established validated selected-BIOS input; the corpus neogeo.zip carries a 64 KiB 000-lo.lo and a non-matching sm1.sm1, which the selected importer correctly rejects."
 
 patterns-established:
-  - "Capacity-rejection tests load a valid image first, then assert sentinel/audio-capacity invariance after every rejected replacement."
+  - "Capacity-rejection tests load a valid image first, then assert work-RAM sentinel and save-RAM ownership invariance after every rejected replacement."
 
 requirements-completed: [MVS-01, MVS-02]
 
@@ -52,7 +52,7 @@ coverage:
         status: pass
     human_judgment: false
   - id: D2
-    description: "A loaded generic v3 machine survives every over-capacity replacement with GN_STATUS_INVALID_MEDIA: the 0x100000 work-RAM sentinel and gn_mvs_audio_capacity_v1 result are unchanged."
+    description: "A loaded generic v3 machine survives every over-capacity replacement with GN_STATUS_INVALID_MEDIA: the 0x100000 work-RAM sentinel is unchanged and the live image still owns the same save-RAM view."
     requirement: MVS-02
     verification:
       - kind: integration
@@ -96,7 +96,7 @@ status: complete
 ## Accomplishments
 
 - Re-proved the public generic-profile slice on the current tree: three synthetic sets normalize to GNMV v3 profile `0x47454e4d`, merged two-set archives return `GN_MVS_ARCHIVE_AMBIGUOUS` with no output, and all capacity bounds reject with `GN_STATUS_INVALID_MEDIA`.
-- Closed the one missing MVS-02 regression: `check_generic_capacity_rejection` now loads a valid generic image, plants a work-RAM sentinel, and proves the sentinel plus `gn_mvs_audio_capacity_v1` survive every rejected over-capacity replacement.
+- Closed the one missing MVS-02 regression: `check_generic_capacity_rejection` now loads a valid generic image, plants a work-RAM sentinel, and proves the sentinel plus save-RAM ownership survive every rejected over-capacity replacement.
 - Kept the exact-size MSX/LB2 native and import controls green.
 - Imported the three private real sets through `mvs_importer --selected` to generic v3 bundles with the documented role sizes and wrote a path-free receipt under ignored `build/phase11/`.
 - Confirmed `gn_mvs_state_configuration` in `src/instance.c` returns the existing V1 configuration value 2 for `GN_MVS_PROFILE_GENERIC`; no new persisted state identity was introduced.
@@ -125,7 +125,7 @@ Private normalized bundles and the path-free receipt are retained under ignored 
 
 ## Files Created/Modified
 
-- `tests/mvs/test_mvs.c` — `check_generic_capacity_rejection` now loads a valid generic set, writes/reads a `0x100000` work-RAM sentinel, runs the over-capacity and MSX/LB2 rejection sweep, and asserts the sentinel and audio capacity are unchanged.
+- `tests/mvs/test_mvs.c` — `check_generic_capacity_rejection` now loads a valid generic set, writes/reads a `0x100000` work-RAM sentinel, runs the over-capacity and MSX/LB2 rejection sweep, and asserts the sentinel and save-RAM ownership are unchanged.
 
 ## Decisions Made
 

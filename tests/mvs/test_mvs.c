@@ -575,19 +575,24 @@ static void check_generic_capacity_rejection(void) {
                              valid);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
 
-    /* MVS-02: a rejected replacement must leave the loaded machine, its work
-     * RAM and its audio capacity untouched. The work-RAM window is
-     * 0x100000-0x10ffff; the save-RAM window at 0xd00000 only accepts writes
-     * once the guest unlocks it, so it cannot carry a reliable sentinel here. */
+    /* MVS-02: a rejected replacement must leave the loaded machine and its
+     * work RAM untouched. The work-RAM window is 0x100000-0x10ffff; the
+     * save-RAM window at 0xd00000 only accepts writes once the guest unlocks
+     * it, so it cannot carry a reliable sentinel here. Capture the loaded
+     * image's save-RAM view so the same image object can be proven afterward. */
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x100000), 0x5au) ==
            GN_STATUS_OK);
     uint8_t sentinel = 0u;
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
            GN_STATUS_OK);
     assert(sentinel == 0x5au);
-    size_t capacity_before = 0u;
-    assert(gn_mvs_audio_capacity_v1(instance, &capacity_before) ==
+    uint8_t *save_ram_before = NULL;
+    size_t save_ram_size_before = 0u;
+    assert(gn_private_mvs_save_ram_view(instance, &save_ram_before,
+                                        &save_ram_size_before) ==
            GN_STATUS_OK);
+    assert(save_ram_before != NULL &&
+           save_ram_size_before == GN_MVS_SAVE_PAYLOAD_V1_BYTES);
 
     /* Program must stay even and within the 5 MiB board window. */
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x500002u,
@@ -623,15 +628,18 @@ static void check_generic_capacity_rejection(void) {
                              dummy);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
 
-    /* The loaded machine, work-RAM sentinel and audio capacity survive every
-     * rejected replacement attempt. */
+    /* The loaded machine and its work-RAM sentinel survive every rejected
+     * replacement attempt, and the live image still owns the same save RAM. */
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
            GN_STATUS_OK);
     assert(sentinel == 0x5au);
-    size_t capacity_after = 0u;
-    assert(gn_mvs_audio_capacity_v1(instance, &capacity_after) ==
+    uint8_t *save_ram_after = NULL;
+    size_t save_ram_size_after = 0u;
+    assert(gn_private_mvs_save_ram_view(instance, &save_ram_after,
+                                        &save_ram_size_after) ==
            GN_STATUS_OK);
-    assert(capacity_after == capacity_before);
+    assert(save_ram_after == save_ram_before &&
+           save_ram_size_after == save_ram_size_before);
 
     free(valid);
     gn_destroy(instance);
