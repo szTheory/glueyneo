@@ -9,8 +9,8 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 
 ### Media and profiles
 
-- [ ] **MVS-01**: The generic variable-size MVS media profile admits ordinary program, sample and sprite role sizes within the MVS board capacities, with exact BIOS/fixed/audio-program/audio-BIOS/Y-zoom roles and verified manifests for Last Resort, Neo Bomberman and The Last Blade.
-- [ ] **MVS-02**: Ambiguous, conflicting or out-of-capacity media reject explicitly without mutating the live machine, and existing selected MSX and LB2 profiles remain accepted.
+- [x] **MVS-01**: The generic variable-size MVS media profile admits ordinary program, sample and sprite role sizes within the MVS board capacities, with exact BIOS/fixed/audio-program/audio-BIOS/Y-zoom roles and verified manifests for Last Resort, Neo Bomberman and The Last Blade.
+- [x] **MVS-02**: Ambiguous, conflicting or out-of-capacity media reject explicitly without mutating the live machine, and existing selected MSX and LB2 profiles remain accepted.
 
 ### Playable routes
 
@@ -39,8 +39,8 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| MVS-01 | Phase 11 | Pending |
-| MVS-02 | Phase 11 | Pending |
+| MVS-01 | Phase 11 | Complete |
+| MVS-02 | Phase 11 | Complete |
 | PLAY-03 | Phase 12 | Pending |
 | PLAY-04 | Phase 13 | Pending |
 | CPU-01 | Phase 14 | Pending |

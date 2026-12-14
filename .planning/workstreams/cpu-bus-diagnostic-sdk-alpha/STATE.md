@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 11
 current_phase_name: Generic MVS media admission and verified manifests
-current_plan: Not started
-status: planning
-stopped_at: v0.3 complete and archived; v0.4 initialized, ready to discuss Phase 11
-last_updated: "2026-12-14T16:41:08.393Z"
-last_activity: 2026-12-12
-last_activity_desc: v0.4 milestone initialized with seven requirements across Phases 11–15
-state_head: d29dee3a4d7886d95fb57e7d515250bc74af2886
+current_plan: 1
+status: verifying
+stopped_at: Completed 11-01-PLAN.md
+last_updated: "2026-12-14T16:52:00.644Z"
+last_activity: 2026-12-14
+last_activity_desc: Phase 11 execution started
+state_head: 6a36450e59305d613c36e4d9a52ddff55e756f63
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 1
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -26,15 +26,15 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** v0.4 Broad MVS compatibility — Phase 11 (generic MVS media admission and verified manifests) is next; v0.3 is shipped and archived
+**Current focus:** Phase 11 — Generic MVS media admission and verified manifests
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 11 (Generic MVS media admission and verified manifests) — READY TO EXECUTE
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-12 — Milestone v0.3 completed and archived
+Phase: 11 (Generic MVS media admission and verified manifests) — EXECUTING
+Plan: 1 of 1
+Status: Phase complete — ready for verification
+Last activity: 2026-12-14 — Phase 11 execution started
 
 ### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
 
@@ -885,8 +885,8 @@ hold and failed attempts below remain historical evidence.
 
 ### Previous locked-session handoff — superseded by the active resumption above
 
-Phase: 10
-Current Plan: Not started
+Phase (historical): 10
+Current Plan: 1
 Total Plans in Phase: 1
 Status: v0.3 milestone complete
 
@@ -942,6 +942,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 10 P01 | 40 | 3 tasks | 9 files |
 | Phase 10 P02 | 19m | 3 tasks | 6 files |
 | Phase 10 P03 | 14m | 3 tasks | 10 files |
+| Phase 11 P01 | 6min | 3 tasks | 1 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1217,6 +1218,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 10]: Pinned the libfuturo handoff to 3986194f and cited only libfuturo@<pin>:<path>, with no repository URL.
 - [Phase 10]: Mapped all 12 lf_* functions and named the 8 required libfuturo-side extensions, including historical-SRAM vs preserve-current and the GNSV receipt/ack lifecycle.
 - [Phase 10]: Completed the rights refresh before the docs/frontend gates so those gates compare committed rights rows and source bytes.
+- [Phase 11]: Phase 11 Plan 01 re-verified the generic v3 media contract and added the MVS-02 rejected-replacement preservation regression; private real-set imports recorded in a path-free ignored receipt.
 
 ### Blockers
 
@@ -1388,8 +1390,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-12T19:32:24.315Z
-**Stopped at:** Phase 10 complete — all phases complete
+**Last session:** 2026-12-14T16:51:45.555Z
+**Stopped at:** Completed 11-01-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault

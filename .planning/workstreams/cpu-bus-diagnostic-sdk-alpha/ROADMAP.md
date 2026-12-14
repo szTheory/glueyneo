@@ -32,10 +32,10 @@ All 12 requirements are Complete; the milestone audit is `tech_debt` with no blo
 - [ ] Verify manifests for Last Resort, Neo Bomberman and The Last Blade; reject ambiguity/conflicts without mutation.
 - [ ] Keep the selected MSX and LB2 profiles accepted.
 
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 11-01-PLAN.md — Verify and complete generic MVS media admission and verified manifests
+- [x] 11-01-PLAN.md — Verify and complete generic MVS media admission and verified manifests
 
 ### Phase 12: Last Resort playable route
 
