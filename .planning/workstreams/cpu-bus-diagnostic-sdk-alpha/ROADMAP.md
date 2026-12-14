@@ -41,7 +41,7 @@ Plans:
 
 - [ ] Actual RetroArch bounded boot/attract/start route to a controllable first playable state with video and representative sound.
 
-**Plans:** 2/3 plans executed
+**Plans:** 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -51,7 +51,7 @@ Plans:
 - [x] 12-02-PLAN.md — Fix the replay harness, rebuild the observation core, and add the bounded Last Resort driver
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 12-03-PLAN.md — Gated actual RetroArch route with video/audio evidence and deterministic replay
+- [x] 12-03-PLAN.md — Gated actual RetroArch route with video/audio evidence and deterministic replay
 
 ### Phase 13: Neo Bomberman playable route
 

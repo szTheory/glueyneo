@@ -6,16 +6,16 @@ current_phase: 12
 current_phase_name: Last Resort playable route
 current_plan: 3
 status: executing
-stopped_at: Completed 12-02-PLAN.md
-last_updated: "2026-12-14T20:00:10.621Z"
+stopped_at: Completed 12-03-PLAN.md
+last_updated: "2026-12-14T21:05:00.000Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 12 execution started
-state_head: 3b14b9e99ef02233a80b54eb7c5f08ba009f5094
+last_activity_desc: Phase 12 execution complete; verification pending
+state_head: 343a45f3d832337f016f313361f938d2e49b1246
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 20
 ---
 
@@ -31,23 +31,29 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 12 (Last Resort playable route) — EXECUTING
+Phase: 12 (Last Resort playable route) — EXECUTED, verification pending
 Plan: 3 of 3
-Status: Blocked at host-unlock checkpoint
-Last activity: 2026-12-14 — Plans 12-01/12-02 complete; 12-03 waiting for host unlock/availability
+Status: All plans complete; phase verification not yet run
+Last activity: 2026-12-14 — Actual Last Resort route and deterministic replay passed
 
-### Phase 12 checkpoint — 2026-12-14
+### Phase 12 execution complete — 2026-12-14
 
-Plans 12-01 (CMP.W/L An,Dn + native route) and 12-02 (replay callback, observation
-Release core, bounded Last Resort driver + deterministic replay) are complete. Plan
-12-03 stopped at the blocking `checkpoint:human-action` before any foreground
-launch. `build/phase12/host-readiness.json` is intentionally absent. Offline
-evidence is retained under ignored `build/phase12/` (`lresort-plan.json`,
-`lresort-schedule.json`, `lresort-replay.json`) and the private manifest at
-`local/qualification/phase12/lresort-manifest.json`. The readiness record is valid
-for 10 minutes after confirmation. Resume with
-`/gsd-execute-phase 12 --ws cpu-bus-diagnostic-sdk-alpha` after confirming the Mac
-is unlocked and available.
+Plans 12-01 (CMP.W/L An,Dn + native route), 12-02 (replay callback, observation
+Release core, bounded driver) and 12-03 (gated actual run + replay) are complete.
+The user confirmed the Mac was unlocked and available. The actual RetroArch run
+completed 1800 active frames after P1 start at sequence 1383, with five distinct
+320x224 captures, measurable movement, valid non-silent 48 kHz stereo PCM and
+advancing chip counters over the origin-relative in-game window. The owned
+frontend was reaped and the process set is empty. The deterministic 1801-mask
+replay reached `schedule-end` with no fault and shared the actual schedule, core
+and content hashes. Path-free receipts are under ignored `build/phase12/`;
+incomplete attempts are preserved under `build/phase12/failed-attempts/`.
+Three harness deviations are recorded in 12-03-SUMMARY.md: the process-local
+startup contract replaces the invalid `origin: 1` replay branch, the pause
+witness avoids the pinned RetroArch GET_STATUS NULL crash, and chip deltas are
+summed over the origin-relative window. `PLAY-03` stays Pending until phase
+verification. Next: `/gsd-code-review 12 --ws cpu-bus-diagnostic-sdk-alpha`,
+then secure/validate/verify gates.
 
 ### v0.4 Phase 11 complete — 2026-12-14
 
