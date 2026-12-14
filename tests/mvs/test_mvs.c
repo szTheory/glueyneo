@@ -559,9 +559,21 @@ static void build_size_test_manifest(gn_mvs_manifest_v3 *manifest,
 
 static void check_generic_capacity_rejection(void) {
     uint8_t dummy[2] = {0u, 0u};
-    /* Largest valid role (sprites) so a successfully loaded generic set can
-     * copy every region from one zeroed source buffer. */
-    const size_t valid_bytes = 0x300000u;
+    /* Region sizes chosen for the valid loads below. Every region copies from
+     * one shared zeroed source buffer, so the buffer only needs to cover the
+     * largest single region in this fixture, not the sum of all regions. */
+    const size_t valid_program = 0x100000u;
+    const size_t valid_samples = 0x100000u;
+    const size_t valid_sprites = 0x300000u;
+    const size_t replacement_program = 0x200000u;
+    const size_t replacement_samples = 0x200000u;
+    const size_t replacement_sprites = 0x300000u;
+    size_t valid_bytes = valid_program;
+    if (valid_samples > valid_bytes) valid_bytes = valid_samples;
+    if (valid_sprites > valid_bytes) valid_bytes = valid_sprites;
+    if (replacement_program > valid_bytes) valid_bytes = replacement_program;
+    if (replacement_samples > valid_bytes) valid_bytes = replacement_samples;
+    if (replacement_sprites > valid_bytes) valid_bytes = replacement_sprites;
     uint8_t *valid = (uint8_t *)calloc(valid_bytes, 1u);
     assert(valid != NULL);
     gn_instance *instance = NULL;
@@ -570,16 +582,27 @@ static void check_generic_capacity_rejection(void) {
 
     /* Load a small valid generic set first: exact BIOS/fixed/audio/zoom roles
      * with in-capacity program, sample and sprite regions. */
-    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
-                             GN_MVS_LAYOUT_WORD_SWAP, 0x100000u, 0x300000u,
-                             valid);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, valid_program,
+                             GN_MVS_LAYOUT_WORD_SWAP, valid_samples,
+                             valid_sprites, valid);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
 
+    /* The load must have produced the generic profile under the existing V1
+     * state configuration, not merely returned GN_STATUS_OK. */
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                     sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_GENERIC &&
+           compatibility.configuration_id == 2u);
+
     /* MVS-02: a rejected replacement must leave the loaded machine and its
-     * work RAM untouched. The work-RAM window is 0x100000-0x10ffff; the
-     * save-RAM window at 0xd00000 only accepts writes once the guest unlocks
-     * it, so it cannot carry a reliable sentinel here. Capture the loaded
-     * image's save-RAM view so the same image object can be proven afterward. */
+     * work RAM untouched. The work-RAM window is 0x100000-0x10ffff. Save RAM
+     * is guest-gated, so unlock it through the 0x3a001d latch (word_offset 14
+     * sets MAME's save-RAM unlock gate) before planting a non-zero byte at
+     * 0xd00000; that makes the byte-for-byte content snapshot meaningful.
+     * Capture the loaded image's save-RAM view so the same image object can
+     * be proven afterward. */
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x100000), 0x5au) ==
            GN_STATUS_OK);
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x10ffff), 0xa5u) ==
@@ -591,6 +614,23 @@ static void check_generic_capacity_rejection(void) {
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x10ffff), &sentinel) ==
            GN_STATUS_OK);
     assert(sentinel == 0xa5u);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a001d), 0x00u) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0xd00000), 0x5au) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0xd00000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
+    /* Snapshot the full 64 KiB work-RAM window, not just its endpoints. */
+    const size_t work_ram_bytes = 0x10000u;
+    uint16_t *work_ram_before =
+        (uint16_t *)malloc((work_ram_bytes / 2u) * sizeof(uint16_t));
+    assert(work_ram_before != NULL);
+    for (size_t offset = 0u; offset < work_ram_bytes; offset += 2u) {
+        assert(gn_test_mvs_read_work_ram(
+                   instance, UINT32_C(0x100000) + (uint32_t)offset,
+                   &work_ram_before[offset / 2u]) == GN_STATUS_OK);
+    }
     uint8_t *save_ram_before = NULL;
     size_t save_ram_size_before = 0u;
     assert(gn_private_mvs_save_ram_view(instance, &save_ram_before,
@@ -636,15 +676,25 @@ static void check_generic_capacity_rejection(void) {
                              dummy);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
 
-    /* The loaded machine and its work-RAM sentinels survive every rejected
-     * replacement attempt, and the live image still owns the same save RAM
-     * with byte-for-byte identical contents. */
+    /* The loaded machine survives every rejected replacement attempt: the
+     * entire 64 KiB work-RAM window, both sentinels, and the live image's
+     * save-RAM contents are unchanged. */
+    for (size_t offset = 0u; offset < work_ram_bytes; offset += 2u) {
+        uint16_t word = 0u;
+        assert(gn_test_mvs_read_work_ram(
+                   instance, UINT32_C(0x100000) + (uint32_t)offset, &word) ==
+               GN_STATUS_OK);
+        assert(word == work_ram_before[offset / 2u]);
+    }
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
            GN_STATUS_OK);
     assert(sentinel == 0x5au);
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x10ffff), &sentinel) ==
            GN_STATUS_OK);
     assert(sentinel == 0xa5u);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0xd00000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
     uint8_t *save_ram_after = NULL;
     size_t save_ram_size_after = 0u;
     assert(gn_private_mvs_save_ram_view(instance, &save_ram_after,
@@ -655,6 +705,21 @@ static void check_generic_capacity_rejection(void) {
            memcmp(save_ram_after, save_ram_snapshot,
                   save_ram_size_before) == 0);
 
+    /* Positive control: a valid replacement is still accepted on the loaded
+     * instance, so the rejections above are not a blanket refusal of every
+     * replacement. Run this last because it replaces the live image and its
+     * work RAM. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC,
+                             replacement_program, GN_MVS_LAYOUT_WORD_SWAP,
+                             replacement_samples, replacement_sprites, valid);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                     sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_GENERIC &&
+           compatibility.configuration_id == 2u);
+
+    free(work_ram_before);
     free(save_ram_snapshot);
     free(valid);
     gn_destroy(instance);
