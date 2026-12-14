@@ -582,10 +582,15 @@ static void check_generic_capacity_rejection(void) {
      * image's save-RAM view so the same image object can be proven afterward. */
     assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x100000), 0x5au) ==
            GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x10ffff), 0xa5u) ==
+           GN_STATUS_OK);
     uint8_t sentinel = 0u;
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
            GN_STATUS_OK);
     assert(sentinel == 0x5au);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x10ffff), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0xa5u);
     uint8_t *save_ram_before = NULL;
     size_t save_ram_size_before = 0u;
     assert(gn_private_mvs_save_ram_view(instance, &save_ram_before,
@@ -593,6 +598,9 @@ static void check_generic_capacity_rejection(void) {
            GN_STATUS_OK);
     assert(save_ram_before != NULL &&
            save_ram_size_before == GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    uint8_t *save_ram_snapshot = (uint8_t *)malloc(save_ram_size_before);
+    assert(save_ram_snapshot != NULL);
+    memcpy(save_ram_snapshot, save_ram_before, save_ram_size_before);
 
     /* Program must stay even and within the 5 MiB board window. */
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x500002u,
@@ -628,19 +636,26 @@ static void check_generic_capacity_rejection(void) {
                              dummy);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
 
-    /* The loaded machine and its work-RAM sentinel survive every rejected
-     * replacement attempt, and the live image still owns the same save RAM. */
+    /* The loaded machine and its work-RAM sentinels survive every rejected
+     * replacement attempt, and the live image still owns the same save RAM
+     * with byte-for-byte identical contents. */
     assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
            GN_STATUS_OK);
     assert(sentinel == 0x5au);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x10ffff), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0xa5u);
     uint8_t *save_ram_after = NULL;
     size_t save_ram_size_after = 0u;
     assert(gn_private_mvs_save_ram_view(instance, &save_ram_after,
                                         &save_ram_size_after) ==
            GN_STATUS_OK);
     assert(save_ram_after == save_ram_before &&
-           save_ram_size_after == save_ram_size_before);
+           save_ram_size_after == save_ram_size_before &&
+           memcmp(save_ram_after, save_ram_snapshot,
+                  save_ram_size_before) == 0);
 
+    free(save_ram_snapshot);
     free(valid);
     gn_destroy(instance);
 }
