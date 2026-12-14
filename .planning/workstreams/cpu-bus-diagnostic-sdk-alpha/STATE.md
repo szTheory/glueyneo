@@ -2,20 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v0.4
 milestone_name: Broad MVS compatibility
+current_phase: 11
+current_phase_name: Generic MVS media admission and verified manifests
 current_plan: Not started
 status: planning
 stopped_at: v0.3 complete and archived; v0.4 initialized, ready to discuss Phase 11
-last_updated: "2026-12-12T22:45:00.000Z"
+last_updated: "2026-12-14T16:41:08.393Z"
 last_activity: 2026-12-12
 last_activity_desc: v0.4 milestone initialized with seven requirements across Phases 11–15
-state_head: 0a90fa23
+state_head: d29dee3a4d7886d95fb57e7d515250bc74af2886
 progress:
   total_phases: 5
   completed_phases: 0
-  total_plans: 0
+  total_plans: 1
   completed_plans: 0
   percent: 0
-current_phase: 11
 ---
 
 # Project State
@@ -30,7 +31,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: Milestone v0.3 complete
+Phase: 11 (Generic MVS media admission and verified manifests) — READY TO EXECUTE
 Plan: —
 Status: Awaiting next milestone
 Last activity: 2026-12-12 — Milestone v0.3 completed and archived
@@ -886,7 +887,7 @@ hold and failed attempts below remain historical evidence.
 
 Phase: 10
 Current Plan: Not started
-Total Plans in Phase: 3
+Total Plans in Phase: 1
 Status: v0.3 milestone complete
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.
@@ -907,7 +908,7 @@ Context can be cleared: these instructions and the linked phase notes own the ha
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
-Progress: [██████████] 100%
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
