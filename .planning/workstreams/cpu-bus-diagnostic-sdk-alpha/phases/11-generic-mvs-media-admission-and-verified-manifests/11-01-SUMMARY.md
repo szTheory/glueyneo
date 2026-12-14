@@ -38,7 +38,7 @@ key-decisions:
   - "The three private game sets import through the established validated selected-BIOS input; the corpus neogeo.zip carries a 64 KiB 000-lo.lo and a non-matching sm1.sm1, which the selected importer correctly rejects."
 
 patterns-established:
-  - "Capacity-rejection tests load a valid image first, then assert work-RAM sentinel and save-RAM ownership invariance after every rejected replacement."
+  - "Capacity-rejection tests load a valid image first, then assert full 64 KiB work-RAM invariance, save-RAM ownership and non-zero content invariance after every rejected replacement, and a positive valid-replacement control."
 
 requirements-completed: [MVS-01, MVS-02]
 
@@ -125,7 +125,7 @@ Private normalized bundles and the path-free receipt are retained under ignored 
 
 ## Files Created/Modified
 
-- `tests/mvs/test_mvs.c` — `check_generic_capacity_rejection` now loads a valid generic set, writes/reads a `0x100000` work-RAM sentinel, runs the over-capacity and MSX/LB2 rejection sweep, and asserts the sentinel and save-RAM ownership are unchanged.
+- `tests/mvs/test_mvs.c` — `check_generic_capacity_rejection` now loads a valid generic set, asserts the loaded generic profile/configuration, plants work-RAM and unlocked save-RAM sentinels, snapshots the full 64 KiB work-RAM window, runs the over-capacity and MSX/LB2 rejection sweep, asserts full work-RAM plus save-RAM ownership/content invariance, and ends with a positive valid-replacement control.
 
 ## Decisions Made
 
@@ -162,6 +162,18 @@ Private normalized bundles and the path-free receipt are retained under ignored 
 
 - The plan's `neogeo.zip` precondition did not match the selected importer's validated BIOS identities. Resolved by using the validated selected-BIOS input; the rejected corpus BIOS was not modified.
 - TDD note: Task 2 is a regression addition over behavior already landed in `0c4e968f`. A RED state was not achievable without reverting production, which the plan forbids, so the test was written first and verified GREEN. This is test-only evidence completion, not new behavior.
+
+## Review Hardening (2026-12-14)
+
+Post-execution code review (`11-REVIEW.md`, iteration 2) raised five info-level test-strength findings. All were applied to `check_generic_capacity_rejection` without production changes:
+
+- IN-01: the fixture region sizes are named (`valid_*`, `replacement_*`) and `valid_bytes` is derived from their maximum, so the shared source buffer can no longer be silently undersized; the comment now says "largest region in this fixture," not "largest valid role."
+- IN-02: a positive valid-replacement control runs last (after the preservation assertions) and must return `GN_STATUS_OK`, proving the rejections are not a blanket refusal of every replacement.
+- IN-03: the initial load now asserts `gn_state_compatibility_v1` reports `profile_id == GN_MVS_PROFILE_GENERIC` and `configuration_id == 2`.
+- IN-04: save RAM is unlocked through the `0x3a001d` latch and a non-zero byte is planted at `0xd00000`, making the byte-for-byte save-RAM content snapshot meaningful.
+- IN-05: the full 64 KiB work-RAM window is snapshotted and compared, not just the two endpoint bytes.
+
+`11-01-PLAN.md` acceptance wording that still named the removed `gn_mvs_audio_capacity_v1` assertion and `0xd00000` work-RAM sentinel is annotated as superseded. Verification: `ctest --preset owned-debug-isolated -R '^(mvs_media_contract|mvs_lb2_profile_contract|mvs_generic_profile_contract)$'` — 3/3 pass (7.34 s).
 
 ## Known Stubs
 
