@@ -393,6 +393,9 @@ def _movement_changed(pixels: dict[int, tuple[int, int, int, bytes]],
     region = stop - start
     differing = sum(1 for left, right in zip(first[start:stop], last[start:stop])
                     if left != right)
+    # For the enforced 320x224 capture the percentage floor is at least 1,766
+    # bytes, so the 64-byte minimum never wins; it only binds if
+    # CAPTURE_WIDTH or CAPTURE_HEIGHT shrink below that enforced size.
     threshold = max(MOVEMENT_MIN_DIFFERING_BYTES,
                     region * MOVEMENT_MIN_DIFFERING_PERCENT // 100)
     return differing >= threshold
