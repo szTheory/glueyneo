@@ -11678,14 +11678,16 @@ def _wait_for_paused_mvs_frontend(collector: "MVSObservationCollector",
 
 def _wait_for_private_paused_mvs_frontend(owner: "OwnedContinuationFrontend | OwnedActiveSceneInput",
                                           collector: "MVSObservationCollector") -> int:
-    """Acknowledge a private pause without mistaking sparse V gaps for idle.
+    """Acknowledge a private pause without GET_STATUS.
 
-    RA69a4f command.c302-342 drains stdin before parsing/replying. A query
-    written after its preceding reply therefore requires a distinct poll.
-    runloop.c6690-6693 pause-polls after the last-key check; core polling at
-    4591/4606/8060 precedes Glueyneo's complete audio row. Thus two PAUSED
-    replies bracketed by equal exact row snapshots cannot hide that in-flight
-    frame. PAUSED alone and a successful pipe write are insufficient.
+    Pinned RetroArch v1.22.2 command.c:1034 command_get_status() copies
+    core_info->system_id without a NULL check. This private core has no core
+    info entry, so the query segfaults the frontend (observed SIGSEGV at
+    _platform_strlen from command_get_status) once content is initialized.
+    VERSION proves the owned stdin pipe is still serviced, and two equal exact
+    audio row snapshots over a bounded window prove the paused runloop appended
+    no complete core frame; a running guest appends one per core frame.
+    PAUSED alone and a successful pipe write are insufficient.
     """
     process, deadline = owner.process, owner.deadline
     if process is None or owner.process_local is not True:
@@ -11697,18 +11699,17 @@ def _wait_for_private_paused_mvs_frontend(owner: "OwnedContinuationFrontend | Ow
         if frontend_exited(process):
             raise SmokeBlocked("input", "frontend exited before its private pause acknowledgment")
 
+    live()
+    owner.query("VERSION")
     while True:
-        live()
-        if not owner.query("GET_STATUS").startswith("GET_STATUS PAUSED "):
-            continue
         live()
         before = read_live_frontend_audio_frame_snapshot(owner.log, process, deadline)
         live()
-        second = owner.query("GET_STATUS")
+        time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
         live()
         after = read_live_frontend_audio_frame_snapshot(owner.log, process, deadline)
         live()
-        if second.startswith("GET_STATUS PAUSED ") and before and before == after:
+        if before and before == after:
             return int(_latest_mvs_video(collector.drain())["successful_video_sequence"])
 
 

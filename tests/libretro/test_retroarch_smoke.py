@@ -8269,9 +8269,9 @@ class InputOnlyReplayTests(unittest.TestCase):
         self.assertEqual(owner.requests, ["GET_STATUS"])
         self.assertEqual(owner.replies, [reply])
 
-    def test_private_pause_requires_two_polled_paused_replies_and_stable_exact_audio(self):
-        for scenario in ("sparse-running", "inflight", "paused", "false-paused", "resumed",
-                         "partial", "exited", "expired", "exit-after-reply", "late-reply"):
+    def test_private_pause_uses_version_and_stable_exact_audio(self):
+        for scenario in ("stable", "running", "partial", "empty", "exited", "expired",
+                         "exit-after-reply", "late-reply"):
             with self.subTest(scenario=scenario):
                 clock = [0.0]
                 process = object()
@@ -8282,48 +8282,60 @@ class InputOnlyReplayTests(unittest.TestCase):
                 collector.drain.return_value = [{"event_kind": "V", "successful_video_sequence": 32}]
                 counts = [32]
                 queries = []
+                reads = []
+
                 def query(command):
-                    self.assertEqual(command, "GET_STATUS")
+                    self.assertEqual(command, "VERSION")
                     queries.append(command)
                     clock[0] += 0.1
-                    if scenario in ("sparse-running", "false-paused") or (
-                            scenario == "inflight" and len(queries) == 2):
-                        counts[0] += 1
-                    if scenario == "sparse-running" and len(queries) < 4:
-                        return "GET_STATUS PLAYING model,crc32=0"
-                    if scenario == "sparse-running":
-                        # The owned command finally takes effect on a poll.
-                        counts[0] = 36
-                    if scenario == "resumed" and len(queries) % 2 == 0:
-                        return "GET_STATUS PLAYING model,crc32=0"
-                    return "GET_STATUS PAUSED model,crc32=0"
+                    return "VERSION"
+
                 owner.query.side_effect = query
+
                 def snapshot(*_args):
                     if scenario == "partial":
-                        raise smoke.SmokeBlocked("observations", "live audio frame snapshot exceeded its fixed boundary")
-                    return [{"sequence": i, "sampled_mask": 0} for i in range(1, counts[0] + 1)]
+                        raise smoke.SmokeBlocked(
+                            "observations", "live audio frame snapshot exceeded its fixed boundary")
+                    if scenario == "empty":
+                        reads.append(1)
+                        return []
+                    reads.append(1)
+                    if scenario == "running" and len(reads) <= 2:
+                        counts[0] += 1
+                    return [{"sequence": i, "sampled_mask": 0}
+                            for i in range(1, counts[0] + 1)]
+
                 if scenario == "expired":
                     clock[0] = 2.0
                 elif scenario == "late-reply":
                     owner.deadline = 0.05
                 with mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                        mock.patch.object(smoke.time, "sleep",
+                                          side_effect=lambda seconds: clock.__setitem__(
+                                              0, clock[0] + seconds)), \
                         mock.patch.object(smoke, "frontend_exited", side_effect=lambda _process: (
-                            scenario == "exited" or (scenario == "exit-after-reply" and bool(queries)))), \
-                        mock.patch.object(smoke, "read_live_frontend_audio_frame_snapshot", side_effect=snapshot) as read:
-                    if scenario in ("false-paused", "resumed", "partial", "exited", "expired",
-                                    "exit-after-reply", "late-reply"):
+                            scenario == "exited" or
+                            (scenario == "exit-after-reply" and bool(queries)))), \
+                        mock.patch.object(smoke, "read_live_frontend_audio_frame_snapshot",
+                                          side_effect=snapshot) as read:
+                    if scenario in ("stable", "running"):
+                        self.assertEqual(
+                            smoke._wait_for_private_paused_mvs_frontend(owner, collector), 32)
+                    else:
                         with self.assertRaises(smoke.SmokeBlocked):
                             smoke._wait_for_private_paused_mvs_frontend(owner, collector)
-                    else:
-                        result = smoke._wait_for_private_paused_mvs_frontend(owner, collector)
-                        self.assertEqual(result, 32)
-                        self.assertGreaterEqual(len(queries), 4 if scenario in ("inflight", "sparse-running") else 2)
+                if scenario in ("stable", "running"):
+                    self.assertEqual(queries, ["VERSION"])
+                    self.assertGreaterEqual(len(reads), 4 if scenario == "running" else 2)
                 if scenario in ("exited", "expired"):
                     owner.query.assert_not_called()
                     read.assert_not_called()
                 elif scenario in ("exit-after-reply", "late-reply"):
                     self.assertEqual(len(queries), 1)
                     read.assert_not_called()
+                elif scenario == "empty":
+                    self.assertEqual(queries, ["VERSION"])
+                    self.assertGreaterEqual(len(reads), 2)
 
     def test_fresh_exporter_pause_advance_save_lifetime_preserves_frontend_cap(self):
         # Derived oracle: pinned RA69a4f runloop.c PAUSE renders cached video

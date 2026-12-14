@@ -61,6 +61,18 @@ class RouteMaskTests(unittest.TestCase):
         self.assertEqual(len(masks), 11)
         self.assertEqual(masks[1:9], [qll.COIN_MASK] * 8)
 
+    def test_route_events_skip_startup_and_keep_movement(self) -> None:
+        masks = qll.build_route_masks(1800)
+        self.assertEqual(qll.route_events(masks), [
+            (900, qll.RIGHT_FIRE_MASK), (940, 0),
+            (1150, qll.LEFT_FIRE_MASK), (1190, 0),
+            (1400, qll.RIGHT_FIRE_MASK), (1440, 0)])
+
+    def test_route_events_reject_empty_masks(self) -> None:
+        for value in ([], None, "masks"):
+            with self.assertRaises(qll.LastResortError):
+                qll.route_events(value)
+
 
 class ManifestTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -172,6 +184,49 @@ class ReadinessTests(unittest.TestCase):
     def test_missing_file_is_rejected(self) -> None:
         with self.assertRaises(qll.LastResortError):
             qll._load_readiness(ROOT / "build" / "absent-readiness.json")
+
+
+class ChipWindowTests(unittest.TestCase):
+    NAMES = ("chip_clocks", "fm_key_on_writes", "ssg_register_writes",
+             "adpcm_a_register_writes", "native_nonzero_frames")
+
+    def _smoke(self, rows):
+        fake = mock.Mock()
+        fake.parse_frontend_audio_frames = mock.Mock(return_value=rows)
+        return fake
+
+    def _row(self, sequence: int, **chip) -> dict[str, object]:
+        values = {name: 0 for name in self.NAMES}
+        values.update(chip)
+        return {"sequence": sequence, "chip": values}
+
+    def test_per_frame_deltas_are_summed_within_origin_window(self) -> None:
+        rows = [self._row(1, chip_clocks=135168, native_nonzero_frames=811),
+                self._row(2, chip_clocks=135168, native_nonzero_frames=811),
+                self._row(100, chip_clocks=135168),
+                self._row(101, chip_clocks=135168, fm_key_on_writes=1),
+                self._row(102, chip_clocks=135168,
+                          adpcm_a_register_writes=13, native_nonzero_frames=812)]
+        advanced, totals, count = qll._chip_window_totals(
+            self._smoke(rows), Path("ignored"), [0, 2], 100)
+        self.assertTrue(advanced)
+        self.assertEqual(count, 3)
+        self.assertEqual(totals["chip_clocks"], 405504)
+        self.assertEqual(totals["adpcm_a_register_writes"], 13)
+        self.assertEqual(totals["native_nonzero_frames"], 812)
+
+    def test_silent_window_is_rejected(self) -> None:
+        rows = [self._row(100, chip_clocks=135168),
+                self._row(101, chip_clocks=135168)]
+        advanced, _totals, _count = qll._chip_window_totals(
+            self._smoke(rows), Path("ignored"), [0, 1], 100)
+        self.assertFalse(advanced)
+
+    def test_empty_window_is_rejected(self) -> None:
+        advanced, _totals, count = qll._chip_window_totals(
+            self._smoke([]), Path("ignored"), [0, 1], 100)
+        self.assertFalse(advanced)
+        self.assertEqual(count, 0)
 
 
 class RunRefusalTests(unittest.TestCase):

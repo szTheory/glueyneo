@@ -102,6 +102,25 @@ def build_route_masks(active_frames: int) -> list[int]:
     return masks
 
 
+def route_events(masks: list[int]) -> list[tuple[int, int]]:
+    """Return the movement transitions the active-scene startup contract replays.
+
+    Coin and Start are driven by the process-local startup contract itself, so
+    they are excluded here; the remaining transitions are the prepared
+    movement/fire windows expressed as origin-relative target frames.
+    """
+    _require(isinstance(masks, list) and bool(masks), "invalid route masks")
+    events: list[tuple[int, int]] = []
+    previous = 0
+    for frame in range(1, len(masks)):
+        mask = masks[frame]
+        if mask in (COIN_MASK, START_MASK) or mask == previous:
+            continue
+        events.append((frame, mask))
+        previous = mask
+    return events
+
+
 def _resolve_candidate(value: object, root: Path, *, allow_missing: bool) -> Path:
     _require(isinstance(value, str) and value, "invalid manifest path")
     raw = Path(value)
@@ -338,18 +357,27 @@ def _movement_changed(pixels: dict[int, bytes],
     return differing >= MOVEMENT_MIN_DIFFERING_BYTES
 
 
-def _chip_counters_advanced(smoke, log_path: Path,
-                            sound_window: list[int]) -> bool:
+def _chip_window_totals(smoke, log_path: Path, sound_window: list[int],
+                        origin: int) -> tuple[bool, dict[str, int], int]:
+    """Aggregate the per-frame chip deltas across the in-game sound window.
+
+    The retained rows carry per-frame deltas, not cumulative counters, so the
+    window's activity is the sum of its rows. The manifest window is expressed
+    in active-frame offsets from the observed neutral origin.
+    """
     rows = smoke.parse_frontend_audio_frames(log_path)
-    window = [row for row in rows
-              if sound_window[0] <= row["sequence"] <= sound_window[1]]
-    if len(window) < 2:
-        return False
-    first, last = window[0]["chip"], window[-1]["chip"]
-    key_on = ("fm_key_on_writes", "ssg_register_writes", "adpcm_a_register_writes")
-    return (last["chip_clocks"] > first["chip_clocks"] and
-            any(last[name] > first[name] for name in key_on) and
-            last["native_nonzero_frames"] > first["native_nonzero_frames"])
+    first = origin + sound_window[0]
+    last = origin + sound_window[1]
+    window = [row for row in rows if first <= row["sequence"] <= last]
+    names = ("chip_clocks", "fm_key_on_writes", "ssg_register_writes",
+             "adpcm_a_register_writes", "native_nonzero_frames")
+    totals = {name: sum(row["chip"][name] for row in window) for name in names}
+    advanced = (len(window) >= 2 and totals["chip_clocks"] > 0 and
+                any(totals[name] > 0 for name in
+                    ("fm_key_on_writes", "ssg_register_writes",
+                     "adpcm_a_register_writes")) and
+                totals["native_nonzero_frames"] > 0)
+    return advanced, totals, len(window)
 
 
 def _build_receipt(smoke, manifest: dict[str, object], actual: dict[str, object],
@@ -369,14 +397,20 @@ def _build_receipt(smoke, manifest: dict[str, object], actual: dict[str, object]
     }
     audio_evidence = actual.get("audio_evidence")
     _require(isinstance(audio_evidence, dict), "actual run has no audio evidence")
+    origin = actual.get("active_origin_sample_sequence")
+    _require(type(origin) is int and origin >= 1, "actual run has no origin sample")
     chip_log = Path(actual["configuration_work_directory"]).parent / "captures" / \
         "frontend-process-private.log"
+    chip_advanced, chip_totals, chip_rows = _chip_window_totals(
+        smoke, chip_log, manifest["sound_window"], origin)
     audio = {
         "evidence_valid": smoke.frontend_audio_evidence_is_valid(
             audio_evidence.get("capture"), audio_evidence.get("route"),
             expected_control="normal", delivery=audio_evidence.get("delivery")),
-        "chip_counters_advanced": _chip_counters_advanced(
-            smoke, chip_log, manifest["sound_window"]),
+        "chip_counters_advanced": chip_advanced,
+        "sound_window_origin_sample_sequence": origin,
+        "sound_window_rows": chip_rows,
+        "sound_window_totals": chip_totals,
     }
     owned_process_reaped = actual.get("frontend_exit_code") == 0
     owned_set_empty = smoke.running_retroarch_pids() == set()
@@ -386,11 +420,14 @@ def _build_receipt(smoke, manifest: dict[str, object], actual: dict[str, object]
               owned_set_empty)
     return {
         "schema": 1,
-        "status": "complete" if passed else "incomplete",
+        "status": "pass" if passed else "incomplete",
         "content_route": manifest["content_route"],
         "active_frames": manifest["active_frames"],
         "capture_frames": manifest["capture_frames"],
         "sound_window": manifest["sound_window"],
+        "start_observed": type(actual.get("active_origin_video_sequence")) is int,
+        "active_origin_video_sequence": actual.get("active_origin_video_sequence"),
+        "active_origin_sample_sequence": origin,
         "video": video,
         "audio": audio,
         "owned_process_reaped": owned_process_reaped,
@@ -422,12 +459,14 @@ def run(manifest_path: Path, output: Path, *, ready: bool) -> dict[str, object]:
         content_route="gnmv", system_bios=None,
         comparison_bundle=manifest["bundle"], process_local_input=True,
         activate_owned_pid=False)
+    # The process-local startup contract drives Coin/Start and freezes the
+    # neutral origin; the prepared movement windows are replayed from it.
     actual = smoke.run_mvs_active_scene(
         namespace,
-        {"events": [], "capture_frames": manifest["capture_frames"],
+        {"events": route_events(masks),
+         "capture_frames": manifest["capture_frames"],
          "active_frames": manifest["active_frames"]},
-        invocation_id=uuid.uuid4().hex, audio_control="normal",
-        input_replay={"masks": masks, "origin": 1, "events": []})
+        invocation_id=uuid.uuid4().hex, audio_control="normal")
     receipt = _build_receipt(smoke, manifest, actual, masks)
     output.mkdir(parents=True, exist_ok=True)
     (output / "lastresort-actual-receipt.json").write_text(
@@ -448,7 +487,7 @@ def _run_command(args) -> int:
     print(json.dumps({"status": receipt["status"],
                       "video": receipt["video"], "audio": receipt["audio"]},
                      sort_keys=True))
-    return 0 if receipt["status"] == "complete" else 1
+    return 0 if receipt["status"] == "pass" else 1
 
 
 def main(argv: list[str] | None = None) -> int:
