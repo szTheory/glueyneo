@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Unit checks for the bounded Last Resort actual-route driver."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests" / "libretro"))
+
+import retroarch_smoke as smoke  # noqa: E402
+from tools.mvs import qualify_local_lastresort as qll  # noqa: E402
+
+RETROARCH_BUNDLE = Path("/Applications/RetroArch.app")
+GENERIC_SIZES = {
+    1: 0x80000, 2: 0x80000, 3: 0x20000, 4: 0x20000,
+    5: 0x200000, 6: 0x300000, 7: 0x20000, 8: 0x20000,
+}
+
+
+def generic_bundle(sizes: dict[int, int] | None = None) -> bytes:
+    table = dict(GENERIC_SIZES) if sizes is None else {**GENERIC_SIZES, **sizes}
+    header = (b"GNMV" + (3).to_bytes(4, "big") +
+              (smoke.GNMV_PROFILE_GENERIC).to_bytes(4, "big") +
+              (8).to_bytes(4, "big"))
+    body = bytearray()
+    for role in range(1, 9):
+        size = table[role]
+        body += role.to_bytes(4, "big") + size.to_bytes(8, "big") + b"\0" * size
+    return header + bytes(body)
+
+
+class RouteMaskTests(unittest.TestCase):
+    def test_positions_and_bounds(self) -> None:
+        masks = qll.build_route_masks(1800)
+        self.assertEqual(len(masks), 1801)
+        self.assertEqual(masks[0], 0)
+        self.assertEqual(masks[1:9], [qll.COIN_MASK] * 8)
+        self.assertEqual(masks[599:607], [qll.START_MASK] * 8)
+        self.assertEqual(masks[900:940], [qll.RIGHT_FIRE_MASK] * 40)
+        self.assertEqual(masks[1150:1190], [qll.LEFT_FIRE_MASK] * 40)
+        self.assertEqual(masks[1400:1440], [qll.RIGHT_FIRE_MASK] * 40)
+        self.assertTrue(all(mask == 0 for mask in masks[607:900]))
+        self.assertTrue(all(mask == 0 for mask in masks[1440:]))
+
+    def test_invalid_frame_count_is_rejected(self) -> None:
+        for value in (0, -1, qll.MAX_ACTIVE_FRAMES + 1, True, "1800"):
+            with self.assertRaises(qll.LastResortError):
+                qll.build_route_masks(value)
+
+    def test_small_schedule_is_clipped(self) -> None:
+        masks = qll.build_route_masks(10)
+        self.assertEqual(len(masks), 11)
+        self.assertEqual(masks[1:9], [qll.COIN_MASK] * 8)
+
+
+class ManifestTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.root = Path(self.directory.name)
+        (self.root / "bundle.bin").write_bytes(b"GNMV")
+        (self.root / "core.dylib").write_bytes(b"core")
+        (self.root / "schedule.json").write_bytes(b"{}")
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def _document(self, **overrides) -> dict[str, object]:
+        relative = self.root.relative_to(ROOT)
+        document = {
+            "schema": 1,
+            "content_route": "gnmv",
+            "bundle": str(relative / "bundle.bin"),
+            "core": str(relative / "core.dylib"),
+            "retroarch": str(RETROARCH_BUNDLE),
+            "schedule": str(relative / "schedule.json"),
+            "active_frames": 1800,
+            "capture_frames": [120, 400, 900, 1000, 1400],
+            "sound_window": [900, 1500],
+        }
+        document.update(overrides)
+        return document
+
+    def _write(self, document: dict[str, object]) -> Path:
+        path = self.root / "manifest.json"
+        path.write_text(json.dumps(document))
+        return path
+
+    def test_valid_manifest_resolves_paths(self) -> None:
+        if not RETROARCH_BUNDLE.is_dir():
+            self.skipTest("pinned RetroArch bundle is unavailable")
+        manifest = qll.load_manifest(self._write(self._document()))
+        self.assertEqual(manifest["active_frames"], 1800)
+        self.assertEqual(manifest["bundle"].name, "bundle.bin")
+        self.assertTrue(manifest["bundle"].is_relative_to(ROOT))
+
+    def test_absolute_outside_path_is_rejected(self) -> None:
+        with self.assertRaises(qll.LastResortError):
+            qll.load_manifest(self._write(self._document(bundle="/etc/hosts")))
+
+    def test_symlink_is_rejected(self) -> None:
+        link = self.root / "link.bin"
+        link.symlink_to(self.root / "bundle.bin")
+        relative = self.root.relative_to(ROOT)
+        with self.assertRaises(qll.LastResortError):
+            qll.load_manifest(self._write(self._document(bundle=str(relative / "link.bin"))))
+
+    def test_missing_path_is_rejected(self) -> None:
+        relative = self.root.relative_to(ROOT)
+        with self.assertRaises(qll.LastResortError):
+            qll.load_manifest(self._write(
+                self._document(bundle=str(relative / "absent.bin"))))
+
+    def test_invalid_bounds_are_rejected(self) -> None:
+        for overrides in (
+                {"active_frames": 0},
+                {"active_frames": qll.MAX_ACTIVE_FRAMES + 1},
+                {"capture_frames": [400, 120]},
+                {"capture_frames": [1, 2, 3, 4, 5, 6, 7]},
+                {"sound_window": [1500, 900]},
+                {"sound_window": [900]}):
+            with self.assertRaises(qll.LastResortError):
+                qll.load_manifest(self._write(self._document(**overrides)))
+
+    def test_unknown_key_is_rejected(self) -> None:
+        document = self._document()
+        document["extra"] = True
+        with self.assertRaises(qll.LastResortError):
+            qll.load_manifest(self._write(document))
+
+
+class ReadinessTests(unittest.TestCase):
+    def _write(self, document: dict[str, object]) -> Path:
+        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "host-readiness.json"
+        path.write_text(json.dumps(document))
+        return path
+
+    def _valid(self, *, age_seconds: int = 0) -> dict[str, object]:
+        recorded = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age_seconds)
+        return {"unlocked": True, "available": True, "confirmed_by_user": True,
+                "recorded_at": recorded.isoformat().replace("+00:00", "Z")}
+
+    def test_fresh_ready_document_is_accepted(self) -> None:
+        self.assertTrue(qll._load_readiness(self._write(self._valid())))
+
+    def test_stale_document_is_rejected(self) -> None:
+        with self.assertRaises(qll.LastResortError):
+            qll._load_readiness(self._write(self._valid(age_seconds=900)))
+
+    def test_unconfirmed_document_is_rejected(self) -> None:
+        document = self._valid()
+        document["confirmed_by_user"] = False
+        with self.assertRaises(qll.LastResortError):
+            qll._load_readiness(self._write(document))
+
+    def test_non_utc_timestamp_is_rejected(self) -> None:
+        document = self._valid()
+        document["recorded_at"] = "2026-12-14T19:00:00+02:00"
+        with self.assertRaises(qll.LastResortError):
+            qll._load_readiness(self._write(document))
+
+    def test_missing_file_is_rejected(self) -> None:
+        with self.assertRaises(qll.LastResortError):
+            qll._load_readiness(ROOT / "build" / "absent-readiness.json")
+
+
+class RunRefusalTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fake_manifest = {
+            "schema": 1, "content_route": "gnmv",
+            "bundle": ROOT / "build" / "phase11" / "lresort.gnmv",
+            "core": qll.OBSERVATION_CORE,
+            "retroarch": RETROARCH_BUNDLE,
+            "schedule": qll.DEFAULT_SCHEDULE,
+            "active_frames": 1800,
+            "capture_frames": [120, 400, 900, 1000, 1400],
+            "sound_window": [900, 1500],
+        }
+        self.fake_smoke = mock.Mock()
+        self.fake_smoke.run_mvs_active_scene = mock.Mock(
+            side_effect=AssertionError("launch must not happen"))
+        self.output = Path(tempfile.mkdtemp(dir=ROOT / "build"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.output))
+
+    def test_requires_ready_flag(self) -> None:
+        with mock.patch.object(qll, "load_manifest", return_value=self.fake_manifest):
+            with self.assertRaises(qll.LastResortError):
+                qll.run(Path("manifest.json"), self.output, ready=False)
+        self.fake_smoke.run_mvs_active_scene.assert_not_called()
+
+    def test_requires_readiness_file(self) -> None:
+        with mock.patch.object(qll, "load_manifest", return_value=self.fake_manifest), \
+                mock.patch.object(qll, "_load_readiness",
+                                  side_effect=qll.LastResortError("missing")):
+            with self.assertRaises(qll.LastResortError):
+                qll.run(Path("manifest.json"), self.output, ready=True)
+        self.fake_smoke.run_mvs_active_scene.assert_not_called()
+
+    def test_refuses_locked_or_unknown_session(self) -> None:
+        for state in (True, None):
+            with mock.patch.object(qll, "load_manifest", return_value=self.fake_manifest), \
+                    mock.patch.object(qll, "_load_readiness", return_value={}), \
+                    mock.patch.object(qll, "_session_screen_locked", return_value=state), \
+                    mock.patch.object(qll, "_load_smoke", return_value=self.fake_smoke):
+                with self.assertRaises(qll.LastResortError):
+                    qll.run(Path("manifest.json"), self.output, ready=True)
+        self.fake_smoke.run_mvs_active_scene.assert_not_called()
+
+
+class PrepareTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.root = Path(self.directory.name)
+        self.bundle = self.root / "bundle.bin"
+        self.bundle.write_bytes(b"GNMV")
+        self.core = self.root / "core.dylib"
+        self.core.write_bytes(b"core")
+        relative = self.root.relative_to(ROOT)
+        self.manifest = self.root / "manifest.json"
+        self.manifest.write_text(json.dumps({
+            "schema": 1, "content_route": "gnmv",
+            "bundle": str(relative / "bundle.bin"),
+            "core": str(relative / "core.dylib"),
+            "retroarch": str(RETROARCH_BUNDLE),
+            "schedule": str(relative / "schedule.json"),
+            "active_frames": 1800,
+            "capture_frames": [120, 400, 900, 1000, 1400],
+            "sound_window": [900, 1500],
+        }))
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def test_prepare_writes_path_free_plan_without_launch(self) -> None:
+        if not RETROARCH_BUNDLE.is_dir():
+            self.skipTest("pinned RetroArch bundle is unavailable")
+        fake_smoke = mock.Mock()
+        with mock.patch.object(qll, "_load_smoke", return_value=fake_smoke):
+            plan = qll.prepare(self.manifest, self.root)
+        fake_smoke.run_mvs_active_scene.assert_not_called()
+        self.assertFalse(plan["launch_authorized"])
+        self.assertEqual(plan["active_frames"], 1800)
+        schedule = json.loads((self.root / "lresort-schedule.json").read_text())
+        self.assertEqual(schedule["schema"], 1)
+        self.assertEqual(len(schedule["masks"]), 1801)
+        self.assertEqual(schedule["masks"][0], 0)
+        text = json.dumps(plan)
+        self.assertNotRegex(text, r"/(Users|home|private|tmp)/")
+
+
+class RouteGuardTests(unittest.TestCase):
+    def test_supported_routes(self) -> None:
+        self.assertTrue(smoke._process_local_route_supported("gnmv", True))
+        self.assertTrue(smoke._process_local_route_supported("zip", True))
+        self.assertFalse(smoke._process_local_route_supported("gnmv", False))
+        self.assertFalse(smoke._process_local_route_supported("zip", False))
+        self.assertFalse(smoke._process_local_route_supported("other", True))
+        self.assertFalse(smoke._process_local_route_supported(None, True))
+
+
+class SelectedBundleTests(unittest.TestCase):
+    def test_generic_bundle_is_accepted(self) -> None:
+        self.assertTrue(smoke.is_normalized_mvs_bundle(generic_bundle()))
+        self.assertEqual(smoke.normalized_mvs_bundle_limit(smoke.GNMV_PROFILE_GENERIC),
+                         smoke.GNMV_GENERIC_MAX_BYTES)
+
+    def test_invalid_generic_sizes_are_rejected(self) -> None:
+        for sizes in ({2: 0x80001}, {2: 0x500002}, {6: 0x3000001}, {5: 0}, {1: 0x80002}):
+            self.assertFalse(smoke.is_normalized_mvs_bundle(generic_bundle(sizes)),
+                             f"sizes {sizes} should be rejected")
+
+    def test_validate_inputs_accepts_generic_bundle(self) -> None:
+        if not (RETROARCH_BUNDLE / "Contents" / "Info.plist").is_file():
+            self.skipTest("pinned RetroArch bundle is unavailable")
+        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        content = root / "selected.gnmv"
+        content.write_bytes(generic_bundle())
+        core = root / "glueyneo_libretro.dylib"
+        core.write_bytes(b"core")
+        args = argparse.Namespace(
+            retroarch=RETROARCH_BUNDLE, core=core, content=content,
+            content_route="gnmv", system_bios=None, comparison_bundle=content)
+        _executable, _core, _content, identity = smoke.validate_inputs(args)
+        self.assertEqual(identity["content_kind"], "selected-mvs")
+        self.assertEqual(identity["content_route"], "gnmv")
+
+
+if __name__ == "__main__":
+    unittest.main()

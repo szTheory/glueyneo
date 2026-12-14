@@ -1,0 +1,478 @@
+#!/usr/bin/env python3
+"""Bounded private Last Resort actual-route driver.
+
+`prepare` writes a deterministic input schedule and a path-free plan without
+launching any frontend. `run` refuses unless the host session is unlocked, the
+user has recorded a fresh readiness flag, and no RetroArch instance is running.
+All output is private and ignored under build/phase12/ and
+local/qualification/phase12/; receipts carry hashes and counters only, never
+absolute paths, private media names or media bytes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import datetime as dt
+import importlib.util
+import json
+from pathlib import Path
+import re
+import stat
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from tools.mvs import replay_route  # noqa: E402
+
+PHASE12_ROOT = ROOT / "build" / "phase12"
+MANIFEST_ROOT = ROOT / "local" / "qualification" / "phase12"
+DEFAULT_MANIFEST = MANIFEST_ROOT / "lresort-manifest.json"
+DEFAULT_SCHEDULE = PHASE12_ROOT / "lresort-schedule.json"
+DEFAULT_PLAN = PHASE12_ROOT / "lresort-plan.json"
+DEFAULT_RECEIPT = PHASE12_ROOT / "lastresort-actual-receipt.json"
+DEFAULT_READINESS = PHASE12_ROOT / "host-readiness.json"
+OBSERVATION_CORE = (
+    ROOT / "build" / "local-frontend-observations-release" / "glueyneo_libretro.dylib")
+RETROARCH_BUNDLE = Path("/Applications/RetroArch.app")
+APPLICATION_SERVICES = (
+    "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+CORE_FOUNDATION = (
+    "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+
+MAX_ACTIVE_FRAMES = 3600
+MAX_MANIFEST_BYTES = 16 * 1024
+MAX_READINESS_BYTES = 16 * 1024
+MAX_BUNDLE_BYTES = 96 * 1024 * 1024
+MAX_CORE_BYTES = 64 * 1024 * 1024
+MAX_SCHEDULE_BYTES = 2 * 1024 * 1024
+READINESS_MAX_AGE_SECONDS = 600
+CAPTURE_WIDTH = 320
+CAPTURE_HEIGHT = 224
+
+COIN_MASK = 1
+START_MASK = 2
+RIGHT_FIRE_MASK = 0x60
+LEFT_FIRE_MASK = 0x50
+MOVEMENT_MIN_DIFFERING_BYTES = 64
+
+MANIFEST_KEYS = frozenset({
+    "schema", "content_route", "bundle", "core", "retroarch", "schedule",
+    "active_frames", "capture_frames", "sound_window",
+})
+
+
+class LastResortError(ValueError):
+    """Finite failure token; never include private paths or media bytes."""
+
+
+def _require(condition: bool, token: str) -> None:
+    if not condition:
+        raise LastResortError(token)
+
+
+def _load_smoke():
+    module_path = ROOT / "tests" / "libretro" / "retroarch_smoke.py"
+    spec = importlib.util.spec_from_file_location(
+        "glueyneo_retroarch_smoke", module_path)
+    if spec is None or spec.loader is None:
+        raise LastResortError("frontend smoke module is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def build_route_masks(active_frames: int) -> list[int]:
+    """Return one neutral bootstrap plus the deterministic active frames."""
+    _require(type(active_frames) is int and 1 <= active_frames <= MAX_ACTIVE_FRAMES,
+             "invalid active frame count")
+    masks = [0] * (active_frames + 1)
+
+    def fill(first: int, stop: int, mask: int) -> None:
+        for index in range(first, min(stop, len(masks))):
+            masks[index] = mask
+
+    fill(1, 9, COIN_MASK)
+    fill(599, 607, START_MASK)
+    fill(900, 940, RIGHT_FIRE_MASK)
+    fill(1150, 1190, LEFT_FIRE_MASK)
+    fill(1400, 1440, RIGHT_FIRE_MASK)
+    return masks
+
+
+def _resolve_candidate(value: object, root: Path, *, allow_missing: bool) -> Path:
+    _require(isinstance(value, str) and value, "invalid manifest path")
+    raw = Path(value)
+    candidate = raw if raw.is_absolute() else root / raw
+    if candidate.is_symlink():
+        raise LastResortError("manifest path is a symlink")
+    if allow_missing and not candidate.exists():
+        resolved = candidate.resolve(strict=False)
+        _require(resolved.is_relative_to(root), "manifest path is outside its root")
+        return resolved
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError as error:
+        raise LastResortError("manifest path is missing") from error
+    _require(resolved.is_relative_to(root), "manifest path is outside its root")
+    return resolved
+
+
+def _confined_file(value: object, root: Path, limit: int, *,
+                   allow_missing: bool = False) -> Path:
+    resolved = _resolve_candidate(value, root, allow_missing=allow_missing)
+    if allow_missing and not resolved.exists():
+        return resolved
+    try:
+        info = resolved.lstat()
+    except OSError as error:
+        raise LastResortError("manifest file is missing") from error
+    _require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= limit,
+             "manifest file is not a bounded regular file")
+    return resolved
+
+
+def load_manifest(path: Path, *, require_schedule: bool = False) -> dict[str, object]:
+    """Load and fail closed on the private route manifest."""
+    try:
+        info = Path(path).lstat()
+    except OSError as error:
+        raise LastResortError("manifest file is missing") from error
+    _require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_MANIFEST_BYTES,
+             "manifest file is not a bounded regular file")
+    try:
+        document = json.loads(Path(path).read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise LastResortError("invalid manifest JSON") from error
+    _require(isinstance(document, dict) and set(document) == MANIFEST_KEYS,
+             "invalid manifest schema")
+    _require(document.get("schema") == 1, "invalid manifest version")
+    _require(document.get("content_route") == "gnmv",
+             "unsupported manifest content route")
+    active_frames = document.get("active_frames")
+    _require(type(active_frames) is int and 1 <= active_frames <= MAX_ACTIVE_FRAMES,
+             "invalid active frame count")
+    capture_frames = document.get("capture_frames")
+    _require(isinstance(capture_frames, list) and 1 <= len(capture_frames) <= 6 and
+             all(type(frame) is int and 0 <= frame <= active_frames
+                 for frame in capture_frames) and
+             capture_frames == sorted(set(capture_frames)),
+             "invalid capture frames")
+    sound_window = document.get("sound_window")
+    _require(isinstance(sound_window, list) and len(sound_window) == 2 and
+             all(type(edge) is int and 0 <= edge <= active_frames
+                 for edge in sound_window) and
+             sound_window[0] < sound_window[1],
+             "invalid sound window")
+    retroarch = _resolve_candidate(document.get("retroarch"), RETROARCH_BUNDLE,
+                                   allow_missing=False)
+    bundle = _confined_file(document.get("bundle"), ROOT, MAX_BUNDLE_BYTES)
+    core = _confined_file(document.get("core"), ROOT, MAX_CORE_BYTES)
+    schedule = _confined_file(document.get("schedule"), ROOT, MAX_SCHEDULE_BYTES,
+                              allow_missing=not require_schedule)
+    _require(retroarch.is_dir(), "pinned frontend bundle is missing")
+    _require(retroarch == RETROARCH_BUNDLE,
+             "manifest frontend is not the pinned RetroArch bundle")
+    _require(not require_schedule or schedule.is_file(),
+             "manifest schedule is missing")
+    return {
+        "schema": 1,
+        "content_route": "gnmv",
+        "bundle": bundle,
+        "core": core,
+        "retroarch": retroarch,
+        "schedule": schedule,
+        "active_frames": active_frames,
+        "capture_frames": list(capture_frames),
+        "sound_window": list(sound_window),
+    }
+
+
+def _parse_utc(value: object) -> dt.datetime:
+    _require(isinstance(value, str) and value, "invalid readiness timestamp")
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = dt.datetime.fromisoformat(text)
+    except ValueError as error:
+        raise LastResortError("invalid readiness timestamp") from error
+    _require(parsed.tzinfo is not None and
+             parsed.utcoffset() == dt.timedelta(0),
+             "readiness timestamp is not UTC")
+    return parsed
+
+
+def _load_readiness(path: Path, *, now: dt.datetime | None = None) -> dict[str, object]:
+    try:
+        info = Path(path).lstat()
+    except OSError as error:
+        raise LastResortError("host readiness file is missing") from error
+    _require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_READINESS_BYTES,
+             "host readiness file is not a bounded regular file")
+    try:
+        document = json.loads(Path(path).read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise LastResortError("invalid host readiness JSON") from error
+    _require(isinstance(document, dict), "invalid host readiness schema")
+    _require(document.get("unlocked") is True and document.get("available") is True and
+             document.get("confirmed_by_user") is True,
+             "host readiness is not confirmed")
+    recorded = _parse_utc(document.get("recorded_at"))
+    current = now if now is not None else dt.datetime.now(dt.timezone.utc)
+    age = (current - recorded).total_seconds()
+    _require(0 <= age <= READINESS_MAX_AGE_SECONDS,
+             "host readiness is stale")
+    return document
+
+
+def _session_screen_locked() -> bool | None:
+    """Read CGSessionCopyCurrentDictionary without printing host details."""
+    try:
+        app_services = ctypes.CDLL(APPLICATION_SERVICES)
+        core_foundation = ctypes.CDLL(CORE_FOUNDATION)
+    except OSError:
+        return None
+    app_services.CGSessionCopyCurrentDictionary.restype = ctypes.c_void_p
+    app_services.CGSessionCopyCurrentDictionary.argtypes = []
+    core_foundation.CFStringCreateWithCString.restype = ctypes.c_void_p
+    core_foundation.CFStringCreateWithCString.argtypes = [
+        ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+    core_foundation.CFDictionaryGetValue.restype = ctypes.c_void_p
+    core_foundation.CFDictionaryGetValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    core_foundation.CFBooleanGetValue.restype = ctypes.c_bool
+    core_foundation.CFBooleanGetValue.argtypes = [ctypes.c_void_p]
+    core_foundation.CFGetTypeID.restype = ctypes.c_ulong
+    core_foundation.CFGetTypeID.argtypes = [ctypes.c_void_p]
+    core_foundation.CFBooleanGetTypeID.restype = ctypes.c_ulong
+    core_foundation.CFBooleanGetTypeID.argtypes = []
+    core_foundation.CFRelease.restype = None
+    core_foundation.CFRelease.argtypes = [ctypes.c_void_p]
+
+    session = app_services.CGSessionCopyCurrentDictionary()
+    if not session:
+        return None
+    keys: list[int] = []
+    try:
+        def make_key(name: str) -> int:
+            key = core_foundation.CFStringCreateWithCString(
+                None, name.encode(), 0x08000100)  # kCFStringEncodingUTF8
+            if not key:
+                raise LastResortError("session key unavailable")
+            keys.append(key)
+            return key
+
+        on_console_key = make_key("kCGSSessionOnConsoleKey")
+        locked_key = make_key("CGSSessionScreenIsLocked")
+        on_console = core_foundation.CFDictionaryGetValue(session, on_console_key)
+        if (not on_console or
+                core_foundation.CFGetTypeID(on_console) !=
+                core_foundation.CFBooleanGetTypeID() or
+                not core_foundation.CFBooleanGetValue(on_console)):
+            return None
+        locked = core_foundation.CFDictionaryGetValue(session, locked_key)
+        if not locked:
+            return False
+        if (core_foundation.CFGetTypeID(locked) !=
+                core_foundation.CFBooleanGetTypeID()):
+            return None
+        return bool(core_foundation.CFBooleanGetValue(locked))
+    finally:
+        for key in keys:
+            core_foundation.CFRelease(key)
+        core_foundation.CFRelease(session)
+
+
+def _schedule_digest(masks: list[int]) -> str:
+    return replay_route._sha256_bytes(json.dumps(
+        {"schema": 1, "masks": masks}, separators=(",", ":")).encode())
+
+
+def prepare(manifest_path: Path, output: Path) -> dict[str, object]:
+    """Write the deterministic schedule and a path-free plan; never launch."""
+    manifest = load_manifest(manifest_path)
+    output = Path(output).resolve()
+    masks = build_route_masks(manifest["active_frames"])
+    schedule_sha256 = replay_route.write_schedule(
+        output / "lresort-schedule.json", masks)
+    plan = {
+        "schema": 1,
+        "status": "prepared",
+        "launch_authorized": False,
+        "content_route": manifest["content_route"],
+        "active_frames": manifest["active_frames"],
+        "capture_frames": manifest["capture_frames"],
+        "sound_window": manifest["sound_window"],
+        "schedule_sha256": schedule_sha256,
+        "core_sha256": replay_route._sha256_file(manifest["core"]),
+        "content_sha256": replay_route._sha256_file(manifest["bundle"]),
+        "requires_ready_flag": True,
+        "requires_unlocked_session": True,
+        "readiness_path": "build/phase12/host-readiness.json",
+    }
+    (output / "lresort-plan.json").write_text(
+        json.dumps(plan, indent=2, sort_keys=True) + "\n")
+    return plan
+
+
+def _capture_pixels(smoke, captures: list[dict[str, object]]) -> dict[int, bytes]:
+    pixels: dict[int, bytes] = {}
+    for row in captures:
+        path = Path(row["path"])
+        image = smoke.decode_png(path)
+        _require(image[:2] == (CAPTURE_WIDTH, CAPTURE_HEIGHT),
+                 "capture is not the expected frame size")
+        pixels[row["target_frame"]] = image[3]
+    return pixels
+
+
+def _movement_changed(pixels: dict[int, bytes],
+                      capture_frames: list[int]) -> bool:
+    in_game = [frame for frame in capture_frames if frame in pixels]
+    if len(in_game) < 2:
+        return False
+    first, last = pixels[in_game[-2]], pixels[in_game[-1]]
+    if len(first) != len(last):
+        return False
+    differing = sum(1 for left, right in zip(first, last) if left != right)
+    return differing >= MOVEMENT_MIN_DIFFERING_BYTES
+
+
+def _chip_counters_advanced(smoke, log_path: Path,
+                            sound_window: list[int]) -> bool:
+    rows = smoke.parse_frontend_audio_frames(log_path)
+    window = [row for row in rows
+              if sound_window[0] <= row["sequence"] <= sound_window[1]]
+    if len(window) < 2:
+        return False
+    first, last = window[0]["chip"], window[-1]["chip"]
+    key_on = ("fm_key_on_writes", "ssg_register_writes", "adpcm_a_register_writes")
+    return (last["chip_clocks"] > first["chip_clocks"] and
+            any(last[name] > first[name] for name in key_on) and
+            last["native_nonzero_frames"] > first["native_nonzero_frames"])
+
+
+def _build_receipt(smoke, manifest: dict[str, object], actual: dict[str, object],
+                   masks: list[int]) -> dict[str, object]:
+    captures = actual.get("captures")
+    _require(isinstance(captures, list), "actual run has no captures")
+    pixels = _capture_pixels(smoke, captures)
+    hashes = [row["sha256"] for row in captures]
+    video = {
+        "attract_non_black": any(
+            not smoke.capture_is_black(
+                (CAPTURE_WIDTH, CAPTURE_HEIGHT, 4, value))
+            for value in pixels.values()),
+        "distinct_captures": len(set(hashes)),
+        "movement_changed": _movement_changed(
+            pixels, manifest["capture_frames"]),
+    }
+    audio_evidence = actual.get("audio_evidence")
+    _require(isinstance(audio_evidence, dict), "actual run has no audio evidence")
+    chip_log = Path(actual["configuration_work_directory"]).parent / "captures" / \
+        "frontend-process-private.log"
+    audio = {
+        "evidence_valid": smoke.frontend_audio_evidence_is_valid(
+            audio_evidence.get("capture"), audio_evidence.get("route"),
+            expected_control="normal", delivery=audio_evidence.get("delivery")),
+        "chip_counters_advanced": _chip_counters_advanced(
+            smoke, chip_log, manifest["sound_window"]),
+    }
+    owned_process_reaped = actual.get("frontend_exit_code") == 0
+    owned_set_empty = smoke.running_retroarch_pids() == set()
+    passed = (video["attract_non_black"] and video["distinct_captures"] >= 3 and
+              video["movement_changed"] and audio["evidence_valid"] and
+              audio["chip_counters_advanced"] and owned_process_reaped and
+              owned_set_empty)
+    return {
+        "schema": 1,
+        "status": "complete" if passed else "incomplete",
+        "content_route": manifest["content_route"],
+        "active_frames": manifest["active_frames"],
+        "capture_frames": manifest["capture_frames"],
+        "sound_window": manifest["sound_window"],
+        "video": video,
+        "audio": audio,
+        "owned_process_reaped": owned_process_reaped,
+        "owned_set_empty": owned_set_empty,
+        "schedule_sha256": _schedule_digest(masks),
+        "core_sha256": replay_route._sha256_file(manifest["core"]),
+        "content_sha256": replay_route._sha256_file(manifest["bundle"]),
+    }
+
+
+def run(manifest_path: Path, output: Path, *, ready: bool) -> dict[str, object]:
+    """Launch only after an explicit --ready and a fresh unlocked host check."""
+    _require(ready, "explicit --ready is required before any launch")
+    manifest = load_manifest(manifest_path, require_schedule=True)
+    _load_readiness(DEFAULT_READINESS)
+    _require(_session_screen_locked() is False,
+             "host session is locked or unavailable")
+    smoke = _load_smoke()
+    smoke.refuse_stacked_launch()
+    masks = build_route_masks(manifest["active_frames"])
+    output = Path(output).resolve()
+    actual_root = output / "lastresort-actual"
+    capture_dir = actual_root / "captures"
+    namespace = argparse.Namespace(
+        retroarch=manifest["retroarch"], core=manifest["core"],
+        content=manifest["bundle"], timeout=120, capture_dir=capture_dir,
+        child_pid_file=None,
+        configuration_work_directory=(actual_root / "work").resolve(),
+        content_route="gnmv", system_bios=None,
+        comparison_bundle=manifest["bundle"], process_local_input=True,
+        activate_owned_pid=False)
+    actual = smoke.run_mvs_active_scene(
+        namespace,
+        {"events": [], "capture_frames": manifest["capture_frames"],
+         "active_frames": manifest["active_frames"]},
+        invocation_id=uuid.uuid4().hex, audio_control="normal",
+        input_replay={"masks": masks, "origin": 1, "events": []})
+    receipt = _build_receipt(smoke, manifest, actual, masks)
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "lastresort-actual-receipt.json").write_text(
+        json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    return receipt
+
+
+def _prepare_command(args) -> int:
+    plan = prepare(args.manifest, args.output)
+    print(json.dumps({"status": plan["status"],
+                      "launch_authorized": plan["launch_authorized"],
+                      "schedule_sha256": plan["schedule_sha256"]}, sort_keys=True))
+    return 0
+
+
+def _run_command(args) -> int:
+    receipt = run(args.manifest, args.output, ready=args.ready)
+    print(json.dumps({"status": receipt["status"],
+                      "video": receipt["video"], "audio": receipt["audio"]},
+                     sort_keys=True))
+    return 0 if receipt["status"] == "complete" else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    prepare_command = commands.add_parser(
+        "prepare", help="write the schedule and a path-free plan; never launch")
+    prepare_command.add_argument("--manifest", type=Path, required=True)
+    prepare_command.add_argument("--output", type=Path, required=True)
+    prepare_command.set_defaults(func=_prepare_command)
+    run_command = commands.add_parser(
+        "run", help="launch the bounded actual route after readiness checks")
+    run_command.add_argument("--manifest", type=Path, required=True)
+    run_command.add_argument("--output", type=Path, required=True)
+    run_command.add_argument("--ready", action="store_true")
+    run_command.set_defaults(func=_run_command)
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except (LastResortError, OSError, ValueError) as error:
+        print(f"LAST_RESORT {{\"outcome\":\"fail\",\"error\":{json.dumps(str(error)[:256])}}}",
+              file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

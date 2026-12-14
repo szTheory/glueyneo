@@ -62,6 +62,7 @@ CONTINUATION_CHUNK_BYTES = 192
 CONTINUATION_AUDIO_MAX_FRAMES = 812
 GNMV_PROFILE_MSX = 0x4D53584D
 GNMV_PROFILE_LB2 = 0x4C42324D
+GNMV_PROFILE_GENERIC = 0x47454E4D
 MVS_GNST_MEMORY_BYTES = 217_088
 MVS_GNST_BACKUP_RAM_OFFSET = 0x10000
 MVS_GNST_BACKUP_RAM_BYTES = 0x10000
@@ -83,6 +84,7 @@ GNMV_V2_ROLES = frozenset(range(1, 8))
 GNMV_V3_REQUIRED_ROLES = frozenset((*range(1, 7), 8))
 GNMV_MAX_REGIONS = 8
 GNMV_MAX_BYTES = 64 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
+GNMV_GENERIC_MAX_BYTES = 64 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
 GNMV_LB2_MAX_BYTES = 70 * 1024 * 1024 + 16 + GNMV_MAX_REGIONS * 12
 MAX_FRONTEND_ZIP_BYTES = 96 * 1024 * 1024
 WIDTH = 320
@@ -4434,12 +4436,38 @@ def frontend_audio_evidence_is_valid(capture: object, route: object, *,
             route.get("control_status") == "pass")
 
 
+def _gnmv_generic_region_size_valid(role: int, size: int) -> bool:
+    """Mirror src/instance.c gn_mvs_region_size_valid for the generic profile.
+
+    BIOS, fixed, audio-program, audio-BIOS and Y-zoom stay exact; program,
+    samples and sprites are variable within the MVS board maxima.
+    """
+    if role == 1:
+        return size == 0x80000
+    if role == 2:
+        return size != 0 and size <= 0x500000 and size % 2 == 0
+    if role == 3:
+        return size == 0x20000
+    if role == 4:
+        return size == 0x20000
+    if role == 5:
+        return 0 < size <= 0x1000000
+    if role == 6:
+        return 0 < size <= 0x3000000
+    if role == 7:
+        return size == 0x20000
+    if role == 8:
+        return size == 0x20000
+    return False
+
+
 def is_normalized_mvs_bundle(content: bytes) -> bool:
     if len(content) < 16 or content[:4] != b"GNMV":
         return False
     version = int.from_bytes(content[4:8], "big")
     profile = int.from_bytes(content[8:12], "big")
     region_count = int.from_bytes(content[12:16], "big")
+    generic = False
     if profile == GNMV_PROFILE_MSX:
         expected_sizes = GNMV_REGION_LENGTHS
         maximum_bytes = GNMV_MAX_BYTES
@@ -4448,11 +4476,19 @@ def is_normalized_mvs_bundle(content: bytes) -> bool:
         maximum_bytes = GNMV_LB2_MAX_BYTES
         if version != 3 or region_count != 8:
             return False
+    elif profile == GNMV_PROFILE_GENERIC:
+        expected_sizes = None
+        maximum_bytes = GNMV_GENERIC_MAX_BYTES
+        generic = True
+        if version != 3 or region_count != 8:
+            return False
     else:
         return False
     if len(content) > maximum_bytes:
         return False
-    if version == 2 and profile == GNMV_PROFILE_MSX:
+    if generic:
+        expected_roles = GNMV_V3_REQUIRED_ROLES | {7}
+    elif version == 2 and profile == GNMV_PROFILE_MSX:
         expected_roles = GNMV_V2_ROLES
     elif version == 3 and region_count in (7, 8):
         expected_roles = GNMV_V3_REQUIRED_ROLES
@@ -4472,7 +4508,11 @@ def is_normalized_mvs_bundle(content: bytes) -> bool:
         cursor += 12
         if role not in GNMV_REGION_LENGTHS or role in found:
             return False
-        if size != expected_sizes[role] or size > len(content) - cursor:
+        if generic:
+            size_valid = _gnmv_generic_region_size_valid(role, size)
+        else:
+            size_valid = size == expected_sizes[role]
+        if not size_valid or size > len(content) - cursor:
             return False
         cursor += size
         found.add(role)
@@ -4484,6 +4524,8 @@ def normalized_mvs_bundle_limit(profile: int) -> int:
         return GNMV_MAX_BYTES
     if profile == GNMV_PROFILE_LB2:
         return GNMV_LB2_MAX_BYTES
+    if profile == GNMV_PROFILE_GENERIC:
+        return GNMV_GENERIC_MAX_BYTES
     return 0
 
 
@@ -7754,6 +7796,12 @@ def _wait_for_active_event_video(collector: MVSObservationCollector, mask: int,
         time.sleep(min(0.005, remaining()))
 
 
+def _process_local_route_supported(content_route: object,
+                                   process_local_input: object) -> bool:
+    """Admit the self-contained gnmv bundle alongside the selected ZIP route."""
+    return (content_route, process_local_input) in (("zip", True), ("gnmv", True))
+
+
 def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, object], *,
                                invocation_id: str, manual_handoff=None,
                                audio_control: str | None = None,
@@ -7777,8 +7825,9 @@ def _run_mvs_active_scene_impl(args: argparse.Namespace, schedule: dict[str, obj
         raise SmokeBlocked("input", "active scene requires selected MVS content")
     process_local_input = getattr(args, "process_local_input", False)
     if (type(process_local_input) is not bool or
-            (process_local_input and content_route != "zip")):
-        raise SmokeBlocked("input", "process-local active input requires the selected ZIP route")
+            (process_local_input and
+             not _process_local_route_supported(content_route, process_local_input))):
+        raise SmokeBlocked("input", "process-local active input requires a supported selected route")
     activate_owned_pid = getattr(args, "activate_owned_pid", False) is True
     if activate_owned_pid and not process_local_input:
         raise SmokeBlocked("activation", "owned-PID assistance requires process-local ZIP input")
