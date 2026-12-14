@@ -5,16 +5,16 @@ milestone_name: Broad MVS compatibility
 current_phase: 12
 current_phase_name: Last Resort playable route
 current_plan: Not started
-status: planning
+status: executing
 stopped_at: Phase 11 complete, ready to plan Phase 12
-last_updated: "2026-12-14T18:08:24.644Z"
+last_updated: "2026-12-14T19:37:48.800Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 11 complete, transitioned to Phase 12
-state_head: d12aa7b7dcd3615bbabc4b90cb1f5c8ec7c306a8
+state_head: dea838db608684c85fafcdb9f48abc310745a76e
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 1
+  total_plans: 4
   completed_plans: 1
   percent: 20
 ---
@@ -31,9 +31,9 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 12 — Last Resort playable route
+Phase: 12 (Last Resort playable route) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-12-14 — Phase 11 complete, transitioned to Phase 12
 
 ### v0.4 Phase 11 complete — 2026-12-14
@@ -902,7 +902,7 @@ hold and failed attempts below remain historical evidence.
 
 Phase (historical): 10
 Current Plan: Not started
-Total Plans in Phase: 1
+Total Plans in Phase: 3
 Status: v0.3 milestone complete
 
 The bounded live audio-log repair is committed at `ff58eeff`; nested and outer source provenance is complete through `38f49e27`. Live snapshots wait for newline completion, reject expired/dead-child retries and retain strict final-file parsing. The full smoke suite passes (333 tests, one existing skip), the LB2 contract suite passes, independent code review is clean, and focused security recheck is secured. See ignored `build/phase09/live-tail-review.md` and `live-tail-security.md`, including the repaired deadline finding.

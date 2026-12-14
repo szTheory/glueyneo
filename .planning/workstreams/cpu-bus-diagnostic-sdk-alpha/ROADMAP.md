@@ -44,8 +44,13 @@ Plans:
 **Plans:** 3 plans
 
 Plans:
+**Wave 1**
 - [ ] 12-01-PLAN.md — Implement CMP.W/L An,Dn and prove the native route advances past PC 0x9D42
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 12-02-PLAN.md — Fix the replay harness, rebuild the observation core, and add the bounded Last Resort driver
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 12-03-PLAN.md — Gated actual RetroArch route with video/audio evidence and deterministic replay
 
 ### Phase 13: Neo Bomberman playable route

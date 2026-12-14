@@ -17,7 +17,7 @@ created: "2026-12-14"
 
 | Property | Value |
 |----------|-------|
-| **Framework** | CTest + Unity (C); pytest (Python) |
+| **Framework** | CTest + Unity (C); unittest (Python) |
 | **Config file** | `CMakePresets.json`; `.planning/config.json` |
 | **Quick run command** | `ctest --preset owned-debug-isolated -R '^(owned_cpu_|mvs_generic_profile_contract\|mvs_media_contract)' --output-on-failure --no-tests=error` |
 | **Full suite command** | `ctest --preset owned-debug-isolated` |
