@@ -1067,6 +1067,10 @@ if(GLUEYNEO_BUILD_TESTS)
             --content "${GLUEYNEO_PUBLIC_FIXTURE}")
   set_tests_properties(mvs_replay_route PROPERTIES
     LABELS "mvs;replay" TIMEOUT 60)
+  add_test(NAME mvs_qualify_local_lastresort
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_qualify_local_lastresort.py)
+  set_tests_properties(mvs_qualify_local_lastresort PROPERTIES
+    LABELS "mvs;qualification-tools" TIMEOUT 60)
   add_test(NAME mvs_import_mutation
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer> --mode mutation)
