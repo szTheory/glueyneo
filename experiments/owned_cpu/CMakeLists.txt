@@ -287,6 +287,23 @@ add_test(NAME owned_cpu_neg_memory_fault_boundaries
 set_tests_properties(owned_cpu_neg_memory_fault_boundaries PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_word_an_to_dn
+  COMMAND owned_cpu_semantics --test
+          cmp_word_address_register_to_data_register_compares_all_pairs_in_4_cycles)
+set_tests_properties(owned_cpu_cmp_word_an_to_dn PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_long_an_to_dn
+  COMMAND owned_cpu_semantics --test
+          cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles)
+set_tests_properties(owned_cpu_cmp_long_an_to_dn PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_an_direct_neighbors
+  COMMAND owned_cpu_semantics --test cmp_an_direct_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_cmp_an_direct_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 set_tests_properties(owned_cpu_negative PROPERTIES
   LABELS "owned-cpu;owned-diagnostic-control"
   TIMEOUT 30)

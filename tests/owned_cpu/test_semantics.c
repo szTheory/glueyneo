@@ -29520,6 +29520,168 @@ static void cmp_long_data_register_pairs_set_flags_without_writing_operands(void
     }
 }
 
+/* CMP.W An,Dn reads its source from the address register, updates N/Z/V/C
+ * from Dn's low word minus An's low word, preserves X and writes nothing.
+ * PRM §4 CMP pp. 4-75 to 4-76; UM Rev. 9.1 Table 8-4 p. 8-4 gives 4(1/0) for
+ * word op<ea>,Dn with no EA clocks for the An-direct source. */
+static void cmp_word_address_register_to_data_register_compares_all_pairs_in_4_cycles(void) {
+    static const uint32_t data_values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x00007fff), UINT32_C(0x00008000),
+        UINT32_C(0x0000ffff), UINT32_C(0x12348000),
+        UINT32_C(0xabcd0001), UINT32_C(0xffffffff)};
+    static const uint32_t address_values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x00008000), UINT32_C(0x00007fff),
+        UINT32_C(0xffff8000), UINT32_C(0x0000ffff),
+        UINT32_C(0x12340001), UINT32_C(0xffffffff)};
+    for (unsigned destination_reg = 0u; destination_reg < 8u;
+         ++destination_reg) {
+        for (unsigned source_reg = 0u; source_reg < 8u; ++source_reg) {
+            setUp();
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(
+                UINT16_C(0xb048) | (destination_reg << 9) | source_reg);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = data_values[reg];
+                before.address_registers[reg] = address_values[reg];
+            }
+            /* Keep the banked stack alias consistent with A7 so the state is
+             * accepted; supervisor mode (SR_S set) uses ssp. */
+            before.usp = address_values[7];
+            before.ssp = address_values[7];
+            before.sr = ((destination_reg + source_reg) & 1u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x2700);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const uint16_t destination =
+                (uint16_t)data_values[destination_reg];
+            const uint16_t source = (uint16_t)address_values[source_reg];
+            const uint16_t difference = (uint16_t)(destination - source);
+            uint16_t expected_sr = (uint16_t)(before.sr &
+                (uint16_t)~UINT16_C(0x000f));
+            if ((difference & UINT16_C(0x8000)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+            if (difference == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            if (((destination ^ source) & (destination ^ difference) &
+                 UINT16_C(0x8000)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+            if (destination < source)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0001));
+
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(4));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(4u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+            tearDown();
+        }
+    }
+}
+
+/* CMP.L An,Dn compares the full longword, updates N/Z/V/C, preserves X and
+ * writes nothing. PRM §4 CMP pp. 4-75 to 4-76; UM Rev. 9.1 Table 8-4 p. 8-4
+ * gives 6(1/0) for long op<ea>,Dn with no EA clocks for An-direct. */
+static void cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles(void) {
+    static const uint32_t data_values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0xffffffff), UINT32_C(0x80000001),
+        UINT32_C(0x7ffffffe), UINT32_C(0x12345678)};
+    static const uint32_t address_values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x00000001),
+        UINT32_C(0x80000000), UINT32_C(0x7fffffff),
+        UINT32_C(0xffffffff), UINT32_C(0x00000000),
+        UINT32_C(0x12345678), UINT32_C(0x80000000)};
+    for (unsigned destination_reg = 0u; destination_reg < 8u;
+         ++destination_reg) {
+        for (unsigned source_reg = 0u; source_reg < 8u; ++source_reg) {
+            setUp();
+            create_cpu();
+            const uint16_t opcode = (uint16_t)(
+                UINT16_C(0xb088) | (destination_reg << 9) | source_reg);
+            const uint8_t program[] = {
+                (uint8_t)(opcode >> 8), (uint8_t)opcode};
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              reset_with_program(program, sizeof(program)));
+            owned_cpu_state before;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_capture_state(cpu, &before));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                before.data_registers[reg] = data_values[reg];
+                before.address_registers[reg] = address_values[reg];
+            }
+            /* Keep the banked stack alias consistent with A7 so the state is
+             * accepted; supervisor mode (SR_S set) uses ssp. */
+            before.usp = address_values[7];
+            before.ssp = address_values[7];
+            before.sr = ((destination_reg + source_reg) & 1u) != 0u
+                ? UINT16_C(0x271f) : UINT16_C(0x2700);
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_restore_state(cpu, &before));
+
+            const uint32_t destination = data_values[destination_reg];
+            const uint32_t source = address_values[source_reg];
+            const uint32_t difference = destination - source;
+            uint16_t expected_sr = (uint16_t)(before.sr &
+                (uint16_t)~UINT16_C(0x000f));
+            if ((difference & UINT32_C(0x80000000)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+            if (difference == 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+            if (((destination ^ source) & (destination ^ difference) &
+                 UINT32_C(0x80000000)) != 0u)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0002));
+            if (destination < source)
+                expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0001));
+
+            const size_t reads_before = memory.reads;
+            const owned_cpu_run_result result =
+                owned_cpu_run(cpu, UINT64_C(6));
+            TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+            TEST_ASSERT_EQUAL_UINT64(6u, result.elapsed_cycles);
+            TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+            TEST_ASSERT_EQUAL_UINT(reads_before + 1u, memory.reads);
+            TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+            owned_cpu_observation after;
+            TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                              owned_cpu_observe(cpu, &after));
+            for (unsigned reg = 0u; reg < 8u; ++reg) {
+                TEST_ASSERT_EQUAL_HEX32(before.data_registers[reg],
+                                        after.data_registers[reg]);
+                TEST_ASSERT_EQUAL_HEX32(before.address_registers[reg],
+                                        after.address_registers[reg]);
+            }
+            TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+            TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0102), after.pc);
+            tearDown();
+        }
+    }
+}
+
 static void bcc_word_uses_condition_flags_and_exact_timing(void) {
     create_cpu();
     const uint8_t program[] = {
@@ -36690,7 +36852,33 @@ static void cmp_byte_data_register_to_data_register_compares_all_pairs_in_4_cycl
 static void cmp_direct_register_unimplemented_and_invalid_neighbors_stay_unsupported(void) {
     static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
         {{0xb0u, 0x08u}, "CMP.B A0,D0 (invalid An source)"},
-        {{0xb0u, 0x88u}, "CMP.L A0,D0 (legal but unsupported An source)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
+         ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(neighbors[index].program, 2u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(8));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(0u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* CMP.B An,Dn is invalid on the MC68000, and CMP source encodings outside the
+ * admitted direct-register, An-direct word/long and data-alterable-memory
+ * forms stay fail-closed. This control covers the byte An-direct encoding and
+ * an unadmitted immediate source. */
+static void cmp_an_direct_neighbors_stay_unsupported(void) {
+    static const struct { uint8_t program[2]; const char *name; } neighbors[] = {
+        {{0xb0u, 0x08u}, "CMP.B A0,D0 (invalid An source)"},
+        {{0xb0u, 0x7cu}, "CMP.W #imm,D0 (unadmitted immediate source)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]);
          ++index) {
@@ -43986,6 +44174,14 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2],
                         "move_data_register_to_status_register_user_mode_raises_vector_eight") == 0)
             RUN_TEST(move_data_register_to_status_register_user_mode_raises_vector_eight);
+        else if (strcmp(argv[2],
+                        "cmp_word_address_register_to_data_register_compares_all_pairs_in_4_cycles") == 0)
+            RUN_TEST(cmp_word_address_register_to_data_register_compares_all_pairs_in_4_cycles);
+        else if (strcmp(argv[2],
+                        "cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles") == 0)
+            RUN_TEST(cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles);
+        else if (strcmp(argv[2], "cmp_an_direct_neighbors_stay_unsupported") == 0)
+            RUN_TEST(cmp_an_direct_neighbors_stay_unsupported);
         else
             return 2;
         return UNITY_END();
@@ -44580,6 +44776,9 @@ int main(int argc, char **argv) {
     RUN_TEST(move_word_address_indirect_to_data_register_uses_8_cycles);
     RUN_TEST(cmp_word_data_registers_sets_flags_without_changing_operands);
     RUN_TEST(cmp_long_data_register_pairs_set_flags_without_writing_operands);
+    RUN_TEST(cmp_word_address_register_to_data_register_compares_all_pairs_in_4_cycles);
+    RUN_TEST(cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles);
+    RUN_TEST(cmp_an_direct_neighbors_stay_unsupported);
     RUN_TEST(bcc_word_uses_condition_flags_and_exact_timing);
     RUN_TEST(addq_long_to_address_register_preserves_flags);
     RUN_TEST(bcc_byte_uses_taken_and_not_taken_timing);

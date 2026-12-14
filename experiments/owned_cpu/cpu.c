@@ -10273,6 +10273,31 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         set_compare_flags(cpu, cpu->data_registers[destination_reg],
                           cpu->data_registers[source_reg], 4u);
         *cycles = UINT64_C(6);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb048)) {
+        /* CMP.W An,Dn compares Dn's low word minus An's low word. EA mode 1
+         * is An-direct: no operand fetch occurs and no address register
+         * changes. PRM §4 CMP pp. 4-75 to 4-76 updates N/Z/V/C while
+         * preserving X and both operands; UM Rev. 9.1 Table 8-4 p. 8-4 gives
+         * 4(1/0) for word op<ea>,Dn with no EA clocks for An-direct. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(4), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        set_compare_flags(cpu, (uint16_t)cpu->data_registers[destination_reg],
+                          (uint16_t)cpu->address_registers[source_reg], 2u);
+        *cycles = UINT64_C(4);
+    } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xb088)) {
+        /* CMP.L An,Dn compares the complete longword without writing either
+         * operand or fetching memory. PRM §4 CMP pp. 4-75 to 4-76 updates
+         * N/Z/V/C and preserves X; UM Rev. 9.1 Table 8-4 p. 8-4 gives 6(1/0)
+         * for long op<ea>,Dn with no EA clocks for the An-direct source. */
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(6), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned source_reg = (unsigned)(*opcode & 7u);
+        const unsigned destination_reg = (unsigned)((*opcode >> 9) & 7u);
+        set_compare_flags(cpu, cpu->data_registers[destination_reg],
+                          cpu->address_registers[source_reg], 4u);
+        *cycles = UINT64_C(6);
     } else if (((*opcode & UINT16_C(0xf130)) == UINT16_C(0x9100)) &&
                ((*opcode & UINT16_C(0x0008)) == 0u) &&
                (((*opcode >> 6) & UINT16_C(3)) < 3u)) {
