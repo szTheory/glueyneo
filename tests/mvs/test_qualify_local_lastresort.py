@@ -148,8 +148,14 @@ class ManifestTests(unittest.TestCase):
         (self.root / "bundle.bin").write_bytes(b"GNMV")
         (self.root / "core.dylib").write_bytes(b"core")
         (self.root / "schedule.json").write_bytes(b"{}")
+        self.retroarch = self.root / "RetroArch.app"
+        self.retroarch.mkdir()
+        self._retroarch_patch = mock.patch.object(
+            qll, "RETROARCH_BUNDLE", self.retroarch)
+        self._retroarch_patch.start()
 
     def tearDown(self) -> None:
+        self._retroarch_patch.stop()
         self.directory.cleanup()
 
     def _document(self, **overrides) -> dict[str, object]:
@@ -159,7 +165,7 @@ class ManifestTests(unittest.TestCase):
             "content_route": "gnmv",
             "bundle": str(relative / "bundle.bin"),
             "core": str(relative / "core.dylib"),
-            "retroarch": str(RETROARCH_BUNDLE),
+            "retroarch": str(self.retroarch),
             "schedule": str(relative / "schedule.json"),
             "active_frames": 1800,
             "capture_frames": [120, 400, 900, 1000, 1400],
@@ -174,8 +180,6 @@ class ManifestTests(unittest.TestCase):
         return path
 
     def test_valid_manifest_resolves_paths(self) -> None:
-        if not RETROARCH_BUNDLE.is_dir():
-            self.skipTest("pinned RetroArch bundle is unavailable")
         manifest = qll.load_manifest(self._write(self._document()))
         self.assertEqual(manifest["active_frames"], 1800)
         self.assertEqual(manifest["bundle"].name, "bundle.bin")
@@ -411,13 +415,18 @@ class PrepareTests(unittest.TestCase):
         self.bundle.write_bytes(b"GNMV")
         self.core = self.root / "core.dylib"
         self.core.write_bytes(b"core")
+        self.retroarch = self.root / "RetroArch.app"
+        self.retroarch.mkdir()
+        self._retroarch_patch = mock.patch.object(
+            qll, "RETROARCH_BUNDLE", self.retroarch)
+        self._retroarch_patch.start()
         relative = self.root.relative_to(ROOT)
         self.manifest = self.root / "manifest.json"
         self.manifest.write_text(json.dumps({
             "schema": 1, "content_route": "gnmv",
             "bundle": str(relative / "bundle.bin"),
             "core": str(relative / "core.dylib"),
-            "retroarch": str(RETROARCH_BUNDLE),
+            "retroarch": str(self.retroarch),
             "schedule": str(relative / "schedule.json"),
             "active_frames": 1800,
             "capture_frames": [120, 400, 900, 1000, 1400],
@@ -425,11 +434,10 @@ class PrepareTests(unittest.TestCase):
         }))
 
     def tearDown(self) -> None:
+        self._retroarch_patch.stop()
         self.directory.cleanup()
 
     def test_prepare_writes_path_free_plan_without_launch(self) -> None:
-        if not RETROARCH_BUNDLE.is_dir():
-            self.skipTest("pinned RetroArch bundle is unavailable")
         fake_smoke = mock.Mock()
         with mock.patch.object(qll, "_load_smoke", return_value=fake_smoke):
             plan = qll.prepare(self.manifest, self.root)
