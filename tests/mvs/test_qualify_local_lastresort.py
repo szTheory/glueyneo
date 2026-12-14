@@ -323,6 +323,24 @@ class ScheduleVerificationTests(unittest.TestCase):
         with self.assertRaises(qll.LastResortError):
             qll._verify_schedule(path, qll.build_route_masks(10))
 
+    def test_oversized_schedule_is_rejected(self) -> None:
+        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "schedule.json"
+        path.write_bytes(b"{" + b" " * qll.MAX_SCHEDULE_BYTES)
+        with self.assertRaises(qll.LastResortError):
+            qll._verify_schedule(path, qll.build_route_masks(10))
+
+    def test_symlinked_schedule_is_rejected(self) -> None:
+        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(directory.cleanup)
+        target = Path(directory.name) / "schedule.json"
+        target.write_text(json.dumps({"schema": 1, "masks": qll.build_route_masks(10)}))
+        link = Path(directory.name) / "link.json"
+        link.symlink_to(target)
+        with self.assertRaises(qll.LastResortError):
+            qll._verify_schedule(link, qll.build_route_masks(10))
+
 
 class RunRefusalTests(unittest.TestCase):
     def setUp(self) -> None:

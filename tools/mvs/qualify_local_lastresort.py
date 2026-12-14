@@ -307,11 +307,24 @@ def _schedule_digest(masks: list[int]) -> str:
 
 
 def _verify_schedule(path: Path, masks: list[int]) -> None:
-    """Require the prepared schedule file to carry the expected route masks."""
+    """Require the prepared schedule file to carry the expected route masks.
+
+    The path was bounded during ``load_manifest``; re-check at read time so a
+    swap between validation and this read cannot bypass the size limit.
+    """
     try:
-        document = json.loads(Path(path).read_bytes())
+        info = Path(path).lstat()
     except OSError as error:
         raise LastResortError("manifest schedule is missing") from error
+    _require(stat.S_ISREG(info.st_mode) and
+             0 < info.st_size <= MAX_SCHEDULE_BYTES,
+             "manifest schedule is not a bounded regular file")
+    try:
+        data = Path(path).read_bytes()
+    except OSError as error:
+        raise LastResortError("manifest schedule is missing") from error
+    try:
+        document = json.loads(data)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise LastResortError("invalid manifest schedule JSON") from error
     _require(document == {"schema": 1, "masks": masks},
