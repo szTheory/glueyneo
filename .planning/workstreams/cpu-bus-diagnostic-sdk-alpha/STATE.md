@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 12
 current_phase_name: Last Resort playable route
-current_plan: Not started
+current_plan: 2
 status: executing
-stopped_at: Phase 11 complete, ready to plan Phase 12
-last_updated: "2026-12-14T19:37:48.800Z"
+stopped_at: Completed 12-01-PLAN.md
+last_updated: "2026-12-14T19:48:07.286Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 11 complete, transitioned to Phase 12
-state_head: dea838db608684c85fafcdb9f48abc310745a76e
+last_activity_desc: Phase 12 execution started
+state_head: 5fc8dc083d86c34c3c9d1d69c55e427c450948f5
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 20
 ---
 
@@ -31,10 +31,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 12 (Last Resort playable route) — READY TO EXECUTE
-Plan: Not started
+Phase: 12 (Last Resort playable route) — EXECUTING
+Plan: 2 of 3
 Status: Ready to execute
-Last activity: 2026-12-14 — Phase 11 complete, transitioned to Phase 12
+Last activity: 2026-12-14 — Phase 12 execution started
 
 ### v0.4 Phase 11 complete — 2026-12-14
 
@@ -901,7 +901,7 @@ hold and failed attempts below remain historical evidence.
 ### Previous locked-session handoff — superseded by the active resumption above
 
 Phase (historical): 10
-Current Plan: Not started
+Current Plan: 2
 Total Plans in Phase: 3
 Status: v0.3 milestone complete
 
@@ -958,6 +958,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 10 P02 | 19m | 3 tasks | 6 files |
 | Phase 10 P03 | 14m | 3 tasks | 10 files |
 | Phase 11 P01 | 6min | 3 tasks | 1 files |
+| Phase 12 P01 | ~10min | 3 tasks | 8 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1234,6 +1235,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 10]: Mapped all 12 lf_* functions and named the 8 required libfuturo-side extensions, including historical-SRAM vs preserve-current and the GNSV receipt/ack lifecycle.
 - [Phase 10]: Completed the rights refresh before the docs/frontend gates so those gates compare committed rights rows and source bytes.
 - [Phase 11]: Phase 11 Plan 01 re-verified the generic v3 media contract and added the MVS-02 rejected-replacement preservation regression; private real-set imports recorded in a path-free ignored receipt.
+- [Phase 12]: Admitted CMP.W/L An,Dn (0xB048/0xB088); native Last Resort route now completes 3600 frames. Byte An-direct and unadmitted sources stay fail-closed.
 
 ### Blockers
 
@@ -1405,8 +1407,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-14T16:51:45.555Z
-**Stopped at:** Phase 11 complete, ready to plan Phase 12
+**Last session:** 2026-12-14T19:48:07.257Z
+**Stopped at:** Completed 12-01-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault

@@ -41,11 +41,11 @@ Plans:
 
 - [ ] Actual RetroArch bounded boot/attract/start route to a controllable first playable state with video and representative sound.
 
-**Plans:** 3 plans
+**Plans:** 1/3 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 12-01-PLAN.md — Implement CMP.W/L An,Dn and prove the native route advances past PC 0x9D42
+- [x] 12-01-PLAN.md — Implement CMP.W/L An,Dn and prove the native route advances past PC 0x9D42
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 12-02-PLAN.md — Fix the replay harness, rebuild the observation core, and add the bounded Last Resort driver
