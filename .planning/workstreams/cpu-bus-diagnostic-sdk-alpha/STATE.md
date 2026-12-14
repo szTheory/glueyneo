@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v0.4
 milestone_name: Broad MVS compatibility
-current_phase: 12
-current_phase_name: Last Resort playable route
-current_plan: 3
-status: executing
-stopped_at: Completed 12-03-PLAN.md
-last_updated: "2026-12-14T21:05:00.000Z"
+current_phase: 13
+current_phase_name: Neo Bomberman playable route
+current_plan: Not started
+status: planning
+stopped_at: Phase 12 complete, ready to plan Phase 13
+last_updated: "2026-12-14T23:18:54.980Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 12 execution complete; verification pending
-state_head: 343a45f3d832337f016f313361f938d2e49b1246
+last_activity_desc: Phase 12 complete, transitioned to Phase 13
+state_head: c36c0fbc7dfb977f95b16393e7d826afc93406bd
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 4
   completed_plans: 4
-  percent: 20
+  percent: 40
 ---
 
 # Project State
@@ -26,15 +26,15 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 12 — Last Resort playable route
+**Current focus:** Phase 13 — Neo Bomberman playable route
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 12 (Last Resort playable route) — EXECUTED, verification pending
-Plan: 3 of 3
-Status: All plans complete; phase verification not yet run
-Last activity: 2026-12-14 — Actual Last Resort route and deterministic replay passed
+Phase: 13 — Neo Bomberman playable route
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-14 — Phase 12 complete, transitioned to Phase 13
 
 ### Phase 12 execution complete — 2026-12-14
 
@@ -920,7 +920,7 @@ hold and failed attempts below remain historical evidence.
 ### Previous locked-session handoff — superseded by the active resumption above
 
 Phase (historical): 10
-Current Plan: 3
+Current Plan: Not started
 Total Plans in Phase: 3
 Status: v0.3 milestone complete
 
@@ -942,7 +942,7 @@ Context can be cleared: these instructions and the linked phase notes own the ha
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
-Progress: [██░░░░░░░░] 20%
+Progress: [████░░░░░░] 40%
 
 ## Performance Metrics
 
@@ -1432,7 +1432,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-12-14T20:00:10.570Z
-**Stopped at:** Completed 12-02-PLAN.md
+**Stopped at:** Phase 12 complete, ready to plan Phase 13
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault

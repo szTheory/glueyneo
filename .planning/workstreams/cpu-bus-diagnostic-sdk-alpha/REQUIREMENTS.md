@@ -14,7 +14,7 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 
 ### Playable routes
 
-- [ ] **PLAY-03**: In actual RetroArch, Last Resort advances through a bounded boot/attract/start route to a controllable first playable state with coherent video and representative sound.
+- [x] **PLAY-03**: In actual RetroArch, Last Resort advances through a bounded boot/attract/start route to a controllable first playable state with coherent video and representative sound.
 - [ ] **PLAY-04**: In actual RetroArch, Neo Bomberman advances through a bounded boot/attract/start route to a controllable first playable state with coherent video and representative sound.
 
 ### CPU and board coverage
@@ -41,7 +41,7 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 |-------------|-------|--------|
 | MVS-01 | Phase 11 | Complete |
 | MVS-02 | Phase 11 | Complete |
-| PLAY-03 | Phase 12 | Pending |
+| PLAY-03 | Phase 12 | Complete |
 | PLAY-04 | Phase 13 | Pending |
 | CPU-01 | Phase 14 | Pending |
 | REG-01 | Phase 15 | Pending |
