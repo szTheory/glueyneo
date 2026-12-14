@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v0.4
 milestone_name: Broad MVS compatibility
-current_phase: 11
-current_phase_name: Generic MVS media admission and verified manifests
-current_plan: 1
-status: verifying
-stopped_at: Completed 11-01-PLAN.md
-last_updated: "2026-12-14T16:52:00.644Z"
+current_phase: 12
+current_phase_name: Last Resort playable route
+current_plan: Not started
+status: planning
+stopped_at: Phase 11 complete, ready to plan Phase 12
+last_updated: "2026-12-14T18:08:24.644Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 11 execution started
-state_head: 6a36450e59305d613c36e4d9a52ddff55e756f63
+last_activity_desc: Phase 11 complete, transitioned to Phase 12
+state_head: d12aa7b7dcd3615bbabc4b90cb1f5c8ec7c306a8
 progress:
   total_phases: 5
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 1
   completed_plans: 1
-  percent: 0
+  percent: 20
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 11 (Generic MVS media admission and verified manifests) — EXECUTING
+Phase: 12 — Last Resort playable route
 Plan: 1 of 1
-Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Phase 11 execution started
+Status: Ready to plan
+Last activity: 2026-12-14 — Phase 11 complete, transitioned to Phase 12
 
 ### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
 
@@ -886,7 +886,7 @@ hold and failed attempts below remain historical evidence.
 ### Previous locked-session handoff — superseded by the active resumption above
 
 Phase (historical): 10
-Current Plan: 1
+Current Plan: Not started
 Total Plans in Phase: 1
 Status: v0.3 milestone complete
 
@@ -908,7 +908,7 @@ Context can be cleared: these instructions and the linked phase notes own the ha
 
 Autonomous queue: only approved current-milestone Phases 08, 09 and 10. The manager also projects 999.1, but it is explicit future BACKLOG outside v0.3; do not execute the YM2610 rewrite or treat it as a current closeout prerequisite. Phase 10 remains dependent on both current phases; shipping/publication retain their separate gates.
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 20%
 
 ## Performance Metrics
 
@@ -1391,7 +1391,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-12-14T16:51:45.555Z
-**Stopped at:** Completed 11-01-PLAN.md
+**Stopped at:** Phase 11 complete, ready to plan Phase 12
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
