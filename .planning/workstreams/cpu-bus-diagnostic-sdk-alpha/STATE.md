@@ -33,8 +33,21 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 Phase: 12 (Last Resort playable route) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
-Last activity: 2026-12-14 — Phase 12 execution started
+Status: Blocked at host-unlock checkpoint
+Last activity: 2026-12-14 — Plans 12-01/12-02 complete; 12-03 waiting for host unlock/availability
+
+### Phase 12 checkpoint — 2026-12-14
+
+Plans 12-01 (CMP.W/L An,Dn + native route) and 12-02 (replay callback, observation
+Release core, bounded Last Resort driver + deterministic replay) are complete. Plan
+12-03 stopped at the blocking `checkpoint:human-action` before any foreground
+launch. `build/phase12/host-readiness.json` is intentionally absent. Offline
+evidence is retained under ignored `build/phase12/` (`lresort-plan.json`,
+`lresort-schedule.json`, `lresort-replay.json`) and the private manifest at
+`local/qualification/phase12/lresort-manifest.json`. The readiness record is valid
+for 10 minutes after confirmation. Resume with
+`/gsd-execute-phase 12 --ws cpu-bus-diagnostic-sdk-alpha` after confirming the Mac
+is unlocked and available.
 
 ### v0.4 Phase 11 complete — 2026-12-14
 
