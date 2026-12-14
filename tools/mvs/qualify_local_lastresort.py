@@ -302,6 +302,18 @@ def _schedule_digest(masks: list[int]) -> str:
         {"schema": 1, "masks": masks}, separators=(",", ":")).encode())
 
 
+def _verify_schedule(path: Path, masks: list[int]) -> None:
+    """Require the prepared schedule file to carry the expected route masks."""
+    try:
+        document = json.loads(Path(path).read_bytes())
+    except OSError as error:
+        raise LastResortError("manifest schedule is missing") from error
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise LastResortError("invalid manifest schedule JSON") from error
+    _require(document == {"schema": 1, "masks": masks},
+             "manifest schedule does not match the route masks")
+
+
 def prepare(manifest_path: Path, output: Path) -> dict[str, object]:
     """Write the deterministic schedule and a path-free plan; never launch."""
     manifest = load_manifest(manifest_path)
@@ -441,8 +453,9 @@ def run(manifest_path: Path, output: Path, *, ready: bool) -> dict[str, object]:
     _require(_session_screen_locked() is False,
              "host session is locked or unavailable")
     smoke = _load_smoke()
-    smoke.refuse_stacked_launch()
     masks = build_route_masks(manifest["active_frames"])
+    _verify_schedule(manifest["schedule"], masks)
+    smoke.refuse_stacked_launch()
     output = Path(output).resolve()
     actual_root = output / "lastresort-actual"
     capture_dir = actual_root / "captures"

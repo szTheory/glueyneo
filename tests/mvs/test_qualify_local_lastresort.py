@@ -229,6 +229,30 @@ class ChipWindowTests(unittest.TestCase):
         self.assertEqual(count, 0)
 
 
+class ScheduleVerificationTests(unittest.TestCase):
+    def _write(self, document: dict[str, object]) -> Path:
+        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "schedule.json"
+        path.write_text(json.dumps(document))
+        return path
+
+    def test_matching_schedule_is_accepted(self) -> None:
+        masks = qll.build_route_masks(10)
+        qll._verify_schedule(self._write({"schema": 1, "masks": masks}), masks)
+
+    def test_mismatched_schedule_is_rejected(self) -> None:
+        masks = qll.build_route_masks(10)
+        with self.assertRaises(qll.LastResortError):
+            qll._verify_schedule(self._write({"schema": 1, "masks": masks[:-1]}), masks)
+
+    def test_malformed_schedule_is_rejected(self) -> None:
+        path = self._write({})
+        path.write_text("{not json")
+        with self.assertRaises(qll.LastResortError):
+            qll._verify_schedule(path, qll.build_route_masks(10))
+
+
 class RunRefusalTests(unittest.TestCase):
     def setUp(self) -> None:
         self.fake_manifest = {
