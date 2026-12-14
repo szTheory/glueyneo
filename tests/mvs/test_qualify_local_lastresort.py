@@ -74,6 +74,31 @@ class RouteMaskTests(unittest.TestCase):
                 qll.route_events(value)
 
 
+class CapturePredicateTests(unittest.TestCase):
+    def _image(self, fill: int = 0) -> tuple[int, int, int, bytes]:
+        size = qll.CAPTURE_WIDTH * qll.CAPTURE_HEIGHT * 3
+        return (qll.CAPTURE_WIDTH, qll.CAPTURE_HEIGHT, 3, bytes([fill]) * size)
+
+    def test_capture_pixels_keep_the_decoded_channel_count(self) -> None:
+        image = self._image()
+        fake = mock.Mock()
+        fake.decode_png = mock.Mock(return_value=image)
+        pixels = qll._capture_pixels(
+            fake, [{"path": "ignored.png", "target_frame": 120}])
+        self.assertEqual(pixels[120], image)
+
+    def test_three_channel_black_capture_is_recognized(self) -> None:
+        self.assertTrue(smoke.capture_is_black(self._image()))
+
+    def test_invalid_pixel_buffer_is_rejected(self) -> None:
+        fake = mock.Mock()
+        fake.decode_png = mock.Mock(return_value=(
+            qll.CAPTURE_WIDTH, qll.CAPTURE_HEIGHT, 3, b"short"))
+        with self.assertRaises(qll.LastResortError):
+            qll._capture_pixels(
+                fake, [{"path": "ignored.png", "target_frame": 1}])
+
+
 class ManifestTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")

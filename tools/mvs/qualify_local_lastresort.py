@@ -341,23 +341,32 @@ def prepare(manifest_path: Path, output: Path) -> dict[str, object]:
     return plan
 
 
-def _capture_pixels(smoke, captures: list[dict[str, object]]) -> dict[int, bytes]:
-    pixels: dict[int, bytes] = {}
+def _capture_pixels(
+        smoke, captures: list[dict[str, object]]
+) -> dict[int, tuple[int, int, int, bytes]]:
+    pixels: dict[int, tuple[int, int, int, bytes]] = {}
     for row in captures:
         path = Path(row["path"])
         image = smoke.decode_png(path)
         _require(image[:2] == (CAPTURE_WIDTH, CAPTURE_HEIGHT),
                  "capture is not the expected frame size")
-        pixels[row["target_frame"]] = image[3]
+        _require(image[2] in (3, 4) and
+                 len(image[3]) == CAPTURE_WIDTH * CAPTURE_HEIGHT * image[2],
+                 "capture is not a valid pixel buffer")
+        pixels[row["target_frame"]] = image
     return pixels
 
 
-def _movement_changed(pixels: dict[int, bytes],
+def _movement_changed(pixels: dict[int, tuple[int, int, int, bytes]],
                       capture_frames: list[int]) -> bool:
     in_game = [frame for frame in capture_frames if frame in pixels]
     if len(in_game) < 2:
         return False
-    first, last = pixels[in_game[-2]], pixels[in_game[-1]]
+    first_image = pixels[in_game[-2]]
+    last_image = pixels[in_game[-1]]
+    if first_image[:3] != last_image[:3]:
+        return False
+    first, last = first_image[3], last_image[3]
     if len(first) != len(last):
         return False
     differing = sum(1 for left, right in zip(first, last) if left != right)
@@ -395,9 +404,8 @@ def _build_receipt(smoke, manifest: dict[str, object], actual: dict[str, object]
     hashes = [row["sha256"] for row in captures]
     video = {
         "attract_non_black": any(
-            not smoke.capture_is_black(
-                (CAPTURE_WIDTH, CAPTURE_HEIGHT, 4, value))
-            for value in pixels.values()),
+            not smoke.capture_is_black(image)
+            for image in pixels.values()),
         "distinct_captures": len(set(hashes)),
         "movement_changed": _movement_changed(
             pixels, manifest["capture_frames"]),
