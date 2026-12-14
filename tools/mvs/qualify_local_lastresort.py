@@ -476,7 +476,6 @@ def run(manifest_path: Path, output: Path, *, ready: bool) -> dict[str, object]:
     smoke = _load_smoke()
     masks = build_route_masks(manifest["active_frames"])
     _verify_schedule(manifest["schedule"], masks)
-    smoke.refuse_stacked_launch()
     output = Path(output).resolve()
     actual_root = output / "lastresort-actual"
     capture_dir = actual_root / "captures"
@@ -490,13 +489,17 @@ def run(manifest_path: Path, output: Path, *, ready: bool) -> dict[str, object]:
         activate_owned_pid=False)
     # The process-local startup contract drives Coin/Start and freezes the
     # neutral origin; the prepared movement windows are replayed from it.
-    actual = smoke.run_mvs_active_scene(
-        namespace,
-        {"events": route_events(masks),
-         "capture_frames": manifest["capture_frames"],
-         "active_frames": manifest["active_frames"]},
-        invocation_id=uuid.uuid4().hex, audio_control="normal")
-    receipt = _build_receipt(smoke, manifest, actual, masks)
+    try:
+        smoke.refuse_stacked_launch()
+        actual = smoke.run_mvs_active_scene(
+            namespace,
+            {"events": route_events(masks),
+             "capture_frames": manifest["capture_frames"],
+             "active_frames": manifest["active_frames"]},
+            invocation_id=uuid.uuid4().hex, audio_control="normal")
+        receipt = _build_receipt(smoke, manifest, actual, masks)
+    except smoke.SmokeBlocked as error:
+        raise LastResortError(f"frontend route failed: {error.stage}") from error
     output.mkdir(parents=True, exist_ok=True)
     (output / "lastresort-actual-receipt.json").write_text(
         json.dumps(receipt, indent=2, sort_keys=True) + "\n")

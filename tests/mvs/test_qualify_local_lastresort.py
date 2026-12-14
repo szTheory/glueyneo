@@ -332,6 +332,7 @@ class RunRefusalTests(unittest.TestCase):
             "sound_window": [900, 1500],
         }
         self.fake_smoke = mock.Mock()
+        self.fake_smoke.SmokeBlocked = smoke.SmokeBlocked
         self.fake_smoke.run_mvs_active_scene = mock.Mock(
             side_effect=AssertionError("launch must not happen"))
         self.output = Path(tempfile.mkdtemp(dir=ROOT / "build"))
@@ -360,6 +361,21 @@ class RunRefusalTests(unittest.TestCase):
                 with self.assertRaises(qll.LastResortError):
                     qll.run(Path("manifest.json"), self.output, ready=True)
         self.fake_smoke.run_mvs_active_scene.assert_not_called()
+
+    def test_smoke_blocked_becomes_a_finite_token(self) -> None:
+        self.fake_smoke.refuse_stacked_launch = mock.Mock(
+            side_effect=smoke.SmokeBlocked(
+                "input", "process-local event has no post-target sample"))
+        with mock.patch.object(qll, "load_manifest", return_value=self.fake_manifest), \
+                mock.patch.object(qll, "_load_readiness", return_value={}), \
+                mock.patch.object(qll, "_session_screen_locked", return_value=False), \
+                mock.patch.object(qll, "_load_smoke", return_value=self.fake_smoke), \
+                mock.patch.object(qll, "_verify_schedule"):
+            with self.assertRaises(qll.LastResortError) as context:
+                qll.run(Path("manifest.json"), self.output, ready=True)
+        message = str(context.exception)
+        self.assertIn("input", message)
+        self.assertNotIn("/", message)
 
 
 class PrepareTests(unittest.TestCase):
