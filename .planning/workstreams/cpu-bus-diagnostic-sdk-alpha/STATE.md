@@ -36,6 +36,22 @@ Plan: Not started
 Status: Ready to plan
 Last activity: 2026-12-14 — Phase 12 complete, transitioned to Phase 13
 
+### Deferred CI optimization — 2026-12-14
+
+Measured on the last hosted CI run (40959180518, 2026-10-29): total wall clock
+31 min, but the longest lane is 15.0 min (linux-clang); windows 12.1, macOS 11.4,
+linux-gcc 8.3, sanitizer 4.5, fuzz 0.6. The matrix is capped at
+`max-parallel: 2`, so six independent hosted lanes run in three waves. Proposed
+follow-up (not applied during Phase 12 because `.github/workflows/ci.yml` and the
+rights manifest are covered by the Phase 12 verification fingerprint):
+(1) raise ci.yml matrix `max-parallel: 2 -> 6` and update the
+`tests/workflow/test_ci_policy.py` contract assertion, expecting PR wall clock
+near the 15-min longest lane with no summed-minute increase; (2) measure CTest
+`jobs: 2 -> 4` for non-sanitizer presets before changing it; (3) consider
+per-lane compiler caching with a preserved cold-build control; (4) raise the
+three-lane release matrices from 2 to 3 while keeping publication serialized.
+Apply at a boundary where the affected phase verification can be refreshed.
+
 ### Phase 12 execution complete — 2026-12-14
 
 Plans 12-01 (CMP.W/L An,Dn + native route), 12-02 (replay callback, observation
