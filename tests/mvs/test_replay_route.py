@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes as c
 import json
 from pathlib import Path
 import struct
@@ -70,6 +71,32 @@ class ScheduleTests(unittest.TestCase):
             path.write_text(json.dumps({"schema": 1, "masks": [0x100000]}))
             with self.assertRaises(replay_route.ReplayRouteError):
                 replay_route.read_schedule(path)
+
+
+class CoreLogCaptureTests(unittest.TestCase):
+    """Regression for the bytes-format core log callback (no string_at(fmt))."""
+
+    def test_error_percent_s_returns_first_fault_line(self) -> None:
+        argument = c.c_char_p(b"glueyneo: MVS first fault: valid=1 component=0\n")
+        self.assertEqual(
+            replay_route._capture_core_log(3, b"%s\n", argument),
+            "glueyneo: MVS first fault: valid=1 component=0")
+
+    def test_non_error_level_returns_none(self) -> None:
+        argument = c.c_char_p(b"glueyneo: MVS first fault: valid=1\n")
+        self.assertIsNone(replay_route._capture_core_log(1, b"%s\n", argument))
+        self.assertIsNone(replay_route._capture_core_log(4, b"%s\n", argument))
+
+    def test_integer_format_returns_none(self) -> None:
+        self.assertIsNone(replay_route._capture_core_log(3, b"%d\n", c.c_char_p(b"5")))
+
+    def test_null_argument_returns_none(self) -> None:
+        self.assertIsNone(replay_route._capture_core_log(3, b"%s\n", None))
+
+    def test_oversized_line_returns_none(self) -> None:
+        oversized = b"x" * (replay_route.MAX_LOG_LINE_BYTES + 1)
+        self.assertIsNone(
+            replay_route._capture_core_log(3, b"%s\n", c.c_char_p(oversized)))
 
 
 class ReplayTests(unittest.TestCase):

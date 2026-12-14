@@ -159,6 +159,30 @@ def _input_mask(masks: list[int], frame: int) -> int:
     return masks[frame - 1] if 1 <= frame <= len(masks) else 0
 
 
+def _capture_core_log(level: int, fmt, argument) -> str | None:
+    """Return one bounded error-level core log line, or None.
+
+    ``log_t`` declares ``fmt`` as ``c_char_p``, so ctypes delivers it as
+    ``bytes`` (or None). The format must be compared as bytes directly: calling
+    ``c.string_at(fmt)`` treats the bytes as a pointer and segfaults on the
+    first error-level line. Only ``argument`` is a real pointer to read.
+    """
+    if level != 3 or not isinstance(fmt, bytes):  # RETRO_LOG_ERROR only
+        return None
+    # The core emits bounded fixed strings through "%s\n"; other error formats
+    # carry integer varargs and are ignored rather than guessed at.
+    if fmt not in (b"%s\n", b"%s") or not argument:
+        return None
+    try:
+        text = c.string_at(argument).decode("utf-8", "replace")
+    except Exception:
+        return None
+    text = text.strip()
+    if not text or len(text.encode()) > MAX_LOG_LINE_BYTES:
+        return None
+    return text
+
+
 def replay(core_path: Path, content_path: Path, masks: list[int], *,
            max_frames: int | None = None, checkpoint_save: Path | None = None,
            checkpoint_frame: int | None = None,
@@ -245,22 +269,9 @@ def replay(core_path: Path, content_path: Path, masks: list[int], *,
         return count
 
     def log(level: int, fmt, argument) -> None:
-        if level != 3 or not fmt:  # RETRO_LOG_ERROR only
-            return
-        try:
-            format_text = c.string_at(fmt)
-        except Exception:
-            return
-        # The core emits bounded fixed strings through "%s\n"; other error
-        # formats carry integer varargs and are ignored rather than guessed at.
-        if format_text not in (b"%s\n", b"%s") or not argument:
-            return
-        try:
-            text = c.string_at(argument).decode("utf-8", "replace")
-        except Exception:
-            return
-        text = text.strip()
-        if not text or len(text.encode()) > MAX_LOG_LINE_BYTES:
+        nonlocal fault_line
+        text = _capture_core_log(level, fmt, argument)
+        if text is None:
             return
         if len(logs) < MAX_LOG_LINES:
             logs.append(text)
