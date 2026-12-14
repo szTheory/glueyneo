@@ -559,9 +559,35 @@ static void build_size_test_manifest(gn_mvs_manifest_v3 *manifest,
 
 static void check_generic_capacity_rejection(void) {
     uint8_t dummy[2] = {0u, 0u};
+    /* Largest valid role (sprites) so a successfully loaded generic set can
+     * copy every region from one zeroed source buffer. */
+    const size_t valid_bytes = 0x300000u;
+    uint8_t *valid = (uint8_t *)calloc(valid_bytes, 1u);
+    assert(valid != NULL);
     gn_instance *instance = NULL;
     assert(gn_create(&instance) == GN_STATUS_OK);
     gn_mvs_manifest_v3 manifest;
+
+    /* Load a small valid generic set first: exact BIOS/fixed/audio/zoom roles
+     * with in-capacity program, sample and sprite regions. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x100000u, 0x300000u,
+                             valid);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+
+    /* MVS-02: a rejected replacement must leave the loaded machine, its work
+     * RAM and its audio capacity untouched. The work-RAM window is
+     * 0x100000-0x10ffff; the save-RAM window at 0xd00000 only accepts writes
+     * once the guest unlocks it, so it cannot carry a reliable sentinel here. */
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x100000), 0x5au) ==
+           GN_STATUS_OK);
+    uint8_t sentinel = 0u;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
+    size_t capacity_before = 0u;
+    assert(gn_mvs_audio_capacity_v1(instance, &capacity_before) ==
+           GN_STATUS_OK);
 
     /* Program must stay even and within the 5 MiB board window. */
     build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x500002u,
@@ -596,6 +622,18 @@ static void check_generic_capacity_rejection(void) {
                              GN_MVS_LAYOUT_LINEAR, 0xa00000u, 0x3000000u,
                              dummy);
     assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* The loaded machine, work-RAM sentinel and audio capacity survive every
+     * rejected replacement attempt. */
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
+    size_t capacity_after = 0u;
+    assert(gn_mvs_audio_capacity_v1(instance, &capacity_after) ==
+           GN_STATUS_OK);
+    assert(capacity_after == capacity_before);
+
+    free(valid);
     gn_destroy(instance);
 }
 
