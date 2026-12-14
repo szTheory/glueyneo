@@ -105,12 +105,14 @@ def route_events(masks: list[int]) -> list[tuple[int, int]]:
 
     Coin and Start are driven by the process-local startup contract itself, so
     they are excluded here; the remaining transitions are the prepared
-    movement/fire windows expressed as origin-relative target frames.
+    movement/fire windows expressed as origin-relative target frames. A
+    transition needs a post-target sample inside the frozen horizon, so the
+    horizon frame itself (``len(masks) - 1``) is never emitted.
     """
     _require(isinstance(masks, list) and bool(masks), "invalid route masks")
     events: list[tuple[int, int]] = []
     previous = 0
-    for frame in range(1, len(masks)):
+    for frame in range(1, len(masks) - 1):
         mask = masks[frame]
         if mask in (COIN_MASK, START_MASK) or mask == previous:
             continue
