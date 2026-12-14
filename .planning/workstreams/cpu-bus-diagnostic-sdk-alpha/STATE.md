@@ -26,15 +26,30 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 11 — Generic MVS media admission and verified manifests
+**Current focus:** Phase 12 — Last Resort playable route
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
 Phase: 12 — Last Resort playable route
-Plan: 1 of 1
+Plan: Not started
 Status: Ready to plan
 Last activity: 2026-12-14 — Phase 11 complete, transitioned to Phase 12
+
+### v0.4 Phase 11 complete — 2026-12-14
+
+Phase 11 accepted the generic variable-size MVS media profile and the verified
+Last Resort, Neo Bomberman and The Last Blade manifests, with the selected MSX
+and LB2 profiles retained as controls. `GN_MVS_PROFILE_GENERIC` relaxes only
+program/sample/sprite sizes within board capacities; BIOS/fixed/audio/zoom stay
+exact. The phase added a loaded-machine preservation regression (full 64 KiB
+work-RAM snapshot, unlocked non-zero save-RAM byte, save-RAM ownership identity,
+positive replacement control, profile/configuration assertion) and recorded
+path-free private real-set import evidence under ignored `build/phase11/`.
+Verification passed 7/7 must-haves; code review converged clean after two fix
+rounds. Known pre-existing limit: `libretro_frontend_registration` fails under
+`owned-debug-isolated` because its expected command hardcodes `build/owned-debug`;
+it passes under the `owned-debug` preset and is unrelated to Phase 11.
 
 ### 09-06 suffix-deadline repair re-acquisition — 2026-12-11
 
