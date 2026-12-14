@@ -27,7 +27,6 @@ sys.path.insert(0, str(ROOT))
 from tools.mvs import replay_route  # noqa: E402
 
 PHASE12_ROOT = ROOT / "build" / "phase12"
-MANIFEST_ROOT = ROOT / "local" / "qualification" / "phase12"
 DEFAULT_READINESS = PHASE12_ROOT / "host-readiness.json"
 OBSERVATION_CORE = (
     ROOT / "build" / "local-frontend-observations-release" / "glueyneo_libretro.dylib")
