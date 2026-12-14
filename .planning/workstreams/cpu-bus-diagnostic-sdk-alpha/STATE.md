@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 12
 current_phase_name: Last Resort playable route
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 12-01-PLAN.md
-last_updated: "2026-12-14T19:48:07.286Z"
+stopped_at: Completed 12-02-PLAN.md
+last_updated: "2026-12-14T20:00:10.621Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 12 execution started
-state_head: 5fc8dc083d86c34c3c9d1d69c55e427c450948f5
+state_head: 3b14b9e99ef02233a80b54eb7c5f08ba009f5094
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 4
-  completed_plans: 2
+  completed_plans: 3
   percent: 20
 ---
 
@@ -32,7 +32,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 12 (Last Resort playable route) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 12 execution started
 
@@ -901,7 +901,7 @@ hold and failed attempts below remain historical evidence.
 ### Previous locked-session handoff — superseded by the active resumption above
 
 Phase (historical): 10
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 3
 Status: v0.3 milestone complete
 
@@ -959,6 +959,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 10 P03 | 14m | 3 tasks | 10 files |
 | Phase 11 P01 | 6min | 3 tasks | 1 files |
 | Phase 12 P01 | ~10min | 3 tasks | 8 files |
+| Phase 12 P02 | ~35min | 3 tasks | 5 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1236,6 +1237,10 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 10]: Completed the rights refresh before the docs/frontend gates so those gates compare committed rights rows and source bytes.
 - [Phase 11]: Phase 11 Plan 01 re-verified the generic v3 media contract and added the MVS-02 rejected-replacement preservation regression; private real-set imports recorded in a path-free ignored receipt.
 - [Phase 12]: Admitted CMP.W/L An,Dn (0xB048/0xB088); native Last Resort route now completes 3600 frames. Byte An-direct and unadmitted sources stay fail-closed.
+- [Phase 12]: Treat the core log format as bytes and record the first fault instead of calling c.string_at(fmt).
+- [Phase 12]: Accept the generic GNMV v3 profile additively with per-role size checks; keep MSX/LB2 exact-size checks and ZIP behavior unchanged.
+- [Phase 12]: Admit the self-contained .gnmv bundle to process-local BSV replay alongside ZIP via one route predicate.
+- [Phase 12]: Keep one deterministic 1801-mask schedule as the source for the offline replay and the prepared frontend route.
 
 ### Blockers
 
@@ -1407,8 +1412,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-14T19:48:07.257Z
-**Stopped at:** Completed 12-01-PLAN.md
+**Last session:** 2026-12-14T20:00:10.570Z
+**Stopped at:** Completed 12-02-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
