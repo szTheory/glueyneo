@@ -70,8 +70,21 @@ class RouteMaskTests(unittest.TestCase):
             (1400, qll.RIGHT_FIRE_MASK), (1440, 0)])
 
     def test_route_events_never_target_the_horizon(self) -> None:
-        for active_frames in (900, 940, 1150, 1190, 1400, 1440):
+        expected = {
+            900: [],
+            940: [(900, qll.RIGHT_FIRE_MASK)],
+            1150: [(900, qll.RIGHT_FIRE_MASK), (940, 0)],
+            1190: [(900, qll.RIGHT_FIRE_MASK), (940, 0),
+                   (1150, qll.LEFT_FIRE_MASK)],
+            1400: [(900, qll.RIGHT_FIRE_MASK), (940, 0),
+                   (1150, qll.LEFT_FIRE_MASK), (1190, 0)],
+            1440: [(900, qll.RIGHT_FIRE_MASK), (940, 0),
+                   (1150, qll.LEFT_FIRE_MASK), (1190, 0),
+                   (1400, qll.RIGHT_FIRE_MASK)],
+        }
+        for active_frames, wanted in expected.items():
             events = qll.route_events(qll.build_route_masks(active_frames))
+            self.assertEqual(events, wanted, f"active_frames {active_frames}")
             self.assertTrue(all(frame < active_frames
                                 for frame, _mask in events),
                             f"active_frames {active_frames}: {events}")
