@@ -43,7 +43,7 @@ key-files:
 key-decisions:
   - "The actual run and the deterministic replay both bind to the one prepared 3601-mask schedule and the HEAD-built observation core; no calibration run or calibration schedule was used."
   - "The route schedule was extended from 1800 to 3600 active frames after the verifier found that no capture had landed on a controllable playfield. The extended schedule adds an A press at frame 2000 (skipping the story intro) and moves the movement/bomb windows to 2400/2700/3000, so captures at +3000, +3060 and +3400 land on the Level 1 playfield."
-  - "A sixth capture at +3060, immediately after the final right+bomb window, evidences a placed bomb beside the player; the +3000/+3400 pair evidences character movement. The earlier passing five-capture run is preserved under build/phase13/superseded/playfield-5captures/ and is not relabeled as current."
+  - "A sixth capture at +3060, immediately after the final right+bomb window, evidences the bomb detonation at the placement position; the +3000/+3400 pair evidences character movement. The earlier passing five-capture run is preserved under build/phase13/superseded/playfield-5captures/ and is not relabeled as current."
   - "The actual run was regenerated after the code-review timing correction (ORI.L #imm,Dn 14 -> 16 MC68000 clocks). The pre-fix actual receipt, captures and replay are preserved under build/phase13/failed-attempts/pre-timing-fix/; the no-playfield attempt is preserved under build/phase13/failed-attempts/attempt-2-no-playfield/. Neither is relabeled as current."
   - "The non-empty PCM recording is the padded56 RIFF/WAVE file under captures/recordings (despite its .mkv name); the 56-byte frontend-audio-callback.wav is the allowed empty startup segment, and the selector requires exactly one non-empty recording."
   - "The full replay produced no fault, so no first-fault site was appended to the Phase 14 ledger."
@@ -52,7 +52,7 @@ requirements-completed: [PLAY-04]
 
 coverage:
   - id: D1
-    description: "The host was user-confirmed unlocked and available before each launch; the final readiness record was written at 2026-12-15T17:14:29Z and the driver refused launch unless the record was fresh and the session unlocked."
+    description: "The host was user-confirmed unlocked and available before each launch; the final readiness record was written at 2026-12-15T17:20:52Z and the driver refused launch unless the record was fresh and the session unlocked."
     requirement: PLAY-04
     verification:
       - kind: integration
@@ -60,7 +60,7 @@ coverage:
         status: pass
     human_judgment: true
   - id: D2
-    description: "One actual RetroArch run reached the Level 1 playfield with start_observed true, six 320x224 RGB captures, an early non-black frame, six distinct captures, a placed bomb beside the player at +3060 and a measurable in-game movement change between the +3000 and +3400 playfield captures."
+    description: "One actual RetroArch run reached the Level 1 playfield with start_observed true, six 320x224 RGB captures, an early non-black frame, six distinct captures, a bomb detonation at the placement position at +3060 and a measurable in-game movement change between the +3000 and +3400 playfield captures."
     requirement: PLAY-04
     verification:
       - kind: integration
@@ -105,7 +105,7 @@ One user-confirmed actual RetroArch run drove Neo Bomberman through boot, attrac
 ## Performance
 
 - **Duration:** ~10 min (bounded actual run plus deterministic replay)
-- **Started:** 2026-12-15T17:14:29Z (final readiness record)
+- **Started:** 2026-12-15T17:20:52Z (final readiness record)
 - **Completed:** 2026-12-15 (session)
 - **Tasks:** 3 (checkpoint plus actual run plus replay)
 - **Files modified (tracked):** 0
@@ -117,9 +117,9 @@ One user-confirmed actual RetroArch run drove Neo Bomberman through boot, attrac
 
 > The code review also corrected the ORI.L #imm,Dn timing from 14 to 16 MC68000 clocks before the playfield fix. The pre-fix receipt, captures and replay remain preserved under `build/phase13/failed-attempts/pre-timing-fix/`.
 
-- Recorded the user's fresh "unlocked and available" confirmation in `build/phase13/host-readiness.json` at `2026-12-15T17:14:29Z`; the driver re-checked the record age, `_session_screen_locked()` and `refuse_stacked_launch()` before launch.
+- Recorded the user's fresh "unlocked and available" confirmation in `build/phase13/host-readiness.json` at `2026-12-15T17:20:52Z`; the driver re-checked the record age, `_session_screen_locked()` and `refuse_stacked_launch()` before launch.
 - Ran the bounded actual route (`qualify_local_neobomberman.py run --ready`) over `build/phase11/neobombe.gnmv` with the HEAD-built observation core and the prepared 3601-mask process-local schedule. The driver exited 0 with `status: pass`.
-- Video predicates: `attract_non_black` true, `distinct_captures` 6, `movement_changed` true; six 320x224 RGB captures were retained. The captures at +120 and +400 are the "HOW TO PLAY"/"BOMB SET" tutorial, +1400 is the story intro, and +3000/+3060/+3400 are the Level 1 playfield (HUD, countdown timer, player sprite and enemies). The +3060 capture shows a placed bomb beside the player, and the player sprite is in a different playfield position between the in-game captures.
+- Video predicates: `attract_non_black` true, `distinct_captures` 6, `movement_changed` true; six 320x224 RGB captures were retained. The captures at +120 and +400 are the "HOW TO PLAY"/"BOMB SET" tutorial, +1400 is the story intro, and +3000/+3060/+3400 are the Level 1 playfield (HUD, countdown timer, player sprite and enemies). The +3060 capture shows the bomb detonation at the placement position (a transient white burst that whitens the player sprite), and the player sprite is in a different playfield position between the in-game captures.
 - Audio predicate: `evidence_valid` true over a non-empty padded56 RIFF/WAVE (4,042,063 stereo frames at 48 kHz, 6,419,496 nonzero samples, peak 9514, 16,168,308 bytes) and `chip_counters_advanced` true over the origin-relative 2700..3300 window (601 rows; chip clocks 81,235,966; ADPCM-A register writes 49; SSG register writes 0; FM key-on writes 0; native nonzero frames 5,074,557).
 - `start_observed` true with `active_origin_video_sequence`/`active_origin_sample_sequence` 1384; `active_frames` 3600.
 - `owned_process_reaped` and `owned_set_empty` true; `refuse_stacked_launch()` confirmed no frontend remained after both the actual run and the replay.
@@ -141,14 +141,14 @@ Private ignored evidence (not tracked, not committed):
 
 - `build/phase13/host-readiness.json` — user-confirmed unlock/availability record (10-minute freshness bound).
 - `build/phase13/neobombe-actual-receipt.json` — path-free actual-run receipt with `status: pass`, `start_observed: true`, video/audio predicates, bound identities and cleanup state.
-- `build/phase13/neobombe-actual/captures/*.png` — six 320x224 captures plus their active-capture copies; the +3000, +3060 and +3400 frames show the playfield, with a placed bomb visible at +3060.
+- `build/phase13/neobombe-actual/captures/*.png` — six 320x224 captures plus their active-capture copies; the +3000, +3060 and +3400 frames show the playfield, with the bomb detonation visible at +3060.
 - `build/phase13/neobombe-actual/captures/recordings/neobombe-261215-122057.mkv` — the non-empty padded56 RIFF/WAVE recording (16,168,308 bytes) despite the `.mkv` extension.
 - `build/phase13/neobombe-actual/captures/frontend-audio-callback.wav` — the allowed empty 56-byte startup segment.
 - `build/phase13/neobombe-actual/captures/frontend-process-private.log` — retained chip-frame log used for the sound-window aggregation.
 - `build/phase13/neobombe-replay.json` — deterministic replay receipt.
 - `build/phase13/neobombe-evidence-summary.json` — path-free comparison of the actual and replay receipts.
 - `build/phase13/failed-attempts/pre-timing-fix/` and `build/phase13/failed-attempts/attempt-2-no-playfield/` — preserved earlier failed attempts, not current evidence.
-- `build/phase13/superseded/playfield-5captures/` — the earlier passing five-capture run, superseded by the six-capture run that adds the placed-bomb frame; not current evidence.
+- `build/phase13/superseded/playfield-5captures/` — the earlier passing five-capture run, superseded by the six-capture run that adds the bomb-detonation frame; not current evidence.
 
 ## Predicate Results
 
@@ -158,7 +158,7 @@ Private ignored evidence (not tracked, not committed):
 | `start_observed` | true | true |
 | `video.attract_non_black` | true | true |
 | `video.distinct_captures` | >= 3 | 6 |
-| `video.movement_changed` | true | true (between the +3000 and +3400 playfield captures; +3060 shows a placed bomb) |
+| `video.movement_changed` | true | true (between the +3000 and +3400 playfield captures; +3060 shows the bomb detonation) |
 | `audio.evidence_valid` | true | true |
 | `audio.chip_counters_advanced` | true | true |
 | `owned_process_reaped` | true | true |
@@ -219,6 +219,6 @@ None beyond the plan's threat register. T-13-06 is covered by `refuse_stacked_la
 
 - Created files verified: `build/phase13/neobombe-actual-receipt.json`, `build/phase13/neobombe-replay.json`, `build/phase13/neobombe-evidence-summary.json` and the captures/WAV/chip log under `build/phase13/neobombe-actual/` (all ignored).
 - The plan's actual-run assertion block, the replay comparison assertion block and the post-run empty-set check all pass.
-- The playfield captures at +3000, +3060 and +3400 were inspected; the enlarged +3060 frame shows the player beside a placed bomb, and the player sprite moves between the in-game captures.
+- The playfield captures at +3000, +3060 and +3400 were inspected; the +3060 frame shows the bomb detonation at the placement position, and the player sprite moves between the in-game captures.
 - No owned frontend or test process remains.
 - No task commit exists because there is no tracked code diff; this SUMMARY.md is the only tracked artifact.
