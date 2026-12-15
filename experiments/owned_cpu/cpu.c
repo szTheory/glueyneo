@@ -7313,10 +7313,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0080)) {
         /* ORI.L #<data>,Dn. PRM §4 ORI pp. 4-153 to 4-154 defines the
          * 32-bit inclusive OR, N/Z from the result, V/C cleared and X
-         * unaffected. UM Rev. 9.1 Table 8-5 p. 8-5 gives 14 clocks and three
-         * instruction-word reads (opcode plus both immediate words). Fetch
-         * both immediate words before preflight; An-direct and PC-relative
-         * destinations remain unsupported. */
+         * unaffected. UM Rev. 9.1 Table 8-5 p. 8-5 gives the MC68000 value
+         * of 16 clocks and three instruction-word reads (opcode plus both
+         * immediate words); the pinned Musashi table's 14-clock column is
+         * the 68010. Fetch both immediate words before preflight; An-direct
+         * and PC-relative destinations remain unsupported. */
         uint16_t immediate_high = 0u;
         uint16_t immediate_low = 0u;
         status = fetch_word(cpu, &cursor, &immediate_high);
@@ -7327,7 +7328,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->instruction_register = *opcode;
             return status;
         }
-        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(14), 1u, 0u);
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
         if (status != OWNED_CPU_OK) return status;
         const unsigned destination_register = (unsigned)(*opcode & 7u);
         const uint32_t immediate =
@@ -7336,7 +7337,7 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->data_registers[destination_register] | immediate;
         cpu->data_registers[destination_register] = result;
         set_move_flags(cpu, result);
-        *cycles = UINT64_C(14);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0a40)) {
         /* EORI.W #<data>,Dn (reached by the bounded Phase 09 route). PRM
          * section 4 EORI, pp. 4-101 to 4-102: XOR the immediate word with

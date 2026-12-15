@@ -186,7 +186,7 @@ set_tests_properties(owned_cpu_suba_long_direct_neighbors PROPERTIES
   TIMEOUT 30)
 add_test(NAME owned_cpu_ori_long_immediate_to_data_register
   COMMAND owned_cpu_semantics --test
-          ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles)
+          ori_long_immediate_to_data_register_ors_all_destinations_in_16_cycles)
 set_tests_properties(owned_cpu_ori_long_immediate_to_data_register PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)

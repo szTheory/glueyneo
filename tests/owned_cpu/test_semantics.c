@@ -24902,9 +24902,10 @@ static void ori_word_immediate_to_data_register_ors_in_8_cycles(void) {
 
 /* ORI.L #imm,Dn uses the long immediate and Dn value in the same
  * width-limited logical path as the byte and word forms. Table 8-5 gives
- * 14 clocks and three instruction-word reads (opcode plus both extension
- * words); N/Z follow all 32 result bits, V/C clear, and X is preserved. */
-static void ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles(void) {
+ * the MC68000 value of 16 clocks and three instruction-word reads (opcode
+ * plus both extension words); N/Z follow all 32 result bits, V/C clear, and
+ * X is preserved. */
+static void ori_long_immediate_to_data_register_ors_all_destinations_in_16_cycles(void) {
     static const uint32_t values[8] = {
         UINT32_C(0x00000000), UINT32_C(0x11111111),
         UINT32_C(0x7fffffff), UINT32_C(0x80000000),
@@ -24945,9 +24946,9 @@ static void ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycle
             expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
 
         const size_t reads_before = memory.reads;
-        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(16));
         TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
-        TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(16u, result.elapsed_cycles);
         TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
         TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
         TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
@@ -44466,8 +44467,8 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[2], "cmp_an_direct_neighbors_stay_unsupported") == 0)
             RUN_TEST(cmp_an_direct_neighbors_stay_unsupported);
         else if (strcmp(argv[2],
-                        "ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles") == 0)
-            RUN_TEST(ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles);
+                        "ori_long_immediate_to_data_register_ors_all_destinations_in_16_cycles") == 0)
+            RUN_TEST(ori_long_immediate_to_data_register_ors_all_destinations_in_16_cycles);
         else if (strcmp(argv[2], "ori_long_immediate_neighbors_stay_unsupported") == 0)
             RUN_TEST(ori_long_immediate_neighbors_stay_unsupported);
         else
@@ -45104,7 +45105,7 @@ int main(int argc, char **argv) {
     RUN_TEST(andi_byte_immediate_to_displacement_memory_ands_all_bases_in_20_cycles);
     RUN_TEST(ori_byte_immediate_to_data_register_ors_in_8_cycles);
     RUN_TEST(ori_word_immediate_to_data_register_ors_in_8_cycles);
-    RUN_TEST(ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles);
+    RUN_TEST(ori_long_immediate_to_data_register_ors_all_destinations_in_16_cycles);
     RUN_TEST(ori_byte_immediate_neighbors_stay_unsupported);
     RUN_TEST(ori_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles);
