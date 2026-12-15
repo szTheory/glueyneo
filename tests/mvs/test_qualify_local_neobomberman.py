@@ -221,6 +221,7 @@ class ManifestTests(unittest.TestCase):
                 {"active_frames": 0},
                 {"active_frames": qnb.MAX_ACTIVE_FRAMES + 1},
                 {"capture_frames": [400, 120]},
+                {"capture_frames": [120, 400]},
                 {"capture_frames": [1, 2, 3, 4, 5, 6, 7]},
                 {"sound_window": [1500, 900]},
                 {"sound_window": [900]}):

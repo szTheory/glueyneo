@@ -263,7 +263,7 @@ def load_manifest(path: Path, *, require_schedule: bool = False) -> dict[str, ob
     _require(type(active_frames) is int and 1 <= active_frames <= MAX_ACTIVE_FRAMES,
              "invalid active frame count")
     capture_frames = document.get("capture_frames")
-    _require(isinstance(capture_frames, list) and 1 <= len(capture_frames) <= 6 and
+    _require(isinstance(capture_frames, list) and 3 <= len(capture_frames) <= 6 and
              all(type(frame) is int and 0 <= frame <= active_frames
                  for frame in capture_frames) and
              capture_frames == sorted(set(capture_frames)),
