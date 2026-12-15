@@ -266,7 +266,10 @@ def set_disposition(ledger_path: Path, disposition: str, note: str, *,
     _require(len(matches) == 1, "ledger site is ambiguous")
 
     site = matches[0]
-    _require(site.get("disposition") == "open", "ledger site is already closed")
+    # Replay-sourced sites historically carried no disposition key; a missing
+    # key is still open, while an explicit closed disposition stays closed.
+    _require(site.get("disposition", "open") == "open",
+             "ledger site is already closed")
     site["disposition"] = disposition
     site["fixed_here"] = disposition == "fixed"
     if disposition == "fixed":

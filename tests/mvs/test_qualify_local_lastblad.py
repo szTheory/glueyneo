@@ -422,6 +422,23 @@ class SetDispositionTests(unittest.TestCase):
             self.assertEqual(ledger["sites"][0]["fix"], "old")
             self.assertNotIn("deferred_reason", ledger["sites"][0])
 
+    def test_closes_replay_sourced_site_without_disposition(self) -> None:
+        with _temporary_build_directory() as tmp:
+            site = self._cpu_site(source="replay")
+            site.pop("disposition")
+            site.pop("fixed_here")
+            ledger_path = self._ledger(Path(tmp), [site])
+            closed = qlb.set_disposition(
+                ledger_path, "fixed", "replay_site_admitted",
+                pc=304206, opcode=2688)
+            self.assertEqual(closed["disposition"], "fixed")
+            self.assertIs(closed["fixed_here"], True)
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            self.assertEqual(ledger["sites"][0]["disposition"], "fixed")
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.set_disposition(ledger_path, "deferred", "again",
+                                    pc=304206, opcode=2688)
+
     def test_refuses_incomplete_selector(self) -> None:
         with _temporary_build_directory() as tmp:
             ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
