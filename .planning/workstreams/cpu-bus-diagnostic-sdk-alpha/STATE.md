@@ -6,11 +6,11 @@ current_phase: 15
 current_phase_name: Regression controls and official v0.4 release
 current_plan: Not started
 status: planning
-stopped_at: Phase 14 complete, ready to plan Phase 15
-last_updated: "2026-12-15T20:59:19.919Z"
+stopped_at: Phase 15 context gathered
+last_updated: "2026-12-15T21:36:55.911Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 14 complete, transitioned to Phase 15
-state_head: b482d32f4be409a39e4d35c0191c2631970db1a1
+state_head: 2c3425fecb7317a54c5c26701e6950ccc654f04d
 progress:
   total_phases: 5
   completed_phases: 2
@@ -1475,9 +1475,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T20:10:04.036Z
-**Stopped at:** Phase 14 complete, ready to plan Phase 15
-**Resume file:** None
+**Last session:** 2026-12-15T21:36:55.595Z
+**Stopped at:** Phase 15 context gathered
+**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/15-regression-controls-and-official-v0-4-release/15-CONTEXT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
