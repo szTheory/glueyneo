@@ -185,6 +185,13 @@ def build_route_masks(active_frames: int) -> list[int]:
     fill(900, 940, RIGHT_BOMB_MASK)
     fill(1150, 1190, LEFT_BOMB_MASK)
     fill(1400, 1440, RIGHT_BOMB_MASK)
+    # The attract loop, mode select and story intro consume the early windows;
+    # the A press skips the story intro and the later windows land on the
+    # controllable playfield.
+    fill(2000, 2008, 0x40)
+    fill(2400, 2440, RIGHT_BOMB_MASK)
+    fill(2700, 2740, LEFT_BOMB_MASK)
+    fill(3000, 3040, RIGHT_BOMB_MASK)
     return masks
 
 

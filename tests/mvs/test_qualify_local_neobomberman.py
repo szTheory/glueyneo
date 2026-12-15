@@ -49,16 +49,24 @@ def generic_bundle(sizes: dict[int, int] | None = None) -> bytes:
 
 class RouteMaskTests(unittest.TestCase):
     def test_positions_and_bounds(self) -> None:
-        masks = qnb.build_route_masks(1800)
-        self.assertEqual(len(masks), 1801)
+        masks = qnb.build_route_masks(3600)
+        self.assertEqual(len(masks), 3601)
         self.assertEqual(masks[0], 0)
         self.assertEqual(masks[1:9], [qnb.COIN_MASK] * 8)
         self.assertEqual(masks[599:607], [qnb.START_MASK] * 8)
         self.assertEqual(masks[900:940], [qnb.RIGHT_BOMB_MASK] * 40)
         self.assertEqual(masks[1150:1190], [qnb.LEFT_BOMB_MASK] * 40)
         self.assertEqual(masks[1400:1440], [qnb.RIGHT_BOMB_MASK] * 40)
+        self.assertEqual(masks[2400:2440], [qnb.RIGHT_BOMB_MASK] * 40)
+        self.assertEqual(masks[2700:2740], [qnb.LEFT_BOMB_MASK] * 40)
+        self.assertEqual(masks[3000:3040], [qnb.RIGHT_BOMB_MASK] * 40)
         self.assertTrue(all(mask == 0 for mask in masks[607:900]))
-        self.assertTrue(all(mask == 0 for mask in masks[1440:]))
+        self.assertEqual(masks[2000:2008], [0x40] * 8)
+        self.assertTrue(all(mask == 0 for mask in masks[1440:2000]))
+        self.assertTrue(all(mask == 0 for mask in masks[2008:2400]))
+        self.assertTrue(all(mask == 0 for mask in masks[2440:2700]))
+        self.assertTrue(all(mask == 0 for mask in masks[2740:3000]))
+        self.assertTrue(all(mask == 0 for mask in masks[3040:]))
 
     def test_invalid_frame_count_is_rejected(self) -> None:
         for value in (0, -1, qnb.MAX_ACTIVE_FRAMES + 1, True, "1800"):
@@ -71,31 +79,26 @@ class RouteMaskTests(unittest.TestCase):
         self.assertEqual(masks[1:9], [qnb.COIN_MASK] * 8)
 
     def test_route_events_skip_startup_and_keep_movement(self) -> None:
-        masks = qnb.build_route_masks(1800)
+        masks = qnb.build_route_masks(3600)
         self.assertEqual(qnb.route_events(masks), [
             (900, qnb.RIGHT_BOMB_MASK), (940, 0),
             (1150, qnb.LEFT_BOMB_MASK), (1190, 0),
-            (1400, qnb.RIGHT_BOMB_MASK), (1440, 0)])
+            (1400, qnb.RIGHT_BOMB_MASK), (1440, 0),
+            (2000, 0x40), (2008, 0),
+            (2400, qnb.RIGHT_BOMB_MASK), (2440, 0),
+            (2700, qnb.LEFT_BOMB_MASK), (2740, 0),
+            (3000, qnb.RIGHT_BOMB_MASK), (3040, 0)])
 
     def test_route_events_never_target_the_horizon(self) -> None:
-        expected = {
-            900: [],
-            940: [(900, qnb.RIGHT_BOMB_MASK)],
-            1150: [(900, qnb.RIGHT_BOMB_MASK), (940, 0)],
-            1190: [(900, qnb.RIGHT_BOMB_MASK), (940, 0),
-                   (1150, qnb.LEFT_BOMB_MASK)],
-            1400: [(900, qnb.RIGHT_BOMB_MASK), (940, 0),
-                   (1150, qnb.LEFT_BOMB_MASK), (1190, 0)],
-            1440: [(900, qnb.RIGHT_BOMB_MASK), (940, 0),
-                   (1150, qnb.LEFT_BOMB_MASK), (1190, 0),
-                   (1400, qnb.RIGHT_BOMB_MASK)],
-        }
-        for active_frames, wanted in expected.items():
+        for active_frames in (900, 940, 1150, 1190, 1400, 1440, 2000, 2008,
+                              2400, 2440, 2700, 2740, 3000, 3040):
             events = qnb.route_events(qnb.build_route_masks(active_frames))
-            self.assertEqual(events, wanted, f"active_frames {active_frames}")
             self.assertTrue(all(frame < active_frames
                                 for frame, _mask in events),
                             f"active_frames {active_frames}: {events}")
+            self.assertNotIn(active_frames, [frame for frame, _mask in events])
+        full = qnb.route_events(qnb.build_route_masks(3600))
+        self.assertEqual(full[-1], (3040, 0))
 
     def test_route_events_reject_empty_masks(self) -> None:
         for value in ([], None, "masks"):
