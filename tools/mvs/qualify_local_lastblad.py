@@ -62,6 +62,13 @@ def _contains_absolute_path(text: str) -> bool:
     return _ABSOLUTE_PATH.search(text) is not None
 
 
+def _validate_form(decoded_form: object) -> None:
+    _require(isinstance(decoded_form, str) and bool(decoded_form),
+             "invalid decoded form")
+    _require(not _contains_absolute_path(decoded_form),
+             "decoded form must be path-free")
+
+
 def build_route_masks(active_frames: int) -> list[int]:
     """Return one neutral bootstrap plus the bounded The Last Blade frames.
 
@@ -130,8 +137,7 @@ def record_native_fault(receipt_path: Path, ledger_path: Path, disposition: str,
     is path-free.
     """
     _require(disposition in DISPOSITIONS, "unknown ledger disposition")
-    _require(isinstance(decoded_form, str) and bool(decoded_form),
-             "invalid decoded form")
+    _validate_form(decoded_form)
     _require(isinstance(note, str) and bool(note), "invalid ledger note")
     _require(not _contains_absolute_path(note), "ledger note must be path-free")
 
@@ -218,8 +224,7 @@ def set_disposition(ledger_path: Path, disposition: str, note: str, *,
     _require(isinstance(note, str) and bool(note), "invalid ledger note")
     _require(not _contains_absolute_path(note), "ledger note must be path-free")
     if decoded_form is not None:
-        _require(isinstance(decoded_form, str) and bool(decoded_form),
-                 "invalid decoded form")
+        _validate_form(decoded_form)
 
     ledger = _read_bounded_json(
         Path(ledger_path), MAX_LEDGER_BYTES, "first-fault ledger is missing",

@@ -263,6 +263,16 @@ class RecordNativeFaultTests(unittest.TestCase):
                     receipt_path, root / "ledger.json", "fixed", "x",
                     "/srv/someone/private")
 
+    def test_refuses_absolute_path_in_decoded_form(self) -> None:
+        with _temporary_build_directory() as tmp:
+            root = Path(tmp)
+            receipt_path = self._write(root, "receipt.json", _receipt())
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.record_native_fault(
+                    receipt_path, root / "ledger.json", "fixed",
+                    "/Users/private/media/rom.bin", "admitted")
+            self.assertFalse((root / "ledger.json").exists())
+
     def test_refuses_missing_receipt(self) -> None:
         with _temporary_build_directory() as tmp:
             root = Path(tmp)
@@ -371,6 +381,14 @@ class SetDispositionTests(unittest.TestCase):
                 qlb.set_disposition(ledger_path, "fixed",
                                     "/srv/someone/private",
                                     pc=304206, opcode=2688)
+
+    def test_refuses_absolute_path_in_decoded_form(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.set_disposition(
+                    ledger_path, "fixed", "admitted", pc=304206, opcode=2688,
+                    decoded_form="/Users/private/media/rom.bin")
 
     def test_refuses_incomplete_selector(self) -> None:
         with _temporary_build_directory() as tmp:
