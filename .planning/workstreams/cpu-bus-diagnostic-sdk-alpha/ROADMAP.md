@@ -76,6 +76,21 @@ Plans:
 
 - [ ] Implement and regression-test the owned CPU/board behavior the new titles require, including the recorded `MOVEA.W`/`SUBA.L` coverage and first-fault sites.
 
+**Plans:** 4 plans
+
+Plans:
+**Wave 1**
+- [ ] 14-01-PLAN.md — Admit `MOVE.W (d8,PC,Xn),(xxx).L`, add the Last Blade driver, and seed the first-fault ledger
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 14-02-PLAN.md — Bounded discovery loop with fixed-or-deferred ledger closure
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 14-03-PLAN.md — Final all-title native coverage receipts and path-free summary
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 14-04-PLAN.md — Regression, inventory and rights cascade with private-evidence cleanup
+
 ### Phase 15: Regression controls and official v0.4 release
 
 - [ ] Re-prove MSX/LB2 routes, state/continuation and isolation as regression controls.
