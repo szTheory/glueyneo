@@ -58,8 +58,12 @@ controls or the official release (Phase 15), or a broad compatibility sweep.
 - [Evidence depth] Q: "One run or many?" → Selected: "One actual run plus deterministic replay receipts; no repeated cold campaigns" — runs can be repeated if needed.
 
 ### Claude's Discretion
-- The exact coin/start/movement/bomb frame offsets will be calibrated from the
-  observed origin during execution, within the frozen active-frame horizon.
+- The coin/start/movement/bomb frame offsets are frozen by the prepared
+  1801-mask schedule (Plan 13-03) and validated by Plan 13-01's native
+  full-schedule probe. There is no runtime calibration run. If the prepared
+  schedule does not reach the in-game/movement window, the offsets are adjusted
+  offline in a declared Plan 13-03 tracked change with unit tests, a regenerated
+  schedule and a re-run deterministic replay before the gated Plan 13-04 run.
 
 </decisions>
 
