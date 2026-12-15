@@ -273,6 +273,25 @@ class RecordNativeFaultTests(unittest.TestCase):
                     "/Users/private/media/rom.bin", "admitted")
             self.assertFalse((root / "ledger.json").exists())
 
+    def test_re_recording_same_receipt_is_a_duplicate_no_op(self) -> None:
+        with _temporary_build_directory() as tmp:
+            root = Path(tmp)
+            receipt_path = self._write(root, "receipt.json", _receipt())
+            ledger_path = root / "ledger.json"
+            first = qlb.record_native_fault(
+                receipt_path, ledger_path, "open", "MOVE.W", "observed")
+            self.assertTrue(first["recorded"])
+            second = qlb.record_native_fault(
+                receipt_path, ledger_path, "open", "MOVE.W", "observed")
+            self.assertFalse(second["recorded"])
+            self.assertTrue(second["duplicate"])
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(ledger["sites"]), 1)
+            # The retry must leave the single site closeable, not ambiguous.
+            site = qlb.set_disposition(
+                ledger_path, "fixed", "admitted", pc=11550, opcode=13307)
+            self.assertEqual(site["disposition"], "fixed")
+
     def test_refuses_missing_receipt(self) -> None:
         with _temporary_build_directory() as tmp:
             root = Path(tmp)

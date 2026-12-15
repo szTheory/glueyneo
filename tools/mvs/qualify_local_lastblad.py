@@ -199,7 +199,17 @@ def record_native_fault(receipt_path: Path, ledger_path: Path, disposition: str,
         _require(isinstance(sites, list), "invalid first-fault ledger sites")
         ledger = existing
         ledger["sites"] = sites
-    ledger["sites"].append(site)
+    sites = ledger["sites"]
+    _require(isinstance(sites, list), "invalid first-fault ledger sites")
+    if any(isinstance(recorded, dict) and
+           recorded.get("pc") == site["pc"] and
+           recorded.get("opcode") == site["opcode"] and
+           recorded.get("receipt_sha256") == site["receipt_sha256"]
+           for recorded in sites):
+        # Retrying the same receipt must be a no-op: an unconditional append
+        # would make the site selector ambiguous and brick set-disposition.
+        return {"recorded": False, "duplicate": True}
+    sites.append(site)
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
     ledger_path.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n")
     return {"recorded": True, "site": site}
