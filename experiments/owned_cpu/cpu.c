@@ -984,6 +984,16 @@ static unsigned immediate_logic_ccr_operation(uint16_t opcode) {
     }
 }
 
+static int move_word_pc_indexed_source_to_absolute_long(uint16_t opcode) {
+    /* Exact observed form MOVE.W (d8,PC,Xn),(xxx).L, opcode 0x33FB. The
+     * PC-indexed source (mode 7/reg 3) is not a data-alterable memory EA, so
+     * this dedicated form stays outside the shared memory-to-memory family and
+     * is_data_alterable_memory_ea is not widened. Exact equality keeps the
+     * abs.W (0x31FB), byte (0x13FB) and invalid destination-register (0x35FB,
+     * 0x37FB) neighbors closed. */
+    return opcode == UINT16_C(0x33fb);
+}
+
 static uint64_t move_byte_word_memory_to_data_alterable_memory_cycles(
     uint16_t opcode) {
     static const uint8_t cycles[7][7] = {
@@ -1758,6 +1768,108 @@ static owned_cpu_status execute_move_byte_word_memory_to_memory(
                                destination.updated_base);
     if (width == 1u) set_move_byte_flags(cpu, byte_value);
     else set_move_word_flags(cpu, word_value);
+    *cycles = instruction_cycles;
+    return OWNED_CPU_OK;
+}
+
+/* MOVE.W (d8,PC,Xn),(xxx).L. UM Rev. 9.1 Table 8-2 p. 8-2 lists the brief
+ * indexed source row to an absolute-long destination as 26 clocks; PRM
+ * sections 2.2.11-2.2.12 and 4 MOVE pp. 4-116 to 4-118 define the PC-index EA
+ * and the word copy. The brief PC-index source reuses the read-only
+ * memory-to-register resolver and the abs.L destination reuses the
+ * data-alterable resolver. Order: opcode, source brief extension, source word,
+ * destination address high, destination address low, one word write. */
+static owned_cpu_status execute_move_word_pc_indexed_source_to_absolute_long(
+    owned_cpu *cpu, uint32_t instruction_pc, uint16_t opcode,
+    uint32_t *cursor, uint32_t *next_pc, uint64_t *cycles,
+    step_kind *kind) {
+    const uint64_t instruction_cycles = UINT64_C(26);
+    const uint16_t destination_ea = (uint16_t)(
+        (((opcode >> 6) & 7u) << 3) | ((opcode >> 9) & 7u));
+    data_alterable_memory_ea source;
+    data_alterable_memory_ea destination;
+    owned_cpu_status status = preflight_event(
+        cpu, STEP_INSTRUCTION, instruction_cycles, 1u, 0u);
+    if (status != OWNED_CPU_OK) return status;
+
+    status = resolve_memory_to_register_source_ea(cpu, opcode, cursor, 2u,
+                                                   &source);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if ((source.address & UINT32_C(1)) != 0u) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (source.has_base_update != 0u)
+            write_address_register(cpu, source.base_register,
+                                   source.updated_base);
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         source.address, 0, 1);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+
+    if (source.has_base_update != 0u && source.update_after_access == 0u)
+        write_address_register(cpu, source.base_register, source.updated_base);
+    uint16_t value = 0u;
+    status = read_word(cpu, source.address, &value);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (source.has_base_update != 0u && source.update_after_access != 0u)
+        write_address_register(cpu, source.base_register, source.updated_base);
+
+    /* The absolute-long destination extensions are fetched only after the
+     * source word has been read, matching the shared memory-to-memory order. */
+    status = resolve_data_alterable_memory_ea(cpu, destination_ea, cursor, 2u,
+                                               &destination);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if ((destination.address & UINT32_C(1)) != 0u) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                 EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        if (destination.has_base_update != 0u)
+            write_address_register(cpu, destination.base_register,
+                                   destination.updated_base);
+        status = enter_address_exception(cpu, instruction_pc, opcode,
+                                         destination.address, 0, 0);
+        if (status != OWNED_CPU_OK) return status;
+        *next_pc = cpu->pc;
+        *kind = STEP_ADDRESS_EXCEPTION;
+        *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+        return OWNED_CPU_OK;
+    }
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access == 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
+    status = write_word(cpu, destination.address, value);
+    if (status != OWNED_CPU_OK) {
+        cpu->fault_pc = instruction_pc;
+        cpu->instruction_register = opcode;
+        return status;
+    }
+    if (destination.has_base_update != 0u &&
+        destination.update_after_access != 0u)
+        write_address_register(cpu, destination.base_register,
+                               destination.updated_base);
+    set_move_word_flags(cpu, value);
     *cycles = instruction_cycles;
     return OWNED_CPU_OK;
 }
@@ -4290,6 +4402,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         const uint32_t value = ((uint32_t)value_high << 16) | value_low;
         set_move_flags(cpu, value);
         *cycles = UINT64_C(30);
+    } else if (move_word_pc_indexed_source_to_absolute_long(*opcode) != 0) {
+        status = execute_move_word_pc_indexed_source_to_absolute_long(
+            cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
+        if (status != OWNED_CPU_OK) return status;
+        if (*kind == STEP_ADDRESS_EXCEPTION) return OWNED_CPU_OK;
     } else if (move_byte_word_memory_to_data_alterable_memory_cycles(*opcode) != 0u) {
         status = execute_move_byte_word_memory_to_memory(
             cpu, instruction_pc, *opcode, &cursor, next_pc, cycles, kind);
