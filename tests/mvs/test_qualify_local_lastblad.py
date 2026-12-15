@@ -261,7 +261,7 @@ class RecordNativeFaultTests(unittest.TestCase):
             with self.assertRaises(qlb.LastBladeError):
                 qlb.record_native_fault(
                     receipt_path, root / "ledger.json", "fixed", "x",
-                    "/Users/someone/private")
+                    "/srv/someone/private")
 
     def test_refuses_missing_receipt(self) -> None:
         with _temporary_build_directory() as tmp:
@@ -369,7 +369,7 @@ class SetDispositionTests(unittest.TestCase):
             ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
             with self.assertRaises(qlb.LastBladeError):
                 qlb.set_disposition(ledger_path, "fixed",
-                                    "/Users/someone/private",
+                                    "/srv/someone/private",
                                     pc=304206, opcode=2688)
 
     def test_refuses_incomplete_selector(self) -> None:
