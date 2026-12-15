@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 13
 current_phase_name: Neo Bomberman playable route
-current_plan: 3
+current_plan: 4
 status: executing
-stopped_at: Completed 13-02-PLAN.md
-last_updated: "2026-12-15T01:32:10.502Z"
+stopped_at: Completed 13-03-PLAN.md
+last_updated: "2026-12-15T01:41:46.858Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 12 complete, transitioned to Phase 13
-state_head: 3e081e9c71f96cefc9f2f2f22fef0d7ff9b4e6e5
+state_head: e23b390d3cff502655d38b93ccfcd6501b6cbd91
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 8
-  completed_plans: 6
+  completed_plans: 7
   percent: 40
 ---
 
@@ -32,10 +32,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 13 — Neo Bomberman playable route
-Current Plan: 3
+Current Plan: 4
 Total Plans in Phase: 4
 Status: Ready to execute
-Last activity: 2026-12-14 — Plan 13-01 complete
+Last activity: 2026-12-14 — Plan 13-03 complete
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -998,6 +998,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 12 P02 | ~35min | 3 tasks | 5 files |
 | Phase 13 P01 | ~30min | 3 tasks | 8 files |
 | Phase 13 P02 | ~15min | 2 tasks | 3 files |
+| Phase 13 P03 | ~25min | 2 tasks | 4 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1283,6 +1284,9 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 13]: Added a self-contained Neo Bomberman driver rather than parameterizing the verified Last Resort driver; the Last Resort driver and its rights rows stay byte-identical to HEAD.
 - [Phase 13]: Kept the frozen route offsets (coin@1-8, start@599-606, right+bomb@900-939, left+bomb@1150-1189, right+bomb@1400-1439) and named the masks RIGHT_BOMB_MASK/LEFT_BOMB_MASK.
 - [Phase 13]: Rebuilt both Release cores from HEAD; the observation core replays the generic bundle to schedule-end in 120 frames with a null fault line.
+- [Phase 13]: Full 1801-mask replay reached schedule-end with no fault, so no bounded CPU/board fix-forward was needed and the 13-01 first-fault ledger is unchanged.
+- [Phase 13]: parse_first_fault_line maps numeric component/stage/reason codes to native tokens and fails closed on valid=0, unknown codes and malformed fields.
+- [Phase 13]: Rights cascade: fixture rebind commit first, then inventory rebind whose manifest self-row cites that commit and the new manifest digest.
 
 ### Blockers
 
@@ -1454,8 +1458,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T01:32:10.337Z
-**Stopped at:** Completed 13-02-PLAN.md
+**Last session:** 2026-12-15T01:41:46.585Z
+**Stopped at:** Completed 13-03-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
