@@ -5,17 +5,17 @@ milestone_name: Broad MVS compatibility
 current_phase: 13
 current_phase_name: Neo Bomberman playable route
 current_plan: 4
-status: executing
-stopped_at: Completed 13-03-PLAN.md
-last_updated: "2026-12-15T01:41:46.858Z"
+status: verifying
+stopped_at: Completed 13-04-PLAN.md; phase ready for verification
+last_updated: "2026-12-15T02:34:31.075Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 12 complete, transitioned to Phase 13
-state_head: e23b390d3cff502655d38b93ccfcd6501b6cbd91
+state_head: cc4a1767cc87ba3b6c3cbb8774ac4e3dad21a948
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 8
-  completed_plans: 7
+  completed_plans: 8
   percent: 40
 ---
 
@@ -34,7 +34,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 Phase: 13 — Neo Bomberman playable route
 Current Plan: 4
 Total Plans in Phase: 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-14 — Plan 13-03 complete
 
 ### Deferred CI optimization — 2026-12-14
@@ -999,6 +999,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 13 P01 | ~30min | 3 tasks | 8 files |
 | Phase 13 P02 | ~15min | 2 tasks | 3 files |
 | Phase 13 P03 | ~25min | 2 tasks | 4 files |
+| Phase 13 P04 | ~8min | 3 tasks | 0 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1287,6 +1288,9 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 13]: Full 1801-mask replay reached schedule-end with no fault, so no bounded CPU/board fix-forward was needed and the 13-01 first-fault ledger is unchanged.
 - [Phase 13]: parse_first_fault_line maps numeric component/stage/reason codes to native tokens and fails closed on valid=0, unknown codes and malformed fields.
 - [Phase 13]: Rights cascade: fixture rebind commit first, then inventory rebind whose manifest self-row cites that commit and the new manifest digest.
+- [Phase 13]: The actual run and deterministic replay both bind to the one prepared 1801-mask schedule and the HEAD-built observation core; no calibration run or calibration schedule was used.
+- [Phase 13]: The prepare-time neobombe-plan.json core hash predates the 13-02 rebuild; the driver recomputes receipt identities at run time, so actual and replay agree on core 115b40ad.
+- [Phase 13]: The non-empty PCM is the padded56 RIFF/WAVE recording under captures/recordings despite its .mkv name; the 56-byte frontend-audio-callback.wav is the allowed empty startup segment.
 
 ### Blockers
 
@@ -1458,8 +1462,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T01:41:46.585Z
-**Stopped at:** Completed 13-03-PLAN.md
+**Last session:** 2026-12-15T02:34:30.894Z
+**Stopped at:** Completed 13-04-PLAN.md; phase ready for verification
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
