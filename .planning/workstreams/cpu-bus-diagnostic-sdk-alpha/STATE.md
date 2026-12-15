@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 14
 current_phase_name: CPU and board coverage for the new titles
-current_plan: "1"
+current_plan: 2
 status: executing
-stopped_at: Completed 14-01-PLAN.md
-last_updated: "2026-12-15T19:37:28.970Z"
+stopped_at: Completed 14-02-PLAN.md
+last_updated: "2026-12-15T19:54:08.114Z"
 last_activity: 2026-12-15
-last_activity_desc: 14-01 complete; MOVE.W PC-indexed form admitted, native schedule advanced
-state_head: 5694db371d025ed04ece986f4ef959cd1c52dffc
+last_activity_desc: 14-02 complete; EORI.L and CMP.B PC-indexed forms admitted, The Last Blade reaches 3600 clean active frames
+state_head: e66a22f490fe1949857d94e6bec5dae863cbf037
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 12
-  completed_plans: 9
+  completed_plans: 10
   percent: 40
 ---
 
@@ -32,10 +32,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 14 (CPU and board coverage for the new titles) — EXECUTING
-Current Plan: 1
+Current Plan: 2
 Total Plans in Phase: 4
-Status: Executing
-Last activity: 2026-12-15 — 14-01 complete (MOVE.W PC-indexed form admitted; native schedule advanced past PC 0x2D1E)
+Status: Ready to execute
+Last activity: 2026-12-15 — 14-02 complete (EORI.L and CMP.B PC-indexed forms admitted; The Last Blade reaches 3600 clean active frames)
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1001,6 +1001,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 13 P03 | ~25min | 2 tasks | 4 files |
 | Phase 13 P04 | ~8min | 3 tasks | 0 files |
 | Phase 14 P01 | ~12min | 3 tasks | 11 files |
+| Phase 14 P02 | 14min | 2 tasks | 11 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1294,6 +1295,9 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 13]: The non-empty PCM is the padded56 RIFF/WAVE recording under captures/recordings despite its .mkv name; the 56-byte frontend-audio-callback.wav is the allowed empty startup segment.
 - [Phase 14]: Admitted exact MOVE.W (d8,PC,Xn),(xxx).L (0x33FB) through a dedicated 26-clock executor; is_data_alterable_memory_ea is not widened and the five neighbor/boundary CTests stay fail-closed.
 - [Phase 14]: The bounded native The Last Blade schedule now starts and completes 314 active frames before a new open site at PC 0x4A44E / opcode 0x0A80, recorded in the path-free build/phase14/first-fault-ledger.json for plan 14-02.
+- [Phase 14]: Phase 14 Plan 02: admitted EORI.L #imm,Dn (0x0A80 family, observed at D0) with all Dn destinations and CMP.B (d8,PC,Xn),Dn (0xBC3B family, observed at D6) with a dedicated brief PC-index source path; unobserved EAs and sizes stay fail-closed.
+- [Phase 14]: Phase 14 Plan 02: bounded discovery used 3 of 8 native rounds and 2 of 4 additional forms; round 04 completed 3600/3600 The Last Blade active frames with no fault, so no site was deferred and the ledger is fully closed.
+- [Phase 14]: Phase 14 Plan 02: added set_disposition/set-disposition for single-site path-free ledger closure; stale unsupported-neighbor assertions were replaced by still-closed neighbors without removing any admitted row or CTest.
 
 ### Blockers
 
@@ -1465,8 +1469,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T19:36:51.980Z
-**Stopped at:** Completed 14-01-PLAN.md
+**Last session:** 2026-12-15T19:54:07.869Z
+**Stopped at:** Completed 14-02-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
