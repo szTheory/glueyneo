@@ -238,6 +238,30 @@ add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long
 set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_neighbors
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_odd_source
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_odd_source_takes_vector_three)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_odd_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_odd_destination
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_odd_destination_takes_vector_three)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_odd_destination PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_extension_fault
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_extension_fault_and_preflight_are_atomic)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_extension_fault PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_lsr_word_register_count
   COMMAND owned_cpu_semantics --test
           lsr_word_register_count_covers_all_pairs_and_boundaries)
