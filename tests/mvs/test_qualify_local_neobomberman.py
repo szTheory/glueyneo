@@ -28,6 +28,13 @@ GENERIC_SIZES = {
 }
 
 
+def _temporary_build_directory() -> tempfile.TemporaryDirectory[str]:
+    """Create a temp dir under build/, creating build/ for clean checkouts."""
+    build_root = ROOT / "build"
+    build_root.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=build_root)
+
+
 def generic_bundle(sizes: dict[int, int] | None = None) -> bytes:
     table = dict(GENERIC_SIZES) if sizes is None else {**GENERIC_SIZES, **sizes}
     header = (b"GNMV" + (3).to_bytes(4, "big") +
@@ -157,7 +164,7 @@ class CapturePredicateTests(unittest.TestCase):
 
 class ManifestTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.directory = _temporary_build_directory()
         self.root = Path(self.directory.name)
         (self.root / "bundle.bin").write_bytes(b"GNMV")
         (self.root / "core.dylib").write_bytes(b"core")
@@ -241,7 +248,7 @@ class ManifestTests(unittest.TestCase):
 
 class ReadinessTests(unittest.TestCase):
     def _write(self, document: dict[str, object]) -> Path:
-        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        directory = _temporary_build_directory()
         self.addCleanup(directory.cleanup)
         path = Path(directory.name) / "host-readiness.json"
         path.write_text(json.dumps(document))
@@ -321,7 +328,7 @@ class ChipWindowTests(unittest.TestCase):
 
 class ScheduleVerificationTests(unittest.TestCase):
     def _write(self, document: dict[str, object]) -> Path:
-        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        directory = _temporary_build_directory()
         self.addCleanup(directory.cleanup)
         path = Path(directory.name) / "schedule.json"
         path.write_text(json.dumps(document))
@@ -349,7 +356,7 @@ class ScheduleVerificationTests(unittest.TestCase):
             qnb._verify_schedule(path, qnb.build_route_masks(10))
 
     def test_oversized_schedule_is_rejected(self) -> None:
-        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        directory = _temporary_build_directory()
         self.addCleanup(directory.cleanup)
         path = Path(directory.name) / "schedule.json"
         path.write_bytes(b"{" + b" " * qnb.MAX_SCHEDULE_BYTES)
@@ -357,7 +364,7 @@ class ScheduleVerificationTests(unittest.TestCase):
             qnb._verify_schedule(path, qnb.build_route_masks(10))
 
     def test_symlinked_schedule_is_rejected(self) -> None:
-        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        directory = _temporary_build_directory()
         self.addCleanup(directory.cleanup)
         target = Path(directory.name) / "schedule.json"
         target.write_text(json.dumps({"schema": 1, "masks": qnb.build_route_masks(10)}))
@@ -383,6 +390,7 @@ class RunRefusalTests(unittest.TestCase):
         self.fake_smoke.SmokeBlocked = smoke.SmokeBlocked
         self.fake_smoke.run_mvs_active_scene = mock.Mock(
             side_effect=AssertionError("launch must not happen"))
+        (ROOT / "build").mkdir(parents=True, exist_ok=True)
         self.output = Path(tempfile.mkdtemp(dir=ROOT / "build"))
         self.addCleanup(lambda: __import__("shutil").rmtree(self.output))
 
@@ -466,7 +474,7 @@ class MainErrorTests(unittest.TestCase):
 
 class PrepareTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.directory = _temporary_build_directory()
         self.root = Path(self.directory.name)
         self.bundle = self.root / "bundle.bin"
         self.bundle.write_bytes(b"GNMV")
@@ -537,7 +545,7 @@ class SelectedBundleTests(unittest.TestCase):
     def test_validate_inputs_accepts_generic_bundle(self) -> None:
         if not (RETROARCH_BUNDLE / "Contents" / "Info.plist").is_file():
             self.skipTest("pinned RetroArch bundle is unavailable")
-        directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        directory = _temporary_build_directory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
         content = root / "selected.gnmv"
@@ -640,7 +648,7 @@ class FirstFaultParsingTests(unittest.TestCase):
 
 class RecordReplayFaultTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.directory = _temporary_build_directory()
         self.root = Path(self.directory.name)
 
     def tearDown(self) -> None:
@@ -716,7 +724,7 @@ class RunReceiptTests(unittest.TestCase):
     """Exercise the successful run path with a mocked frontend."""
 
     def setUp(self) -> None:
-        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.directory = _temporary_build_directory()
         self.root = Path(self.directory.name)
         self.bundle = self.root / "bundle.gnmv"
         self.bundle.write_bytes(b"GNMV")
