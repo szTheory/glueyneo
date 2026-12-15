@@ -38,17 +38,21 @@ created: "2026-12-15"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 15-01-01 | 01 | 1 | DEL-09 | T-15-01 | Merge `origin/main` with the branch's schema-v2 workflow winning; no dropped assets | tooling | `git merge-tree`/conflict audit + release-contract tests | ❌ W0 | ⬜ pending |
-| 15-01-02 | 01 | 1 | DEL-09 | T-15-02 | `Release-As: 0.4.0` and current version/docs/identity cascade | tooling | release version tests + rights/save gates | ❌ W0 | ⬜ pending |
-| 15-01-03 | 01 | 1 | DEL-09 | T-15-03 | Frozen HEAD, green local release-prep gates | tooling | `ctest` targeted + inventory/rights gates | ✅ | ⬜ pending |
-| 15-02-01 | 02 | 2 | REG-01 | T-15-04 | Fresh phase15 manifests/cores bound to HEAD; host readiness fresh | tooling | manifest/readiness validators | ❌ W0 | ⬜ pending |
-| 15-02-02 | 02 | 2 | REG-01 | T-15-05 | MSX route/state/isolation controls pass at HEAD | integration | `qualify_local_boot.py`/`qualify_local_state.py` + validators | ✅ | ⬜ pending |
-| 15-02-03 | 02 | 2 | REG-01 | T-15-06 | LB2 route/audio/continuation/policies pass at HEAD | integration | `qualify_local_lb2.py` + strict validators | ✅ | ⬜ pending |
-| 15-02-04 | 02 | 2 | REG-01 | T-15-07 | Receipts path-free, failures preserved, cleanup done | tooling | path-free scan + process cleanup check | ❌ W0 | ⬜ pending |
-| 15-03-01 | 03 | 3 | DEL-09 | T-15-08 | PR to main; protected CI green at the current revision | CI | GitHub Actions `ci-policy` + matrix | ❌ W0 | ⬜ pending |
-| 15-03-02 | 03 | 3 | DEL-09 | T-15-09 | Merge records tested PR head and merge commit; no protection bypass | CI | PR/merge audit + CI re-check | ❌ W0 | ⬜ pending |
-| 15-04-01 | 04 | 4 | DEL-09 | T-15-10 | Release Please writes v0.4.0 draft; tag/manifest agree | CI | `release.yml` release-control identity | ❌ W0 | ⬜ pending |
-| 15-04-02 | 04 | 4 | DEL-09 | T-15-11 | Staging + three downloaded consumers + publish + three anonymous consumers pass; exact bytes | CI | `release.yml` jobs + anonymous download verification | ❌ W0 | ⬜ pending |
+| 15-01-01 | 01 | 1 | DEL-09 | T-15-01 | Merge `origin/main` with the branch's schema-v2 workflow winning; pre-merge stash preserved | tooling | `git merge-base` + manifest check + release-contract tests + stash presence | ✅ | ⬜ pending |
+| 15-01-02 | 01 | 1 | DEL-09 | T-15-02 | Official v0.4.0 delivery docs and lockstep README contracts | tooling | `check_package.py` docs-readme/capabilities + README boundary assert + `test_ci_policy.py` | ✅ | ⬜ pending |
+| 15-01-03 | 01 | 1 | DEL-09 | T-15-03 | Rights/history identities rebound; green release-prep gates; frozen Release-As HEAD | tooling | docs gate + inventory + save suite + history allowlist + Release-As footer | ✅ | ⬜ pending |
+| 15-02-01 | 02 | 2 | REG-01 | T-15-04 | Fresh phase15 manifests and phase09 output roots bound to frozen-HEAD cores; input-compat slice | integration | `qualify_local_lb2.py --mode input-compatibility` preflight/run/validate | ❌ W0 | ⬜ pending |
+| 15-02-02 | 02 | 2 | REG-01 | T-15-07 | Fresh user-confirmed host readiness; no non-owned RetroArch process | manual gate | user confirmation + `pgrep -x RetroArch` (checkpoint, no automated command) | ❌ W0 | ⬜ pending |
+| 15-02-03 | 02 | 2 | REG-01 | T-15-05, T-15-06 | MSX Phase 08 route and selected-scene state/continuation pass; receipts path-free | integration | phase08 report assertions + `PRIVATE_STATE_RESULT` boolean contract + path scan | ❌ W0 | ⬜ pending |
+| 15-03-01 | 03 | 3 | REG-01 | T-15-08 | LB2 route receipt passes strict no-launch validation | integration | `qualify_local_lb2.py --mode route` + `--validate-receipt` | ✅ | ⬜ pending |
+| 15-03-02 | 03 | 3 | REG-01 | T-15-08 | Audio/continuation/policies pass in the accepted order with the overlay environment | integration | `bind_lb2_audio_route.py` prepare/finalize + four strict validators | ✅ | ⬜ pending |
+| 15-03-03 | 03 | 3 | REG-01 | T-15-09, T-15-10 | Isolation CTests and sanitizer lanes pass; all receipts revalidate; evidence path-free | integration | `cmake --build ... sdk_state_test` + isolation ctest + sanitizer suite + five validators | ✅ | ⬜ pending |
+| 15-04-01 | 04 | 4 | DEL-09 | T-15-11 | CI-equivalent suites green at the frozen HEAD | tooling | `verify_sdk.py` matrix/frontend/state/save/release-recovery/release-consumer/ci-policy/public-content/fuzz | ✅ | ⬜ pending |
+| 15-04-02 | 04 | 4 | DEL-09 | T-15-11, T-15-12 | PR to main; protected CI green at the recorded tested head | CI | `gh pr view` CLEAN + zero failing checks + tested-head equality | ❌ W0 | ⬜ pending |
+| 15-04-03 | 04 | 4 | DEL-09 | T-15-12, T-15-13 | Independent review + merge-readiness receipt; protected merge; no-op release run | CI | `ci_policy.py merge-readiness` + ancestry/tree equality + release-control/policy logs | ❌ W0 | ⬜ pending |
+| 15-05-01 | 05 | 5 | DEL-09 | T-15-14 | Release Please writes 0.4.0; tag/source/version agree; draft starts | CI | `release.yml` release-control identity + tag/manifest/draft asserts | ❌ W0 | ⬜ pending |
+| 15-05-02 | 05 | 5 | DEL-09 | T-15-15 | Build, staging and three downloaded consumers pass before publication | CI | `gh run view` job conclusions + draft still unpublished | ❌ W0 | ⬜ pending |
+| 15-05-03 | 05 | 5 | DEL-09 | T-15-16, T-15-17, T-15-18 | Publish, three anonymous consumers, release-policy and exact delivered bytes | CI | publish/verify/release-policy jobs + eleven-asset + anonymous SHA-256 verification | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 

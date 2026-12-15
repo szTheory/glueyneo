@@ -514,37 +514,43 @@ The `verify-published-release` job runs these without credentials; the `release-
 
 **If this table is not empty:** A1–A3 and A5–A7 need confirmation or a first-run observation before they become locked planning facts.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Which merge method should the PR use?**
    - What we know: The branch is 3360 ahead / 16 behind; after merging `origin/main` into the branch, main becomes an ancestor of the branch head.
    - What's unclear: GitHub's merge button always creates a new merge/rebase/squash commit, so the tested PR head and the release source commit will differ in SHA even when the tree is identical.
    - Recommendation: Use a normal merge commit (preserve history), record both the tested PR head and the merge commit, and state that the release workflow's delivered-byte consumers are the release-commit acceptance. Do not claim the private controls bind the released core hash.
+   - Resolution: Adopted — 15-04 merges normally and records both SHAs; 15-05 uses the delivered-byte consumers as release acceptance.
 
 2. **Should the manifest be `0.1.0` or `0.2.3` before the release PR?**
    - What we know: Release Please reads the last released manifest (`0.2.3`) for the base; the tip value is only a bootstrap fallback. The `Release-As` footer forces `0.4.0`.
    - What's unclear: Which tip value keeps the milestone-merge release-control no-op deterministic.
    - Recommendation: Resolve the merge conflict to main's `0.2.3` (the last released version), keep `Release-As: 0.4.0`, and let the release PR write `0.4.0`. Do not pre-set `0.4.0`.
+   - Resolution: Adopted — 15-01 resolves the manifest to 0.2.3 and creates the Release-As tip; 15-05 merges the Release Please 0.4.0 PR.
 
 3. **Does the official release need a `SHA256SUMS` asset?**
    - What we know: The schema-v2 inventory has three player `.sha256` sidecars and `release-manifest.json`, not a `SHA256SUMS`.
    - What's unclear: Whether the install docs/consumers expect the interim `SHA256SUMS` convention.
    - Recommendation: Use the schema-v2 inventory and update `docs/install-macos.md` to verify the player sidecar and `release-manifest.json`; do not add an extra asset outside the workflow's exact inventory.
+   - Resolution: Adopted — 15-01 updates the install docs; 15-05 verifies the exact eleven-asset schema-v2 inventory.
 
 4. **Which MSX controls are in scope?**
    - What we know: The accepted MSX route is the Phase 08 ZIP/BIOS first-play campaign; the accepted MSX state/continuation route is the `retroarch_smoke.py --continuation-route private-state` route.
    - What's unclear: Whether REG-01's "Metal Slug X route" means only the opening route or also the MSX continuation contract.
    - Recommendation: Run both if the host/time allows: the Phase 08 campaign for the route and the private-state route for the continuation contract. If time is constrained, the Phase 08 campaign is the required route control and the LB2 continuation/policies cover the continuation contract.
+   - Resolution: Adopted — 15-02 runs the Phase 08 MSX route and the private-state continuation; 15-03 runs the LB2 continuation and policies.
 
 5. **What if the first hosted release run fails?**
    - What we know: A failed staging/consumer run leaves a draft; `workflow_dispatch` supports `tag`, `reuse_build_run` and `publish`.
    - What's unclear: Whether the failure is a workflow defect or an environment/credential issue.
    - Recommendation: Preserve the draft, inspect the failed job, fix only in-scope workflow/tooling defects, and recover with `reuse_build_run` if the build artifacts are still valid. Do not delete or replace assets.
+   - Resolution: Adopted — 15-05 preserves the draft and uses `reuse_build_run` recovery without replacing assets.
 
 6. **Should the stale draft `v0.2.0`/`v0.2.2` releases be cleaned up?**
    - What we know: They are drafts on `main`, unrelated to `v0.4.0`.
    - What's unclear: Whether the user wants them removed.
    - Recommendation: Leave them; they do not affect the `v0.4.0` lookup. Cleanup is a separate decision.
+   - Resolution: Adopted — 15-05 leaves the unrelated stale drafts untouched.
 
 ## Environment Availability
 
