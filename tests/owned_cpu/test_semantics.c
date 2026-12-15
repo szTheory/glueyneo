@@ -24723,13 +24723,113 @@ static void ori_word_immediate_to_data_register_ors_in_8_cycles(void) {
     }
 }
 
-/* ORI.L to Dn remains unsupported; ORI.W to SR has a separate decoder. */
+/* ORI.L #imm,Dn uses the long immediate and Dn value in the same
+ * width-limited logical path as the byte and word forms. Table 8-5 gives
+ * 14 clocks and three instruction-word reads (opcode plus both extension
+ * words); N/Z follow all 32 result bits, V/C clear, and X is preserved. */
+static void ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles(void) {
+    static const uint32_t values[8] = {
+        UINT32_C(0x00000000), UINT32_C(0x11111111),
+        UINT32_C(0x7fffffff), UINT32_C(0x80000000),
+        UINT32_C(0xedcba987), UINT32_C(0x12340000),
+        UINT32_C(0x0000ffff), UINT32_C(0xff00ff00)};
+    static const uint32_t immediates[8] = {
+        UINT32_C(0x00000000), UINT32_C(0xffffffff),
+        UINT32_C(0x80000000), UINT32_C(0x7fffffff),
+        UINT32_C(0x12345678), UINT32_C(0x0000ffff),
+        UINT32_C(0xffff0000), UINT32_C(0x00ff00ff)};
+    for (unsigned reg = 0u; reg < 8u; ++reg) {
+        setUp();
+        create_cpu();
+        const uint8_t program[] = {
+            0x00u, (uint8_t)(0x80u | reg),
+            (uint8_t)(immediates[reg] >> 24),
+            (uint8_t)(immediates[reg] >> 16),
+            (uint8_t)(immediates[reg] >> 8),
+            (uint8_t)immediates[reg]};
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          reset_with_program(program, sizeof(program)));
+        owned_cpu_state before;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_capture_state(cpu, &before));
+        for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg)
+            before.data_registers[data_reg] = values[data_reg];
+        before.sr = (reg & 1u) != 0u ? UINT16_C(0x271f)
+                                     : UINT16_C(0x2700);
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                          owned_cpu_restore_state(cpu, &before));
+
+        const uint32_t expected_result = values[reg] | immediates[reg];
+        uint16_t expected_sr =
+            (uint16_t)(before.sr & (uint16_t)~UINT16_C(0x000f));
+        if (expected_result == 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0004));
+        if ((expected_result & UINT32_C(0x80000000)) != 0u)
+            expected_sr = (uint16_t)(expected_sr | UINT16_C(0x0008));
+
+        const size_t reads_before = memory.reads;
+        const owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(14));
+        TEST_ASSERT_EQUAL(OWNED_CPU_BUDGET, result.reason);
+        TEST_ASSERT_EQUAL_UINT64(14u, result.elapsed_cycles);
+        TEST_ASSERT_EQUAL_UINT64(1u, result.instructions);
+        TEST_ASSERT_EQUAL_UINT(reads_before + 3u, memory.reads);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x100),
+                                memory.read_addresses[reads_before]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x102),
+                                memory.read_addresses[reads_before + 1u]);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x104),
+                                memory.read_addresses[reads_before + 2u]);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.byte_reads);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+
+        owned_cpu_observation after;
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &after));
+        for (unsigned data_reg = 0u; data_reg < 8u; ++data_reg) {
+            const uint32_t expected = data_reg == reg
+                ? expected_result : before.data_registers[data_reg];
+            TEST_ASSERT_EQUAL_HEX32(expected, after.data_registers[data_reg]);
+            TEST_ASSERT_EQUAL_HEX32(before.address_registers[data_reg],
+                                    after.address_registers[data_reg]);
+        }
+        TEST_ASSERT_EQUAL_HEX16(expected_sr, after.sr);
+        TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x106), after.pc);
+        tearDown();
+    }
+}
+
+/* ORI.L to An-direct and PC-relative destinations are invalid MC68000 forms
+ * and remain fail-closed; ORI.W to SR has a separate decoder. */
+static void ori_long_immediate_neighbors_stay_unsupported(void) {
+    static const struct {
+        uint8_t program[4];
+        const char *name;
+    } neighbors[] = {
+        {{0x00, 0x88, 0x00, 0x00}, "ORI.L #imm,A0 (invalid destination)"},
+        {{0x00, 0xba, 0x00, 0x01}, "ORI.L #imm,d16(PC) (invalid destination)"},
+    };
+    for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
+        memset(&memory, 0, sizeof(memory));
+        create_cpu();
+        TEST_ASSERT_EQUAL(OWNED_CPU_OK, reset_with_program(neighbors[index].program, 4u));
+        owned_cpu_run_result result = owned_cpu_run(cpu, UINT64_C(32));
+        TEST_ASSERT_EQUAL_MESSAGE(OWNED_CPU_UNSUPPORTED_OPCODE, result.reason,
+                                  neighbors[index].name);
+        TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+        owned_cpu_destroy(cpu);
+        cpu = NULL;
+    }
+}
+
+/* ORI.B/W to An-direct and PC-relative destinations remain unsupported. */
 static void ori_byte_immediate_neighbors_stay_unsupported(void) {
     static const struct {
         uint8_t program[4];
         const char *name;
     } neighbors[] = {
-        {{0x00, 0x80, 0x00, 0x01}, "ORI.L #imm,D0"},
+        {{0x00, 0x08, 0x00, 0x01}, "ORI.B #imm,A0 (invalid destination)"},
+        {{0x00, 0x3a, 0x00, 0x01}, "ORI.B #imm,d16(PC) (invalid destination)"},
+        {{0x00, 0x48, 0x00, 0x01}, "ORI.W #imm,A0 (invalid destination)"},
+        {{0x00, 0x7a, 0x00, 0x01}, "ORI.W #imm,d16(PC) (invalid destination)"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         memset(&memory, 0, sizeof(memory));
@@ -44182,6 +44282,11 @@ int main(int argc, char **argv) {
             RUN_TEST(cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles);
         else if (strcmp(argv[2], "cmp_an_direct_neighbors_stay_unsupported") == 0)
             RUN_TEST(cmp_an_direct_neighbors_stay_unsupported);
+        else if (strcmp(argv[2],
+                        "ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles") == 0)
+            RUN_TEST(ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles);
+        else if (strcmp(argv[2], "ori_long_immediate_neighbors_stay_unsupported") == 0)
+            RUN_TEST(ori_long_immediate_neighbors_stay_unsupported);
         else
             return 2;
         return UNITY_END();
@@ -44814,7 +44919,9 @@ int main(int argc, char **argv) {
     RUN_TEST(andi_byte_immediate_to_displacement_memory_ands_all_bases_in_20_cycles);
     RUN_TEST(ori_byte_immediate_to_data_register_ors_in_8_cycles);
     RUN_TEST(ori_word_immediate_to_data_register_ors_in_8_cycles);
+    RUN_TEST(ori_long_immediate_to_data_register_ors_all_destinations_in_14_cycles);
     RUN_TEST(ori_byte_immediate_neighbors_stay_unsupported);
+    RUN_TEST(ori_long_immediate_neighbors_stay_unsupported);
     RUN_TEST(immediate_logic_to_ccr_updates_implemented_flags_in_20_cycles);
     RUN_TEST(eori_byte_immediate_to_data_register_xors_in_8_cycles);
     RUN_TEST(eori_word_immediate_to_data_register_xors_all_destinations_in_8_cycles);
