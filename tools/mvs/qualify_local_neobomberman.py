@@ -14,9 +14,11 @@ from __future__ import annotations
 import argparse
 import ctypes
 import datetime as dt
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import stat
 import sys
 import uuid
@@ -60,6 +62,30 @@ MANIFEST_KEYS = frozenset({
     "active_frames", "capture_frames", "sound_window",
 })
 
+# The core's ``log_mvs_first_failure`` emits one bounded row per loaded instance:
+#   glueyneo: MVS first fault: valid=.. component=.. stage=.. reason=..
+#   site=.. cause=.. status=.. pc_valid=.. pc=%08x opcode_valid=.. opcode=%04x
+#   bus_valid=.. bus_operation=.. bus_width=.. bus_address=%08x
+# Only the marker and the fields needed for the Phase 14 ledger are parsed here;
+# the numeric codes map to the same tokens ``native_failure`` uses.
+FIRST_FAULT_MARKER = "MVS first fault:"
+FIRST_FAULT_FIELDS = (
+    "valid", "component", "stage", "reason", "pc_valid", "pc",
+    "opcode_valid", "opcode",
+)
+FAILURE_COMPONENT_NAMES = {
+    1: "main_cpu", 2: "sound_cpu", 3: "board", 4: "internal"}
+FAILURE_STAGE_NAMES = {
+    1: "observe", 2: "irq_update", 3: "execute", 4: "bus_access",
+    5: "sound_catchup", 6: "watchdog_reset", 7: "timing_accounting"}
+FAILURE_REASON_NAMES = {
+    1: "internal_failure", 2: "bus_failure", 3: "cycle_limit",
+    4: "invalid_state", 5: "clock_overflow", 6: "accounting_mismatch"}
+MAX_FAULT_LINE_BYTES = 1024
+MAX_REPLAY_RECEIPT_BYTES = 4 * 1024 * 1024
+MAX_LEDGER_BYTES = 4 * 1024 * 1024
+_FIRST_FAULT_FIELD = re.compile(r"([a-z_]+)=(\S+)")
+
 
 class NeoBombermanError(ValueError):
     """Finite failure token; never include private paths or media bytes."""
@@ -68,6 +94,64 @@ class NeoBombermanError(ValueError):
 def _require(condition: bool, token: str) -> None:
     if not condition:
         raise NeoBombermanError(token)
+
+
+def _decimal_field(fields: dict[str, str], name: str) -> int:
+    value = fields[name]
+    _require(value.isdigit() and len(value) <= 10, "invalid first fault field")
+    return int(value)
+
+
+def _hex_field(fields: dict[str, str], name: str, maximum: int) -> int:
+    value = fields[name]
+    _require(re.fullmatch(r"[0-9a-fA-F]{1,8}", value) is not None,
+             "invalid first fault field")
+    parsed = int(value, 16)
+    _require(0 <= parsed <= maximum, "invalid first fault field")
+    return parsed
+
+
+def parse_first_fault_line(line: object, active_frames: int) -> dict[str, object]:
+    """Parse one bounded ``MVS first fault:`` row into a ledger site.
+
+    Tolerates a frontend log prefix before the marker and rejects a line that
+    is missing the marker, a required field, a valid flag or a known code.
+    ``pc``/``opcode`` are integers only when their valid flags are set.
+    """
+    _require(type(active_frames) is int and
+             0 <= active_frames <= MAX_ACTIVE_FRAMES,
+             "invalid active frame count")
+    _require(isinstance(line, str) and 0 < len(line.encode()) <= MAX_FAULT_LINE_BYTES,
+             "invalid first fault line")
+    marker = line.find(FIRST_FAULT_MARKER)
+    _require(marker >= 0, "missing first fault marker")
+    tail = line[marker + len(FIRST_FAULT_MARKER):]
+    fields: dict[str, str] = {}
+    for match in _FIRST_FAULT_FIELD.finditer(tail):
+        fields[match.group(1)] = match.group(2)
+    _require(all(name in fields for name in FIRST_FAULT_FIELDS),
+             "missing first fault field")
+    _require(_decimal_field(fields, "valid") == 1, "first fault is not valid")
+    component_code = _decimal_field(fields, "component")
+    stage_code = _decimal_field(fields, "stage")
+    reason_code = _decimal_field(fields, "reason")
+    _require(component_code in FAILURE_COMPONENT_NAMES, "unknown first fault component")
+    _require(stage_code in FAILURE_STAGE_NAMES, "unknown first fault stage")
+    _require(reason_code in FAILURE_REASON_NAMES, "unknown first fault reason")
+    pc_valid = _decimal_field(fields, "pc_valid")
+    opcode_valid = _decimal_field(fields, "opcode_valid")
+    _require(pc_valid in (0, 1) and opcode_valid in (0, 1),
+             "invalid first fault flag")
+    pc = _hex_field(fields, "pc", 0xFFFFFFFF)
+    opcode = _hex_field(fields, "opcode", 0xFFFF)
+    return {
+        "component": FAILURE_COMPONENT_NAMES[component_code],
+        "stage": FAILURE_STAGE_NAMES[stage_code],
+        "reason": FAILURE_REASON_NAMES[reason_code],
+        "pc": pc if pc_valid == 1 else None,
+        "opcode": opcode if opcode_valid == 1 else None,
+        "active_frames": active_frames,
+    }
 
 
 def _load_smoke():
@@ -358,6 +442,60 @@ def prepare(manifest_path: Path, output: Path) -> dict[str, object]:
     return plan
 
 
+def _read_bounded_json(path: Path, limit: int, *tokens: str) -> object:
+    missing, invalid, bounded = tokens
+    try:
+        info = Path(path).lstat()
+    except OSError as error:
+        raise NeoBombermanError(missing) from error
+    _require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= limit, bounded)
+    try:
+        return json.loads(Path(path).read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise NeoBombermanError(invalid) from error
+
+
+def record_replay_fault(replay_path: Path, ledger_path: Path) -> dict[str, object]:
+    """Append the receipt's first fault to the Phase 14 ledger.
+
+    The replay receipt must be a ``fault`` stop with a non-empty ``fault_line``.
+    The appended site carries the parsed component/stage/reason/pc/opcode/
+    active_frames plus a ``replay`` source and the fault-line digest. The
+    ledger is created when absent and never contains paths or media bytes.
+    """
+    receipt = _read_bounded_json(
+        replay_path, MAX_REPLAY_RECEIPT_BYTES, "replay receipt is missing",
+        "invalid replay receipt JSON", "replay receipt is not a bounded regular file")
+    _require(isinstance(receipt, dict), "invalid replay receipt schema")
+    _require(receipt.get("stop_reason") == "fault", "replay receipt is not a fault")
+    fault_line = receipt.get("fault_line")
+    _require(isinstance(fault_line, str) and bool(fault_line.strip()),
+             "replay receipt has no fault line")
+    frames = receipt.get("frames_executed")
+    _require(type(frames) is int and 0 <= frames <= MAX_ACTIVE_FRAMES,
+             "invalid replay frame count")
+    site = parse_first_fault_line(fault_line, frames)
+    site["source"] = "replay"
+    site["fault_line_sha256"] = hashlib.sha256(fault_line.encode()).hexdigest()
+
+    ledger: dict[str, object] = {"sites": []}
+    ledger_path = Path(ledger_path)
+    if ledger_path.exists():
+        existing = _read_bounded_json(
+            ledger_path, MAX_LEDGER_BYTES, "first-fault ledger is missing",
+            "invalid first-fault ledger JSON",
+            "first-fault ledger is not a bounded regular file")
+        _require(isinstance(existing, dict), "invalid first-fault ledger schema")
+        sites = existing.get("sites", [])
+        _require(isinstance(sites, list), "invalid first-fault ledger sites")
+        ledger = existing
+        ledger["sites"] = sites
+    ledger["sites"].append(site)
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    ledger_path.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n")
+    return site
+
+
 def _capture_pixels(
         smoke, captures: list[dict[str, object]]
 ) -> dict[int, tuple[int, int, int, bytes]]:
@@ -537,6 +675,18 @@ def _run_command(args) -> int:
     return 0 if receipt["status"] == "pass" else 1
 
 
+def _record_fault_command(args) -> int:
+    site = record_replay_fault(args.replay, args.ledger)
+    print(json.dumps({"status": "recorded",
+                      "component": site["component"], "stage": site["stage"],
+                      "reason": site["reason"], "pc": site["pc"],
+                      "opcode": site["opcode"],
+                      "active_frames": site["active_frames"],
+                      "fault_line_sha256": site["fault_line_sha256"]},
+                     sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -551,6 +701,11 @@ def main(argv: list[str] | None = None) -> int:
     run_command.add_argument("--output", type=Path, required=True)
     run_command.add_argument("--ready", action="store_true")
     run_command.set_defaults(func=_run_command)
+    record_command = commands.add_parser(
+        "record-fault", help="append a replay receipt's first fault to the ledger")
+    record_command.add_argument("--replay", type=Path, required=True)
+    record_command.add_argument("--ledger", type=Path, required=True)
+    record_command.set_defaults(func=_record_fault_command)
     args = parser.parse_args(argv)
     try:
         return args.func(args)

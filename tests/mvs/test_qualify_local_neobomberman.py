@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -481,6 +482,11 @@ class PrepareTests(unittest.TestCase):
         text = json.dumps(plan)
         self.assertNotRegex(text, r"/(Users|home|private|tmp)/")
 
+    def test_prepare_never_loads_or_launches_a_frontend(self) -> None:
+        with mock.patch.object(qnb, "_load_smoke") as loader:
+            qnb.prepare(self.manifest, self.root)
+        loader.assert_not_called()
+
 
 class RouteGuardTests(unittest.TestCase):
     def test_supported_routes(self) -> None:
@@ -519,6 +525,247 @@ class SelectedBundleTests(unittest.TestCase):
         _executable, _core, _content, identity = smoke.validate_inputs(args)
         self.assertEqual(identity["content_kind"], "selected-mvs")
         self.assertEqual(identity["content_route"], "gnmv")
+
+
+def first_fault_line(*, valid: int = 1, component: int = 1, stage: int = 3,
+                     reason: int = 1, pc_valid: int = 1, pc: int = 0x2222,
+                     opcode_valid: int = 1, opcode: int = 0x81) -> str:
+    return (
+        "glueyneo: MVS first fault: valid=%d component=%d stage=%d reason=%d "
+        "site=3 cause=2 status=0 pc_valid=%d pc=%08x opcode_valid=%d "
+        "opcode=%04x bus_valid=0 bus_operation=0 bus_width=0 "
+        "bus_address=00000000"
+        % (valid, component, stage, reason, pc_valid, pc, opcode_valid, opcode))
+
+
+class FirstFaultParsingTests(unittest.TestCase):
+    def test_valid_line_parses_every_ledger_field(self) -> None:
+        site = qnb.parse_first_fault_line(first_fault_line(), 432)
+        self.assertEqual(site["component"], "main_cpu")
+        self.assertEqual(site["stage"], "execute")
+        self.assertEqual(site["reason"], "internal_failure")
+        self.assertEqual(site["pc"], 0x2222)
+        self.assertEqual(site["opcode"], 0x81)
+        self.assertEqual(site["active_frames"], 432)
+
+    def test_frontend_log_prefix_is_tolerated(self) -> None:
+        line = "[INFO] [frontend] " + first_fault_line(component=2, stage=5, reason=3)
+        site = qnb.parse_first_fault_line(line, 10)
+        self.assertEqual(site["component"], "sound_cpu")
+        self.assertEqual(site["stage"], "sound_catchup")
+        self.assertEqual(site["reason"], "cycle_limit")
+
+    def test_invalid_pc_and_opcode_are_null(self) -> None:
+        site = qnb.parse_first_fault_line(
+            first_fault_line(pc_valid=0, pc=0, opcode_valid=0, opcode=0), 1)
+        self.assertIsNone(site["pc"])
+        self.assertIsNone(site["opcode"])
+
+    def test_numeric_codes_map_to_native_tokens(self) -> None:
+        components = {1: "main_cpu", 2: "sound_cpu", 3: "board", 4: "internal"}
+        stages = {1: "observe", 2: "irq_update", 3: "execute", 4: "bus_access",
+                  5: "sound_catchup", 6: "watchdog_reset", 7: "timing_accounting"}
+        reasons = {1: "internal_failure", 2: "bus_failure", 3: "cycle_limit",
+                   4: "invalid_state", 5: "clock_overflow",
+                   6: "accounting_mismatch"}
+        for code, token in components.items():
+            site = qnb.parse_first_fault_line(first_fault_line(component=code), 1)
+            self.assertEqual(site["component"], token)
+        for code, token in stages.items():
+            site = qnb.parse_first_fault_line(first_fault_line(stage=code), 1)
+            self.assertEqual(site["stage"], token)
+        for code, token in reasons.items():
+            site = qnb.parse_first_fault_line(first_fault_line(reason=code), 1)
+            self.assertEqual(site["reason"], token)
+
+    def test_malformed_lines_are_rejected(self) -> None:
+        bad = [
+            "no marker here",
+            "glueyneo: MVS first fault: valid=1 component=1",
+            first_fault_line(valid=0),
+            first_fault_line(component=0),
+            first_fault_line(component=9),
+            first_fault_line(stage=0),
+            first_fault_line(reason=7),
+            first_fault_line(pc_valid=2),
+            first_fault_line(opcode_valid=2),
+            first_fault_line(pc=0x1FFFFFFFF),
+            "glueyneo: MVS first fault: " + "x" * qnb.MAX_FAULT_LINE_BYTES,
+            None,
+            b"glueyneo: MVS first fault: valid=1",
+        ]
+        for line in bad:
+            with self.assertRaises(qnb.NeoBombermanError):
+                qnb.parse_first_fault_line(line, 1)
+
+    def test_invalid_active_frame_count_is_rejected(self) -> None:
+        for value in (-1, qnb.MAX_ACTIVE_FRAMES + 1, True, "432"):
+            with self.assertRaises(qnb.NeoBombermanError):
+                qnb.parse_first_fault_line(first_fault_line(), value)
+
+
+class RecordReplayFaultTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.root = Path(self.directory.name)
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def _receipt(self, **overrides) -> Path:
+        document = {"stop_reason": "fault",
+                    "fault_line": first_fault_line(),
+                    "frames_executed": 432}
+        document.update(overrides)
+        path = self.root / "replay.json"
+        path.write_text(json.dumps(document))
+        return path
+
+    def test_creates_ledger_with_all_six_fields(self) -> None:
+        ledger = self.root / "ledger.json"
+        site = qnb.record_replay_fault(self._receipt(), ledger)
+        for name in ("component", "stage", "reason", "pc", "opcode",
+                     "active_frames"):
+            self.assertIn(name, site)
+        self.assertEqual(site["component"], "main_cpu")
+        self.assertEqual(site["active_frames"], 432)
+        self.assertEqual(site["source"], "replay")
+        self.assertEqual(site["fault_line_sha256"],
+                         hashlib.sha256(first_fault_line().encode()).hexdigest())
+        document = json.loads(ledger.read_text())
+        self.assertEqual(document["sites"], [site])
+        self.assertNotRegex(ledger.read_text(), r"/(Users|home|private|tmp)/")
+
+    def test_appends_to_existing_ledger_and_preserves_other_keys(self) -> None:
+        ledger = self.root / "ledger.json"
+        ledger.write_text(json.dumps({
+            "sites": [{"component": "board", "stage": "watchdog_reset"}],
+            "final_route": {"status": "active_frames_completed"}}))
+        qnb.record_replay_fault(self._receipt(), ledger)
+        document = json.loads(ledger.read_text())
+        self.assertEqual(len(document["sites"]), 2)
+        self.assertEqual(document["sites"][0]["component"], "board")
+        self.assertEqual(document["sites"][1]["source"], "replay")
+        self.assertEqual(document["final_route"],
+                         {"status": "active_frames_completed"})
+
+    def test_non_fault_receipt_is_rejected(self) -> None:
+        with self.assertRaises(qnb.NeoBombermanError):
+            qnb.record_replay_fault(
+                self._receipt(stop_reason="schedule-end"), self.root / "ledger.json")
+
+    def test_missing_fault_line_is_rejected(self) -> None:
+        for value in (None, "", "   "):
+            with self.assertRaises(qnb.NeoBombermanError):
+                qnb.record_replay_fault(
+                    self._receipt(fault_line=value), self.root / "ledger.json")
+
+    def test_missing_receipt_is_rejected(self) -> None:
+        with self.assertRaises(qnb.NeoBombermanError):
+            qnb.record_replay_fault(
+                self.root / "absent.json", self.root / "ledger.json")
+
+    def test_record_fault_subcommand_round_trip(self) -> None:
+        ledger = self.root / "ledger.json"
+        stdout = io.StringIO()
+        with mock.patch("sys.stdout", stdout):
+            code = qnb.main(["record-fault", "--replay",
+                             str(self._receipt()), "--ledger", str(ledger)])
+        self.assertEqual(code, 0)
+        printed = json.loads(stdout.getvalue())
+        self.assertEqual(printed["status"], "recorded")
+        self.assertEqual(printed["component"], "main_cpu")
+        self.assertEqual(len(json.loads(ledger.read_text())["sites"]), 1)
+
+
+class RunReceiptTests(unittest.TestCase):
+    """Exercise the successful run path with a mocked frontend."""
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.root = Path(self.directory.name)
+        self.bundle = self.root / "bundle.gnmv"
+        self.bundle.write_bytes(b"GNMV")
+        self.core = self.root / "core.dylib"
+        self.core.write_bytes(b"core")
+        self.output = self.root / "out"
+        self.manifest = {
+            "schema": 1, "content_route": "gnmv", "bundle": self.bundle,
+            "core": self.core, "retroarch": RETROARCH_BUNDLE,
+            "schedule": self.root / "schedule.json", "active_frames": 10,
+            "capture_frames": [1, 2, 3], "sound_window": [0, 1],
+        }
+        self.images = {1: self._image(), 2: self._image(),
+                       3: self._moved(self._image())}
+        captures = [
+            {"path": f"capture-{frame}.png", "target_frame": frame,
+             "sha256": f"{frame:064x}"}
+            for frame in (1, 2, 3)
+        ]
+        rows = [
+            {"sequence": 1, "chip": self._chip(native_nonzero_frames=1)},
+            {"sequence": 2, "chip": self._chip(fm_key_on_writes=1,
+                                              native_nonzero_frames=1)},
+        ]
+        actual = {
+            "captures": captures,
+            "audio_evidence": {"capture": {}, "route": {}, "delivery": "normal"},
+            "active_origin_sample_sequence": 1,
+            "active_origin_video_sequence": 5,
+            "configuration_work_directory": str(self.root / "work"),
+            "frontend_exit_code": 0,
+        }
+        self.fake_smoke = mock.Mock()
+        self.fake_smoke.SmokeBlocked = smoke.SmokeBlocked
+        self.fake_smoke.refuse_stacked_launch = mock.Mock()
+        self.fake_smoke.run_mvs_active_scene = mock.Mock(return_value=actual)
+        self.fake_smoke.decode_png = mock.Mock(
+            side_effect=lambda path: self.images[
+                int(Path(str(path)).stem.rsplit("-", 1)[1])])
+        self.fake_smoke.capture_is_black = mock.Mock(return_value=False)
+        self.fake_smoke.frontend_audio_evidence_is_valid = mock.Mock(
+            return_value=True)
+        self.fake_smoke.parse_frontend_audio_frames = mock.Mock(return_value=rows)
+        self.fake_smoke.running_retroarch_pids = mock.Mock(return_value=set())
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def _chip(self, **overrides) -> dict[str, int]:
+        values = {"chip_clocks": 135168, "fm_key_on_writes": 0,
+                  "ssg_register_writes": 0, "adpcm_a_register_writes": 0,
+                  "native_nonzero_frames": 0}
+        values.update(overrides)
+        return values
+
+    def _image(self) -> tuple[int, int, int, bytes]:
+        size = qnb.CAPTURE_WIDTH * qnb.CAPTURE_HEIGHT * 3
+        return (qnb.CAPTURE_WIDTH, qnb.CAPTURE_HEIGHT, 3, bytes(size))
+
+    def _moved(self, image: tuple[int, int, int, bytes]
+               ) -> tuple[int, int, int, bytes]:
+        stride = qnb.CAPTURE_WIDTH * image[2]
+        start = stride * qnb.MOVEMENT_PLAYFIELD_TOP
+        region = (qnb.MOVEMENT_PLAYFIELD_BOTTOM -
+                  qnb.MOVEMENT_PLAYFIELD_TOP) * stride
+        threshold = region * qnb.MOVEMENT_MIN_DIFFERING_PERCENT // 100
+        changed = bytearray(image[3])
+        for offset in range(start, start + threshold):
+            changed[offset] = 255
+        return (image[0], image[1], image[2], bytes(changed))
+
+    def test_run_writes_a_passing_receipt_without_a_real_frontend(self) -> None:
+        with mock.patch.object(qnb, "load_manifest", return_value=self.manifest), \
+                mock.patch.object(qnb, "_load_readiness", return_value={}), \
+                mock.patch.object(qnb, "_session_screen_locked", return_value=False), \
+                mock.patch.object(qnb, "_load_smoke", return_value=self.fake_smoke), \
+                mock.patch.object(qnb, "_verify_schedule"):
+            receipt = qnb.run(Path("manifest.json"), self.output, ready=True)
+        self.assertEqual(receipt["status"], "pass")
+        self.assertTrue(receipt["video"]["movement_changed"])
+        self.assertTrue(receipt["audio"]["chip_counters_advanced"])
+        self.assertTrue((self.output / "neobombe-actual-receipt.json").is_file())
+        self.fake_smoke.run_mvs_active_scene.assert_called_once()
 
 
 if __name__ == "__main__":
