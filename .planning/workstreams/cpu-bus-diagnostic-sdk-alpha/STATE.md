@@ -2,15 +2,15 @@
 gsd_state_version: "1.0"
 milestone: v0.4
 milestone_name: Broad MVS compatibility
-current_phase: 13
-current_phase_name: Neo Bomberman playable route
-current_plan: 4
-status: verifying
-stopped_at: Completed 13-04-PLAN.md; phase ready for verification
-last_updated: "2026-12-15T02:34:31.075Z"
-last_activity: 2026-12-14
-last_activity_desc: Phase 12 complete, transitioned to Phase 13
-state_head: cc4a1767cc87ba3b6c3cbb8774ac4e3dad21a948
+current_phase: 14
+current_phase_name: CPU and board coverage for the new titles
+current_plan: Not started
+status: planning
+stopped_at: Phase 13 complete, ready to plan Phase 14
+last_updated: "2026-12-15T17:55:18.850Z"
+last_activity: 2026-12-15
+last_activity_desc: Phase 13 complete, transitioned to Phase 14
+state_head: ec951086a557574f0d1c6c961f5c2b716847ee74
 progress:
   total_phases: 5
   completed_phases: 2
@@ -31,11 +31,11 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 13 — Neo Bomberman playable route
-Current Plan: 4
+Phase: 14 — CPU and board coverage for the new titles
+Current Plan: Not started
 Total Plans in Phase: 4
-Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Plan 13-03 complete
+Status: Ready to plan
+Last activity: 2026-12-15 — Phase 13 complete, transitioned to Phase 14
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1463,7 +1463,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-12-15T02:34:30.894Z
-**Stopped at:** Completed 13-04-PLAN.md; phase ready for verification
+**Stopped at:** Phase 13 complete, ready to plan Phase 14
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
