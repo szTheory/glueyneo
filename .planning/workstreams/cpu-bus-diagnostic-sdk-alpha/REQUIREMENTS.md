@@ -19,7 +19,7 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 
 ### CPU and board coverage
 
-- [ ] **CPU-01**: The owned CPU and board behavior required by the newly admitted titles (including the recorded `MOVEA.W`/`SUBA.L` coverage and the observed first-fault sites) is implemented, bounded and regression-tested.
+- [x] **CPU-01**: The owned CPU and board behavior required by the newly admitted titles (including the recorded `MOVEA.W`/`SUBA.L` coverage and the observed first-fault sites) is implemented, bounded and regression-tested.
 
 ### Regression and delivery
 
@@ -43,7 +43,7 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 | MVS-02 | Phase 11 | Complete |
 | PLAY-03 | Phase 12 | Complete |
 | PLAY-04 | Phase 13 | Complete |
-| CPU-01 | Phase 14 | Pending |
+| CPU-01 | Phase 14 | Complete |
 | REG-01 | Phase 15 | Pending |
 | DEL-09 | Phase 15 | Pending |
 

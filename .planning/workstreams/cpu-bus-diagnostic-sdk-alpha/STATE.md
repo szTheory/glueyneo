@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 14
 current_phase_name: CPU and board coverage for the new titles
-current_plan: 3
+current_plan: 4
 status: executing
-stopped_at: Completed 14-03-PLAN.md
-last_updated: "2026-12-15T20:01:30.831Z"
+stopped_at: Completed 14-04-PLAN.md
+last_updated: "2026-12-15T20:10:04.394Z"
 last_activity: 2026-12-15
-last_activity_desc: 14-03 complete; all three titles reach 3600 clean native active frames with a path-free coverage summary
-state_head: 69b3ccd0503efe901e894925643db348178b853a
+last_activity_desc: 14-04 complete; owned-CPU/MVS/regression gates pass, rights cascade rebound, and CPU-01 is complete
+state_head: 403d728f017ba33fcb7c58e27f0c3a564e8110e3
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 12
-  completed_plans: 11
+  completed_plans: 12
   percent: 40
 ---
 
@@ -32,10 +32,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 14 (CPU and board coverage for the new titles) — EXECUTING
-Current Plan: 3
+Current Plan: 4
 Total Plans in Phase: 4
-Status: Ready to execute
-Last activity: 2026-12-15 — 14-03 complete (all three titles complete 3600 native active frames; path-free coverage summary, no playable-route claim)
+Status: All 4 plans complete; ready for phase verification
+Last activity: 2026-12-15 — 14-04 complete (owned-CPU/MVS/regression gates pass, fixture and rights cascade rebound, CPU-01 complete)
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1003,6 +1003,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 14 P01 | ~12min | 3 tasks | 11 files |
 | Phase 14 P02 | 14min | 2 tasks | 11 files |
 | Phase 14 P03 | 4min | 3 tasks | 0 files |
+| Phase 14 P04 | 5min | 3 tasks | 3 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1302,6 +1303,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 14]: Phase 14 Plan 03: all three titles completed 3600/3600 bounded native active frames with start_observed true and no unsupported event; The Last Blade is recorded as bounded coverage only with playable_route_claim false.
 - [Phase 14]: Phase 14 Plan 03: the all-title coverage summary is path-free with per-title content digests, ledger and core-source digests, 3 fixed forms and 0 deferred sites; the Last Blade driver and tests stay byte-identical because no helper was needed.
 - [Phase 14]: Phase 14 Plan 03: the native deterministic schedule replays satisfy the D-07 replay clause; the optional replay_route receipt was not produced because no prepared Last Blade schedule file existed.
+- [Phase 14]: Phase 14 Plan 04: rebound the fixture CMakeLists and rights inventory rows in cascade order; the Last Blade test row cites the last-change commit whose blob holds the recorded digest; both rights gates and the owned-CPU/MVS/regression gates pass with no waiver.
 
 ### Blockers
 
@@ -1473,8 +1475,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T20:01:30.629Z
-**Stopped at:** Completed 14-03-PLAN.md
+**Last session:** 2026-12-15T20:10:04.036Z
+**Stopped at:** Completed 14-04-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault

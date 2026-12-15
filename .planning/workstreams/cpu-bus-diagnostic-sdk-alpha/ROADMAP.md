@@ -76,7 +76,7 @@ Plans:
 
 - [ ] Implement and regression-test the owned CPU/board behavior the new titles require, including the recorded `MOVEA.W`/`SUBA.L` coverage and first-fault sites.
 
-**Plans:** 3/4 plans executed
+**Plans:** 4/4 plans executed
 
 Plans:
 **Wave 1**
@@ -89,7 +89,7 @@ Plans:
 - [x] 14-03-PLAN.md — Final all-title native coverage receipts and path-free summary
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 14-04-PLAN.md — Regression, inventory and rights cascade with private-evidence cleanup
+- [x] 14-04-PLAN.md — Regression, inventory and rights cascade with private-evidence cleanup
 
 ### Phase 15: Regression controls and official v0.4 release
 
