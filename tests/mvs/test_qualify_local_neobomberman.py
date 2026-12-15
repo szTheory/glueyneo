@@ -227,6 +227,10 @@ class ManifestTests(unittest.TestCase):
             with self.assertRaises(qnb.NeoBombermanError):
                 qnb.load_manifest(self._write(self._document(**overrides)))
 
+    def test_boolean_schema_is_rejected(self) -> None:
+        with self.assertRaises(qnb.NeoBombermanError):
+            qnb.load_manifest(self._write(self._document(schema=True)))
+
     def test_unknown_key_is_rejected(self) -> None:
         document = self._document()
         document["extra"] = True
@@ -330,6 +334,12 @@ class ScheduleVerificationTests(unittest.TestCase):
         masks = qnb.build_route_masks(10)
         with self.assertRaises(qnb.NeoBombermanError):
             qnb._verify_schedule(self._write({"schema": 1, "masks": masks[:-1]}), masks)
+
+    def test_boolean_schedule_schema_is_rejected(self) -> None:
+        masks = qnb.build_route_masks(10)
+        with self.assertRaises(qnb.NeoBombermanError):
+            qnb._verify_schedule(
+                self._write({"schema": True, "masks": masks}), masks)
 
     def test_malformed_schedule_is_rejected(self) -> None:
         path = self._write({})

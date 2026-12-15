@@ -255,7 +255,8 @@ def load_manifest(path: Path, *, require_schedule: bool = False) -> dict[str, ob
         raise NeoBombermanError("invalid manifest JSON") from error
     _require(isinstance(document, dict) and set(document) == MANIFEST_KEYS,
              "invalid manifest schema")
-    _require(document.get("schema") == 1, "invalid manifest version")
+    _require(type(document.get("schema")) is int and document.get("schema") == 1,
+             "invalid manifest version")
     _require(document.get("content_route") == "gnmv",
              "unsupported manifest content route")
     active_frames = document.get("active_frames")
@@ -416,7 +417,9 @@ def _verify_schedule(path: Path, masks: list[int]) -> None:
         document = json.loads(data)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise NeoBombermanError("invalid manifest schedule JSON") from error
-    _require(document == {"schema": 1, "masks": masks},
+    _require(isinstance(document, dict) and
+             type(document.get("schema")) is int and
+             document == {"schema": 1, "masks": masks},
              "manifest schedule does not match the route masks")
 
 
