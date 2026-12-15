@@ -57,17 +57,20 @@ Plans:
 
 - [ ] Actual RetroArch bounded boot/attract/start route to a controllable first playable state with video and representative sound.
 
-**Plans:** 3 plans
+**Plans:** 4 plans
 
 Plans:
 **Wave 1**
 - [ ] 13-01-PLAN.md — Implement ORI.L #imm,Dn and clear the measured Neo Bomberman first fault
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 13-02-PLAN.md — Add the bounded Neo Bomberman driver, CTest/rights registration and deterministic replay
+- [ ] 13-02-PLAN.md — Add the bounded Neo Bomberman driver, CTest registration, HEAD Release rebuilds and short replay
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 13-03-PLAN.md — Gated actual RetroArch route with video/audio evidence and deterministic replay
+- [ ] 13-03-PLAN.md — Full 1801-mask deterministic replay, replay-fault ledger parser and rights cascade
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 13-04-PLAN.md — Gated actual RetroArch route with video/audio evidence and deterministic replay
 
 ### Phase 14: CPU and board coverage for the new titles
 
