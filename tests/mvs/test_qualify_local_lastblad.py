@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -268,6 +270,130 @@ class RecordNativeFaultTests(unittest.TestCase):
                 qlb.record_native_fault(
                     root / "missing.json", root / "ledger.json", "fixed",
                     "x", "y")
+
+
+class SetDispositionTests(unittest.TestCase):
+    def _ledger(self, root: Path, sites: list[dict[str, object]],
+                **extra: object) -> Path:
+        path = root / "ledger.json"
+        document: dict[str, object] = {"sites": sites}
+        document.update(extra)
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return path
+
+    @staticmethod
+    def _cpu_site(**overrides: object) -> dict[str, object]:
+        site: dict[str, object] = {
+            "pc": 304206, "opcode": 2688, "component": "main_cpu",
+            "stage": "execute", "reason": "internal_failure",
+            "active_frames": 314, "disposition": "open",
+            "fixed_here": False, "decoded_form": "pending",
+            "source": "native",
+        }
+        site.update(overrides)
+        return site
+
+    def test_closes_open_cpu_site_as_fixed(self) -> None:
+        with _temporary_build_directory() as tmp:
+            root = Path(tmp)
+            ledger_path = self._ledger(
+                root, [self._cpu_site()], schema=1, note="keep")
+            site = qlb.set_disposition(
+                ledger_path, "fixed", "lastblad_form_admitted_14_02_task_01",
+                pc=304206, opcode=2688, decoded_form="EORI.L #imm,Dn")
+            self.assertEqual(site["disposition"], "fixed")
+            self.assertIs(site["fixed_here"], True)
+            self.assertEqual(site["fix"],
+                             "lastblad_form_admitted_14_02_task_01")
+            self.assertNotIn("deferred_reason", site)
+            self.assertEqual(site["decoded_form"], "EORI.L #imm,Dn")
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            self.assertEqual(ledger["schema"], 1)
+            self.assertEqual(ledger["note"], "keep")
+            self.assertEqual(ledger["sites"][0]["disposition"], "fixed")
+            self.assertIsNone(ABSOLUTE_PATH.search(
+                ledger_path.read_text(encoding="utf-8")))
+
+    def test_closes_site_as_deferred(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [
+                self._cpu_site(fix="stale_fix")])
+            site = qlb.set_disposition(
+                ledger_path, "deferred", "declared_form_cap_reached",
+                pc=304206, opcode=2688)
+            self.assertEqual(site["disposition"], "deferred")
+            self.assertIs(site["fixed_here"], False)
+            self.assertEqual(site["deferred_reason"],
+                             "declared_form_cap_reached")
+            self.assertNotIn("fix", site)
+
+    def test_closes_board_site_by_component(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [{
+                "pc": None, "opcode": None, "component": "board",
+                "stage": "watchdog", "reason": "unmapped_write",
+                "active_frames": 120, "disposition": "open",
+            }])
+            site = qlb.set_disposition(
+                ledger_path, "deferred", "board_site_out_of_scope",
+                component="board", stage="watchdog",
+                reason="unmapped_write", active_frames=120)
+            self.assertEqual(site["disposition"], "deferred")
+            self.assertEqual(site["deferred_reason"], "board_site_out_of_scope")
+
+    def test_refuses_missing_site(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.set_disposition(ledger_path, "fixed", "x",
+                                    pc=1, opcode=2)
+
+    def test_refuses_ambiguous_site(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [
+                self._cpu_site(), self._cpu_site()])
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.set_disposition(ledger_path, "fixed", "x",
+                                    pc=304206, opcode=2688)
+
+    def test_refuses_unknown_disposition(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
+            for disposition in ("open", "maybe"):
+                with self.assertRaises(qlb.LastBladeError):
+                    qlb.set_disposition(ledger_path, disposition, "x",
+                                        pc=304206, opcode=2688)
+
+    def test_refuses_absolute_path_in_note(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.set_disposition(ledger_path, "fixed",
+                                    "/Users/someone/private",
+                                    pc=304206, opcode=2688)
+
+    def test_refuses_incomplete_selector(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.set_disposition(ledger_path, "fixed", "x", pc=304206)
+            with self.assertRaises(qlb.LastBladeError):
+                qlb.set_disposition(ledger_path, "fixed", "x",
+                                    component="main_cpu", stage="execute")
+
+    def test_cli_subcommand_updates_ledger(self) -> None:
+        with _temporary_build_directory() as tmp:
+            ledger_path = self._ledger(Path(tmp), [self._cpu_site()])
+            with contextlib.redirect_stdout(io.StringIO()):
+                status = qlb.main([
+                    "set-disposition", "--ledger", str(ledger_path),
+                    "--disposition", "fixed", "--note", "cli_fix",
+                    "--pc", "304206", "--opcode", "2688",
+                    "--decoded-form", "EORI.L #imm,Dn"])
+            self.assertEqual(status, 0)
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            self.assertEqual(ledger["sites"][0]["disposition"], "fixed")
+            self.assertEqual(ledger["sites"][0]["fix"], "cli_fix")
 
 
 if __name__ == "__main__":

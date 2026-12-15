@@ -33,7 +33,7 @@ from tools.mvs.qualify_local_neobomberman import (  # noqa: E402
 
 __all__ = [
     "LastBladeError", "build_route_masks", "prepare", "record_native_fault",
-    "record_replay_fault", "parse_first_fault_line", "main",
+    "record_replay_fault", "parse_first_fault_line", "set_disposition", "main",
 ]
 
 PHASE14_ROOT = ROOT / "build" / "phase14"
@@ -44,6 +44,7 @@ START_MASK = 2
 COIN_FRAMES = (1, 9)
 START_FRAMES = (599, 607)
 DISPOSITIONS = frozenset({"fixed", "open", "deferred"})
+CLOSING_DISPOSITIONS = frozenset({"fixed", "deferred"})
 _ABSOLUTE_PATH = re.compile(
     r"(^/|^[A-Za-z]:[\\/]|^\\\\|/(Users|home|private|tmp|var|etc|opt|Volumes)/)")
 
@@ -198,6 +199,73 @@ def record_native_fault(receipt_path: Path, ledger_path: Path, disposition: str,
     return {"recorded": True, "site": site}
 
 
+def set_disposition(ledger_path: Path, disposition: str, note: str, *,
+                    pc: int | None = None, opcode: int | None = None,
+                    component: str | None = None, stage: str | None = None,
+                    reason: str | None = None,
+                    active_frames: int | None = None,
+                    decoded_form: str | None = None) -> dict[str, object]:
+    """Close exactly one existing ledger site without hand-editing the JSON.
+
+    A CPU site is selected by ``pc`` and ``opcode``; a board site by
+    ``component``/``stage``/``reason``/``active_frames``. The update sets
+    ``disposition``, the boolean ``fixed_here`` and either ``fix`` (fixed) or
+    ``deferred_reason`` (deferred), removing the other key. A missing or
+    ambiguous match, an unknown closing disposition and an absolute path in the
+    note all fail closed. The ledger keeps unrelated keys and stays path-free.
+    """
+    _require(disposition in CLOSING_DISPOSITIONS, "unknown closing disposition")
+    _require(isinstance(note, str) and bool(note), "invalid ledger note")
+    _require(not _contains_absolute_path(note), "ledger note must be path-free")
+    if decoded_form is not None:
+        _require(isinstance(decoded_form, str) and bool(decoded_form),
+                 "invalid decoded form")
+
+    ledger = _read_bounded_json(
+        Path(ledger_path), MAX_LEDGER_BYTES, "first-fault ledger is missing",
+        "invalid first-fault ledger JSON",
+        "first-fault ledger is not a bounded regular file")
+    _require(isinstance(ledger, dict), "invalid first-fault ledger schema")
+    sites = ledger.get("sites", [])
+    _require(isinstance(sites, list), "invalid first-fault ledger sites")
+
+    if pc is not None or opcode is not None:
+        _require(pc is not None and opcode is not None, "incomplete site selector")
+        _require(type(pc) is int and type(opcode) is int, "invalid site selector")
+        matches = [site for site in sites
+                   if isinstance(site, dict) and site.get("pc") == pc and
+                   site.get("opcode") == opcode]
+    else:
+        _require(component is not None and stage is not None and
+                 reason is not None and active_frames is not None,
+                 "incomplete board site selector")
+        _require(type(active_frames) is int, "invalid board site selector")
+        matches = [site for site in sites
+                   if isinstance(site, dict) and
+                   site.get("component") == component and
+                   site.get("stage") == stage and
+                   site.get("reason") == reason and
+                   site.get("active_frames") == active_frames]
+    _require(bool(matches), "ledger site is missing")
+    _require(len(matches) == 1, "ledger site is ambiguous")
+
+    site = matches[0]
+    site["disposition"] = disposition
+    site["fixed_here"] = disposition == "fixed"
+    if disposition == "fixed":
+        site["fix"] = note
+        site.pop("deferred_reason", None)
+    else:
+        site["deferred_reason"] = note
+        site.pop("fix", None)
+    if decoded_form is not None:
+        site["decoded_form"] = decoded_form
+
+    ledger_path = Path(ledger_path)
+    ledger_path.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n")
+    return site
+
+
 def _prepare_command(args) -> int:
     plan = prepare(args.bundle, args.active_frames, args.output, args.core)
     print(json.dumps({
@@ -228,6 +296,27 @@ def _record_native_command(args) -> int:
         "disposition": site["disposition"],
         "fixed_here": site["fixed_here"],
         "receipt_sha256": site["receipt_sha256"],
+    }, sort_keys=True))
+    return 0
+
+
+def _set_disposition_command(args) -> int:
+    site = set_disposition(
+        args.ledger, args.disposition, args.note, pc=args.pc,
+        opcode=args.opcode, component=args.component, stage=args.stage,
+        reason=args.reason, active_frames=args.active_frames,
+        decoded_form=args.decoded_form)
+    print(json.dumps({
+        "status": "updated",
+        "pc": site.get("pc"),
+        "opcode": site.get("opcode"),
+        "component": site.get("component"),
+        "stage": site.get("stage"),
+        "reason": site.get("reason"),
+        "active_frames": site.get("active_frames"),
+        "disposition": site["disposition"],
+        "fixed_here": site["fixed_here"],
+        "decoded_form": site.get("decoded_form"),
     }, sort_keys=True))
     return 0
 
@@ -275,6 +364,21 @@ def main(argv: list[str] | None = None) -> int:
     replay_command.add_argument("--replay", type=Path, required=True)
     replay_command.add_argument("--ledger", type=Path, required=True)
     replay_command.set_defaults(func=_record_replay_command)
+
+    set_command = commands.add_parser(
+        "set-disposition",
+        help="close exactly one existing ledger site")
+    set_command.add_argument("--ledger", type=Path, required=True)
+    set_command.add_argument("--disposition", required=True)
+    set_command.add_argument("--note", required=True)
+    set_command.add_argument("--pc", type=int, default=None)
+    set_command.add_argument("--opcode", type=int, default=None)
+    set_command.add_argument("--component", default=None)
+    set_command.add_argument("--stage", default=None)
+    set_command.add_argument("--reason", default=None)
+    set_command.add_argument("--active-frames", type=int, default=None)
+    set_command.add_argument("--decoded-form", default=None)
+    set_command.set_defaults(func=_set_disposition_command)
 
     args = parser.parse_args(argv)
     try:
