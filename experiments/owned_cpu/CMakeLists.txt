@@ -196,6 +196,18 @@ add_test(NAME owned_cpu_ori_long_immediate_neighbors
 set_tests_properties(owned_cpu_ori_long_immediate_neighbors PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_ori_long_immediate_counter_overflow
+  COMMAND owned_cpu_semantics --test
+          ori_long_immediate_counter_overflow_follows_both_extension_words)
+set_tests_properties(owned_cpu_ori_long_immediate_counter_overflow PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_ori_long_immediate_extension_fault
+  COMMAND owned_cpu_semantics --test
+          ori_long_immediate_extension_fault_is_atomic)
+set_tests_properties(owned_cpu_ori_long_immediate_extension_fault PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_or_word_pc_indexed_source
   COMMAND owned_cpu_semantics --test
           or_word_pc_indexed_source_to_data_register_ors_in_14_cycles)
@@ -206,6 +218,18 @@ add_test(NAME owned_cpu_or_word_pc_indexed_neighbors
   COMMAND owned_cpu_semantics --test
           or_word_pc_indexed_source_neighbors_stay_unsupported)
 set_tests_properties(owned_cpu_or_word_pc_indexed_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_or_word_pc_indexed_odd_source
+  COMMAND owned_cpu_semantics --test
+          or_word_pc_indexed_odd_source_takes_vector_three)
+set_tests_properties(owned_cpu_or_word_pc_indexed_odd_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_or_word_pc_indexed_extension_fault
+  COMMAND owned_cpu_semantics --test
+          or_word_pc_indexed_extension_fault_and_preflight_are_atomic)
+set_tests_properties(owned_cpu_or_word_pc_indexed_extension_fault PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
 add_test(NAME owned_cpu_lsr_word_register_count
