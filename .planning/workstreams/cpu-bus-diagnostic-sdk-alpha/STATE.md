@@ -2,15 +2,15 @@
 gsd_state_version: "1.0"
 milestone: v0.4
 milestone_name: Broad MVS compatibility
-current_phase: 14
-current_phase_name: CPU and board coverage for the new titles
-current_plan: 4
-status: executing
-stopped_at: Completed 14-04-PLAN.md
-last_updated: "2026-12-15T20:10:04.394Z"
+current_phase: 15
+current_phase_name: Regression controls and official v0.4 release
+current_plan: Not started
+status: planning
+stopped_at: Phase 14 complete, ready to plan Phase 15
+last_updated: "2026-12-15T20:59:19.919Z"
 last_activity: 2026-12-15
-last_activity_desc: 14-04 complete; owned-CPU/MVS/regression gates pass, rights cascade rebound, and CPU-01 is complete
-state_head: 403d728f017ba33fcb7c58e27f0c3a564e8110e3
+last_activity_desc: Phase 14 complete, transitioned to Phase 15
+state_head: b482d32f4be409a39e4d35c0191c2631970db1a1
 progress:
   total_phases: 5
   completed_phases: 2
@@ -31,11 +31,11 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 14 (CPU and board coverage for the new titles) — EXECUTING
-Current Plan: 4
+Phase: 15 — Regression controls and official v0.4 release
+Current Plan: Not started
 Total Plans in Phase: 4
-Status: All 4 plans complete; ready for phase verification
-Last activity: 2026-12-15 — 14-04 complete (owned-CPU/MVS/regression gates pass, fixture and rights cascade rebound, CPU-01 complete)
+Status: Ready to plan
+Last activity: 2026-12-15 — Phase 14 complete, transitioned to Phase 15
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1476,7 +1476,7 @@ running the command.
 ## Session
 
 **Last session:** 2026-12-15T20:10:04.036Z
-**Stopped at:** Completed 14-04-PLAN.md
+**Stopped at:** Phase 14 complete, ready to plan Phase 15
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
