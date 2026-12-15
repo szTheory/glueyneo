@@ -428,6 +428,20 @@ class MainErrorTests(unittest.TestCase):
         self.assertIn("OSError", text)
         self.assertNotIn("/Users", text)
 
+    def test_unexpected_exception_is_reported_without_a_traceback(self) -> None:
+        for error in (KeyError("/Users/private/secret"),
+                      RuntimeError("/Users/private/secret")):
+            stderr = io.StringIO()
+            with mock.patch.object(
+                    qnb, "_prepare_command", side_effect=error), \
+                    mock.patch("sys.stderr", stderr):
+                code = qnb.main(["prepare", "--manifest", "m", "--output", "o"])
+            self.assertEqual(code, 1)
+            text = stderr.getvalue()
+            self.assertIn(type(error).__name__, text)
+            self.assertNotIn("/Users", text)
+            self.assertNotIn("Traceback", text)
+
     def test_neo_bomberman_error_keeps_its_finite_token(self) -> None:
         stderr = io.StringIO()
         with mock.patch.object(

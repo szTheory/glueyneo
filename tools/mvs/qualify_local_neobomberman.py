@@ -723,6 +723,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"NEO_BOMBERMAN {{\"outcome\":\"fail\",\"error\":{json.dumps(type(error).__name__)}}}",
               file=sys.stderr)
         return 1
+    except Exception as error:  # noqa: BLE001 - receipts must stay path-free
+        # Unexpected exceptions (KeyError, RuntimeError, struct/zlib errors)
+        # can embed absolute repository or media paths; expose only the class.
+        print(f"NEO_BOMBERMAN {{\"outcome\":\"fail\",\"error\":{json.dumps(type(error).__name__)}}}",
+              file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
