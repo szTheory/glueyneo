@@ -664,6 +664,12 @@ static unsigned or_data_register_width(uint16_t opcode) {
     }
 }
 
+static int or_word_pc_indexed_source_to_data_register(uint16_t opcode) {
+    /* OR.W (d8,PC,Xn),Dn is the exact newly admitted PC-relative source
+     * form; all other OR source EA modes retain their existing dispatch. */
+    return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0x807b);
+}
+
 static unsigned add_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xd000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -8004,6 +8010,60 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             cpu->data_registers[destination_register] = result;
             set_move_flags(cpu, result);
         }
+        *cycles = total_cycles;
+    } else if (or_word_pc_indexed_source_to_data_register(*opcode) != 0) {
+        /* OR.W (d8,PC,Xn),Dn. PRM §4 OR pp. 4-150 to 4-151 admits the brief
+         * PC-indexed read source and defines the word OR plus N/Z, cleared
+         * V/C and preserved X. The shared PC-relative resolver applies the
+         * extension-word PC base, signed d8 and signed word/long index; its
+         * brief-format guard keeps 68020 full and scaled extensions
+         * unsupported. UM Rev. 9.1 Table 8-4 p. 8-4 gives the 4-clock word
+         * register-destination base and Table 8-1 p. 8-2 adds 10 clocks for
+         * the brief PC-indexed word source: 14(3/0). */
+        data_alterable_memory_ea source_ea;
+        status = resolve_memory_to_register_source_ea(
+            cpu, *opcode, &cursor, 2u, &source_ea);
+        if (status != OWNED_CPU_OK) {
+            if (status != OWNED_CPU_UNSUPPORTED_OPCODE) {
+                cpu->fault_pc = instruction_pc;
+                cpu->instruction_register = *opcode;
+            }
+            return status;
+        }
+        const uint64_t total_cycles = UINT64_C(4) + source_ea.address_cycles;
+        if ((source_ea.address & UINT32_C(1)) != 0u) {
+            status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
+                                     EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
+            if (status != OWNED_CPU_OK) return status;
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            status = enter_address_exception(cpu, instruction_pc, *opcode,
+                                             source_ea.address, 0, 1);
+            if (status != OWNED_CPU_OK) return status;
+            *next_pc = cpu->pc;
+            *kind = STEP_ADDRESS_EXCEPTION;
+            *cycles = EXCEPTION_ADDRESS_ERROR_CYCLES;
+            return OWNED_CPU_OK;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+
+        uint16_t source = 0u;
+        status = read_word(cpu, source_ea.address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+
+        const unsigned destination_register =
+            (unsigned)((*opcode >> 9) & UINT16_C(7));
+        const uint16_t result =
+            (uint16_t)cpu->data_registers[destination_register] | source;
+        cpu->data_registers[destination_register] =
+            (cpu->data_registers[destination_register] & UINT32_C(0xffff0000)) |
+            (uint32_t)result;
+        set_move_word_flags(cpu, result);
         *cycles = total_cycles;
     } else if ((*opcode & UINT16_C(0xf1f8)) == UINT16_C(0xc108)) {
         /* ABCD.B -(Ay),-(Ax): predecrement source then destination, reading
