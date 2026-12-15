@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 13
 current_phase_name: Neo Bomberman playable route
-current_plan: Not started
-status: planning
-stopped_at: Phase 13 context gathered
-last_updated: "2026-12-14T23:28:26.886Z"
+current_plan: 2
+status: executing
+stopped_at: Completed 13-01-PLAN.md
+last_updated: "2026-12-15T01:26:05.890Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 12 complete, transitioned to Phase 13
-state_head: 4b2237f17b622b72fc59e5b3744c24215fc034c0
+state_head: 2c97be7c8c00eb552e5d556ac89a28295dab25d5
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 8
+  completed_plans: 5
   percent: 40
 ---
 
@@ -32,9 +32,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 13 — Neo Bomberman playable route
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-14 — Phase 12 complete, transitioned to Phase 13
+Current Plan: 2
+Total Plans in Phase: 4
+Status: Ready to execute
+Last activity: 2026-12-14 — Plan 13-01 complete
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -995,6 +996,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 11 P01 | 6min | 3 tasks | 1 files |
 | Phase 12 P01 | ~10min | 3 tasks | 8 files |
 | Phase 12 P02 | ~35min | 3 tasks | 5 files |
+| Phase 13 P01 | ~30min | 3 tasks | 8 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1276,6 +1278,7 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 12]: Accept the generic GNMV v3 profile additively with per-role size checks; keep MSX/LB2 exact-size checks and ZIP behavior unchanged.
 - [Phase 12]: Admit the self-contained .gnmv bundle to process-local BSV replay alongside ZIP via one route predicate.
 - [Phase 12]: Keep one deterministic 1801-mask schedule as the source for the offline replay and the prepared frontend route.
+- [Phase 13]: Admit only the measured ORI.L #imm,Dn and OR.W (d8,PC,Xn),Dn route-blocking forms; invalid and unadmitted neighbors stay fail-closed.
 
 ### Blockers
 
@@ -1447,9 +1450,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-14T23:28:26.786Z
-**Stopped at:** Phase 13 context gathered
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/13-neo-bomberman-playable-route/13-CONTEXT.md
+**Last session:** 2026-12-15T01:26:05.759Z
+**Stopped at:** Completed 13-01-PLAN.md
+**Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 

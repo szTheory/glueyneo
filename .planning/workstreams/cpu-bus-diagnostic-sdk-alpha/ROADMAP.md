@@ -57,11 +57,11 @@ Plans:
 
 - [ ] Actual RetroArch bounded boot/attract/start route to a controllable first playable state with video and representative sound.
 
-**Plans:** 4 plans
+**Plans:** 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 13-01-PLAN.md — Implement ORI.L #imm,Dn and clear the measured Neo Bomberman first fault
+- [x] 13-01-PLAN.md — Implement ORI.L #imm,Dn and clear the measured Neo Bomberman first fault
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 13-02-PLAN.md — Add the bounded Neo Bomberman driver, CTest registration, HEAD Release rebuilds and short replay
