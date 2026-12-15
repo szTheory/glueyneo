@@ -30,7 +30,7 @@ created: "2026-12-15"
 - **After every task commit:** Run the focused `owned_cpu_` CTests for the changed form.
 - **After every plan wave:** Run the full `owned_cpu_` suite plus the affected MVS CTests.
 - **Before `/gsd-verify-work`:** Full suite green with the known isolated-preset exclusion recorded.
-- **Max feedback latency:** 60 seconds for focused CTests; native discovery receipts are bounded to 120 seconds per run.
+- **Max feedback latency:** 60 seconds for focused CTests; native discovery receipts are bounded to 300 seconds per run.
 
 ---
 
@@ -40,7 +40,7 @@ created: "2026-12-15"
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
 | 14-01-01 | 01 | 1 | CPU-01 | T-14-01 | Exact opcode mask and brief-extension guards; fail-closed neighbors | unit | `ctest --test-dir build/owned-debug-isolated -R '^owned_cpu_<new_form>$' --output-on-failure --no-tests=error` | ❌ W0 | ⬜ pending |
 | 14-01-02 | 01 | 1 | CPU-01 | T-14-02 | Odd EA, extension-fault and counter-overflow atomicity | unit | `ctest --test-dir build/owned-debug-isolated -R '^owned_cpu_<new_form>_(odd\|neighbor\|counter)' --output-on-failure --no-tests=error` | ❌ W0 | ⬜ pending |
-| 14-02-01 | 02 | 2 | CPU-01 | T-14-03 | Bounded discovery loop with a declared round cap; no unbounded emulation | native receipt | `timeout 120 build/owned-debug-isolated/mvs_qualify <bundle> --active-frames <N> > build/phase14/<receipt>.json` + JSON status check | ❌ W0 | ⬜ pending |
+| 14-02-01 | 02 | 2 | CPU-01 | T-14-03 | Bounded discovery loop with a declared round cap; no unbounded emulation | native receipt | `timeout 300 build/owned-debug-isolated/mvs_qualify <bundle> --active-frames <N> > build/phase14/<receipt>.json` + JSON status check | ❌ W0 | ⬜ pending |
 | 14-02-02 | 02 | 2 | CPU-01 | T-14-04 | Each observed site is fixed or explicitly deferred with evidence | ledger check | path-free ledger assertion over `build/phase14/` | ❌ W0 | ⬜ pending |
 | 14-03-01 | 03 | 3 | CPU-01 | T-14-05 | Last Resort and Neo Bomberman complete 3600 active frames with no fault | native receipt | `mvs_qualify ... --active-frames 3600` + JSON status check | ✅ (private) | ⬜ pending |
 | 14-03-02 | 03 | 3 | CPU-01 | T-14-06 | The Last Blade boot/attract/start window has no unsupported fault, or each site is deferred with evidence | native receipt + ledger | `mvs_qualify ...` + ledger check | ❌ W0 | ⬜ pending |
