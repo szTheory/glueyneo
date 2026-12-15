@@ -1075,6 +1075,10 @@ if(GLUEYNEO_BUILD_TESTS)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_qualify_local_neobomberman.py)
   set_tests_properties(mvs_qualify_local_neobomberman PROPERTIES
     LABELS "mvs;qualification-tools" TIMEOUT 60)
+  add_test(NAME mvs_qualify_local_lastblad
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_qualify_local_lastblad.py)
+  set_tests_properties(mvs_qualify_local_lastblad PROPERTIES
+    LABELS "mvs;qualification-tools" TIMEOUT 60)
   add_test(NAME mvs_import_mutation
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer> --mode mutation)
