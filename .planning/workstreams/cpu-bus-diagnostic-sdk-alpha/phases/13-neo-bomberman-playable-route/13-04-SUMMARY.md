@@ -42,7 +42,7 @@ key-files:
 
 key-decisions:
   - "The actual run and the deterministic replay both bind to the one prepared 1801-mask schedule and the HEAD-built observation core; no calibration run or calibration schedule was used."
-  - "The prepare-time neobombe-plan.json core hash predates the 13-02 observation-core rebuild; the driver recomputes receipt identities at run time, so the actual receipt and replay agree on core 115b40ad…."
+  - "The actual run was regenerated after the code-review timing correction (ORI.L #imm,Dn 14 -> 16 MC68000 clocks). The pre-fix actual receipt, captures and replay are preserved under build/phase13/failed-attempts/pre-timing-fix/; the final receipt and replay agree on core 5f7e0d84…."
   - "The non-empty PCM recording is the padded56 RIFF/WAVE file under captures/recordings (despite its .mkv name); the 56-byte frontend-audio-callback.wav is the allowed empty startup segment, and the selector requires exactly one non-empty recording."
   - "The full replay produced no fault, so no first-fault site was appended to the Phase 14 ledger."
 
@@ -50,7 +50,7 @@ requirements-completed: [PLAY-04]
 
 coverage:
   - id: D1
-    description: "The host was user-confirmed unlocked and available before launch; the readiness record was written at 2026-12-15T02:28:03Z and the driver refused launch unless the record was fresh and the session unlocked."
+    description: "The host was user-confirmed unlocked and available before each launch; the final readiness record was written at 2026-12-15T05:07:04Z and the driver refused launch unless the record was fresh and the session unlocked."
     requirement: PLAY-04
     verification:
       - kind: integration
@@ -66,7 +66,7 @@ coverage:
         status: pass
     human_judgment: false
   - id: D3
-    description: "The actual run retained non-silent 48 kHz stereo PCM (2,581,438 frames, 3,500,376 nonzero samples, peak 6458) and advancing chip counters over the 900..1500 origin-relative sound window."
+    description: "The actual run retained non-silent 48 kHz stereo PCM (2,580,627 frames, 3,500,502 nonzero samples, peak 6468) and advancing chip counters over the 900..1500 origin-relative sound window."
     requirement: PLAY-04
     verification:
       - kind: integration
@@ -74,7 +74,7 @@ coverage:
         status: pass
     human_judgment: false
   - id: D4
-    description: "The deterministic replay of the same prepared schedule reached schedule-end with 1801/1801 frames, a null fault_line and a 64-hex final-state hash; the actual and replay receipts share schedule/core/content digests."
+    description: "The deterministic replay of the same prepared schedule reached schedule-end with 1801/1801 frames, a null fault_line and a 64-hex final-state hash; the actual and replay receipts share schedule/core/content digests (final core 5f7e0d84…)."
     requirement: PLAY-04
     verification:
       - kind: integration
@@ -111,11 +111,13 @@ One user-confirmed actual RetroArch run drove Neo Bomberman through boot, attrac
 
 ## Accomplishments
 
+> The code review corrected the ORI.L #imm,Dn timing from 14 to 16 MC68000 clocks after the first actual run. The final actual route was re-run on the corrected core; the pre-fix receipt, captures and replay remain preserved under `build/phase13/failed-attempts/pre-timing-fix/` and are not relabeled as current.
+
 - Recorded the user's fresh "unlocked and available" confirmation in `build/phase13/host-readiness.json` at `2026-12-15T02:28:03Z`; the driver re-checked the record age, `_session_screen_locked()` and `refuse_stacked_launch()` before launch.
 - Ran the bounded actual route (`qualify_local_neobomberman.py run --ready`) over `build/phase11/neobombe.gnmv` with the HEAD-built observation core and the prepared 1801-mask process-local schedule. The driver exited 0 with `status: pass`.
 - Video predicates: `attract_non_black` true, `distinct_captures` 5, `movement_changed` true; five 320x224 XRGB8888 captures were retained.
-- Audio predicate: `evidence_valid` true over a non-empty padded56 RIFF/WAVE (2,581,438 stereo frames at 48 kHz, 3,500,376 nonzero samples, peak 6458) and `chip_counters_advanced` true over the origin-relative 900..1500 window (601 rows; chip clocks 81,235,968; SSG register writes 326; ADPCM-A register writes 51; native nonzero frames 4,235,154).
-- `start_observed` true with `active_origin_video_sequence`/`active_origin_sample_sequence` 1383; `active_frames` 1800.
+- Audio predicate: `evidence_valid` true over a non-empty padded56 RIFF/WAVE (2,580,627 stereo frames at 48 kHz, 3,500,502 nonzero samples, peak 6468) and `chip_counters_advanced` true over the origin-relative 900..1500 window (601 rows; chip clocks 81,235,964; SSG register writes 326; ADPCM-A register writes 51; native nonzero frames 4,234,893).
+- `start_observed` true with `active_origin_video_sequence`/`active_origin_sample_sequence` 1382; `active_frames` 1800.
 - `owned_process_reaped` and `owned_set_empty` true; `refuse_stacked_launch()` confirmed no frontend remained after both the actual run and the replay.
 - Replayed the same schedule with `replay_route.py`: `stop_reason=schedule-end`, `frames_requested`/`frames_executed` 1801, `fault_line=null`, `final_state_sha256=65c6929c…`.
 - Actual and replay receipts agree on `schedule_sha256=8c0a6b26…`, `core_sha256=115b40ad…` and `content_sha256=a5eaba3d…`; the path-free `build/phase13/neobombe-evidence-summary.json` records both outcomes.
