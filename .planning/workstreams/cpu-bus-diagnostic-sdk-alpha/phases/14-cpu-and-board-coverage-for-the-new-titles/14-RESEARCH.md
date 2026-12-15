@@ -496,20 +496,25 @@ The refresh order is load-bearing: `refresh-state-inventory` rewrites the identi
 
 ## Open Questions
 
+> **Resolved by plan:** 14-01 admits the first exact form, 14-02 runs the bounded discovery loop with declared form/run caps and records every site as fixed or deferred, and 14-03 records the all-title observed outcome. The items below are answered procedurally by those plans; no further pre-plan research is required.
+
 1. **How many further The Last Blade first-fault sites remain?**
    - What we know: one boot-path CPU fault is decoded; the fault occurs before the attract verdict.
    - What's unclear: the remaining boot/attract/start chain.
    - Recommendation: bounded iterative discovery with a declared round cap; each round implements exactly the observed form, reruns, and records the next site. Defer the remainder with evidence if the cap is reached.
+   - **Resolved by plan:** 14-02 declares a four-form/eight-run/300-second cap; sites beyond it are deferred with `deferred_reason` and a receipt digest (D-07).
 
 2. **Does The Last Blade reach the attract/start and the 3600-frame active window after the boot faults are fixed?**
    - What we know: the shared BIOS boot path works for Last Resort and Neo Bomberman; The Last Blade's fault is in cart fixed-window code.
    - What's unclear: whether the game's own boot reaches the BIOS attract handoff within the bounded run.
    - Recommendation: record the observed outcome; if start is not reached, the bounded window is boot/attract coverage and the plan states that explicitly (D-04).
+   - **Resolved by plan:** 14-03 records the observed status/`start_observed`/completed frames as bounded coverage evidence; a pre-start fault is a valid result under D-04, not a failed playable claim.
 
 3. **Should the new form be admitted as an exact pair or a broader `MOVE.W` source family?**
    - What we know: D-02 requires the exact observed form; the neighbor controls must stay closed.
    - What's unclear: whether the next fault needs an adjacent PC-relative source/destination pair.
    - Recommendation: exact pair now; add adjacent pairs only when a receipt reaches them.
+   - **Resolved by plan:** 14-01 admits the exact `0x33FB` pair only; 14-02 adds another exact form only when a new receipt reaches it.
 
 ## Environment Availability
 

@@ -207,7 +207,7 @@ for (size_t index_case = 0u; index_case < ...; ++index_case) {
 For the word form the read order is: opcode `0x100`, source brief extension
 `0x102`, source word, destination abs.L high, destination abs.L low; one write
 at the destination address. Assert `run.instructions == 1`,
-`after.pc == 0x104` (opcode + 1 source extension + 2 dest extensions = 4 bytes
+`after.pc == 0x108` (opcode + 1 source extension + 2 dest extensions = 8 bytes
 past `0x100`), and flags `0x2710` / `0x2714` / `0x2718` for normal / zero /
 negative results (see `test_semantics.c:35356, 35458`).
 
@@ -225,7 +225,7 @@ assert_unobserved_encoding_has_no_side_effect(
 
 New neighbors to keep closed: `MOVE.B (d8,PC,Xn),(xxx).L` (`0x13fb`),
 `MOVE.W (d16,PC),(xxx).L` (`0x33fa`), `MOVE.W (d8,PC,Xn),(xxx).W` (`0x31fb`),
-`MOVE.W (d8,PC,Xn),(An)` (`0x315b`), `MOVE.W (d8,PC,Xn),d16(An)` (`0x317b`),
+`MOVE.W (d8,PC,Xn),(A0)` (`0x30bb`), `MOVE.W (d8,PC,Xn),d16(An)` (`0x317b`),
 and a full-format/scaled extension (`extension & 0x0700 != 0`) — all must return
 `OWNED_CPU_UNSUPPORTED_OPCODE` with zero cycles, zero writes, unchanged
 PC/SR/registers (helper at `test_semantics.c:39948-39980`).
@@ -246,8 +246,9 @@ else if (strcmp(argv[2],
 2. Full-suite `RUN_TEST(...)` block (`test_semantics.c:45423-45425`).
 
 **Regression controls (D-03):** leave the existing `suba_*`, `movea_*` and
-`ori_long_*` tests untouched; their names are already registered in
-`CMakeLists.txt:133-210`.
+`ori_long_*` tests untouched. `suba_*` and `ori_long_*` are named CTests in
+`CMakeLists.txt:133-210`; the `movea_*` functions are `RUN_TEST` entries inside
+the `owned_cpu_semantics` CTest and have no individually named CTest.
 
 ---
 
