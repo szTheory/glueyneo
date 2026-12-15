@@ -98,7 +98,8 @@ def _require(condition: bool, token: str) -> None:
 
 def _decimal_field(fields: dict[str, str], name: str) -> int:
     value = fields[name]
-    _require(value.isdigit() and len(value) <= 10, "invalid first fault field")
+    _require(re.fullmatch(r"[0-9]{1,10}", value) is not None,
+             "invalid first fault field")
     return int(value)
 
 
@@ -121,8 +122,12 @@ def parse_first_fault_line(line: object, active_frames: int) -> dict[str, object
     _require(type(active_frames) is int and
              0 <= active_frames <= MAX_ACTIVE_FRAMES,
              "invalid active frame count")
-    _require(isinstance(line, str) and 0 < len(line.encode()) <= MAX_FAULT_LINE_BYTES,
-             "invalid first fault line")
+    _require(isinstance(line, str), "invalid first fault line")
+    try:
+        line_bytes = len(line.encode())
+    except UnicodeEncodeError as error:
+        raise NeoBombermanError("invalid first fault line") from error
+    _require(0 < line_bytes <= MAX_FAULT_LINE_BYTES, "invalid first fault line")
     marker = line.find(FIRST_FAULT_MARKER)
     _require(marker >= 0, "missing first fault marker")
     tail = line[marker + len(FIRST_FAULT_MARKER):]

@@ -598,6 +598,15 @@ class FirstFaultParsingTests(unittest.TestCase):
             with self.assertRaises(qnb.NeoBombermanError):
                 qnb.parse_first_fault_line(line, 1)
 
+    def test_unicode_digit_field_is_rejected(self) -> None:
+        line = first_fault_line().replace("valid=1", "valid=²")
+        with self.assertRaises(qnb.NeoBombermanError):
+            qnb.parse_first_fault_line(line, 1)
+
+    def test_lone_surrogate_line_is_rejected(self) -> None:
+        with self.assertRaises(qnb.NeoBombermanError):
+            qnb.parse_first_fault_line("\ud800" + first_fault_line(), 1)
+
     def test_invalid_active_frame_count_is_rejected(self) -> None:
         for value in (-1, qnb.MAX_ACTIVE_FRAMES + 1, True, "432"):
             with self.assertRaises(qnb.NeoBombermanError):
