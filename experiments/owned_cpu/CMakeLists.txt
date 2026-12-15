@@ -208,6 +208,48 @@ add_test(NAME owned_cpu_ori_long_immediate_extension_fault
 set_tests_properties(owned_cpu_ori_long_immediate_extension_fault PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_to_data_register
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_to_data_register_xors_all_destinations_in_16_cycles)
+set_tests_properties(owned_cpu_eori_long_immediate_to_data_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_eori_long_immediate_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_counter_overflow
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_counter_overflow_follows_both_extension_words)
+set_tests_properties(owned_cpu_eori_long_immediate_counter_overflow PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_extension_fault
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_extension_fault_is_atomic)
+set_tests_properties(owned_cpu_eori_long_immediate_extension_fault PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_byte_pc_indexed_source
+  COMMAND owned_cpu_semantics --test
+          cmp_byte_pc_indexed_source_to_data_register_uses_14_cycles)
+set_tests_properties(owned_cpu_cmp_byte_pc_indexed_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_byte_pc_indexed_neighbors
+  COMMAND owned_cpu_semantics --test
+          cmp_byte_pc_indexed_source_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_cmp_byte_pc_indexed_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_byte_pc_indexed_boundaries
+  COMMAND owned_cpu_semantics --test
+          cmp_byte_pc_indexed_source_boundaries_are_atomic)
+set_tests_properties(owned_cpu_cmp_byte_pc_indexed_boundaries PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_or_word_pc_indexed_source
   COMMAND owned_cpu_semantics --test
           or_word_pc_indexed_source_to_data_register_ors_in_14_cycles)

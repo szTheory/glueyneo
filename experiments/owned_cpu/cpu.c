@@ -483,6 +483,15 @@ static unsigned cmp_data_alterable_memory_source_width(uint16_t opcode) {
     return opmode == 0u ? 1u : opmode == 1u ? 2u : 4u;
 }
 
+static int cmp_byte_pc_indexed_source_to_data_register(uint16_t opcode) {
+    /* Exact observed form CMP.B (d8,PC,Xn),Dn (opcode 0xBC3B, destination
+     * D6). The PC brief-index source (mode 7/reg 3) is not a data-alterable
+     * memory EA, so this form stays outside the shared CMP memory family and
+     * is_data_alterable_memory_ea is not widened. The mask fixes byte size
+     * (bit 8 and bits 7-6 clear) and EA 111011, varying only the Dn field. */
+    return (opcode & UINT16_C(0xf1ff)) == UINT16_C(0xb03b);
+}
+
 static unsigned cmpa_data_alterable_memory_source_width(uint16_t opcode) {
     if ((opcode & UINT16_C(0xf000)) != UINT16_C(0xb000)) return 0u;
     const unsigned opmode = (unsigned)((opcode >> 6) & 7u);
@@ -5973,6 +5982,39 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         if (destination < source) flags = (uint16_t)(flags | SR_C);
         cpu->sr = flags;
         *cycles = UINT64_C(16);
+    } else if (cmp_byte_pc_indexed_source_to_data_register(*opcode)) {
+        /* CMP.B (d8,PC,Xn),Dn (reached by the bounded Phase 14 The Last
+         * Blade boot window at PC 0x6A4C0, opcode 0xBC3B). PRM §4 CMP
+         * pp. 4-75 to 4-76 defines destination-minus-source byte flags,
+         * preserving X and both operands. UM Rev. 9.1 Table 8-4 p. 8-4
+         * gives the CMP.B base 4(1/0); Table 8-1 p. 8-2 supplies the
+         * 10(2/0) brief PC-indexed byte EA cost, totaling 14(3/0). The
+         * source resolver applies the extension-word PC base and signed
+         * d8/index; An-direct, displacement and scaled-index neighbors
+         * stay fail-closed. Byte accesses have no odd-address fault. */
+        data_alterable_memory_ea ea;
+        status = resolve_memory_to_register_source_ea(
+            cpu, *opcode, &cursor, 1u, &ea);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const uint64_t total_cycles = UINT64_C(4) + ea.address_cycles;
+        status = preflight_event(cpu, STEP_INSTRUCTION, total_cycles, 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        uint8_t source = 0u;
+        status = read_byte(cpu, ea.address, &source);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        const unsigned data_register = (unsigned)((*opcode >> 9) & 7u);
+        const uint8_t destination =
+            (uint8_t)cpu->data_registers[data_register];
+        set_compare_flags(cpu, destination, source, 1u);
+        *cycles = total_cycles;
     } else if (cmp_data_alterable_memory_source_width(*opcode) != 0u) {
         /* CMP byte/word/long memory source to Dn shares the selected CPU's
          * seven data-alterable EAs. UM Rev. 9.1 Table 8-4 p. 8-4 gives base
@@ -7478,11 +7520,43 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
             (uint32_t)result;
         set_move_word_flags(cpu, result);
         *cycles = UINT64_C(8);
+    } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0a80)) {
+        /* EORI.L #<data>,Dn (reached by the bounded Phase 14 The Last Blade
+         * boot window at PC 0x4A44E, opcode 0x0A80). PRM §4 EORI pp. 4-101
+         * to 4-102 defines the 32-bit exclusive OR, N/Z from the result,
+         * V/C cleared and X unaffected. UM Rev. 9.1 Table 8-5 p. 8-5 gives
+         * the MC68000 value of 16 clocks and three instruction-word reads
+         * (opcode plus both immediate words); the pinned Musashi table's
+         * 14-clock column is the 68010. Fetch both immediate words before
+         * preflight; An-direct, PC-relative and reserved-size destinations
+         * remain unsupported. The Dn field (bits 2-0) is the same
+         * instruction form observed at D0, matching the EORI.B/EORI.W and
+         * ORI.L register admissions. */
+        uint16_t immediate_high = 0u;
+        uint16_t immediate_low = 0u;
+        status = fetch_word(cpu, &cursor, &immediate_high);
+        if (status == OWNED_CPU_OK)
+            status = fetch_word(cpu, &cursor, &immediate_low);
+        if (status != OWNED_CPU_OK) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
+            return status;
+        }
+        status = preflight_event(cpu, STEP_INSTRUCTION, UINT64_C(16), 1u, 0u);
+        if (status != OWNED_CPU_OK) return status;
+        const unsigned destination_register = (unsigned)(*opcode & 7u);
+        const uint32_t immediate =
+            ((uint32_t)immediate_high << 16) | (uint32_t)immediate_low;
+        const uint32_t result =
+            cpu->data_registers[destination_register] ^ immediate;
+        cpu->data_registers[destination_register] = result;
+        set_move_flags(cpu, result);
+        *cycles = UINT64_C(16);
     } else if ((*opcode & UINT16_C(0xfff8)) == UINT16_C(0x0a00)) {
         /* EORI.B #<data>,Dn (plan 05-22, guest-observed). This register form
-         * handles byte operations; EORI.W Dn is decoded above and the
-         * separate immediate-to-memory and CCR families are decoded apart.
-         * EORI.L Dn remains unsupported. PRM §4 EORI, pp. 4-101 to 4-102:
+         * handles byte operations; EORI.W and EORI.L Dn are decoded above and
+         * the separate immediate-to-memory and CCR families are decoded apart.
+         * PRM §4 EORI, pp. 4-101 to 4-102:
          * Dn[7:0] XOR the extension's low byte, preserve Dn[31:8] and X, set
          * N/Z from the byte, and clear V/C. UM Rev. 9.1 Table 8-5 p. 8-5:
          * EORI byte to Dn 8(2/0). */
