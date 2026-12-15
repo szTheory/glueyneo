@@ -19279,6 +19279,40 @@ static void or_word_pc_indexed_extension_fault_and_preflight_are_atomic(void) {
                             after.data_registers[0]);
     TEST_ASSERT_EQUAL_HEX16(before.sr, after.sr);
     tearDown();
+
+    /* An odd effective address enters the address-exception preflight before
+     * any operand access. If that preflight overflows the counters, the run
+     * must still report the faulting PC and opcode instead of stale context. */
+    setUp();
+    create_cpu();
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK,
+                      reset_with_program(program, sizeof(program)));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_capture_state(cpu, &before));
+    before.data_registers[0] = UINT32_C(0x89abcdef);
+    before.data_registers[1] = UINT32_C(1); /* resolves the source to 0x103 */
+    before.sr = UINT16_C(0x271f);
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_restore_state(cpu, &before));
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_test_seed_counters(
+        cpu, 0u, 0u, 0u, 0u, UINT64_MAX - UINT64_C(49)));
+    const size_t odd_reads = memory.reads;
+    const owned_cpu_run_result odd_overflow = owned_cpu_run(cpu, UINT64_C(14));
+    TEST_ASSERT_EQUAL(OWNED_CPU_COUNTER_OVERFLOW, odd_overflow.reason);
+    TEST_ASSERT_EQUAL_UINT64(0u, odd_overflow.elapsed_cycles);
+    TEST_ASSERT_EQUAL_UINT64(0u, odd_overflow.instructions);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), odd_overflow.fault_pc);
+    TEST_ASSERT_EQUAL_HEX16(UINT16_C(0x807b),
+                            odd_overflow.instruction_register);
+    TEST_ASSERT_EQUAL_UINT(odd_reads + 2u, memory.reads);
+    TEST_ASSERT_EQUAL_UINT(0u, memory.write_attempts);
+    owned_cpu_observation odd_after;
+    TEST_ASSERT_EQUAL(OWNED_CPU_OK, owned_cpu_observe(cpu, &odd_after));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_C(0x0100), odd_after.pc);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[0],
+                            odd_after.data_registers[0]);
+    TEST_ASSERT_EQUAL_HEX32(before.data_registers[1],
+                            odd_after.data_registers[1]);
+    TEST_ASSERT_EQUAL_HEX16(before.sr, odd_after.sr);
+    tearDown();
 }
 
 /* Guest-observed ADD.B Dn,(d8,An,Xn). PRM §4 ADD, pp. 4-3 to 4-5, defines

@@ -8033,11 +8033,11 @@ static owned_cpu_status execute_one(owned_cpu *cpu, uint32_t *next_pc, uint16_t 
         }
         const uint64_t total_cycles = UINT64_C(4) + source_ea.address_cycles;
         if ((source_ea.address & UINT32_C(1)) != 0u) {
+            cpu->fault_pc = instruction_pc;
+            cpu->instruction_register = *opcode;
             status = preflight_event(cpu, STEP_ADDRESS_EXCEPTION,
                                      EXCEPTION_ADDRESS_ERROR_CYCLES, 0u, 0u);
             if (status != OWNED_CPU_OK) return status;
-            cpu->fault_pc = instruction_pc;
-            cpu->instruction_register = *opcode;
             status = enter_address_exception(cpu, instruction_pc, *opcode,
                                              source_ea.address, 0, 1);
             if (status != OWNED_CPU_OK) return status;
