@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 13
 current_phase_name: Neo Bomberman playable route
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: Completed 13-01-PLAN.md
-last_updated: "2026-12-15T01:26:05.890Z"
+stopped_at: Completed 13-02-PLAN.md
+last_updated: "2026-12-15T01:32:10.502Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 12 complete, transitioned to Phase 13
-state_head: 2c97be7c8c00eb552e5d556ac89a28295dab25d5
+state_head: 3e081e9c71f96cefc9f2f2f22fef0d7ff9b4e6e5
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 8
-  completed_plans: 5
+  completed_plans: 6
   percent: 40
 ---
 
@@ -32,7 +32,7 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 13 — Neo Bomberman playable route
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 4
 Status: Ready to execute
 Last activity: 2026-12-14 — Plan 13-01 complete
@@ -997,6 +997,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 12 P01 | ~10min | 3 tasks | 8 files |
 | Phase 12 P02 | ~35min | 3 tasks | 5 files |
 | Phase 13 P01 | ~30min | 3 tasks | 8 files |
+| Phase 13 P02 | ~15min | 2 tasks | 3 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1279,6 +1280,9 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 12]: Admit the self-contained .gnmv bundle to process-local BSV replay alongside ZIP via one route predicate.
 - [Phase 12]: Keep one deterministic 1801-mask schedule as the source for the offline replay and the prepared frontend route.
 - [Phase 13]: Admit only the measured ORI.L #imm,Dn and OR.W (d8,PC,Xn),Dn route-blocking forms; invalid and unadmitted neighbors stay fail-closed.
+- [Phase 13]: Added a self-contained Neo Bomberman driver rather than parameterizing the verified Last Resort driver; the Last Resort driver and its rights rows stay byte-identical to HEAD.
+- [Phase 13]: Kept the frozen route offsets (coin@1-8, start@599-606, right+bomb@900-939, left+bomb@1150-1189, right+bomb@1400-1439) and named the masks RIGHT_BOMB_MASK/LEFT_BOMB_MASK.
+- [Phase 13]: Rebuilt both Release cores from HEAD; the observation core replays the generic bundle to schedule-end in 120 frames with a null fault line.
 
 ### Blockers
 
@@ -1450,8 +1454,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T01:26:05.759Z
-**Stopped at:** Completed 13-01-PLAN.md
+**Last session:** 2026-12-15T01:32:10.337Z
+**Stopped at:** Completed 13-02-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
