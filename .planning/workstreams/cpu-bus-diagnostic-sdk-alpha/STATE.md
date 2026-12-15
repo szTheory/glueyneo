@@ -6,11 +6,11 @@ current_phase: 14
 current_phase_name: CPU and board coverage for the new titles
 current_plan: Not started
 status: planning
-stopped_at: Phase 13 complete, ready to plan Phase 14
-last_updated: "2026-12-15T17:55:18.850Z"
+stopped_at: Phase 14 context gathered
+last_updated: "2026-12-15T17:59:18.075Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 13 complete, transitioned to Phase 14
-state_head: ec951086a557574f0d1c6c961f5c2b716847ee74
+state_head: cf6442fdd1daa66752380dc3c64e5bd1fe6201fe
 progress:
   total_phases: 5
   completed_phases: 2
@@ -1462,9 +1462,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T02:34:30.894Z
-**Stopped at:** Phase 13 complete, ready to plan Phase 14
-**Resume file:** None
+**Last session:** 2026-12-15T17:59:17.761Z
+**Stopped at:** Phase 14 context gathered
+**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/14-cpu-and-board-coverage-for-the-new-titles/14-CONTEXT.md
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
