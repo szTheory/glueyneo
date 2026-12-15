@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 14
 current_phase_name: CPU and board coverage for the new titles
-current_plan: Not started
+current_plan: "1"
 status: executing
-stopped_at: Phase 14 context gathered
-last_updated: "2026-12-15T19:20:11.881Z"
+stopped_at: Completed 14-01-PLAN.md
+last_updated: "2026-12-15T19:37:28.970Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 13 complete, transitioned to Phase 14
-state_head: 32999e9131c1a6fd1279ad4d60762fe429b285b7
+last_activity_desc: 14-01 complete; MOVE.W PC-indexed form admitted, native schedule advanced
+state_head: 5694db371d025ed04ece986f4ef959cd1c52dffc
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 12
-  completed_plans: 8
+  completed_plans: 9
   percent: 40
 ---
 
@@ -26,16 +26,16 @@ progress:
 See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installed workstream closeout contract. This workstream's current state and [closeout](milestones/v0.2-CLOSEOUT.md) supersede its pre-archive routing for v0.2.
 
 **Core value:** Trustworthy Neo Geo emulation that other software can embed easily.
-**Current focus:** Phase 13 — Neo Bomberman playable route
+**Current focus:** Phase 14 — CPU and board coverage for the new titles
 **Last completed milestone:** v0.2 — Playable continuation and durable saves, `override_closeout`, 2026-10-30.
 
 ## Current Position
 
-Phase: 14 (CPU and board coverage for the new titles) — READY TO EXECUTE
-Current Plan: Not started
+Phase: 14 (CPU and board coverage for the new titles) — EXECUTING
+Current Plan: 1
 Total Plans in Phase: 4
-Status: Ready to execute
-Last activity: 2026-12-15 — Phase 13 complete, transitioned to Phase 14
+Status: Executing
+Last activity: 2026-12-15 — 14-01 complete (MOVE.W PC-indexed form admitted; native schedule advanced past PC 0x2D1E)
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1000,6 +1000,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 13 P02 | ~15min | 2 tasks | 3 files |
 | Phase 13 P03 | ~25min | 2 tasks | 4 files |
 | Phase 13 P04 | ~8min | 3 tasks | 0 files |
+| Phase 14 P01 | ~12min | 3 tasks | 11 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1291,6 +1292,8 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 13]: The actual run and deterministic replay both bind to the one prepared 1801-mask schedule and the HEAD-built observation core; no calibration run or calibration schedule was used.
 - [Phase 13]: The prepare-time neobombe-plan.json core hash predates the 13-02 rebuild; the driver recomputes receipt identities at run time, so actual and replay agree on core 115b40ad.
 - [Phase 13]: The non-empty PCM is the padded56 RIFF/WAVE recording under captures/recordings despite its .mkv name; the 56-byte frontend-audio-callback.wav is the allowed empty startup segment.
+- [Phase 14]: Admitted exact MOVE.W (d8,PC,Xn),(xxx).L (0x33FB) through a dedicated 26-clock executor; is_data_alterable_memory_ea is not widened and the five neighbor/boundary CTests stay fail-closed.
+- [Phase 14]: The bounded native The Last Blade schedule now starts and completes 314 active frames before a new open site at PC 0x4A44E / opcode 0x0A80, recorded in the path-free build/phase14/first-fault-ledger.json for plan 14-02.
 
 ### Blockers
 
@@ -1462,9 +1465,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T17:59:17.761Z
-**Stopped at:** Phase 14 context gathered
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/14-cpu-and-board-coverage-for-the-new-titles/14-CONTEXT.md
+**Last session:** 2026-12-15T19:36:51.980Z
+**Stopped at:** Completed 14-01-PLAN.md
+**Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 

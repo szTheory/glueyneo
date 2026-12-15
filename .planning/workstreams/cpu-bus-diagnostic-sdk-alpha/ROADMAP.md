@@ -76,11 +76,11 @@ Plans:
 
 - [ ] Implement and regression-test the owned CPU/board behavior the new titles require, including the recorded `MOVEA.W`/`SUBA.L` coverage and first-fault sites.
 
-**Plans:** 4 plans
+**Plans:** 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 14-01-PLAN.md — Admit `MOVE.W (d8,PC,Xn),(xxx).L`, add the Last Blade driver, and seed the first-fault ledger
+- [x] 14-01-PLAN.md — Admit `MOVE.W (d8,PC,Xn),(xxx).L`, add the Last Blade driver, and seed the first-fault ledger
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 14-02-PLAN.md — Bounded discovery loop with fixed-or-deferred ledger closure
