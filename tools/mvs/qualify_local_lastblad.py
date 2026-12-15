@@ -227,8 +227,9 @@ def set_disposition(ledger_path: Path, disposition: str, note: str, *,
     ``component``/``stage``/``reason``/``active_frames``. The update sets
     ``disposition``, the boolean ``fixed_here`` and either ``fix`` (fixed) or
     ``deferred_reason`` (deferred), removing the other key. A missing or
-    ambiguous match, an unknown closing disposition and an absolute path in the
-    note all fail closed. The ledger keeps unrelated keys and stays path-free.
+    ambiguous match, an already-closed site, an unknown closing disposition and
+    an absolute path in the note or decoded form all fail closed. The ledger
+    keeps unrelated keys and stays path-free.
     """
     _require(disposition in CLOSING_DISPOSITIONS, "unknown closing disposition")
     _require(isinstance(note, str) and bool(note), "invalid ledger note")
@@ -265,6 +266,7 @@ def set_disposition(ledger_path: Path, disposition: str, note: str, *,
     _require(len(matches) == 1, "ledger site is ambiguous")
 
     site = matches[0]
+    _require(site.get("disposition") == "open", "ledger site is already closed")
     site["disposition"] = disposition
     site["fixed_here"] = disposition == "fixed"
     if disposition == "fixed":
