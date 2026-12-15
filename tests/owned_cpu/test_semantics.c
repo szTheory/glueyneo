@@ -19158,10 +19158,10 @@ static void or_word_pc_indexed_source_neighbors_stay_unsupported(void) {
     } neighbors[] = {
         {{0x80u, 0x3bu, 0x00u, 0x00u}, "OR.B (d8,PC,Xn),D0"},
         {{0x80u, 0xbbu, 0x00u, 0x00u}, "OR.L (d8,PC,Xn),D0"},
-        {{0x80u, 0x3au, 0x00u, 0x00u}, "OR.W (d16,PC),D0"},
-        {{0x80u, 0x3cu, 0x00u, 0x01u}, "OR.W #imm,D0"},
-        {{0x80u, 0x3bu, 0x01u, 0x00u}, "OR.W full-format PC index,D0"},
-        {{0x80u, 0x3bu, 0x02u, 0x00u}, "OR.W scaled PC index,D0"},
+        {{0x80u, 0x7au, 0x00u, 0x00u}, "OR.W (d16,PC),D0"},
+        {{0x80u, 0x7cu, 0x00u, 0x01u}, "OR.W #imm,D0"},
+        {{0x80u, 0x7bu, 0x01u, 0x00u}, "OR.W full-format PC index,D0"},
+        {{0x80u, 0x7bu, 0x02u, 0x00u}, "OR.W scaled PC index,D0"},
     };
     for (size_t index = 0u; index < sizeof(neighbors) / sizeof(neighbors[0]); ++index) {
         setUp();
