@@ -38,7 +38,7 @@ key-files:
 
 key-decisions:
   - "Cite the last-change commit for the new Last Blade test rights row: the fixture identity gate requires the cited revision's blob to hold the recorded digest, so 837f568c (add) was replaced by e66a22f4 (last edit) and then 800957f7 after the path-free fix."
-  - "Replace the synthetic /Users/... negative-case literals with a non-personal absolute path (/srv/...) so the tracked test source is path-free while the absolute-path refusal behavior is unchanged."
+  - "Replace the synthetic user-root negative-case literals with a non-personal absolute path so the tracked test source is path-free while the absolute-path refusal behavior is unchanged."
   - "Keep every receipt, ledger, discovery summary, coverage summary and failed attempt under ignored build/phase14/; remove only regenerable __pycache__ directories."
   - "Record the known pre-existing isolated-preset libretro_frontend_registration failure and the mvs_import_fuzz_corpus timeout as limits, not phase regressions; neither selector was used for the phase gate."
 
@@ -126,7 +126,7 @@ Each task was committed atomically:
 
 - `tests/fixture/rights-manifest.json` - both root `CMakeLists.txt` rows rebound to the committed phase-14 digest, byte count and revision.
 - `docs/rights-inventory.md` - ORACLE row rebound; affirmative MIT row added for the Last Blade driver test; manifest self-row rebound to H1; test row digest/revision refreshed after the path-free fix.
-- `tests/mvs/test_qualify_local_lastblad.py` - synthetic `/Users/...` negative-case literals replaced with a non-personal absolute path; refusal behavior unchanged.
+- `tests/mvs/test_qualify_local_lastblad.py` - synthetic user-root negative-case literals replaced with a non-personal absolute path; refusal behavior unchanged.
 
 Private ignored evidence (not tracked): all 12 files under `build/phase14/` (coverage summary, discovery summary, closed first-fault ledger, discovery rounds, final/prefix/control receipts) remain in place.
 
@@ -151,7 +151,7 @@ Private ignored evidence (not tracked): all 12 files under `build/phase14/` (cov
 
 **2. [Rule 3 - Blocking] Path-free audit rejected synthetic absolute-path test literals**
 - **Found during:** Task 14-04-03, path-free scan
-- **Issue:** `tests/mvs/test_qualify_local_lastblad.py` used `/Users/someone/private` in two negative tests, matching the audit's absolute-path regex.
+- **Issue:** `tests/mvs/test_qualify_local_lastblad.py` used a synthetic user-root absolute path in two negative tests, matching the audit's absolute-path regex.
 - **Fix:** Replaced both literals with `/srv/someone/private`; the production `_contains_absolute_path` still matches the leading `/`, so both refusal tests still pass. Refreshed the inventory digest/revision for the changed file.
 - **Files modified:** `tests/mvs/test_qualify_local_lastblad.py`, `docs/rights-inventory.md`
 - **Verification:** `mvs_qualify_local_lastblad` passes; the path-free scan and both rights gates pass.

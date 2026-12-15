@@ -86,7 +86,7 @@ No necessity findings: the dead base-update branches are unreachable code (categ
 #### IN-06: The path-free regex misses embedded absolute paths under unlisted roots
 
 **File:** `tools/mvs/qualify_local_lastblad.py:48-49`, `tools/mvs/qualify_local_lastblad.py:61-62`
-**Issue:** `_ABSOLUTE_PATH` rejects a leading `/`, a drive prefix, a UNC prefix, or an embedded path only when the root is one of `Users|home|private|tmp|var|etc|opt|Volumes`. `"copied from /srv/data/rom.zip"`, `"see /mnt/games/x"` and `"from /root/x"` all pass (confirmed). Note the earlier example `"/srv/private/rom.zip"` is actually caught because it contains `/private/`; use an unlisted-root example instead. This weakens the WR-01 guarantee.
+**Issue:** `_ABSOLUTE_PATH` rejects a leading `/`, a drive prefix, a UNC prefix, or an embedded path only when the root is one of `Users|home|private|tmp|var|etc|opt|Volumes`. `"copied from /srv/data/rom.zip"`, `"see /mnt/games/x"` and `"from /root/x"` all pass (confirmed). An example under one of the enumerated roots is caught; an unlisted root is not. This weakens the WR-01 guarantee.
 **Fix:** Reject any token that begins with `/` or matches `(?<!\w)/[A-Za-z0-9_.-]+/`, rather than enumerating roots.
 
 #### IN-07: Duplicate no-op and clean no-op are indistinguishable on the CLI

@@ -270,7 +270,7 @@ class RecordNativeFaultTests(unittest.TestCase):
             with self.assertRaises(qlb.LastBladeError):
                 qlb.record_native_fault(
                     receipt_path, root / "ledger.json", "fixed",
-                    "/Users/private/media/rom.bin", "admitted")
+                    "/srv/media/rom.bin", "admitted")
             self.assertFalse((root / "ledger.json").exists())
 
     def test_re_recording_same_receipt_is_a_duplicate_no_op(self) -> None:
@@ -407,7 +407,7 @@ class SetDispositionTests(unittest.TestCase):
             with self.assertRaises(qlb.LastBladeError):
                 qlb.set_disposition(
                     ledger_path, "fixed", "admitted", pc=304206, opcode=2688,
-                    decoded_form="/Users/private/media/rom.bin")
+                    decoded_form="/srv/media/rom.bin")
 
     def test_refuses_already_closed_site(self) -> None:
         with _temporary_build_directory() as tmp:
