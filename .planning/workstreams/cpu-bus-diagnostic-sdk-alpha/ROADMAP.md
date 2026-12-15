@@ -76,7 +76,7 @@ Plans:
 
 - [ ] Implement and regression-test the owned CPU/board behavior the new titles require, including the recorded `MOVEA.W`/`SUBA.L` coverage and first-fault sites.
 
-**Plans:** 2/4 plans executed
+**Plans:** 3/4 plans executed
 
 Plans:
 **Wave 1**
@@ -86,7 +86,7 @@ Plans:
 - [x] 14-02-PLAN.md — Bounded discovery loop with fixed-or-deferred ledger closure
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 14-03-PLAN.md — Final all-title native coverage receipts and path-free summary
+- [x] 14-03-PLAN.md — Final all-title native coverage receipts and path-free summary
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 14-04-PLAN.md — Regression, inventory and rights cascade with private-evidence cleanup
