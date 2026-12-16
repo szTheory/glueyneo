@@ -860,12 +860,12 @@
       },
       {
         "path": "tests/libretro/retroarch_smoke.py",
-        "bytes": 679714,
-        "sha256": "b5a9bb54380e1eae232ea344ea43939420e47b85aaf29b47fab044cc2be9b1ff",
+        "bytes": 680008,
+        "sha256": "9d5bf1536d5529662c572115e97ab07502bf13cdc344794d44975dabfd429dd8",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "221de48dcb33026bbcff9d5316a1e346cd1091e1"
+        "source_revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
       },
       {
         "path": "tests/libretro/state_safety.c",
@@ -896,12 +896,12 @@
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
-        "bytes": 508600,
-        "sha256": "863b8822cbf46256c8f214f7cc766f56813c3367e459bb2727c2c4408a661b51",
+        "bytes": 508608,
+        "sha256": "41b263e71ac851d5ecf4b61e49e0152149b651a4a600324d7c1b673ae99da69b",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
-        "source_revision": "dbfdb798cc823a441201be937213ab9931144b7e"
+        "source_revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
@@ -1121,12 +1121,12 @@
       },
       {
         "path": "tools/mvs/qualify_local_lb2.py",
-        "bytes": 636989,
-        "sha256": "b0e263dec21809aaa664bdfc30f1d092386d1716a3fbb62c539c04e4a24be5e8",
+        "bytes": 637527,
+        "sha256": "29d95d91b6451f01c0bcb93fabfe9802e78e86a756cff2435ff3c10c048777d1",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
-        "source_revision": "dbfdb798cc823a441201be937213ab9931144b7e"
+        "source_revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
       },
       {
         "path": "tools/public_content.py",
