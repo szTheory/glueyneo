@@ -7835,7 +7835,7 @@ static void assert_foreign_save_rejection_preserves(
     assert(gn_mvs_save_import_baseline_v1(target, foreign_envelope,
             GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail, sizeof(detail)) ==
            expected_status);
-    assert(detail.reason == (uint32_t)expected_reason);
+    assert((uint32_t)detail.reason == (uint32_t)expected_reason);
     size_t after_written = 0u;
     assert(gn_state_capture_v1(target, state_after, state_capacity,
             &after_written, NULL, 0u) == GN_STATUS_OK &&
