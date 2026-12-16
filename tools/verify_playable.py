@@ -1104,7 +1104,8 @@ def _player_contract_errors(sources: dict[str, str]) -> list[str]:
 
     if ("[first-play guide](docs/first-play.md)" not in readme or
             "private media acceptance" not in readme_flat.lower() or
-            "no released Libretro core/info package" not in readme_flat):
+            "official v0.4.0 player archive delivers the matching Libretro core and .info pair"
+            not in readme_flat):
         errors.append("README does not lead to the guide or state the release boundary")
     if ("private media acceptance" not in guide_flat.lower() or
             "remain pending" not in guide_flat.lower() or

@@ -1,29 +1,39 @@
 # First play from a local build
 
-This guide installs the Libretro adapter built from this source tree. The
-published native SDK archives are not RetroArch cores, and there is no released
-Libretro core/info pair. Start with the selected Metal Slug X (MSX) ZIP and its
-locally qualified opening route below. Qualification covers that bounded route
-in RetroArch 1.22.2 on macOS arm64; other titles, routes and frontend platforms
-remain unqualified. The later-revision Last Blade 2 source profile is also
-implemented; its current-source route, audio, fresh-process restore and both
-SRAM policies pass the same bounded local macOS arm64 qualification with
-privately retained receipts. Its private media acceptance, other frontend
-platforms and general game compatibility remain pending. Player-package publication follows a
-separate shipping gate. No game or BIOS files are included.
+This guide installs the Libretro adapter, either from the official v0.4.0 player
+archive or from this source tree. The official v0.4.0 player archive is a
+schema-v2 release that pairs the matching Libretro core with its `.info`
+metadata; the published native SDK archives are not RetroArch cores. Start with
+the selected Metal Slug X (MSX) ZIP and its locally qualified opening route
+below. Qualification covers that bounded route in RetroArch 1.22.2 on macOS
+arm64; other titles, routes and frontend platforms remain unqualified. The
+later-revision Last Blade 2 source profile is also implemented; its
+current-source route, audio, fresh-process restore and both SRAM policies pass
+the same bounded local macOS arm64 qualification with privately retained
+receipts. Its private media acceptance, other frontend platforms and general
+game compatibility remain pending. No game or BIOS files are included.
 Use media only when you have the right to use it.
 
-## Install the labeled player prerelease
+## Install the official player archive
 
-The interim `v0.4.1-player.1` prerelease is a labeled, unsigned and
-not-notarized macOS arm64 player build. It is separate from the native SDK
-archives and is not a stable release. Download it with a command-line client,
-verify the published assets with `shasum -a 256 -c SHA256SUMS`, and follow the
-[macOS install guide](install-macos.md) for the `cores/`, `info/` and `system/`
-destinations. That guide also covers the `neogeo.zip` roles, the Load Core →
-Glueyneo → Load Content route, and the `glueyneo: MVS first fault:` line.
-It contains no game or BIOS files. The source-build route below remains the
-development path.
+The official v0.4.0 player archive is an unsigned and not-notarized schema-v2
+release. It is separate from the native SDK archives. Download
+`glueyneo-player-0.4.0-<platform>.tar.gz` and its `.sha256` sidecar, verify the
+sidecar, then extract the `core/` and `info/` members and cross-check the
+release `release-manifest.json`:
+
+```sh
+shasum -a 256 -c glueyneo-player-0.4.0-macos-arm64.tar.gz.sha256
+tar -xzf glueyneo-player-0.4.0-macos-arm64.tar.gz
+# archive members: core/, info/, docs/first-play.md, LICENSE, licenses/,
+# artifact-manifest.json; release-manifest.json lists the exact digests
+```
+
+Follow the [macOS install guide](install-macos.md) for the `cores/`, `info/`
+and `system/` destinations. That guide also covers the `neogeo.zip` roles, the
+Load Core → Glueyneo → Load Content route, and the `glueyneo: MVS first fault:`
+line. It contains no game or BIOS files. The source-build route below remains
+the development path.
 
 ## Build the core and metadata
 

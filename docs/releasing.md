@@ -3,7 +3,12 @@
 The root `.release-please-manifest.json` is the release version source. CMake
 reads the same file when configuring the package. The pinned Release Please
 configuration creates a draft and forces the version tag to exist so its target
-can be checked before any artifact is trusted.
+can be checked before any artifact is trusted. The manifest tip value is the
+last released version (`0.2.3`); it is not the override. Force the next official
+version with an empty commit whose body carries `Release-As: 0.4.0`. Do not add
+the deprecated `release-as` config key and do not hand-edit the manifest to
+`0.4.0`. Release Please writes `0.4.0` in its release PR; the release workflow
+then requires the tag, source commit and manifest version to agree.
 
 On each `main` push, the serialized release workflow runs Release Please and
 queries GitHub for the manifest's tag even when the action reports no new
@@ -86,11 +91,11 @@ Separate local qualification covers the selected MSX opening ZIP route,
 including movement, firing/release, scrolling/composition and representative
 sound in pinned macOS arm64 RetroArch. The current-source Last Blade 2 route,
 audio, fresh-process restore and both SRAM policies pass the bounded local
-macOS arm64 qualification with privately retained receipts. Player delivery and
-anonymous-download qualification remain pending the separate shipping workflow
-after phase verification.
-The published v0.2.1 package remains
-diagnostic-only. See the aggregate hosted CI
+macOS arm64 qualification with privately retained receipts. The official v0.4.0
+release delivers the schema-v2 player archives, their SHA-256 sidecars and
+`release-manifest.json` through the same staging and downloaded-consumer gates.
+Private media acceptance and general game compatibility remain pending. The
+published v0.2.1 package remains diagnostic-only. See the aggregate hosted CI
 measurements in [the testing guide](testing.md#current-platform-and-cost-evidence).
 
 For a failed staging or verification run, rerun that workflow run or dispatch
@@ -161,10 +166,12 @@ the current guard and archive scanner do not cover every such layout, and a
 clean scan does not qualify an unrecognized workspace. Separate path coverage
 and artifact validation are required before claiming those workspace profiles.
 
-## Interim player prerelease
+## Historical interim player prerelease (superseded by the official v0.4.0 release)
 
-An interim player prerelease publishes the exact player artifact for an
-in-progress milestone without using the official `main`-based release flow.
+An interim player prerelease published the exact player artifact for an
+in-progress milestone without using the official `main`-based release flow. The
+official v0.4.0 release supersedes this interim path; the runbook below is kept
+as historical provenance.
 `.github/workflows/release.yml` remains the official release flow and is not
 changed by this interim path. The prerelease is disposable and clearly labeled;
 it is not a stable release. Autonomous publication is authorized by the
@@ -172,8 +179,8 @@ workstream context decision D-01 and the project rule that automated releases
 are authorized within the selected step, so this runbook adds no separate human
 checkpoint.
 
-The current interim version is `0.4.1`, published as `v0.4.1-player.1` with
-macOS arm64 assets only. Execute the steps in this exact order:
+The last interim version was `0.4.1`, published as `v0.4.1-player.1` with
+macOS arm64 assets only. The historical steps were:
 
 1. Commit the player documentation changes (`docs/install-macos.md`,
    `docs/releasing.md`, `README.md`, `docs/first-play.md`) in the main
@@ -248,15 +255,17 @@ macOS arm64 assets only. Execute the steps in this exact order:
     gh release edit --draft=false v0.4.1-player.1
     ```
 
-The `v0.4.1-player.1` source archive is built from the wave-1 release commit
-and therefore excludes `docs/libfuturo-handoff.md`, which is added in wave 3.
-The official v0.3 release source archive, built from `main` after Phase 10
-merges, includes it because `docs` is in `release_manifest.SOURCE_PATHS`. Do
-not claim the prerelease source archive contains the handoff.
+The historical `v0.4.1-player.1` source archive was built from the wave-1
+release commit and therefore excludes `docs/libfuturo-handoff.md`, which is
+added in wave 3. The official v0.3 release source archive, built from `main`
+after Phase 10 merges, includes it because `docs` is in
+`release_manifest.SOURCE_PATHS`. Do not claim the prerelease source archive
+contains the handoff.
 
-The release carries macOS arm64 assets only. The Linux x86_64 identity check
-uses the existing published `v0.4.0-player.1` assets and publishes no new Linux
-artifacts.
+The interim release carried macOS arm64 assets only. The Linux x86_64 identity
+check used the existing published `v0.4.0-player.1` assets and published no new
+Linux artifacts. The official v0.4.0 release uses the schema-v2 three-platform
+player inventory above.
 
 ## Current qualification boundary
 
@@ -265,7 +274,11 @@ Release Please reports no new output, wrong tag targets, version disagreement,
 published state, duplicate/extra/missing/replaced assets, unordered responses,
 and downloaded-byte tampering. Local consumer tests also rebuild a source
 archive offline and relocate installed packages. These checks qualify the
-local release logic only. The v0.2.1 delivery is qualified at source revision
+local release logic only. The official v0.4.0 release is prepared from the
+merged milestone head with the root manifest at `0.2.3` and a `Release-As:
+0.4.0` override commit; the tag, source commit and manifest version must agree
+before publication. The v0.2.1 delivery below remains historical evidence. The
+v0.2.1 delivery is qualified at source revision
 `fdc241e0f554d61c7a270cad141fd51c2aa2b334`: [main CI run
 40222108429](https://github.com/szTheory/glueyneo/actions/runs/40222108429)
 passed, and [release run

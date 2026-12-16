@@ -1,9 +1,9 @@
-# Glueyneo player prerelease — macOS arm64
+# Glueyneo player release — macOS arm64
 
-This is the installation guide for the **interim `v0.4.1-player.1` player
-prerelease**. It is a labeled prerelease built from the same release pipeline as
-the official packages, but it is not a stable release and it is separate from
-the native SDK archives. The prerelease carries macOS arm64 assets only.
+This is the installation guide for the **official `v0.4.0` player archive**. It
+is a schema-v2 release that pairs the matching Libretro core with its `.info`
+metadata, and it is separate from the native SDK archives. The macOS arm64
+archive is `glueyneo-player-0.4.0-macos-arm64.tar.gz`.
 
 No game or BIOS files are included. Use media only when you have the right to
 use it.
@@ -13,36 +13,40 @@ use it.
 - macOS on Apple silicon (arm64).
 - RetroArch 1.22.2 or a compatible macOS arm64 build.
 - An intact supported game ZIP and one complete compatible `neogeo.zip`.
-- The published prerelease assets and `SHA256SUMS` from the release page.
+- The official `glueyneo-player-0.4.0-macos-arm64.tar.gz` archive, its
+  `.sha256` sidecar, and the release `release-manifest.json`.
 
 The core is unsigned and not notarized. Download it with a command-line client
 so macOS does not add a quarantine attribute; if a browser download quarantines
-the core, `xattr -d com.apple.quarantine` on the downloaded `.dylib` is a local
+the core, `xattr -d com.apple.quarantine` on the extracted `.dylib` is a local
 recovery step only. It does not change the unsigned status, and this guide makes
 no notarization claim.
 
 ## Verify the download
 
-Download the assets into one directory and check every published digest:
+Download the archive and its sidecar into one directory, verify the sidecar, and
+cross-check the release manifest:
 
 ```sh
-shasum -a 256 -c SHA256SUMS
+shasum -a 256 -c glueyneo-player-0.4.0-macos-arm64.tar.gz.sha256
+tar -xzf glueyneo-player-0.4.0-macos-arm64.tar.gz
+# members: core/, info/, docs/first-play.md, LICENSE, licenses/,
+# artifact-manifest.json
 ```
 
-`SHA256SUMS` covers the source archive, the SDK archive, the macOS arm64 player
-archive, the raw `glueyneo_libretro.dylib`, the raw `glueyneo_libretro.info`
-and `INSTALL.md`. Stop if any line reports `FAILED`.
+Stop if the sidecar reports `FAILED` or if the extracted bytes disagree with
+`release-manifest.json`.
 
 ## Install the core and metadata
 
 RetroArch on macOS stores its user files under
 `~/Library/Application Support/RetroArch/`. Install the exact core and info
-pair from this release:
+pair from the extracted `core/` and `info/` members:
 
 | File | Destination |
 | --- | --- |
-| `glueyneo_libretro.dylib` | `~/Library/Application Support/RetroArch/cores/glueyneo_libretro.dylib` |
-| `glueyneo_libretro.info` | `~/Library/Application Support/RetroArch/info/glueyneo_libretro.info` |
+| `core/glueyneo_libretro.dylib` | `~/Library/Application Support/RetroArch/cores/glueyneo_libretro.dylib` |
+| `info/glueyneo_libretro.info` | `~/Library/Application Support/RetroArch/info/glueyneo_libretro.info` |
 | `neogeo.zip` | `~/Library/Application Support/RetroArch/system/neogeo.zip` |
 
 Keep the `.dylib` and `.info` from the same release together. Do not rename the
@@ -124,6 +128,7 @@ That line identifies the failing component, stage, reason, site, cause, status,
 PC and opcode for the first fault only. It does not print local paths, member
 names or content hashes.
 
-The separate SRAM and state files are owned by RetroArch. This prerelease makes
-no claim about full-game play, other frontends, other platforms, commercial
-media acceptance beyond the retained private evidence, or notarization.
+The separate SRAM and state files are owned by RetroArch. This release makes no
+claim about full-game play, other frontends, other platforms, or notarization.
+Private media acceptance and general game compatibility remain pending beyond
+the retained private evidence.

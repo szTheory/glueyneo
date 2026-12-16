@@ -1356,11 +1356,11 @@ def check_readme_links_and_contracts() -> int:
 
     required_readme_claims = (
         "Glueyneo is a C17 Neo Geo MVS/AES core and SDK project.",
-        "no released Libretro core/info package.",
+        "official v0.4.0 player archive delivers the matching Libretro core and .info pair",
         "published SDK packages are native C libraries; they cannot be installed as RetroArch cores.",
         "loader routes, not general game compatibility.",
         "complete Europe MVS BIOS, SM1 audio BIOS, and zoom data.",
-        "Private media acceptance and package publication remain pending",
+        "Private media acceptance and general game compatibility remain pending.",
         "No game or BIOS files are included.",
     )
     for phrase in required_readme_claims:

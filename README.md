@@ -1,12 +1,12 @@
 # Glueyneo
 
 Glueyneo is a C17 Neo Geo MVS/AES core and SDK project. The source tree contains
-a Libretro adapter and a bounded MVS ZIP loader, but no released Libretro
-core/info package. The labeled `v0.4.1-player.1` prerelease is interim, separate
-from the SDK and not a stable release. The published SDK packages are native C
-libraries; they cannot be installed as RetroArch cores. Build the adapter from
-source with the [first-play guide](docs/first-play.md), or use the
-[macOS install guide](docs/install-macos.md) for the labeled prerelease.
+a Libretro adapter and a bounded MVS ZIP loader. The official v0.4.0 player
+archive delivers the matching Libretro core and .info pair as a schema-v2
+release. The published SDK packages are native C libraries; they cannot be
+installed as RetroArch cores. Build the adapter from source with the
+[first-play guide](docs/first-play.md), or use the
+[macOS install guide](docs/install-macos.md) for the official player archive.
 
 The adapter recognizes `.bin`, `.gnmv`, and `.zip` content. The source includes
 selected MSX and later-revision Last Blade 2 ZIP profiles, each requiring its
@@ -16,10 +16,10 @@ for movement, firing, scrolling/composition and representative sound on macOS
 arm64. Start with that route in the first-play guide. The current-source Last
 Blade 2 route, audio, fresh-process restore and both SRAM policies pass the
 same bounded local macOS arm64 qualification; their receipts are retained
-privately, and its private media acceptance remains pending. Player-package publication has a
-separate post-verification shipping gate. The bounded acceptance covers loader
-routes, not general game compatibility. Private media acceptance and package
-publication remain pending. No game or BIOS files are included.
+privately, and its private media acceptance remains pending. The bounded
+acceptance covers loader routes, not general game compatibility. Private media
+acceptance and general game compatibility remain pending. No game or BIOS files
+are included.
 
 The owned CPU candidate documents a bounded subset: `MOVEQ #imm8,Dn`,
 `ADDQ.L #1..8,Dn`, `MOVE.L Dn,(abs.L)`, `NOP`, `RESET`, `RTE`, `TRAP #0`,
