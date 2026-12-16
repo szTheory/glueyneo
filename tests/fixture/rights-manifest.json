@@ -896,12 +896,12 @@
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
-        "bytes": 507690,
-        "sha256": "7668d4467b9ce91118a749c84fe78dace55630b6a0da23eb9c4d0317f4b28de9",
+        "bytes": 507908,
+        "sha256": "b735ab47e174588d30ac3da64c0602568ff40b99cc453dc25554e3a26a0121c5",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
-        "source_revision": "85393bc5d779d0f3bdce9f5f65bf4102886de4f1"
+        "source_revision": "2c9bee41ac80d2e3a053060b9a5bd6f34dea5bf7"
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
