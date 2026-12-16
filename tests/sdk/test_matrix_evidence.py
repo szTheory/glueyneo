@@ -913,7 +913,8 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert lane["ctest_cases"] == 25 and len(names) == 25 and lane["named_tests"] == names
+    assert (lane["ctest_cases"] == len(names) == 36
+            and lane["named_tests"] == names)
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
 
@@ -1130,6 +1131,12 @@ class MvsLaneTests(unittest.TestCase):
             "libretro_mvs_state_contract", "libretro_mvs_save_ram_contract",
             "libretro_mvs_state_rejection", "libretro_mvs_retention",
             "mvs_audio_call_corpus",
+            "mvs_generic_profile_contract", "mvs_replay_route",
+            "mvs_qualify_local_lastblad", "mvs_qualify_local_lastresort",
+            "mvs_qualify_local_neobomberman",
+            "mvs_lb2_import_contract", "mvs_lb2_state_contract",
+            "mvs_lb2_isolation_contract", "mvs_lb2_profile_contract",
+            "libretro_lb2_route_contract", "libretro_lb2_fresh_process_contract",
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)
 
