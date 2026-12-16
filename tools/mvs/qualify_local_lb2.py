@@ -1699,9 +1699,12 @@ def capture_audio_window(smoke, captures: Path, audio_restart_dir: Path,
         if hashlib.sha256(source_bytes).hexdigest() != source_recording_sha:
             raise QualificationError("audio", "frontend-audio-recording-identity-changed")
         preserved_path = captures / "frontend-audio-restart-preserved.wav"
-        copied_started_ns = time.time_ns()
+        # The copy is new by construction (no-replace write); the window only
+        # rejects a pre-existing file, so keep a one-second margin for hosts
+        # whose filesystem timestamp tick is coarser than time.time_ns().
+        copied_started_ns = time.time_ns() - 1_000_000_000
         write_private_bytes_noreplace(preserved_path, source_bytes)
-        copied_finished_ns = time.time_ns() + 1_000_000
+        copied_finished_ns = time.time_ns() + 1_000_000_000
         try:
             preserved_bytes = smoke.read_private_regular_file(
                 preserved_path, AUDIO_CAPTURE_MAX_BYTES)

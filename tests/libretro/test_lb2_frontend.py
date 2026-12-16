@@ -1680,14 +1680,17 @@ class LB2FrontendContractTests(unittest.TestCase):
             log_path.chmod(0o600)
 
             recording_path = captures / "frontend-audio-callback.wav"
-            start_ns = time.time_ns() - 1_000_000
+            # Windows updates the file timestamp on a coarser clock tick than
+            # time.time_ns(), so keep a one-second synthetic window around the
+            # write; the parser's freshness contract is unchanged.
+            start_ns = time.time_ns() - 1_000_000_000
             with wave.open(str(recording_path), "wb") as target:
                 target.setnchannels(2)
                 target.setsampwidth(2)
                 target.setframerate(48_000)
                 target.writeframes(complete_pcm)
             recording_path.chmod(0o600)
-            finish_ns = time.time_ns() + 1_000_000
+            finish_ns = time.time_ns() + 1_000_000_000
             parsed = smoke.parse_frontend_audio_capture(
                 recording_path, owned_directory=captures,
                 started_ns=start_ns, finished_ns=finish_ns)
@@ -7794,9 +7797,11 @@ class LB2FrontendContractTests(unittest.TestCase):
 
         first_capture_dir = self.temp_root / "first child captures"
         first_capture_dir.mkdir(mode=0o700)
-        first_start = time.time_ns()
         first_initial = first_capture_dir / "frontend-audio-callback.wav"
         write_wave(first_initial, [])
+        # Derive the window from the file's own timestamp so a coarse Windows
+        # clock tick cannot make a just-written recording look stale.
+        first_start = first_initial.stat().st_mtime_ns
         first_restart = restart_dir / "first-restart.wav"
         write_wave(first_restart, [11, -11, 13, -13])
         os.utime(first_restart, ns=(first_start + 10, first_start + 10))
@@ -7810,10 +7815,10 @@ class LB2FrontendContractTests(unittest.TestCase):
 
         second_capture_dir = self.temp_root / "second child captures"
         second_capture_dir.mkdir(mode=0o700)
-        second_start = time.time_ns()
-        os.utime(first_restart, ns=(second_start - 1, second_start - 1))
         second_initial = second_capture_dir / "frontend-audio-callback.wav"
         write_wave(second_initial, [])
+        second_start = second_initial.stat().st_mtime_ns
+        os.utime(first_restart, ns=(second_start - 1, second_start - 1))
         second_restart = restart_dir / "second-restart.wav"
         write_wave(second_restart, [17, -17, 19, -19])
         second_finished = max(second_initial.stat().st_mtime_ns,
