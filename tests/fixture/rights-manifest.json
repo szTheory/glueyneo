@@ -842,12 +842,12 @@
       },
       {
         "path": "tests/libretro/callback_harness.c",
-        "bytes": 134970,
-        "sha256": "2bbdc3c50338de9341676f38b62b4ea33fca6ea8f0c1910fd67a8a73f8631c0a",
+        "bytes": 135054,
+        "sha256": "e0be188ea13931781f0d52b0710f9ca5a36e1ed7aa26159cb15f62ae52dd9673",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "03f89137815d1b70f1a255f43b17cb0033d0c170"
+        "source_revision": "c9106adea239e70bc958757431a2f3bac5e17250"
       },
       {
         "path": "tests/libretro/frontend_observer_test.py",
