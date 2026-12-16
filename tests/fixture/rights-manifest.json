@@ -950,12 +950,12 @@
       },
       {
         "path": "tests/sdk/test_matrix_evidence.py",
-        "bytes": 84578,
-        "sha256": "390ee4d899a7ef30e4150dc29b48034e744f4f33ed4449e65f89faa3b9e8266d",
+        "bytes": 84626,
+        "sha256": "accd5718a60558e31fc844c6ac11af2b4ed888a240564e2fd866ea088a2a246b",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "8071e421ec233bcb729e658c3a452ef557b97bfb"
+        "source_revision": "dea720304d1d81e142f39620fb0e7ba0b2ea279f"
       },
       {
         "path": "tests/support/portable_stdio.h",
