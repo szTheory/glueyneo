@@ -922,8 +922,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "60a242ecb276175a4d079cb5ac25975ca8b5dbc7b67969a8ad3ca261305b85db",
-      "revision": "29325cafff7d4dde356dfe55d6fb1684e49385b2"
+      "pin": "3b24fa990f7c52da7f8a4bcdd25887b8c74142ac5184c97529b6e45043b706f5",
+      "revision": "3cf88310e70f111fea5e10d22aa93d14a16b0a0c"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
@@ -964,8 +964,8 @@
     {
       "key": "tests/libretro/retroarch_smoke.py",
       "kind": "rights",
-      "pin": "b0b9737433fa3f368b5c88ec7a05f338fdf5c753c51d7c57693090e23b4eb810",
-      "revision": "221de48dcb33026bbcff9d5316a1e346cd1091e1"
+      "pin": "e08e1243482de29a6050900e47c15f1aae426164e3316ad5de3ec70993065011",
+      "revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
     },
     {
       "key": "tests/libretro/state_safety.c",
@@ -988,8 +988,8 @@
     {
       "key": "tests/libretro/test_lb2_frontend.py",
       "kind": "rights",
-      "pin": "4edb54a0384fc2a74d83fabfca6a9055ffc5c6fcc2dab3118f7616e18728df76",
-      "revision": "dbfdb798cc823a441201be937213ab9931144b7e"
+      "pin": "1f6ee9a37c4ac29b9a1684c318ba3c79e1f33ba51c85199500b2d3ddfe514011",
+      "revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
     },
     {
       "key": "tests/libretro/test_manual_gameplay.py",
