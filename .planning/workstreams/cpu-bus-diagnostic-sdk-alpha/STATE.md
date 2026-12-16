@@ -5,16 +5,16 @@ milestone_name: Broad MVS compatibility
 current_phase: 15
 current_phase_name: Regression controls and official v0.4 release
 current_plan: Not started
-status: planning
+status: executing
 stopped_at: Phase 15 context gathered
-last_updated: "2026-12-15T21:36:55.911Z"
+last_updated: "2026-12-16T00:04:09.219Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 14 complete, transitioned to Phase 15
-state_head: 2c3425fecb7317a54c5c26701e6950ccc654f04d
+state_head: 38e320b6a2cd17aacd156eef1837cd24030007e3
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 12
+  total_plans: 17
   completed_plans: 12
   percent: 40
 ---
@@ -31,10 +31,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 15 — Regression controls and official v0.4 release
+Phase: 15 (Regression controls and official v0.4 release) — READY TO EXECUTE
 Current Plan: Not started
-Total Plans in Phase: 4
-Status: Ready to plan
+Total Plans in Phase: 5
+Status: Ready to execute
 Last activity: 2026-12-15 — Phase 14 complete, transitioned to Phase 15
 
 ### Deferred CI optimization — 2026-12-14

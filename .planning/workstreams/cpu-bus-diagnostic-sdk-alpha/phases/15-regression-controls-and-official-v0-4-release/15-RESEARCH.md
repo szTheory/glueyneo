@@ -52,7 +52,7 @@ Phase 15 has two independent gates that must be planned as one frozen-source seq
 
 The release mechanics are already implemented and contract-tested locally. The version is not. The root manifest records `0.1.0`, the last official release on `main` is `v0.2.3`, and the branch carries 404 `feat` commits, so release-please's default bump would not be `0.4.0`. The official version must be forced with a `Release-As: 0.4.0` commit footer (the config `release-as` key is deprecated and sticky), and the release must go through release-please's release PR before the workflow's draft/tag path is exercised.
 
-The largest planning risk is branch topology. `origin/main` is not an ancestor of the milestone branch: the branch is 3360 commits ahead and 16 behind, and a merge of `origin/main` into the branch conflicts in 85 files (including `.github/workflows/release.yml`, `.release-please-manifest.json`, `CMakeLists.txt`, `src/instance.c` and `src/libretro/libretro_core.c`). The merge is resolvable by keeping the branch's newer code and schema-v2 release workflow, accepting main's `CHANGELOG.md`, and resolving the 322 main-only `.planning` files, but it must be done and verified before any control run. The branch has never run hosted CI; the PR is the first CI run on this lineage.
+The largest planning risk is branch topology. `origin/main` is not an ancestor of the milestone branch: the branch is 3366 commits ahead and 16 behind, and a merge of `origin/main` into the branch conflicts in 85 files (including `.github/workflows/release.yml`, `.release-please-manifest.json`, `CMakeLists.txt`, `src/instance.c` and `src/libretro/libretro_core.c`). The merge is resolvable by keeping the branch's newer code and schema-v2 release workflow, accepting main's `CHANGELOG.md`, and resolving the 322 main-only `.planning` files, but it must be done and verified before any control run. The branch has never run hosted CI; the PR is the first CI run on this lineage.
 
 **Primary recommendation:** Treat the phase as two hard gates. Gate A: merge `origin/main`, resolve conflicts in favor of the branch's tested code/release workflow, add the `Release-As: 0.4.0` footer, refresh docs/rights/save identities, freeze HEAD, rebuild and pin the ordinary/observation cores, allocate fresh private manifests, then re-run the MSX route, LB2 route/audio/continuation/policies and the isolation CTests. Gate B: open the PR, get `ci-policy` green, merge, merge release-please's release PR, and let the release workflow stage, run its three downloaded consumers, publish, and run its three anonymous published consumers.
 
@@ -293,7 +293,7 @@ gh api repos/:owner/:repo/branches/main/protection \
 **Warning signs:** The workflow queries an unexpected tag; the draft list shows a reused old tag; the release PR is based on `0.2.3` but targets `0.2.0`.
 
 ### Pitfall 3: The branch merge is not clean
-**What goes wrong:** `origin/main` is not an ancestor of the branch. The merge is 3360 commits ahead / 16 behind with 85 conflicted files, including the release workflow, manifest, `CMakeLists.txt`, `src/instance.c` and `src/libretro/libretro_core.c`. The branch also lacks 322 main-only `.planning` files and `CHANGELOG.md`.
+**What goes wrong:** `origin/main` is not an ancestor of the branch. The merge is 3366 commits ahead / 16 behind with 85 conflicted files, including the release workflow, manifest, `CMakeLists.txt`, `src/instance.c` and `src/libretro/libretro_core.c`. The branch also lacks 322 main-only `.planning` files and `CHANGELOG.md`.
 **Why it happens:** The milestone branch diverged from `main` before the v0.2 release-workflow lineage and evolved the release workflow independently to schema v2.
 **How to avoid:** Merge `origin/main` into the branch before the controls. Resolve code/release-workflow conflicts in favor of the branch (it is the newer tested state), accept `CHANGELOG.md`, and resolve `.planning` conflicts in favor of the branch. Verify the merged runtime/release bytes against the pre-merge branch.
 **Warning signs:** The merge drops the player archive/sidecar steps from `release.yml`; the merged `tools/release_manifest.py` loses schema-v2 support; the merged `CMakeLists.txt` loses the version/manifest parsing.
@@ -305,7 +305,7 @@ gh api repos/:owner/:repo/branches/main/protection \
 **Warning signs:** `build-identity-mismatch`, `input-manifest-contract-mismatch`, or a core hash that differs from the manifest.
 
 ### Pitfall 5: The branch has never run hosted CI
-**What goes wrong:** The branch's 3360 commits have no `pull_request` CI history. The first PR run executes the full six-lane matrix, including suites with known pre-existing failures (`sdk_state_process`, `sdk_state_exchange`, `mvs_import_fuzz_corpus` timeout, `libretro_frontend_registration` under the isolated preset). `ci-policy` is the required check and fails on any non-success required job.
+**What goes wrong:** The branch's 3366 commits have no `pull_request` CI history. The first PR run executes the full six-lane matrix, including suites with known pre-existing failures (`sdk_state_process`, `sdk_state_exchange`, `mvs_import_fuzz_corpus` timeout, `libretro_frontend_registration` under the isolated preset). `ci-policy` is the required check and fails on any non-success required job.
 **Why it happens:** CI only runs on `pull_request` and `push` to `main`; milestone-branch pushes do not trigger it.
 **How to avoid:** Run the CI-equivalent suites locally before opening the PR, and open the PR (or a draft PR) early enough to absorb a repair round. Do not use the full `owned-debug-isolated` preset as the gate; use the CI-selected suites. `[VERIFIED: 14-VALIDATION.md:23]`
 **Warning signs:** `ci-policy` fails on `matrix` or `public-content`; a known-failure test appears in the CI-selected set.
@@ -517,7 +517,7 @@ The `verify-published-release` job runs these without credentials; the `release-
 ## Open Questions (RESOLVED)
 
 1. **Which merge method should the PR use?**
-   - What we know: The branch is 3360 ahead / 16 behind; after merging `origin/main` into the branch, main becomes an ancestor of the branch head.
+   - What we know: The branch is 3366 ahead / 16 behind; after merging `origin/main` into the branch, main becomes an ancestor of the branch head.
    - What's unclear: GitHub's merge button always creates a new merge/rebase/squash commit, so the tested PR head and the release source commit will differ in SHA even when the tree is identical.
    - Recommendation: Use a normal merge commit (preserve history), record both the tested PR head and the merge commit, and state that the release workflow's delivered-byte consumers are the release-commit acceptance. Do not claim the private controls bind the released core hash.
    - Resolution: Adopted — 15-04 merges normally and records both SHAs; 15-05 uses the delivered-byte consumers as release acceptance.
