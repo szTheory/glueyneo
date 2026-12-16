@@ -262,9 +262,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "bf2ed1e59fc1857b25ccec55dc2f27f2563a2680f5522c434eacac48debf38f3",
-        "bytes": 94677,
-        "source_revision": "3aef2e8343e0226e796fab1595e3990f6e2f3493",
+        "sha256": "129e34a166a9a13ee0be436efc046cc95d3ea7d0a3399dab65d31062721f3c1e",
+        "bytes": 94802,
+        "source_revision": "e048d6527f2b4a65289cfaadf17636194c6da676",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -590,12 +590,12 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 94677,
-        "sha256": "bf2ed1e59fc1857b25ccec55dc2f27f2563a2680f5522c434eacac48debf38f3",
+        "bytes": 94802,
+        "sha256": "129e34a166a9a13ee0be436efc046cc95d3ea7d0a3399dab65d31062721f3c1e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "3aef2e8343e0226e796fab1595e3990f6e2f3493"
+        "source_revision": "e048d6527f2b4a65289cfaadf17636194c6da676"
       },
       {
         "path": "README.md",
@@ -681,11 +681,11 @@
       {
         "path": "docs/native-save.md",
         "bytes": 28520,
-        "sha256": "06e7bc1dd87276bae471759d2b0d4be85391bc41f083a8732183e2f85fc3b2c4",
+        "sha256": "73fa043ab2ed9c6d78c937f6def23bb3dfe050a516a8b3bdb7b665a5402e396d",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "3aef2e8343e0226e796fab1595e3990f6e2f3493"
+        "source_revision": "e048d6527f2b4a65289cfaadf17636194c6da676"
       },
       {
         "path": "docs/native-state.md",
