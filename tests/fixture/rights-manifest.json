@@ -406,9 +406,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "d3a7b502180a72c3489c2cfb7abb8928a5d2e6f88926d537b1b126b6c1e4ca6e",
-        "bytes": 218000,
-        "source_revision": "7abcae6343bf3946e90e70e46aa0a413ebee27fa",
+        "sha256": "126abe1fed131368d739873ee48d11f5112b89838a54bc00e4b79eadb8ed5082",
+        "bytes": 218001,
+        "source_revision": "3d197489cf8169469bd393e0df59ccf30feed228",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -572,12 +572,12 @@
     "source_files": [
       {
         "path": ".github/workflows/ci.yml",
-        "bytes": 11839,
-        "sha256": "b0b6aa01d1eb6c2dc91dd37508b993a40673ffa914296331bde13587314f608d",
+        "bytes": 11840,
+        "sha256": "c417fe0c4103f0fc888092e51cf339d62582ec06f2a8e9428de8da90fa4aa27c",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "7abcae6343bf3946e90e70e46aa0a413ebee27fa"
+        "source_revision": "3d197489cf8169469bd393e0df59ccf30feed228"
       },
       {
         "path": ".github/workflows/release.yml",
@@ -896,12 +896,12 @@
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
-        "bytes": 508608,
-        "sha256": "41b263e71ac851d5ecf4b61e49e0152149b651a4a600324d7c1b673ae99da69b",
+        "bytes": 509025,
+        "sha256": "2b9fe24bbbbef04fa5d1fa357a4c45b8590d61bebd620a2d24c028bfc07471c9",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
-        "source_revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
+        "source_revision": "3d197489cf8169469bd393e0df59ccf30feed228"
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
@@ -1121,12 +1121,12 @@
       },
       {
         "path": "tools/mvs/qualify_local_lb2.py",
-        "bytes": 637527,
-        "sha256": "29d95d91b6451f01c0bcb93fabfe9802e78e86a756cff2435ff3c10c048777d1",
+        "bytes": 637776,
+        "sha256": "975c728c8a5c813fdc33cfa01bbe4034f1b1a479ce8c30438f740ea954919966",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
-        "source_revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
+        "source_revision": "3d197489cf8169469bd393e0df59ccf30feed228"
       },
       {
         "path": "tools/public_content.py",
@@ -1175,12 +1175,12 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 218000,
-        "sha256": "d3a7b502180a72c3489c2cfb7abb8928a5d2e6f88926d537b1b126b6c1e4ca6e",
+        "bytes": 218001,
+        "sha256": "126abe1fed131368d739873ee48d11f5112b89838a54bc00e4b79eadb8ed5082",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "7abcae6343bf3946e90e70e46aa0a413ebee27fa"
+        "source_revision": "3d197489cf8169469bd393e0df59ccf30feed228"
       },
       {
         "path": "tools/workflow/ci_policy.py",
