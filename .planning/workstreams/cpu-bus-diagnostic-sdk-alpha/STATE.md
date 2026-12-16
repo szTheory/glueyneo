@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 15
 current_phase_name: Regression controls and official v0.4 release
-current_plan: 2
+current_plan: 3
 status: executing
-stopped_at: "Completed 15-01-PLAN.md; frozen HEAD c14f7841 (Release-As: 0.4.0)"
-last_updated: "2026-12-16T00:45:31.534Z"
+stopped_at: Completed 15-02-PLAN.md
+last_updated: "2026-12-16T01:35:46.395Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 14 complete, transitioned to Phase 15
-state_head: c14f7841b01414b13cbc7968aa28b7de9e7dafaa
+state_head: fcdd4824e4db1b661c440ebde0336fdf6236df12
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 17
-  completed_plans: 13
+  completed_plans: 14
   percent: 40
 ---
 
@@ -32,10 +32,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 15 (Regression controls and official v0.4 release) — EXECUTING
-Current Plan: 2
+Current Plan: 3
 Total Plans in Phase: 5
 Status: Ready to execute
-Last activity: 2026-12-15 — Plan 15-01 complete; merge and release freeze done
+Last activity: 2026-12-16 — Plan 15-02 complete; MSX route/state controls and LB2 input-compatibility pass
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1005,6 +1005,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 14 P03 | 4min | 3 tasks | 0 files |
 | Phase 14 P04 | 5min | 3 tasks | 3 files |
 | Phase 15 P01 | ~45min | 3 tasks | 12 files |
+| Phase 15 P02 | ~44min | 3 tasks | 4 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1308,6 +1309,10 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 15]: 15-01: took only .release-please-manifest.json (0.2.3) from origin/main; kept every branch-owned path and the schema-v2 release workflow.
 - [Phase 15]: 15-01: dropped main's byte-identical v0.1 phase-03 and first-playable-game phase-04 planning copies; the branch archives them under milestones/.
 - [Phase 15]: 15-01: froze c14f7841 with an empty Release-As: 0.4.0 commit; the root manifest stays at 0.2.3.
+- [Phase 15]: 15-02: kept the fixed 1024-record budget and bounded dense L3 to the pause/capture checkpoints; the bound now tracks one V row per dense frame
+- [Phase 15]: 15-02: rebuilt the isolated native state runner and the owned-release observation core at the frozen HEAD; both are private build artifacts, not tracked changes
+- [Phase 15]: 15-02: the MSX recovery-only stage supplies notification/retry/sentinel/recovery; the full campaign alone writes an incomplete report
+- [Phase 15]: 15-02: REG-01 stays Pending because 15-03 owns the LB2 route/audio/continuation/policies and isolation controls
 
 ### Blockers
 
@@ -1479,8 +1484,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-16T00:45:31.236Z
-**Stopped at:** Completed 15-01-PLAN.md; frozen HEAD c14f7841 (Release-As: 0.4.0)
+**Last session:** 2026-12-16T01:35:46.108Z
+**Stopped at:** Completed 15-02-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
