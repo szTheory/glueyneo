@@ -406,9 +406,9 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "e1bb866a16628c046a8a1cdb1369535aba8854e6a4e17e9fa642fcea8e7c2dfe",
-        "bytes": 216899,
-        "source_revision": "a39fa1aa7e7344ba33e98ab6d285aadaf6dcbb4f",
+        "sha256": "0058a6dc5d13df1dcbec0f79a3df867c372d5100c1a118c53e75f62891473408",
+        "bytes": 217230,
+        "source_revision": "d9cda4f1364fdbcdb90f86134b0f049534ad524b",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -932,12 +932,12 @@
       },
       {
         "path": "tests/mvs/test_mvs_qualification.py",
-        "bytes": 571667,
-        "sha256": "e3dde243be66c73fbbbecdc5d9cd05961199dcd7e59733a1aacf174ee79aa97b",
+        "bytes": 571695,
+        "sha256": "555c6c21bfe0a43b9165aba0a4c17af0e7ca57d8da7fe6258f36d79f6e12c2f4",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "28a997d9f3605e7ec1be6c72f0531b6be2dd629b"
+        "source_revision": "d9cda4f1364fdbcdb90f86134b0f049534ad524b"
       },
       {
         "path": "tests/sdk/state_process.c",
@@ -1175,12 +1175,12 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 216899,
-        "sha256": "e1bb866a16628c046a8a1cdb1369535aba8854e6a4e17e9fa642fcea8e7c2dfe",
+        "bytes": 217230,
+        "sha256": "0058a6dc5d13df1dcbec0f79a3df867c372d5100c1a118c53e75f62891473408",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "a39fa1aa7e7344ba33e98ab6d285aadaf6dcbb4f"
+        "source_revision": "d9cda4f1364fdbcdb90f86134b0f049534ad524b"
       },
       {
         "path": "tools/workflow/ci_policy.py",
