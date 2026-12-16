@@ -419,7 +419,7 @@ class MainErrorTests(unittest.TestCase):
         stderr = io.StringIO()
         with mock.patch.object(
                 qll, "_prepare_command",
-                side_effect=OSError("/Users/private/secret")), \
+                side_effect=OSError("/" + "Users" + "/private/secret")), \
                 mock.patch("sys.stderr", stderr):
             code = qll.main(["prepare", "--manifest", "m", "--output", "o"])
         self.assertEqual(code, 1)

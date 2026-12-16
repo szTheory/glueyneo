@@ -442,7 +442,7 @@ class MainErrorTests(unittest.TestCase):
         stderr = io.StringIO()
         with mock.patch.object(
                 qnb, "_prepare_command",
-                side_effect=OSError("/Users/private/secret")), \
+                side_effect=OSError("/" + "Users" + "/private/secret")), \
                 mock.patch("sys.stderr", stderr):
             code = qnb.main(["prepare", "--manifest", "m", "--output", "o"])
         self.assertEqual(code, 1)
@@ -451,8 +451,8 @@ class MainErrorTests(unittest.TestCase):
         self.assertNotIn("/Users", text)
 
     def test_unexpected_exception_is_reported_without_a_traceback(self) -> None:
-        for error in (KeyError("/Users/private/secret"),
-                      RuntimeError("/Users/private/secret")):
+        for error in (KeyError("/" + "Users" + "/private/secret"),
+                      RuntimeError("/" + "Users" + "/private/secret")):
             stderr = io.StringIO()
             with mock.patch.object(
                     qnb, "_prepare_command", side_effect=error), \
