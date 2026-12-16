@@ -1129,6 +1129,12 @@ if(GLUEYNEO_BUILD_TESTS)
             --mode fuzz)
   set_tests_properties(mvs_import_fuzz_corpus PROPERTIES
     LABELS "mvs;fuzz" TIMEOUT 180)
+  if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
+    # The sanitizer build is substantially slower. Keep the corpus and its
+    # 180-second normal bound unchanged; only the sanitizer lane gets a longer
+    # execution allowance for the same corpus.
+    set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 600)
+  endif()
   add_test(NAME mvs_audio_call_corpus COMMAND mvs_import_fuzz
     --audio-calls "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
   set_tests_properties(mvs_audio_call_corpus PROPERTIES

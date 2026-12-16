@@ -904,6 +904,11 @@ Clang sanitizer and fuzz lanes. This evidence qualifies only these named
 profiles. The declared CMake 3.20 floor, other compiler/platform combinations,
 original hardware behavior, and general game compatibility remain unqualified.
 
+The `mvs_import_fuzz_corpus` CTest keeps its 180-second normal timeout. The
+sanitizer build of the same corpus is allowed 600 seconds, and the hosted macOS
+`mvs` CTest lane is allowed a bounded 900-second lane timeout for the known slow
+corpus run. No corpus member, assertion, or individual test bound is reduced.
+
 The exact local profile recorded by the committed-head Phase 03 matrix is
 AppleClang 21.0.0.21000101, macOS arm64 (`Darwin-26`), Apple SDK 26.5, CMake
 4.4.3, Ninja 1.13.2, Debug, with the SDK sanitizer disabled. At source revision

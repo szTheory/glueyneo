@@ -6150,6 +6150,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                 route, "wait_for_mvs_startup_ready",
                 wraps=route.wait_for_mvs_startup_ready))
         with startup_wait, \
+             mock.patch.object(route.sys, "platform", "darwin"), \
              mock.patch.object(route, "prepare_invocation", return_value=prepared), \
              mock.patch.object(route.subprocess, "Popen", return_value=process), \
              mock.patch.object(route, "wait_rows", return_value=[{"sampled_mask": 0}]), \

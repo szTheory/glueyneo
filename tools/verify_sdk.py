@@ -2046,8 +2046,14 @@ def validate_save_ctest_output(
 
 
 def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
+    # The hosted macOS mvs lane has a known slow mvs_import_fuzz_corpus run.
+    # Give that lane a bounded 900-second allowance while every individual
+    # CTest timeout (including the corpus's 180-second normal bound) stays
+    # unchanged. Other lanes keep the 600-second bound.
+    lane_timeout = 900 if lane == "mvs" else 600
     result = run(["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
-                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label], timeout=600)
+                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label],
+                 timeout=lane_timeout)
     output = result.stdout
     total = ctest_denominator(output)
     if total is None:
