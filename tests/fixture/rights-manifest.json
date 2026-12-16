@@ -1041,11 +1041,11 @@
       {
         "path": "tests/workflow/test_ci_policy.py",
         "bytes": 58760,
-        "sha256": "d8d2de176f7ea2ff85a7220fe44213a5c8729849c57d7778e0930e73ec278869",
+        "sha256": "b4c71cbc51e7dcb8706a8c08cdb331830a8cffee000732ec241af6df540c9b73",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "a17c74fecbeee4ed560790269aa9af8645b6d2c4"
+        "source_revision": "f2dc6c6b7d1af1dc3e742db912c17964300d94b3"
       },
       {
         "path": "tests/workflow/test_phase08_completion.py",
