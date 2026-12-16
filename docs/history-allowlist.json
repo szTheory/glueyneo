@@ -1,5 +1,5 @@
 {
-  "base_revision": "4b2120d57f486ef7561409ff80db109b7494ae5d",
+  "base_revision": "d030ad1125610fb80ed829bdb3157e589289b53b",
   "rows": [
     {
       "key": "source_revision",
@@ -796,8 +796,8 @@
     {
       "key": "tests/chips/check_ym2610.py",
       "kind": "rights",
-      "pin": "11add18e5023d65fc2ff1773027e9c394052e98613d80f306eed66f8a7a2bc16",
-      "revision": "44166ce485e2de4ff21b858eab68b21571537ec8"
+      "pin": "7f87e1956f02f0e994a446a7b392d8aacfa7849f7ff18dd301eec39b0bc5c66e",
+      "revision": "aa8deb65a24ae49da6ea2b1bf176d241336b80cd"
     },
     {
       "key": "tests/chips/check_z80_source.py",
@@ -808,8 +808,8 @@
     {
       "key": "tests/chips/test_ym2610.c",
       "kind": "rights",
-      "pin": "d3434a32b39940c0d684b0c308096b9cacd7fc5c246a3471a55dac8c7f316b5d",
-      "revision": "44166ce485e2de4ff21b858eab68b21571537ec8"
+      "pin": "0dc67a2810c163c8c39b9f229e6668a6a48e4b3511942b57e5c03069f06c11b3",
+      "revision": "aa8deb65a24ae49da6ea2b1bf176d241336b80cd"
     },
     {
       "key": "tests/chips/test_z80.c",
@@ -832,8 +832,8 @@
     {
       "key": "tests/consumers/test_check_package.py",
       "kind": "rights",
-      "pin": "3c75f849a8ce6720c9217da7d23f39dbdc5e09b7b227a97065176c56997949f3",
-      "revision": "c4ccadba5de9ab3b46bcc4af12f3ff47fcfda15a"
+      "pin": "c1ddcec096368f9bb53ce119f01bfbb0d369503e014ab59963446c8d1a594810",
+      "revision": "9ff772f79c0bb80afb6d4e2936282472422d48c7"
     },
     {
       "key": "tests/consumers/test_continuation_install.py",
@@ -844,14 +844,14 @@
     {
       "key": "tests/consumers/test_delivery_contract.py",
       "kind": "rights",
-      "pin": "1624aa7904d2a24b007616c95fa7cb7da3e1e02a53acf6f10e2ed500e4648ad4",
-      "revision": "d8b1b56f17294809a70bb277dc3bb49b1ab6d297"
+      "pin": "73f52a53dc66a8671b6ae1b785ad3a358bd96646e1327607db07f8d72a8b5ea2",
+      "revision": "2b23fe4b0d6fa9d70672249072ccb453c3c52687"
     },
     {
       "key": "tests/consumers/test_example_docs.py",
       "kind": "rights",
-      "pin": "b3a8c9ce76de419c58370957df9a4b449d35b521d9a5cf1ac9bdade8be68bee4",
-      "revision": "58310b534526ed9094bdb2e568a4c36f967f7e24"
+      "pin": "ff6cd581c3d53f198a0e3d520b1853779f18546aee5e886541b2f88852295084",
+      "revision": "899cc4ca09aa23f5731a5709165dc288f4d2ca43"
     },
     {
       "key": "tests/consumers/test_persistence_install.py",
@@ -876,6 +876,24 @@
       "kind": "rights",
       "pin": "3ed2b9a84dc9038a17d0d9d7d11abfc479565b91d6b44404d4d9b2bef65a9434",
       "revision": "4c55ac2e9b764a2b9f8251c61f6f450e29fe3569"
+    },
+    {
+      "key": "tests/fixture/msx-state-parent-ae4a3f9.gnst",
+      "kind": "rights",
+      "pin": "287596d1cb979af3b83b549aa29a84cdd44bf7df19353a90ae679a989720d822",
+      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
+    },
+    {
+      "key": "tests/fixture/parent_msx_state/CMakeLists.txt",
+      "kind": "rights",
+      "pin": "b2471440822a0caac358ffe2be2f8de3a2fe2021012d2b2a42c6325ae6bc2027",
+      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
+    },
+    {
+      "key": "tests/fixture/parent_msx_state/generate_parent_msx_state.c",
+      "kind": "rights",
+      "pin": "6fe6232ce482638b946e2ee6bac406e4dc09f7bbfac2eee4cfe4b50f72eb0286",
+      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
     },
     {
       "key": "tests/fixture/public_guest.c",
@@ -904,8 +922,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "aaaedfbf1466a665736eb6b2941d20832fe27009c45bac3db382e8459798fd24",
-      "revision": "160402ba06b82757a6e28b07f9b083aa968d3cdc"
+      "pin": "80741e420b7c0ce94d0ebbe09e7f15356facd024d8b2db83a7465b0eebba6238",
+      "revision": "dd3b65a4425a166e4c0f1cf6f896dc9cb0cc1ecd"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
@@ -928,14 +946,14 @@
     {
       "key": "tests/fuzz/test_state_controls.py",
       "kind": "rights",
-      "pin": "0e040ae503cb574c28f38267d06c3ecd591cf85fd4e60daa0aa54946366b4135",
-      "revision": "45d7fc4fddb4afae5f3f8409e1d1a380c5a716e4"
+      "pin": "9711e6d215f7c9c574405b26d1cb16095d27f1e3f086e24c850e1d118bf37792",
+      "revision": "06c29b5d953d356967927d078f1c5307d798e363"
     },
     {
       "key": "tests/libretro/callback_harness.c",
       "kind": "rights",
-      "pin": "af2e203f0c26e9809429c51e7f85ffa279ee736eda0729950764a86a7a47c5ee",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "29d36e767223eaee482846633f0aea54e079bc450b53e34d6f97c12d9278b314",
+      "revision": "03f89137815d1b70f1a255f43b17cb0033d0c170"
     },
     {
       "key": "tests/libretro/frontend_observer_test.py",
@@ -946,26 +964,32 @@
     {
       "key": "tests/libretro/retroarch_smoke.py",
       "kind": "rights",
-      "pin": "03007b3ff856e313d537f43371abefde1c80ea04dfa434425726bc59acc1c7be",
-      "revision": "5a986979ad546ddda3053100862c65a82e50aa36"
+      "pin": "b0b9737433fa3f368b5c88ec7a05f338fdf5c753c51d7c57693090e23b4eb810",
+      "revision": "221de48dcb33026bbcff9d5316a1e346cd1091e1"
     },
     {
       "key": "tests/libretro/state_safety.c",
       "kind": "rights",
-      "pin": "e0d34fd5b03fd5d3b3278738a1d67f34ed917ed13a103661fcd843c1f8fb1829",
-      "revision": "018f50c2a71a895fb529a648d94ad1fc6604aecb"
+      "pin": "ffddc912f762c62ca455ebb316144caf4ecb527b5a117257069310799c00a1fb",
+      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
     },
     {
       "key": "tests/libretro/test_frontend_registration.py",
       "kind": "rights",
-      "pin": "c2252a24061f5863402fd7e78a96cd498d9a7ce48c6cc53c1aa979d90ff187ae",
-      "revision": "e2b1567ca1875406f74c16a7d24c8e4ff696a2c9"
+      "pin": "35733ff81e1487acb7b493a17fbc2d9c0ab3a8f24e4fe2c9db3d1f7204920a66",
+      "revision": "1166afd1c5af43a9a6dab6acae19f658cd62bdb0"
     },
     {
       "key": "tests/libretro/test_frontend_replay.py",
       "kind": "rights",
-      "pin": "ae498083506ae88e956247ec4d5548ef4e97c3ade3a0334ef8bcb33afdbea169",
-      "revision": "c045d4805a14983b5222e71d4ec6b560b7e4ee0e"
+      "pin": "9def079724967877ebde13d552d23410c58e8efa99c04b99ab5e6b4b6c07e7f0",
+      "revision": "27df7ffec909479622319155ca0e658e082e3bac"
+    },
+    {
+      "key": "tests/libretro/test_lb2_frontend.py",
+      "kind": "rights",
+      "pin": "c24c03489b2cb25dcd77458980556659b845a528c9f765ef6c3b5b179dd29335",
+      "revision": "1d6f4e84855c07cfe2d2a9e78bba8c459ea9f400"
     },
     {
       "key": "tests/libretro/test_manual_gameplay.py",
@@ -976,14 +1000,14 @@
     {
       "key": "tests/libretro/test_retroarch_smoke.py",
       "kind": "rights",
-      "pin": "34208286021a4805ca480602ef4022b94eefc8c872d5cb2a0c487588d68f8ecd",
-      "revision": "15bc40a81121cd33cbe748e63c19a00bb39c1d7f"
+      "pin": "2e2084897e4e050ec2de7351a7a78de207c2080cb32ce48fd0dc91ff683aecfc",
+      "revision": "221de48dcb33026bbcff9d5316a1e346cd1091e1"
     },
     {
       "key": "tests/mvs/fuzz_import.c",
       "kind": "rights",
-      "pin": "7c55b1b4f29401016aa4725f317714169b7b40bcad4af41cd963bbc9b0e7a5dd",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "8e8b1b5da729c1d91852dc698d917d5af7cb8c5ce347358bf96f6370810aad9e",
+      "revision": "62e50dc89774e4e3270a8b440b2d4de4ef81a67a"
     },
     {
       "key": "tests/mvs/qualification_failure_driver.c",
@@ -1012,14 +1036,38 @@
     {
       "key": "tests/mvs/test_mvs.c",
       "kind": "rights",
-      "pin": "9d23d3f28ae536695484489a2b69403442ab587a040bcd4c4c32ca6d96468bf5",
-      "revision": "f7ece7a874911cd58b68d51f066274a91b239ed0"
+      "pin": "6df1a34f428cb6d06bb36019fc846b67e135a6281d9b5accf3d9e0b07e8846e8",
+      "revision": "2283a9620d333dae41f31bc03c01c0a403833d25"
     },
     {
       "key": "tests/mvs/test_mvs_qualification.py",
       "kind": "rights",
-      "pin": "097af03aabf0d124aeb5e4614f189ce94100333ecf5ca8f62de2dd0e5e4e3d2a",
-      "revision": "a126a0bd3d7cce5fcb1d40bd486697d87e54cf34"
+      "pin": "0cf5b3eab70b5f5fce93a06626f5e6a001cf28d9a731b0ff8cdce718462420b4",
+      "revision": "28a997d9f3605e7ec1be6c72f0531b6be2dd629b"
+    },
+    {
+      "key": "tests/mvs/test_qualify_local_lastblad.py",
+      "kind": "rights",
+      "pin": "491dba57eee4884b2f56924249a28a80a12c41f8055592b03c10750c0f980ee5",
+      "revision": "36cb89ea364744a43a3b6a5fe81933a95155ee08"
+    },
+    {
+      "key": "tests/mvs/test_qualify_local_lastresort.py",
+      "kind": "rights",
+      "pin": "4e3a4f27e2e0dc2c7d3eb718a4051926413d0475bf30b53360c10f1c1a95bfd8",
+      "revision": "89620e122a67c9fee009404e22c462daaa055a72"
+    },
+    {
+      "key": "tests/mvs/test_qualify_local_neobomberman.py",
+      "kind": "rights",
+      "pin": "1401e1633486bc114c74c12fdc31762b5c6899657cac16d9f469e24295840951",
+      "revision": "16b110be8d9828c2c4ecd79b8367c4b7afd4fbee"
+    },
+    {
+      "key": "tests/mvs/test_replay_route.py",
+      "kind": "rights",
+      "pin": "871517471b433ea6b0e90e19a2c616059e00c23980d92e18b2ff5f022f68254a",
+      "revision": "b369d1ac892a6d9c21180fc1fc8b904cfc28cf6c"
     },
     {
       "key": "tests/mvs/test_strict_producer_proof.py",
@@ -1036,8 +1084,8 @@
     {
       "key": "tests/owned_cpu/ORACLE.md",
       "kind": "rights",
-      "pin": "34fb2ac23dd9b4d65544d2b2d2a25c7ba00bef88df2a602fa1b86bc76ff8dbad",
-      "revision": "411df7505394592cef0e497658fc2d78b2f34622"
+      "pin": "a702e104585e4e60a4fb2719f544b66c464d4c6326d46136730151405d24b915",
+      "revision": "39c92b9f04ebbcf5dbc47b07859d3f71bf27d6d7"
     },
     {
       "key": "tests/owned_cpu/isolation_fixture.h",
@@ -1072,8 +1120,8 @@
     {
       "key": "tests/sdk/save_host.c",
       "kind": "rights",
-      "pin": "06e8edba9130bd6d66c6549415936c86d2bf32a97815a66a00d80255fa05ca32",
-      "revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8"
+      "pin": "ab81a2cfcc92fda793dafda838dc2828b3630cf84d5f2df937a312af2eb82d15",
+      "revision": "4ebe84eebb5442a53832abd439ed27c19667452b"
     },
     {
       "key": "tests/sdk/save_host.h",
@@ -1084,14 +1132,14 @@
     {
       "key": "tests/sdk/save_process.c",
       "kind": "rights",
-      "pin": "c8cd5d9937316ded2da6cee407c54aeb7ec3a2bf9ba95eb7ac8121cebfadddb1",
-      "revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8"
+      "pin": "3ff9a7ccd3dbe0f83fcffbf6a7e108afe33e289a35180752d5c00a7ee7af8c43",
+      "revision": "4ebe84eebb5442a53832abd439ed27c19667452b"
     },
     {
       "key": "tests/sdk/state_fixture.h",
       "kind": "rights",
-      "pin": "65d8e995b4024d4d037b0b34d404797e02b49afcdf86cf68ee6547be795ab1cd",
-      "revision": "186754aae34a134df4f924d2291556ec6b9ef980"
+      "pin": "176f138d3c0de9a0bf9fba1de15377776ab8742181e22c3049e92d56d67bff90",
+      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
     },
     {
       "key": "tests/sdk/test_save.c",
@@ -1108,14 +1156,14 @@
     {
       "key": "tests/sdk/test_save_process.py",
       "kind": "rights",
-      "pin": "9a9c10c82e5e7959e2fa810a6aed3a1b1e05377a2df03e1e253812f2efdfa9af",
-      "revision": "1eb0f3687199651d3da63e1ac675ea3e0a0ca6f3"
+      "pin": "078efb06a8ec17868a6ca385b95b9741ccc9ada8d4565d72cc19ce135ccb9ecd",
+      "revision": "ebf4658e44b3e3687a41d768a57bf37388119042"
     },
     {
       "key": "tests/sdk/test_save_registration.py",
       "kind": "rights",
-      "pin": "77d03dc49203e6bb7adc48f6b4b2f5fee64de4f91c8cd117b36b293226a7c208",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "b961ed1f8e0ae18e4f85f46671af3aaff34c42c9a9d718ebaf9dc57a4685d531",
+      "revision": "4ebe84eebb5442a53832abd439ed27c19667452b"
     },
     {
       "key": "tests/support/portable_stdio.h",
@@ -1180,8 +1228,20 @@
     {
       "key": "tests/tools/test_verify_playable.py",
       "kind": "rights",
-      "pin": "598b0ef8d5d9c5ae55a9a2717d46d71c774dec233d87c7eda69811bc9840b66e",
-      "revision": "291f05c2f3e429926b60be7610e0f093ceef16ec"
+      "pin": "72bfec292bc0c18ce4b71c4508b8e1be189199dd8f534db3b172d6ff9dc20027",
+      "revision": "899cc4ca09aa23f5731a5709165dc288f4d2ca43"
+    },
+    {
+      "key": "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+      "kind": "rights",
+      "pin": "1092d3ad5751a1aff450ca246e3e585990376070bb4aedf01c2d626e5663e9e3",
+      "revision": "0c93ddbc0f0255739b38286e3c127f09939e866c"
+    },
+    {
+      "key": "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+      "kind": "rights",
+      "pin": "3eb91844b7733cd62d62821bf881035e2d94059d650b0a29acd2fb4aef08ef2f",
+      "revision": "0c93ddbc0f0255739b38286e3c127f09939e866c"
     }
   ],
   "schema": 1,
