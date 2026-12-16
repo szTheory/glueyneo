@@ -922,8 +922,8 @@
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "80741e420b7c0ce94d0ebbe09e7f15356facd024d8b2db83a7465b0eebba6238",
-      "revision": "dd3b65a4425a166e4c0f1cf6f896dc9cb0cc1ecd"
+      "pin": "ea34016f06788bcf37e107354d610814ad46283820412f62240851adfc1ab51e",
+      "revision": "f6f832c60543b75d0217d5c4ffd2ebb069937b7e"
     },
     {
       "key": "tests/fixture/test_public_guest.c",
@@ -952,8 +952,8 @@
     {
       "key": "tests/libretro/callback_harness.c",
       "kind": "rights",
-      "pin": "29d36e767223eaee482846633f0aea54e079bc450b53e34d6f97c12d9278b314",
-      "revision": "03f89137815d1b70f1a255f43b17cb0033d0c170"
+      "pin": "3d73b8e1a2894372ecbb0d92f6e072e6a37560908b14303049e2e4f8ec20b689",
+      "revision": "c9106adea239e70bc958757431a2f3bac5e17250"
     },
     {
       "key": "tests/libretro/frontend_observer_test.py",
@@ -988,8 +988,8 @@
     {
       "key": "tests/libretro/test_lb2_frontend.py",
       "kind": "rights",
-      "pin": "c24c03489b2cb25dcd77458980556659b845a528c9f765ef6c3b5b179dd29335",
-      "revision": "1d6f4e84855c07cfe2d2a9e78bba8c459ea9f400"
+      "pin": "c74f912cb307605d603eb469978d02546791552fef1347c8f26ae9e826ad4ee8",
+      "revision": "1e096ced610a9abd4e6c7c59bffc8e68c083959a"
     },
     {
       "key": "tests/libretro/test_manual_gameplay.py",
@@ -1000,8 +1000,8 @@
     {
       "key": "tests/libretro/test_retroarch_smoke.py",
       "kind": "rights",
-      "pin": "2e2084897e4e050ec2de7351a7a78de207c2080cb32ce48fd0dc91ff683aecfc",
-      "revision": "221de48dcb33026bbcff9d5316a1e346cd1091e1"
+      "pin": "7ae0c0387506ce30c76527268d115016d35a1070052b283f06203f0d16ecab78",
+      "revision": "abf2dca966097faceee65cbf584493e5a21ec4df"
     },
     {
       "key": "tests/mvs/fuzz_import.c",
@@ -1054,14 +1054,14 @@
     {
       "key": "tests/mvs/test_qualify_local_lastresort.py",
       "kind": "rights",
-      "pin": "4e3a4f27e2e0dc2c7d3eb718a4051926413d0475bf30b53360c10f1c1a95bfd8",
-      "revision": "89620e122a67c9fee009404e22c462daaa055a72"
+      "pin": "7cf71edee6cea120b345b1dc012ffa525d81ddbec543c45c1e847508ec9f32b9",
+      "revision": "8fdde265622e7aedcb38761a66ecd4bbbdd4c59f"
     },
     {
       "key": "tests/mvs/test_qualify_local_neobomberman.py",
       "kind": "rights",
-      "pin": "1401e1633486bc114c74c12fdc31762b5c6899657cac16d9f469e24295840951",
-      "revision": "16b110be8d9828c2c4ecd79b8367c4b7afd4fbee"
+      "pin": "857fe0143082dc25ad3bcfce0fc17226d759401c32b7c0d43bb7b5645710342c",
+      "revision": "8fdde265622e7aedcb38761a66ecd4bbbdd4c59f"
     },
     {
       "key": "tests/mvs/test_replay_route.py",
