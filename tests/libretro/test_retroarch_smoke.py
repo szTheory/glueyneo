@@ -1358,7 +1358,10 @@ class Phase08RecoveryObservationTests(unittest.TestCase):
                 recovery = q._phase08_zip_recovery_observation(qualification)
             self.assertEqual(recovery["outcome"], "pass")
             self.assertEqual(len(qualification["child_invocations"]), 2)
-            report_path = Path("local/qualification") / f"phase08-zip-{uuid.uuid4().hex}.json"
+            report_parent = Path("local/qualification")
+            report_parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            report_parent.chmod(0o700)
+            report_path = report_parent / f"phase08-zip-{uuid.uuid4().hex}.json"
             try:
                 with mock.patch.object(q, "ignored", return_value=True):
                     self.assertTrue(q.write_phase08_zip_report({
@@ -1631,6 +1634,12 @@ class RetroArchStateContainerTests(unittest.TestCase):
 class PrivateStateContinuationTests(unittest.TestCase):
     def test_private_workspace_accepts_only_owner_only_ignored_phase09_output(self):
         private_root = REPOSITORY_ROOT / "local" / "qualification" / "phase09"
+        # A clean checkout (including hosted CI) has no ignored private tree yet.
+        for directory in (REPOSITORY_ROOT / "local",
+                          REPOSITORY_ROOT / "local" / "qualification",
+                          private_root):
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            directory.chmod(0o700)
         workspace = private_root / ("workspace-test-" + uuid.uuid4().hex)
         workspace.mkdir(mode=0o700)
         report = workspace / "result.json"
