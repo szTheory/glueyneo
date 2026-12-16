@@ -4,6 +4,11 @@
 #include "sdk_private.h"
 #include "chips/z80_candidate.h"
 #include "chips/ym2610_candidate.h"
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+#include "host/mvs_archive.h"
+#include "../sdk/test_support.h"
+#include <stdatomic.h>
+#endif
 
 #include <assert.h>
 #include <limits.h>
@@ -14,6 +19,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 int mvs_import_memory(const uint8_t *zip, size_t zip_size,
                       uint8_t **out_bundle, size_t *out_size);
@@ -43,7 +53,7 @@ static size_t audio_delivery_line_count;
 static size_t audio_frame_line_count;
 static unsigned long long audio_frame_sample_total;
 static unsigned long long audio_frame_last_mask;
-#define OBSERVATION_RECORDS_MAX 256u
+#define OBSERVATION_RECORDS_MAX 1024u
 static char observation_lines[OBSERVATION_RECORDS_MAX][128];
 static size_t observation_line_count;
 static size_t observation_video_callbacks;
@@ -130,7 +140,7 @@ static void check_log_parser_controls(void) {
         abort();
 }
 
-#define ADAPTER_INPUT_DESCRIPTORS_MAX 16u
+#define ADAPTER_INPUT_DESCRIPTORS_MAX 32u
 static struct retro_input_descriptor
     adapter_input_descriptors[ADAPTER_INPUT_DESCRIPTORS_MAX];
 static size_t adapter_input_descriptor_count;
@@ -184,7 +194,7 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
             audio_frame_sample_total = 0u;
         }
         assert(values[0] == audio_frame_line_count + 1u);
-        assert(values[1] <= 0x3ffu && values[2] > 0u &&
+        assert(values[1] <= GN_MVS_INPUT_SUPPORTED_MASK && values[2] > 0u &&
                values[3] > 0u && values[3] <= GN_MVS_AUDIO_CAPACITY_FRAMES_V1 && values[4] <= 1u);
         ++audio_frame_line_count;
         audio_frame_sample_total += values[3];
@@ -201,7 +211,25 @@ static void RETRO_CALLCONV capture_log(enum retro_log_level level, const char *f
     }
     va_end(arguments);
 }
+static struct retro_game_info_ext mvs_game_info_ext = {.ext = "gnmv"};
+static bool mvs_content_override_available = true;
+static bool mvs_game_info_ext_available = true;
+
 static bool environment(unsigned command, void *data) {
+    if (command == RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE && data != NULL) {
+        if (!mvs_content_override_available) return false;
+        const struct retro_system_content_info_override *overrides =
+            (const struct retro_system_content_info_override *)data;
+        return overrides[0].extensions != NULL &&
+               strcmp(overrides[0].extensions, "bin|gnmv") == 0 &&
+               !overrides[0].need_fullpath && !overrides[0].persistent_data &&
+               overrides[1].extensions == NULL;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_GAME_INFO_EXT && data != NULL) {
+        if (!mvs_game_info_ext_available) return false;
+        *(const struct retro_game_info_ext **)data = &mvs_game_info_ext;
+        return true;
+    }
     if (command == RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO && data != NULL) {
         if (av_test_active) assert(av_test_in_run);
         ++av_update_calls;
@@ -315,6 +343,464 @@ static void build_zip(uint8_t *zip, size_t capacity, size_t *out_size,
     put32le(eocd + 16u, (uint32_t)central_offset); put16le(eocd + 20u, 0u);
     *out_size = cursor + 22u;
 }
+
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+static uint8_t *build_source_fixture_zip(const char *const *names,
+                                         const uint32_t *sizes, size_t count,
+                                         uint8_t fill, size_t *out_size) {
+    assert(names != NULL && sizes != NULL && out_size != NULL &&
+           count > 0u && count <= 64u);
+    size_t capacity = 22u;
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_length = strlen(names[index]);
+        assert(name_length > 0u && name_length < 64u);
+        assert(capacity <= SIZE_MAX - 76u - 2u * name_length - sizes[index]);
+        capacity += 76u + 2u * name_length + sizes[index];
+    }
+    uint8_t *zip = (uint8_t *)malloc(capacity);
+    assert(zip != NULL);
+    uint32_t offsets[64] = {0u};
+    uint32_t crcs[64] = {0u};
+    size_t cursor = 0u;
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_length = strlen(names[index]);
+        assert(cursor <= UINT32_MAX);
+        offsets[index] = (uint32_t)cursor;
+        uint8_t *record = zip + cursor;
+        put32le(record, UINT32_C(0x04034b50)); put16le(record + 4u, 20u);
+        put16le(record + 6u, 0u); put16le(record + 8u, 0u);
+        put16le(record + 10u, 0u);
+        put16le(record + 26u, (uint16_t)name_length);
+        put16le(record + 28u, 0u);
+        memcpy(record + 30u, names[index], name_length);
+        uint8_t *payload = record + 30u + name_length;
+        memset(payload, (uint8_t)(fill + index), sizes[index]);
+        if (strcmp(names[index], "243-v4.v4") == 0)
+            payload[sizes[index] - 1u] = 0x7bu;
+        crcs[index] = (uint32_t)crc32(0L, payload, (uInt)sizes[index]);
+        put32le(record + 14u, crcs[index]);
+        put32le(record + 18u, sizes[index]);
+        put32le(record + 22u, sizes[index]);
+        cursor += 30u + name_length + sizes[index];
+    }
+    const size_t central_offset = cursor;
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_length = strlen(names[index]);
+        uint8_t *record = zip + cursor;
+        put32le(record, UINT32_C(0x02014b50)); put16le(record + 4u, 20u);
+        put16le(record + 6u, 20u); put16le(record + 8u, 0u);
+        put16le(record + 10u, 0u); put32le(record + 16u, crcs[index]);
+        put32le(record + 20u, sizes[index]);
+        put32le(record + 24u, sizes[index]);
+        put16le(record + 28u, (uint16_t)name_length);
+        put16le(record + 30u, 0u); put16le(record + 32u, 0u);
+        put16le(record + 34u, 0u); put32le(record + 38u, 0u);
+        put32le(record + 42u, offsets[index]);
+        memcpy(record + 46u, names[index], name_length);
+        cursor += 46u + name_length;
+    }
+    const size_t central_size = cursor - central_offset;
+    uint8_t *eocd = zip + cursor;
+    put32le(eocd, UINT32_C(0x06054b50)); put16le(eocd + 4u, 0u);
+    put16le(eocd + 6u, 0u); put16le(eocd + 8u, (uint16_t)count);
+    put16le(eocd + 10u, (uint16_t)count);
+    put32le(eocd + 12u, (uint32_t)central_size);
+    put32le(eocd + 16u, (uint32_t)central_offset);
+    put16le(eocd + 20u, 0u);
+    *out_size = cursor + 22u;
+    assert(*out_size == capacity);
+    return zip;
+}
+
+static void check_lb2_zip_normalizes_and_loads(void) {
+    static const char *const game_names[] = {
+        "243-pg1.p1", "243-pg2.sp2", "243-s1.s1", "243-m1.m1",
+        "243-v1.v1", "243-v2.v2", "243-v3.v3", "243-v4.v4",
+        "243-c1.c1", "243-c2.c2", "243-c3.c3", "243-c4.c4",
+        "243-c5.c5", "243-c6.c6"};
+    static const uint32_t game_sizes[] = {
+        0x100000u, 0x400000u, 0x020000u, 0x020000u,
+        0x400000u, 0x400000u, 0x400000u, 0x400000u,
+        0x800000u, 0x800000u, 0x800000u, 0x800000u,
+        0x800000u, 0x800000u};
+    static const char *const bios_names[] = {
+        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"};
+    static const uint32_t bios_sizes[] = {0x20000u, 0x20000u, 0x20000u};
+    size_t game_size = 0u, bios_size = 0u;
+    uint8_t *game = build_source_fixture_zip(game_names, game_sizes,
+        sizeof(game_sizes) / sizeof(game_sizes[0]), 0x20u, &game_size);
+    uint8_t *bios = build_source_fixture_zip(bios_names, bios_sizes,
+        sizeof(bios_sizes) / sizeof(bios_sizes[0]), 0x70u, &bios_size);
+    const gn_mvs_archive_input input = {
+        GN_MVS_ARCHIVE_SELECTED, game, game_size, bios, bios_size};
+    gn_mvs_archive_result normalized = gn_mvs_archive_normalize(&input);
+    free(game);
+    free(bios);
+    assert(normalized.status == GN_MVS_ARCHIVE_OK);
+    assert(normalized.bytes != NULL && normalized.size ==
+        (size_t)70u * 1024u * 1024u + 16u + 8u * 12u);
+    assert(get32be(normalized.bytes + 4u) == GN_MVS_MANIFEST_VERSION_ZOOM);
+    assert(get32be(normalized.bytes + 8u) == GN_MVS_PROFILE_LB2);
+    assert(get32be(normalized.bytes + 12u) == GN_MVS_V3_MAX_REGIONS);
+
+    static const size_t expected[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
+        GN_MVS_AUDIO_PROGRAM_BYTES, GN_MVS_LB2_SAMPLES_BYTES,
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES, GN_MVS_Y_ZOOM_BYTES};
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_LB2;
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    size_t cursor = 16u;
+    for (uint32_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        const uint32_t role = get32be(normalized.bytes + cursor);
+        const uint64_t bytes = get64be(normalized.bytes + cursor + 4u);
+        cursor += 12u;
+        assert(role == index + 1u && bytes == expected[index]);
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, normalized.bytes + cursor,
+            (size_t)bytes, (size_t)bytes, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)bytes;
+    }
+    assert(cursor == normalized.size);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                    sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_LB2 &&
+           compatibility.configuration_id == 3u);
+    gn_destroy(instance);
+    gn_mvs_archive_result_dispose(&normalized);
+}
+static void check_generic_set_zip_normalizes_and_loads(
+    const char *const *game_names, const uint32_t *game_sizes,
+    size_t game_count, const uint32_t *expected_sizes) {
+    static const char *const bios_names[] = {
+        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"};
+    static const uint32_t bios_sizes[] = {0x20000u, 0x20000u, 0x20000u};
+    size_t game_size = 0u, bios_size = 0u;
+    uint8_t *game = build_source_fixture_zip(game_names, game_sizes, game_count,
+                                             0x30u, &game_size);
+    uint8_t *bios = build_source_fixture_zip(bios_names, bios_sizes,
+                                             sizeof(bios_sizes) /
+                                                 sizeof(bios_sizes[0]),
+                                             0x70u, &bios_size);
+    const gn_mvs_archive_input input = {
+        GN_MVS_ARCHIVE_SELECTED, game, game_size, bios, bios_size};
+    gn_mvs_archive_result normalized = gn_mvs_archive_normalize(&input);
+    free(game);
+    free(bios);
+    assert(normalized.status == GN_MVS_ARCHIVE_OK);
+    assert(normalized.bytes != NULL);
+    assert(get32be(normalized.bytes + 4u) == GN_MVS_MANIFEST_VERSION_ZOOM);
+    assert(get32be(normalized.bytes + 8u) == GN_MVS_PROFILE_GENERIC);
+    assert(get32be(normalized.bytes + 12u) == GN_MVS_V3_MAX_REGIONS);
+
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_GENERIC;
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    size_t cursor = 16u;
+    for (uint32_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        const uint32_t role = get32be(normalized.bytes + cursor);
+        const uint64_t bytes = get64be(normalized.bytes + cursor + 4u);
+        cursor += 12u;
+        assert(role == index + 1u && bytes == expected_sizes[index]);
+        assert(bytes <= normalized.size - cursor);
+        manifest.regions[index] = (gn_mvs_region){
+            (gn_mvs_region_role)role, normalized.bytes + cursor,
+            (size_t)bytes, (size_t)bytes, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)bytes;
+    }
+    assert(cursor == normalized.size);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    gn_destroy(instance);
+    gn_mvs_archive_result_dispose(&normalized);
+}
+
+static void build_size_test_manifest(gn_mvs_manifest_v3 *manifest,
+                                     uint32_t profile, size_t program,
+                                     gn_mvs_layout program_layout,
+                                     size_t samples, size_t sprites,
+                                     uint8_t *dummy) {
+    static const gn_mvs_region_role roles[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_REGION_BIOS, GN_MVS_REGION_PROGRAM, GN_MVS_REGION_FIXED,
+        GN_MVS_REGION_AUDIO_PROGRAM, GN_MVS_REGION_SAMPLES,
+        GN_MVS_REGION_SPRITES, GN_MVS_REGION_AUDIO_BIOS,
+        GN_MVS_REGION_Y_ZOOM};
+    static const size_t fixed_sizes[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0u, 0x20000u, 0x20000u, 0u, 0u, 0x20000u, 0x20000u};
+    memset(manifest, 0, sizeof(*manifest));
+    manifest->version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest->profile = profile;
+    manifest->region_count = GN_MVS_V3_MAX_REGIONS;
+    for (uint32_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        size_t size = fixed_sizes[index];
+        gn_mvs_layout layout = GN_MVS_LAYOUT_LINEAR;
+        if (roles[index] == GN_MVS_REGION_PROGRAM) {
+            size = program;
+            layout = program_layout;
+        } else if (roles[index] == GN_MVS_REGION_SAMPLES) {
+            size = samples;
+        } else if (roles[index] == GN_MVS_REGION_SPRITES) {
+            size = sprites;
+        }
+        manifest->regions[index] = (gn_mvs_region){
+            roles[index], dummy, size, size, layout};
+    }
+}
+
+static void check_generic_capacity_rejection(void) {
+    uint8_t dummy[2] = {0u, 0u};
+    /* Region sizes chosen for the valid loads below. Every region copies from
+     * one shared zeroed source buffer, so the buffer only needs to cover the
+     * largest single region in this fixture, not the sum of all regions. */
+    const size_t valid_program = 0x100000u;
+    const size_t valid_samples = 0x100000u;
+    const size_t valid_sprites = 0x300000u;
+    const size_t replacement_program = 0x200000u;
+    const size_t replacement_samples = 0x200000u;
+    const size_t replacement_sprites = 0x300000u;
+    size_t valid_bytes = valid_program;
+    if (valid_samples > valid_bytes) valid_bytes = valid_samples;
+    if (valid_sprites > valid_bytes) valid_bytes = valid_sprites;
+    if (replacement_program > valid_bytes) valid_bytes = replacement_program;
+    if (replacement_samples > valid_bytes) valid_bytes = replacement_samples;
+    if (replacement_sprites > valid_bytes) valid_bytes = replacement_sprites;
+    uint8_t *valid = (uint8_t *)calloc(valid_bytes, 1u);
+    assert(valid != NULL);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    gn_mvs_manifest_v3 manifest;
+
+    /* Load a small valid generic set first: exact BIOS/fixed/audio/zoom roles
+     * with in-capacity program, sample and sprite regions. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, valid_program,
+                             GN_MVS_LAYOUT_WORD_SWAP, valid_samples,
+                             valid_sprites, valid);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+
+    /* The load must have produced the generic profile under the existing V1
+     * state configuration, not merely returned GN_STATUS_OK. */
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                     sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_GENERIC &&
+           compatibility.configuration_id == 2u);
+
+    /* MVS-02: a rejected replacement must leave the loaded machine and its
+     * work RAM untouched. The work-RAM window is 0x100000-0x10ffff. Save RAM
+     * is guest-gated, so unlock it through the 0x3a001d latch (word_offset 14
+     * sets MAME's save-RAM unlock gate) before planting a non-zero byte at
+     * 0xd00000; that makes the byte-for-byte content snapshot meaningful.
+     * Capture the loaded image's save-RAM view so the same image object can
+     * be proven afterward. */
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x100000), 0x5au) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x10ffff), 0xa5u) ==
+           GN_STATUS_OK);
+    uint8_t sentinel = 0u;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x10ffff), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0xa5u);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x3a001d), 0x00u) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0xd00000), 0x5au) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0xd00000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
+    /* Snapshot the full 64 KiB work-RAM window, not just its endpoints. */
+    const size_t work_ram_bytes = 0x10000u;
+    uint16_t *work_ram_before =
+        (uint16_t *)malloc((work_ram_bytes / 2u) * sizeof(uint16_t));
+    assert(work_ram_before != NULL);
+    for (size_t offset = 0u; offset < work_ram_bytes; offset += 2u) {
+        assert(gn_test_mvs_read_work_ram(
+                   instance, UINT32_C(0x100000) + (uint32_t)offset,
+                   &work_ram_before[offset / 2u]) == GN_STATUS_OK);
+    }
+    uint8_t *save_ram_before = NULL;
+    size_t save_ram_size_before = 0u;
+    assert(gn_private_mvs_save_ram_view(instance, &save_ram_before,
+                                        &save_ram_size_before) ==
+           GN_STATUS_OK);
+    assert(save_ram_before != NULL &&
+           save_ram_size_before == GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    uint8_t *save_ram_snapshot = (uint8_t *)malloc(save_ram_size_before);
+    assert(save_ram_snapshot != NULL);
+    memcpy(save_ram_snapshot, save_ram_before, save_ram_size_before);
+
+    /* Program must stay even and within the 5 MiB board window. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x500002u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x1000000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100001u,
+                             GN_MVS_LAYOUT_WORD_SWAP, 0x1000000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0u,
+                             GN_MVS_LAYOUT_LINEAR, 0x1000000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* Samples and sprites are bounded by their generic maxima. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x1000001u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC, 0x100000u,
+                             GN_MVS_LAYOUT_LINEAR, 0x1000000u, 0x3000001u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* The exact-size MSX and LB2 contracts are unchanged. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_MSX, 0x400000u,
+                             GN_MVS_LAYOUT_LINEAR, 0xa00000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_LB2, 0x500000u,
+                             GN_MVS_LAYOUT_LINEAR, 0xa00000u, 0x3000000u,
+                             dummy);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_INVALID_MEDIA);
+
+    /* The loaded machine survives every rejected replacement attempt: the
+     * entire 64 KiB work-RAM window, both sentinels, and the live image's
+     * save-RAM contents are unchanged. */
+    for (size_t offset = 0u; offset < work_ram_bytes; offset += 2u) {
+        uint16_t word = 0u;
+        assert(gn_test_mvs_read_work_ram(
+                   instance, UINT32_C(0x100000) + (uint32_t)offset, &word) ==
+               GN_STATUS_OK);
+        assert(word == work_ram_before[offset / 2u]);
+    }
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x10ffff), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0xa5u);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0xd00000), &sentinel) ==
+           GN_STATUS_OK);
+    assert(sentinel == 0x5au);
+    uint8_t *save_ram_after = NULL;
+    size_t save_ram_size_after = 0u;
+    assert(gn_private_mvs_save_ram_view(instance, &save_ram_after,
+                                        &save_ram_size_after) ==
+           GN_STATUS_OK);
+    assert(save_ram_after == save_ram_before &&
+           save_ram_size_after == save_ram_size_before &&
+           memcmp(save_ram_after, save_ram_snapshot,
+                  save_ram_size_before) == 0);
+
+    /* Positive control: a valid replacement is still accepted on the loaded
+     * instance, so the rejections above are not a blanket refusal of every
+     * replacement. Run this last because it replaces the live image and its
+     * work RAM. */
+    build_size_test_manifest(&manifest, GN_MVS_PROFILE_GENERIC,
+                             replacement_program, GN_MVS_LAYOUT_WORD_SWAP,
+                             replacement_samples, replacement_sprites, valid);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                     sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_GENERIC &&
+           compatibility.configuration_id == 2u);
+
+    free(work_ram_before);
+    free(save_ram_snapshot);
+    free(valid);
+    gn_destroy(instance);
+}
+
+static void check_generic_profile_contract(void) {
+    static const char *const lresort_names[] = {
+        "024-p1.p1", "024-s1.s1", "024-m1.m1", "024-v1.v1", "024-v2.v2",
+        "024-c1.c1", "024-c2.c2", "024-c3.c3", "024-c4.c4"};
+    static const uint32_t lresort_sizes[] = {
+        0x080000u, 0x020000u, 0x020000u, 0x100000u, 0x100000u,
+        0x100000u, 0x100000u, 0x080000u, 0x080000u};
+    static const uint32_t lresort_expected[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0x080000u, 0x20000u, 0x20000u, 0x200000u, 0x300000u,
+        0x20000u, 0x20000u};
+    static const char *const neobombe_names[] = {
+        "093-p1.p1", "093-s1.s1", "093-m1.m1", "093-v1.v1", "093-v2.v2",
+        "093-c1.c1", "093-c2.c2", "093-c3.c3", "093-c4.c4"};
+    static const uint32_t neobombe_sizes[] = {
+        0x100000u, 0x020000u, 0x020000u, 0x400000u, 0x200000u,
+        0x400000u, 0x400000u, 0x080000u, 0x080000u};
+    static const uint32_t neobombe_expected[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0x100000u, 0x20000u, 0x20000u, 0x600000u, 0x900000u,
+        0x20000u, 0x20000u};
+    static const char *const lastblad_names[] = {
+        "234-p1.p1", "234-p2.sp2", "234-s1.s1", "234-m1.m1", "234-v1.v1",
+        "234-v2.v2", "234-v3.v3", "234-v4.v4", "234-c1.c1", "234-c2.c2",
+        "234-c3.c3", "234-c4.c4", "234-c5.c5", "234-c6.c6"};
+    static const uint32_t lastblad_sizes[] = {
+        0x100000u, 0x400000u, 0x020000u, 0x020000u, 0x400000u, 0x400000u,
+        0x400000u, 0x400000u, 0x800000u, 0x800000u, 0x800000u, 0x800000u,
+        0x400000u, 0x400000u};
+    static const uint32_t lastblad_expected[GN_MVS_V3_MAX_REGIONS] = {
+        0x80000u, 0x500000u, 0x20000u, 0x20000u, 0x1000000u, 0x2800000u,
+        0x20000u, 0x20000u};
+
+    check_generic_set_zip_normalizes_and_loads(
+        lresort_names, lresort_sizes,
+        sizeof(lresort_sizes) / sizeof(lresort_sizes[0]), lresort_expected);
+    check_generic_set_zip_normalizes_and_loads(
+        neobombe_names, neobombe_sizes,
+        sizeof(neobombe_sizes) / sizeof(neobombe_sizes[0]), neobombe_expected);
+    check_generic_set_zip_normalizes_and_loads(
+        lastblad_names, lastblad_sizes,
+        sizeof(lastblad_sizes) / sizeof(lastblad_sizes[0]), lastblad_expected);
+
+    /* A merged archive containing two complete verified sets is ambiguous
+     * regardless of entry order. */
+    static const char *const merged_names[] = {
+        "024-p1.p1", "024-s1.s1", "024-m1.m1", "024-v1.v1", "024-v2.v2",
+        "024-c1.c1", "024-c2.c2", "024-c3.c3", "024-c4.c4",
+        "093-p1.p1", "093-s1.s1", "093-m1.m1", "093-v1.v1", "093-v2.v2",
+        "093-c1.c1", "093-c2.c2", "093-c3.c3", "093-c4.c4"};
+    static const uint32_t merged_sizes[] = {
+        0x080000u, 0x020000u, 0x020000u, 0x100000u, 0x100000u,
+        0x100000u, 0x100000u, 0x080000u, 0x080000u,
+        0x100000u, 0x020000u, 0x020000u, 0x400000u, 0x200000u,
+        0x400000u, 0x400000u, 0x080000u, 0x080000u};
+    static const char *const bios_names[] = {
+        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"};
+    static const uint32_t bios_sizes[] = {0x20000u, 0x20000u, 0x20000u};
+    size_t merged_size = 0u, bios_size = 0u;
+    uint8_t *merged = build_source_fixture_zip(
+        merged_names, merged_sizes,
+        sizeof(merged_sizes) / sizeof(merged_sizes[0]), 0x40u, &merged_size);
+    uint8_t *bios = build_source_fixture_zip(
+        bios_names, bios_sizes,
+        sizeof(bios_sizes) / sizeof(bios_sizes[0]), 0x70u, &bios_size);
+    const gn_mvs_archive_input input = {
+        GN_MVS_ARCHIVE_SELECTED, merged, merged_size, bios, bios_size};
+    gn_mvs_archive_result normalized = gn_mvs_archive_normalize(&input);
+    free(merged);
+    free(bios);
+    assert(normalized.status == GN_MVS_ARCHIVE_AMBIGUOUS);
+    assert(normalized.bytes == NULL && normalized.size == 0u);
+    gn_mvs_archive_result_dispose(&normalized);
+
+    check_generic_capacity_rejection();
+}
+
+#endif
 
 static gn_mvs_manifest bundle_manifest(const uint8_t *bundle, size_t size,
                                        uint8_t *copies[REGION_COUNT]) {
@@ -448,6 +934,267 @@ static void check_zoom_manifest_contract(const uint8_t *bundle, size_t size) {
     gn_destroy(second);
     free(zoom);
 }
+
+static uint8_t *read_selected_bundle(const char *path, size_t *out_size) {
+    FILE *file = fopen(path, "rb");
+    assert(file != NULL);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    const long length = ftell(file);
+    assert(length >= 16 && (unsigned long)length <=
+           GN_MVS_MAX_MEDIA_BYTES + 112u);
+    assert(fseek(file, 0, SEEK_SET) == 0);
+    uint8_t *bytes = (uint8_t *)malloc((size_t)length);
+    assert(bytes != NULL);
+    assert(fread(bytes, 1u, (size_t)length, file) == (size_t)length);
+    assert(fclose(file) == 0);
+    *out_size = (size_t)length;
+    return bytes;
+}
+
+static gn_mvs_manifest_v3 selected_bundle_manifest_v3(const uint8_t *bundle,
+                                                       size_t size) {
+    assert(size >= 16u && memcmp(bundle, "GNMV", 4u) == 0);
+    assert(get32be(bundle + 4u) == GN_MVS_MANIFEST_VERSION_ZOOM);
+    assert(get32be(bundle + 8u) == GN_MVS_PROFILE_MSX);
+    assert(get32be(bundle + 12u) == GN_MVS_V3_MAX_REGIONS);
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = GN_MVS_PROFILE_MSX;
+    size_t cursor = 16u;
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        assert(size - cursor >= 12u);
+        const uint32_t role = get32be(bundle + cursor);
+        const uint64_t length = get64be(bundle + cursor + 4u);
+        cursor += 12u;
+        assert(role == index + 1u && length > 0u &&
+               length <= (uint64_t)(size - cursor));
+        manifest.regions[manifest.region_count++] = (gn_mvs_region){
+            (gn_mvs_region_role)role, bundle + cursor, (size_t)length,
+            (size_t)length, GN_MVS_LAYOUT_LINEAR};
+        cursor += (size_t)length;
+    }
+    assert(cursor == size);
+    return manifest;
+}
+
+static void check_selected_snapshot_continuation(const char *baseline_path,
+                                                 const char *renamed_path) {
+    size_t baseline_size = 0u, renamed_size = 0u;
+    uint8_t *baseline = read_selected_bundle(baseline_path, &baseline_size);
+    uint8_t *renamed = read_selected_bundle(renamed_path, &renamed_size);
+    assert(baseline_size == renamed_size &&
+           memcmp(baseline, renamed, baseline_size) == 0);
+    const gn_mvs_manifest_v3 baseline_manifest =
+        selected_bundle_manifest_v3(baseline, baseline_size);
+    const gn_mvs_manifest_v3 renamed_manifest =
+        selected_bundle_manifest_v3(renamed, renamed_size);
+    gn_instance *source = NULL, *restored = NULL;
+    assert(gn_create(&source) == GN_STATUS_OK);
+    assert(gn_create(&restored) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(source, &baseline_manifest) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(restored, &renamed_manifest) == GN_STATUS_OK);
+
+    const size_t pixel_bytes = 320u * 224u * sizeof(uint32_t);
+    const size_t audio_bytes = GN_MVS_AUDIO_CAPACITY_FRAMES_V1 * 2u *
+                               sizeof(int16_t);
+    uint8_t *source_pixels = (uint8_t *)malloc(pixel_bytes);
+    uint8_t *restored_pixels = (uint8_t *)malloc(pixel_bytes);
+    int16_t *source_audio = (int16_t *)malloc(audio_bytes);
+    int16_t *restored_audio = (int16_t *)malloc(audio_bytes);
+    assert(source_pixels != NULL && restored_pixels != NULL &&
+           source_audio != NULL && restored_audio != NULL);
+    memset(source_pixels, 0x5a, pixel_bytes);
+    memset(source_audio, 0x5a, audio_bytes);
+    gn_mvs_frame_request_v1 source_request = {
+        GN_MVS_FRAME_REQUEST_V1_VERSION, 0u, GN_PIXEL_XRGB8888, 320u, 224u,
+        320u * sizeof(uint32_t), source_pixels, pixel_bytes, source_audio,
+        GN_MVS_AUDIO_CAPACITY_FRAMES_V1};
+    gn_mvs_frame_result_v1 result;
+    memset(&result, 0, sizeof(result));
+    assert(gn_mvs_advance_frame_v1(source, &source_request,
+                                   sizeof(source_request), &result,
+                                   sizeof(result)) == GN_STATUS_OK);
+
+    size_t state_capacity = 0u, state_written = 0u;
+    assert(gn_state_capacity_v1(source, &state_capacity) == GN_STATUS_OK);
+    assert(state_capacity > 0u);
+    uint8_t *state = (uint8_t *)malloc(state_capacity);
+    assert(state != NULL);
+    assert(gn_state_capture_v1(source, state, state_capacity, &state_written,
+                               NULL, 0u) == GN_STATUS_OK);
+    assert(state_written == state_capacity);
+    assert(gn_state_restore_v1(restored, state, state_written, NULL, 0u) ==
+           GN_STATUS_OK);
+
+    memset(source_pixels, 0x5a, pixel_bytes);
+    memset(restored_pixels, 0x5a, pixel_bytes);
+    memset(source_audio, 0x5a, audio_bytes);
+    memset(restored_audio, 0x5a, audio_bytes);
+    gn_mvs_frame_request_v1 restored_request = source_request;
+    source_request.input_mask = GN_MVS_INPUT_P1_A;
+    restored_request.input_mask = source_request.input_mask;
+    restored_request.pixels = restored_pixels;
+    restored_request.audio = restored_audio;
+    gn_mvs_frame_result_v1 source_result, restored_result;
+    memset(&source_result, 0, sizeof(source_result));
+    memset(&restored_result, 0, sizeof(restored_result));
+    assert(gn_mvs_advance_frame_v1(source, &source_request,
+                                   sizeof(source_request), &source_result,
+                                   sizeof(source_result)) == GN_STATUS_OK);
+    assert(gn_mvs_advance_frame_v1(restored, &restored_request,
+                                   sizeof(restored_request), &restored_result,
+                                   sizeof(restored_result)) == GN_STATUS_OK);
+    assert(memcmp(&source_result, &restored_result,
+                  sizeof(source_result)) == 0);
+    assert(memcmp(source_pixels, restored_pixels, pixel_bytes) == 0);
+    assert(memcmp(source_audio, restored_audio, audio_bytes) == 0);
+
+    free(state);
+    free(source_pixels);
+    free(restored_pixels);
+    free(source_audio);
+    free(restored_audio);
+    gn_destroy(source);
+    gn_destroy(restored);
+    free(baseline);
+    free(renamed);
+    puts("MVS selected snapshot continuation passed");
+}
+
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+static uint8_t *read_test_archive(const char *path, size_t *out_size) {
+    FILE *file = fopen(path, "rb");
+    assert(file != NULL);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    const long length = ftell(file);
+    assert(length >= 22 && (unsigned long)length <=
+           96u * 1024u * 1024u);
+    assert(fseek(file, 0, SEEK_SET) == 0);
+    uint8_t *bytes = (uint8_t *)malloc((size_t)length);
+    assert(bytes != NULL);
+    assert(fread(bytes, 1u, (size_t)length, file) == (size_t)length);
+    assert(fclose(file) == 0);
+    *out_size = (size_t)length;
+    return bytes;
+}
+
+typedef struct {
+    const gn_mvs_archive_input *input;
+    const uint8_t *expected;
+    size_t expected_size;
+    _Atomic unsigned *ready;
+    _Atomic int *start;
+    int passed;
+} archive_concurrency_argument;
+
+static SDK_TEST_THREAD_RESULT SDK_TEST_THREAD_CALL
+archive_normalize_concurrently(void *raw) {
+    archive_concurrency_argument *argument =
+        (archive_concurrency_argument *)raw;
+    (void)atomic_fetch_add_explicit(argument->ready, 1u, memory_order_release);
+    while (atomic_load_explicit(argument->start, memory_order_acquire) == 0)
+        sdk_test_thread_yield();
+    gn_mvs_archive_result result =
+        gn_mvs_archive_normalize(argument->input);
+    argument->passed = result.status == GN_MVS_ARCHIVE_OK &&
+        result.size == argument->expected_size &&
+        memcmp(result.bytes, argument->expected, result.size) == 0;
+    gn_mvs_archive_result_dispose(&result);
+    return SDK_TEST_THREAD_DONE;
+}
+
+static void check_archive_call_lifecycle(const char *game_a_path,
+                                         const char *bios_a_path,
+                                         const char *game_b_path,
+                                         const char *bios_b_path) {
+    size_t game_a_size = 0u, bios_a_size = 0u;
+    size_t game_b_size = 0u, bios_b_size = 0u;
+    uint8_t *game_a = read_test_archive(game_a_path, &game_a_size);
+    uint8_t *bios_a = read_test_archive(bios_a_path, &bios_a_size);
+    uint8_t *game_b = read_test_archive(game_b_path, &game_b_size);
+    uint8_t *bios_b = read_test_archive(bios_b_path, &bios_b_size);
+    const gn_mvs_archive_input input_a = {
+        GN_MVS_ARCHIVE_SELECTED, game_a, game_a_size, bios_a, bios_a_size};
+    const gn_mvs_archive_input input_b = {
+        GN_MVS_ARCHIVE_SELECTED, game_b, game_b_size, bios_b, bios_b_size};
+
+    gn_mvs_archive_test_stats stats;
+    gn_mvs_archive_test_stats_reset();
+    /* The renamed variant is deflated, so the sweep covers zlib-owned state
+     * allocations as well as the bundle and scratch allocations. */
+    gn_mvs_archive_result baseline = gn_mvs_archive_normalize(&input_b);
+    assert(baseline.status == GN_MVS_ARCHIVE_OK && baseline.bytes != NULL);
+    gn_mvs_archive_test_stats_read(&stats);
+    assert(stats.live_bytes == baseline.size && stats.peak_bytes >= stats.live_bytes);
+    assert(stats.peak_bytes <= baseline.size + 8u * 1024u * 1024u + 1024u * 1024u);
+    assert(stats.allocation_attempts >= 3u);
+    assert(stats.candidate_attempts > 0u && stats.candidate_attempts <=
+           2u * 64u * 16u);
+    const size_t allocation_attempts = stats.allocation_attempts;
+    uint8_t *expected = (uint8_t *)malloc(baseline.size);
+    assert(expected != NULL);
+    memcpy(expected, baseline.bytes, baseline.size);
+    const size_t expected_size = baseline.size;
+    gn_mvs_archive_result_dispose(&baseline);
+    gn_mvs_archive_test_stats_read(&stats);
+    assert(stats.live_bytes == 0u);
+
+    for (size_t fail_at = 1u; fail_at <= allocation_attempts; ++fail_at) {
+        gn_mvs_archive_test_stats_reset();
+        gn_mvs_archive_test_fail_allocation_after(fail_at);
+        gn_mvs_archive_result failed = gn_mvs_archive_normalize(&input_b);
+        gn_mvs_archive_test_fail_allocation_after(0u);
+        assert(failed.status == GN_MVS_ARCHIVE_MEMORY && failed.bytes == NULL);
+        gn_mvs_archive_result_dispose(&failed);
+        gn_mvs_archive_test_stats_read(&stats);
+        assert(stats.live_bytes == 0u);
+
+        gn_mvs_archive_result recovered = gn_mvs_archive_normalize(&input_b);
+        assert(recovered.status == GN_MVS_ARCHIVE_OK &&
+               recovered.size == expected_size &&
+               memcmp(recovered.bytes, expected, expected_size) == 0);
+        gn_mvs_archive_result_dispose(&recovered);
+        gn_mvs_archive_test_stats_read(&stats);
+        assert(stats.live_bytes == 0u);
+    }
+
+    enum { THREAD_COUNT = 4 };
+    sdk_test_thread threads[THREAD_COUNT];
+    archive_concurrency_argument arguments[THREAD_COUNT];
+    _Atomic unsigned ready = 0u;
+    _Atomic int start = 0;
+    gn_mvs_archive_test_stats_reset();
+    for (size_t index = 0u; index < THREAD_COUNT; ++index) {
+        arguments[index] = (archive_concurrency_argument){
+            index % 2u == 0u ? &input_a : &input_b,
+            expected, expected_size, &ready, &start, 0};
+        assert(sdk_test_thread_start(&threads[index],
+                                     archive_normalize_concurrently,
+                                     &arguments[index]));
+    }
+    while (atomic_load_explicit(&ready, memory_order_acquire) != THREAD_COUNT)
+        sdk_test_thread_yield();
+    atomic_store_explicit(&start, 1, memory_order_release);
+    for (size_t index = 0u; index < THREAD_COUNT; ++index) {
+        assert(sdk_test_thread_join(threads[index]));
+        assert(arguments[index].passed != 0);
+    }
+    gn_mvs_archive_test_stats_read(&stats);
+    assert(stats.live_bytes == 0u && stats.peak_bytes > expected_size);
+    assert(stats.candidate_attempts <=
+           THREAD_COUNT * 2u * 64u * 16u);
+
+    free(expected);
+    free(game_a);
+    free(bios_a);
+    free(game_b);
+    free(bios_b);
+    puts("MVS archive allocation retry and concurrent isolation passed");
+    sdk_test_result("mvs.archive.lifecycle", 0, "phase08", "owned-debug",
+                    "C", "17");
+}
+#endif
 
 static void check_boot_checkpoint(const uint8_t *bundle, size_t size) {
     gn_mvs_manifest manifest;
@@ -2022,6 +2769,9 @@ static void expect_one_log_line(const char *expected) {
 
 static uint16_t adapter_joypad_state;
 static uint16_t adapter_p1_joypad_state;
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+static uint16_t adapter_p2_joypad_state;
+#endif
 static size_t adapter_l3_queries;
 static size_t adapter_input_polls;
 static size_t adapter_video_calls;
@@ -2063,6 +2813,21 @@ static int16_t RETRO_CALLCONV adapter_p1_input_state(unsigned port,
     if (id == RETRO_DEVICE_ID_JOYPAD_L3) ++adapter_l3_queries;
     return (adapter_p1_joypad_state & (uint16_t)(UINT16_C(1) << id)) != 0u;
 }
+
+#ifdef GLUEYNEO_MVS_INPUT_OBSERVATIONS
+static int16_t RETRO_CALLCONV adapter_two_player_input_state(unsigned port,
+                                                             unsigned device,
+                                                             unsigned index,
+                                                             unsigned id) {
+    (void)index;
+    if (device != RETRO_DEVICE_JOYPAD || id >= 16u || port > 1u) return 0;
+    const uint16_t state = port == 0u ? adapter_p1_joypad_state
+                                      : adapter_p2_joypad_state;
+    if (port == 0u && id == RETRO_DEVICE_ID_JOYPAD_L3)
+        ++adapter_l3_queries;
+    return (state & (uint16_t)(UINT16_C(1) << id)) != 0u;
+}
+#endif
 
 static void RETRO_CALLCONV adapter_video_refresh(const void *data,
                                                  unsigned width,
@@ -2516,11 +3281,19 @@ static void check_mvs_adapter_right_guest_pixels(const uint8_t *bundle,
 
     /* Input descriptors are static for the loaded game's lifetime and name
      * the physical Neo Geo line rather than a guessed game action. */
-    assert(adapter_input_descriptor_count == 10u);
+    assert(adapter_input_descriptor_count == 20u);
     assert(strcmp(adapter_input_descriptors[0].description, "P1 Up") == 0);
     assert(strcmp(adapter_input_descriptors[3].description, "P1 Right") == 0);
     assert(strcmp(adapter_input_descriptors[4].description, "P1 Button A") == 0);
     assert(strcmp(adapter_input_descriptors[9].description, "P1 Start") == 0);
+    assert(adapter_input_descriptors[10].port == 1u &&
+           strcmp(adapter_input_descriptors[10].description, "P2 Up") == 0);
+    assert(adapter_input_descriptors[13].port == 1u &&
+           strcmp(adapter_input_descriptors[13].description, "P2 Right") == 0);
+    assert(strcmp(adapter_input_descriptors[14].description,
+                  "P2 Button A") == 0);
+    assert(strcmp(adapter_input_descriptors[18].description, "Coin2") == 0);
+    assert(strcmp(adapter_input_descriptors[19].description, "P2 Start") == 0);
 
     gn_destroy(native);
     gn_destroy(neutral);
@@ -2563,7 +3336,98 @@ static size_t count_observation_kind(char kind) {
 }
 #endif
 
+static void assert_p2_control_bus(const gn_instance *instance,
+                                  uint8_t expected_control) {
+    const uint16_t expected_word = (uint16_t)(
+        ((uint16_t)expected_control << 8) | UINT16_C(0x00ff));
+    const uint32_t byte_addresses[] = {
+        UINT32_C(0x00340000), UINT32_C(0x0035fffe),
+        UINT32_C(0x00340001), UINT32_C(0x0035ffff)};
+    const uint8_t expected_bytes[] = {
+        expected_control, expected_control, UINT8_C(0xff), UINT8_C(0xff)};
+    for (size_t index = 0u;
+         index < sizeof(byte_addresses) / sizeof(byte_addresses[0]); ++index) {
+        assert(io_status_byte(instance, byte_addresses[index]) ==
+               expected_bytes[index]);
+    }
+    uint16_t value = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x00340000), &value) ==
+           GN_STATUS_OK);
+    assert(value == expected_word);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x0035fffe), &value) ==
+           GN_STATUS_OK);
+    assert(value == expected_word);
+}
+
+static void check_mvs_p2_input_registers(const uint8_t *bundle, size_t size) {
+    static const struct {
+        uint32_t mask;
+        uint8_t control;
+    } cases[] = {
+        {UINT32_C(0x00001000), UINT8_C(0xfe)},
+        {UINT32_C(0x00002000), UINT8_C(0xfd)},
+        {UINT32_C(0x00004000), UINT8_C(0xfb)},
+        {UINT32_C(0x00008000), UINT8_C(0xf7)},
+        {UINT32_C(0x00010000), UINT8_C(0xef)},
+        {UINT32_C(0x00020000), UINT8_C(0xdf)},
+        {UINT32_C(0x00040000), UINT8_C(0xbf)},
+        {UINT32_C(0x00080000), UINT8_C(0x7f)},
+        {UINT32_C(0x00001000) | UINT32_C(0x00010000) |
+             UINT32_C(0x00080000), UINT8_C(0x6e)}
+    };
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    assert_p2_control_bus(instance, UINT8_C(0xff));
+    for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        assert(gn_set_mvs_inputs(instance, cases[index].mask) == GN_STATUS_OK);
+        assert_p2_control_bus(instance, cases[index].control);
+    }
+    const uint32_t p2_state_mask = UINT32_C(0x00000c00) |
+        UINT32_C(0x00008000) | UINT32_C(0x00010000);
+    assert(gn_set_mvs_inputs(instance, p2_state_mask) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00320001)) == UINT8_C(0x1d));
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfb));
+    assert_p2_control_bus(instance, UINT8_C(0xe7));
+
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_START) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfe));
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P2_START) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfb));
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) != UINT8_C(0xfd));
+    assert(gn_set_mvs_inputs(instance, GN_MVS_INPUT_P1_START |
+                             GN_MVS_INPUT_P2_START) == GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfa));
+    assert(gn_set_mvs_inputs(instance, p2_state_mask) == GN_STATUS_OK);
+
+    size_t state_capacity = 0u;
+    size_t state_written = 0u;
+    assert(gn_state_capacity_v1(instance, &state_capacity) == GN_STATUS_OK &&
+           state_capacity > 0u);
+    uint8_t *state = (uint8_t *)malloc(state_capacity);
+    assert(state != NULL);
+    assert(gn_state_capture_v1(instance, state, state_capacity, &state_written,
+                               NULL, 0u) == GN_STATUS_OK);
+    assert(state_written == state_capacity);
+    assert(gn_set_mvs_inputs(instance, 0u) == GN_STATUS_OK);
+    assert_p2_control_bus(instance, UINT8_C(0xff));
+    assert(gn_state_restore_v1(instance, state, state_written, NULL, 0u) ==
+           GN_STATUS_OK);
+    assert(io_status_byte(instance, UINT32_C(0x00320001)) == UINT8_C(0x1d));
+    assert(io_status_byte(instance, UINT32_C(0x00380000)) == UINT8_C(0xfb));
+    assert_p2_control_bus(instance, UINT8_C(0xe7));
+    free(state);
+    assert(gn_set_mvs_inputs(instance, UINT32_C(0x80000000)) ==
+           GN_STATUS_INVALID_ARGUMENT);
+    assert_p2_control_bus(instance, UINT8_C(0xe7));
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
+    check_mvs_p2_input_registers(bundle, size);
     audio_delivery_line_count = 0u;
     log_interface_offered = true;
     log_line_count = 0u;
@@ -2663,7 +3527,7 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(found32 && found64 && found10 && found14);
 
     /* L3 is an opt-in host observation request, never an emulated Neo Geo
-     * input. It adds two-frame successful-video checkpoints while held. */
+     * input. It adds one successful-video checkpoint per held callback. */
     const size_t before_request = observation_line_count;
     adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
     for (unsigned frame = 0u; frame < 9u; ++frame) {
@@ -2671,10 +3535,10 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
         retro_run();
         assert(adapter_video_calls == 1u && adapter_video_pixels[0][1] == 0xffu);
     }
-    assert(observation_line_count == before_request + 5u);
-    for (size_t index = 0u; index < 5u; ++index) {
+    assert(observation_line_count == before_request + 9u);
+    for (size_t index = 0u; index < 9u; ++index) {
         const input_observation record = read_input_observation(before_request + index);
-        assert(record.kind == 'V' && record.video == 72u + index * 2u);
+        assert(record.kind == 'V' && record.video == 72u + index);
         assert(record.sample == record.video && record.mask == 3u);
         const unsigned long long horizon = record.video * 202752u;
         assert(record.cycles >= horizon && record.cycles < horizon + 64u);
@@ -2690,24 +3554,24 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(count_observation_kind('S') == 6u);
     assert(adapter_l3_queries == 97u);
 
-    /* More than enough changes exhaust exactly 256 total records, with one
+    /* More than enough changes exhaust the bounded record allowance, with one
      * explicit terminal marker. A held request cannot bypass that cap, and
      * guest video still runs after diagnostics stop. */
     adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
-    for (unsigned frame = 0u; frame < 150u; ++frame) {
+    for (unsigned frame = 0u; frame < 700u; ++frame) {
         adapter_p1_joypad_state ^= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT);
         retro_run();
     }
     assert(observation_line_count == OBSERVATION_RECORDS_MAX);
     assert(count_observation_kind('X') == 1u);
-    assert(read_input_observation(255u).kind == 'X');
+    assert(read_input_observation(OBSERVATION_RECORDS_MAX - 1u).kind == 'X');
     size_t bytes = 0u;
     for (size_t index = 0u; index < observation_line_count; ++index)
         bytes += strlen(observation_lines[index]) + 1u;
-    assert(bytes < 12u * 1024u);
+    assert(bytes < 128u * 1024u);
     const size_t callbacks_before = observation_video_callbacks;
     for (unsigned frame = 0u; frame < 4u; ++frame) retro_run();
-    assert(observation_line_count == 256u &&
+    assert(observation_line_count == OBSERVATION_RECORDS_MAX &&
            observation_video_callbacks == callbacks_before + 4u);
 
     /* Successful reset and a fresh load both restart counters and allowance. */
@@ -2718,6 +3582,23 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(strcmp(observation_lines[0], "glueyneo: mvs B 0 0 0 0") == 0);
     assert(read_input_observation(1u).sample == 1u);
     assert(read_input_observation(2u).video == 1u);
+    observation_line_count = 0u;
+    adapter_p1_joypad_state =
+        (uint16_t)((UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT));
+    adapter_p2_joypad_state =
+        (uint16_t)((UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_SELECT) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_START) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_RIGHT) |
+                   (UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B));
+    retro_set_input_state(adapter_two_player_input_state);
+    retro_run();
+    assert(observation_line_count >= 2u);
+    const input_observation two_player_sample = read_input_observation(0u);
+    assert(two_player_sample.kind == 'S' &&
+           two_player_sample.mask == UINT32_C(0x00018c23));
+    assert(observation_callback_at_log[0] == two_player_sample.video);
 #else
     adapter_p1_joypad_state |= (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_L3);
     adapter_video_calls = 0u;
@@ -2746,7 +3627,7 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
      * frame is deliberately discarded, rather than submitted or queued. */
     assert(generated > 0u && submitted == 0u && processed == 0u &&
            discarded == generated && overreports == 0u);
-    assert(audio_frame_line_count == 1u && audio_frame_sample_total == generated);
+    assert(audio_frame_line_count == 2u && audio_frame_sample_total == generated);
 #endif
     const size_t unloaded_lines = observation_line_count;
     retro_run();
@@ -2801,7 +3682,13 @@ static void check_mvs_input_observations(const uint8_t *bundle, size_t size) {
     assert(retro_load_game(&game));
     expect_one_log_line("glueyneo: MVS bundle loaded");
     retro_run();
-    expect_one_log_line("glueyneo: MVS guest run fault");
+    assert(log_line_count == 2u);
+    assert(strcmp(log_lines[0], "glueyneo: MVS guest run fault") == 0);
+    static const char fault_prefix[] = "glueyneo: MVS first fault: ";
+    assert(strncmp(log_lines[1], fault_prefix, sizeof(fault_prefix) - 1u) == 0);
+    assert(strstr(log_lines[1], "status=16") != NULL);
+    assert(strstr(log_lines[1], "pc_valid=1") != NULL);
+    log_line_count = 0u;
     assert(count_observation_kind('B') == 1u && count_observation_kind('S') == 1u);
     assert(count_observation_kind('V') == 0u && count_observation_kind('P') == 0u &&
            count_observation_kind('R') == 0u);
@@ -3045,6 +3932,46 @@ static void check_callbacks(const uint8_t *bundle, size_t bundle_size) {
     free(mutated);
     log_interface_offered = false;
     log_line_count = 0u;
+
+    char fullpath[96];
+#if defined(_WIN32)
+    const unsigned long process_id = (unsigned long)_getpid();
+#else
+    const unsigned long process_id = (unsigned long)getpid();
+#endif
+    const int fullpath_length = snprintf(fullpath, sizeof(fullpath),
+        "./glueyneo-08-03-fullpath-%lu.gnmv", process_id);
+    assert(fullpath_length > 0 && (size_t)fullpath_length < sizeof(fullpath));
+    mvs_content_override_available = false;
+    mvs_game_info_ext_available = false;
+    retro_set_environment(environment);
+    retro_init();
+    FILE *existing_fullpath = fopen(fullpath, "rb");
+    assert(existing_fullpath == NULL);
+    if (existing_fullpath != NULL) {
+        fclose(existing_fullpath);
+        abort();
+    }
+    FILE *fullpath_file = fopen(fullpath, "wb");
+    assert(fullpath_file != NULL);
+    if (fullpath_file == NULL) abort();
+    const bool fullpath_written = fwrite(bundle, 1u, bundle_size,
+                                          fullpath_file) == bundle_size;
+    const int fullpath_close_status = fclose(fullpath_file);
+    assert(fullpath_written && fullpath_close_status == 0);
+    if (!fullpath_written || fullpath_close_status != 0) {
+        (void)remove(fullpath);
+        abort();
+    }
+    struct retro_game_info fullpath_game = {
+        fullpath, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    assert(retro_load_game(&fullpath_game));
+    assert(retro_serialize_size() > 0u);
+    retro_unload_game();
+    retro_deinit();
+    assert(remove(fullpath) == 0);
+    mvs_content_override_available = true;
+    mvs_game_info_ext_available = true;
 }
 
 /* Board behavior (plan 05-10, D-07). Each case group is a synthetic, rights-clear
@@ -3331,7 +4258,7 @@ static void check_mvs_p1_control_boundaries(const uint8_t *bundle, size_t size) 
     };
     assert(GN_MVS_INPUT_COIN1 == UINT32_C(0x00000001));
     assert(GN_MVS_INPUT_P1_START == UINT32_C(0x00000002));
-    assert(GN_MVS_INPUT_SUPPORTED_MASK == UINT32_C(0x000003ff));
+    assert(GN_MVS_INPUT_SUPPORTED_MASK == UINT32_C(0x000fffff));
     for (size_t index = 0u; index < sizeof(cases) / sizeof(cases[0]); ++index)
         check_mvs_p1_guest_held_case(bundle, size, cases[index].mask,
                                      cases[index].control);
@@ -4557,7 +5484,21 @@ static void check_status_b(const uint8_t *bundle, size_t size) {
     uint16_t word_value = 0xa5a5u;
     assert(gn_test_mvs_read_bus(a, UINT32_C(0x380000), &word_value) == GN_STATUS_INVALID_MEDIA);
     assert(word_value == 0xa5a5u);
-    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x3a0000), &byte_value) == GN_STATUS_INVALID_MEDIA);
+    /* The mirrored system-latch window follows MAME's current-PC unmapped
+     * read behavior; an adjacent unmodeled LSPC address still faults. */
+    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x3a0000), &byte_value) ==
+           GN_STATUS_OK);
+    assert(gn_observe_mvs_bus_fault(b, &observation, sizeof(observation)) ==
+           GN_STATUS_OK && observation.valid == 0u);
+    byte_value = 0xa5u;
+    assert(gn_test_mvs_read_bus8(b, UINT32_C(0x3e0000), &byte_value) ==
+           GN_STATUS_INVALID_MEDIA);
+    assert(byte_value == 0xa5u);
+    assert(gn_observe_mvs_bus_fault(b, &observation, sizeof(observation)) ==
+           GN_STATUS_OK && observation.valid == 1u &&
+           observation.address == UINT32_C(0x3e0000) &&
+           observation.access == GN_MVS_BUS_ACCESS_READ &&
+           observation.width == 1u);
     gn_destroy(a); gn_destroy(b); free(media.copy);
 }
 
@@ -6419,8 +7360,13 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     uint32_t *pixels_b = (uint32_t *)malloc(pixel_bytes);
     int16_t *audio_a = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
     int16_t *audio_b = (int16_t *)malloc(storage_frames * 2u * sizeof(int16_t));
+    uint8_t *save_sram_before = (uint8_t *)malloc(
+        GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    uint8_t *save_envelope = (uint8_t *)malloc(
+        GN_MVS_SAVE_ENVELOPE_V1_BYTES);
     assert(pixels_a != NULL && pixels_b != NULL && audio_a != NULL &&
-           audio_b != NULL);
+           audio_b != NULL && save_sram_before != NULL &&
+           save_envelope != NULL);
 
     gn_instance *subject = bb_start(&media);
     gn_instance *peer = bb_start(&media);
@@ -6453,10 +7399,57 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     assert(memcmp(pixels_a, pixels_b, pixel_bytes) == 0);
 
     /* A rejected replacement load leaves the live machine and its history
-     * unchanged. */
+     * unchanged, including its SRAM owner and an unacknowledged save receipt. */
+    uint8_t *subject_save_ram = NULL;
+    uint8_t *fresh_save_ram = NULL;
+    size_t subject_save_ram_size = 0u;
+    size_t fresh_save_ram_size = 0u;
+    assert(gn_private_mvs_save_ram_view(subject, &subject_save_ram,
+                                        &subject_save_ram_size) == GN_STATUS_OK);
+    assert(gn_private_mvs_save_ram_view(fresh, &fresh_save_ram,
+                                        &fresh_save_ram_size) == GN_STATUS_OK);
+    assert(subject_save_ram != NULL && fresh_save_ram != NULL &&
+           subject_save_ram_size == GN_MVS_SAVE_PAYLOAD_V1_BYTES &&
+           fresh_save_ram_size == subject_save_ram_size);
+    assert(gn_test_mvs_write_bus8(subject, UINT32_C(0xd00000), 0x5au) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(fresh, UINT32_C(0xd00000), 0x5au) ==
+           GN_STATUS_OK);
+    memcpy(save_sram_before, subject_save_ram, subject_save_ram_size);
+    gn_mvs_save_scope_v1 save_scope;
+    memset(&save_scope, 0, sizeof(save_scope));
+    save_scope.size = (uint32_t)sizeof(save_scope);
+    save_scope.scope[0] = 0x84u;
+    save_scope.scope[15] = 0x21u;
+    gn_mvs_save_detail_v1 save_detail;
+    memset(&save_detail, 0, sizeof(save_detail));
+    assert(gn_mvs_save_scope_renew_v1(subject, &save_scope,
+            sizeof(save_scope), &save_detail, sizeof(save_detail)) ==
+           GN_STATUS_OK);
+    size_t save_written = 0u;
+    gn_mvs_save_receipt_v1 pending_receipt;
+    memset(&pending_receipt, 0, sizeof(pending_receipt));
+    assert(gn_mvs_save_export_v1(subject, save_envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &save_written,
+            &pending_receipt, sizeof(pending_receipt), &save_detail,
+            sizeof(save_detail)) == GN_STATUS_OK);
+    assert(save_written == GN_MVS_SAVE_ENVELOPE_V1_BYTES &&
+           pending_receipt.export_sequence != 0u);
     gn_mvs_manifest invalid_manifest = media.manifest;
     invalid_manifest.region_count--;
     assert(gn_load_mvs(subject, &invalid_manifest) == GN_STATUS_INVALID_MEDIA);
+    uint8_t *subject_save_ram_after = NULL;
+    size_t subject_save_ram_size_after = 0u;
+    assert(gn_private_mvs_save_ram_view(subject, &subject_save_ram_after,
+            &subject_save_ram_size_after) == GN_STATUS_OK);
+    assert(subject_save_ram_after == subject_save_ram &&
+           subject_save_ram_size_after == subject_save_ram_size &&
+           memcmp(subject_save_ram_after, save_sram_before,
+                  subject_save_ram_size) == 0 &&
+           fresh_save_ram[0] == save_sram_before[0]);
+    assert(gn_mvs_save_ack_v1(subject, &pending_receipt,
+            sizeof(pending_receipt), &save_detail, sizeof(save_detail)) ==
+           GN_STATUS_OK);
     memset(audio_a, 0x5a, storage_frames * 2u * sizeof(int16_t));
     memset(audio_b, 0x5a, storage_frames * 2u * sizeof(int16_t));
     request = pcm_test_request(0u, pixels_a, pixel_bytes, audio_a, capacity);
@@ -6468,6 +7461,7 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     pcm_test_same_execution(&first, &second);
     assert(memcmp(audio_a, audio_b,
                   storage_frames * 2u * sizeof(int16_t)) == 0);
+    assert(memcmp(pixels_a, pixels_b, pixel_bytes) == 0);
 
     assert(gn_unload(subject) == GN_STATUS_OK);
     size_t capacity_after_unload = 77u;
@@ -6549,6 +7543,8 @@ static void check_mvs_pcm_lifecycle_and_failure(const uint8_t *bundle,
     free(media.copy);
     free(audio_b);
     free(audio_a);
+    free(save_envelope);
+    free(save_sram_before);
     free(pixels_b);
     free(pixels_a);
 }
@@ -6699,6 +7695,34 @@ static void check_mvs_pcm_public_api(const uint8_t *bundle, size_t size) {
     free(pixels);
 }
 
+static void check_system_latch_unmapped_read(const uint8_t *bundle, size_t size) {
+    guest_media media;
+    open_guest_media(bundle, size, &media);
+    uint8_t *code = media.bios + 0x100u;
+    code = emit_move_b_from(code, UINT32_C(0x3a001f));
+    code = emit32(emit16(code, UINT16_C(0x13c0)), UINT32_C(0x00100000));
+    code = emit32(emit16(code, UINT16_C(0x1239)), UINT32_C(0x003bfffe));
+    code = emit32(emit16(code, UINT16_C(0x13c1)), UINT32_C(0x00100001));
+    emit_stop(code);
+
+    gn_instance *instance = NULL;
+    assert(gn_create(&instance) == GN_STATUS_OK);
+    assert(gn_load_mvs(instance, &media.manifest) == GN_STATUS_OK);
+    gn_run_result run;
+    assert(gn_run_mvs(instance, UINT64_C(5000), &run) == GN_STATUS_OK);
+    assert(run.reason == GN_RUN_STOPPED);
+    uint8_t low_lane = 0u;
+    uint8_t high_lane = 0u;
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100000), &low_lane) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus8(instance, UINT32_C(0x100001), &high_lane) ==
+           GN_STATUS_OK);
+    assert(low_lane == UINT8_C(0xc0));
+    assert(high_lane == UINT8_C(0x13));
+    gn_destroy(instance);
+    free(media.copy);
+}
+
 /* Each CTest partition retains the 180-second child bound. Repeated full-media
  * identity hashing dominates sampled Debug load cost. Release process resources
  * between groups while retaining every subcheck and the comprehensive CLI. */
@@ -6719,6 +7743,7 @@ static void check_board_io(const uint8_t *bundle, size_t size) {
     check_output3_latch(bundle, size);
     check_output2_latch(bundle, size);
     check_single_cartridge_slot_selection(bundle, size);
+    check_system_latch_unmapped_read(bundle, size);
 }
 
 static void check_board_calendar(const uint8_t *bundle, size_t size) {
@@ -6759,7 +7784,227 @@ static void check_board_behavior(const uint8_t *bundle, size_t size) {
     check_board_video(bundle, size);
 }
 
+static void seed_and_export_save(gn_instance *instance, uint8_t scope_byte,
+                                 uint8_t sram_byte, uint8_t *envelope,
+                                 gn_mvs_save_receipt_v1 *receipt) {
+    gn_mvs_save_scope_v1 scope;
+    memset(&scope, 0, sizeof(scope));
+    scope.size = (uint32_t)sizeof(scope);
+    scope.scope[0] = scope_byte;
+    scope.scope[15] = (uint8_t)(scope_byte ^ 0xa5u);
+    gn_mvs_save_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    assert(gn_mvs_save_scope_renew_v1(instance, &scope, sizeof(scope),
+                                     &detail, sizeof(detail)) == GN_STATUS_OK);
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0xd00000), sram_byte) ==
+           GN_STATUS_OK);
+    size_t written = 0u;
+    memset(receipt, 0, sizeof(*receipt));
+    assert(gn_mvs_save_export_v1(instance, envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &written, receipt,
+            sizeof(*receipt), &detail, sizeof(detail)) == GN_STATUS_OK);
+    assert(written == GN_MVS_SAVE_ENVELOPE_V1_BYTES &&
+           receipt->size == sizeof(*receipt) &&
+           receipt->export_sequence == 1u);
+}
+
+static void assert_foreign_save_rejection_preserves(
+    gn_instance *target, const uint8_t *foreign_envelope,
+    gn_status expected_status, gn_mvs_save_reason expected_reason) {
+    size_t state_capacity = 0u;
+    assert(gn_state_capacity_v1(target, &state_capacity) == GN_STATUS_OK &&
+           state_capacity > 0u);
+    uint8_t *state_before = (uint8_t *)malloc(state_capacity);
+    uint8_t *state_after = (uint8_t *)malloc(state_capacity);
+    const uintptr_t sram_address = gn_test_mvs_save_ram_address(target);
+    uint8_t *sram = (uint8_t *)sram_address;
+    uint8_t *sram_before = (uint8_t *)malloc(GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    assert(state_before != NULL && state_after != NULL && sram != NULL &&
+           sram_before != NULL);
+    size_t before_written = 0u;
+    assert(gn_state_capture_v1(target, state_before, state_capacity,
+            &before_written, NULL, 0u) == GN_STATUS_OK &&
+           before_written == state_capacity);
+    memcpy(sram_before, sram, GN_MVS_SAVE_PAYLOAD_V1_BYTES);
+    gn_test_save_observation save_before, save_after;
+    memset(&save_before, 0, sizeof(save_before));
+    memset(&save_after, 0, sizeof(save_after));
+    assert(gn_test_save_observe(target, &save_before) == GN_STATUS_OK);
+    gn_mvs_save_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    assert(gn_mvs_save_import_baseline_v1(target, foreign_envelope,
+            GN_MVS_SAVE_ENVELOPE_V1_BYTES, &detail, sizeof(detail)) ==
+           expected_status);
+    assert((uint32_t)detail.reason == (uint32_t)expected_reason);
+    size_t after_written = 0u;
+    assert(gn_state_capture_v1(target, state_after, state_capacity,
+            &after_written, NULL, 0u) == GN_STATUS_OK &&
+           after_written == state_capacity);
+    assert(memcmp(state_before, state_after, state_capacity) == 0);
+    assert(gn_test_mvs_save_ram_address(target) == sram_address &&
+           memcmp(sram, sram_before, GN_MVS_SAVE_PAYLOAD_V1_BYTES) == 0);
+    assert(gn_test_save_observe(target, &save_after) == GN_STATUS_OK &&
+           memcmp(&save_before, &save_after, sizeof(save_before)) == 0);
+    free(sram_before);
+    free(state_after);
+    free(state_before);
+}
+
+static void check_lb2_save_cross_profile_policy(
+    gn_instance *lb2, const uint8_t *msx_bundle, size_t msx_bundle_size) {
+    uint8_t *lb2_envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    uint8_t *msx_envelope = (uint8_t *)malloc(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    assert(lb2_envelope != NULL && msx_envelope != NULL);
+    gn_mvs_save_receipt_v1 lb2_receipt, msx_receipt;
+    seed_and_export_save(lb2, 0x31u, 0x5au, lb2_envelope, &lb2_receipt);
+
+    gn_mvs_manifest msx_manifest = bundle_manifest(msx_bundle,
+                                                   msx_bundle_size, NULL);
+    gn_instance *msx = NULL;
+    assert(gn_create(&msx) == GN_STATUS_OK && msx != NULL);
+    assert(gn_load_mvs(msx, &msx_manifest) == GN_STATUS_OK);
+    seed_and_export_save(msx, 0x42u, 0xa5u, msx_envelope, &msx_receipt);
+    assert(get32be(lb2_envelope + 24u) == GN_MVS_PROFILE_LB2 &&
+           get32be(msx_envelope + 24u) == GN_MVS_PROFILE_MSX);
+    assert(memcmp(lb2_receipt.scope, msx_receipt.scope,
+                  sizeof(lb2_receipt.scope)) != 0 &&
+           lb2_receipt.load_generation == msx_receipt.load_generation &&
+           lb2_receipt.export_sequence == 1u &&
+           msx_receipt.export_sequence == 1u);
+
+    assert_foreign_save_rejection_preserves(msx, lb2_envelope,
+        GN_STATUS_UNSUPPORTED_PROFILE, GN_MVS_SAVE_REASON_PROFILE);
+    assert_foreign_save_rejection_preserves(lb2, msx_envelope,
+        GN_STATUS_UNSUPPORTED_PROFILE, GN_MVS_SAVE_REASON_PROFILE);
+    gn_destroy(msx);
+    free(msx_envelope);
+    free(lb2_envelope);
+}
+
+static void check_lb2_profile_contract(const uint8_t *msx_bundle,
+                                      size_t msx_bundle_size) {
+    assert(msx_bundle != NULL && msx_bundle_size > 0u);
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+    check_lb2_zip_normalizes_and_loads();
+#endif
+    static const size_t sizes[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
+        GN_MVS_AUDIO_PROGRAM_BYTES, (size_t)16u * 1024u * 1024u,
+        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES, GN_MVS_Y_ZOOM_BYTES};
+    static const gn_mvs_region_role roles[GN_MVS_V3_MAX_REGIONS] = {
+        GN_MVS_REGION_BIOS, GN_MVS_REGION_PROGRAM, GN_MVS_REGION_FIXED,
+        GN_MVS_REGION_AUDIO_PROGRAM, GN_MVS_REGION_SAMPLES,
+        GN_MVS_REGION_SPRITES, GN_MVS_REGION_AUDIO_BIOS,
+        GN_MVS_REGION_Y_ZOOM};
+    uint8_t *media[GN_MVS_V3_MAX_REGIONS] = {0};
+    gn_mvs_manifest_v3 manifest;
+    memset(&manifest, 0, sizeof(manifest));
+    manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
+    manifest.profile = UINT32_C(0x4c42324d);
+    manifest.region_count = GN_MVS_V3_MAX_REGIONS;
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index) {
+        media[index] = (uint8_t *)calloc(sizes[index], 1u);
+        assert(media[index] != NULL);
+        manifest.regions[index] = (gn_mvs_region){
+            roles[index], media[index], sizes[index], sizes[index],
+            GN_MVS_LAYOUT_LINEAR};
+    }
+    media[GN_MVS_REGION_PROGRAM - 1u][UINT32_C(0x1fffe0)] = 0xa5u;
+    media[GN_MVS_REGION_PROGRAM - 1u][UINT32_C(0x1fffe1)] = 0x5au;
+    media[GN_MVS_REGION_SAMPLES - 1u]
+         [sizes[GN_MVS_REGION_SAMPLES - 1u] - 1u] = 0x7bu;
+
+    gn_instance *instance = NULL;
+    gn_test_allocator allocator;
+    gn_test_allocator_init(&allocator);
+    assert(gn_test_create(&allocator, &instance) == GN_STATUS_OK);
+    assert(gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK);
+
+    gn_state_compatibility_info_v1 compatibility;
+    memset(&compatibility, 0, sizeof(compatibility));
+    assert(gn_state_compatibility_v1(instance, &compatibility,
+                                    sizeof(compatibility)) == GN_STATUS_OK);
+    assert(compatibility.profile_id == GN_MVS_PROFILE_LB2);
+    assert(compatibility.configuration_id == UINT32_C(3));
+    assert(compatibility.durable_save_id == GN_MVS_SAVE_ID_V1);
+    gn_mvs_save_info_v1 save_info;
+    gn_mvs_save_detail_v1 save_detail;
+    memset(&save_info, 0, sizeof(save_info));
+    memset(&save_detail, 0, sizeof(save_detail));
+    assert(gn_mvs_save_query_v1(instance, &save_info, sizeof(save_info),
+                                &save_detail, sizeof(save_detail)) ==
+           GN_STATUS_OK);
+    assert(save_info.supported == 1u &&
+           save_info.profile_id == GN_MVS_PROFILE_LB2 &&
+           save_info.save_id == GN_MVS_SAVE_ID_V1 &&
+           save_info.envelope_bytes == GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    check_lb2_save_cross_profile_policy(instance, msx_bundle,
+                                        msx_bundle_size);
+    size_t state_capacity = 0u;
+    assert(gn_state_capacity_v1(instance, &state_capacity) == GN_STATUS_OK);
+    assert(state_capacity > 0u);
+    uint8_t *state = (uint8_t *)malloc(state_capacity);
+    assert(state != NULL);
+    size_t state_written = 0u;
+    assert(gn_state_capture_v1(instance, state, state_capacity, &state_written,
+                               NULL, 0u) == GN_STATUS_OK);
+    assert(state_written == state_capacity);
+    assert(get32be(state + 24u) == GN_MVS_PROFILE_LB2);
+    assert(get32be(state + 28u) == UINT32_C(3));
+    assert(gn_state_restore_v1(instance, state, state_written, NULL, 0u) ==
+           GN_STATUS_OK);
+    free(state);
+
+    uint16_t word = 0u;
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x2fffe0), &word) ==
+           GN_STATUS_OK);
+    assert(word == UINT16_C(0xa55a));
+    assert(gn_test_mvs_write_bus8(instance, UINT32_C(0x2ffff1), 7u) ==
+           GN_STATUS_OK);
+    assert(gn_test_mvs_read_bus(instance, UINT32_C(0x2fffe0), &word) ==
+           GN_STATUS_OK && word == UINT16_C(0xa55a));
+    gn_mvs_bus_fault_observation bus_fault;
+    assert(gn_observe_mvs_bus_fault(instance, &bus_fault, sizeof(bus_fault)) ==
+           GN_STATUS_OK && bus_fault.valid == 0u);
+
+    gn_mvs_sound sample_sound;
+    memset(&sample_sound, 0, sizeof(sample_sound));
+    sample_sound.samples = media[GN_MVS_REGION_SAMPLES - 1u];
+    sample_sound.samples_size = GN_MVS_LB2_SAMPLES_BYTES;
+    uint8_t sample = 0u;
+    assert(gn_test_mvs_sound_sample_read(
+               &sample_sound, YM2610_CANDIDATE_ACCESS_ADPCM_A,
+               (uint32_t)(GN_MVS_LB2_SAMPLES_BYTES - 1u), &sample) == 0);
+    assert(sample == 0x7bu);
+    assert(gn_test_mvs_sound_sample_read(
+               &sample_sound, YM2610_CANDIDATE_ACCESS_ADPCM_A,
+               (uint32_t)GN_MVS_LB2_SAMPLES_BYTES, &sample) == 1);
+
+    gn_destroy(instance);
+    assert(allocator.live_bytes == 0u);
+    for (size_t index = 0u; index < GN_MVS_V3_MAX_REGIONS; ++index)
+        free(media[index]);
+
+    (void)msx_bundle;
+    (void)msx_bundle_size;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 4 && strcmp(argv[1], "--media-contract") == 0) {
+        check_selected_snapshot_continuation(argv[2], argv[3]);
+        return 0;
+    }
+#if defined(MVS_IMPORT_TEST_IDENTITIES)
+    if (argc == 6 && strcmp(argv[1], "--media-contract") == 0) {
+        check_archive_call_lifecycle(argv[2], argv[3], argv[4], argv[5]);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--generic-profile-contract") == 0) {
+        check_generic_profile_contract();
+        puts("MVS generic profile contract passed");
+        return 0;
+    }
+#endif
     check_log_parser_controls();
     const size_t zip_capacity = (size_t)64u * 1024u * 1024u;
     uint8_t *zip = (uint8_t *)malloc(zip_capacity);
@@ -6815,6 +8060,8 @@ int main(int argc, char **argv) {
         check_board_cartridge(bundle, bundle_size);
     } else if (strcmp(argv[1], "--board-video") == 0) {
         check_board_video(bundle, bundle_size);
+    } else if (strcmp(argv[1], "--lb2-profile-contract") == 0) {
+        check_lb2_profile_contract(bundle, bundle_size);
     } else if (strcmp(argv[1], "--board-behavior") == 0) {
         check_board_behavior(bundle, bundle_size);
     } else if (strcmp(argv[1], "--callback-contract") == 0) {
@@ -6839,6 +8086,7 @@ int main(int argc, char **argv) {
            strcmp(argv[1], "--board-sound") == 0 ||
            strcmp(argv[1], "--board-cartridge") == 0 ||
            strcmp(argv[1], "--board-video") == 0 ||
+           strcmp(argv[1], "--lb2-profile-contract") == 0 ||
            strcmp(argv[1], "--board-behavior") == 0 ||
            strcmp(argv[1], "--frame-budget") == 0 ||
            strcmp(argv[1], "--frame-prefix") == 0 ||

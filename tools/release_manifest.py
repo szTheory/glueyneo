@@ -236,21 +236,23 @@ def write_digest(archive: Path) -> None:
 
 
 def write_release_manifest(directory: Path, commit: str, version: str, repo: Path = Path.cwd()) -> Path:
-    """Create a canonical manifest for all four versioned release archives."""
+    """Create a canonical manifest for every versioned release asset."""
     resolved, committed_version = read_commit(repo, commit)
     if committed_version != version:
         raise ReleaseError("release manifest version differs from the tested commit manifest")
     names = sorted((f"glueyneo-source-{version}.tar.gz",
-                    f"glueyneo-sdk-{version}-linux-x86_64.tar.gz",
-                    f"glueyneo-sdk-{version}-macos-arm64.tar.gz",
-                    f"glueyneo-sdk-{version}-windows-x86_64.tar.gz"))
+                    *(f"glueyneo-sdk-{version}-{profile}.tar.gz"
+                      for profile in ("linux-x86_64", "macos-arm64", "windows-x86_64")),
+                    *(name for profile in ("linux-x86_64", "macos-arm64", "windows-x86_64")
+                      for name in (f"glueyneo-player-{version}-{profile}.tar.gz",
+                                   f"glueyneo-player-{version}-{profile}.tar.gz.sha256"))))
     assets = []
     for name in names:
         path = directory / name
         if path.is_symlink() or not path.is_file():
             raise ReleaseError(f"required release archive is missing or unsafe: {name}")
         assets.append({"name": name, "size": path.stat().st_size, "sha256": sha256_file(path)})
-    manifest = {"schema_version": 1, "tag": f"v{version}", "source_commit": resolved,
+    manifest = {"schema_version": 2, "tag": f"v{version}", "source_commit": resolved,
                 "version": version, "assets": assets}
     destination = directory / "release-manifest.json"
     destination.write_bytes(canonical_json(manifest))
@@ -296,6 +298,134 @@ def workspace_parent(workspace_dir: Path | None = None) -> Path:
         raise ReleaseError("Windows release workspace must be outside user profiles; "
                            "set RUNNER_TEMP or --workspace-dir to a neutral directory")
     return parent
+
+
+PLAYER_PLATFORMS = {
+    "linux-x86_64": ("linux", "x86_64", ".so"),
+    "macos-arm64": ("macos", "arm64", ".dylib"),
+    "windows-x86_64": ("windows", "x86_64", ".dll"),
+}
+PLAYER_NOTICE_PATHS = {
+    "licenses/libretro/libretro.h": "libretro/libretro.h",
+    "licenses/libretro/NOTICE.md": "libretro/NOTICE.md",
+    "licenses/chips/NOTICE.md": "chips/NOTICE.md",
+    "licenses/ymfm/LICENSE": "ymfm/LICENSE",
+    "licenses/ymfm/NOTICE.md": "ymfm/NOTICE.md",
+    "licenses/zlib/LICENSE": "zlib/LICENSE",
+}
+
+
+def _contained_regular_file(root: Path, path: Path, label: str) -> Path:
+    try:
+        resolved_root = root.resolve(strict=True)
+        resolved_path = path.resolve(strict=True)
+    except OSError as error:
+        raise ReleaseError(f"required installed player {label} is missing") from error
+    if (path.is_symlink() or not resolved_path.is_file()
+            or not resolved_path.is_relative_to(resolved_root)):
+        raise ReleaseError(f"installed player {label} is not a contained regular file")
+    return resolved_path
+
+
+def build_player_archive(repo: Path, static_prefix: Path, output_dir: Path, staging_dir: Path, *,
+                         commit: str, version: str, source_archive: Path,
+                         platform_name: str) -> tuple[str, str]:
+    """Package the player files from the already-built static Release install."""
+    resolved, committed_version = read_commit(repo, commit)
+    if resolved != commit:
+        raise ReleaseError("player source identity differs from the requested exact commit")
+    if committed_version != version:
+        raise ReleaseError("player archive version differs from its exact source commit")
+    identity = PLAYER_PLATFORMS.get(platform_name)
+    if identity is None:
+        raise ReleaseError(f"unsupported player archive platform: {platform_name}")
+    os_name, architecture, suffix = identity
+    source_archive = _contained_regular_file(source_archive.parent, source_archive,
+                                             "source archive")
+    source_name = f"glueyneo-source-{version}.tar.gz"
+    if source_archive.name != source_name:
+        raise ReleaseError("player source archive name differs from the exact version")
+
+    core_dir = static_prefix / "lib" / "libretro"
+    core_candidates = sorted(path for path in core_dir.glob("glueyneo_libretro.*")
+                             if path.suffix in {".so", ".dylib", ".dll"})
+    if len(core_candidates) != 1 or core_candidates[0].suffix != suffix:
+        raise ReleaseError("static Release install does not contain exactly one core for its platform")
+    core = _contained_regular_file(static_prefix, core_candidates[0], "platform core")
+    info = _contained_regular_file(
+        static_prefix, static_prefix / "share/libretro/info/glueyneo_libretro.info", "info file")
+    guide = _contained_regular_file(
+        static_prefix, static_prefix / "share/doc/Glueyneo/first-play.md", "first-play guide")
+    license_file = _contained_regular_file(
+        static_prefix, static_prefix / "share/licenses/Glueyneo/LICENSE", "project license")
+
+    info_values: dict[str, str] = {}
+    for line in info.read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(r'([a-z][a-z0-9_]*) = "([^"\r\n]*)"', line)
+        if match is None:
+            raise ReleaseError("installed player info file contains an unsupported line")
+        key, value = match.groups()
+        if key in info_values:
+            raise ReleaseError("installed player info file contains a duplicate field")
+        info_values[key] = value
+    if (info_values.get("display_version") != f"{version} (source {commit})"
+            or info_values.get("supported_extensions") != "bin|gnmv|zip"):
+        raise ReleaseError("installed player info does not match its source/version identity")
+
+    if staging_dir.exists():
+        raise ReleaseError("player staging directory already exists")
+    staging_dir.mkdir(parents=True)
+    members = {"core/" + core.name: core,
+               "info/glueyneo_libretro.info": info,
+               "docs/first-play.md": guide,
+               "LICENSE": license_file}
+    for destination, source_relative in PLAYER_NOTICE_PATHS.items():
+        source = _contained_regular_file(
+            static_prefix,
+            static_prefix / "share/licenses/Glueyneo" / source_relative,
+            f"dependency notice {source_relative}")
+        members[destination] = source
+    for relative, source in members.items():
+        destination = staging_dir / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+
+    assets = [{"path": path.relative_to(staging_dir).as_posix(),
+               "size": path.stat().st_size, "sha256": sha256_file(path)}
+              for path in sorted(staging_dir.rglob("*")) if path.is_file()]
+    manifest = {
+        "schema_version": 1,
+        "kind": "player",
+        "source_commit": commit,
+        "version": version,
+        "platform": os_name,
+        "architecture": architecture,
+        "configuration": "Release",
+        "source_archive": {"name": source_name, "sha256": sha256_file(source_archive)},
+        "assets": assets,
+    }
+    (staging_dir / "artifact-manifest.json").write_bytes(canonical_json(manifest))
+    archive_name = f"glueyneo-player-{version}-{platform_name}.tar.gz"
+    archive = output_dir / archive_name
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".glueyneo-player-", dir=output_dir) as private_name:
+        private_archive = Path(private_name) / archive_name
+        write_archive(staging_dir, private_archive, f"glueyneo-player-{version}")
+        validate_members(private_archive)
+        digest = sha256_file(private_archive)
+        write_digest(private_archive)
+        private_sidecar = private_archive.with_suffix(private_archive.suffix + ".sha256")
+        if private_sidecar.read_text(encoding="ascii") != f"{digest}  {archive_name}\n":
+            raise ReleaseError("player archive digest sidecar failed private finalization")
+
+        # Each replace is atomic on this filesystem. A killed writer during
+        # archive construction leaves only private scratch, never a final name.
+        os.replace(private_archive, archive)
+        os.replace(
+            private_sidecar,
+            archive.with_suffix(archive.suffix + ".sha256"),
+        )
+    return archive_name, digest
 
 
 def build_archives(repo: Path, commit: str, output_dir: Path,
@@ -344,6 +474,7 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
             run([cmake, *generator, "-S", str(source_root), "-B", str(build),
                  "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF",
                  "-DGLUEYNEO_BUILD_TESTS=OFF", f"-DBUILD_SHARED_LIBS={shared}",
+                 f"-DGLUEYNEO_SOURCE_COMMIT={commit}",
                  f"-DCMAKE_INSTALL_PREFIX={prefix}"], cwd=source_root)
             build_command = [cmake, "--build", str(build), "--parallel", "2"]
             install_command = [cmake, "--install", str(build)]
@@ -383,6 +514,10 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
         }
         for packaged, original in example_sources.items():
             shutil.copy2(source_root / original, example / "source" / packaged)
+        player_name, player_sha256 = build_player_archive(
+            repo, sdk_root / "static", output_dir, work / "player-tree", commit=commit,
+            version=version, source_archive=source_archive,
+            platform_name=f"{system}-{machine}")
         installed_files = [p for p in sorted(sdk_root.rglob("*")) if p.is_file()]
         assets = [{"path": p.relative_to(sdk_root).as_posix(), "size": p.stat().st_size,
                    "sha256": sha256_file(p)} for p in installed_files]
@@ -403,8 +538,10 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
         (sdk_root / "artifact-manifest.json").write_bytes(canonical_json(manifest))
         write_archive(sdk_root, sdk_archive, f"glueyneo-sdk-{version}")
         write_digest(sdk_archive)
-    return {"source": source_name, "sdk": sdk_name, "commit": commit, "version": version,
-            "source_sha256": sha256_file(source_archive), "sdk_sha256": sha256_file(sdk_archive)}
+    return {"source": source_name, "sdk": sdk_name, "player": player_name,
+            "commit": commit, "version": version,
+            "source_sha256": sha256_file(source_archive), "sdk_sha256": sha256_file(sdk_archive),
+            "player_sha256": player_sha256}
 
 
 def safe_extract_raw_tar(archive: Path, destination: Path) -> None:

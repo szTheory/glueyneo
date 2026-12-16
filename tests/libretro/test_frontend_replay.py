@@ -99,6 +99,28 @@ class ReplayTests(unittest.TestCase):
         changed["observations"][-1]["executed_cycles"] += 1
         self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"))
         self.assertNotEqual(binding, replay.replay_binding("a" * 64, "b" * 64, original, "other"))
+        zip_invocation = copy.deepcopy(original)
+        zip_invocation.update(content_route="zip", frontend_content_sha256="d" * 64,
+                              system_bios_sha256="e" * 64,
+                              system_directory_scope="isolated",
+                              adapter_frame_witness={
+                                  "policy": "libretro_video_callback_v1",
+                                  "video_sequences": [1, 3]})
+        zip_binding = replay.replay_binding(
+            "a" * 64, "b" * 64, zip_invocation, "configuration")
+        for field, value in (("content_route", "gnmv"),
+                             ("frontend_content_sha256", "c" * 64),
+                             ("system_bios_sha256", "f" * 64)):
+            changed = copy.deepcopy(zip_invocation)
+            changed[field] = value
+            self.assertNotEqual(
+                zip_binding,
+                replay.replay_binding("a" * 64, "b" * 64, changed, "configuration"),
+                f"replay evidence must bind {field}")
+        changed = copy.deepcopy(zip_invocation)
+        changed["adapter_frame_witness"]["video_sequences"] = [1]
+        with self.assertRaisesRegex(replay.ReplayError, "frame witness"):
+            replay.replay_binding("a" * 64, "b" * 64, changed, "configuration")
 
     def test_read_only_receipt_preserves_all_repeated_matches_and_rejects_mutation(self):
         inv = invocation()
@@ -183,8 +205,47 @@ class ReplayTests(unittest.TestCase):
                 replay._worker(request)
 
     def test_subprocess_invalid_request_exits_with_finite_failure(self):
-        with self.assertRaisesRegex(replay.ReplayError, "replay child failure"):
+        with self.assertRaisesRegex(replay.ReplayError, "replay child failure") as caught:
             replay._child({"private_path": "do-not-emit"})
+        error = caught.exception
+        self.assertEqual(str(error), "replay child failure")
+        self.assertNotIn("do-not-emit", str(error))
+        diagnostic = error.diagnostic
+        self.assertEqual(diagnostic["kind"], "private_child_process")
+        self.assertEqual(diagnostic["termination_reason"], "worker_exit")
+        self.assertEqual(diagnostic["exit_code"], 1)
+        self.assertIsNone(diagnostic["signal"])
+        self.assertIn("GLUEYNEO_REPLAY_WORKER_FAILURE", diagnostic["stderr_tail"])
+        self.assertIn("KeyError", diagnostic["stderr_tail"])
+        self.assertLessEqual(diagnostic["stderr_bytes_retained"],
+                             replay.MAX_PRIVATE_CHILD_STDERR_BYTES)
+
+    def test_child_failure_retains_bounded_private_stderr_and_exit_status(self):
+        import subprocess
+        original = subprocess.Popen
+        diagnostic = "private-native-message:" + "x" * 1024 + ":tail"
+        script = ("import sys; sys.stderr.write(" + repr(diagnostic) + "); "
+                  "sys.exit(23)")
+
+        def child(*args, **kwargs):
+            return original([sys.executable, "-c", script], **kwargs)
+
+        with mock.patch.object(replay.subprocess, "Popen", side_effect=child), \
+                mock.patch.object(replay, "MAX_PRIVATE_CHILD_STDERR_BYTES", 64):
+            with self.assertRaisesRegex(replay.ReplayError, "replay child failure") as caught:
+                replay._child({})
+
+        error = caught.exception
+        private = error.diagnostic
+        self.assertEqual(str(error), "replay child failure")
+        self.assertEqual(private["termination_reason"], "worker_exit")
+        self.assertEqual(private["exit_code"], 23)
+        self.assertIsNone(private["signal"])
+        self.assertEqual(private["stderr_bytes_seen"], len(diagnostic.encode()))
+        self.assertEqual(private["stderr_bytes_retained"], 64)
+        self.assertTrue(private["stderr_truncated"])
+        self.assertTrue(private["stderr_tail"].endswith(":tail"))
+        self.assertNotIn("private-native-message", str(error))
 
     def test_native_callback_contract_and_exception_latching(self):
         import ctypes as c
@@ -197,6 +258,7 @@ class ReplayTests(unittest.TestCase):
         def core_for(mode):
             callbacks = {}
             raw = c.create_string_buffer(bytes([3, 2, 1, 0]) * (320 * 224))
+            frame_count = [0]
             core = type("Core", (), {})()
             for name in ("environment", "video_refresh", "input_poll", "input_state", "audio_sample_batch"):
                 setattr(core, "retro_set_" + name, Function(lambda cb, name=name: callbacks.update({name: cb})))
@@ -207,17 +269,38 @@ class ReplayTests(unittest.TestCase):
                 return True
             core.retro_load_game = Function(load)
             def run():
+                frame_count[0] += 1
                 callbacks["input_poll"]()
                 if mode == "double_poll":
                     callbacks["input_poll"]()
-                callbacks["input_state"](0, 1, 0, 2)
+                pressed = callbacks["input_state"](0, 1, 0, 2)
                 if mode == "invalid_input":
                     callbacks["input_state"](9, 1, 0, 2)
                 if mode == "no_video":
                     return
+                if mode == "checkpoint":
+                    value = frame_count[0] & 0xff
+                    color = (value << 16) | ((value if pressed else 0) << 8) | value
+                    pixels = (c.c_uint32 * (320 * 224)).from_buffer(raw)
+                    for index in range(len(pixels)):
+                        pixels[index] = color
                 callbacks["video_refresh"](None if mode == "null" else c.cast(raw, c.c_void_p),
                                              321 if mode == "geometry" else 320, 224, 1280)
             core.retro_run = Function(run)
+            core.retro_serialize_size = Function(lambda: 4)
+            def serialize(destination, size):
+                if size != 4:
+                    return False
+                value = c.c_uint32(frame_count[0])
+                c.memmove(destination, c.byref(value), size)
+                return True
+            def unserialize(source, size):
+                if size != 4:
+                    return False
+                frame_count[0] = c.cast(source, c.POINTER(c.c_uint32)).contents.value
+                return True
+            core.retro_serialize = Function(serialize)
+            core.retro_unserialize = Function(unserialize)
             core.retro_unload_game = Function(lambda: None)
             core.retro_deinit = Function(lambda: None)
             return core
@@ -228,6 +311,37 @@ class ReplayTests(unittest.TestCase):
             with self.subTest(mode=mode), mock.patch.object(replay.c, "CDLL", return_value=core_for(mode)):
                 with self.assertRaises(replay.ReplayError):
                     replay._replay_frames("core", b"bundle", {1: 0}, {1})
+
+        with mock.patch.object(replay.c, "CDLL", return_value=core_for("invalid_input")):
+            with self.assertRaisesRegex(
+                    replay.ReplayError, "native replay failure") as caught:
+                replay._replay_frames("core", b"bundle", {1: 0}, {1})
+        self.assertEqual(str(caught.exception), "native replay failure")
+        self.assertEqual(caught.exception.diagnostic, {
+            "native_callback_failure": {
+                "callback": "inputs",
+                "exception_type": "ReplayError",
+                "replay_error_token": "invalid replay evidence",
+                "sequence": 1,
+                "input_polls": 1,
+                "video_callbacks": 0,
+                "audio_offset_bytes": 0,
+            },
+        })
+
+        candidates = {3, 4, 5}
+        changed_at_three = {1: 0, 3: 1}
+        changed_at_four = {1: 0, 4: 1}
+        with mock.patch.object(replay.c, "CDLL", side_effect=lambda _path: core_for("checkpoint")):
+            expected = replay._replay_frames("core", b"bundle", changed_at_four, candidates)
+            _prefix, snapshot = replay._replay_frames(
+                "core", b"bundle", changed_at_three, candidates,
+                checkpoint_frame=2, checkpoint_mask=0)
+            restored, _unused = replay._replay_frames(
+                "core", b"bundle", changed_at_four, candidates,
+                checkpoint_frame=2, checkpoint_state=snapshot, checkpoint_mask=0)
+        self.assertEqual(restored, expected,
+                         "unserialize must reproduce the cold core's post-checkpoint frames")
 
     def test_audio_binding_requires_stages_contract_converter_and_complete_receipt(self):
         import wave
@@ -272,6 +386,25 @@ class ReplayTests(unittest.TestCase):
                     lambda i: i["audio_replay_context"].update(sound_contract_sha256="0"*64)):
                 bad=copy.deepcopy(inv); mutate(bad)
                 self.assertFalse(replay.validate_receipt(result,"a"*64,"b"*64,bad,"configuration"))
+            audio_only = copy.deepcopy(inv)
+            audio_only["captures"] = []
+            audio_only.update(content_route="zip", frontend_content_sha256="6"*64,
+                              system_bios_sha256="7"*64, system_directory_scope="isolated",
+                              adapter_frame_witness={"policy":"libretro_video_callback_v1",
+                                                     "video_sequences":[1,3]},
+                              audio_recording_directory=str(root))
+            self.assertEqual(replay._capture_pcm(audio_only), block*3,
+                             "audio-only replay must locate PCM without a screenshot path")
+            try:
+                audio_only_receipt = {
+                    "policy":replay.AUDIO_POLICY,
+                    "binding":replay.replay_binding("a"*64,"b"*64,audio_only,"configuration"),
+                    "core_sha256":"a"*64,"bundle_sha256":"b"*64,"status":"pass",
+                    "captures":[],"audio":copy.deepcopy(result["audio"])}
+            except replay.ReplayError:
+                self.fail("ZIP audio replay must validate complete callback audio without screenshots")
+            self.assertTrue(replay.validate_receipt(
+                audio_only_receipt,"a"*64,"b"*64,audio_only,"configuration"))
             with mock.patch.object(replay,"_child") as child:
                 with self.assertRaises(replay.ReplayError):
                     replay.run_replay(dict(path="core",sha256="a"*64),Path("bundle"),
@@ -319,6 +452,11 @@ class ReplayTests(unittest.TestCase):
             self.assertEqual(audio["pcm_sha256"],hashlib.sha256(block*3).hexdigest())
             self.assertEqual(audio["frame_sample_counts"],[2,2,2])
             self.assertEqual(set(frames),{1})
+            frames, audio_only = replay._replay_frames(
+                "core", b"original", {1:0}, set(), audio_pcm=block * 3)
+            self.assertEqual(frames,{})
+            self.assertEqual(audio_only["completed_sequences"],3,
+                             "audio-only replay must still observe every native video callback")
             for invalid in (block*3+b"xx", block*3+b"\0\0\0\0", b"\0"*24):
                 with self.assertRaises(replay.ReplayError):
                     replay._replay_frames("core",b"original",{1:0},{1},audio_pcm=invalid)
@@ -328,16 +466,22 @@ class ReplayTests(unittest.TestCase):
     def test_child_timeout_output_overflow_and_crash_are_failures(self):
         import subprocess
         original = subprocess.Popen
-        for script, settings in (
-                ("import time; time.sleep(1)", {"TIMEOUT_SECONDS": 0.01}),
-                ("print('x'*10000)", {"MAX_OUTPUT_BYTES": 100}),
-                ("import os, signal; os.kill(os.getpid(), signal.SIGKILL)", {"TIMEOUT_SECONDS": 1})):
+        for script, settings, expected_reason in (
+                ("import time; time.sleep(1)", {"TIMEOUT_SECONDS": 0.01}, "timeout"),
+                ("print('x'*10000)", {"MAX_OUTPUT_BYTES": 100}, "output_budget"),
+                ("import os, signal; os.kill(os.getpid(), signal.SIGKILL)",
+                 {"TIMEOUT_SECONDS": 1}, "worker_exit")):
             def child(*args, **kwargs):
                 return original([sys.executable, "-c", script], **kwargs)
             with self.subTest(script=script), mock.patch.object(replay.subprocess, "Popen", side_effect=child), \
                     mock.patch.multiple(replay, **settings):
-                with self.assertRaises(replay.ReplayError):
+                with self.assertRaises(replay.ReplayError) as caught:
                     replay._child({})
+                self.assertEqual(str(caught.exception), "replay child failure")
+                self.assertEqual(caught.exception.diagnostic["termination_reason"],
+                                 expected_reason)
+                if expected_reason == "worker_exit":
+                    self.assertEqual(caught.exception.diagnostic["signal"], 9)
 
     def test_compiled_original_core_exercises_ctypes_callbacks_in_child(self):
         compiler = shutil.which("cc")
@@ -348,21 +492,41 @@ class ReplayTests(unittest.TestCase):
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
+struct retro_game_info { const char *path; const void *data; size_t size; const char *meta; };
+struct retro_game_info_ext {
+ const char *full_path; const char *archive_path; const char *archive_file;
+ const char *dir; const char *name; const char *ext; const char *meta;
+ const void *data; size_t size; bool file_in_archive; bool persistent_data;
+};
 static bool (*env)(unsigned, void*);
 static void (*video)(const void*, unsigned, unsigned, size_t);
 static void (*poll)(void);
 static int16_t (*input)(unsigned, unsigned, unsigned, unsigned);
 static size_t (*audio)(const int16_t*, size_t);
 static uint32_t pixels[320*224];
-void retro_set_environment(bool (*f)(unsigned, void*)) { env=f; }
+static bool content_override_supported;
+void retro_set_environment(bool (*f)(unsigned, void*)) { env=f; content_override_supported=env(65,NULL); }
 void retro_set_video_refresh(void (*f)(const void*,unsigned,unsigned,size_t)) { video=f; }
 void retro_set_input_poll(void (*f)(void)) { poll=f; }
 void retro_set_input_state(int16_t (*f)(unsigned,unsigned,unsigned,unsigned)) { input=f; }
 void retro_set_audio_sample_batch(size_t (*f)(const int16_t*,size_t)) { audio=f; }
 void retro_init(void) { }
-bool retro_load_game(const void *game) { int format=1; (void)game; return env(10,&format); }
+bool retro_load_game(const struct retro_game_info *game) {
+ const struct retro_game_info_ext *info=NULL; int format=1;
+ return content_override_supported && game && game->path && game->data && game->size &&
+        env(66,&info) && info && info->full_path && info->ext &&
+        strcmp(game->path,info->full_path)==0 && strcmp(info->ext,"gnmv")==0 &&
+        info->data==game->data && info->size==game->size && !info->file_in_archive &&
+        env(10,&format);
+}
 void retro_run(void) {
   poll(); uint32_t rgb=input(0,1,0,2) ? 0x00010203 : 0x00040506;
+  /* The current core polls both pads even for a P1-only replay. P2 must
+   * remain neutral independently of P1; L3 is a host-only observation key. */
+  for(unsigned key=0;key<10;key++)
+    if(input(1,1,0,key)!=0) rgb=0x00ff00ff;
+  if(input(0,1,0,14)!=0) rgb=0x00ff00ff;
   for(unsigned i=0;i<320*224;i++) pixels[i]=rgb;
   static const int16_t samples[4]={17,-19,23,-29};
   video(pixels,320,224,1280); audio(samples,2);
@@ -399,6 +563,85 @@ void retro_deinit(void) { }
             result = subprocess.run([sys.executable, "-B", "-c", code, str(replay.ROOT / "tools/mvs"), str(library)],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
             self.assertEqual(result.returncode, 0, "input-only producer must drive multiple actual C callbacks")
+
+
+class ReplayCheckpointSessionTests(unittest.TestCase):
+    @staticmethod
+    def _visual_invocation(mask=0):
+        inv = invocation()
+        bundle = b"bundle"
+        inv["selected_bundle_sha256"] = hashlib.sha256(bundle).hexdigest()
+        inv["observations"] = [dict(event_kind="B", sample_sequence=0,
+                                    sampled_mask=0, successful_video_sequence=0,
+                                    executed_cycles=0, invocation_id="test"),
+                               dict(event_kind="S", sample_sequence=1,
+                                    sampled_mask=mask, successful_video_sequence=0,
+                                    executed_cycles=0, invocation_id="test")]
+        inv["observations"].extend(
+            dict(event_kind="V", sample_sequence=sequence, sampled_mask=mask,
+                 successful_video_sequence=sequence, executed_cycles=sequence * 100,
+                 invocation_id="test") for sequence in range(1, 14))
+        inv["captures"] = [dict(path="capture.png", sha256="c" * 64,
+                                successful_video_interval=[10, 13], target_frame=10)]
+        return inv, bundle
+
+    def test_effective_prefix_ignores_only_repeated_noop_masks(self):
+        first, first_mask = replay._effective_input_prefix(
+            {1: 0, 322: 0, 4371: 32}, 4369)
+        second, second_mask = replay._effective_input_prefix(
+            {1: 0, 323: 0, 4371: 32}, 4369)
+        self.assertEqual((first, first_mask), (second, second_mask))
+        changed, changed_mask = replay._effective_input_prefix(
+            {1: 0, 322: 32}, 4369)
+        self.assertNotEqual((first, first_mask), (changed, changed_mask))
+
+    def test_session_reuses_checkpoint_only_for_same_core_bundle_and_prefix(self):
+        inv, bundle = self._visual_invocation()
+        other_prefix, _ = self._visual_invocation(mask=1)
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle_path = Path(temporary) / "selected.gnmv"
+            bundle_path.write_bytes(bundle)
+            requests = []
+
+            def child(request):
+                requests.append(request)
+                checkpoint = request.get("checkpoint")
+                if checkpoint is None:
+                    return {"status": "pass"}
+                _root, state_path = replay._checkpoint_state_path(checkpoint)
+                if checkpoint["mode"] == "save":
+                    state = b"native test state"
+                    replay._write_checkpoint_state(state_path, state)
+                    metadata = {"status": "saved", "frame": checkpoint["frame"],
+                                "size": len(state), "sha256": hashlib.sha256(state).hexdigest()}
+                else:
+                    replay._read_checkpoint_state(checkpoint, state_path)
+                    metadata = {"status": "restored", "frame": checkpoint["frame"],
+                                "size": checkpoint["size"], "sha256": checkpoint["sha256"]}
+                return {"status": "pass", "_checkpoint_cache": metadata}
+
+            session = replay.ReplayCheckpointSession()
+            try:
+                with mock.patch.object(replay.smoke, "is_normalized_mvs_bundle", return_value=True), \
+                        mock.patch.object(replay, "_child", side_effect=child), \
+                        mock.patch.object(replay, "validate_receipt", return_value=True):
+                    self.assertEqual(session.run_replay(
+                        {"path": "core", "sha256": "a" * 64}, bundle_path,
+                        inv, "configuration")["status"], "pass")
+                    self.assertEqual(session.run_replay(
+                        {"path": "core", "sha256": "a" * 64}, bundle_path,
+                        inv, "configuration")["status"], "pass")
+                    self.assertEqual(session.run_replay(
+                        {"path": "core", "sha256": "a" * 64}, bundle_path,
+                        other_prefix, "configuration")["status"], "pass")
+                self.assertEqual([row.get("checkpoint", {}).get("mode") for row in requests],
+                                 ["save", "restore", None])
+                stats = session.summary()
+                self.assertEqual(stats["cached_calls"], 1)
+                self.assertEqual(stats["saved_frames"], 9)
+                self.assertEqual(stats["cache_status"], "prefix-mismatch")
+            finally:
+                session.close()
 
 
 class ContinuationReplayAlignmentTests(unittest.TestCase):

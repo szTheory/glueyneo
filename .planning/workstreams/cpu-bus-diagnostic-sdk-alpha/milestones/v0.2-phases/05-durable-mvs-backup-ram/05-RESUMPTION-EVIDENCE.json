@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "phase": "05",
+  "workstream": "cpu-bus-diagnostic-sdk-alpha",
+  "date": "2026-10-30",
+  "status": "pre_verification_evidence_recorded",
+  "execution_plans": 4,
+  "tasks": 10,
+  "source_revision": "f7d9df40ab142072804edd70b6877f48a82ee4af",
+  "suites": [
+    {
+      "suite": "save",
+      "outcome": "pass",
+      "cases": 7,
+      "assertions": 2265,
+      "duration_seconds": 193.976116,
+      "source_revision": "416cf8603f4ff8675e5c3cf787510b6df78b171d",
+      "log": "build/phase05-resume-save-final.log",
+      "log_sha256": "5f412f58d8b81c6cc82009e88518c8bf8a5555bd3a1d729e79710feecd5888f9"
+    },
+    {
+      "suite": "state",
+      "outcome": "pass",
+      "cases": 13,
+      "assertions": 2619,
+      "duration_seconds": 41.552989,
+      "source_revision": "f7d9df40ab142072804edd70b6877f48a82ee4af",
+      "log": "build/phase05-resume-state-final.log",
+      "log_sha256": "f28bda5496f7094344b0ef85333aa2ed36589383fbba18f258dfc477203a7941"
+    },
+    {
+      "suite": "provenance",
+      "outcome": "pass",
+      "cases": 4,
+      "assertions": 124,
+      "duration_seconds": 5.469367,
+      "source_revision": "f7d9df40ab142072804edd70b6877f48a82ee4af",
+      "log": "build/phase05-resume-provenance-final.log",
+      "log_sha256": "c07f1a4759c03dc54e04db988776af98d3a00dfb97cbde85666492ad1b3dcd41"
+    },
+    {
+      "suite": "ci-policy",
+      "outcome": "pass",
+      "cases": 2,
+      "assertions": 2,
+      "duration_seconds": 10.669402,
+      "source_revision": null,
+      "log": "build/phase05-resume-ci-policy-final.log",
+      "log_sha256": "4b55a8d707416e92bf3c18a147af902b595f8890419c506c06dc9cb2c8e869cb"
+    }
+  ],
+  "host_scope": "local Darwin/APFS process protocol; physical power loss unqualified",
+  "original_review_findings": {
+    "WR-01": "fixed and independently reviewed",
+    "WR-02": "fixed and independently reviewed"
+  },
+  "required_human_checks": 0,
+  "regression": {
+    "outcome": "pass",
+    "cases": 119,
+    "elapsed_seconds": 473.86,
+    "command": "ctest --preset owned-debug",
+    "timeout_seconds": 600,
+    "workers": 2,
+    "log": "build/phase05-resume-regression.log",
+    "log_sha256": "a684fd9fa4630d9ecf4ab8d0654f14071922a5fcfd951e4f22631b8dcb5185d9"
+  },
+  "documentation_gate": {
+    "outcome": "pass",
+    "command": "python3 tools/verify_playable.py --check-docs",
+    "log": "build/phase05-resume-docs-final.log"
+  }
+}

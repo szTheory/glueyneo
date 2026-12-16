@@ -25,6 +25,78 @@ sys.modules[DOC_SPEC.name] = DOCS
 DOC_SPEC.loader.exec_module(DOCS)
 
 
+PYTHON_TEST_FIXTURES = {
+    "sdk_save_registration": (
+        "SaveRegistrationTests.test_actual_docs_helper_rejects_unobserved_measurement_mutations",
+        "SaveRegistrationTests.test_darwin_filesystem_observation_uses_mounted_volume_type",
+        "SaveRegistrationTests.test_exact_case_and_positive_assertion_inventory",
+        "SaveRegistrationTests.test_lifecycle_result_abi_size_is_bound_to_source_assertion",
+        "SaveRegistrationTests.test_omitted_extra_duplicate_zero_control_and_source_drift_fail",
+        "SaveRegistrationTests.test_portable_contract_mutations_cover_every_table_family",
+        "SaveRegistrationTests.test_portable_host_binds_all_supporting_save_contract_tables",
+        "SaveRegistrationTests.test_portable_host_preserves_measured_darwin_rows_and_loss_limits",
+        "SaveRegistrationTests.test_python_inventory_rejects_a_reduced_process_output",
+        "SaveRegistrationTests.test_save_host_posix_headers_are_inside_the_darwin_guard",
+        "SaveRegistrationTests.test_save_rights_manifest_binds_current_and_immutable_sources",
+        "SaveRegistrationTests.test_save_suite_exposes_fail_closed_case_and_measurement_contract",
+        "SaveRegistrationTests.test_save_suite_runs_serial_after_parallel_recovery_timeout",
+        "SaveRegistrationTests.test_suite_identity_guard_rejects_source_and_rights_drift",
+        "SaveRegistrationTests.test_unsupported_host_is_recorded_without_qualifying_darwin",
+    ),
+    "sdk_save_process": (
+        "SaveProcessTests.test_child_output_flood_is_terminated_and_reaped_with_bounded_capture",
+        "SaveProcessTests.test_explicit_discard_before_first_publication_unloads_or_destroys_safely",
+        "SaveProcessTests.test_fifo_without_writer_fails_invalid_without_timeout",
+        "SaveProcessTests.test_guest_output_uses_value_from_previous_process",
+        "SaveProcessTests.test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+        "SaveProcessTests.test_missing_first_slot_starts_with_unknown_zero_sram",
+        "SaveProcessTests.test_no_import_control_fails_at_guest_output",
+        "SaveProcessTests.test_uncertain_rename_requires_explicit_discard_to_drop_pending_work",
+        "SaveProcessTests.test_uncertain_retry_republishes_retained_transaction_through_full_protocol",
+        "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+        "SaveProcessTests.test_write_fixture_is_stable_and_preserves_legacy_identity",
+        "SaveProcessTests.test_wrong_valid_value_control_fails_at_guest_output",
+    ),
+    "sdk_save_host_faults": (
+        "SaveProcessTests.test_false_ack_control_fails_when_published_bytes_are_readable",
+        "SaveProcessTests.test_short_writes_and_eintr_publish_exact_bytes",
+        "SaveProcessTests.test_syscall_fault_matrix_preserves_authoritative_history",
+        "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+    ),
+    "sdk_save_recovery": (
+        "SaveProcessTests.test_killed_stage_writers_recover_only_authoritative_target",
+    ),
+    "sdk_save_barriers": (
+        "SaveProcessTests.test_host_barriers_serialize_old_a_before_restored_branch_b",
+        "SaveProcessTests.test_obsolete_publication_control_fails_disk_latest_branch",
+        "SaveProcessTests.test_stage_gate_notifies_after_real_file_close",
+        "SaveProcessTests.test_unresolved_post_rename_transaction_blocks_all_transitions",
+    ),
+}
+DOCS_REPLAY_TEST_FIXTURE = (
+    "SaveProcessTests.test_child_output_flood_is_terminated_and_reaped_with_bounded_capture",
+    "SaveProcessTests.test_explicit_discard_before_first_publication_unloads_or_destroys_safely",
+    "SaveProcessTests.test_false_ack_control_fails_when_published_bytes_are_readable",
+    "SaveProcessTests.test_fifo_without_writer_fails_invalid_without_timeout",
+    "SaveProcessTests.test_guest_output_uses_value_from_previous_process",
+    "SaveProcessTests.test_host_barriers_serialize_old_a_before_restored_branch_b",
+    "SaveProcessTests.test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+    "SaveProcessTests.test_killed_stage_writers_recover_only_authoritative_target",
+    "SaveProcessTests.test_missing_first_slot_starts_with_unknown_zero_sram",
+    "SaveProcessTests.test_no_import_control_fails_at_guest_output",
+    "SaveProcessTests.test_obsolete_publication_control_fails_disk_latest_branch",
+    "SaveProcessTests.test_short_writes_and_eintr_publish_exact_bytes",
+    "SaveProcessTests.test_stage_gate_notifies_after_real_file_close",
+    "SaveProcessTests.test_syscall_fault_matrix_preserves_authoritative_history",
+    "SaveProcessTests.test_uncertain_rename_requires_explicit_discard_to_drop_pending_work",
+    "SaveProcessTests.test_uncertain_retry_republishes_retained_transaction_through_full_protocol",
+    "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+    "SaveProcessTests.test_unresolved_post_rename_transaction_blocks_all_transitions",
+    "SaveProcessTests.test_write_fixture_is_stable_and_preserves_legacy_identity",
+    "SaveProcessTests.test_wrong_valid_value_control_fails_at_guest_output",
+)
+
+
 class SaveRegistrationTests(unittest.TestCase):
     assertion_count = 0
 
@@ -44,20 +116,33 @@ class SaveRegistrationTests(unittest.TestCase):
         return attribute
 
     @staticmethod
+    def python_output(test_ids: tuple[str, ...], assertions: int,
+                      *, marker: bool = True) -> str:
+        rows = []
+        for test_id in test_ids:
+            test_class, method = test_id.split(".", 1)
+            rows.append(f"{method} (__main__.{test_id}) ... ok")
+        rows.extend((f"Ran {len(test_ids)} test{'s' if len(test_ids) != 1 else ''} in 0.010s",
+                     "OK"))
+        if marker:
+            rows.append(f'SAVE_PYTHON_RESULT {{"tests":{len(test_ids)},"assertions":{assertions}}}')
+        return "\n".join(rows)
+
+    @staticmethod
     def ctest_output(*, host_supported: bool = True) -> tuple[str, dict[str, object]]:
         identity: dict[str, object] = {"source_revision": "abcdef0123456789"}
         native = [
             ("sdk_save_api", 'SDK_RESULT {"outcome":"pass","cases":3,"assertions":12,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
             ("sdk_save_receipts", "save receipts passed: positive cases=3 assertions=25; negative control=save.pending-newer"),
             ("sdk_save_lifecycle", 'SDK_RESULT {"outcome":"pass","cases":6,"assertions":36,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
-            ("sdk_save_registration", "Ran 4 tests in 0.010s\nOK\n"
-             'SAVE_PYTHON_RESULT {"tests":4,"assertions":25}'),
+            ("sdk_save_registration", SaveRegistrationTests.python_output(
+                PYTHON_TEST_FIXTURES["sdk_save_registration"], 25)),
         ]
         host = []
         for name in sorted(VERIFY.SAVE_DARWIN_REQUIRED_CASES):
             if host_supported:
-                body = ("Ran 2 tests in 0.010s\nOK\n"
-                        'SAVE_PYTHON_RESULT {"tests":2,"assertions":40}')
+                body = SaveRegistrationTests.python_output(
+                    PYTHON_TEST_FIXTURES[name], 40)
             else:
                 body = f"{len(native) + len(host) + 1}/7 Test #{len(native) + len(host) + 1}: {name} ***Skipped 0.01 sec"
             host.append((name, body))
@@ -445,7 +530,7 @@ class SaveRegistrationTests(unittest.TestCase):
                 "100% tests passed out of 7", "Start 8: foreign\n8: SDK_RESULT {\"outcome\":\"pass\",\"cases\":1,\"assertions\":1}\n8/8 Test #8: foreign Passed 0.01 sec\n100% tests passed out of 8"),
             "zero assertions": output.replace('"assertions":12', '"assertions":0'),
             "zero Python assertions": output.replace(
-                '"tests":4,"assertions":25', '"tests":4,"assertions":0'),
+                '"assertions":25}', '"assertions":0}'),
             "missing control": output.replace("negative control=save.pending-newer", "negative control=none"),
             "source identity drift": output.replace("abcdef012345", "eeeeeeffffff"),
         }
@@ -453,6 +538,47 @@ class SaveRegistrationTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(VERIFY.VerificationError):
                 VERIFY.validate_save_ctest_output(
                     candidate, host_supported=True, identity=identity)
+
+    def test_python_inventory_rejects_a_reduced_process_output(self) -> None:
+        self.assertEqual(set(PYTHON_TEST_FIXTURES), set(VERIFY.SAVE_PYTHON_TEST_IDS))
+        for name, expected_ids in PYTHON_TEST_FIXTURES.items():
+            with self.subTest(case=name):
+                self.assertEqual(set(expected_ids), set(VERIFY.SAVE_PYTHON_TEST_IDS[name]))
+                valid = self.python_output(expected_ids, 12)
+                self.assertEqual(12, VERIFY._python_assertion_count(valid, name))
+
+                missing = self.python_output(expected_ids[:-1], 11)
+                with self.assertRaises(VERIFY.VerificationError):
+                    VERIFY._python_assertion_count(missing, name)
+
+                extra_ids = expected_ids + ("SaveProcessTests.test_unexpected_extra",)
+                extra = self.python_output(extra_ids, 13)
+                with self.assertRaises(VERIFY.VerificationError):
+                    VERIFY._python_assertion_count(extra, name)
+
+                duplicate_ids = (expected_ids + (expected_ids[0],) if len(expected_ids) == 1
+                                 else expected_ids[:-1] + (expected_ids[0],))
+                duplicate = self.python_output(duplicate_ids, 12)
+                with self.assertRaises(VERIFY.VerificationError):
+                    VERIFY._python_assertion_count(duplicate, name)
+
+        self.assertEqual(set(DOCS_REPLAY_TEST_FIXTURE),
+                         set(VERIFY.SAVE_DOCS_REPLAY_TEST_IDS))
+        valid_docs = self.python_output(DOCS_REPLAY_TEST_FIXTURE, 1, marker=False)
+        self.assertEqual(set(DOCS_REPLAY_TEST_FIXTURE), set(
+            VERIFY._validate_python_test_inventory(
+                valid_docs, VERIFY.SAVE_DOCS_REPLAY_TEST_IDS,
+                "save documentation observation rerun")))
+        for mutation in (
+                DOCS_REPLAY_TEST_FIXTURE[:-1],
+                DOCS_REPLAY_TEST_FIXTURE + ("SaveProcessTests.test_unexpected_extra",),
+                DOCS_REPLAY_TEST_FIXTURE[:-1] + (DOCS_REPLAY_TEST_FIXTURE[0],)):
+            with self.subTest(docs_mutation=mutation[-1]), \
+                    self.assertRaises(VERIFY.VerificationError):
+                VERIFY._validate_python_test_inventory(
+                    self.python_output(mutation, 1, marker=False),
+                    VERIFY.SAVE_DOCS_REPLAY_TEST_IDS,
+                    "save documentation observation rerun")
 
     @staticmethod
     def measurement_observations() -> dict[str, object]:

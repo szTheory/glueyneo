@@ -19,7 +19,40 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import public_content as content  # noqa: E402
 import release_manifest as release  # noqa: E402
+import verify_sdk  # noqa: E402
 import verify_playable as playable  # noqa: E402
+
+
+PHASE08_PUBLIC_SOURCE_INPUTS = {
+    ".github/workflows/ci.yml", ".github/workflows/release.yml",
+    "CMakeLists.txt", "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
+    "docs/first-play.md", "docs/first-playable-build.md",
+    "docs/frontend-continuation.md", "docs/mvs-media.md",
+    "docs/native-save.md", "docs/native-state.md", "docs/ownership-and-errors.md",
+    "docs/releasing.md", "docs/testing.md",
+    "src/host/mvs_archive.c", "src/host/mvs_archive.h",
+    "src/instance.c", "src/libretro/glueyneo_libretro.info",
+    "src/libretro/libretro_core.c", "src/sdk_private.h",
+    "tests/consumers/check_package.py", "tests/consumers/test_check_package.py",
+    "tests/consumers/test_delivery_contract.py", "tests/consumers/test_release_consumer.py",
+    "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
+    "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
+    "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
+    "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
+    "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
+    "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+    "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/sdk/test_matrix_evidence.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
+    "tests/workflow/test_release_recovery.py",
+    "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
+    "tools/mvs/qualify_local_boot.py", "tools/public_content.py",
+    "tools/release_manifest.py", "tools/release_state.py",
+    "tools/verify_playable.py", "tools/verify_sdk.py",
+    "tools/sdk_evidence.py",
+    "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
+}
 
 
 class PublicContentTests(unittest.TestCase):
@@ -75,6 +108,56 @@ class PublicContentTests(unittest.TestCase):
         self.assertEqual(declared, actual)
         self.assertEqual(content.validate_repository_inventory(ROOT)["items"], len(actual))
 
+    def test_frontend_source_identity_covers_current_phase08_public_inputs(self) -> None:
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        frontend = manifest["frontend_continuation"]
+        current = set(verify_sdk.FRONTEND_PHASE_SOURCE_FILES)
+        missing = PHASE08_PUBLIC_SOURCE_INPUTS - current
+        self.assertEqual(missing, set(), f"frontend provenance omitted current Phase 08 inputs: {sorted(missing)}")
+        self.assertTrue(PHASE08_PUBLIC_SOURCE_INPUTS <= set(verify_sdk.FRONTEND_SOURCE_PATHS))
+        self.assertEqual(current, {row["path"] for row in frontend["source_files"]})
+        self.assertIn("tests/workflow/test_phase08_completion.py", content.TEST_SOURCE_PATHS)
+
+        self.assertGreater(verify_sdk.validate_frontend_phase_provenance_contract(manifest, ROOT), len(current))
+
+    def test_frontend_provenance_mutations_have_positive_coverage(self) -> None:
+        result = verify_sdk.frontend_provenance_checks(ROOT)
+        self.assertGreater(result["source_files"], 0)
+        self.assertGreater(result["mutation_controls"], 0)
+        self.assertGreater(result["assertions"], result["source_files"])
+
+    def test_private_identity_bytes_in_an_archive_are_found_without_echoing_values(self) -> None:
+        private_path = "/".join(("", "Us" + "ers", "synthetic-person", "MVS", "rom.zip"))
+        private_identity = "player@" + "fictional-company.local"
+        archive_path = "glueyneo-source/README.md"
+        with tempfile.TemporaryDirectory(prefix="public-content-private-canary-") as temp:
+            archive_path_on_disk = Path(temp) / "private-canaries.tar"
+            with tarfile.open(archive_path_on_disk, "w") as archive:
+                for name, body in ((archive_path, (private_path + "\n").encode()),
+                                   ("glueyneo-source/docs/first-play.md", private_identity.encode())):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(body)
+                    archive.addfile(info, io.BytesIO(body))
+            report = content.scan_archive(archive_path_on_disk)
+        rules = {rule for row in report["findings"] for rule in row["rules"]}
+        self.assertIn("personal-path", rules)
+        self.assertIn("private-identity", rules)
+        self.assertNotIn(private_path, json.dumps(report))
+        self.assertNotIn(private_identity, json.dumps(report))
+
+    def test_uninventoried_private_media_member_is_rejected_from_source_archive(self) -> None:
+        member_name = "glueyneo-source/tests/fixture/private-title.bin"
+        body = b"synthetic private payload; no redistributed bytes"
+        with tempfile.TemporaryDirectory(prefix="public-content-private-member-") as temp:
+            archive_path = Path(temp) / "private-member.tar"
+            with tarfile.open(archive_path, "w") as archive:
+                info = tarfile.TarInfo(member_name)
+                info.size = len(body)
+                archive.addfile(info, io.BytesIO(body))
+            with self.assertRaises(content.ContentError) as caught:
+                content.scan_archive(archive_path)
+        self.assertEqual(caught.exception.reason, "rights-path-set")
+
     def test_public_content_cli_accepts_all_history_as_option_value(self) -> None:
         with tempfile.TemporaryDirectory(prefix="public-content-cli-") as temp:
             root = Path(temp)
@@ -127,6 +210,61 @@ class PublicContentTests(unittest.TestCase):
         self.assertTrue(any("credential" in finding["rules"] and finding["location"].startswith("history/")
                             for finding in result["findings"]))
         self.assertNotIn(marker, json.dumps(result))
+
+    def test_delta_history_scans_new_metadata_only_and_keeps_the_bound(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "README.md").write_text("public\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            env = {**os.environ, "GIT_AUTHOR_NAME": "Public User",
+                   "GIT_AUTHOR_EMAIL": "public@example.org", "GIT_COMMITTER_NAME": "Public User",
+                   "GIT_COMMITTER_EMAIL": "public@example.org"}
+            marker = "ghp_" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            (root / "deleted.bin").write_text(marker, encoding="ascii")
+            subprocess.run(["git", "add", "README.md", "deleted.bin"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "base commit"], cwd=root, env=env, check=True)
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                                  text=True, stdout=subprocess.PIPE).stdout.strip()
+            (root / "deleted.bin").unlink()
+            (root / "delta.txt").write_text("public delta\n", encoding="utf-8")
+            synthetic_path = "/" + "Users" + "/synthetic/private"
+            subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm",
+                            f"remove canary and add delta {synthetic_path}"],
+                           cwd=root, env=env, check=True)
+            result = content.scan_inputs(root=root, paths=["README.md", "delta.txt"],
+                                         history_base=base)
+        self.assertEqual(result["coverage"]["history_mode"], "new since base (metadata only)")
+        self.assertEqual(result["coverage"]["history_base"], base)
+        self.assertEqual(result["coverage"]["history_revision"], f"{base}..HEAD")
+        self.assertIs(result["coverage"]["history_blob_bodies_scanned"], False)
+        self.assertEqual(result["counts"]["history"]["files"], 1)
+        self.assertEqual(result["limits"]["total_bytes"], 512 * 1024 * 1024)
+        rules = {rule for finding in result["findings"] for rule in finding["rules"]}
+        self.assertIn("personal-path", rules)
+        self.assertNotIn(marker, json.dumps(result))
+        self.assertNotIn(synthetic_path, json.dumps(result))
+
+    def test_delta_history_metadata_bound_is_still_enforced(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "README.md").write_text("x", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            env = {**os.environ, "GIT_AUTHOR_NAME": "Public User",
+                   "GIT_AUTHOR_EMAIL": "public@example.org", "GIT_COMMITTER_NAME": "Public User",
+                   "GIT_COMMITTER_EMAIL": "public@example.org"}
+            subprocess.run(["git", "add", "README.md"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "base"], cwd=root, env=env, check=True)
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                                  text=True, stdout=subprocess.PIPE).stdout.strip()
+            (root / "delta.txt").write_text("y", encoding="utf-8")
+            subprocess.run(["git", "add", "delta.txt"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "d" * 200], cwd=root, env=env, check=True)
+            with mock.patch.object(content, "MAX_TOTAL_BYTES", 100):
+                with self.assertRaises(content.ContentError) as caught:
+                    content.scan_inputs(root=root, paths=["README.md", "delta.txt"],
+                                        history_base=base)
+        self.assertEqual(caught.exception.reason, "history-limit")
 
     def test_exact_history_dispositions_remain_visible_and_provenance_bound(self) -> None:
         # Exercise the exact available audited blobs, rather than scan unrelated
@@ -487,9 +625,16 @@ class PublicContentTests(unittest.TestCase):
         self.assertRegex(origin_revision, r"^[0-9a-f]{40}$")
         self.assertTrue(all(row["source_revision"] == origin_revision for row in origins))
         for row in origins:
-            current = (ROOT / row["path"]).read_bytes()
-            self.assertEqual(len(current), row["bytes"])
-            self.assertEqual(hashlib.sha256(current).hexdigest(), row["sha256"])
+            self.assertIn(row["path"], playable.HISTORICAL_SAMPLE_ORIGIN_PATHS)
+            relation = playable._revision_relation(ROOT, row["source_revision"], "HEAD")
+            if relation == "ancestor":
+                original = playable._head_blob_entry(ROOT, row["source_revision"], row["path"])
+                self.assertIsNotNone(original)
+                self.assertEqual(len(original[0]), row["bytes"])
+                self.assertEqual(hashlib.sha256(original[0]).hexdigest(), row["sha256"])
+            else:
+                self.assertTrue(any("/sample_owned_helper/origin_sources/" in note
+                                    for note in identity_notes), identity_notes)
         for row in helper["sample_sources"]:
             self.assertRegex(row["source_revision"], r"^[0-9a-f]{40}$")
             current = (ROOT / row["path"]).read_bytes()

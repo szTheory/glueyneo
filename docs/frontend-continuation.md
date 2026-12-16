@@ -30,6 +30,18 @@ state and capture identities and nested witness evidence. The receipt omits
 those fields, failure diagnostic text and exception identities from stdout
 and stderr. It is a reporting boundary, not additional continuation evidence.
 
+Private continuation owner cleanup closes the original child's stdin and
+attempts the existing bounded owned-group sweep and reap before propagating
+an interruption or cleanup failure. If the first installed termination handler
+interrupts that final teardown, cleanup retries the same bounded helper; the
+handler has already ignored subsequent termination signals. An existing
+failure retains its exception object, stage and reason, and interruption on an
+otherwise clean cleanup path remains a failure. Fake-process regressions cover
+the real CLI, transaction and owner path at initial liveness, fallback log
+preservation and final teardown boundaries without launching a frontend or
+delivering OS signals. These checks do not establish that a real signal occurred
+in an actual continuation run or qualify the changed source on the frontend.
+
 ## Four distinct byte formats
 
 | Bytes | Owner and meaning | Boundary |
@@ -66,6 +78,26 @@ image through frames, reset, state capture, and state restore, and is no
 longer valid after unload, successful image replacement, or instance
 destruction. The retention tests cover the actual Libretro endpoint and the
 native save tests cover their separate `GNSV` envelope.
+
+## Failed loads and frontend progress files
+
+Many frontends unload the current core content before attempting to load a
+replacement. If that replacement has a malformed ZIP, missing firmware, or
+another admission error, this adapter returns false with no machine loaded;
+it cannot restore the frontend's earlier machine. The frontend can retry with
+valid content in the same process, and the adapter reports fixed recovery text
+through the extended message interface, the ordinary message interface, or
+its existing error log.
+
+The core does not own or write the frontend's SRAM, state, or input archive
+files. Local regression tests use isolated temporary directories and verify
+sentinel bytes across load errors, allocation failures, unload, retry, and both
+existing SRAM state-load policies. A frontend may name its SRAM and state files
+from the selected archive path, so renaming or moving an archive can change
+which frontend progress files it associates with that game. Native media
+identity remains content based; there is no automatic save migration or
+universal save-game promise. Native callers retain their loaded instance when
+they submit an invalid replacement directly to the native load API.
 
 ## State load, undo, and SRAM policy
 
@@ -119,6 +151,9 @@ listed in the [SDK testing guide](testing.md#frontend-continuation-and-recurring
 | Same pinned frontend/core identity | macOS arm64; `autosave_interval=1`; no state load or undo | Periodic save and restart | `pass` | Separate periodic route; no concurrent state operation |
 | Same pinned frontend/core identity | `autosave_interval=1` with state load or undo | Threaded periodic autosave concurrent with state operations | `unsupported` | Not part of the measured operation set |
 | Other RetroArch binaries, core source revisions, hosts, or operation combinations | No matching pinned identities/configuration | Not executed by this matrix | `unknown` | The one local selected-scene result is not general frontend support |
+| Phase 09 LB2 selected match; current matched frontend/core and private route inputs | macOS arm64; fresh exporter/importer; `autosave_interval=0` | Exit exporter, load its state in a distinct importer, then compare the restored checkpoint and fixed suffix against an independent reset-prefix witness | `pass` | Private-evidence pass at the settled `ce73ed6d` source (fresh-process continuation, 126.083 s + 2.380 s); the public matrix does not execute this route, and the receipts remain ignored |
+| Phase 09 LB2 selected match; current matched frontend/core and private route inputs | macOS arm64; `block_sram_overwrite=false`; `autosave_interval=0` | Fresh-process historical-SRAM restore with an independent witness | `pass` | Exact historical continuation for the measured route; private-evidence pass at the settled `ce73ed6d` source (251.367 s + 2.297 s); the public matrix does not execute this route and the receipts remain ignored |
+| Phase 09 LB2 selected match; current matched frontend/core and private route inputs | macOS arm64; `block_sram_overwrite=true`; `autosave_interval=0` | Fresh-process preserve-current-SRAM restore with an independent witness | `pass` | Preserve-current SRAM only; not exact historical whole-machine continuation; private-evidence pass at the settled `ce73ed6d` source |
 
 Here `fail` denotes a run that failed, `skipped` a route that did not execute,
 and `unknown` the absence of matching evidence; none of those outcomes can be
@@ -131,6 +166,12 @@ Phase 05's original 105/106 regression and the affected targeted manifest
 repair 2/2 remain separate historical results; neither is relabelled as a
 Phase 06 frontend result.
 
+The public fixture manifest's selected-private-scene row contains only the
+fixed public policy fields and values. Extra metadata fields, identifiers,
+free-form rights text, and duplicate JSON keys are rejected. Provenance controls check each phase rule and its
+specific rejection separately from the checked-HEAD manifest/source binding;
+both checks are required for the live manifest.
+
 ## What output comparison establishes
 
 The actual route compares emitted core callbacks: raw video callback pixels,
@@ -141,6 +182,193 @@ compositor showed, what an audio device queue played, or a frontend replay
 position. A screenshot, menu message, or documentation check is not evidence
 of guest continuation, durable-save behavior, or physical hardware truth.
 
+## Private content and independently seeded policy histories
+
+The public save fixture and the selected private LB2 guest have different
+roles. Public fixture saves must retain their documented A/B writes and
+read-before-write checks. Private LB2 saves are classified by their actual
+profile, complete native payload and exact completed-frame boundary; they are
+not required to contain public fixture signatures. This distinction does not
+relax the container, input, native state, guest, video, PCM or emulated-time
+checks.
+
+The policy harness uses a separately identified first-party public GNMV guest
+to write known A/B data through RetroArch into an owned policy scratch save.
+Its controlled content basename selects that scratch filename; the receipt
+identifies it as public fixture content rather than LB2. The harness does not
+copy, rename or patch a raw SRAM file into the frontend. The auxiliary writer's
+media, core, configuration and transport are bound separately. Its complete
+incoming SRAM, documented writes, raw read-before-write values and final guest
+and frontend SRAM must agree. Existing public writer checks remain required.
+
+An independent private reset-prefix history receives the exact known initial
+SRAM before its first guest frame. LB2 may legitimately change those bytes;
+the expected capture and clean-exit writeback follow the independently executed
+history rather than an assumption that the original marker remains unchanged.
+The importer startup is independently reproduced from the known current seed
+and its declared neutral input history. Its effective snapshot is an observed
+subject to compare, not the source of the expected current SRAM.
+A frontend startup history can end before the BIOS completes its first full
+raw frame. That startup witness therefore admits an unrendered capture
+boundary: it still requires a successful frame advance, complete native
+observation reads, exact state capture and the paired export/import future
+trace equality, but it does not require nonzero raw video or PCM at a boundary
+that precedes the first rendered frame. The main capture boundary and the
+four-frame continuation witness remain strict.
+The importer records its startup, restore and four-frame suffix observations,
+then quits and is confirmed dead before independent native reconstruction and
+full comparisons run. Those comparisons remain required for acceptance; their
+host cost does not consume the live frontend's frame or recovery budgets.
+
+Historical and current SRAM must differ. The historical or preserve-current
+hybrid state is constructed at the restore boundary, then independently
+executed through the fixed four-frame suffix. Any declared neutral recovery
+rows used for frontend writeback are reproduced separately and compared as
+part of that history. Replacing SRAM after suffix execution cannot establish
+the same result because the guest may consume or modify SRAM during the suffix.
+The bounded initial-SRAM input and final-state output belong only to the
+internal test witness; public SDK, native state, replay and save formats remain
+unchanged. Public synthetic checks establish harness behavior only. Actual LB2
+continuation and both policies passed the bounded settled-source frontend
+qualification with privately retained receipts; private-media publication
+remains pending.
+
+## Fresh-importer restore observation channel
+
+The core emits its synchronous `continuation R <size> <completed_frames>
+<executed_cycles>` marker from `retro_unserialize`, followed by the raw state
+chunks, independent of pause or frame progress. The MVS `R` record is a
+successful-video callback marker; a paused importer cannot produce it. The fresh
+importer therefore waits for the continuation R marker instead of an MVS video
+event.
+
+The live wait reads the owned logfile, which the pinned RetroArch 1.22.2 build
+flushes after each log message (`verbosity.c` writes and flushes the owned
+logfile). Its macOS stdout mirror is written through `printf` with no explicit
+flush and is fully buffered, so it can strand a paused tail. That mirror
+(`process-output.log`) is retained as final evidence, not used as the live wait
+channel; a marker present only in it does not satisfy the live wait. The restore
+boundary is the continuation R record plus the last MVS video record observed
+before the pause; no post-restore video callback is required. The wait requires
+a new R record after `LOAD_STATE` (the prior-restore count is captured first),
+and its payload size must match the restored native GNST bytes. The pre-suffix
+completed-frame guard reads the same flushed logfile.
+
+This observation repair changes no cap, input, VSync/no-focus rule, guest-frame
+bound, admitted media/BIOS/core identity or strict validator. The importer keeps
+the established 3,660 frontend-frame ceiling, the 3,600 guest-frame cap and the
+180-second child deadline. The measured 2026-12-11 `frontend exited before
+capture evidence` failure at source `1b83e438` remains preserved and is not
+relabeled.
+
+The ordered actual re-acquisition on the repaired source ran at `5eca318c` on
+2026-12-11. Isolated witness refresh and its public diagnostic metadata passed;
+input compatibility (44 s), route (48 s) and matched audio (141 s) passed with
+their strict validators. The continuation stage then progressed past the
+previous observation failure and reached the post-exit parser, which rejected
+the retained log with `continuation records are malformed` (`invalid capture
+boundary`): the importer emits two pre-restore `continuation S` records at the
+same guest boundary, the explicit startup save and RetroArch's undo-load
+capture. This is a pre-existing post-exit parser limitation exposed by the
+repaired live observation, not a failure to observe the restore marker. The
+failed receipt, private result and retained log are preserved; no SRAM policy or
+final no-launch validator ran. A first attempt under a permissive process umask
+was rejected by the existing owner-only catalog check; that receipt is preserved
+and the re-run used owner-only artifacts.
+
+The next bounded repair is to recognize the duplicate same-boundary pre-restore
+capture in the post-exit parser (or avoid the undo-load capture) with a
+generated regression and independent review, then re-run in dependency order.
+No requirement, FRONT-04 or Phase 09 acceptance is claimed; both remain
+incomplete.
+
+After that bounded post-exit parser repair (commit `c6746028`, generated
+regression `2524a856`, provenance rebinds `03f399d9`/`5a6094d9`/`8a351d7f`/
+`6e245e30`), the ordered actual re-acquisition re-ran at repaired source
+`6e245e30` on 2026-12-11. Isolated witness refresh and its public diagnostic
+metadata passed with immutable pin preflight before and after; fresh no-replace
+manifests and empty output roots were allocated. Input compatibility (43.9 s),
+route (47.6 s) and matched audio (139.8 s) passed with their strict validators.
+The continuation stage then passed in 105.6 s and its strict validator passed in
+2.3 s: the repaired parser accepted the single identical pre-restore load-undo
+capture at the same boundary, the exporter exited before the fresh importer, and
+the imported container and restored payload matched the capture.
+
+The SRAM `restore-history` policy stage then failed after 15.5 s at
+`audio-frames` with `inconsistent chip frame record`. The seed frontend's owned
+log contains seven pre-reset audio-frame records, then `[Core] Réinitialisation`,
+then a second audio-frame sequence beginning at 1. The live snapshot reader
+parses from sequence 1 and rejects the restart. This is a harness parsing
+limitation in the SRAM seed path, not a continuation or emulator witness
+failure. The failed receipt, private result and retained seed log are preserved;
+no policy strict validator and none of the five final no-launch validators ran.
+No cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or
+strict validator changed.
+
+The next bounded repair was to make the SRAM seed live audio-frame snapshot
+handle the guest-reset sequence restart. The first attempt (`93cdb60e`) keyed
+the restart on the record's `reset` flag and was re-run at source `23d9ad5e`:
+the seed log restarts its audio sequence at 1 after `[INFO] [Core]
+Réinitialisation.`, but the first post-reset row carries `reset = 0`, so the
+restart was not detected and the same `audio-frames` / `inconsistent chip frame
+record` failure was preserved. The sequence-reset repair (`72c47332`) then
+detected the epoch restart from the sequence returning to 1, without requiring
+the `reset` flag, and updated the generated regression; full-log evidence
+callers remain strict.
+
+The ordered actual re-acquisition at source `5a1290eb` on 2026-12-11 refreshed
+the isolated `sdk_state_process`/`sdk_save_process` witnesses with immutable
+pin preflight before and after and validated their public diagnostic metadata,
+then allocated fresh no-replace manifests and empty output roots. The prelaunch
+guard passed (available, on-console, unlocked session; zero RetroArch
+processes; strict manifests; empty roots; pins). Input compatibility passed in
+43.740 s with its strict validator (0.210 s). Route passed in 47.058 s with its
+strict validator (0.241 s); audio binding preparation took 0.278 s, matched
+audio passed in 140.147 s, finalization took 2.023 s, and the strict audio
+validator passed in 2.015 s. Every stage reported an empty frontend process set.
+
+The continuation stage then failed after 63.686 s at `observations` with
+`process-local input rows did not reach their fixed boundary`. The fresh
+exporter's owned log contains 3,424 complete audio-frame rows with contiguous
+sequences 1 through 3,424 and no reset; the per-step `FRAMEADVANCE` waiter
+required row 3,425 and did not observe it within its fixed 2-second step budget
+(1,999 ms, 281 reads, last complete sequence 3,424). The process was still
+alive during the wait and cleanup reaped it; the frontend set was empty after
+the stage. This is a timing miss in the existing per-step wait, not the
+sequence-reset parser: no reset occurred in this exporter log. The failure
+receipt, private result, retained exporter log and buffered process-output
+mirror are preserved. Policies and all five final no-launch validators did not
+run. The `72c47332` sequence-reset repair therefore remains unvalidated by an
+actual policy run, because the campaign stopped earlier in the ordered
+sequence.
+
+No cap, input, VSync/no-focus rule, guest-frame bound, admitted identity or
+strict validator changed. That failed campaign did not claim acceptance; the
+current-source acceptance below supersedes its "incomplete" status.
+
+## Current-source acceptance (2026-12-12)
+
+After the bounded observation, writer-timing, startup-witness and deadline
+repairs, the final settled-source campaign at `ce73ed6d` passed every stage on
+the pinned macOS arm64 RetroArch 1.22.2 route. Input compatibility took 43.289 s
+with a 0.220 s strict validation; the fixed route took 76.026 s with a 0.230 s
+validation; matched audio took 139.423 s, finalization 2.075 s and validation
+2.121 s. Fresh-process continuation then passed in 126.083 s with a 2.380 s
+validation, and both SRAM policies passed in 251.367 s with a 2.297 s
+validation. All five no-launch validators revalidated the raw receipts, the
+focused isolated CTest passed 6/6, and every stage ended with an empty
+owned-frontend set.
+
+The continuation receipt records the exporter exiting before the distinct fresh
+importer, the imported container and restored payload matching the capture,
+saved and restored memory equal, the four-frame suffix, and the independent
+reset-prefix witness. The policies receipt records `restore-history` restoring
+the historical SRAM and `preserve-current` retaining the current SRAM with its
+hybrid witness, with autosave disabled. The acceptance is bounded to this route
+and these callback/video/SRAM claims: it is emulator continuation, not the
+game's own durable save or crash durability, and it makes no broad hardware,
+platform or whole-game claim.
+
 ## Local command and evidence limits
 
 The public recurring callback and registration suite is
@@ -148,13 +376,51 @@ The public recurring callback and registration suite is
 It uses public fixtures only. The separate actual selected-scene command is
 local-only and uses existing authorized environment inputs:
 
+The Phase 09 `qualify_local_lb2.py --mode continuation` and `--mode policies`
+wrapper uses the manifest and output settings, then derives its owner-only
+scene workspace from the current Task 01 route and audio bindings. It does not
+require `GLUEYNEO_PRIVATE_SCENE_CONTRACT`. The new
+`qualify_local_lb2.py --mode input-compatibility` tracer separately checks
+two-port BSV playback, process-local state save/load, replay-slot selection,
+and the exact four-frame suffix. These transport claims remain unknown until a
+fresh typed receipt passes against the installed pinned build. The lower-level
+`retroarch_smoke.py --continuation-route private-state` command retains its
+standalone contract and `GLUEYNEO_FRONTEND_WORK` requirements.
+
+The Phase 09 macOS actual-frontend qualification path requires Python 3.11 or
+newer for process-local launches. This narrow harness requirement allows Cocoa
+to stay in the login session while the child uses an isolated process group; it
+does not establish a project-wide Python version floor.
+
+GET_STATUS-dependent process-local seed, exporter and importer sessions prepare
+fresh owner-only `cores/` and `info/` directories before calculating their
+configuration identities. They execute a byte-identical copy of the pinned
+observed core as `glueyneo_libretro.dylib`, with the matching
+`glueyneo_libretro.info` static tracked fields and nonempty `systemid = "neogeo"`.
+The optional generated version/extensions are omitted. Both catalog paths are
+explicit in the supplied configuration; the pinned frontend keeps its catalog
+cache and refresh file in that private info directory. No user catalog or cache
+is used as an input. Startup rechecks core bytes, exact metadata, paths and
+ownership before launch; the original observed-core pin remains independently
+checked. Exporter/importer config comparison normalizes their private workspace
+prefix, including these two catalog paths.
+
+This isolation follows a successful bounded first-pause diagnostic with the
+owned catalog and unchanged pause helper. The historical NULL-string
+GET_STATUS crash's selected source branch remains unknown. The diagnostic did
+not save or import state or prove SRAM behavior; production continuation and
+policy acceptance were subsequently proven at the settled source with
+privately retained receipts. The existing exact
+input prefix, two-query pause assurance, complete-row equality, state/guest/SRAM
+checks, VSync setting and time/frame limits remain in force.
+
 ```sh
 # Enable the local observation target (production defaults keep it off), then
-# build it and the independent native witness before running the route:
+# build it, the independent witness and public fixture writer before the route:
 cmake --preset owned-debug \
   -DGLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS=ON
 cmake --build --preset owned-debug \
-  --target glueyneo_libretro_observed sdk_state_process
+  --target glueyneo_libretro_observed sdk_state_process sdk_save_process
 
 python3 tests/libretro/retroarch_smoke.py \
   --retroarch "$GLUEYNEO_RETROARCH_APP" \

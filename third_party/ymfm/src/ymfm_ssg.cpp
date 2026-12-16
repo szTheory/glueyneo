@@ -126,7 +126,9 @@ void ssg_engine::save_restore(ymfm_saved_state &state)
 	state.require(m_tone_state[0] <= 1 && m_tone_state[1] <= 1 &&
 		m_tone_state[2] <= 1);
 	state.require(m_envelope_count <= 0xffff);
-	state.require(m_envelope_state <= 63);
+	// Continuing envelope shapes keep this counter increasing; output() only
+	// consumes its low six bits unless the selected shape clamps it. A checked
+	// restore must preserve the full uint32_t counter for those live shapes.
 	state.require(m_noise_count <= 0x3f);
 	state.require(m_noise_state <= 0x1ffff);
 }

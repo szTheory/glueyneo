@@ -146,13 +146,21 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$", re.I)
 
 
-def required_archive_names(version: str) -> set[str]:
-    return {
+def required_archive_names(version: str, *, schema_version: int = 2) -> set[str]:
+    if type(schema_version) is not int or schema_version not in {1, 2}:
+        raise ReleaseStateError("release asset manifest schema is unsupported")
+    names = {
         f"glueyneo-source-{version}.tar.gz",
         f"glueyneo-sdk-{version}-linux-x86_64.tar.gz",
         f"glueyneo-sdk-{version}-macos-arm64.tar.gz",
         f"glueyneo-sdk-{version}-windows-x86_64.tar.gz",
     }
+    if schema_version == 2:
+        for profile in ("linux-x86_64", "macos-arm64", "windows-x86_64"):
+            archive = f"glueyneo-player-{version}-{profile}.tar.gz"
+            names.add(archive)
+            names.add(archive + ".sha256")
+    return names
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -196,7 +204,7 @@ def _expected_inventory(expected_assets: dict[str, dict[str, Any]]) -> dict[str,
 def validate_release(
     release: dict[str, Any], *, expected_tag: str, expected_version: str,
     expected_commit: str, manifest_version: str,
-    expected_assets: dict[str, dict[str, Any]],
+    expected_assets: dict[str, dict[str, Any]], manifest_schema_version: int = 2,
 ) -> dict[str, Any]:
     """Classify an existing draft without performing API mutations.
 
@@ -213,7 +221,7 @@ def validate_release(
         if (manifest_version != expected_version or expected_tag != f"v{expected_version}"
                 or release.get("tag_name") != expected_tag):
             raise ReleaseStateError("release tag, expected version, and manifest version disagree")
-        if set(inventory) != required_archive_names(expected_version) | {"release-manifest.json"}:
+        if set(inventory) != required_archive_names(expected_version, schema_version=manifest_schema_version) | {"release-manifest.json"}:
             raise ReleaseStateError("release asset allowlist differs from the exact archive and manifest set")
         tag_commit = release.get("tag_commit")
         if not isinstance(tag_commit, str) or tag_commit.lower() != expected_commit.lower():
@@ -257,7 +265,7 @@ def validate_downloaded_assets(directory: Path, manifest_path: Path) -> dict[str
     """Verify exact downloaded release bytes against a trusted staged manifest."""
     manifest = load_json(manifest_path)
     if (not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int
-            or manifest.get("schema_version") != 1
+            or manifest.get("schema_version") not in {1, 2}
             or not isinstance(manifest.get("version"), str)
             or not isinstance(manifest.get("source_commit"), str)
             or not COMMIT_RE.fullmatch(manifest["source_commit"])
@@ -275,7 +283,7 @@ def validate_downloaded_assets(directory: Path, manifest_path: Path) -> dict[str
             raise ReleaseStateError("release asset manifest has a duplicate or invalid name")
         expected[name] = {"size": row["size"], "sha256": row["sha256"]}
     expected = _expected_inventory(expected)
-    if set(expected) != required_archive_names(manifest["version"]):
+    if set(expected) != required_archive_names(manifest["version"], schema_version=manifest["schema_version"]):
         raise ReleaseStateError("download manifest does not list the exact required archive set")
     try:
         entries = list(directory.iterdir())
@@ -311,15 +319,27 @@ def validate_downloaded_assets(directory: Path, manifest_path: Path) -> dict[str
         if size != record["size"] or digest.hexdigest() != record["sha256"]:
             raise ReleaseStateError("downloaded release asset bytes differ from the manifest")
         verified.append(name)
+    if manifest["schema_version"] == 2:
+        for profile in ("linux-x86_64", "macos-arm64", "windows-x86_64"):
+            archive = f"glueyneo-player-{manifest['version']}-{profile}.tar.gz"
+            sidecar = archive + ".sha256"
+            expected_sidecar = f"{expected[archive]['sha256']}  {archive}\n"
+            try:
+                observed_sidecar = (directory / sidecar).read_text(encoding="ascii")
+            except (OSError, UnicodeError) as error:
+                raise ReleaseStateError("player archive digest sidecar could not be read") from error
+            if observed_sidecar != expected_sidecar:
+                raise ReleaseStateError("player archive digest sidecar differs from its manifest-bound bytes")
     return {"outcome": "pass", "source_commit": manifest["source_commit"],
-            "version": manifest["version"], "assets": sorted(verified)}
+            "version": manifest["version"], "schema_version": manifest["schema_version"],
+            "assets": sorted(verified)}
 
 
 def expected_api_assets(manifest_path: Path) -> dict[str, dict[str, Any]]:
     """Build the exact API asset allowlist, including the manifest's own bytes."""
     manifest = load_json(manifest_path)
     if (not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int
-            or manifest.get("schema_version") != 1
+            or manifest.get("schema_version") not in {1, 2}
             or not isinstance(manifest.get("version"), str)
             or not isinstance(manifest.get("source_commit"), str)
             or not COMMIT_RE.fullmatch(manifest["source_commit"])):
@@ -338,7 +358,7 @@ def expected_api_assets(manifest_path: Path) -> dict[str, dict[str, Any]]:
             raise ReleaseStateError("release asset manifest has a duplicate or invalid name")
         expected[name] = {"size": row["size"], "sha256": row["sha256"]}
     expected = _expected_inventory(expected)
-    if set(expected) != required_archive_names(manifest["version"]):
+    if set(expected) != required_archive_names(manifest["version"], schema_version=manifest["schema_version"]):
         raise ReleaseStateError("release asset manifest does not list the exact required archive set")
     payload = manifest_path.read_bytes()
     expected["release-manifest.json"] = {
@@ -389,6 +409,7 @@ def main() -> int:
                 snapshot["release"], expected_tag=args.tag, expected_version=args.version,
                 expected_commit=args.commit, manifest_version=manifest["version"],
                 expected_assets=expected_api_assets(args.manifest),
+                manifest_schema_version=manifest["schema_version"],
             )
             print(json.dumps(result, sort_keys=True, separators=(",", ":")))
             return 1 if result["status"] == "reject" else 0

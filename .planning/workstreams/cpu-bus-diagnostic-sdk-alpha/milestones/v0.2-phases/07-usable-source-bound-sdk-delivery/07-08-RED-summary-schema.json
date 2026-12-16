@@ -1,0 +1,10 @@
+{
+  "command": "export PATH='/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin'; export PYTHONDONTWRITEBYTECODE=1 NO_COLOR=1; /opt/homebrew/bin/python3 -m unittest tests.workflow.test_ci_policy.PublicContentSummaryTests.test_pass_summary_rejects_nonzero_failure_count",
+  "exitCode": 1,
+  "output": "F\n======================================================================\nFAIL: test_pass_summary_rejects_nonzero_failure_count (tests.workflow.test_ci_policy.PublicContentSummaryTests.test_pass_summary_rejects_nonzero_failure_count)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/jon/projects/glueyneo/tests/workflow/test_ci_policy.py\", line 93, in test_pass_summary_rejects_nonzero_failure_count\n    with self.assertRaisesRegex(ValueError, \"failed|omitted|invalid\"):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n",
+  "targetTest": "tests.workflow.test_ci_policy.PublicContentSummaryTests.test_pass_summary_rejects_nonzero_failure_count",
+  "targetFile": "tests/workflow/test_ci_policy.py",
+  "expected": "The producer must reject a zero-exit pass summary with a positive failure_count.",
+  "actual": "The test ran and failed because public_content_control_counts returned success without raising ValueError.",
+  "semanticAssessment": "The named target executed once and failed on its planned assertRaisesRegex assertion; no import, discovery, fixture, or unrelated failure occurred."
+}

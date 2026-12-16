@@ -39,6 +39,7 @@ def validate(value):
     return release_state.validate_release(
         value, expected_tag="v0.1.0", expected_version="0.1.0",
         expected_commit=COMMIT, manifest_version="0.1.0", expected_assets=ASSETS,
+        manifest_schema_version=1,
     )
 
 
@@ -175,7 +176,7 @@ class ReleaseRecoveryTests(unittest.TestCase):
         self.addCleanup(self.cli_temp.cleanup)
         self.cli_directory = Path(self.cli_temp.name)
         self.cli_manifest_path = self.cli_directory / "release-manifest.json"
-        archive_names = sorted(release_state.required_archive_names("0.1.0"))
+        archive_names = sorted(release_state.required_archive_names("0.1.0", schema_version=1))
         rows = []
         for name in archive_names:
             data = f"release archive fixture: {name}".encode("ascii")

@@ -10,10 +10,13 @@ import os
 import platform
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
+import time
 import unittest
 from unittest import mock
 
@@ -21,6 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import release_manifest
 import release_state
 import public_content
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_package
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -319,6 +324,41 @@ class ReleaseManifestBoundaryTests(unittest.TestCase):
                 release_state.validate_downloaded_assets(root, manifest_path)
             with self.assertRaisesRegex(release_state.ReleaseStateError, "identity is malformed"):
                 release_state.expected_api_assets(manifest_path)
+
+    def test_player_sidecars_are_exact_and_bound_to_manifest_archives(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-player-sidecar-") as temporary:
+            root = Path(temporary)
+            files: dict[str, bytes] = {}
+            for name in sorted(release_state.required_archive_names(self.VERSION, schema_version=2)):
+                if name.endswith(".sha256"):
+                    archive_name = name.removesuffix(".sha256")
+                    archive_digest = hashlib.sha256(files[archive_name]).hexdigest()
+                    content = f"{archive_digest}  {archive_name}\n".encode("ascii")
+                else:
+                    content = f"archive bytes: {name}".encode("ascii")
+                files[name] = content
+            rows = []
+            for name, content in files.items():
+                (root / name).write_bytes(content)
+                rows.append({"name": name, "size": len(content),
+                             "sha256": hashlib.sha256(content).hexdigest()})
+            manifest = {"schema_version": 2, "tag": f"v{self.VERSION}",
+                        "source_commit": self.COMMIT, "version": self.VERSION,
+                        "assets": rows}
+            manifest_path = root / "release-manifest.json"
+            manifest_path.write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
+            manifest_download = root / "release-manifest.json"
+            manifest_download.write_bytes(manifest_path.read_bytes())
+            self.assertEqual(release_state.validate_downloaded_assets(root, manifest_path)["schema_version"], 2)
+            sidecar_name = "glueyneo-player-0.1.0-linux-x86_64.tar.gz.sha256"
+            sidecar = f"{'0' * 64}  {sidecar_name.removesuffix('.sha256')}\n".encode("ascii")
+            (root / sidecar_name).write_bytes(sidecar)
+            sidecar_row = next(row for row in manifest["assets"] if row["name"] == sidecar_name)
+            sidecar_row.update(size=len(sidecar), sha256=hashlib.sha256(sidecar).hexdigest())
+            manifest_path.write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
+            manifest_download.write_bytes(manifest_path.read_bytes())
+            with self.assertRaisesRegex(release_state.ReleaseStateError, "sidecar differs"):
+                release_state.validate_downloaded_assets(root, manifest_path)
 
 
 def packaged_record(output: str, marker: str, *, role: str | None = None) -> dict[str, object]:
@@ -1027,6 +1067,500 @@ class ReleaseConsumerTests(unittest.TestCase):
             release_state.validate_downloaded_assets(download, staged_manifest)
 
 
+class PlayerArchiveTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        # Stage under the neutral release workspace parent so Windows hosted
+        # runners do not place the archive workspace inside a user profile.
+        cls.temp = tempfile.TemporaryDirectory(
+            prefix="glueyneo-player-archive-",
+            dir=release_manifest.workspace_parent())
+        cls.addClassCleanup(cls.temp.cleanup)
+        root = Path(cls.temp.name)
+        repo = root / "repo"
+        copy_release_fixture(ROOT, repo, include_git_attributes=True)
+        subprocess.run(["git", "init", "--quiet", str(repo)], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(["git", "add", "--all"], cwd=repo, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(
+            ["git", "-c", "user.name=Glueyneo Tests", "-c", "user.email=tests@example.org",
+             "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test: snapshot player release source"],
+            cwd=repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+        cls.repo = repo
+        cls.commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo, check=True, text=True,
+            stdout=subprocess.PIPE, timeout=10,
+        ).stdout.strip()
+        cls.output = root / "artifacts"
+        workspace = root / "workspace"
+        workspace.mkdir()
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools/release_manifest.py"), "build",
+             "--repo", str(repo), "--commit", cls.commit, "--output-dir", str(cls.output),
+             "--workspace-dir", str(workspace)],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            check=False, timeout=900,
+        )
+        if result.returncode:
+            raise AssertionError("release archive build failed:\n" + result.stdout + result.stderr)
+        cls.record = json.loads(result.stdout)
+        cls.version = cls.record["version"]
+        cls.player_archive = cls.output / cls.record.get(
+            "player", f"glueyneo-player-{cls.version}-missing.tar.gz")
+        cls.platform_name = cls.record.get("player", "").removeprefix(
+            f"glueyneo-player-{cls.version}-").removesuffix(".tar.gz")
+
+    def extract_player(self, label: str) -> Path:
+        destination = Path(self.temp.name) / label
+        release_manifest.safe_extract(self.player_archive, destination)
+        return destination / f"glueyneo-player-{self.version}"
+
+    def verify_player(self, root: Path, **overrides: str) -> dict[str, object]:
+        return check_package.verify_player_bundle(
+            root,
+            platform_name=overrides.get("platform_name", self.platform_name),
+            source_commit=overrides.get("source_commit", self.commit),
+            version=overrides.get("version", self.version),
+            source_archive_sha256=overrides.get("source_archive_sha256", self.record["source_sha256"]),
+        )
+
+    def test_release_build_produces_player_archive(self) -> None:
+        self.assertIn("player", self.record,
+                      "release build must expose the player archive from its static Release install")
+        expected_archive = f"glueyneo-player-{self.version}-{self.platform_name}.tar.gz"
+        self.assertEqual(self.record["player"], expected_archive)
+        self.assertTrue(self.player_archive.is_file())
+        digest = hashlib.sha256(self.player_archive.read_bytes()).hexdigest()
+        self.assertEqual(self.record["player_sha256"], digest)
+        sidecar = self.player_archive.with_suffix(self.player_archive.suffix + ".sha256")
+        self.assertEqual(sidecar.read_text(encoding="ascii"), f"{digest}  {self.player_archive.name}\n")
+
+        root = self.extract_player("relocated-player")
+        result = self.verify_player(root)
+        self.assertEqual(result["outcome"], "pass")
+        self.assertEqual(result["source_commit"], self.commit)
+        self.assertEqual(result["version"], self.version)
+
+        sdk_extract = Path(self.temp.name) / "sdk-extracted"
+        sdk_archive = self.output / self.record["sdk"]
+        release_manifest.safe_extract(sdk_archive, sdk_extract)
+        sdk_root = sdk_extract / f"glueyneo-sdk-{self.version}"
+        sdk_manifest = json.loads((sdk_root / "artifact-manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(sdk_manifest["source_commit"], self.commit)
+        self.assertEqual(sdk_manifest["source_archive"]["sha256"], self.record["source_sha256"])
+        for variant in ("static", "shared"):
+            variant_root = sdk_root / variant
+            variant_core = list((variant_root / "lib/libretro").glob("glueyneo_libretro.*"))
+            self.assertEqual(len(variant_core), 1)
+            runtime_info = check_package._load_player_core_system_info(variant_core[0])
+            self.assertEqual(runtime_info["library_version"], f"{self.version} (source {self.commit})")
+            self.assertEqual(runtime_info["valid_extensions"], "bin|gnmv|zip")
+        static = sdk_root / "static"
+        source_map = {
+            "core/": "lib/libretro/",
+            "info/glueyneo_libretro.info": "share/libretro/info/glueyneo_libretro.info",
+            "docs/first-play.md": "share/doc/Glueyneo/first-play.md",
+            "LICENSE": "share/licenses/Glueyneo/LICENSE",
+            "licenses/libretro/libretro.h": "share/licenses/Glueyneo/libretro/libretro.h",
+            "licenses/libretro/NOTICE.md": "share/licenses/Glueyneo/libretro/NOTICE.md",
+            "licenses/chips/NOTICE.md": "share/licenses/Glueyneo/chips/NOTICE.md",
+            "licenses/ymfm/LICENSE": "share/licenses/Glueyneo/ymfm/LICENSE",
+            "licenses/ymfm/NOTICE.md": "share/licenses/Glueyneo/ymfm/NOTICE.md",
+            "licenses/zlib/LICENSE": "share/licenses/Glueyneo/zlib/LICENSE",
+        }
+        for packaged, installed in source_map.items():
+            if packaged.endswith("/"):
+                candidates = list(static.glob(installed + "glueyneo_libretro.*"))
+                packaged_core = list((root / "core").glob("glueyneo_libretro.*"))
+                self.assertEqual(len(candidates), 1)
+                self.assertEqual(len(packaged_core), 1)
+                self.assertEqual(packaged_core[0].read_bytes(), candidates[0].read_bytes())
+            else:
+                self.assertEqual((root / packaged).read_bytes(), (static / installed).read_bytes())
+
+    def test_downloaded_player_consumer_emits_source_and_archive_bound_runtime_proof(self) -> None:
+        download = Path(self.temp.name) / "player-download"
+        download.mkdir()
+        shutil.copy2(self.player_archive, download / self.player_archive.name)
+        proof = verify_downloaded_player(
+            download, commit=self.commit, version=self.version,
+            platform_name=self.platform_name,
+            source_archive_sha256=self.record["source_sha256"],
+            destination=Path(self.temp.name) / "player-consumer-proof",
+        )
+        self.assertEqual(proof["outcome"], "pass")
+        self.assertEqual(proof["case_id"], "player.core-system-info")
+        self.assertEqual(proof["source_commit"], self.commit)
+        self.assertEqual(proof["archive_sha256"], self.record["player_sha256"])
+        self.assertEqual(proof["source_archive_sha256"], self.record["source_sha256"])
+        self.assertRegex(proof["core_sha256"], r"^[0-9a-f]{64}$")
+
+    def test_player_archive_rejects_missing_and_extra_members(self) -> None:
+        for label, mutate in (
+            ("missing", lambda root: (root / "licenses/zlib/LICENSE").unlink()),
+            ("extra", lambda root: (root / "README.md").write_text("extra", encoding="utf-8")),
+        ):
+            root = self.extract_player(label)
+            mutate(root)
+            with self.subTest(case=label), self.assertRaisesRegex(
+                    check_package.CheckError, "missing, extra, or wrong-platform members"):
+                self.verify_player(root)
+
+    def test_player_archive_rejects_wrong_platform_stale_version_and_source(self) -> None:
+        root = self.extract_player("identity-controls")
+        wrong_platform = next(name for name in check_package.PLAYER_PLATFORMS
+                              if name != self.platform_name)
+        for overrides in (
+            {"platform_name": wrong_platform},
+            {"version": "9.8.7"},
+            {"source_commit": "f" * 40},
+            {"source_archive_sha256": "f" * 64},
+        ):
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(
+                    check_package.CheckError, "identity is stale or mismatched|identity is missing or mismatched"):
+                self.verify_player(root, **overrides)
+
+    def test_player_archive_rejects_duplicate_and_traversal_members(self) -> None:
+        valid_members = release_manifest.validate_members(self.player_archive)
+        duplicate = Path(self.temp.name) / "duplicate-player.tar.gz"
+        traversal = Path(self.temp.name) / "traversal-player.tar.gz"
+        for destination, add_duplicate, add_traversal in (
+            (duplicate, True, False), (traversal, False, True),
+        ):
+            with tarfile.open(self.player_archive, "r:gz") as source, \
+                    tarfile.open(destination, "w:gz") as target:
+                for member in valid_members:
+                    body = source.extractfile(member) if member.isfile() else None
+                    target.addfile(member, body)
+                    if add_duplicate and member.isfile():
+                        target.addfile(member, source.extractfile(member))
+                        break
+                if add_traversal:
+                    unsafe = tarfile.TarInfo("../outside")
+                    unsafe.size = 6
+                    target.addfile(unsafe, io.BytesIO(b"unsafe"))
+            with self.subTest(archive=destination.name), self.assertRaises(release_manifest.ReleaseError):
+                release_manifest.safe_extract(destination, Path(self.temp.name) / destination.stem)
+
+
+class InterruptedPlayerStagingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.temp = tempfile.TemporaryDirectory(prefix="glueyneo-player-interruption-")
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.root = Path(cls.temp.name).resolve()
+        cls.repo = cls.root / "repo"
+        copy_release_fixture(ROOT, cls.repo, include_git_attributes=True)
+        subprocess.run(["git", "init", "--quiet", str(cls.repo)], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(["git", "add", "--all"], cwd=cls.repo, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        subprocess.run(
+            ["git", "-c", "user.name=Glueyneo Tests", "-c", "user.email=tests@example.org",
+             "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test: snapshot interruption source"],
+            cwd=cls.repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+        cls.commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=cls.repo, check=True, text=True,
+            stdout=subprocess.PIPE, timeout=10,
+        ).stdout.strip()
+        cls.version = release_manifest.read_commit(cls.repo, cls.commit)[1]
+        system = {"darwin": "macos", "windows": "windows"}.get(
+            platform.system().lower(), platform.system().lower())
+        machine = {"amd64": "x86_64", "aarch64": "arm64", "x86-64": "x86_64"}.get(
+            platform.machine().lower(), platform.machine().lower())
+        cls.platform_name = f"{system}-{machine}"
+        if cls.platform_name not in release_manifest.PLAYER_PLATFORMS:
+            raise RuntimeError(f"player interruption fixture does not support {cls.platform_name}")
+
+        cls.output_root = cls.root / "outputs"
+        cls.output_root.mkdir()
+        cls.source_archive = cls.root / f"glueyneo-source-{cls.version}.tar.gz"
+        raw_tar = cls.root / "source-fixture.tar"
+        raw_source = subprocess.run(
+            ["git", "archive", "--format=tar", "--prefix=glueyneo-source/",
+             cls.commit, *release_manifest.SOURCE_PATHS],
+            cwd=cls.repo, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=60,
+        )
+        if raw_source.returncode:
+            raise AssertionError(raw_source.stderr.decode(errors="replace"))
+        raw_tar.write_bytes(raw_source.stdout)
+        source_tree = cls.root / "source-tree"
+        source_tree.mkdir()
+        release_manifest.safe_extract_raw_tar(raw_tar, source_tree)
+        release_manifest.write_archive(source_tree, cls.source_archive, "")
+        cls.source_archive_sha256 = release_manifest.sha256_file(cls.source_archive)
+
+        cmake = shutil.which("cmake")
+        if cmake is None:
+            raise RuntimeError("CMake is required for the player interruption fixture")
+        cls.build = cls.root / "build"
+        cls.static_prefix = cls.root / "static-install"
+        configure = [cmake, "-S", str(cls.repo), "-B", str(cls.build),
+                     "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF",
+                     "-DGLUEYNEO_BUILD_TESTS=OFF", "-DBUILD_SHARED_LIBS=OFF",
+                     f"-DGLUEYNEO_SOURCE_COMMIT={cls.commit}",
+                     f"-DCMAKE_INSTALL_PREFIX={cls.static_prefix}"]
+        if platform.system() == "Windows":
+            configure[1:1] = ["-G", "Ninja"]
+        started = time.monotonic()
+        release_manifest.run(configure, cwd=cls.repo, timeout=120)
+        build_command = [cmake, "--build", str(cls.build), "--parallel", "2"]
+        install_command = [cmake, "--install", str(cls.build)]
+        if platform.system() == "Windows":
+            build_command.extend(["--config", "Release"])
+            install_command.extend(["--config", "Release"])
+        release_manifest.run(build_command, cwd=cls.repo, timeout=300)
+        release_manifest.run(install_command, cwd=cls.repo, timeout=60)
+        cls.static_setup_seconds = time.monotonic() - started
+
+        cls.child_script = cls.root / "interrupt-player-staging.py"
+        cls.child_script.write_text(textwrap.dedent(r'''
+            import json
+            import os
+            from pathlib import Path
+            import sys
+            import tarfile
+
+            sys.path.insert(0, str(Path(sys.argv[1]) / "tools"))
+            import release_manifest
+
+            repo, static_prefix, output_dir, staging_dir = map(Path, sys.argv[2:6])
+            commit, version, source_archive = sys.argv[6:9]
+            platform_name, point = sys.argv[9:11]
+
+            def barrier():
+                Path(os.environ["GLUEYNEO_READY_FILE"]).write_text("ready")
+                blocked = Path(os.environ["GLUEYNEO_BLOCK_FILE"])
+                while not blocked.exists():
+                    import time
+                    time.sleep(0.01)
+
+            if point in {"core", "info"}:
+                original_copy2 = release_manifest.shutil.copy2
+                def copy2(source, destination, *args, **kwargs):
+                    result = original_copy2(source, destination, *args, **kwargs)
+                    relative = Path(destination).relative_to(staging_dir)
+                    if ((point == "core" and relative.parts[:1] == ("core",))
+                            or (point == "info" and relative.as_posix() == "info/glueyneo_libretro.info")):
+                        barrier()
+                    return result
+                release_manifest.shutil.copy2 = copy2
+
+            if point == "manifest":
+                original_write_bytes = Path.write_bytes
+                def write_bytes(path, data):
+                    if path.name == "artifact-manifest.json":
+                        partial = data[:max(1, len(data) // 2)]
+                        result = original_write_bytes(path, partial)
+                        barrier()
+                        return original_write_bytes(path, data)
+                    return original_write_bytes(path, data)
+                Path.write_bytes = write_bytes
+
+            if point == "archive":
+                original_addfile = tarfile.TarFile.addfile
+                state = [False]
+                def addfile(stream, member, fileobj=None):
+                    result = original_addfile(stream, member, fileobj)
+                    if member.isfile() and not state[0]:
+                        state[0] = True
+                        barrier()
+                    return result
+                tarfile.TarFile.addfile = addfile
+
+            result = release_manifest.build_player_archive(
+                repo, static_prefix, output_dir, staging_dir, commit=commit,
+                version=version, source_archive=Path(source_archive),
+                platform_name=platform_name)
+            print(json.dumps({"name": result[0], "sha256": result[1]}, sort_keys=True))
+        ''').lstrip(), encoding="utf-8")
+
+    def _archive_paths(self, output: Path) -> tuple[Path, Path]:
+        archive = output / f"glueyneo-player-{self.version}-{self.platform_name}.tar.gz"
+        return archive, archive.with_suffix(archive.suffix + ".sha256")
+
+    def _child_args(self, output: Path, staging: Path, point: str) -> list[str]:
+        return [
+            sys.executable, str(self.child_script), str(ROOT), str(self.repo),
+            str(self.static_prefix), str(output), str(staging), self.commit,
+            self.version, str(self.source_archive), self.platform_name, point,
+        ]
+
+    def _interrupt(self, point: str, output: Path, staging: Path) -> subprocess.CompletedProcess[str]:
+        ready = self.root / f"ready-{point}-{time.monotonic_ns()}"
+        blocked = self.root / f"blocked-{point}-{time.monotonic_ns()}"
+        env = check_package.clean_environment()
+        env["GLUEYNEO_READY_FILE"] = str(ready)
+        env["GLUEYNEO_BLOCK_FILE"] = str(blocked)
+        process = subprocess.Popen(
+            self._child_args(output, staging, point), cwd=ROOT, env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=(os.name != "nt"),
+            creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0),
+        )
+        deadline = time.monotonic() + 60
+        while not ready.is_file() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if not ready.is_file():
+            if process.poll() is None:
+                if os.name == "nt":
+                    process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate(timeout=10)
+            self.fail(f"{point} producer did not reach its file barrier: {stdout}{stderr}")
+        if os.name == "nt":
+            process.kill()
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate(timeout=10)
+        self.assertNotEqual(process.returncode, 0, f"{point} process completed without interruption")
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+
+    def _run_build(self, output: Path, staging: Path) -> dict[str, str]:
+        result = subprocess.run(
+            self._child_args(output, staging, "none"), cwd=ROOT,
+            env=check_package.clean_environment(), text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def _verify_player(self, bundle: Path) -> dict[str, object]:
+        return check_package.verify_player_bundle(
+            bundle, platform_name=self.platform_name, source_commit=self.commit,
+            version=self.version, source_archive_sha256=self.source_archive_sha256)
+
+    def _extract_bundle(self, archive: Path, label: str) -> Path:
+        destination = self.root / f"extract-{label}-{time.monotonic_ns()}"
+        release_manifest.safe_extract(archive, destination)
+        return destination / f"glueyneo-player-{self.version}"
+
+    def _verify_archive(self, archive: Path) -> dict[str, object]:
+        sidecar = archive.with_suffix(archive.suffix + ".sha256")
+        digest = release_manifest.sha256_file(archive)
+        self.assertEqual(sidecar.read_text(encoding="ascii"),
+                         f"{digest}  {archive.name}\n",
+                         "player archive sidecar does not match the final archive bytes")
+        members = release_manifest.validate_members(archive)
+        self.assertTrue(members)
+        prefix = f"glueyneo-player-{self.version}/"
+        member_by_name = {member.name: member for member in members}
+        with tarfile.open(archive, "r:gz") as stream:
+            manifest_member = member_by_name[prefix + "artifact-manifest.json"]
+            manifest_body = stream.extractfile(manifest_member)
+            self.assertIsNotNone(manifest_body)
+            manifest = json.loads(manifest_body.read())
+            for asset in manifest["assets"]:
+                self.assertIs(type(asset["size"]), int)
+                member = member_by_name[prefix + asset["path"]]
+                body_stream = stream.extractfile(member)
+                self.assertIsNotNone(body_stream)
+                body = body_stream.read()
+                self.assertEqual(member.size, len(body))
+                self.assertEqual(asset["size"], len(body))
+                self.assertEqual(asset["sha256"], hashlib.sha256(body).hexdigest())
+        return self._verify_player(self._extract_bundle(archive, archive.stem))
+
+    def test_interrupted_copy_manifest_and_archive_refused(self) -> None:
+        output = self.output_root / "new-output"
+        output.mkdir()
+        archive, sidecar = self._archive_paths(output)
+        for point in ("core", "info", "manifest", "archive"):
+            staging = self.root / f"staging-{point}"
+            self._interrupt(point, output, staging)
+            self.assertFalse(archive.exists(),
+                             f"interrupted {point} staging exposed the completed archive name")
+            self.assertFalse(sidecar.exists(),
+                             f"interrupted {point} staging exposed an archive digest sidecar")
+            if point == "archive":
+                result = self._verify_player(staging)
+                self.assertEqual(result["outcome"], "pass")
+            else:
+                with self.assertRaises(check_package.CheckError):
+                    self._verify_player(staging)
+
+    def test_interruption_preserves_prior_qualified_output(self) -> None:
+        output = self.output_root / "replacement"
+        output.mkdir()
+        staging = self.root / "qualified-staging"
+        archive_name, digest = release_manifest.build_player_archive(
+            self.repo, self.static_prefix, output, staging, commit=self.commit,
+            version=self.version, source_archive=self.source_archive,
+            platform_name=self.platform_name)
+        archive, sidecar = self._archive_paths(output)
+        self.assertEqual(archive_name, archive.name)
+        self.assertEqual(digest, release_manifest.sha256_file(archive))
+        self._verify_archive(archive)
+        prior_archive = archive.read_bytes()
+        prior_sidecar = sidecar.read_bytes()
+
+        for point in ("core", "info", "manifest", "archive"):
+            failed_staging = self.root / f"replacement-staging-{point}"
+            self._interrupt(point, output, failed_staging)
+            self.assertEqual(archive.read_bytes(), prior_archive,
+                             f"interrupted {point} replacement changed the qualified archive")
+            self.assertEqual(sidecar.read_bytes(), prior_sidecar,
+                             f"interrupted {point} replacement changed the qualified sidecar")
+        self._verify_archive(archive)
+
+        sidecar.write_text("0" * 64 + f"  {archive.name}\n", encoding="ascii")
+        with self.assertRaises(AssertionError):
+            self._verify_archive(archive)
+        sidecar.write_bytes(prior_sidecar)
+        bundle = self._extract_bundle(archive, "manifest-negative-control")
+        manifest_path = bundle / "artifact-manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["assets"][0]["sha256"] = "0" * 64
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaises(check_package.CheckError):
+            self._verify_player(bundle)
+
+        info_bundle = self._extract_bundle(archive, "info-negative-control")
+        info_path = info_bundle / "info/glueyneo_libretro.info"
+        correct_version = f"{self.version} (source {self.commit})"
+        wrong_version = "999.999.999" if self.version != "999.999.999" else "999.999.998"
+        wrong_commit = "0" * 40 if self.commit != "0" * 40 else "f" * 40
+        original_info = info_path.read_text(encoding="utf-8")
+        wrong_info = original_info.replace(
+            f'display_version = "{correct_version}"',
+            f'display_version = "{wrong_version} (source {wrong_commit})"')
+        self.assertNotEqual(wrong_info, original_info)
+        info_path.write_text(wrong_info, encoding="utf-8")
+        manifest_path = info_bundle / "artifact-manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        info_asset = next(asset for asset in manifest["assets"]
+                          if asset["path"] == "info/glueyneo_libretro.info")
+        info_bytes = info_path.read_bytes()
+        info_asset["size"] = len(info_bytes)
+        info_asset["sha256"] = hashlib.sha256(info_bytes).hexdigest()
+        manifest_path.write_bytes(release_manifest.canonical_json(manifest))
+        with self.assertRaises(check_package.CheckError):
+            self._verify_player(info_bundle)
+
+    def test_retry_matches_real_runtime_and_info(self) -> None:
+        output = self.output_root / "retry"
+        output.mkdir()
+        archive, sidecar = self._archive_paths(output)
+        self._interrupt("archive", output, self.root / "failed-retry-staging")
+        self.assertFalse(archive.exists())
+        self.assertFalse(sidecar.exists())
+
+        result = self._run_build(output, self.root / "clean-retry-staging")
+        self.assertEqual(result["name"], archive.name)
+        self.assertEqual(result["sha256"], release_manifest.sha256_file(archive))
+        proof = self._verify_archive(archive)
+        self.assertEqual(proof["outcome"], "pass")
+        self.assertEqual(proof["source_commit"], self.commit)
+        self.assertEqual(proof["version"], self.version)
+        self.assertEqual(proof["library_version"], f"{self.version} (source {self.commit})")
+        self.assertEqual(sidecar.read_text(encoding="ascii"),
+                         f"{result['sha256']}  {archive.name}\n")
+
+
 def _consumer_cache_values(cache: Path) -> dict[str, str]:
     """Read cached generator settings and compiler identity from CMake's generated compiler file."""
     values: dict[str, str] = {}
@@ -1040,9 +1574,40 @@ def _consumer_cache_values(cache: Path) -> dict[str, str]:
     return values
 
 
+def verify_downloaded_player(download: Path, *, commit: str, version: str,
+                            platform_name: str, source_archive_sha256: str,
+                            destination: Path) -> dict[str, object]:
+    """Extract the exact downloaded player asset and return its real-core proof."""
+    archive = download / f"glueyneo-player-{version}-{platform_name}.tar.gz"
+    archive_sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+    extracted = destination / "player"
+    release_manifest.safe_extract(archive, extracted)
+    bundle = extracted / f"glueyneo-player-{version}"
+    try:
+        result = check_package.verify_player_bundle(
+            bundle, platform_name=platform_name, source_commit=commit,
+            version=version, source_archive_sha256=source_archive_sha256,
+        )
+    except check_package.CheckError as error:
+        raise RuntimeError(f"downloaded player consumer failed: {error}") from error
+    return {
+        "outcome": result["outcome"],
+        "case_id": result["case_id"],
+        "platform": result["platform"],
+        "source_commit": result["source_commit"],
+        "version": result["version"],
+        "archive": archive.name,
+        "archive_sha256": archive_sha256,
+        "source_archive_sha256": source_archive_sha256,
+        "core_sha256": result["core_sha256"],
+        "library_version": result["library_version"],
+        "valid_extensions": result["valid_extensions"],
+    }
+
+
 def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: str, version: str,
                               platform_name: str | None = None) -> dict[str, object]:
-    """Rebuild source offline and execute consumers from this host's downloaded SDK bytes."""
+    """Rebuild source offline and execute consumers from downloaded release bytes."""
     identity = release_state.validate_downloaded_assets(download, staged_manifest)
     if identity["source_commit"] != commit or identity["version"] != version:
         raise RuntimeError("downloaded release identity differs from the tested commit and version")
@@ -1052,6 +1617,7 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
         platform.machine().lower(), platform.machine().lower())
     platform_name = platform_name or f"{os_name}-{machine_name}"
     sdk_archive = download / f"glueyneo-sdk-{version}-{platform_name}.tar.gz"
+    source_archive_sha256 = hashlib.sha256(source_archive.read_bytes()).hexdigest()
     cmake = shutil.which("cmake")
     if cmake is None:
         raise RuntimeError("CMake is required for downloaded release verification")
@@ -1144,12 +1710,21 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
             toolchain_builds.append({"linkage": variant, "compiler_id": cache["CMAKE_C_COMPILER_ID"],
                                      "compiler_version": cache["CMAKE_C_COMPILER_VERSION"],
                                      "generator": cache.get("CMAKE_GENERATOR", "unknown")})
+        player_proof: dict[str, object] | None = None
+        if identity.get("schema_version") == 2:
+            player_proof = verify_downloaded_player(
+                download, commit=commit, version=version, platform_name=platform_name,
+                source_archive_sha256=source_archive_sha256, destination=work,
+            )
+            cases.append({"id": "player-core-system-info", "status": "pass",
+                          "detail": "downloaded player archive was relocated and its real core reported matching system info"})
         return {"outcome": "pass", "source_commit": commit, "version": version,
                 "platform": platform_name, "variants": ["static", "shared"], "downloaded_byte_verification": "pass",
-                "source_archive_sha256": hashlib.sha256(source_archive.read_bytes()).hexdigest(),
+                "source_archive_sha256": source_archive_sha256,
                 "sdk_archive_sha256": hashlib.sha256(sdk_archive.read_bytes()).hexdigest(),
                 "offline_source_rebuild": "pass", "guide_command_closure": "pass",
                 "relocated_consumer": "pass", "packaged_examples": "pass", "cases": cases,
+                **({"player": player_proof} if player_proof is not None else {}),
                 "toolchain": {"cmake_version": cmake_version, "configuration": "Release",
                               "source_compiler_id": source_toolchain["CMAKE_C_COMPILER_ID"],
                               "source_compiler_version": source_toolchain["CMAKE_C_COMPILER_VERSION"],

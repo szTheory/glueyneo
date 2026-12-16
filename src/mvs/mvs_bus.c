@@ -465,6 +465,13 @@ static int gn_mvs_sound_sample_read(void *userdata, uint32_t access,
     return 0;
 }
 
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+int gn_test_mvs_sound_sample_read(gn_mvs_sound *sound, uint32_t access,
+                                 uint32_t address, uint8_t *value) {
+    return gn_mvs_sound_sample_read(sound, access, address, value);
+}
+#endif
+
 static void gn_mvs_sound_ym_irq(void *userdata, int asserted) {
     gn_mvs_sound *sound = (gn_mvs_sound *)userdata;
     const uint8_t next = (uint8_t)(asserted != 0);
@@ -586,20 +593,26 @@ static int gn_mvs_sound_bus(void *userdata, z80_candidate_bus_kind kind,
     return gn_mvs_sound_bus_failure(sound, kind, address);
 }
 
-gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
-                              size_t program_size) {
-    if (sound == NULL || program == NULL || program_size < 0x20000u)
+static gn_status gn_mvs_sound_create_configured(
+    gn_mvs_sound *sound, const uint8_t *program, size_t program_size,
+    const uint8_t *samples, size_t samples_size, size_t callback_extent) {
+    if (sound == NULL || program == NULL || program_size < 0x20000u ||
+        callback_extent == 0u || callback_extent > UINT32_MAX ||
+        ((samples == NULL) != (samples_size == 0u)) ||
+        (samples != NULL && samples_size != callback_extent))
         return GN_STATUS_INVALID_MEDIA;
     memset(sound, 0, sizeof(*sound));
     sound->program = program;
     sound->program_size = program_size;
+    sound->samples = samples;
+    sound->samples_size = samples_size;
     const z80_candidate_status status = z80_candidate_create(
         gn_mvs_sound_bus, sound, &sound->cpu);
     if (status == Z80_CANDIDATE_OUT_OF_MEMORY) return GN_STATUS_OUT_OF_MEMORY;
     if (status != Z80_CANDIDATE_OK) return GN_STATUS_CPU_FAILURE;
     const ym2610_candidate_callbacks callbacks = {
         gn_mvs_sound_sample_read, NULL, gn_mvs_sound_ym_irq,
-        (uint32_t)GN_MVS_SAMPLES_BYTES, (uint32_t)GN_MVS_SAMPLES_BYTES, 0u
+        (uint32_t)callback_extent, (uint32_t)callback_extent, 0u
     };
     const ym2610_candidate_status ym_status = ym2610_candidate_create(
         &callbacks, sound, &sound->ym);
@@ -613,6 +626,21 @@ gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
     return reset_status;
 }
 
+gn_status gn_mvs_sound_create(gn_mvs_sound *sound, const uint8_t *program,
+                              size_t program_size) {
+    return gn_mvs_sound_create_configured(
+        sound, program, program_size, NULL, 0u, GN_MVS_SAMPLES_BYTES);
+}
+
+gn_status gn_mvs_sound_create_with_samples(
+    gn_mvs_sound *sound, const uint8_t *program, size_t program_size,
+    const uint8_t *samples, size_t samples_size) {
+    if (samples == NULL || samples_size == 0u)
+        return GN_STATUS_INVALID_MEDIA;
+    return gn_mvs_sound_create_configured(
+        sound, program, program_size, samples, samples_size, samples_size);
+}
+
 gn_status gn_mvs_sound_prepare_state_rebind(
     gn_mvs_sound *sound, ym2610_candidate *staged_ym,
 #if defined(Z80_CANDIDATE_TEST_HOOKS)
@@ -622,7 +650,8 @@ gn_status gn_mvs_sound_prepare_state_rebind(
     if (out_healthy_cpu == NULL) return GN_STATUS_INVALID_ARGUMENT;
     *out_healthy_cpu = NULL;
     if (sound == NULL || staged_ym == NULL || sound->program == NULL ||
-        sound->samples == NULL) return GN_STATUS_INVALID_STATE;
+        sound->samples == NULL || sound->samples_size == 0u ||
+        sound->samples_size > UINT32_MAX) return GN_STATUS_INVALID_STATE;
     z80_candidate *candidate = NULL;
     const z80_candidate_status cpu_status =
 #if defined(Z80_CANDIDATE_TEST_HOOKS)
@@ -637,7 +666,7 @@ gn_status gn_mvs_sound_prepare_state_rebind(
             ? GN_STATUS_OUT_OF_MEMORY : GN_STATUS_CPU_FAILURE;
     const ym2610_candidate_callbacks callbacks = {
         gn_mvs_sound_sample_read, NULL, gn_mvs_sound_ym_irq,
-        (uint32_t)GN_MVS_SAMPLES_BYTES, (uint32_t)GN_MVS_SAMPLES_BYTES, 0u
+        (uint32_t)sound->samples_size, (uint32_t)sound->samples_size, 0u
     };
     const ym2610_candidate_status ym_status = ym2610_candidate_state_rebind(
         staged_ym, &callbacks, sound);

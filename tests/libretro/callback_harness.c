@@ -2,18 +2,23 @@
 #include "../support/portable_stdio.h"
 
 #include "glueyneo/glueyneo.h"
+#include "glueyneo_build_identity.h"
 #include "libretro.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <direct.h>
 #else
 #include <dlfcn.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zlib.h>
 
 #define CONTENT_BYTES 602u
 #define FRAME_WIDTH 320u
@@ -26,6 +31,70 @@
 #define MVS_WORK_RAM_BYTES ((size_t)0x10000u)
 #define MVS_STATE_HEADER_BYTES 72u
 #define MVS_STATE_MEMORY_SECTION 2u
+
+static bool build_info_value_matches(const char *key, const char *expected) {
+    FILE *info = fopen(GLUEYNEO_TEST_INFO_PATH, "rb");
+    if (info == NULL) return false;
+
+    char prefix[96];
+    const int prefix_size = snprintf(prefix, sizeof(prefix), "%s = \"", key);
+    if (prefix_size < 0 || (size_t)prefix_size >= sizeof(prefix)) {
+        (void)fclose(info);
+        return false;
+    }
+    const size_t prefix_length = (size_t)prefix_size;
+    const size_t expected_length = strlen(expected);
+    char line[512];
+    bool found = false;
+    while (fgets(line, sizeof(line), info) != NULL) {
+        size_t line_length = strlen(line);
+        while (line_length > 0u &&
+               (line[line_length - 1u] == '\n' || line[line_length - 1u] == '\r'))
+            line[--line_length] = '\0';
+        if (line_length < prefix_length + expected_length + 1u ||
+            memcmp(line, prefix, prefix_length) != 0)
+            continue;
+        const char *value = line + prefix_length;
+        if (memcmp(value, expected, expected_length) == 0 &&
+            value[expected_length] == '"' && value[expected_length + 1u] == '\0') {
+            found = true;
+            break;
+        }
+    }
+    if (fclose(info) != 0) return false;
+    return found;
+}
+
+static bool build_identity_metadata_matches(const struct retro_system_info *info) {
+    const char *source = GLUEYNEO_BUILD_SOURCE_COMMIT;
+    if (strcmp(source, "unknown-development") != 0) {
+        if (strlen(source) != 40u) return false;
+        for (size_t index = 0u; index < 40u; ++index) {
+            if (!((source[index] >= '0' && source[index] <= '9') ||
+                  (source[index] >= 'a' && source[index] <= 'f')))
+                return false;
+        }
+    }
+
+    char expected_version[128];
+    const int version_size = snprintf(expected_version, sizeof(expected_version),
+                                      "%s (source %s)",
+                                      GLUEYNEO_BUILD_RELEASE_VERSION, source);
+    return info != NULL && info->library_version != NULL &&
+           info->valid_extensions != NULL && version_size > 0 &&
+           (size_t)version_size < sizeof(expected_version) &&
+           strcmp(expected_version, GLUEYNEO_BUILD_DISPLAY_VERSION) == 0 &&
+           strcmp(info->library_version, expected_version) == 0 &&
+           strcmp(info->valid_extensions, GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS) == 0 &&
+           build_info_value_matches("display_version", expected_version) &&
+           build_info_value_matches("supported_extensions",
+                                    GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS) &&
+           build_info_value_matches("firmware0_path", "neogeo.zip") &&
+           build_info_value_matches("firmware0_opt", "true") &&
+           build_info_value_matches(
+               "firmware0_desc",
+               "Required for raw MVS ZIP loading (Europe BIOS, SM1 audio BIOS, and zoom data); GNFX and self-contained GNMV need no external copy.");
+}
 
 size_t public_save_guest_size(void);
 int public_save_guest_build(uint8_t *bundle, size_t capacity);
@@ -40,8 +109,401 @@ static unsigned format_calls;
 static unsigned right_state;
 static bool reject_pixel_format;
 static bool callback_frame_valid;
+static bool content_override_registered;
+static unsigned content_override_command_order;
+static unsigned environment_command_order;
+static bool test_log_interface_available = true;
+static bool test_message_version_available = true;
+static unsigned test_message_interface_version = 1u;
+static bool test_extended_message_available = true;
+static bool test_ordinary_message_available = true;
+#define FRONTEND_MESSAGES_MAX 64u
+#define FRONTEND_MESSAGE_BYTES 256u
+static char frontend_messages[FRONTEND_MESSAGES_MAX][FRONTEND_MESSAGE_BYTES];
+static bool frontend_message_is_extended[FRONTEND_MESSAGES_MAX];
+static size_t frontend_message_count;
+static bool test_content_override_available = true;
+static bool test_game_info_ext_available = true;
+static bool test_vfs_available = true;
+static bool test_system_directory_available = true;
+static unsigned test_vfs_version = 3u;
+static const char *test_system_directory = "system";
+static const char *test_content_path = "games/msx.zip";
+static struct retro_game_info_ext test_game_info_ext = {.ext = "bin"};
+static uint8_t *test_game_zip;
+static size_t test_game_zip_size;
+static uint8_t *test_system_bios_zip;
+static size_t test_system_bios_zip_size;
+static uint8_t *test_parent_bios_zip;
+static size_t test_parent_bios_zip_size;
+static size_t test_vfs_game_opens;
+static size_t test_vfs_system_bios_opens;
+static size_t test_vfs_parent_bios_opens;
+static const uint8_t progress_sram_sentinel[] = {
+    0x52u, 0x41u, 0x4du, 0x21u, 0x08u};
+static const uint8_t progress_state_sentinel[] = {
+    0x47u, 0x4eu, 0x53u, 0x54u, 0x04u};
+static const uint8_t progress_archive_sentinel[] = {
+    0x50u, 0x4bu, 0x03u, 0x04u, 0x84u};
+
+typedef enum {
+    TEST_VFS_NO_FAULT,
+    TEST_VFS_SYSTEM_STAT_ABSENT,
+    TEST_VFS_SYSTEM_STAT_OVERSIZED,
+    TEST_VFS_GAME_OPEN_FAILURE,
+    TEST_VFS_BIOS_OPEN_FAILURE,
+    TEST_VFS_BIOS_SIZE_MISMATCH,
+    TEST_VFS_BIOS_SEEK_FAILURE,
+    TEST_VFS_BIOS_READ_FAILURE,
+    TEST_VFS_BIOS_CLOSE_FAILURE
+} test_vfs_fault;
+
+static test_vfs_fault test_vfs_current_fault;
+
+struct retro_vfs_file_handle {
+    const uint8_t *bytes;
+    size_t size;
+    size_t cursor;
+    unsigned path_kind;
+};
+
+enum {
+    TEST_VFS_GAME_PATH,
+    TEST_VFS_SYSTEM_BIOS_PATH,
+    TEST_VFS_PARENT_BIOS_PATH
+};
+
+typedef struct {
+    const char *name;
+    const uint8_t *bytes;
+    size_t size;
+    uint8_t fill;
+} fixture_zip_member;
+
+static uint8_t main_bios_fixture[0x20000u];
+static const fixture_zip_member selected_game_members[] = {
+    {"250-p1.p1", NULL, 0x100000u, 0u},
+    {"250-p2.ep1", NULL, 0x400000u, 0u},
+    {"250-s1.s1", NULL, 0x020000u, 0u},
+    {"250-m1.m1", NULL, 0x020000u, 0u},
+    {"250-v1.v1", NULL, 0x400000u, 0u},
+    {"250-v2.v2", NULL, 0x400000u, 0u},
+    {"250-v3.v3", NULL, 0x200000u, 0u},
+    {"250-c1.c1", NULL, 0x800000u, 0u},
+    {"250-c2.c2", NULL, 0x800000u, 0u},
+    {"250-c3.c3", NULL, 0x800000u, 0u},
+    {"250-c4.c4", NULL, 0x800000u, 0u},
+    {"250-c5.c5", NULL, 0x800000u, 0u},
+    {"250-c6.c6", NULL, 0x800000u, 0u}
+};
+static const fixture_zip_member selected_bios_members[] = {
+    {"sp-s2.sp1", main_bios_fixture, sizeof(main_bios_fixture), 0u},
+    {"sm1.sm1", NULL, 0x20000u, 0u},
+    {"000-lo.lo", NULL, 0x20000u, 0u}
+};
+
+static struct retro_vfs_interface fake_vfs;
+static bool fake_vfs_initialized;
+
+static void fixture_put_le16(uint8_t *bytes, uint16_t value) {
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+}
+
+static void fixture_put_le32(uint8_t *bytes, uint32_t value) {
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+    bytes[2] = (uint8_t)(value >> 16);
+    bytes[3] = (uint8_t)(value >> 24);
+}
+
+static uint32_t fixture_crc(const fixture_zip_member *member) {
+    if (member->bytes != NULL)
+        return (uint32_t)crc32(0L, member->bytes, (uInt)member->size);
+    uint8_t repeated[4096];
+    memset(repeated, member->fill, sizeof(repeated));
+    uLong value = crc32(0L, Z_NULL, 0u);
+    size_t remaining = member->size;
+    while (remaining != 0u) {
+        const size_t amount = remaining < sizeof(repeated)
+            ? remaining : sizeof(repeated);
+        value = crc32(value, repeated, (uInt)amount);
+        remaining -= amount;
+    }
+    return (uint32_t)value;
+}
+
+static uint8_t *fixture_make_zip(const fixture_zip_member *members,
+                                 size_t count, size_t *out_size) {
+    if (members == NULL || count == 0u || out_size == NULL || count > 64u)
+        return NULL;
+    uint64_t total = 0u;
+    uint32_t offsets[64];
+    uint32_t crcs[64];
+    for (size_t index = 0u; index < count; ++index) {
+        const size_t name_size = strlen(members[index].name);
+        if (name_size == 0u || name_size > UINT16_MAX ||
+            members[index].size > UINT32_MAX || total > UINT32_MAX)
+            return NULL;
+        offsets[index] = (uint32_t)total;
+        crcs[index] = fixture_crc(&members[index]);
+        total += 30u + name_size + members[index].size;
+        if (total > UINT32_MAX) return NULL;
+    }
+    const uint32_t central_offset = (uint32_t)total;
+    for (size_t index = 0u; index < count; ++index)
+        total += 46u + strlen(members[index].name);
+    if (total > UINT32_MAX || total > SIZE_MAX) return NULL;
+    const uint32_t central_size = (uint32_t)(total - central_offset);
+    total += 22u;
+    if (total > SIZE_MAX) return NULL;
+    uint8_t *zip = (uint8_t *)calloc((size_t)total, 1u);
+    if (zip == NULL) return NULL;
+    size_t cursor = 0u;
+    for (size_t index = 0u; index < count; ++index) {
+        const fixture_zip_member *member = &members[index];
+        const size_t name_size = strlen(member->name);
+        uint8_t *record = zip + cursor;
+        fixture_put_le32(record, UINT32_C(0x04034b50));
+        fixture_put_le16(record + 4u, 20u);
+        fixture_put_le32(record + 14u, crcs[index]);
+        fixture_put_le32(record + 18u, (uint32_t)member->size);
+        fixture_put_le32(record + 22u, (uint32_t)member->size);
+        fixture_put_le16(record + 26u, (uint16_t)name_size);
+        memcpy(record + 30u, member->name, name_size);
+        uint8_t *payload = record + 30u + name_size;
+        if (member->bytes != NULL) memcpy(payload, member->bytes, member->size);
+        else memset(payload, member->fill, member->size);
+        cursor += 30u + name_size + member->size;
+    }
+    for (size_t index = 0u; index < count; ++index) {
+        const fixture_zip_member *member = &members[index];
+        const size_t name_size = strlen(member->name);
+        uint8_t *record = zip + cursor;
+        fixture_put_le32(record, UINT32_C(0x02014b50));
+        fixture_put_le16(record + 4u, 20u);
+        fixture_put_le16(record + 6u, 20u);
+        fixture_put_le32(record + 16u, crcs[index]);
+        fixture_put_le32(record + 20u, (uint32_t)member->size);
+        fixture_put_le32(record + 24u, (uint32_t)member->size);
+        fixture_put_le16(record + 28u, (uint16_t)name_size);
+        fixture_put_le32(record + 42u, offsets[index]);
+        memcpy(record + 46u, member->name, name_size);
+        cursor += 46u + name_size;
+    }
+    uint8_t *end = zip + cursor;
+    fixture_put_le32(end, UINT32_C(0x06054b50));
+    fixture_put_le16(end + 8u, (uint16_t)count);
+    fixture_put_le16(end + 10u, (uint16_t)count);
+    fixture_put_le32(end + 12u, central_size);
+    fixture_put_le32(end + 16u, central_offset);
+    cursor += 22u;
+    if (cursor != (size_t)total) { free(zip); return NULL; }
+    *out_size = cursor;
+    return zip;
+}
+
+static bool fixture_build_selected_archives(void) {
+    static const uint8_t reset_vectors[] = {
+        0x00u, 0x10u, 0xffu, 0xfeu, 0x00u, 0xc0u, 0x01u, 0x00u};
+    static const uint8_t bios_program[] = {
+        0x72u, 0x5au, 0x33u, 0xc1u, 0x00u, 0x10u,
+        0x00u, 0x00u, 0x4eu, 0x72u, 0x27u, 0x00u};
+    memset(main_bios_fixture, 0, sizeof(main_bios_fixture));
+    for (size_t index = 0u; index < sizeof(reset_vectors); index += 2u) {
+        main_bios_fixture[index] = reset_vectors[index + 1u];
+        main_bios_fixture[index + 1u] = reset_vectors[index];
+    }
+    for (size_t index = 0u; index < sizeof(bios_program); index += 2u) {
+        main_bios_fixture[0x100u + index] = bios_program[index + 1u];
+        main_bios_fixture[0x101u + index] = bios_program[index];
+    }
+    test_game_zip = fixture_make_zip(selected_game_members,
+        sizeof(selected_game_members) / sizeof(selected_game_members[0]),
+        &test_game_zip_size);
+    test_system_bios_zip = fixture_make_zip(selected_bios_members,
+        sizeof(selected_bios_members) / sizeof(selected_bios_members[0]),
+        &test_system_bios_zip_size);
+    test_parent_bios_zip = test_system_bios_zip;
+    test_parent_bios_zip_size = test_system_bios_zip_size;
+    return test_game_zip != NULL && test_system_bios_zip != NULL;
+}
+
+static uint8_t *fixture_make_bios_variant(bool wrong_main,
+                                          bool include_audio_bios,
+                                          bool wrong_audio_bios,
+                                          bool include_zoom,
+                                          bool wrong_zoom,
+                                          size_t *out_size) {
+    static uint8_t wrong_bios[0x20000u];
+    memset(wrong_bios, 0x5au, sizeof(wrong_bios));
+    fixture_zip_member members[3];
+    size_t count = 0u;
+    members[count++] = wrong_main
+        ? (fixture_zip_member){"unrecognized-main.bin", wrong_bios,
+                               sizeof(wrong_bios), 0u}
+        : selected_bios_members[0];
+    if (include_audio_bios) {
+        members[count++] = wrong_audio_bios
+            ? (fixture_zip_member){"unrecognized-audio.bin", NULL,
+                                   0x20000u, 0u}
+            : selected_bios_members[1];
+    }
+    if (include_zoom) {
+        members[count++] = wrong_zoom
+            ? (fixture_zip_member){"unrecognized-zoom.bin", NULL,
+                                   0x20000u, 0u}
+            : selected_bios_members[2];
+    }
+    return fixture_make_zip(members, count, out_size);
+}
+
+static uint8_t *fixture_make_bios_with_extra(bool corrupt_extra,
+                                             size_t *out_size) {
+    static const fixture_zip_member members[] = {
+        {"sp-s2.sp1", main_bios_fixture, sizeof(main_bios_fixture), 0u},
+        {"sm1.sm1", NULL, 0x20000u, 0u},
+        {"000-lo.lo", NULL, 0x20000u, 0u},
+        {"safe-extra.dat", NULL, 16u, 0x63u}
+    };
+    uint8_t *zip = fixture_make_zip(members,
+        sizeof(members) / sizeof(members[0]), out_size);
+    if (zip != NULL && corrupt_extra) {
+        const size_t data_offset = 30u + strlen(members[0].name) +
+            members[0].size + 30u + strlen(members[1].name) +
+            members[1].size + 30u + strlen(members[2].name) +
+            members[2].size + 30u + strlen(members[3].name);
+        zip[data_offset] ^= 1u;
+    }
+    return zip;
+}
+
+static const uint8_t *fixture_vfs_file(const char *path, size_t *out_size,
+                                       size_t *open_count) {
+    if (strcmp(path, test_content_path) == 0) {
+        ++test_vfs_game_opens;
+        if (open_count != NULL) *open_count = test_vfs_game_opens;
+        *out_size = test_game_zip_size;
+        return test_game_zip;
+    }
+    if (strcmp(path, "system/neogeo.zip") == 0) {
+        ++test_vfs_system_bios_opens;
+        if (open_count != NULL) *open_count = test_vfs_system_bios_opens;
+        *out_size = test_system_bios_zip_size;
+        return test_system_bios_zip;
+    }
+    if (strcmp(path, "games/neogeo.zip") == 0) {
+        ++test_vfs_parent_bios_opens;
+        if (open_count != NULL) *open_count = test_vfs_parent_bios_opens;
+        *out_size = test_parent_bios_zip_size;
+        return test_parent_bios_zip;
+    }
+    return NULL;
+}
+
+static int fake_vfs_stat(const char *path, int32_t *size) {
+    if (path == NULL || size == NULL) return 0;
+    if (strcmp(path, test_content_path) == 0) {
+        if (test_game_zip_size > INT32_MAX) return 0;
+        *size = (int32_t)test_game_zip_size;
+        return RETRO_VFS_STAT_IS_VALID;
+    }
+    if (strcmp(path, "system/neogeo.zip") == 0 &&
+        test_vfs_current_fault == TEST_VFS_SYSTEM_STAT_ABSENT) return 0;
+    if (strcmp(path, "system/neogeo.zip") == 0 && test_system_bios_zip != NULL) {
+        if (test_vfs_current_fault == TEST_VFS_SYSTEM_STAT_OVERSIZED) {
+            *size = (int32_t)(96u * 1024u * 1024u + 1u);
+            return RETRO_VFS_STAT_IS_VALID;
+        }
+        if (test_system_bios_zip_size > INT32_MAX) return 0;
+        *size = (int32_t)test_system_bios_zip_size;
+        return RETRO_VFS_STAT_IS_VALID;
+    }
+    if (strcmp(path, "games/neogeo.zip") == 0 && test_parent_bios_zip != NULL) {
+        if (test_parent_bios_zip_size > INT32_MAX) return 0;
+        *size = (int32_t)test_parent_bios_zip_size;
+        return RETRO_VFS_STAT_IS_VALID;
+    }
+    return 0;
+}
+
+static struct retro_vfs_file_handle *fake_vfs_open(const char *path,
+                                                    unsigned mode,
+                                                    unsigned hints) {
+    (void)hints;
+    if (path == NULL || mode != RETRO_VFS_FILE_ACCESS_READ) return NULL;
+    size_t size = 0u;
+    const uint8_t *bytes = fixture_vfs_file(path, &size, NULL);
+    if (bytes == NULL) return NULL;
+    const unsigned path_kind = strcmp(path, test_content_path) == 0
+        ? TEST_VFS_GAME_PATH
+        : strcmp(path, "system/neogeo.zip") == 0
+            ? TEST_VFS_SYSTEM_BIOS_PATH : TEST_VFS_PARENT_BIOS_PATH;
+    if ((path_kind == TEST_VFS_GAME_PATH &&
+         test_vfs_current_fault == TEST_VFS_GAME_OPEN_FAILURE) ||
+        (path_kind != TEST_VFS_GAME_PATH &&
+         test_vfs_current_fault == TEST_VFS_BIOS_OPEN_FAILURE)) return NULL;
+    struct retro_vfs_file_handle *handle =
+        (struct retro_vfs_file_handle *)malloc(sizeof(*handle));
+    if (handle == NULL) return NULL;
+    *handle = (struct retro_vfs_file_handle){bytes, size, 0u, path_kind};
+    return handle;
+}
+
+static int fake_vfs_close(struct retro_vfs_file_handle *handle) {
+    const bool fail = handle != NULL &&
+        handle->path_kind != TEST_VFS_GAME_PATH &&
+        test_vfs_current_fault == TEST_VFS_BIOS_CLOSE_FAILURE;
+    free(handle);
+    return fail ? -1 : 0;
+}
+
+static int64_t fake_vfs_size(struct retro_vfs_file_handle *handle) {
+    if (handle == NULL) return -1;
+    if (handle->path_kind != TEST_VFS_GAME_PATH &&
+        test_vfs_current_fault == TEST_VFS_BIOS_SIZE_MISMATCH)
+        return (int64_t)handle->size + 1;
+    return (int64_t)handle->size;
+}
+
+static int64_t fake_vfs_seek(struct retro_vfs_file_handle *handle,
+                             int64_t offset, int position) {
+    if (handle == NULL || offset != 0 ||
+        (handle->path_kind != TEST_VFS_GAME_PATH &&
+         test_vfs_current_fault == TEST_VFS_BIOS_SEEK_FAILURE) ||
+        position != RETRO_VFS_SEEK_POSITION_START) return -1;
+    handle->cursor = 0u;
+    return 0;
+}
+
+static int64_t fake_vfs_read(struct retro_vfs_file_handle *handle,
+                             void *buffer, uint64_t length) {
+    if (handle == NULL || buffer == NULL || length > SIZE_MAX ||
+        handle->cursor > handle->size) return -1;
+    if (handle->path_kind != TEST_VFS_GAME_PATH &&
+        test_vfs_current_fault == TEST_VFS_BIOS_READ_FAILURE) return 0;
+    const size_t remaining = handle->size - handle->cursor;
+    const size_t amount = (size_t)length < remaining ? (size_t)length : remaining;
+    memcpy(buffer, handle->bytes + handle->cursor, amount);
+    handle->cursor += amount;
+    return (int64_t)amount;
+}
+
+static void initialize_fake_vfs(void) {
+    if (fake_vfs_initialized) return;
+    memset(&fake_vfs, 0, sizeof(fake_vfs));
+    fake_vfs.stat = fake_vfs_stat;
+    fake_vfs.open = fake_vfs_open;
+    fake_vfs.close = fake_vfs_close;
+    fake_vfs.size = fake_vfs_size;
+    fake_vfs.seek = fake_vfs_seek;
+    fake_vfs.read = fake_vfs_read;
+    fake_vfs_initialized = true;
+}
 static bool sound_mode;
 static uint16_t sound_buttons;
+static uint16_t sound_p2_buttons;
+static unsigned p2_input_queries;
 enum sound_batch_return_mode {
     SOUND_BATCH_FULL = 0,
     SOUND_BATCH_SHORT,
@@ -88,13 +550,209 @@ static void capture_log(enum retro_log_level level, const char *format, ...);
 
 static bool environment_callback(unsigned command, void *data) {
     if (command == RETRO_ENVIRONMENT_GET_LOG_INTERFACE && data != NULL) {
+        if (!test_log_interface_available) return false;
         ((struct retro_log_callback *)data)->log = capture_log;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION &&
+        data != NULL) {
+        if (!test_message_version_available) return false;
+        *(unsigned *)data = test_message_interface_version;
+        return true;
+    }
+    ++environment_command_order;
+    if (command == RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE && data != NULL) {
+        const struct retro_system_content_info_override *overrides =
+            (const struct retro_system_content_info_override *)data;
+        content_override_registered =
+            overrides[0].extensions != NULL &&
+            strcmp(overrides[0].extensions, "bin|gnmv") == 0 &&
+            !overrides[0].need_fullpath && !overrides[0].persistent_data &&
+            overrides[1].extensions == NULL;
+        content_override_command_order = environment_command_order;
+        return content_override_registered && test_content_override_available;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_VFS_INTERFACE && data != NULL) {
+        if (!test_vfs_available) return false;
+        struct retro_vfs_interface_info *info =
+            (struct retro_vfs_interface_info *)data;
+        info->required_interface_version = test_vfs_version;
+        initialize_fake_vfs();
+        info->iface = &fake_vfs;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY && data != NULL) {
+        if (!test_system_directory_available) return false;
+        *(const char **)data = test_system_directory;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_GET_GAME_INFO_EXT && data != NULL) {
+        if (!test_game_info_ext_available) return false;
+        *(const struct retro_game_info_ext **)data = &test_game_info_ext;
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_SET_MESSAGE_EXT && data != NULL) {
+        if (!test_extended_message_available) return false;
+        const struct retro_message_ext *message =
+            (const struct retro_message_ext *)data;
+        if (frontend_message_count < FRONTEND_MESSAGES_MAX) {
+            const size_t index = frontend_message_count++;
+            (void)snprintf(frontend_messages[index], FRONTEND_MESSAGE_BYTES,
+                           "%s", message->msg == NULL ? "" : message->msg);
+            frontend_message_is_extended[index] = true;
+        }
+        return true;
+    }
+    if (command == RETRO_ENVIRONMENT_SET_MESSAGE && data != NULL) {
+        if (!test_ordinary_message_available) return false;
+        const struct retro_message *message = (const struct retro_message *)data;
+        if (frontend_message_count < FRONTEND_MESSAGES_MAX) {
+            const size_t index = frontend_message_count++;
+            (void)snprintf(frontend_messages[index], FRONTEND_MESSAGE_BYTES,
+                           "%s", message->msg == NULL ? "" : message->msg);
+            frontend_message_is_extended[index] = false;
+        }
         return true;
     }
     if (command != RETRO_ENVIRONMENT_SET_PIXEL_FORMAT || data == NULL) return false;
     ++format_calls;
     if (*(enum retro_pixel_format *)data != RETRO_PIXEL_FORMAT_XRGB8888) return false;
     return !reject_pixel_format;
+}
+
+static void reset_fake_vfs_counts(void) {
+    test_vfs_game_opens = 0u;
+    test_vfs_system_bios_opens = 0u;
+    test_vfs_parent_bios_opens = 0u;
+    log_line_count = 0u;
+    frontend_message_count = 0u;
+}
+
+static bool load_zip_candidate_case(const char *label, bool expected_loaded,
+                                    size_t expected_system_opens,
+                                    size_t expected_parent_opens) {
+    reset_fake_vfs_counts();
+    test_game_info_ext.full_path = test_content_path;
+    test_game_info_ext.ext = "zip";
+    test_game_info_ext.data = (const void *)(uintptr_t)1u;
+    test_game_info_ext.size = SIZE_MAX;
+    const struct retro_game_info game = {
+        test_content_path, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    const bool loaded = retro_load_game(&game);
+    CHECK(loaded == expected_loaded, label);
+    if (loaded) {
+        CHECK(retro_serialize_size() > 0u,
+              "archive normalization admits the native MVS runtime");
+        retro_unload_game();
+    } else {
+        CHECK(retro_serialize_size() == 0u,
+              "failed archive selection retains no native instance");
+    }
+    CHECK(test_vfs_game_opens == 1u,
+          "selected fullpath ZIP is opened exactly once");
+    CHECK(test_vfs_system_bios_opens == expected_system_opens &&
+              test_vfs_parent_bios_opens == expected_parent_opens,
+          "BIOS reads follow the fixed system then content-parent candidate order");
+    return loaded;
+}
+
+static bool log_contains(const char *fragment) {
+    if (fragment == NULL) return false;
+    for (size_t index = 0u; index < log_line_count &&
+         index < sizeof(log_lines) / sizeof(log_lines[0]); ++index)
+        if (strstr(log_lines[index], fragment) != NULL) return true;
+    return false;
+}
+
+static bool prepare_local_fixture_directory(void) {
+    static const char directory[] = "glueyneo-08-03-local";
+#if defined(_WIN32)
+    return _mkdir(directory) == 0;
+#else
+    return mkdir(directory, 0700) == 0;
+#endif
+}
+
+static bool write_local_fixture(const char *path, const uint8_t *bytes,
+                                size_t size) {
+    if (path == NULL || bytes == NULL || size == 0u) return false;
+    FILE *file = gn_portable_fopen(path, "wb");
+    if (file == NULL) return false;
+    const bool wrote_all = fwrite(bytes, 1u, size, file) == size;
+    return fclose(file) == 0 && wrote_all;
+}
+
+static void remove_local_fixture_directory(void) {
+    static const char directory[] = "glueyneo-08-03-local";
+    (void)remove("glueyneo-08-03-local/msx.zip");
+    (void)remove("glueyneo-08-03-local/neogeo.zip");
+    (void)remove("glueyneo-08-03-local/legacy.gnmv");
+#if defined(_WIN32)
+    (void)_rmdir(directory);
+#else
+    (void)rmdir(directory);
+#endif
+}
+
+static bool prepare_progress_sentinels(void) {
+    static const char directory[] = "glueyneo-08-04-progress";
+#if defined(_WIN32)
+    if (_mkdir(directory) != 0) return false;
+#else
+    if (mkdir(directory, 0700) != 0) return false;
+#endif
+    return write_local_fixture("glueyneo-08-04-progress/save.srm",
+                               progress_sram_sentinel,
+                               sizeof(progress_sram_sentinel)) &&
+        write_local_fixture("glueyneo-08-04-progress/state.bin",
+                            progress_state_sentinel,
+                            sizeof(progress_state_sentinel)) &&
+        write_local_fixture("glueyneo-08-04-progress/input.zip",
+                            progress_archive_sentinel,
+                            sizeof(progress_archive_sentinel));
+}
+
+static bool progress_sentinels_match(void) {
+    static const struct {
+        const char *path;
+        const uint8_t *bytes;
+        size_t size;
+    } sentinels[] = {
+        {"glueyneo-08-04-progress/save.srm", progress_sram_sentinel,
+         sizeof(progress_sram_sentinel)},
+        {"glueyneo-08-04-progress/state.bin", progress_state_sentinel,
+         sizeof(progress_state_sentinel)},
+        {"glueyneo-08-04-progress/input.zip", progress_archive_sentinel,
+         sizeof(progress_archive_sentinel)}
+    };
+    uint8_t actual[8];
+    for (size_t index = 0u;
+         index < sizeof(sentinels) / sizeof(sentinels[0]); ++index) {
+        FILE *file = gn_portable_fopen(sentinels[index].path, "rb");
+        if (file == NULL) return false;
+        const size_t read = fread(actual, 1u, sizeof(actual), file);
+        const int extra = fgetc(file);
+        const int close_status = fclose(file);
+        const bool matched = read == sentinels[index].size &&
+            memcmp(actual, sentinels[index].bytes, read) == 0 &&
+            extra == EOF && close_status == 0;
+        if (!matched) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void remove_progress_sentinels(void) {
+    static const char directory[] = "glueyneo-08-04-progress";
+    (void)remove("glueyneo-08-04-progress/save.srm");
+    (void)remove("glueyneo-08-04-progress/state.bin");
+    (void)remove("glueyneo-08-04-progress/input.zip");
+#if defined(_WIN32)
+    (void)_rmdir(directory);
+#else
+    (void)rmdir(directory);
+#endif
 }
 
 static void capture_log(enum retro_log_level level, const char *format, ...) {
@@ -177,8 +835,12 @@ static void input_poll_callback(void) { ++poll_calls; }
 static int16_t input_state_callback(unsigned port, unsigned device,
                                     unsigned index, unsigned id) {
     if (sound_mode) {
-        CHECK(port == 0u && device == RETRO_DEVICE_JOYPAD && index == 0u,
-              "sound input query uses player 1 RetroPad");
+        CHECK(port <= 1u && device == RETRO_DEVICE_JOYPAD && index == 0u,
+              "sound input query uses a player RetroPad");
+        if (port == 1u) {
+            ++p2_input_queries;
+            return (sound_p2_buttons & (uint16_t)(UINT16_C(1) << id)) != 0u;
+        }
         if (id == RETRO_DEVICE_ID_JOYPAD_B ||
             id == RETRO_DEVICE_ID_JOYPAD_A)
             return (sound_buttons & (uint16_t)(UINT16_C(1) << id)) != 0u;
@@ -186,8 +848,12 @@ static int16_t input_state_callback(unsigned port, unsigned device,
             return right_state != 0u;
         return 0;
     }
-    CHECK(port == 0u && device == RETRO_DEVICE_JOYPAD && index == 0u,
-          "input query uses player 1 RetroPad");
+    CHECK(port <= 1u && device == RETRO_DEVICE_JOYPAD && index == 0u,
+          "input query uses a player RetroPad");
+    if (port == 1u) {
+        ++p2_input_queries;
+        return 0;
+    }
     CHECK(id == RETRO_DEVICE_ID_JOYPAD_RIGHT,
           "input query uses RetroPad RIGHT");
     return id == RETRO_DEVICE_ID_JOYPAD_RIGHT ? (int16_t)right_state : 0;
@@ -325,14 +991,18 @@ static void run_and_compare_sound_frame(bool fire_pressed, const char *label) {
     const unsigned old_polls = poll_calls;
     const unsigned old_videos = video_calls;
     const unsigned old_batches = audio_batch_calls;
+    const unsigned old_p2_queries = p2_input_queries;
     right_state = 0u;
     sound_buttons = fire_pressed
         ? (uint16_t)(UINT16_C(1) << RETRO_DEVICE_ID_JOYPAD_B) : 0u;
+    sound_p2_buttons = 0u;
     callback_frame_valid = false;
     observed_audio_frames = 0u;
     memset(observed_audio, 0, sizeof(observed_audio));
     retro_run();
     CHECK(poll_calls == old_polls + 1u, "one sound input poll per retro_run");
+    CHECK(p2_input_queries > old_p2_queries,
+          "sound path polls the independent player 2 RetroPad");
     CHECK(video_calls == old_videos + 1u, "one sound video callback per retro_run");
     CHECK(callback_frame_valid, "sound frame pixels are valid during callback");
 
@@ -373,6 +1043,211 @@ static size_t count_log_lines_containing(const char *needle) {
     return matches;
 }
 
+static void configure_message_frontend(unsigned version, bool version_available,
+                                       bool extended_available,
+                                       bool ordinary_available,
+                                       bool log_available) {
+    retro_deinit();
+    test_message_interface_version = version;
+    test_message_version_available = version_available;
+    test_extended_message_available = extended_available;
+    test_ordinary_message_available = ordinary_available;
+    test_log_interface_available = log_available;
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+    reset_fake_vfs_counts();
+}
+
+static void test_put_be32(uint8_t *bytes, uint32_t value) {
+    bytes[0] = (uint8_t)(value >> 24);
+    bytes[1] = (uint8_t)(value >> 16);
+    bytes[2] = (uint8_t)(value >> 8);
+    bytes[3] = (uint8_t)value;
+}
+
+static void build_recovery_gnfx(uint8_t bytes[CONTENT_BYTES]) {
+    static const uint16_t program[] = {
+        UINT16_C(0x3039), UINT16_C(0x0030), UINT16_C(0x0000),
+        UINT16_C(0x3239), UINT16_C(0x0000), UINT16_C(0x1000),
+        UINT16_C(0xd240), UINT16_C(0x33c1), UINT16_C(0x0000),
+        UINT16_C(0x1000), UINT16_C(0x4e72), UINT16_C(0x2700)
+    };
+    memset(bytes, 0, CONTENT_BYTES);
+    memcpy(bytes, "GNFX", 4u);
+    test_put_be32(bytes + 4u, 1u);
+    test_put_be32(bytes + 8u, 586u);
+    test_put_be32(bytes + 12u, 16u);
+    uint8_t *rom = bytes + 16u;
+    uint8_t *ram = rom + 512u;
+    uint8_t *tile = ram + 10u;
+    test_put_be32(rom, UINT32_C(0x2000));
+    test_put_be32(rom + 4u, UINT32_C(0x0100));
+    for (size_t index = 0u; index < sizeof(program) / sizeof(program[0]);
+         ++index) {
+        ram[0] = 0u;
+        rom[0x100u + index * 2u] = (uint8_t)(program[index] >> 8);
+        rom[0x101u + index * 2u] = (uint8_t)program[index];
+    }
+    ram[0] = 0u;
+    ram[1] = 16u;
+    ram[2] = 0u;
+    ram[3] = 16u;
+    memset(tile, 0xff, 64u);
+}
+
+static bool malformed_zip_rejected_with_one_fixed_message(void) {
+    static uint8_t malformed_zip[] = {'P', 'K', 3u, 4u, 'p', 'r', 'i', 'v', 'a', 't', 'e'};
+    static const char private_marker[] = "private-rom-marker";
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_content_path = "games/private-rom-marker.zip";
+    test_game_info_ext.full_path = test_content_path;
+    test_game_info_ext.ext = "zip";
+    reset_fake_vfs_counts();
+    const struct retro_game_info game = {
+        test_content_path, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    const bool loaded = retro_load_game(&game);
+    CHECK(!loaded, "a malformed selected ZIP is rejected before a machine exists");
+    CHECK(retro_serialize_size() == 0u,
+          "a failed frontend load leaves the machine unloaded");
+    const unsigned videos_before = video_calls;
+    retro_run();
+    CHECK(video_calls == videos_before,
+          "a failed load leaves no stale callback-driven machine state");
+    const size_t expected_messages = test_ordinary_message_available ||
+        (test_message_version_available &&
+         test_message_interface_version >= 1u &&
+         test_extended_message_available) ? 1u : 0u;
+    CHECK(frontend_message_count == expected_messages,
+          "a failed ZIP load emits one notification when a frontend route accepts it");
+    if (frontend_message_count == 1u) {
+        CHECK((strstr(frontend_messages[0], "malformed") != NULL ||
+                  strstr(frontend_messages[0], "Malformed") != NULL) &&
+                  (strstr(frontend_messages[0], "check") != NULL ||
+                   strstr(frontend_messages[0], "Check") != NULL),
+              "malformed ZIP notification gives a fixed recovery action");
+        CHECK(strstr(frontend_messages[0], private_marker) == NULL,
+              "notification does not disclose the selected path or content marker");
+    }
+    return !loaded && retro_serialize_size() == 0u &&
+           frontend_message_count == expected_messages;
+}
+
+static void check_load_error_messages_and_recovery(void) {
+    static uint8_t malformed_zip[] = {'P', 'K', 3u, 4u, 'p', 'r', 'i', 'v', 'a', 't', 'e'};
+    uint8_t gnfx[CONTENT_BYTES];
+    uint8_t *gnmv = NULL;
+    const size_t gnmv_size = public_save_guest_size();
+    const uint8_t *valid_game_zip = test_game_zip;
+    const size_t valid_game_zip_size = test_game_zip_size;
+    const unsigned videos_before = video_calls;
+    const unsigned audio_batches_before = audio_batch_calls;
+    static const char malformed_path[] = "games/private-rom-marker.zip";
+
+    build_recovery_gnfx(gnfx);
+    gnmv = (uint8_t *)malloc(gnmv_size);
+    CHECK(gnmv != NULL && public_save_guest_build(gnmv, gnmv_size),
+          "a valid public GNMV recovery fixture is available");
+    if (gnmv == NULL) return;
+
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_content_path = malformed_path;
+    test_game_info_ext.full_path = malformed_path;
+    test_game_info_ext.ext = "zip";
+    configure_message_frontend(1u, true, true, true, true);
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "the preferred notification route explains malformed ZIP failures");
+    CHECK(frontend_message_count == 1u && frontend_message_is_extended[0],
+          "message interface version one prefers the extended notification");
+
+    configure_message_frontend(0u, true, true, true, true);
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "legacy frontends receive the ordinary message fallback");
+    CHECK(frontend_message_count == 1u &&
+              !frontend_message_is_extended[0],
+          "message interface version zero uses SET_MESSAGE");
+
+    configure_message_frontend(1u, true, false, true, true);
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "unsupported extended messages fall back to ordinary messages");
+    CHECK(frontend_message_count == 1u &&
+              !frontend_message_is_extended[0],
+          "a rejected extended message is replaced by one ordinary message");
+
+    configure_message_frontend(0u, true, true, false, true);
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "load failures remain rejected when the frontend has no message API");
+    CHECK(frontend_message_count == 0u &&
+              count_log_lines_containing("malformed") == 1u,
+          "the existing log interface remains the final notification fallback");
+
+    configure_message_frontend(1u, true, true, true, true);
+    test_game_info_ext.ext = "bin";
+    const struct retro_game_info gnfx_game = {NULL, gnfx, sizeof(gnfx), NULL};
+    CHECK(retro_load_game(&gnfx_game),
+          "valid GNFX content loads after a malformed ZIP and frontend unload");
+    const unsigned gnfx_videos = video_calls;
+    retro_run();
+    CHECK(video_calls == gnfx_videos + 1u && callback_frame_valid,
+          "GNFX recovery delivers an actual post-failure video frame");
+    retro_unload_game();
+
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_game_info_ext.ext = "zip";
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "a second malformed ZIP leaves no stale frontend machine");
+    test_game_info_ext.ext = "gnmv";
+    const struct retro_game_info gnmv_game = {NULL, gnmv, gnmv_size, NULL};
+    const unsigned gnmv_audio_before = audio_batch_calls;
+    CHECK(retro_load_game(&gnmv_game),
+          "valid GNMV content loads after another failed ZIP");
+    callback_frame_valid = false;
+    observed_audio_frames = 0u;
+    retro_run();
+    CHECK(callback_frame_valid && audio_batch_calls > gnmv_audio_before &&
+              observed_audio_frames > 0u,
+          "GNMV recovery delivers a real video frame and PCM block");
+    retro_unload_game();
+
+    test_game_zip = malformed_zip;
+    test_game_zip_size = sizeof(malformed_zip);
+    test_game_info_ext.ext = "zip";
+    CHECK(malformed_zip_rejected_with_one_fixed_message(),
+          "malformed ZIP cleanup is repeatable before a private ZIP retry");
+    test_game_zip = (uint8_t *)valid_game_zip;
+    test_game_zip_size = valid_game_zip_size;
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+    const struct retro_game_info zip_game = {
+        test_content_path, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    const unsigned zip_audio_before = audio_batch_calls;
+    CHECK(retro_load_game(&zip_game),
+          "test-only admitted ZIP loads after a malformed ZIP failure");
+    callback_frame_valid = false;
+    observed_audio_frames = 0u;
+    retro_run();
+    CHECK(callback_frame_valid && audio_batch_calls > zip_audio_before &&
+              observed_audio_frames > 0u,
+          "private ZIP recovery delivers an actual video frame and PCM block");
+    retro_unload_game();
+    CHECK(video_calls >= videos_before + 3u &&
+              audio_batch_calls >= audio_batches_before + 2u,
+          "all valid recovery routes advance through the same callback lifecycle");
+
+    test_game_zip = (uint8_t *)valid_game_zip;
+    test_game_zip_size = valid_game_zip_size;
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+    free(gnmv);
+}
+
 static int write_save_fixture(const char *path) {
     const size_t size = public_save_guest_size();
     if (path == NULL || size == 0u || size > SOUND_CONTENT_LIMIT) return 2;
@@ -390,6 +1265,466 @@ static int write_save_fixture(const char *path) {
     const int close_status = fclose(file);
     free(bundle);
     return wrote_all && close_status == 0 ? 0 : 2;
+}
+
+static int run_zip_adapter_contract(void) {
+    static const uint8_t poisoned_data[32] = "GNMV-not-content";
+    CHECK(prepare_progress_sentinels(),
+          "private test-owned progress sentinel files are prepared");
+    content_override_registered = false;
+    content_override_command_order = 0u;
+    environment_command_order = 0u;
+    memset(&test_game_info_ext, 0, sizeof(test_game_info_ext));
+    test_game_info_ext.full_path = test_content_path;
+    test_game_info_ext.dir = "games";
+    test_game_info_ext.name = "msx";
+    test_game_info_ext.ext = "zip";
+    test_game_info_ext.data = (const void *)(uintptr_t)1u;
+    test_game_info_ext.size = SIZE_MAX;
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    CHECK(fixture_build_selected_archives(),
+          "compiled private synthetic profile fixtures are available");
+    retro_init();
+
+    struct retro_system_info system_info;
+    memset(&system_info, 0, sizeof(system_info));
+    retro_get_system_info(&system_info);
+    CHECK(system_info.valid_extensions != NULL &&
+              strcmp(system_info.valid_extensions, "bin|gnmv|zip") == 0,
+          "whole ZIP is advertised with the existing normalized formats");
+    CHECK(system_info.need_fullpath && system_info.block_extract,
+          "whole ZIP uses bounded fullpath handoff and blocks frontend extraction");
+    CHECK(content_override_registered && content_override_command_order != 0u,
+          "memory overrides are registered with callback-owned descriptors");
+
+    struct retro_game_info game = {
+        test_content_path, poisoned_data, SIZE_MAX, NULL};
+    const bool zip_loaded = retro_load_game(&game);
+    if (!zip_loaded) {
+        for (size_t index = 0u; index < log_line_count; ++index)
+            fprintf(stderr, "ZIP_ADAPTER_LOG %s", log_lines[index]);
+    }
+    CHECK(zip_loaded,
+          "whole ZIP loads through system BIOS to native content admission");
+    if (retro_serialize_size() != 0u) {
+        const unsigned old_videos = video_calls;
+        sound_mode = true;
+        sound_buttons = 0u;
+        callback_frame_valid = false;
+        retro_run();
+        CHECK(video_calls == old_videos + 1u && callback_frame_valid,
+              "whole ZIP advances and delivers an observable native frame");
+        retro_unload_game();
+    }
+    CHECK(test_vfs_game_opens == 1u && test_vfs_system_bios_opens == 1u &&
+              test_vfs_parent_bios_opens == 0u,
+          "system BIOS candidate is read once before the content parent");
+
+    /* The selected path fits the frontend's 4096-byte limit, but replacing
+     * its short basename with neogeo.zip would exceed that same limit. */
+    char near_limit_content_path[4097];
+    static const char short_zip_suffix[] = "/g.zip";
+    memset(near_limit_content_path, 'p', sizeof(near_limit_content_path) - 1u);
+    memcpy(near_limit_content_path + sizeof(near_limit_content_path) -
+               sizeof(short_zip_suffix),
+           short_zip_suffix, sizeof(short_zip_suffix));
+    test_content_path = near_limit_content_path;
+    test_game_info_ext.full_path = test_content_path;
+    reset_fake_vfs_counts();
+    const struct retro_game_info near_limit_game = {
+        test_content_path, poisoned_data, SIZE_MAX, NULL};
+    const bool near_limit_loaded = retro_load_game(&near_limit_game);
+    CHECK(near_limit_loaded,
+          "a valid system BIOS loads when the unused adjacent path would overflow");
+    if (near_limit_loaded) {
+        const unsigned old_videos = video_calls;
+        const unsigned old_audio_batches = audio_batch_calls;
+        callback_frame_valid = false;
+        observed_audio_frames = 0u;
+        retro_run();
+        CHECK(video_calls == old_videos + 1u && callback_frame_valid &&
+                  audio_batch_calls > old_audio_batches &&
+                  observed_audio_frames > 0u,
+              "near-limit ZIP with system BIOS delivers native video and audio");
+        retro_unload_game();
+    }
+    CHECK(test_vfs_game_opens == 1u && test_vfs_system_bios_opens == 1u &&
+              test_vfs_parent_bios_opens == 0u,
+          "near-limit game reads only the valid higher-priority system BIOS");
+
+    test_vfs_current_fault = TEST_VFS_SYSTEM_STAT_ABSENT;
+    (void)load_zip_candidate_case(
+        "an overflowing adjacent path is rejected when system BIOS fallback is required",
+        false, 0u, 0u);
+    CHECK(log_contains("game directory path is invalid or too long"),
+          "required adjacent path overflow reports the fixed path remedy");
+    test_vfs_current_fault = TEST_VFS_NO_FAULT;
+    test_system_directory_available = false;
+    (void)load_zip_candidate_case(
+        "an unavailable system directory still rejects required adjacent path overflow",
+        false, 0u, 0u);
+    CHECK(log_contains("game directory path is invalid or too long"),
+          "unavailable system directory preserves the required path bound");
+    test_system_directory_available = true;
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+
+    static const unsigned char invalid_utf8_path_bytes[] = {
+        'g', 'a', 'm', 'e', 's', '/', 0xff, '.', 'z', 'i', 'p', '\0'};
+    const char *invalid_utf8_path = (const char *)invalid_utf8_path_bytes;
+    reset_fake_vfs_counts();
+    test_game_info_ext.full_path = invalid_utf8_path;
+    test_game_info_ext.ext = "zip";
+    const struct retro_game_info invalid_utf8_game = {
+        invalid_utf8_path, poisoned_data, SIZE_MAX, NULL};
+    CHECK(!retro_load_game(&invalid_utf8_game),
+          "invalid UTF-8 selected paths are rejected");
+    CHECK(test_vfs_game_opens == 0u && test_vfs_system_bios_opens == 0u &&
+              test_vfs_parent_bios_opens == 0u &&
+              log_contains("selected ZIP path is invalid or too long"),
+          "invalid UTF-8 fails before any host path access with a fixed remedy");
+
+    char overlong_content_path[4098];
+    memset(overlong_content_path, 'a', sizeof(overlong_content_path) - 1u);
+    overlong_content_path[sizeof(overlong_content_path) - 1u] = '\0';
+    reset_fake_vfs_counts();
+    test_game_info_ext.full_path = overlong_content_path;
+    const struct retro_game_info overlong_game = {
+        overlong_content_path, poisoned_data, SIZE_MAX, NULL};
+    CHECK(!retro_load_game(&overlong_game),
+          "overlong selected paths are rejected");
+    CHECK(test_vfs_game_opens == 0u && test_vfs_system_bios_opens == 0u &&
+              test_vfs_parent_bios_opens == 0u &&
+              log_contains("selected ZIP path is invalid or too long"),
+          "overlong fullpaths fail before host access with a fixed remedy");
+
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+    test_system_directory = invalid_utf8_path;
+    (void)load_zip_candidate_case(
+        "invalid UTF-8 system directories are rejected without probing the parent",
+        false, 0u, 0u);
+    CHECK(log_contains("system directory path is invalid or too long"),
+          "invalid system path reports a fixed path remedy");
+    char overlong_system_directory[4098];
+    memset(overlong_system_directory, 's',
+           sizeof(overlong_system_directory) - 1u);
+    overlong_system_directory[sizeof(overlong_system_directory) - 1u] = '\0';
+    test_system_directory = overlong_system_directory;
+    (void)load_zip_candidate_case(
+        "overlong system directories are rejected without probing the parent",
+        false, 0u, 0u);
+    CHECK(log_contains("system directory path is invalid or too long"),
+          "overlong system path reports a fixed path remedy");
+
+    uint8_t *const valid_system_bios = test_system_bios_zip;
+    const size_t valid_system_bios_size = test_system_bios_zip_size;
+    uint8_t *const valid_parent_bios = test_parent_bios_zip;
+    const size_t valid_parent_bios_size = test_parent_bios_zip_size;
+    test_system_directory_available = true;
+    test_system_directory = "system";
+    test_system_bios_zip = NULL;
+    test_system_bios_zip_size = 0u;
+    test_parent_bios_zip = valid_parent_bios;
+    test_parent_bios_zip_size = valid_parent_bios_size;
+    (void)load_zip_candidate_case(
+        "an absent system BIOS falls back to the actual content parent", true,
+        0u, 1u);
+
+    test_system_directory = NULL;
+    (void)load_zip_candidate_case(
+        "a null system directory still checks the content parent", true, 0u, 1u);
+    test_system_directory = "";
+    (void)load_zip_candidate_case(
+        "an empty system directory still checks the content parent", true, 0u, 1u);
+    test_system_directory_available = false;
+    (void)load_zip_candidate_case(
+        "an unavailable system directory still checks the content parent", true,
+        0u, 1u);
+    test_system_directory_available = true;
+
+    test_system_directory = "system";
+    test_system_bios_zip = valid_system_bios;
+    test_system_bios_zip_size = valid_system_bios_size;
+    test_vfs_current_fault = TEST_VFS_SYSTEM_STAT_ABSENT;
+    (void)load_zip_candidate_case(
+        "a missing system candidate falls through to the content parent", true,
+        0u, 1u);
+    test_vfs_current_fault = TEST_VFS_NO_FAULT;
+
+    test_system_directory = "games";
+    test_parent_bios_zip = valid_system_bios;
+    test_parent_bios_zip_size = valid_system_bios_size;
+    (void)load_zip_candidate_case(
+        "duplicate system and content-parent locations are read once", true,
+        0u, 1u);
+
+    test_content_path = "msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+    test_system_directory = NULL;
+    test_system_bios_zip = NULL;
+    test_system_bios_zip_size = 0u;
+    test_parent_bios_zip = NULL;
+    test_parent_bios_zip_size = 0u;
+    (void)load_zip_candidate_case(
+        "no location or content parent produces a bounded missing-firmware failure",
+        false, 0u, 0u);
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+
+    static const uint8_t malformed_bios_zip[22] = {0u};
+    test_system_directory = "system";
+    test_system_bios_zip = (uint8_t *)malformed_bios_zip;
+    test_system_bios_zip_size = sizeof(malformed_bios_zip);
+    test_parent_bios_zip = valid_parent_bios;
+    test_parent_bios_zip_size = valid_parent_bios_size;
+    (void)load_zip_candidate_case(
+        "a malformed present system BIOS never falls through to the parent",
+        false, 1u, 0u);
+
+    size_t variant_size = 0u;
+    uint8_t *variant = fixture_make_bios_variant(
+        true, true, false, true, false, &variant_size);
+    CHECK(variant != NULL, "wrong-main BIOS fixture is available");
+    if (variant != NULL) {
+        test_system_bios_zip = variant;
+        test_system_bios_zip_size = variant_size;
+        (void)load_zip_candidate_case(
+            "a wrong main BIOS identity stops before the valid parent", false,
+            1u, 0u);
+        CHECK(log_contains("Europe MVS v2 main BIOS"),
+              "wrong main BIOS reports its fixed firmware remedy");
+        free(variant);
+    }
+
+    variant = fixture_make_bios_variant(
+        false, false, false, true, false, &variant_size);
+    CHECK(variant != NULL, "missing SM1 BIOS fixture is available");
+    if (variant != NULL) {
+        test_system_bios_zip = variant;
+        test_system_bios_zip_size = variant_size;
+        (void)load_zip_candidate_case(
+            "a system archive missing SM1 cannot borrow it from the parent",
+            false, 1u, 0u);
+        CHECK(log_contains("SM1 sound BIOS"),
+              "missing SM1 reports its fixed firmware remedy");
+        free(variant);
+    }
+
+    variant = fixture_make_bios_variant(
+        false, true, true, true, false, &variant_size);
+    CHECK(variant != NULL, "wrong SM1 BIOS fixture is available");
+    if (variant != NULL) {
+        test_system_bios_zip = variant;
+        test_system_bios_zip_size = variant_size;
+        (void)load_zip_candidate_case(
+            "a wrong SM1 identity stops before the valid parent", false, 1u, 0u);
+        free(variant);
+    }
+
+    variant = fixture_make_bios_variant(
+        false, true, false, false, false, &variant_size);
+    CHECK(variant != NULL, "missing zoom BIOS fixture is available");
+    if (variant != NULL) {
+        test_system_bios_zip = variant;
+        test_system_bios_zip_size = variant_size;
+        (void)load_zip_candidate_case(
+            "a system archive missing zoom cannot borrow it from the parent",
+            false, 1u, 0u);
+        CHECK(log_contains("zoom data"),
+              "missing zoom data reports its fixed firmware remedy");
+        free(variant);
+    }
+
+    variant = fixture_make_bios_variant(
+        false, true, false, true, true, &variant_size);
+    CHECK(variant != NULL, "wrong zoom BIOS fixture is available");
+    if (variant != NULL) {
+        test_system_bios_zip = variant;
+        test_system_bios_zip_size = variant_size;
+        (void)load_zip_candidate_case(
+            "a wrong zoom identity stops before the valid parent", false, 1u, 0u);
+        free(variant);
+    }
+
+    size_t system_incomplete_size = 0u;
+    size_t parent_incomplete_size = 0u;
+    uint8_t *system_incomplete = fixture_make_bios_variant(
+        false, true, false, false, false, &system_incomplete_size);
+    uint8_t *parent_incomplete = fixture_make_bios_variant(
+        false, false, false, true, false, &parent_incomplete_size);
+    CHECK(system_incomplete != NULL && parent_incomplete != NULL,
+          "separate incomplete BIOS archives are available");
+    if (system_incomplete != NULL && parent_incomplete != NULL) {
+        test_system_bios_zip = system_incomplete;
+        test_system_bios_zip_size = system_incomplete_size;
+        test_parent_bios_zip = parent_incomplete;
+        test_parent_bios_zip_size = parent_incomplete_size;
+        (void)load_zip_candidate_case(
+            "separate archives never merge their incomplete BIOS roles", false,
+            1u, 0u);
+    }
+    free(system_incomplete);
+    free(parent_incomplete);
+
+    variant = fixture_make_bios_with_extra(false, &variant_size);
+    CHECK(variant != NULL, "valid BIOS archive with a safe extra is available");
+    if (variant != NULL) {
+        test_system_bios_zip = variant;
+        test_system_bios_zip_size = variant_size;
+        test_parent_bios_zip = valid_parent_bios;
+        test_parent_bios_zip_size = valid_parent_bios_size;
+        (void)load_zip_candidate_case(
+            "a complete BIOS archive may contain a validated safe extra", true,
+            1u, 0u);
+        free(variant);
+    }
+
+    variant = fixture_make_bios_with_extra(true, &variant_size);
+    CHECK(variant != NULL, "corrupt-extra BIOS fixture is available");
+    if (variant != NULL) {
+        test_system_bios_zip = variant;
+        test_system_bios_zip_size = variant_size;
+        (void)load_zip_candidate_case(
+            "a corrupt unused BIOS archive member invalidates the whole candidate",
+            false, 1u, 0u);
+        free(variant);
+    }
+
+    test_system_bios_zip = valid_system_bios;
+    test_system_bios_zip_size = valid_system_bios_size;
+    test_parent_bios_zip = valid_parent_bios;
+    test_parent_bios_zip_size = valid_parent_bios_size;
+    const test_vfs_fault candidate_faults[] = {
+        TEST_VFS_SYSTEM_STAT_OVERSIZED,
+        TEST_VFS_BIOS_OPEN_FAILURE,
+        TEST_VFS_BIOS_SIZE_MISMATCH,
+        TEST_VFS_BIOS_SEEK_FAILURE,
+        TEST_VFS_BIOS_READ_FAILURE,
+        TEST_VFS_BIOS_CLOSE_FAILURE
+    };
+    const char *const candidate_fault_labels[] = {
+        "oversized system firmware is rejected without trying the parent",
+        "unreadable system firmware never falls through to the parent",
+        "system firmware size mismatch never falls through to the parent",
+        "system firmware seek failure never falls through to the parent",
+        "system firmware short read never falls through to the parent",
+        "system firmware close failure never falls through to the parent"
+    };
+    for (size_t index = 0u;
+         index < sizeof(candidate_faults) / sizeof(candidate_faults[0]); ++index) {
+        test_vfs_current_fault = candidate_faults[index];
+        const size_t expected_system_opens =
+            candidate_faults[index] == TEST_VFS_SYSTEM_STAT_OVERSIZED ? 0u : 1u;
+        (void)load_zip_candidate_case(candidate_fault_labels[index], false,
+                                      expected_system_opens, 0u);
+    }
+    test_vfs_current_fault = TEST_VFS_GAME_OPEN_FAILURE;
+    (void)load_zip_candidate_case(
+        "a selected ZIP read failure stops before any BIOS lookup", false, 0u, 0u);
+    test_vfs_current_fault = TEST_VFS_NO_FAULT;
+
+    static const char local_directory[] = "./glueyneo-08-03-local";
+    static const char local_zip_path[] = "./glueyneo-08-03-local/msx.zip";
+    static const char local_mvs_path[] = "./glueyneo-08-03-local/legacy.gnmv";
+    const bool local_directory_ready = prepare_local_fixture_directory();
+    CHECK(local_directory_ready,
+          "local fullpath fixtures use a test-owned ignored directory");
+    if (local_directory_ready) {
+        const bool local_archives_written =
+            write_local_fixture(local_zip_path, test_game_zip,
+                                test_game_zip_size) &&
+            write_local_fixture("./glueyneo-08-03-local/neogeo.zip",
+                                valid_parent_bios, valid_parent_bios_size);
+        CHECK(local_archives_written,
+              "selected ZIP and complete BIOS are written for local fallback");
+
+        test_vfs_available = true;
+        test_vfs_version = 2u;
+        test_content_override_available = false;
+        test_game_info_ext_available = false;
+        test_system_directory_available = true;
+        test_system_directory = local_directory;
+        test_content_path = local_zip_path;
+        test_game_info_ext.full_path = test_content_path;
+        test_game_info_ext.ext = "zip";
+        retro_set_environment(environment_callback);
+        retro_init();
+        reset_fake_vfs_counts();
+        const struct retro_game_info local_zip = {
+            local_zip_path, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+        const bool local_zip_loaded = local_archives_written &&
+            retro_load_game(&local_zip);
+        CHECK(local_zip_loaded,
+              "VFS below version 3 falls back to bounded local ZIP reads");
+        CHECK(test_vfs_game_opens == 0u &&
+                  test_vfs_system_bios_opens == 0u &&
+                  test_vfs_parent_bios_opens == 0u,
+              "lower-version VFS is not used for archive reads");
+        if (local_zip_loaded) {
+            CHECK(retro_serialize_size() > 0u,
+                  "local ZIP fallback reaches native MVS admission");
+            retro_unload_game();
+        }
+
+        const size_t save_guest_size = public_save_guest_size();
+        uint8_t *save_guest = (uint8_t *)malloc(save_guest_size);
+        const bool save_guest_ready = save_guest != NULL &&
+            public_save_guest_build(save_guest, save_guest_size) &&
+            write_local_fixture(local_mvs_path, save_guest, save_guest_size);
+        CHECK(save_guest_ready,
+              "public synthetic GNMV fixture is available for fullpath tests");
+        free(save_guest);
+        if (save_guest_ready) {
+            test_content_path = local_mvs_path;
+            test_game_info_ext.full_path = test_content_path;
+            test_game_info_ext.ext = "gnmv";
+            const struct retro_game_info local_mvs = {
+                local_mvs_path, (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+            const bool local_mvs_loaded = retro_load_game(&local_mvs);
+            CHECK(local_mvs_loaded,
+                  "unsupported overrides and game-info use bounded GNMV fullpath");
+            if (local_mvs_loaded) {
+                CHECK(retro_serialize_size() > 0u,
+                      "GNMV fullpath fallback reaches native MVS admission");
+                retro_unload_game();
+            }
+        }
+        retro_deinit();
+        remove_local_fixture_directory();
+    }
+    test_vfs_available = true;
+    test_vfs_version = 3u;
+    test_content_override_available = true;
+    test_game_info_ext_available = true;
+    test_system_directory_available = true;
+    test_system_directory = "system";
+    test_content_path = "games/msx.zip";
+    test_game_info_ext.full_path = test_content_path;
+    test_game_info_ext.ext = "zip";
+    test_system_bios_zip = valid_system_bios;
+    test_system_bios_zip_size = valid_system_bios_size;
+    test_parent_bios_zip = valid_parent_bios;
+    test_parent_bios_zip_size = valid_parent_bios_size;
+    test_vfs_current_fault = TEST_VFS_NO_FAULT;
+    sound_mode = true;
+    check_load_error_messages_and_recovery();
+    CHECK(progress_sentinels_match(),
+          "failed firmware/archive loads and valid retries leave SRAM, state, and input files unchanged");
+    remove_progress_sentinels();
+
+    retro_deinit();
+    free(test_game_zip);
+    free(test_system_bios_zip);
+    test_game_zip = NULL;
+    test_system_bios_zip = NULL;
+    test_parent_bios_zip = NULL;
+    return failures == 0u ? 0 : 1;
 }
 
 static bool make_mvs_without_audio_bios(const uint8_t *input_content,
@@ -497,6 +1832,8 @@ static bool load_mvs_callback_fixture(const char *path) {
     audio_batch_calls = 0u;
     observed_audio_frames = 0u;
     sound_buttons = 0u;
+    sound_p2_buttons = 0u;
+    p2_input_queries = 0u;
     right_state = 0u;
     retro_set_environment(environment_callback);
     retro_set_video_refresh(video_callback);
@@ -1480,6 +2817,8 @@ static int run_continuation_production_contract(const char *content_path,
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--zip-adapter-contract") == 0)
+        return run_zip_adapter_contract();
     if (argc == 3 && strcmp(argv[1], "--write-save-fixture") == 0)
         return write_save_fixture(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--mvs-state") == 0)
@@ -1516,7 +2855,10 @@ int main(int argc, char **argv) {
     struct retro_system_info system_info;
     memset(&system_info, 0, sizeof(system_info));
     retro_get_system_info(&system_info);
-    CHECK(system_info.need_fullpath == false, "in-memory content is requested");
+    CHECK(build_identity_metadata_matches(&system_info),
+          "runtime identity and installed info metadata agree");
+    CHECK(system_info.need_fullpath && system_info.block_extract,
+          "global fullpath mode blocks frontend extraction while overrides enable memory content");
 
     CHECK(!retro_load_game(NULL), "no-content load is rejected");
     struct retro_game_info game = {NULL, content, CONTENT_BYTES, NULL};
@@ -1606,5 +2948,35 @@ int main(int argc, char **argv) {
     gn_destroy(native_reference);
     native_reference = NULL;
     retro_deinit();
+
+    test_content_override_available = false;
+    test_game_info_ext_available = false;
+    test_vfs_available = false;
+    test_system_directory_available = false;
+    retro_set_environment(environment_callback);
+    retro_set_video_refresh(video_callback);
+    retro_set_audio_sample(audio_callback);
+    retro_set_audio_sample_batch(audio_batch_callback);
+    retro_set_input_poll(input_poll_callback);
+    retro_set_input_state(input_state_callback);
+    retro_init();
+    const struct retro_game_info fullpath_game = {
+        argv[1], (const void *)(uintptr_t)1u, SIZE_MAX, NULL};
+    const unsigned old_fullpath_videos = video_calls;
+    const bool fullpath_loaded = retro_load_game(&fullpath_game);
+    CHECK(fullpath_loaded,
+          "unsupported override and game-info callbacks load GNFX through its fullpath");
+    if (fullpath_loaded) {
+        callback_frame_valid = false;
+        retro_run();
+        CHECK(video_calls == old_fullpath_videos + 1u && callback_frame_valid,
+              "legacy GNFX fullpath load produces a native frame");
+        retro_unload_game();
+    }
+    retro_deinit();
+    test_content_override_available = true;
+    test_game_info_ext_available = true;
+    test_vfs_available = true;
+    test_system_directory_available = true;
     return failures == 0u ? 0 : 1;
 }

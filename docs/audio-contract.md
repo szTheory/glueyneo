@@ -195,6 +195,102 @@ buffer or timing behavior. The callback harness exercises full, short, zero,
 over-reported, per-sample, absent-callback, reset, and unload/reload paths with
 the same generated sound guest and native comparison stream.
 
+## Phase 09 local LB2 route window
+
+The private LB2 audio comparison uses two cold runs with the same media, BIOS,
+core, configuration, target fighters and ordered pre-match inputs. After the
+sampled P1 Start row, the route holds neutral input through guest frame +253,
+requires a fresh paused How To Play capture on that row, sends one A row at +254,
+and releases at +255. It has no conditional second-page A retry. That timing gate
+prevents an early transition from leaving the tutorial visible during the later
+selector sequence.
+
+At the first active-match HUD, each run records one 120-guest-frame window. Rows
+1–40 use the fixed RIGHT 8 / neutral 1 / A 1 / neutral 30 exchange; rows 41–120
+are neutral. The omission run changes only the A row to neutral. The receipt
+requires equal cumulative sample counts for the shared first nine rows, exact
+callback PCM equality across that prefix, equal cumulative sample counts in
+each 30-row block, the post-action 30-row suffix and the full window, nonzero
+callback PCM in every block, and a nonempty, differing post-action suffix.
+Per-row callback counts remain bound to the guest-frame log and are retained
+for diagnosis; they may redistribute within those boundaries as instruction-
+cycle carry shifts a sample across adjacent video rows. Task-01 supplies the
+post-exchange visual-delta evidence; audio children
+do not spend frontend frames on another screenshot after row 40. They keep the
+guest paused through the remaining 80 neutral rows and stop after row 120, with
+no 121st schedule row. These checks establish submitted pre-device PCM only;
+they do not establish playback or a listener's experience.
+After row 120, the route sends Escape while paused and waits for a clean frontend
+exit so the recorder can finalize its WAV header. It verifies that the 120-row
+guest log is unchanged before parsing the recording; shutdown therefore adds no
+guest frame to the measured window. The selected LB2 media, captures, PCM and
+receipt remain private under `local/`.
+
+The Task-01 route wrapper pauses before each startup/selector/first-match screenshot
+and OCR request. Its first title capture follows the Credit release by 65 neutral
+guest rows, its first Character Select capture follows the How To Play release
+by 67 neutral rows, and its first two-player selector capture follows P2 Start
+release by 262 neutral rows. Each gate binds the capture to its actual guest
+sequence and verifies that the intervening sampled rows stayed neutral. Only a
+fresh image classified as unknown may trigger a one-second retry; a known but
+unexpected screen fails closed.
+
+The audio pair also has a separate private binding record that names the exact
+passing Task-01 route receipt and both audio-child receipts by digest. Before
+each child, it reloads and validates the private Task-01 manifest, receipt and
+captured files against the current media/core/tool/config identity. Audio
+children reuse that route's title, tutorial, selector, default-stage and
+post-exchange visual evidence; they do not take replacement screenshots for
+those checkpoints. Reused images are copied privately and tagged to their
+source receipt and capture index. Each child still takes one fresh active-HUD
+screenshot proving Kaede and Moriya, and records its own coherent active video
+and PCM evidence.
+
+Both children replay the exact 14 one-frame selector phases at the guest rows
+recorded by Task-01. Their process-local BSV remains active through startup and
+selection; pause and frame-advance commands do not replace its recorded masks.
+Each child's pause bounds, step arithmetic and neutral baseline rows are
+validated. Host pause timing and the number of alignment steps may differ, but
+the invariant guest baseline coordinates must match. The paired check also
+requires identical complete input, cycle, chip and sample-count records and
+PCM before the first active row; setup drift fails closed.
+Their selector input logs must match the Task-01 receipt exactly;
+the action child's first 40 active rows must match Task-01, and the omission
+child's only difference in that prefix is the designated A row. The binding
+pins the active-exchange start row from that receipt. A child whose fresh
+active-HUD capture arrives earlier advances only neutral guest rows until the
+pinned row is next; a child at or past the pinned row fails closed. Both
+120-row PCM windows therefore start on the same guest-frame phase, and callback
+sample counts are retained for every row. The comparator requires equal
+cumulative sample counts at the pre-action prefix, each 30-row block, the
+action suffix and the full window; it allows sample counts to redistribute
+between rows inside those boundaries. Exact prefix PCM, nonempty music blocks,
+and a different nonempty action suffix remain required.
+
+The Task-01 first active-match capture is scheduled 1,822 neutral guest rows
+after the freshly observed P2-confirmation capture, using the saved route
+timing. If that image is not the active HUD, the Task-01 route allows exactly
+one retry 60 neutral guest rows after the first capture. Audio mode takes one
+fresh active-HUD capture per child; an unclassified image fails that child.
+Before either Task-01 wait, it checks the 3,600-row guest reserve and estimates
+the 3,660-row frontend reserve. That estimate adds
+elapsed time from completed pause/capture/classification operations converted
+at 60 Hz, reserves the slowest measured capture plus pause-settling rows for
+each future screenshot, and keeps a 32-row safety margin. The rate conversion
+is an estimate, not an independent RetroArch frame counter. In audio mode, after
+a fresh active HUD is accepted, the wrapper checks that the complete 120-row
+window and pause headroom fit before starting the exchange. It starts the
+measured exchange immediately and checks the guest-row watchdog during
+pause confirmation, binds each capture to a stable guest/video boundary, and
+advances one neutral guest row before resuming after a rejected capture. The
+accepted first-match capture stays paused and starts the measured window on its
+next row. Private receipts record completed guest rows and capture-time estimate
+separately from the outer frontend ceiling. These guards retain the fixed
+32-capture budget, 3,600 guest-row ceiling, 3,660 frontend-frame ceiling and
+180-second per-run limit.
+RetroArch's outer `--max-frames` allowance remains 3,660, exactly 60 above the
+guest ceiling, and cannot admit extra guest rows.
+
 ## Qualified workloads and remaining sound evidence
 
 | Workload or stage | Current bounded evidence | Limit |
@@ -299,6 +395,39 @@ synthetic FM/SSG triplets through the production converter seam to check
 identical output across different source partitions. These synthetic samples
 are mathematical converter fixtures, not YM2610 recordings or game-derived
 goldens.
+
+## Last Blade 2 matched callback window
+
+The complete route, input alignment, 120-row window and callback-acceptance
+contract for this workload is defined in [Phase 09 local LB2 route window](#phase-09-local-lb2-route-window).
+The contract limits the measurement to callback PCM for the fixed first
+exchange. The earlier Plan 09-01 receipt and matched pair remain historical.
+On 2026-11-09, Plan 09-05 Task 02 passed a route at that day's source and
+matched action/omission pair on the pinned macOS arm64 RetroArch 1.22.2 setup.
+The route completed 3,432 guest rows and eight captures in 73.2 seconds. The
+action and omission children each completed 3,512 guest rows in 74.0 and 70.2
+seconds. Both 120-row callback windows began at guest frame 3,393 and contained
+97,321 stereo PCM frames at 48 kHz. The first nine rows matched exactly
+(7,299 PCM frames); the validated cumulative prefix, four 30-row blocks,
+post-action suffix, and full-window boundaries aligned. All four music blocks
+were nonzero, and the nonempty action suffix differed from the omission suffix.
+Per-row sample counts differed, as the contract permits. These are measured
+callback results before device playback; they do not establish physical audio
+output or a listener's experience. Later shared-helper and route-tool changes
+make those retained receipts fail current identity validation; the historical
+pass does not qualify today's source. Refresh input compatibility, route and
+audio evidence after source freeze. Task 03 continuation and SRAM-policy
+evidence subsequently passed at the settled source with privately retained
+receipts; this historical result alone still does not establish FRONT-04.
+The action and omission runs use the same base frontend configuration and a
+per-run append-config containing only that child's owner-only savestate
+directory. The receipt binds that override by digest, and the observed
+frontend savestate path must resolve inside the matching child output. This
+keeps replay state private to each cold run without changing the paired route
+settings.
+This matched pair does not establish full-game audio, broader sound-effects
+coverage, or hardware behavior; its exact identities and raw outputs remain in
+ignored local receipts.
 
 ## Evidence ancestry and limits
 

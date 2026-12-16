@@ -176,6 +176,16 @@ input or unsupported host is reported as a narrow blocked/unknown outcome; it
 does not substitute a public fixture or turn the private route into CI
 coverage.
 
+## Provider handoff for libfuturo
+
+The [libfuturo provider handoff](libfuturo-handoff.md) maps the native MVS SDK
+onto the pinned libfuturo `lf_*` interface at revision
+`3986194fecd41c8e45f7cf0e6d9f2b618898d567`. It is docs-only: no libfuturo
+adapter, registration, or paired launch/play/return route is implemented or
+qualified here, and libretro remains the working near-term path. The handoff
+names the required libfuturo-side extensions and keeps the native provider
+contract separate from the Libretro core/info package.
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:
@@ -194,9 +204,14 @@ four-document checker with measured values plus omission/contradiction
 controls. The shared portable and Darwin contract checks cover 13 table
 families; registration exercises missing, duplicate, extra, and appended
 contradiction mutations for each family (52 negative controls). It requires
-no human UAT.
+no human UAT. Each Python mode and the documentation replay additionally
+require their explicit class/method inventory: missing, extra or duplicate
+methods fail even when the remaining tests report positive assertions.
+The process and documentation checks cover explicit unload/destroy discard
+before the first publication, with no file written; active publication and
+unresolved outcomes continue to block those transitions.
 
-On this host the route passed 7/7 named tests (CTests) with 2,182 reported
+The historical Phase 05 execution receipt passed 7/7 named tests (CTests) with 2,182 reported
 assertions and 881 direct documentation assertions; its measured critical
 path was 235.110 seconds, including a 19-test observation replay with 1,308
 Python assertion calls. The executed identity was macOS 26.6.2 / Darwin
@@ -888,6 +903,17 @@ matrix exercises Linux Clang and GNU, macOS AppleClang, Windows MSVC, and Linux
 Clang sanitizer and fuzz lanes. This evidence qualifies only these named
 profiles. The declared CMake 3.20 floor, other compiler/platform combinations,
 original hardware behavior, and general game compatibility remain unqualified.
+
+The `mvs_import_fuzz_corpus` CTest has a 300-second normal timeout: the corpus
+measured 108.2 seconds on an M-series macOS host and hit the former 180-second
+bound at 180.05 seconds on a hosted `linux-clang` runner (run `49859472133`), so
+180 seconds was below the measured cost. The sanitizer build of the same corpus
+is allowed 900 seconds: one hosted run completed its whole suite in 576.9
+seconds and the next hit the former 600-second corpus bound at 600.12 seconds
+(run `49913811352`), so 600 seconds left no headroom for runner variance. The
+hosted macOS `mvs` CTest lane is allowed a bounded 900-second lane timeout for
+the known slow corpus run. No corpus member, assertion, or individual test
+bound is reduced.
 
 The exact local profile recorded by the committed-head Phase 03 matrix is
 AppleClang 21.0.0.21000101, macOS arm64 (`Darwin-26`), Apple SDK 26.5, CMake

@@ -1,0 +1,10 @@
+{
+  "command": "NO_COLOR=1 python3 /private/tmp/glueyneo06-prelude-red3.py",
+  "exitCode": 1,
+  "output": "test_scripted_start_stays_held_until_delayed_bios_poll (tests.mvs.test_mvs_qualification.ImporterTests.test_scripted_start_stays_held_until_delayed_bios_poll) ... FAIL\n\n======================================================================\nFAIL: test_scripted_start_stays_held_until_delayed_bios_poll (tests.mvs.test_mvs_qualification.ImporterTests.test_scripted_start_stays_held_until_delayed_bios_poll)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/jon/projects/glueyneo/tests/mvs/test_mvs_qualification.py\", line 2590, in test_scripted_start_stays_held_until_delayed_bios_poll\n    self.assertEqual(report.get(\"input_response\"), \"observed\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'not_observed' != 'observed'\n- not_observed\n? ----\n+ observed\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.647s\n\nFAILED (failures=1)\n",
+  "targetTest": "tests.mvs.test_mvs_qualification.ImporterTests.test_scripted_start_stays_held_until_delayed_bios_poll",
+  "targetFile": "tests/mvs/test_mvs_qualification.py",
+  "expected": "A watchdog-serviced synthetic BIOS delayed more than three frame budgets observes P1 Start held from frame 2 and reports its start indication.",
+  "actual": "With the one-frame Start event, the corrected BIOS delay completes after the event and reports input_response=not_observed.",
+  "semanticAssessment": "The named integration target builds/imports a rights-clear synthetic guest and invokes the maintained native qualifier. The guest's nested DBRA loop uses corrected post-opcode displacements, pets the MVS watchdog before its finite wait, then performs the Start poll. The target fails on the intended input_response assertion because a one-frame Start pulse expires before this delayed poll; there is no import, compile, loop, or watchdog-reset failure."
+}

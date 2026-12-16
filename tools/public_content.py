@@ -43,7 +43,10 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/cmake/test_state_test_metadata.py",
     "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",
     "tests/consumers/header.cpp", "tests/consumers/test_exports.py",
-    "tests/consumers/test_release_consumer.py", "tests/cpu/guest_fixture.c",
+    "tests/consumers/test_release_consumer.py",
+    "tests/consumers/test_libfuturo_handoff.py",
+    "tests/consumers/test_phase10_report.py",
+    "tests/consumers/test_verify_delivered_player.py", "tests/cpu/guest_fixture.c",
     "tests/cpu/guest_fixture.h", "tests/cpu/isolation_fixture.h",
     "tests/cpu/isolation_negative.py", "tests/cpu/negative.py",
     "tests/cpu/state_negative.py", "tests/cpu/test_acceptance.py",
@@ -68,7 +71,14 @@ TEST_SOURCE_PATHS = frozenset({
     "tests/sdk/test_support.h", "tests/workflow/test_ci_policy.py",
     "tests/workflow/test_phase01_admission.py", "tests/workflow/test_phase01_docs.py",
     "tests/workflow/test_app_scope.py", "tests/workflow/test_release_build_reuse.py", "tests/workflow/test_release_identity.py",
-    "tests/workflow/test_public_content.py", "tests/workflow/test_release_recovery.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_phase08_completion.py", "tests/workflow/test_public_content.py",
+    "tests/workflow/test_phase08_prohibitions.py",
+    "tests/workflow/phase08-prohibition-actual-zip.test.cjs",
+    "tests/workflow/phase08-prohibition-firmware.test.cjs",
+    "tests/workflow/phase08-prohibition-privacy.test.cjs",
+    "tests/workflow/phase08-prohibition-publication.test.cjs",
+    "tests/workflow/phase08-prohibition-scope.test.cjs",
+    "tests/workflow/test_release_recovery.py",
 })
 
 PRIVACY_RULES = (
@@ -99,14 +109,6 @@ SOURCE_FINDING_DISPOSITIONS = {
         "rules": {"private-identity"},
         "reason": "upstream public copyright contacts in unchanged zlib.h at da607da739fa6047df13e66a2af6b8bec7c2a498",
     },
-    ("tests/libretro/retroarch_smoke.py", "a2ee8649681ab38113d6d1f23241119503083be395ae7f2bba687523cf374f1d"): {
-        "rules": {"machine-identifier"},
-        "reason": "serial is a zero-initialized Carbon ProcessSerialNumber local variable, not a host identifier value",
-    },
-    ("tests/consumers/test_example_docs.py", "5dcfdcf13cfeff8d9529ecfc7746edce959bb505305ed7de2bdae3cb03f20d5b"): {
-        "rules": {"private-url"},
-        "reason": "the offline guide regression binds staged target sources and C17 metadata emitted by CMake, while retaining a synthetic localhost port-9 proxy; exact path and bytes are bound",
-    },
 }
 # Exact immutable history objects audited as bounded false positives. These
 # dispositions are tied to object IDs, not paths or rule classes globally:
@@ -114,51 +116,6 @@ SOURCE_FINDING_DISPOSITIONS = {
 # redaction tests contain synthetic identity/path canaries. A changed blob is
 # scanned.
 HISTORY_FINDING_DISPOSITIONS = {
-    "1c8033be6e079de0794a6f82b13e0c3779c6797c": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact reviewed Visual Studio guide test blob retains its synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "f295b390cadcb34a50c8ece59e67996041cab213": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact strict-selector alias regressions retain the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "90216ee3217f034dac3d19bee5918b9c86cfda5a": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact tokenized compile-policy regression retains the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "568f4b5e118528b9550925ed93b1c57047a86111": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact staged source-closure regression retains the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "c9d1ec68556b640056a27c2d4196ca5f768d1f60": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact target source-origin and Release compile-policy regression retains the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "2e70f80d961045ec8f6476e4cb0cbc3b04407a06": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact per-target Release compile metadata regression retains the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "6e5a3ec0fb8fdc78cf0aef433f78d18e9d502356": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact generator-neutral compile metadata regression retains the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "289e06a48018d46bdf571800c4b10ef05a56633b": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact Windows child-process fix retains the offline test synthetic localhost port-9 proxy; path and blob are bound",
-    },
-    "3d0b0de0ee4b7ccb132edd0f0d39d41f101b55b0": {
-        "path": "tests/consumers/test_example_docs.py",
-        "rules": {"personal-path", "private-url"},
-        "reason": "exact intermediate Windows launcher diagnostic test bytes contain synthetic path canaries and the offline test localhost port-9 proxy; path and blob are bound",
-    },
-    "747fd5525479af237b24e8e1cbdae38c4a8c865e": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact intermediate guide regression bytes retain the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
-    "a3d2ee98203fc48c505323f163aa4388f92b743e": {
-        "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
-        "reason": "exact Windows launcher regression bytes retain the offline documentation test synthetic localhost port-9 proxy; path and blob identity are bound",
-    },
     "8ebe5d0c04f914d2aeb92b3947c877fba746cc16": {
         "path": "tests/consumers/test_example_docs.py", "rules": {"private-url"},
         "reason": "exact updated multi-config guide regression bytes retain the offline test synthetic localhost port-9 proxy; path and blob identity are bound",
@@ -654,6 +611,44 @@ def validate_inventory(inventory: Any, actual: dict[str, bytes]) -> dict[str, An
             "inventory_sha256": sha256_bytes(canonical_bytes(inventory))}
 
 
+def _validate_history_base(root: Path, base: str) -> None:
+    """Require a full commit ID that is an ancestor of the scanned head."""
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base) is None:
+        raise ContentError("history-base", "history base is not a full commit ID")
+    try:
+        result = subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"],
+                                cwd=root, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, check=False, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ContentError("history-base", "history base could not be verified") from error
+    if result.returncode != 0:
+        raise ContentError("history-base", "history base is not an ancestor of the scanned head")
+
+
+def _git_history_metadata(root: Path, revision: str) -> bytes:
+    """Scan only commit subjects, authors and changed paths for the selected range.
+
+    The delivered source tree is scanned separately by ``scan_inputs``. This
+    mode deliberately does not read historical blob bodies or commit message
+    bodies, so the pre-release gate covers the delivered content plus the new
+    commit subjects/authors/paths without being dominated by already-public
+    history.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "log", revision, "--name-only",
+             "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s"],
+            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            check=False, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ContentError("history-unreadable", "publishable commit metadata could not be inspected") from error
+    if result.returncode or not result.stdout:
+        raise ContentError("history-unreadable", "publishable history is empty or unavailable")
+    if len(result.stdout) > MAX_TOTAL_BYTES:
+        raise ContentError("history-limit", "publishable history metadata exceeds the byte limit")
+    return result.stdout
+
+
 def _git_history(root: Path, revision: str = "--all") -> tuple[bytes, list[dict[str, Any]], int, int]:
     """Scan reachable commit metadata and every unique reachable blob body."""
     try:
@@ -801,7 +796,8 @@ def _scan_blob(data: bytes, location: str) -> dict[str, Any]:
 
 def scan_inputs(*, root: Path = ROOT, paths: list[str] | None = None,
                 logs: list[Path] | None = None, archives: list[Path] | None = None,
-                history_text: str | None = None, history_revision: str = "--all") -> dict[str, Any]:
+                history_text: str | None = None, history_revision: str = "--all",
+                history_base: str | None = None) -> dict[str, Any]:
     """Scan source, history, captured logs and each supplied release archive."""
     root = root.resolve()
     selected = paths if paths is not None else _git_source_paths(root)
@@ -809,6 +805,11 @@ def scan_inputs(*, root: Path = ROOT, paths: list[str] | None = None,
     rights = validate_repository_inventory(root) if paths is None else None
     if history_text is not None:
         history_data = history_text.encode()
+        history = _scan_blob(history_data, "history/commit-metadata")
+        history_dispositions = []
+    elif history_base is not None:
+        _validate_history_base(root, history_base)
+        history_data = _git_history_metadata(root, f"{history_base}..HEAD")
         history = _scan_blob(history_data, "history/commit-metadata")
         history_dispositions = []
     else:
@@ -848,10 +849,17 @@ def scan_inputs(*, root: Path = ROOT, paths: list[str] | None = None,
             "counts": counts, "detector_negative_only": True,
             "coverage": {"logs_supplied": len(log_rows), "archives_supplied": len(archive_rows),
                          "history_mode": ("synthetic supplied input" if history_text is not None
+                                          else "new since base (metadata only)" if history_base is not None
                                           else "all reachable refs" if history_revision == "--all"
                                           else "selected revision"),
-                         "history_revision": history_revision if history_text is None else None,
-                         "history_scope": "objects available in this checkout" if history_text is None else None},
+                         "history_revision": (None if history_text is not None
+                                              else f"{history_base}..HEAD" if history_base is not None
+                                              else history_revision),
+                         "history_base": history_base if history_text is None else None,
+                         "history_blob_bodies_scanned": history_text is None and history_base is None,
+                         "history_scope": ("delivered source tree plus new commit metadata; historical blob bodies excluded"
+                                           if history_base is not None
+                                           else "objects available in this checkout" if history_text is None else None)},
             "limits": {"file_bytes": MAX_FILE_BYTES, "total_bytes": MAX_TOTAL_BYTES,
                        "archive_members": MAX_MEMBERS, "source_files": MAX_SOURCE_FILES,
                        "history_objects": MAX_HISTORY_OBJECTS}}
@@ -863,11 +871,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log", type=Path, action="append", default=[])
     parser.add_argument("--archive", type=Path, action="append", default=[])
     parser.add_argument("--history-revision", default="--all")
+    parser.add_argument("--history-base",
+                        help="scan only commit metadata new since this full commit ID")
     parser.add_argument("--json", type=Path, help="write canonical redacted JSON report here")
     args = parser.parse_args(argv)
     try:
         report = scan_inputs(root=args.root, logs=args.log, archives=args.archive,
-                             history_revision=args.history_revision)
+                             history_revision=args.history_revision,
+                             history_base=args.history_base)
     except ContentError as error:
         report = {"schema": 1, "outcome": "fail", "reason": error.reason,
                   "message": str(error), "detector_negative_only": True}

@@ -1,0 +1,661 @@
+[
+  {
+    "archive": "glueyneo-sdk-0.2.1-macos-arm64.tar.gz",
+    "artifact_manifest": {
+      "architecture": "arm64",
+      "assets": [
+        {
+          "path": "LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "README.md",
+          "sha256": "1ae2b81854c490a403256f31348f4e3ce5f45125fbcb943326bcfed0f754f4b8",
+          "size": 9368
+        },
+        {
+          "path": "consumer-example/source/.release-please-manifest.json",
+          "sha256": "47782935da4bf180afb7d35e64010d945987eb4ac7fcbb742b8974cee06bb253",
+          "size": 19
+        },
+        {
+          "path": "consumer-example/source/CMakeLists.txt",
+          "sha256": "ab35c9e4019fdb1998b1db041751efa281095daf3c0849d8f5f09345b113c0fb",
+          "size": 1287
+        },
+        {
+          "path": "consumer-example/source/diagnostic.c",
+          "sha256": "5a1f62d10836215c07054fae848fd75dd988623d49c8dadc610ff851061c12c1",
+          "size": 7844
+        },
+        {
+          "path": "consumer-example/source/header.cpp",
+          "sha256": "f5c6fb972fafc2ca814db0708f9ce0b89dda65046349260b46e84028a0f9c03f",
+          "size": 579
+        },
+        {
+          "path": "licenses/Unity-LICENSE.txt",
+          "sha256": "ec6cf55f05ba2aa538b9677b2481b9ac14a87c63594fce8a0677d4f71c583980",
+          "size": 1118
+        },
+        {
+          "path": "shared/bin/glueyneo-diagnostic",
+          "sha256": "d1ef067a1ab70ead3745b302428df57428b59777957affe2bd9fafb2e63deaa8",
+          "size": 34480
+        },
+        {
+          "path": "shared/include/glueyneo/glueyneo.h",
+          "sha256": "15b644ebce2492d785a5222a9d7725ee9420a096a560fdc2ae2089b1e1be3c04",
+          "size": 8446
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoConfig.cmake",
+          "sha256": "aa753a996cf1a29b40937f987c22a47e68de2180d43d1fd821be8093e28cef9f",
+          "size": 1008
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoConfigVersion.cmake",
+          "sha256": "e8204c044f7c941922d7d2405aae7338f5c0434cdf0bd4493c36c5006b1e6db1",
+          "size": 2762
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoTargets-release.cmake",
+          "sha256": "17336a6c84e067d11a29d4f2bd639a09c175b1eac25619ce329aee800e062857",
+          "size": 878
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoTargets.cmake",
+          "sha256": "2ea27a553f466a1dc2f7c2220b2a7b885b659375a727b60bdc2c8c6f2a47fefa",
+          "size": 4209
+        },
+        {
+          "path": "shared/lib/libglueyneo.dylib",
+          "sha256": "519493961da2ed4707031c08f605c7a603b6db102a94607bc9324b42df64d899",
+          "size": 52016
+        },
+        {
+          "path": "shared/lib/libretro/glueyneo_libretro.dylib",
+          "sha256": "d9b3abee9d5bf00131f4d1fd2ba62dd4f43df2125f526f7f978fb4cc8517f953",
+          "size": 53544
+        },
+        {
+          "path": "shared/share/glueyneo/diagnostic-original-a.bin",
+          "sha256": "495eb195089d0ee7e73f4090514980b47a5fd4a55869d9e7f46376bce1646948",
+          "size": 522
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/chips/NOTICE.md",
+          "sha256": "7dd4e16143862a05b9e4f913f8886093a696ebd258090537edb1bb5584ee4aec",
+          "size": 1500
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/libretro/NOTICE.md",
+          "sha256": "982e1e5cdb844c1c98cd3073228f49226edd67a64e26536e9a518cc31b532880",
+          "size": 408
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/libretro/libretro.h",
+          "sha256": "c928d8f176b4e4bc45ee2a41ef236d25cc19e9bc2abc2e2e4c32cf08d6423801",
+          "size": 327773
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/ymfm/LICENSE",
+          "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c",
+          "size": 1519
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/ymfm/NOTICE.md",
+          "sha256": "b25d96a38bb5bd8bcba599ecd38dc5ce4255efdb6d369cb90c6970725dd7cba5",
+          "size": 5175
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/zlib/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          "size": 1002
+        },
+        {
+          "path": "static/bin/glueyneo-diagnostic",
+          "sha256": "d574cb602a472ce111c3db80d9dcf035c143ae26e8d635311f0af2c31415c13a",
+          "size": 52752
+        },
+        {
+          "path": "static/include/glueyneo/glueyneo.h",
+          "sha256": "15b644ebce2492d785a5222a9d7725ee9420a096a560fdc2ae2089b1e1be3c04",
+          "size": 8446
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoConfig.cmake",
+          "sha256": "aa753a996cf1a29b40937f987c22a47e68de2180d43d1fd821be8093e28cef9f",
+          "size": 1008
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoConfigVersion.cmake",
+          "sha256": "e8204c044f7c941922d7d2405aae7338f5c0434cdf0bd4493c36c5006b1e6db1",
+          "size": 2762
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoTargets-release.cmake",
+          "sha256": "6234b481f819009b20ec671911c1b5644ee149b0abcefc4deba604065ebc75d3",
+          "size": 865
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoTargets.cmake",
+          "sha256": "f84d54b0bddcba72c145adff86729fea235d051626ea889cb6e9bd69450f10a3",
+          "size": 4159
+        },
+        {
+          "path": "static/lib/libglueyneo.a",
+          "sha256": "986bdc707219fe9c5ff6de2249887d653470bc4f499bc7a80589997f7c47e6fe",
+          "size": 31712
+        },
+        {
+          "path": "static/lib/libretro/glueyneo_libretro.dylib",
+          "sha256": "d9b3abee9d5bf00131f4d1fd2ba62dd4f43df2125f526f7f978fb4cc8517f953",
+          "size": 53544
+        },
+        {
+          "path": "static/share/glueyneo/diagnostic-original-a.bin",
+          "sha256": "495eb195089d0ee7e73f4090514980b47a5fd4a55869d9e7f46376bce1646948",
+          "size": 522
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/chips/NOTICE.md",
+          "sha256": "7dd4e16143862a05b9e4f913f8886093a696ebd258090537edb1bb5584ee4aec",
+          "size": 1500
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/libretro/NOTICE.md",
+          "sha256": "982e1e5cdb844c1c98cd3073228f49226edd67a64e26536e9a518cc31b532880",
+          "size": 408
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/libretro/libretro.h",
+          "sha256": "c928d8f176b4e4bc45ee2a41ef236d25cc19e9bc2abc2e2e4c32cf08d6423801",
+          "size": 327773
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/ymfm/LICENSE",
+          "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c",
+          "size": 1519
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/ymfm/NOTICE.md",
+          "sha256": "b25d96a38bb5bd8bcba599ecd38dc5ce4255efdb6d369cb90c6970725dd7cba5",
+          "size": 5175
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/zlib/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          "size": 1002
+        }
+      ],
+      "cmake": "cmake version 4.4.3",
+      "compiler": {
+        "id": "AppleClang",
+        "path_basename": "cc",
+        "version": "17.0.0.17000013"
+      },
+      "configuration": "Release",
+      "platform": "Darwin",
+      "schema_version": 1,
+      "source_archive": {
+        "name": "glueyneo-source-0.2.1.tar.gz",
+        "sha256": "f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607"
+      },
+      "source_commit": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+      "version": "0.2.1"
+    }
+  },
+  {
+    "archive": "glueyneo-sdk-0.2.1-windows-x86_64.tar.gz",
+    "artifact_manifest": {
+      "architecture": "AMD64",
+      "assets": [
+        {
+          "path": "consumer-example/source/.release-please-manifest.json",
+          "sha256": "47782935da4bf180afb7d35e64010d945987eb4ac7fcbb742b8974cee06bb253",
+          "size": 19
+        },
+        {
+          "path": "consumer-example/source/CMakeLists.txt",
+          "sha256": "ab35c9e4019fdb1998b1db041751efa281095daf3c0849d8f5f09345b113c0fb",
+          "size": 1287
+        },
+        {
+          "path": "consumer-example/source/diagnostic.c",
+          "sha256": "5a1f62d10836215c07054fae848fd75dd988623d49c8dadc610ff851061c12c1",
+          "size": 7844
+        },
+        {
+          "path": "consumer-example/source/header.cpp",
+          "sha256": "f5c6fb972fafc2ca814db0708f9ce0b89dda65046349260b46e84028a0f9c03f",
+          "size": 579
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "licenses/Unity-LICENSE.txt",
+          "sha256": "ec6cf55f05ba2aa538b9677b2481b9ac14a87c63594fce8a0677d4f71c583980",
+          "size": 1118
+        },
+        {
+          "path": "README.md",
+          "sha256": "1ae2b81854c490a403256f31348f4e3ce5f45125fbcb943326bcfed0f754f4b8",
+          "size": 9368
+        },
+        {
+          "path": "shared/bin/glueyneo-diagnostic.exe",
+          "sha256": "4316e3211867b915dcd359f8cad3e52fe4b5745810b31273e9770d9b45285692",
+          "size": 15360
+        },
+        {
+          "path": "shared/bin/glueyneo.dll",
+          "sha256": "3f3d8c7a27d7419f8b9541c977e35a69d7b0f7901dc57051dcc565d1000359ac",
+          "size": 37888
+        },
+        {
+          "path": "shared/include/glueyneo/glueyneo.h",
+          "sha256": "15b644ebce2492d785a5222a9d7725ee9420a096a560fdc2ae2089b1e1be3c04",
+          "size": 8446
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoConfig.cmake",
+          "sha256": "f63c0ebbd1b0e5a988770e78b1f5c12e0c70b9a1c5a01da6838cab995fcda36d",
+          "size": 1037
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoConfigVersion.cmake",
+          "sha256": "a52650683d0591be007aef1627b86fd5bec7e00dab750ee63d250f6400bfeda4",
+          "size": 2827
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoTargets-release.cmake",
+          "sha256": "e86a65021dc99a9a9f9d04672004f9b33382038d30c4c4c6ef91a3c0036d9c16",
+          "size": 934
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoTargets.cmake",
+          "sha256": "1c893a6b2feb66836644eddd34a66637f80317323367f01be9a419327bd536eb",
+          "size": 4316
+        },
+        {
+          "path": "shared/lib/glueyneo.lib",
+          "sha256": "d1fd5abb52383c8201ffdbd9f844f7871c8028d22405e0125ca8ac7048f23e5a",
+          "size": 3744
+        },
+        {
+          "path": "shared/lib/libretro/glueyneo_libretro.dll",
+          "sha256": "3ce877f7fdecf81803797e75135a55fcfac8e74a5ebd9df0e50621fa22ade0e8",
+          "size": 37888
+        },
+        {
+          "path": "shared/share/glueyneo/diagnostic-original-a.bin",
+          "sha256": "495eb195089d0ee7e73f4090514980b47a5fd4a55869d9e7f46376bce1646948",
+          "size": 522
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/chips/NOTICE.md",
+          "sha256": "7dd4e16143862a05b9e4f913f8886093a696ebd258090537edb1bb5584ee4aec",
+          "size": 1500
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/libretro/libretro.h",
+          "sha256": "c928d8f176b4e4bc45ee2a41ef236d25cc19e9bc2abc2e2e4c32cf08d6423801",
+          "size": 327773
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/libretro/NOTICE.md",
+          "sha256": "982e1e5cdb844c1c98cd3073228f49226edd67a64e26536e9a518cc31b532880",
+          "size": 408
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/ymfm/LICENSE",
+          "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c",
+          "size": 1519
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/ymfm/NOTICE.md",
+          "sha256": "b25d96a38bb5bd8bcba599ecd38dc5ce4255efdb6d369cb90c6970725dd7cba5",
+          "size": 5175
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/zlib/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          "size": 1002
+        },
+        {
+          "path": "static/bin/glueyneo-diagnostic.exe",
+          "sha256": "3e734ab560d5c535049dcb26220aadc11e8b243d188fd4dc6615d1a0b3ea433f",
+          "size": 39936
+        },
+        {
+          "path": "static/include/glueyneo/glueyneo.h",
+          "sha256": "15b644ebce2492d785a5222a9d7725ee9420a096a560fdc2ae2089b1e1be3c04",
+          "size": 8446
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoConfig.cmake",
+          "sha256": "f63c0ebbd1b0e5a988770e78b1f5c12e0c70b9a1c5a01da6838cab995fcda36d",
+          "size": 1037
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoConfigVersion.cmake",
+          "sha256": "a52650683d0591be007aef1627b86fd5bec7e00dab750ee63d250f6400bfeda4",
+          "size": 2827
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoTargets-release.cmake",
+          "sha256": "c89c3fe91ffd254798a2bf3f81a56ce81538a6030b07da3b8d3c341a75e7fa32",
+          "size": 882
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoTargets.cmake",
+          "sha256": "7eb260e281b0536b0ed09451871cd7d46647ebc8fde8b24310c618a03ef3db51",
+          "size": 4265
+        },
+        {
+          "path": "static/lib/glueyneo.lib",
+          "sha256": "0282479c8acf72ca3fbbec0fbaffd002ee7fc0ac75d48ad87be8ca8c664e21a0",
+          "size": 75520
+        },
+        {
+          "path": "static/lib/libretro/glueyneo_libretro.dll",
+          "sha256": "fe1ee12331457ed082e13ed7041ab968e84d45621f97245dd790c7883c5d8f64",
+          "size": 37888
+        },
+        {
+          "path": "static/share/glueyneo/diagnostic-original-a.bin",
+          "sha256": "495eb195089d0ee7e73f4090514980b47a5fd4a55869d9e7f46376bce1646948",
+          "size": 522
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/chips/NOTICE.md",
+          "sha256": "7dd4e16143862a05b9e4f913f8886093a696ebd258090537edb1bb5584ee4aec",
+          "size": 1500
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/libretro/libretro.h",
+          "sha256": "c928d8f176b4e4bc45ee2a41ef236d25cc19e9bc2abc2e2e4c32cf08d6423801",
+          "size": 327773
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/libretro/NOTICE.md",
+          "sha256": "982e1e5cdb844c1c98cd3073228f49226edd67a64e26536e9a518cc31b532880",
+          "size": 408
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/ymfm/LICENSE",
+          "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c",
+          "size": 1519
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/ymfm/NOTICE.md",
+          "sha256": "b25d96a38bb5bd8bcba599ecd38dc5ce4255efdb6d369cb90c6970725dd7cba5",
+          "size": 5175
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/zlib/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          "size": 1002
+        }
+      ],
+      "cmake": "cmake version 4.4.4",
+      "compiler": {
+        "id": "MSVC",
+        "path_basename": "cl.exe",
+        "version": "19.51.36260.0"
+      },
+      "configuration": "Release",
+      "platform": "Windows",
+      "schema_version": 1,
+      "source_archive": {
+        "name": "glueyneo-source-0.2.1.tar.gz",
+        "sha256": "f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607"
+      },
+      "source_commit": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+      "version": "0.2.1"
+    }
+  },
+  {
+    "archive": "glueyneo-sdk-0.2.1-linux-x86_64.tar.gz",
+    "artifact_manifest": {
+      "architecture": "x86_64",
+      "assets": [
+        {
+          "path": "LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "README.md",
+          "sha256": "1ae2b81854c490a403256f31348f4e3ce5f45125fbcb943326bcfed0f754f4b8",
+          "size": 9368
+        },
+        {
+          "path": "consumer-example/source/.release-please-manifest.json",
+          "sha256": "47782935da4bf180afb7d35e64010d945987eb4ac7fcbb742b8974cee06bb253",
+          "size": 19
+        },
+        {
+          "path": "consumer-example/source/CMakeLists.txt",
+          "sha256": "ab35c9e4019fdb1998b1db041751efa281095daf3c0849d8f5f09345b113c0fb",
+          "size": 1287
+        },
+        {
+          "path": "consumer-example/source/diagnostic.c",
+          "sha256": "5a1f62d10836215c07054fae848fd75dd988623d49c8dadc610ff851061c12c1",
+          "size": 7844
+        },
+        {
+          "path": "consumer-example/source/header.cpp",
+          "sha256": "f5c6fb972fafc2ca814db0708f9ce0b89dda65046349260b46e84028a0f9c03f",
+          "size": 579
+        },
+        {
+          "path": "licenses/Unity-LICENSE.txt",
+          "sha256": "ec6cf55f05ba2aa538b9677b2481b9ac14a87c63594fce8a0677d4f71c583980",
+          "size": 1118
+        },
+        {
+          "path": "shared/bin/glueyneo-diagnostic",
+          "sha256": "08305d8a795ed76bd2a3e1e6fd274f42a26760783ea4ff7663189d9733a36c6b",
+          "size": 16784
+        },
+        {
+          "path": "shared/include/glueyneo/glueyneo.h",
+          "sha256": "15b644ebce2492d785a5222a9d7725ee9420a096a560fdc2ae2089b1e1be3c04",
+          "size": 8446
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoConfig.cmake",
+          "sha256": "aa753a996cf1a29b40937f987c22a47e68de2180d43d1fd821be8093e28cef9f",
+          "size": 1008
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoConfigVersion.cmake",
+          "sha256": "e8204c044f7c941922d7d2405aae7338f5c0434cdf0bd4493c36c5006b1e6db1",
+          "size": 2762
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoTargets-release.cmake",
+          "sha256": "81483eb14ecc38374706de966215bbe246c4f3b1c2dc5925f2d85933898f2e04",
+          "size": 862
+        },
+        {
+          "path": "shared/lib/cmake/Glueyneo/GlueyneoTargets.cmake",
+          "sha256": "e9de200cfc992acb7de8108778bc8188084d34368286507b7caee78fc9621877",
+          "size": 4210
+        },
+        {
+          "path": "shared/lib/libglueyneo.so",
+          "sha256": "c54b0392dba7aa46540fbc5d58ab90026c4c08eac3e249d4d166a34cae9668e3",
+          "size": 46112
+        },
+        {
+          "path": "shared/lib/libretro/glueyneo_libretro.so",
+          "sha256": "2e2b49994b597a5ce96089a125cdc79ad2ad2a06c93303ecec47a418364e1259",
+          "size": 51744
+        },
+        {
+          "path": "shared/share/glueyneo/diagnostic-original-a.bin",
+          "sha256": "495eb195089d0ee7e73f4090514980b47a5fd4a55869d9e7f46376bce1646948",
+          "size": 522
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/chips/NOTICE.md",
+          "sha256": "7dd4e16143862a05b9e4f913f8886093a696ebd258090537edb1bb5584ee4aec",
+          "size": 1500
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/libretro/NOTICE.md",
+          "sha256": "982e1e5cdb844c1c98cd3073228f49226edd67a64e26536e9a518cc31b532880",
+          "size": 408
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/libretro/libretro.h",
+          "sha256": "c928d8f176b4e4bc45ee2a41ef236d25cc19e9bc2abc2e2e4c32cf08d6423801",
+          "size": 327773
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/ymfm/LICENSE",
+          "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c",
+          "size": 1519
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/ymfm/NOTICE.md",
+          "sha256": "b25d96a38bb5bd8bcba599ecd38dc5ce4255efdb6d369cb90c6970725dd7cba5",
+          "size": 5175
+        },
+        {
+          "path": "shared/share/licenses/Glueyneo/zlib/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          "size": 1002
+        },
+        {
+          "path": "static/bin/glueyneo-diagnostic",
+          "sha256": "fe126206b95ebaaa857b48cdc9f2f716246c4f4e84a865eb53367aa43a2e2af2",
+          "size": 51248
+        },
+        {
+          "path": "static/include/glueyneo/glueyneo.h",
+          "sha256": "15b644ebce2492d785a5222a9d7725ee9420a096a560fdc2ae2089b1e1be3c04",
+          "size": 8446
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoConfig.cmake",
+          "sha256": "aa753a996cf1a29b40937f987c22a47e68de2180d43d1fd821be8093e28cef9f",
+          "size": 1008
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoConfigVersion.cmake",
+          "sha256": "e8204c044f7c941922d7d2405aae7338f5c0434cdf0bd4493c36c5006b1e6db1",
+          "size": 2762
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoTargets-release.cmake",
+          "sha256": "6234b481f819009b20ec671911c1b5644ee149b0abcefc4deba604065ebc75d3",
+          "size": 865
+        },
+        {
+          "path": "static/lib/cmake/Glueyneo/GlueyneoTargets.cmake",
+          "sha256": "c12b60aa4c6b95204e3da1df2962542f0e118448fa749f6e6f154d397345b940",
+          "size": 4160
+        },
+        {
+          "path": "static/lib/libglueyneo.a",
+          "sha256": "a653693cb16fbf198dd52ecf0ef251501ae11882763396e0604d695024f2f1b0",
+          "size": 41508
+        },
+        {
+          "path": "static/lib/libretro/glueyneo_libretro.so",
+          "sha256": "2e2b49994b597a5ce96089a125cdc79ad2ad2a06c93303ecec47a418364e1259",
+          "size": 51744
+        },
+        {
+          "path": "static/share/glueyneo/diagnostic-original-a.bin",
+          "sha256": "495eb195089d0ee7e73f4090514980b47a5fd4a55869d9e7f46376bce1646948",
+          "size": 522
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/LICENSE",
+          "sha256": "9dad75e7582e12fb43b0d1deeca3e3469757f94f0225b798cb659c1980661ec7",
+          "size": 1078
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/chips/NOTICE.md",
+          "sha256": "7dd4e16143862a05b9e4f913f8886093a696ebd258090537edb1bb5584ee4aec",
+          "size": 1500
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/libretro/NOTICE.md",
+          "sha256": "982e1e5cdb844c1c98cd3073228f49226edd67a64e26536e9a518cc31b532880",
+          "size": 408
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/libretro/libretro.h",
+          "sha256": "c928d8f176b4e4bc45ee2a41ef236d25cc19e9bc2abc2e2e4c32cf08d6423801",
+          "size": 327773
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/ymfm/LICENSE",
+          "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c",
+          "size": 1519
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/ymfm/NOTICE.md",
+          "sha256": "b25d96a38bb5bd8bcba599ecd38dc5ce4255efdb6d369cb90c6970725dd7cba5",
+          "size": 5175
+        },
+        {
+          "path": "static/share/licenses/Glueyneo/zlib/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          "size": 1002
+        }
+      ],
+      "cmake": "cmake version 3.31.6",
+      "compiler": {
+        "id": "GNU",
+        "path_basename": "cc",
+        "version": "13.3.0"
+      },
+      "configuration": "Release",
+      "platform": "Linux",
+      "schema_version": 1,
+      "source_archive": {
+        "name": "glueyneo-source-0.2.1.tar.gz",
+        "sha256": "f098e6d6b9d2a1a5cf6ff2a39e4b94ab73b196a79f92ffdb6c50010ef5526607"
+      },
+      "source_commit": "fdc241e0f554d61c7a270cad141fd51c2aa2b334",
+      "version": "0.2.1"
+    }
+  }
+]

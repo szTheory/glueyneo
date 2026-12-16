@@ -207,7 +207,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-matrix-${{ matrix.name }}
-          path: build/release-assets/*.tar.gz
+          path: build/release-assets/*
           if-no-files-found: error
           retention-days: 3
 
@@ -275,6 +275,12 @@ jobs:
           cp "build/release-matrix/release-matrix-linux-x86_64/glueyneo-sdk-${RELEASE_VERSION}-linux-x86_64.tar.gz" build/release-assets/
           cp "build/release-matrix/release-matrix-macos-arm64/glueyneo-sdk-${RELEASE_VERSION}-macos-arm64.tar.gz" build/release-assets/
           cp "build/release-matrix/release-matrix-windows-x86_64/glueyneo-sdk-${RELEASE_VERSION}-windows-x86_64.tar.gz" build/release-assets/
+          cp "build/release-matrix/release-matrix-linux-x86_64/glueyneo-player-${RELEASE_VERSION}-linux-x86_64.tar.gz" build/release-assets/
+          cp "build/release-matrix/release-matrix-linux-x86_64/glueyneo-player-${RELEASE_VERSION}-linux-x86_64.tar.gz.sha256" build/release-assets/
+          cp "build/release-matrix/release-matrix-macos-arm64/glueyneo-player-${RELEASE_VERSION}-macos-arm64.tar.gz" build/release-assets/
+          cp "build/release-matrix/release-matrix-macos-arm64/glueyneo-player-${RELEASE_VERSION}-macos-arm64.tar.gz.sha256" build/release-assets/
+          cp "build/release-matrix/release-matrix-windows-x86_64/glueyneo-player-${RELEASE_VERSION}-windows-x86_64.tar.gz" build/release-assets/
+          cp "build/release-matrix/release-matrix-windows-x86_64/glueyneo-player-${RELEASE_VERSION}-windows-x86_64.tar.gz.sha256" build/release-assets/
           python3 tools/release_manifest.py release-manifest --repo . --commit "$RELEASE_COMMIT" --version "$RELEASE_VERSION" --output-dir build/release-assets
           cp build/release-assets/release-manifest.json build/expected-release-manifest.json
           if [[ "$REUSING_BUILDS" == "true" ]]; then
@@ -413,6 +419,9 @@ jobs:
           set -euo pipefail
           python3 tools/public_content.py --root . --history-revision "$RELEASE_COMMIT" \
             --log build/release-download/release-manifest.json \
+            --log "build/release-download/glueyneo-player-${RELEASE_VERSION}-linux-x86_64.tar.gz.sha256" \
+            --log "build/release-download/glueyneo-player-${RELEASE_VERSION}-macos-arm64.tar.gz.sha256" \
+            --log "build/release-download/glueyneo-player-${RELEASE_VERSION}-windows-x86_64.tar.gz.sha256" \
             --log build/download-verification.json \
             --log build/delivery-evidence/consumer-result.json \
             --log build/delivery-evidence/platform.json \
@@ -422,6 +431,9 @@ jobs:
             --archive "build/release-download/glueyneo-sdk-${RELEASE_VERSION}-linux-x86_64.tar.gz" \
             --archive "build/release-download/glueyneo-sdk-${RELEASE_VERSION}-macos-arm64.tar.gz" \
             --archive "build/release-download/glueyneo-sdk-${RELEASE_VERSION}-windows-x86_64.tar.gz" \
+            --archive "build/release-download/glueyneo-player-${RELEASE_VERSION}-linux-x86_64.tar.gz" \
+            --archive "build/release-download/glueyneo-player-${RELEASE_VERSION}-macos-arm64.tar.gz" \
+            --archive "build/release-download/glueyneo-player-${RELEASE_VERSION}-windows-x86_64.tar.gz" \
             --json build/public-content.json
       - name: Upload staged downloaded-example producer evidence
         if: always()

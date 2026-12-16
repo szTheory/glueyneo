@@ -1,36 +1,55 @@
 # Selected MVS media contract
 
-This document describes the current bounded `GNMV` version-3 zoom-table
-role-bundle, with explicit version-1/version-2 compatibility, and the public
-MAME metadata used for the selected Metal Slug X
-profile. Metadata alone does not establish boot or original-hardware behavior;
-the actual bounded qualification scope below is separate from that source map.
+This document owns the bounded `GNMV` formats, selected MVS ZIP normalization,
+and public MAME metadata used by the selected profile. Metadata alone does not
+establish successful boot or original-hardware behavior. Player install,
+firmware placement, controls, and recovery instructions live in the
+[first-play guide](first-play.md).
 
-## Current bounded qualification scope
+## Current source support and acceptance boundary
 
-Phase05 accepted the selected private import/boot/title path; Phase06 accepted
-first-character Mission1 opening control and composition. Phase07 machine checks
-now add native caller-owned PCM and actual pinned RetroArch1.22.2 recording,
-initialized route and causal music/fire/release evidence for that same bounded
-scene. Four audio roles pass strict current-source replay and common-input-history
-checks; ten fresh visual roles/60 bound captures pass all eight visual predicates.
-The final custom collection explicitly revalidates previously acquired actual
-audio before fresh visual acquisition, rather than claiming a single new
-fourteen-window recording. Exact private media/configuration/output identities
-remain local. A separate bound normal-route session supplies the user's
-confirmation of recognizable music and firing effects; see
-[Phase07 UAT](../.planning/milestones/ws-first-playable-game-2026-10-24/phases/07-sound-and-scenario-qualification/07-UAT.md).
-This observation does not establish performance or broader compatibility.
+The Libretro adapter recognizes `.bin`, `.gnmv`, and `.zip` routes. The `.bin`
+route is the bounded diagnostic format; `.gnmv` is a self-contained normalized
+MVS bundle; `.zip` invokes the selected host-side importer. Raw ZIP loading
+requires a complete game set and a `neogeo.zip` containing the Europe MVS main
+BIOS, SM1 audio BIOS, and zoom data. The `neogeo.zip` entry in Libretro info is
+marked optional because the diagnostic and self-contained GNMV routes do not
+need an external copy. For raw ZIP loading, all three roles are required.
 
-The public original sound guest separately exercises SSG and ADPCM-B through
-native/libretro and relocated static/shared C consumers. It does not qualify FM,
-ADPCM-A, arbitrary BIOS, later gameplay, raster/electrical accuracy or full-game
-compatibility. Source clock/cycle behavior and modeled original slowdown are
-preserved; host pacing and development latency are separate. See
-[audio-contract.md](audio-contract.md) for capacity, conversion, ownership,
-fixture/family coverage, stage-specific evidence and the separate listening observation.
-Older implementation and failed-run accounts below remain historical provenance;
-this section owns current scope.
+The selected MSX ordinary ZIP route passes bounded local qualification for the
+first-character Mission 1 opening, including movement, firing/release,
+scrolling/composition, representative sound and BIOS-error recovery in pinned
+macOS arm64 RetroArch. The later-revision LB2 profile and its archive-layout
+controls are implemented; its current-source private route, audio,
+fresh-process restore and both SRAM policies pass the bounded local macOS arm64
+qualification with privately retained receipts, while private-media
+publication remains pending. The MSX result alone does not qualify LB2 or a
+published player artifact. Dated frontend,
+audio and visual observations apply only to their stated inputs, source and
+configuration; broad compatibility remains unqualified. See
+[audio-contract.md](audio-contract.md) for the separate public sound guest and
+its limitations.
+
+## Raw ZIP use and host-side extraction
+
+For the Libretro route, select the game ZIP itself through RetroArch's **Load
+Content** command and keep its archive intact. The adapter reads the selected
+file by full path, checks bounded ZIP structure and member data, then hands a
+normalized bundle to the native loader. It looks for `neogeo.zip` in the
+RetroArch system directory first and beside the selected game ZIP only when no
+system-directory copy is present. The system-directory search is not a broad
+filesystem scan. See the [first-play guide](first-play.md) for the exact roles,
+controls, progress behavior, and recovery steps.
+
+The standalone `mvs_importer` is a separate host tool. Its selected-source mode
+accepts a game ZIP and a separate BIOS ZIP, then writes a normalized GNMV bundle;
+it is not required to extract files for Libretro. Its legacy role-based mode is
+for its documented bounded bundle format, not a general ROM importer. ZIP
+parsing and pinned zlib linkage stay in the host archive target used by the
+importer and Libretro adapter. The native runtime library does not link the
+archive parser or access the filesystem. Any older instruction that says to
+extract a game archive or treats the role-based importer as general ZIP support
+is superseded by this section.
 
 ## Public profile map
 
@@ -95,7 +114,9 @@ identifier, role count), followed by eight (v3), seven (v2) or six (v1)
 12-byte role/64-bit-length descriptors and the region bytes. The native API consumes only this normalized in-memory
 representation. The Libretro adapter recognizes the bundle magic, bounds each
 descriptor against the supplied content span, copies the media via the native
-API, and does not link the archive decoder.
+API. The private `glueyneo_mvs_archive` host target owns the bounded buffer
+normalizer and pinned zlib dependency; this plan links it only into host
+importer consumers. No native runtime target links the archive target.
 
 The standalone C17 `mvs_importer` retains the canonical ZIP32 role mode (six legacy roles plus optional `audio-bios.bin`) and
 adds a selected-source mode:
@@ -109,29 +130,27 @@ the cause and the user action in
 [MVS import and load errors](ownership-and-errors.md#mvs-import-and-load-errors);
 the Libretro adapter's load and rejection log lines are documented there too.
 
-The selected mode accepts exactly one `mslugx` game archive and a separate
-board/BIOS archive. Its fixed member table pins all 13 game members and the
-selected Europe MVS BIOS (`sp-s2.sp1`) to the CRC/SHA-1 values in the MAME source
-revision above. The game archive cannot contain extra members. The BIOS archive
-must contain exactly one `sp-s2.sp1` member. Optional `sm1.sm1` is admitted only
-at the exact public length/CRC/SHA-1 below and becomes role 7 in v2/v3. The
-optional `000-lo.lo` board zoom table is accepted only at its pinned exact
-length/CRC/SHA-1 and becomes role 8 in v3. If that table is absent, the importer
-preserves the legacy v2 format when audio BIOS is present or v1 otherwise; it
-never synthesizes a lookup table. Fractional-Y rendering is unavailable for
-those legacy bundles. A mismatched optional member is rejected, never ignored
-or replaced. Other entries may have flat safe
-names and are ignored only after ZIP32 metadata/extents, bounded decompression,
-and CRC validation. The BIOS archive remains limited to 64 entries, 8 MiB per
-entry, 128 MiB combined expanded data, and the existing source archive limits.
-Duplicate names, path-like or unsafe names, malformed extents, ZIP64, unsupported
-compression/features, invalid CRCs, and an absent or mismatched selected BIOS
+The selected mode accepts the pinned `mslugx` game archive, the selected
+later-revision `lastbld2` archive, or one of the three verified generic sets
+described below, plus a separate BIOS archive. It resolves each game only
+against its finite source identity table and emits the corresponding MSX, LB2
+or generic GNMV v3 profile. Europe MVS BIOS, `sm1.sm1` audio BIOS, and
+`000-lo.lo` board zoom data are required for every selected profile. This
+requirement is separate from the native v1/v2 compatibility contract; the
+importer does not synthesize missing firmware or board data. Each archive may
+also contain safe flat extras. They are fully expanded within the per-entry
+bound and CRC-checked before being discarded. Renaming, reordering or changing
+stored members to DEFLATE does not change role assignment or normalized bytes;
+each candidate must still match the pinned payload identity. Byte-identical
+aliases may collapse after validation, while conflicting role data is rejected.
+If more than one complete selected game profile occurs in the same archive, the
+stable `ambiguous` status is returned independent of ZIP order. Duplicate names,
+path-like or unsafe names, malformed extents, ZIP64, unsupported
+compression/features, invalid CRCs, and missing or mismatched required roles
 are rejected. ZIP32 entries may use only the DEFLATE compression-level hint
-bits on DEFLATE members; those bits are rejected on stored members. This
-allowance applies only to unrelated BIOS archive entries;
-the selected game archive still requires the exact 13-member set. The table is
-a differential source map and does not claim that this BIOS variant is
-compatible with physical hardware.
+bits on DEFLATE members; those bits are rejected on stored members. These maps
+are differential source metadata and do not claim compatibility with physical
+hardware.
 
 | Source members | GNMV region | Mapping |
 |---|---|---|
@@ -141,21 +160,44 @@ compatible with physical hardware.
 | `250-v1.v1`, `250-v2.v2`, `250-v3.v3` | Samples | Concatenate at `0x000000`, `0x400000`, `0x800000` |
 | `250-c1.c1` through `250-c6.c6` | Sprites | Three 8 MiB pairs interleaved into even/odd byte lanes |
 | `sp-s2.sp1` | BIOS | Adjacent byte swap into a zero-filled `0x80000` region |
-| `sm1.sm1` (optional) | Audio BIOS, role 7 | Exact `0x20000` copy; never synthesized |
-| `000-lo.lo` (optional) | Y-zoom lookup, role 8 | Exact `0x20000` copy; never synthesized |
+| `sm1.sm1` | Audio BIOS, role 7 | Exact `0x20000` copy; required for selected ZIP import |
+| `000-lo.lo` | Y-zoom lookup, role 8 | Exact `0x20000` copy; required for selected ZIP import |
+
+## Later-revision Last Blade 2 source map
+
+The second selected table is MAME `ROM_START(lastbld2)` at the same pinned
+revision. It identifies the MVS/AES later revision, ID-0243. Its 14 game
+members load as a 5 MiB word-swapped program, 128 KiB fixed and audio-program
+regions, 16 MiB concatenated samples, and 48 MiB interleaved sprites. The
+shared BIOS/audio-BIOS/Y-zoom roles bring the normalized v3 output to 70 MiB
+plus 112 bytes of GNMV framing. [Pinned MAME ROM definition](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp#L8452-L8474)
+
+| Region | Members | Normalized load |
+|---|---|---|
+| Program | `243-pg1.p1`, `243-pg2.sp2` | Word-swap; offsets `0`, `0x100000` |
+| Fixed | `243-s1.s1` | Copy at `0` |
+| Audio program | `243-m1.m1` | Copy at `0` |
+| Samples | `243-v1.v1` through `243-v4.v4` | Concatenate at `0`, `0x400000`, `0x800000`, `0xc00000` |
+| Sprites | `243-c1.c1` through `243-c6.c6` | Three 8 MiB pairs, even/odd lanes at `0`, `0x1000000`, `0x2000000` |
+| BIOS | `sp-s2.sp1` | Shared Europe MVS BIOS transform and profile-specific region size |
+| Audio BIOS / Y-zoom | `sm1.sm1`, `000-lo.lo` | Exact 128 KiB copies; both required in selected ZIP mode |
+
+Names are diagnostic aids only. The importer verifies each member's pinned
+size, CRC-32 and SHA-1 before applying these loads; the complete source identity
+table remains in `src/host/mvs_archive.c`.
 
 The selected source identities are:
 
-The optional audio BIOS pin is transcribed from the immutable
+The audio BIOS pin is transcribed from the immutable
 [`NEO_BIOS_AUDIO_128K` declaration](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp).
 It is public metadata, not a locally derived identity or a redistribution grant.
-The optional zoom-table pin comes from `ROM_Y_ZOOM` at the same immutable
+The zoom-table pin comes from `ROM_Y_ZOOM` at the same immutable
 source revision. The role is board data used by the video renderer, not a
 title-owned asset. The table contents are not copied into tests or source.
 
 | Member | Length | CRC-32 | SHA-1 |
 |---|---:|---|---|
-| `sm1.sm1` (optional) | `0x020000` | `94416d67` | `42f9d7ddd6c0931fd64226a60dc73602b2819dcf` |
+| `sm1.sm1` (selected ZIP required) | `0x020000` | `94416d67` | `42f9d7ddd6c0931fd64226a60dc73602b2819dcf` |
 | `250-p1.p1` | `0x100000` | `81f1f60b` | `4c19f2e9824e606178ac1c9d4b0516fbaa625035` |
 | `250-p2.ep1` | `0x400000` | `1fda2e12` | `18aaa7a3ba8da99f78c430e9be69ccde04bc04d9` |
 | `250-s1.s1` | `0x020000` | `fb6f441d` | `2cc392ecde5d5afb28ddbaa1030552b48571dcfb` |
@@ -172,41 +214,187 @@ title-owned asset. The table contents are not copied into tests or source.
 | `sp-s2.sp1` | `0x020000` | `9036d879` | `4f5ed7105b7128794654ce82b51723e16e389543` |
 
 Before transforming a selected source member, the importer validates ZIP32
-central/local consistency, CRC, exact expanded length, and the pinned MAME
-CRC/SHA-1 identity for every selected member. It rejects unknown game members,
-duplicate members, unsupported ZIP features, ambiguous end records, malformed
-extents, failed decompression, and identity mismatch. Bounded flat BIOS extras
-are fully validated then discarded. It does not extract paths or print archive names, local
-paths, hashes, or bytes. A completed bundle is written to a sibling temporary
-file and renamed into place only after the full import succeeds.
+central/local consistency, exact expanded length, actual CRC, and the pinned
+MAME CRC/SHA-1 payload identity. Member names are not the authority for role
+assignment. Every safe flat extra in either archive is also expanded and
+CRC-checked before it is discarded. The importer does not extract paths or
+print archive names, local paths, hashes, or bytes. A completed bundle is
+written to a sibling temporary file and renamed into place only after the full
+import succeeds.
 
-Resource ceilings are 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
-64 entries per archive, 8 MiB per expanded entry, 128 MiB combined expanded
-source data, and 64 MiB for the complete GNMV. The command holds both bounded
-input archives, one 8 MiB expansion buffer, and the final bundle concurrently;
-the bound is below 200 MiB. The canonical mode retains its existing 64 MiB ZIP,
-seven-entry and 64 MiB output limits. Synthetic expected identities are compiled
-only into a temporary test executable and are not an option in the shipping
-importer.
+Structural parsing completes before game-set membership is checked. Every
+central and local record, extra-field list, declared size, and occupied extent
+is validated first, so an unknown member cannot hide a malformed later record.
+Member extents are half-open byte ranges: overlaps are rejected and exactly
+touching ranges are valid. Duplicate raw names and multiple valid end records
+are ambiguous; ZIP64, multi-disk, encryption, and data descriptors are refused.
 
-The importer rejects ZIP64, multi-disk archives, encrypted entries, data
+## Generic variable-size profile and verified ordinary-set manifests
+
+`GN_MVS_PROFILE_GENERIC` (`0x47454e4d`) is the additive native profile for
+ordinary MVS sets whose program, samples and sprite regions are smaller or
+larger than the MSX/LB2 values. It is v3-only and keeps the eight-role layout.
+The exact-size MSX and LB2 contracts are unchanged; the generic profile relaxes
+only the board-capacity role sizes:
+
+| Role | Generic size rule |
+|---|---|
+| BIOS | exact `0x80000` |
+| Program | `1..0x500000`, even |
+| Fixed | exact `0x20000` |
+| Audio program | exact `0x20000` |
+| Samples | `1..0x1000000` |
+| Sprites | `1..0x3000000` |
+| Audio BIOS | exact `0x20000` |
+| Y-zoom lookup | exact `0x20000` |
+
+Every region is still bounded by the existing per-region `48 MiB` and
+total-media `64 MiB` limits. A candidate that exceeds a capacity is rejected
+with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
+
+The host importer currently resolves three additional verified set manifests
+from the same pinned MAME revision. This is not a general name classifier:
+selection still requires the exact member size, CRC-32 and SHA-1, and the
+finite tables live in `src/host/mvs_archive.c`.
+
+| Set | Program | Samples | Sprites | Normalized v3 bytes |
+|---|---:|---:|---:|---:|
+| Last Resort (`lresort`) | `0x080000` | `0x200000` | `0x300000` | 6.5 MiB + 112 |
+| Neo Bomberman (`neobombe`) | `0x100000` | `0x600000` | `0x900000` | 17 MiB + 112 |
+| The Last Blade (`lastblad`) | `0x500000` | `0x1000000` | `0x2800000` | 62 MiB + 112 |
+
+| Region | `lresort` members | `neobombe` members | `lastblad` members |
+|---|---|---|---|
+| Program | `024-p1.p1` word-swap at `0` | `093-p1.p1` word-swap at `0` | `234-p1.p1`, `234-p2.sp2` word-swap at `0`, `0x100000` |
+| Fixed | `024-s1.s1` | `093-s1.s1` | `234-s1.s1` |
+| Audio program | `024-m1.m1` | `093-m1.m1` | `234-m1.m1` |
+| Samples | `024-v1.v1`, `024-v2.v2` concatenated at `0`, `0x100000` | `093-v1.v1`, `093-v2.v2` at `0`, `0x400000` | `234-v1.v1` through `234-v4.v4` at `0`, `0x400000`, `0x800000`, `0xc00000` |
+| Sprites | `024-c1.c1` through `024-c4.c4`, even/odd pairs at `0`, `0x200000` | `093-c1.c1` through `093-c4.c4`, even/odd pairs at `0`, `0x800000` | `234-c1.c1` through `234-c6.c6`, even/odd pairs at `0`, `0x1000000`, `0x2000000` |
+| BIOS / audio BIOS / Y-zoom | shared `sp-s2.sp1`, `sm1.sm1`, `000-lo.lo` roles | shared | shared |
+
+The importer tries the verified manifests in the stable order MSX, LB2,
+Last Resort, Neo Bomberman, The Last Blade. After one manifest matches, any
+later complete manifest in the same archive makes the result `ambiguous`
+regardless of ZIP entry order. These maps are differential source metadata and
+do not claim boot, gameplay or physical-hardware compatibility.
+
+## Selected importer resource budget and parser isolation
+
+The selected ZIP importer applies these inclusive limits to both source
+archives together:
+
+| Resource | Limit |
+|---|---:|
+| Raw ZIP bytes per archive | 96 MiB |
+| Raw ZIP bytes across game and BIOS archives | 128 MiB |
+| Central-directory entries per archive | 64 |
+| Expanded bytes in one entry | 8 MiB |
+| Expanded bytes across both archives | 134 MiB |
+| Candidate comparisons per import | 3,968 |
+| Reusable member expansion scratch | 8 MiB |
+| Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 64 MiB + 112 bytes |
+
+The output ceiling is the profile maximum of 70 MiB of LB2 role-region data
+plus a 16-byte bundle header and eight 12-byte role descriptors; the MSX and
+generic profiles remain capped at 64 MiB, and the three current generic sets
+normalize to 6.5, 17 and 62 MiB of role data. Only the five verified identity
+tables participate in resolution: MSX, LB2, Last Resort, Neo Bomberman and
+The Last Blade. Changed names, order or compression do not select a profile.
+Full pinned identity is checked before normalized aliases are collapsed, and an
+archive containing more than one complete verified image returns the stable
+`ambiguous` status regardless of entry order. Safe unrelated members remain
+extras.
+
+The resolver checks raw archive, combined raw input, entry-count and expanded
+limits before allocating output or scratch. Each member and safe extra is
+expanded into the same scratch buffer and CRC-checked before processing the
+next member. The shared BIOS candidates are compared once; the bounded game
+passes consider at most 13 MSX, 14 LB2, 9 Last Resort, 9 Neo Bomberman and 14
+The Last Blade identities per archive entry. The 3,968-comparison ceiling is 64
+entries times those 59 game identities plus 64 entries times three shared
+BIOS/board identities. There is no combinatorial search over role assignments.
+Each aggregate decompression, CRC or SHA-1 pass processes no more than 134 MiB
+of expanded input.
+
+During normalization, the caller still owns the bounded input buffers while the
+parser owns one profile output bundle, its one 8 MiB scratch area, and transient
+zlib state. The input + output + scratch subtotal is at most 206 MiB + 112 bytes
+for LB2, or 200 MiB + 112 bytes for MSX.
+This is a byte-buffer bound, not a process RSS cap: it excludes parser stack
+tables, zlib and C runtime bookkeeping, the importer process, and any old native
+machine or frontend allocations held by the caller. A 96 MiB archive therefore
+does not imply that all 96 MiB are expanded into another buffer.
+
+After normalization releases the ZIP buffers and scratch, a media replacement
+may briefly retain the normalized bundle (up to 70 MiB + 112 bytes), the old
+native region image, and the newly copied region image. For two maximum-sized
+images, that subtotal is 210 MiB + 112 bytes, plus each image's machine state,
+working memory, audio buffers, and video state.
+Those allocations are outside the archive parser's counter and vary with the
+active image and caller. The parser writes the six source sprite lanes directly
+into the final 48 MiB sprite region. Native rendering reads packed sprite
+bitplanes on demand; it does not
+create a persistent second decoded-sprite image. Caller-owned frame output and
+per-line rendering state are separate from import memory.
+
+The test-only allocator counters report requested bytes allocated through the
+archive allocator, including the bundle, scratch, and zlib allocations. They do
+not include caller-owned ZIP buffers, stack storage, allocator metadata, native
+machine state, frontend memory, or process RSS. On the synthetic all-role test
+fixture, the returned output and live counter were both 67,108,976 bytes. The
+parser-owned peak was 75,504,744 bytes: the output, the 8,388,608-byte scratch
+area, and 7,160 bytes of tracked zlib allocations. That call made 18 allocation
+attempts and 60 candidate comparisons. These figures use synthetic public test
+data and do not measure private game or BIOS media. A Python parent sampled
+Darwin `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` around the importer: the
+prior maximum-child baseline was 49,168,384 bytes, and the post-import process
+peak was 77,266,944 bytes. Darwin reports this `ru_maxrss` value in bytes. This
+is one process peak that includes runtime, stack, zlib, and allocator effects;
+it is not a parser-only allocation total or a universal RSS bound. The RSS
+measurement supplements the tracked allocator counters and must not be added
+to them as if they represented disjoint memory.
+
+Each normalization call keeps entry metadata, role assignments, SHA-1 state,
+output bookkeeping, and its `z_stream` local to that call. The pinned zlib
+build initializes its shared CRC and fixed-DEFLATE lookup tables once. Its
+`z_once` implementation uses C11 atomics in this C17 build; after initialization
+the tables are shared read-only, and each inflate operation keeps its stream
+state separately. Test builds add shared atomic observation counters and an
+allocation registry protected by an atomic flag, while the deterministic
+failure ordinal is thread-local. These hooks are absent from the normal
+importer and installed core. The concurrent parser test overlaps calls with
+both baseline and renamed, reordered inputs, then compares each result and
+verifies that all tracked bytes are released.
+
+The legacy canonical ZIP mode remains separate: it accepts six required roles
+and one optional audio-BIOS role, with a 64 MiB ZIP-input bound, seven entries
+maximum, and the same 64 MiB + 112-byte normalized-output allocation ceiling.
+For arbitrary-name synthetic tests, the private harness supplies expected
+CRC-32/SHA-1 pairs for its synthetic payloads. An eight-byte test marker only
+selects that metadata entry; the parser still checks the archive CRC and
+computed SHA-1 against it. This test path is compiled only into test executables
+and is not an option in the shipping importer, which uses the pinned source
+identities above.
+
+The host normalizer rejects ZIP64, multi-disk archives, encrypted entries, data
 descriptors, unsupported compression methods, extra ZIP64 fields, unsafe or
 ambiguous names, duplicate roles, inconsistent central/local metadata,
 overlapping extents, malformed sizes, decompression errors, CRC mismatches, and
 profile or resource-limit mismatches. It supports stored members and raw DEFLATE
 through the minimal vendored zlib 1.3.2 inflater/CRC source set pinned to commit
 `da607da739fa6047df13e66a2af6b8bec7c2a498`; the upstream license is retained in
-`third_party/zlib/LICENSE`. zlib is linked only to importer targets, not the
-native library or Libretro adapter. The upstream manual documents negative
-`windowBits` as raw DEFLATE mode: [zlib inflate API](https://www.zlib.net/manual.html#inflateInit2).
+`third_party/zlib/LICENSE`. Pinned zlib is a private dependency of the host-only
+archive target, which is linked by importer consumers; neither the native
+runtime nor Libretro adapter links that target in this plan. The upstream
+manual documents negative `windowBits` as raw DEFLATE mode:
+[zlib inflate API](https://www.zlib.net/manual.html#inflateInit2).
 
-Resource ceilings are profile-scoped: 6 entries, 48 MiB maximum expanded size
-per region, 64 MiB maximum ZIP input/compressed bytes, and 64 MiB maximum
-normalized payload. The importer holds the caller's archive and one final
-normalized output buffer concurrently; it writes inflate output directly into
-the bounded bundle and does not allocate a second expanded-member buffer. The
-native API additionally owns a copied region set and 64 KiB work RAM after
-import, outside the importer process.
+The native API copies admitted region data into its machine image and allocates
+working memory such as 64 KiB of MVS work RAM. Those allocations are made after
+normalization and belong to the native instance, not the ZIP parser. On
+replacement, the old image remains available until the new candidate has been
+validated and initialized; this is why its transient image memory must be
+considered separately from the parser's normalization bound.
 
 ## Evidence and current limits
 
@@ -446,8 +634,9 @@ outcomes are recorded in the active phase artifacts; this tooling description
 does not itself claim frontend gameplay acceptance.
 
 The owned 68000 subset also contains the source-qualified register-direct
-`ABCD.B Dm,Dn` form for valid packed-BCD operands; its overlapping predecrement
-memory form remains unsupported. This CPU coverage does not qualify the selected
+`ABCD.B Dm,Dn` and `ABCD.B -(Ay),-(Ax)` forms for valid packed-BCD operands.
+The memory form preserves source/destination ordering and A7 byte alignment;
+undefined N/V retain the existing deterministic policy without a hardware claim. This CPU coverage does not qualify the selected
 scene, input labels, or gameplay response.
 
 For a focused local video diagnosis, invoke `mvs_qualify` directly with
@@ -523,8 +712,8 @@ bank-select tests; selected-title compatibility remains unqualified.
 | Video-control word read at `$3c0006` and its `0x01fff8` mirrors, including `$3c000e` and the upper mirror boundary | Pinned MAME map and video-register implementation (S17-S17e), plus synthetic guest raster-boundary, animation-speed, lane and mirror checks | Passed at the current revision using the emulated 68000 raster phase; reference-emulator differential only, not physical timing or rendering acceptance; low-byte-only reads remain unmapped |
 | Even/high-byte writes to the implemented video-register subset, including video control at `$3c0006` | Pinned MAME write map and `video_register_w` (S17f-S17g), plus guest-driven high-byte control write and unsupported low-byte write checks | Passed at the current revision; high-byte values are duplicated into both callback lanes; emulator differential only, not physical-board behavior |
 | I/O status: REG_STATUS_A byte read at `$320001` (mirror `0x01fffe`); coin 1 is an active-low host input and the uPD4990A time pulse/data out remain live calendar pins | Pinned MAME source and reference-emulator differential (S22-S22j), fetched input sources (S27/S27b/S30), synthetic regression with mirror, input polarity, isolation, reset and fault controls | Passed at the current revision; emulator differential, not hardware truth; bit 5 (4-slot sense) physical value is not established; the prior sound reply fault is now handled by the unqualified candidate described below |
-| I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`); P1 Start is active low and the absent-card/MVS bits retain their prior values | Pinned MAME source (S23-S23i), fetched input sources (S28/S28b/S30b/S30c), mirror/reset/isolation/input controls | Passed by the synthetic board test; reference-emulator differential, not hardware truth; MAME's start/select callback distinction and physical-board behavior remain unqualified; low-byte and word reads remain unsupported |
-| Board registers: system-status low-byte/word reads, system latches, LSPC registers | Pinned MAME source (S24-S24g, S34f) and synthetic latch regressions | System-latch outputs 0, 2, 3, 6 and 7 are retained per image for screen-shadow selection, memory-card lock1/unlock2, save-RAM write enable, and palette-bank selection; reset and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; unsupported system-status neighbors and other listed registers fault with a recorded address, access and width. The selected run demanded output 2 at C27; the C28 observation progressed to another CPU blocker; selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
+| I/O status: REG_STATUS_B high byte at `$380000` (mirror `0x01fffe`); P1 Start is active low at bit 0, P2 Start at bit 2, and the absent-card/MVS bits retain their prior values | Pinned MAME source (S23-S23i), fetched input sources (S28/S28b/S30b/S30c/S30d), mirror/reset/isolation/input controls | Passed by the synthetic board test; reference-emulator differential, not hardware truth; physical-board behavior remains unqualified; low-byte and word reads remain unsupported |
+| Board registers: system-status low-byte/word reads, system latches, LSPC registers | Pinned MAME source (S24-S24j, S34f) and synthetic latch regressions | Reads in the mirrored `$3a0000-$3a001f` system-latch window return the word at the active CPU execution-PC cursor, with the requested byte lane selected; this follows MAME's `unmapped_r` recursion behavior and is emulator differential only. The cursor is transient, per CPU instance and callback-safe. System-latch outputs 0, 2, 3, 6 and 7 remain retained per image for screen-shadow selection, memory-card lock1/unlock2, save-RAM write enable, and palette-bank selection; reset and instance isolation are covered. Memory-card contents/access and the other latch outputs remain unimplemented; unsupported system-status neighbors and other listed registers still fault with a recorded address, access and width. Selected-game compatibility remains unqualified. This is reference-emulator differential, not hardware truth. |
 | Calendar: uPD4990A control byte write at `$380051` (serial command register, 48-bit shift register, time counter, pulse timers), seed `GN_MVS_CALENDAR_EPOCH` | Pinned MAME source (S21-S21u), synthetic regressions with isolation, timing and fault controls | Passed at the current revision (plan 05-21 rerun 8); emulator differential; the power-on seed is an emulator choice, not hardware and not host time; test mode, sub-second phase, leap day and weekday encoding are not established; primary datasheet not consulted |
 | Sound handshake: `$320000` command write and reply read, Z80 and YM2610 | Pinned MAME source (S25-S25t, S9/S9b), synthetic latch-ordering/source-selection/partition checks and subsequent current sound integration | Sound catches up before latch transfers using sequential four-clock MOVE bus slots and consumes the remaining instruction clocks once. The3:1 main/audio ratio derives from S9/S9b/S25q; prefetch, internal-idle placement, wait states and physical bus timing remain unqualified. Fixed-source selection, explicit v2 audio BIOS and original synthetic handler tests remain source-qualified; legacy missing bytes are never fabricated. The old C47 failure remains preserved history. Current native caller-owned PCM, adapter delivery and actual frontend recorder/route/control outcomes pass only within the bounded scope above; physical audibility/recognizability have a separate bound user listening confirmation, as scoped above |
 | Banked P2 window | Pinned MAME source (S16-S16h) plus original synthetic guest byte/word writes, bank boundaries, reset and isolation tests | Passed at the current revision as emulator-differential behavior; physical-board behavior and selected-title compatibility remain unqualified |
@@ -669,10 +858,11 @@ after exception preflight, and postincrement normally follows a successful write
 but advances before vector 3 for an odd destination per pinned MAME differential.
 Host write-callback failures still defer postincrement; the manuals do not
 establish this partial-fault chronology. `MOVE.W Dn,(d16,An)` remains 12 clocks (2 reads, 1 write), also
-listed in Table 8-2, printed p. 8-2. `MOVEA.W #imm,An` is separately
-supported: it sign-extends the immediate word to all 32 address-register bits,
-preserves CCR and uses the Table 8-3 timing; byte/long immediate stores,
-PC-relative and other non-data-alterable destinations remain unsupported.
+listed in Table 8-2, printed p. 8-2. `MOVEA.W #imm,An` and the route-reached
+`MOVEA.W d16(An),An` are separately supported: each sign-extends its word
+source to all 32 address-register bits and preserves CCR. The displacement
+form takes 12 clocks and reads opcode, displacement and operand words; other
+unlisted word-source forms remain unsupported.
 Unsupported encodings and addressing modes remain faults. These CPU semantics
 are source-backed. The maintained no-input local run reaches its BIOS attract/start
 checkpoint. After the CMPI.W memory-family repair, scripted input reached
@@ -914,7 +1104,7 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 18 | `MOVE.L #imm` | `(An)` destination | 20 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
 | 19 | `CLR.B` | `(xxx).L`, read before write | 20 | PRM CLR pp. 4-73 to 4-74; UM Table 8-6 p. 8-6 + Table 8-1 p. 8-2 |
 | 20 | `LEA` | `(d16,PC)` source, An destination (plan 05-21 rerun 1) | 8 | PRM LEA p. 4-110; UM Table 8-10 p. 8-8 |
-| 21 | `CMPM.B` | `(Ay)+,(Ax)+` (A7 steps by 2) (05-21 rerun 2) | 12 | PRM CMPM pp. 4-80 to 4-81; UM Table 8-11 p. 8-9 |
+| 21 | `CMPM.{B,W,L}` | `(Ay)+,(Ax)+`; source then destination, both postincrement by the operand width (A7 byte steps by 2); same-register aliases read consecutive operands; destination-minus-source flags preserve X and no operand is written | 12 / 12 / 20 | PRM CMPM pp. 4-80 to 4-81; UM Table 8-11 p. 8-9 (20 clocks for long, five word reads) |
 | 22 | `MOVE.L` | Dm source, Dn destination (05-21 rerun 3) | 4 | PRM MOVE pp. 4-116 to 4-118; UM Table 8-3 p. 8-3 |
 | 23 | `MOVEM.L` | register list to `-(An)` (05-21 rerun 4) | 8+8n | PRM MOVEM pp. 4-127 to 4-130; UM Table 8-10 p. 8-8 |
 | 24 | `MOVE.B` | Historical `(Ay)+` to `(Ax)+` case; now covered by the unified memory-to-memory family in row 65 | 12 | PRM MOVE pp. 4-116 to 4-118 and section 2 postincrement; UM Table 8-2 p. 8-2 |
@@ -973,12 +1163,13 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 76 | `LSR.L #n,Dn` | immediate count 1–8; logical zero fill; X/C from the last shifted bit, N clear, Z from the result and V clear; ASR register-result forms are listed separately; register-count LSR, memory, ASL and rotate forms stay unsupported | 8+2n | PRM §4 LSL/LSR pp. 4-113 to 4-115; MC68000 UM Rev. 9.1 Table 8-7 p. 8-6; tests cover all registers/counts and neighboring encodings |
 | 77 | `BTST Dm,<data-alterable memory>` | Dynamic Dm bit number modulo eight tests one byte across `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief `d8(An,Xn)`, absolute short and absolute long; Z alone changes, no memory write occurs, and A7 byte auto-update steps by two; PC-relative and dynamic bit-modify forms remain outside this bounded slice | 8/8/10/12/14/12/16 | PRM §4 BTST pp. 4-61 to 4-62; MC68000 UM Rev. 9.1 Tables 8-1 and 8-8 pp. 8-2, 8-7 |
 | 78 | `MOVEA.W #imm,An` | A0–A7; fetches one immediate word and sign-extends it to the full 32-bit address register; condition codes are unchanged and A7 updates synchronize the active stack bank. Exact counter preflight follows the extension fetch; two word reads and no writes | 8 | PRM §4 MOVEA pp. 4-119 to 4-120; MC68000 UM Rev. 9.1 Table 8-3 p. 8-3 |
+| 78a | `MOVEA.W d16(An),An` | All A0–A7 source bases and destinations; adds signed displacement to the original source base, reads one word, sign-extends to 32 bits and preserves CCR; odd source addresses take vector 3 before operand access; A7 destination synchronizes the active stack bank | 12 | PRM §2.2.5 p. 2-7 and §4 MOVEA pp. 4-119 to 4-120; MC68000 UM Rev. 9.1 Table 8-2 p. 8-2 |
 | 78 | `EXT.W/L Dn` | D0–D7; EXT.W sign-extends the low byte into the low word, preserving the upper word; EXT.L sign-extends the low word to all 32 bits. N/Z follow the result width, V/C clear and X is preserved. The bounded regression covers sign/zero boundaries, every register, X set/clear, upper-bit and flag effects, opcode-only access and 4-cycle timing; An-direct encodings remain unsupported | 4 / 4 | PRM §4 EXT, printed p. 4-106; MC68000 UM Rev. 9.1 Table 8-12, printed p. 8-10; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 79 | `ORI/ANDI/EORI.B #imm,CCR` | Special immediate-to-CCR forms; update only X/N/Z/V/C and ignore immediate bits 7–5; preserve upper SR and are legal in user mode. The owned core retains any nonzero reserved CCR bits supplied by state restore; that state-model behavior is not a hardware claim. Each takes 20 clocks | 20 | PRM §1.1.4; ORI pp. 4-154 to 4-155, ANDI pp. 4-19 to 4-20, EORI pp. 4-103 to 4-104; MC68000 UM Rev. 9.1 Table 8-12 p. 8-10 |
 | 80 | `ADDA.{W,L} <data-alterable memory>,An` | Seven source EAs: `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief `d8(An,Xn)`, absolute short and absolute long; word sources sign-extend before the 32-bit sum, long sources use all bits, and SR is unchanged. Brief indexes allow Dn/An word/long with no scaling; A7 updates synchronize SSP. Odd word/long addresses enter vector 3 before operand access; PI/PD partial updates on that path follow pinned MAME differential evidence only. Terminal host callback faults keep the owned-core contract: PD is applied before the read, PI after the full source read. PC-relative, full-format and other unlisted memory source forms remain unsupported; direct Dn/An and immediate word forms are listed separately | word 12/12/14/16/18/16/20; long 14/14/16/18/20/18/22 | PRM §§2.2.4, 2.2.7, 2.2.10 and §4 ADDA pp. 2-6, 2-9, 2-14, 4-7 to 4-8; MC68000 UM Rev. 9.1 Tables 8-1 and 8-4 pp. 8-2, 8-4; pinned MAME ADDA handlers are differential evidence only (see [`ORACLE.md`](../tests/owned_cpu/ORACLE.md)) |
 | 81 | `SUBI.{B,W,L} #imm,<data-alterable memory>` | Seven memory destinations: `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief `d8(An,Xn)`, absolute short and absolute long. Fetches the width-sized immediate before destination EA extensions, then reads, subtracts and writes at that width; updates X/N/Z/V/C from destination minus immediate; byte immediate uses the low extension byte and A7 byte auto-update steps by two. Odd word/long targets enter vector 3 before operand access; retained PI/PD updates are pinned MAME differential evidence only. Terminal read/write callback faults keep the owned-core contract and remain distinct from vector 3. PC-relative, immediate, An-direct and reserved-size forms stay unsupported | byte/word 16/16/18/20/22/20/24; long 28/28/30/32/34/32/36 | PRM §4 SUBI pp. 4-179 to 4-180; MC68000 UM Rev. 9.1 Tables 8-5 p. 8-5 and 8-1 p. 8-2; pinned generated MAME SUBI PI/PD handlers are differential evidence only (see [`ORACLE.md`](../tests/owned_cpu/ORACLE.md)) |
 | 82 | `ADDQ/SUBQ.W/L #1..8,An` | A0–A7 use full-width 32-bit arithmetic even for encoded word size; SR is unchanged, quick field zero means eight, and only the opcode is fetched. The selected implementation uses 8 clocks for all four forms. ADDQ.W timing conflicts: Motorola/NXP UM Rev. 9.1 Table 8-5 and pinned MAME cycle data give 4; Rockwell International 1985 *R68000 16-Bit MPU Data Book* Table 27, printed p. 1-47, gives 8 for word-only An (scanned-source SHA-256 `b3212359327ef2f8c1e219385e51aebb23a76885c1f9b6e355f1cf01a53620ff`). Target-specific Yacht v1.1 analysis at immutable revision `349371ba938863b0c9e41c5a821a1434ed15cb34` uses the Motorola patent's microcode to argue that the UM entry is erroneous and claims real-hardware evaluation confirms 8; its document gives no chip revision, test setup, or raw measurement, and we have not reproduced its analysis or measurement ([Yacht, lines 941–977](https://github.com/larsbrinkhoff/m68k-microcode/blob/349371ba938863b0c9e41c5a821a1434ed15cb34/doc/Yacht.txt#L941-L977)). The test documents this implementation's selected timing, not hardware proof. A7 writes synchronize the active stack bank. Byte An forms and other unlisted EAs remain unsupported | 8 | PRM §4 ADDQ pp. 4-11 to 4-12 and SUBQ pp. 4-181 to 4-182; UM Rev. 9.1 Table 8-5 p. 8-5; Rockwell 1985 Table 27 p. 1-47; pinned MAME revision `31e52312c59e4d60d70235118bcbccd220f5232e` (conflicting cycle data) |
-| 83 | `EOR.{B,W,L} Dn,<data-alterable memory>` | XORs the destination width using D0–D7 as source; X is preserved, N/Z follow the result, V/C clear. Supports `(An)`, `(An)+`, `-(An)`, `d16(An)`, MC68000 brief index, absolute short and absolute long; byte A7 updates by two. Word/long odd PI/PD partial updates are pinned-MAME differential evidence only. Host callback failures follow the tested core contract; long split-access order is owned-core behavior, not a hardware subcycle claim. CMPM mode 001 remains a separate supported byte/word handler; other unlisted EOR modes remain unsupported | B/W: 12/12/14/16/18/16/20; L: 20/20/22/24/26/24/28 | PRM §4 EOR pp. 4-99 to 4-101; MC68000 UM Rev. 9.1 Tables 8-1 and 8-4 pp. 8-2 and 8-4; [pinned MAME handlers](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/cpu/m68000/m68kops.cpp#L13662-L13957); [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 83 | `EOR.{B,W,L} Dn,<data-alterable memory>` | XORs the destination width using D0–D7 as source; X is preserved, N/Z follow the result, V/C clear. Supports `(An)`, `(An)+`, `-(An)`, `d16(An)`, MC68000 brief index, absolute short and absolute long; byte A7 updates by two. Word/long odd PI/PD partial updates are pinned-MAME differential evidence only. Host callback failures follow the tested core contract; long split-access order is owned-core behavior, not a hardware subcycle claim. CMPM mode 001 remains separate with supported byte, word and long handlers; other unlisted EOR modes remain unsupported | B/W: 12/12/14/16/18/16/20; L: 20/20/22/24/26/24/28 | PRM §4 EOR pp. 4-99 to 4-101; MC68000 UM Rev. 9.1 Tables 8-1 and 8-4 pp. 8-2 and 8-4; [pinned MAME handlers](https://github.com/mamedev/mame/blob/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/cpu/m68000/m68kops.cpp#L13662-L13957); [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 84 | `SBCD.B Dm,Dn` | Register-direct byte form only; all D0–D7 pairs and aliases use valid packed-BCD destination−source−X. Low byte is written, upper Dn bits preserved; C/X are decimal borrow and Z is sticky. N/V are undefined in PRM §4 and are left unchanged as a deterministic implementation choice; invalid BCD data is unqualified. Predecrement-memory form remains unsupported | 6 | PRM §4 SBCD pp. 4-169 to 4-170; MC68000 UM Rev. 9.1 Chapter 8 Table 8-11 p. 8-9; [official NXP manual](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 85 | `ADDA.{W,L} Dm/Am,An` | All D0–D7/A0–A7 source and A0–A7 destination pairs; word source is sign-extended, long source uses all 32 bits, full-width sum replaces An, SR unchanged. Includes same-An source/destination aliases and active supervisor/user A7 bank updates; only the opcode is fetched, no data writes. Both widths use eight clocks under the UM Table 8-4 register-direct timing/footnote | 8 | PRM §4 ADDA pp. 4-7 to 4-8; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 (`8(1/0)+` word; long `6(1/0)+**`, register-direct footnote raises it to 8) |
 | 86 | `CLR.{B,W,L} Dn` | D0–D7; clears only the selected operand width, preserving upper bits for byte/word; N/V/C clear, Z set, X preserved. Opcode fetch only, no operand access/write. An-direct, PC-relative, immediate and other unlisted EAs remain unsupported | byte/word 4; long 6 | PRM §4 CLR pp. 4-73 to 4-74; MC68000 UM Rev. 9.1 Chapter 8 Table 8-6 p. 8-6 |
@@ -998,6 +1189,14 @@ control in `tests/owned_cpu/test_semantics.c`, and a row in
 | 96 | `AND.{B,W,L} Dn,<data-alterable memory>` | Supports `(An)`, `(An)+`, `-(An)`, `d16(An)`, brief indexed, absolute short and absolute long destinations for D0–D7. It ANDs the selected memory width with Dn, leaves Dn unchanged, sets N/Z from the result, clears V/C and preserves X. A7 byte auto-update steps by two. PC-relative/immediate destinations remain unsupported; `AND.W Dn,(An)+` is covered by its separately qualified handler | Byte/word: 12/12/14/16/18/16/20; long: 20/20/22/24/26/24/28 | PRM §4 AND pp. 4-15 to 4-17; MC68000 UM Rev. 9.1 Tables 8-1 p. 8-2 and 8-4 p. 8-4 (`AND Dn,<M>` base 8/12 clocks plus destination-EA cost); [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 97 | `EOR.L Dm,Dn` | D0–D7 source and destination; full-width XOR, N/Z from the result, V/C clear, X preserved; one opcode-word read and no data access | 8 | PRM §4 EOR pp. 4-99 to 4-101; MC68000 UM Rev. 9.1 Table 8-4 p. 8-4 (8(1/0), footnote ***); [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
 | 98 | `TST.L (d8,An,Xn)` | A0–A7 plus the MC68000 brief extension with Dn/An word or long index and signed 8-bit displacement; one aligned long operand read as two words, N/Z from the value, V/C clear and X preserved; no register or memory writes. Odd operands enter vector 3 before data access; PC-indexed and full-format extensions remain outside the admitted form | 18 | PRM §§2.2.7 and 4 TST pp. 2-9, 4-192 to 4-193; MC68000 UM Rev. 9.1 Tables 8-1 and 8-6 pp. 8-2, 8-6; test `tst_long_address_index_uses_18_cycles_for_all_register_forms`; [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 99 | `TST.L (xxx).L` | Absolute-long memory source; reads one aligned long as two ordered words, sets N/Z from that value, clears V/C and preserves X; no writes. Odd long addresses enter vector 3 before operand access; absolute-short long forms remain unsupported; address-indirect long is listed separately | 20 | PRM §4 TST pp. 4-192 to 4-193; UM Rev. 9.1 Table 8-6 p. 8-6 gives 4(1/0), plus Table 8-1 p. 8-2 gives 16(4/0), totaling five word reads and 20 clocks. Regression `tst_long_absolute_long_reads_and_sets_flags_in_20_cycles`; [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 100 | `ADDA.L #imm,An` | A0–A7 destination; reads the long immediate as two ordered words, adds all 32 bits modulo 2^32 to An, and leaves SR unchanged. A7 writes synchronize the active stack bank. PC-relative and byte-size source forms remain unsupported | 16 | PRM §4 ADDA pp. 4-7 to 4-8; UM Rev. 9.1 Table 8-4 p. 8-4 (`6(1/0)+` raised to `8(1/0)` for immediate by `**`) plus Table 8-1 p. 8-2 (`8(2/0)` long immediate); three word reads, no writes. Regression `adda_long_immediate_to_address_register_uses_16_cycles`; [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 101 | `BTST #imm,(An)` | A0–A7; tests one byte at An using the extension-word bit number modulo eight; only Z changes, no write or address update occurs, and odd byte addresses are valid. Postincrement, predecrement, PC-relative and full-format indexed neighbors remain unsupported | 12 | PRM §4 BTST pp. 4-61 to 4-63; UM Rev. 9.1 Table 8-8 p. 8-7 (`8(2/0)+`) plus Table 8-1 p. 8-2 (`4(1/0)` for `(An)`), totaling three reads and 12 clocks. Regression `btst_static_immediate_address_indirect_tests_byte_for_all_bases`; [official NXP manuals](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 102 | `BTST #imm,d8(An,Xn)` | Brief indexed static byte-memory form across A0–A7 bases, Dn/An word/long indexes, sign-extended word indexes and signed d8; memory bit numbers wrap modulo eight, only Z changes, and no memory/register writes occur | 18 | PRM §2.2.11 p. 2-12 and §4 BTST pp. 4-61 to 4-63; UM Rev. 9.1 Table 8-8 p. 8-7 (`8(2/0)+`) plus Table 8-1 p. 8-2 (`10(2/0)` for brief indexed byte EA), totaling four reads and 18 clocks. Regression `btst_static_immediate_indexed_tests_byte_for_base_and_index_forms`; full-format indexed and PC-relative forms remain unsupported. Sources: [official NXP PRM](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf) and [MC68000 UM Rev. 9.1](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf) |
+| 103 | `TST.W (xxx).W` | Signed absolute-short address; aligned word read, word N/Z, V/C clear, X preserved; odd address enters vector 3 before operand read | 12 | PRM §4 TST; UM Rev. 9.1 Tables 8-1/8-6; synthetic flags, sign-extension, bus-order and odd-address tests in [the CPU oracle](../tests/owned_cpu/ORACLE.md) |
+| 104 | `BCHG Dm,Dn` | Original source selects original destination bit modulo 32, including register aliases; toggles that bit and updates only old-bit Z | 8 maximum | PRM §4 BCHG; UM Rev. 9.1 Table 8-8; all-pairs, wrap, alias and flag tests in [the CPU oracle](../tests/owned_cpu/ORACLE.md); this bounded model uses the documented maximum |
+| 105 | `ABCD.B -(Ay),-(Ax)` | Source then destination predecrement/read, followed by decimal destination write; A7 byte step two; valid BCD, sticky Z and C/X, existing undefined N/V policy | 18 | PRM §4 ABCD; UM Rev. 9.1 Table 8-11; register-pair, decimal, ordering, fault and overflow tests in [the CPU oracle](../tests/owned_cpu/ORACLE.md); invalid BCD digits and hardware-exact bus chronology unqualified |
+| 106 | `TST.L (An)` | All address registers; aligned long read as two ordered words, long N/Z, V/C clear, X preserved, no address update or writes; odd address enters vector 3 first | 12 | PRM §4 TST; UM Rev. 9.1 Tables 8-1/8-6; register, flag, read-order, timing and alignment tests in [the CPU oracle](../tests/owned_cpu/ORACLE.md) |
 
 `SUB.B Dm,Dn` is a 4-clock data-register-direct subtraction (one opcode read,
 no operand read or write; MC68000 User's Manual Rev. 9.1 Table 8-4, p. 8-4).
@@ -1140,17 +1339,20 @@ them coin 3 and 4, active low, which reads the same with nothing pressed. Bit 5
 is a custom sense bit with no handler and reads 0 in the pinned source; whether
 the physical board senses 4 or 6 slots is not established. Data out is returned
 as the pin level because output enable is held high at machine start (S22j). The
-public MVS input API can press coin 1 at bit 0; coin 2, service and bits 3-5
-remain unchanged. The byte is read live from the calendar pins and per-instance
-input state, mutates nothing and returns to released coin 1 on reset or load.
+public MVS input API drives Coin1 at mask bit 0 and Coin2 at mask bit 10;
+service and bits 3-5 remain unchanged. The byte is read live from the calendar
+pins and per-instance input state, mutates nothing and releases both coin lines
+on reset or load.
 The high byte (`$320000`, the sound reply) is not served and stays a recorded
 fault.
 
 REG_STATUS_B (plan 05-25 rerun 25) is the high byte of the pinned MAME
 `SYSTEM` port. With no host input, start and select lines are released, the
 memory card is absent, and the hardware-type bit identifies MVS. The public
-MVS input API can press P1 Start at bit 0; all other `SYSTEM` bits remain
-unchanged. Reads mutate nothing, and reset or load releases the start line.
+MVS input API can press P1 Start at mask bit 0 and P2 Start at mask bit 11;
+they drive active-low `SYSTEM` high-byte bits 0 and 2 respectively. The
+remaining `SYSTEM` bits keep their prior values. Reads mutate nothing, and
+reset or load releases both start lines.
 Only the observed high-byte lane is served; low-byte and word reads remain
 faults.
 S23-S23i were fetched on 2026-10-13; the system port, its callbacks and the
@@ -1160,12 +1362,12 @@ differential evidence, not a physical-board measurement.
 With no host input asserted, P1 control reads at `$300000` and their
 `0x01ff7e` mirrors return `0xff`; `$300001` exposes the default DSW byte, and
 word reads combine the released P1 controls with that DSW. P2 control reads at
-`$340000` and their `0x01fffe` mirrors return `0xff` on either byte lane and
-`0xffff` as a word. This records only the no-host-input idle values, not a
-general input-device response. The public held mask now drives P1 UP, DOWN,
-LEFT, RIGHT, A, B, C and D as active-low bits 0-7 of the high byte at
-`$300000`; the odd-byte lane at `$300001` and the low byte of word reads remain
-the default DSW value. The line assignment follows pinned MAME
+`$340000` and their `0x01fffe` mirrors return `0xff` on the even byte lane,
+`0xff` on the odd lane and `0xffff` as a word. The public held mask drives P1
+UP, DOWN, LEFT, RIGHT, A, B, C and D as active-low bits 0-7 of the high byte at
+`$300000`; it drives the same P2 lines as active-low bits 0-7 of the high byte
+at `$340000`, with the low byte fixed at `0xff`. P1's odd-byte lane at
+`$300001` and low word byte remain the default DSW value. The line assignment follows pinned MAME
 `neogeo_joy_ac` P1 port definitions (S41) and its edge input to word mapping
 (S20). This is reference-emulator differential evidence, not a physical-board
 measurement. Unsupported neighbors including `$300080`
@@ -1180,22 +1382,25 @@ separate physical listening observation are scoped above.
 
 ### Host input and PLAYER_START observation (plan 05-14)
 
-`gn_set_mvs_inputs` accepts coin 1, P1 Start and all eight P1 direction/button
-lines for this bounded profile. The mask is the complete per-instance held
-state: a subsequent mask replaces it, zero releases every line, and unsupported
-bits are rejected without changing the prior state. Inputs clear after a
-successful MVS load or `gn_reset`. Coin 1 drives active-low bit 0 of
-REG_STATUS_A at `$320001` (S27, S27b, S30); P1 Start drives active-low bit 0
-of the REG_STATUS_B high byte at `$380000` (S28, S28b, S30b, S30c). The other
-bits keep their prior idle or calendar-derived values. MAME's `SYSTEM` start
-bits are callbacks (S30b), so the bit mapping is supported here by the fetched
-memory-register definition and joystick START declaration (S28, S28b, S30c),
-not by a claim of hardware equivalence.
+`gn_set_mvs_inputs` accepts Coin1, P1 Start, all eight P1 direction/button
+lines, Coin2, P2 Start and all eight P2 direction/button lines. The public mask
+uses bits 0-9 for P1 and bits 10-19 for P2. It is the complete per-instance
+held state: a subsequent mask replaces it, zero releases every line, and bits
+outside `0x000fffff` are rejected without changing the prior state. Inputs clear
+after a successful MVS load or `gn_reset`. Coin1 and Coin2 drive active-low
+bits 0 and 1 of REG_STATUS_A at `$320001` (S27, S27b, S30); P1 Start and P2
+Start drive active-low bits 0 and 2 of the REG_STATUS_B high byte at `$380000`
+(S28, S28b, S30b, S30c, S30d). The other bits keep their prior idle or
+calendar-derived values. MAME's `SYSTEM` start bits are callbacks (S30b);
+the edge-connector declaration assigns Start 1 to callback bit 0 and Start 2
+to bit 2 (S30c/S30d). This is pinned MAME behavior, not a claim of physical-
+board equivalence.
 
-For the adapter's Classic RetroPad mapping, Up/Down/Left/Right map directly to
-the P1 directions; RetroPad B/A/Y/X map to Neo Geo P1 buttons A/B/C/D; Select
-maps to Coin1 and Start maps to P1 Start. Input descriptors name the emulated
-hardware lines. RetroArch owns physical-device bindings and remapping. These
+For the adapter's Classic RetroPad mapping, port 0 maps Up/Down/Left/Right to
+P1 directions, B/A/Y/X to Neo Geo P1 buttons A/B/C/D, Select to Coin1 and
+Start to P1 Start. Port 1 uses the same mapping for P2 directions, buttons,
+Coin2 and P2 Start. Input descriptors name the emulated hardware lines.
+RetroArch owns physical-device bindings and remapping. These
 line names do not assert title-specific action meanings; selected-title action
 labels beyond the bounded firing observation and complete actual frontend
 acceptance remain unverified; see the Phase06 scene scope above.
@@ -1439,6 +1644,8 @@ Plan 05-03 appended S40-S40h for the selected MSLUGX protection map, command/cou
 | S23h | Arcade connector returns the start port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-13 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | neogeo_joy_ac_device::read_start_sel | uint8_t neogeo_joy_ac_device::read_start_sel() { return m_ss->read(); } | reference emulator, differential (D-02) |
 | S23i | Memory-card status occupies system bits 12-14 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x7000, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(neogeo_base_state::get_memcard_status)) | reference emulator, differential (D-02) |
 | S24 | System-latch odd-byte map and mirror | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_base_map | map(0x3a0000, 0x3a001f).mirror(0x01ffe0).w(m_systemlatch, FUNC(hc259_device::write_a3)).umask16(0x00ff); | reference emulator, differential (D-02) |
+| S24h | System-latch reads use the generic unmapped-read handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_base_map | map(0x3a0000, 0x3a001f).mirror(0x01ffe0).r(FUNC(neogeo_base_state::unmapped_r)); | reference emulator, differential (D-02) |
+| S24i | MAME unmapped reads return the current-PC word, with a recursive-read fallback | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_base_state::unmapped_r | ret = space.read_word(m_maincpu->pc()); // recursion returns 0xffff | reference emulator, differential (D-02) |
 | S24b | Memory-card output 3 is unlock2 | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-13 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | neogeo_memcard | m_systemlatch->q_out_cb<3>().set(m_memcard, FUNC(ng_memcard_device::unlock2_w)); | reference emulator, differential (D-02) |
 | S24c | Latch address selects output and its value; data ignored | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/machine/74259.cpp | 2026-10-13 | eb80c6358a18c13b7a1f75f34f62f552b82b9e5abca1dcac20cf52d2ceabe7e6 | write_a3 | write_bit(offset & 7, (offset & 8) >> 3); | reference emulator, differential (D-02) |
 | S24d | Card retains the unlock2 input | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/ng_memcard.cpp | 2026-10-13 | 580cd400b9d3ec603733c08b7657a885f331b0f96c5675ee2dad748fbc168426 | unlock2_w | void ng_memcard_device::unlock2_w(int state) { m_unlock2 = state; } | reference emulator, differential (D-02) |
@@ -1483,6 +1690,7 @@ Plan 05-03 appended S40-S40h for the selected MSLUGX protection map, command/cou
 | S30 | MAME models coin 1 as active-low bit 0 of AUDIO_COIN | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo AUDIO_COIN | PORT_BIT( 0x0001, IP_ACTIVE_LOW, IPT_COIN1 ) | reference emulator, differential (D-02) |
 | S30b | MAME routes SYSTEM start/select inputs through its edge-joy callback | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-15 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | INPUT_PORTS neogeo SYSTEM | PORT_BIT( 0x0f00, IP_ACTIVE_HIGH, IPT_CUSTOM ) PORT_CUSTOM_MEMBER(FUNC(ngarcade_base_state::startsel_edge_joy_r)) | reference emulator, differential (D-02) |
 | S30c | MAME models Start 1 as active-low bit 0 on the arcade START port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-10-15 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_START1 ) | reference emulator, differential (D-02) |
+| S30d | MAME models Start 2 as active-low bit 2 on the arcade START port | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/devices/bus/neogeo_ctrl/joystick.cpp | 2026-11-02 | 6dce1b78684139e9b4e8869af0136253156e0285a863b863c96909777836bdb7 | INPUT_PORTS neogeo_joy_ac START | PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_START2 ) | reference emulator, differential (D-02) |
 | S31 | The audio CPU uses the cited audio I/O map | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/mame/snk/neogeo.cpp | 2026-10-16 | 77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97 | machine configuration audio map connection; mapped writes in S25c-S25e/S25x | m_audiocpu->set_addrmap(AS_IO, &neogeo_base_state::audio_io_map); | reference emulator, differential (D-02) |
 | S31b | Address spaces create an unmapped-write handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_aspace.cpp | 2026-10-16 | 2b7411f12eb6305070070f16ff781b5b80a14e52160a59eefc09c018c4bda03c | address_space_specific constructor | m_unmap_w = new handler_entry_write_unmapped<Width, AddrShift>(this, 0); | reference emulator, differential (D-02) |
 | S31c | Unspecified write-dispatch entries use the unmapped handler | https://raw.githubusercontent.com/mamedev/mame/31e52312c59e4d60d70235118bcbccd220f5232e/src/emu/emumem_hedw.ipp | 2026-10-16 | 9aaaa5dc9cab4db87300ac7516a50481d57bcfbe5b51f871660dcedeb1e53f81 | handler_entry_write_dispatch constructor, default handler and slot initialization | handler = space->get_unmap_w<Width, AddrShift>(); | reference emulator, differential (D-02) |
@@ -1706,9 +1914,10 @@ last identity check and process launch.
 Each selected invocation has a 180-second build timeout, 30-second freshness
 dry-run timeout, 30-second importer timeout, and 120-second native-qualifier
 timeout. Input limits remain 96 MiB per source ZIP, 128 MiB combined ZIP bytes,
-64 entries, 8 MiB per entry, 128 MiB combined expanded source data, and 64 MiB
-for the normalized bundle. The guest runner stops within at most 256 chunks of
-1,000,000 emulated cycles each; the optional scripted input schedule is limited
+64 entries per archive, 8 MiB per entry, 134 MiB combined expanded source data,
+and profile output ceilings of 64 MiB + 112 bytes (MSX) or 70 MiB + 112 bytes
+(LB2) for the normalized bundle. The guest runner stops within
+at most 256 chunks of 1,000,000 emulated cycles each; the optional scripted input schedule is limited
 to frame 1200 of 202,752 cycles each after attract/start, holding each button
 state until the next scheduled event. The wrapper accepts at
 most 1 MiB combined native stdout and stderr and at most 1 MiB per saved JSON
@@ -1822,6 +2031,80 @@ presentation can occur later, so the exact screenshot frame remains unmeasured.
 Black images, runtime failures, identity failures and wrong titles still fail
 their existing independent checks. Reaching the checkpoint alone cannot pass
 recognizable-title acceptance. Missing checkpoints and early exits fail boundedly.
+The private LB2 route samples a bounded upper logo region and lower footer band.
+The title classifier requires both the upper three-color logo and its blue/cyan
+footer. Player Select requires a bright lower name/footer signature. The two-player
+selector additionally requires the blue P1 label in the left slot and the red P2
+label in the right slot, sampled from their fixed label columns across the upper
+panel. This avoids treating the larger colored cursor art elsewhere on the grid as
+the player labels. The selector evidence is bound to the exact capture digest; OCR
+can miss the small labels, so a standalone OCR hit for “Select” cannot pass. The How To
+Play page is a separate, non-passing interstitial. After P1 Start the route requires
+that interstitial. The route waits through neutral guest frames until exactly 254
+sampled guest frames after P1 Start, captures a fresh How To Play page while paused
+at +253, then sends one A press at +254 and its release at +255. The due-frame capture
+and neutral sample rows are receipt-bound; an early or late capture, non-neutral row,
+or extra tutorial-page advance fails. Its cached framebuffer is bound to the latest
+completed video sequence observed after stepping to +253. The route then requires a fresh Player Select
+capture showing the unchanged default P1 highlight for Kaede before a separate A
+press and release confirms him. Matched audio action and omission runs record the
+same fixed ordered selector phases and masks, including the +254 tutorial advance,
+while their absolute guest-frame indices may differ. The first-match
+checkpoint follows and must identify Kaede and Moriya before the fixed RIGHT 8 /
+neutral 1 / A 1 / neutral 30 exchange begins. The active HUD classifier recognizes each target name in its own
+left/right crop, requires a centered timer and paired health bars with a clear timer
+gap, then binds the evidence to that screenshot's digest. One-name, missing-timer,
+one-sided-bar, title, selector and ability-prompt controls cannot pass the checkpoint.
+The first active-match screenshot is also the no-input baseline for the exchange.
+Every route screenshot and classification that begins while RetroArch is running now
+uses the same private stdin pause guard. It verifies neutral sampled input, continuously
+checks the guest-row watchdog while waiting for a stable paused framebuffer, and binds
+the fresh capture to one guest row and one video sequence. The screenshot and its OCR
+must leave both sequences unchanged. A rejected capture advances exactly one neutral
+row while still paused, then resumes; an accepted first-match capture stays paused for
+the exchange. Up to nine rows of the unchanged 3600-row ceiling are reserved for the
+bounded pause transition, plus one row for the neutral capture acknowledgement; the
+guard stops before screenshot if that headroom is unavailable. RetroArch's outer
+`--max-frames` allowance is 3660, exactly 60 above the guest-row ceiling, to allow
+frontend iterations that do not correspond to completed guest rows. Every guest
+row remains subject to the strict 3600 ceiling, and each child remains subject to
+the unchanged 180-second wall limit.
+The ordinary `wait_rows` watchdog detects an observed overrun when rows are read; by
+itself it does not prevent frames consumed during an unpaused screenshot or OCR wait.
+The isolated configuration enables stdin commands and explicitly disables network
+commands. For every active sample the
+wrapper posts the planned mask, sends one FRAMEADVANCE command, and requires exactly
+one new guest input row with that mask before continuing. A missing, extra or
+wrong-mask row fails. Sparse successful-video diagnostic records are
+consistency-checked when emitted; the per-frame guest input/audio row is the schedule
+acknowledgement.
+The route preserves the same fixed sequence: eight sampled RIGHT rows, one neutral
+release, one A row, then 30 neutral rows. The receipt binds the pause boundary, all 40
+contiguous guest-frame indices, the one-command-per-frame count and the four event
+ranges. After the 40th row, the wrapper requests a screenshot while still paused and
+binds it to that exact final guest-frame sequence. It verifies that no guest input
+row appears during capture. The audio comparison then advances exactly 80 neutral
+rows to complete its 120-row window and does not request a 121st guest frame. Its
+private receipt ends at the 120th sampled row within the 3600-row guest ceiling; the owned
+frontend is closed from the host side while the guest remains paused. Frame stepping
+changes only how the wrapper delivers the existing schedule; it does not change the
+game, target pair or schedule. The separate frontend `--max-frames` allowance is
+3660 and cannot admit extra guest rows; the 180-second child timeout is unchanged.
+Every selector press and release is bound to its exact sampled guest frame. The route
+also sends separate one-frame Coin2 and P2 Start press/release
+events before its two-player selector checkpoint. A first private discovery capture
+remained P1-only because native Start 2 had been mapped to the wrong `SYSTEM` bit;
+the mapping now follows MAME's active-low bit 2 and has a focused native regression.
+A Speed/Power mode screen, if shown after either character lock, is recorded as a
+non-passing interstitial. The route does not inject another choice; it lets the
+ordinary default continue within the same frame and time ceilings, and still needs
+the first-match HUD to identify both target fighters before the active exchange.
+A fresh no-confirm selector capture is still required before P2 cursor movement or
+either character confirmation is bound. Synthetic title, selection, How To Play,
+attract and black controls cover the classifier and ordered route contract. Preserved
+private captures are checked locally without adding commercial images or OCR text to
+the repository. These cues do not broaden the route's title, selection and first-match
+checkpoints.
 
 ## Disabled command-NMI control
 

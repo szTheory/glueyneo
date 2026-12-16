@@ -1,0 +1,10 @@
+{
+  "command": "python3 -m unittest discover -s tests/workflow -p test_ci_policy.py",
+  "exitCode": 1,
+  "output": "F..........\n======================================================================\nFAIL: test_exact_docs_inventory (test_ci_policy.ExampleRoutingTests.test_exact_docs_inventory)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/jon/projects/glueyneo/tests/workflow/test_ci_policy.py\", line 85, in test_exact_docs_inventory\n    self.assertEqual(verify_sdk.PACKAGE_CASES[\"docs\"], expected)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Items in the second set but not the first:\n'sdk_example_docs_contracts'\n\n----------------------------------------------------------------------\nRan 11 tests in 0.064s\n\nFAILED (failures=1)\n",
+  "targetTest": "test_exact_docs_inventory",
+  "targetFile": "tests/workflow/test_ci_policy.py",
+  "expected": "The exact sdk-package-docs CTest inventory includes sdk_example_docs_contracts.",
+  "actual": "The target unittest fails only because sdk_example_docs_contracts is absent from PACKAGE_CASES[docs].",
+  "semanticAssessment": "The named target executed and failed on the planned exact-inventory assertion; the output records one assertion failure and ten passing tests."
+}

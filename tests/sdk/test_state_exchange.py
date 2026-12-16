@@ -34,7 +34,7 @@ MAX_LOCAL_TRACE_BYTES = 16 * 1024 * 1024
 MAX_LOCAL_FUTURE_FRAMES = 8
 DIAGNOSTIC_BUDGETS = [4, 8, 20, 4, 16, 8, 20, 4, 16, 8, 20, 4]
 MVS_INPUTS = [0, 0x40, 0x80, 0]
-PROFILE_CASES = ("mvs", "diagnostic")
+PROFILE_CASES = ("mvs", "lb2", "diagnostic")
 
 IDENTITY_ROOTS = (
     "src",
@@ -71,6 +71,7 @@ class ChildResult:
     output_bytes: int
     timed_out: bool = False
     output_overflow: bool = False
+    raw_output: bytes = b""
 
 
 @dataclass
@@ -272,7 +273,7 @@ def u64(data: bytes, offset: int) -> tuple[int, int]:
 def parse_trace(profile: str, data: bytes) -> dict[str, int]:
     if len(data) > MAX_TRACE_BYTES or len(data) < 12:
         raise ValueError("missing or oversized trace")
-    expected_magic = b"GNSM" if profile == "mvs" else b"GNSD"
+    expected_magic = b"GNSM" if profile in ("mvs", "lb2") else b"GNSD"
     if data[:4] != expected_magic:
         raise ValueError("wrong trace profile or missing observation")
     version, offset = u32(data, 4)
@@ -317,7 +318,7 @@ def parse_trace(profile: str, data: bytes) -> dict[str, int]:
             raise ValueError("unexpected diagnostic observation bytes")
         return stats
 
-    if profile != "mvs" or count != len(MVS_INPUTS):
+    if profile not in ("mvs", "lb2") or count != len(MVS_INPUTS):
         raise ValueError("unsupported MVS observation count")
     pixel_bytes_per_frame = 320 * 224 * 4
     for expected_input in MVS_INPUTS:
@@ -426,10 +427,11 @@ def run_child(command: list[str], *, timeout: float = MAX_CHILD_SECONDS,
         )
     except OSError as error:
         finished_ns = time.time_ns()
-        return ChildResult(command, 127, started_ns, finished_ns,
-                           f"could not start child: {error.__class__.__name__}",
+        message = f"could not start child: {error.__class__.__name__}"
+        raw_message = message.encode("utf-8")
+        return ChildResult(command, 127, started_ns, finished_ns, message,
                            None, (finished_ns - started_ns) / 1_000_000_000,
-                           0)
+                           len(raw_message), raw_output=raw_message)
 
     def read_output() -> None:
         assert child.stdout is not None
@@ -465,7 +467,7 @@ def run_child(command: list[str], *, timeout: float = MAX_CHILD_SECONDS,
         decoded += "\noutput-reader-error=" + read_error[0].__class__.__name__
     return ChildResult(command, returncode, started_ns, finished_ns, decoded,
                        child.pid, (finished_ns - started_ns) / 1_000_000_000,
-                       len(output), timed_out, overflow.is_set())
+                       len(output), timed_out, overflow.is_set(), bytes(output))
 
 
 def parse_child_metadata(child: ChildResult) -> dict[str, object]:
@@ -533,6 +535,14 @@ def check_metadata(profile: str, mode: str, metadata: dict[str, object],
         require(metadata.get("profile_id") == 0x4D53584D and
                 metadata.get("configuration_id") == 2,
                 f"sdk.state.process.mvs.{mode}-profile-config-identity", report)
+    elif profile == "lb2":
+        require(metadata.get("profile_id") == 0x4C42324D and
+                metadata.get("configuration_id") == 3,
+                f"sdk.state.process.lb2.{mode}-profile-config-identity", report)
+        if mode == "export":
+            require(metadata.get("lb2_reset_prefix_witness") is True,
+                    "sdk.state.process.lb2.independent-reset-prefix-witness",
+                    report)
     else:
         require(metadata.get("profile_id") == 1 and
                 metadata.get("configuration_id") == 1,
@@ -619,7 +629,7 @@ def run_profile_pair(export_runner: Path, profile: str,
                     f"sdk.state.process.{profile}.fresh-process-future-observations-exact",
                     summary)
             report.trace_stats = parse_trace(profile, actual_bytes)
-            if profile == "mvs":
+            if profile in ("mvs", "lb2"):
                 require(report.trace_stats["video_frames"] > 0 and
                         report.trace_stats["nonzero_video_bytes"] > 0,
                         "sdk.state.process.mvs.full-nonzero-raw-video", summary)
@@ -675,6 +685,228 @@ def run_profile_pair(export_runner: Path, profile: str,
     summary.pop("importer_output", None)
     print("STATE_CASE " + json.dumps(summary, sort_keys=True))
     return report
+
+
+def verify_lb2_local_bundle_admission(runner: Path) -> int:
+    """Exercise the reset-prefix loader's LB2 profile gate before state pairs."""
+    child = run_child(
+        [str(runner), "local-lb2-profile-admission"],
+        timeout=10, cpu_seconds=5)
+    records = [line for line in child.output.splitlines()
+               if line.startswith("STATE_LOCAL_PROFILE_RESULT ")]
+    require(not child.output_overflow and not child.timed_out and
+            child.returncode == 0,
+            "sdk.state.local.lb2-profile-admission-process", {})
+    require(len(records) == 1,
+            "sdk.state.local.lb2-profile-admission-result", {})
+    try:
+        result = json.loads(records[0][len("STATE_LOCAL_PROFILE_RESULT "):])
+    except json.JSONDecodeError:
+        fail("sdk.state.local.lb2-profile-admission-json", {})
+    require(result.get("schema_version") == 1 and
+            result.get("profile") == "LB2" and
+            result.get("regions") == 8 and
+            result.get("outcome") == "pass" and
+            result.get("assertions") == 7,
+            "sdk.state.local.lb2-profile-admission-contract", {})
+    return 7
+
+
+def verify_seeded_native_history(runner: Path) -> int:
+    """Public opcode-derived oracle: first read consumes the seed; suffix writes.
+
+    These are development controls, not private-game qualification. Every child
+    uses the existing local execution ceilings and first-party generated media.
+    """
+    assertions = 0
+    with tempfile.TemporaryDirectory(prefix="sdk-seeded-history-") as temporary:
+        root = Path(temporary)
+        bundle, schedule = root / "public.gnmv", root / "schedule.gnsl"
+
+        def check(condition: bool, name: str) -> None:
+            nonlocal assertions
+            require(condition, "sdk.state.seeded." + name, {})
+            assertions += 1
+
+        def child(arguments: list[str], *, succeeds: bool = True) -> ChildResult:
+            result = run_child([str(runner), *arguments],
+                               timeout=MAX_LOCAL_CHILD_SECONDS,
+                               cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+            check(not result.timed_out and not result.output_overflow and
+                  (result.returncode == 0) == succeeds, "bounded-child-contract")
+            return result
+
+        def write_schedule(capture: int = 0, future: int = 4,
+                           flags: int = 2, version: int = 1) -> None:
+            count = capture + 1 + future
+            schedule.write_bytes(b"GNSL" + struct.pack(
+                ">5I", version, capture, future, flags, count) + bytes(4 * count))
+
+        def memory_start(state: bytes) -> int:
+            cursor = 72
+            for expected in range(1, 6):
+                kind, length = struct.unpack_from(">II", state, cursor)
+                check(kind == expected and cursor + 8 + length <= len(state),
+                      "state-section-bounds")
+                cursor += 8
+                if kind == 2:
+                    check(length == 217088, "state-memory-extent")
+                    return cursor
+                cursor += length
+            raise ValueError("missing fixture memory")
+
+        def sram(state: bytes) -> bytes:
+            start = memory_start(state) + 0x10000
+            return state[start:start + 0x10000]
+
+        def with_sram(state: bytes, replacement: bytes) -> bytes:
+            check(len(replacement) == 0x10000, "replacement-exact-size")
+            start = memory_start(state) + 0x10000
+            return state[:start] + replacement + state[start + 0x10000:]
+
+        child(["local-seeded-history-fixture", str(bundle)])
+        write_schedule()
+        exports = []
+        for name, value in (("a", 0x42), ("b", 0x99)):
+            initial = root / (name + ".srm")
+            initial.write_bytes(bytes([value]) * 0x10000)
+            state, trace, saved = [root / (name + suffix) for suffix in
+                                   (".gnst", ".trace", ".saved")]
+            child(["local-export", str(bundle), str(schedule), str(state),
+                   str(trace), str(saved), "--initial-sram", str(initial)])
+            raw = state.read_bytes()
+            check(raw[memory_start(raw)] == value, "first-guest-read-consumes-initial")
+            check(sram(raw) == saved.read_bytes(), "captured-sram-sidecar-equal")
+            exports.append(raw)
+        historical, current = exports
+        check(with_sram(historical, bytes(0x10000)) !=
+              with_sram(current, bytes(0x10000)), "seed-changes-machine-history")
+
+        # The unrendered-prefix admission relaxes only rendered-output checks.
+        # For a rendered boundary it must produce byte-identical state, SRAM and
+        # trace to the full export.
+        unrendered_state = root / "unrendered.gnst"
+        unrendered_trace = root / "unrendered.trace"
+        unrendered_sram = root / "unrendered.saved"
+        child(["local-export", str(bundle), str(schedule),
+               str(unrendered_state), str(unrendered_trace),
+               str(unrendered_sram), "--initial-sram", str(root / "a.srm"),
+               "--allow-unrendered"])
+        check(unrendered_state.read_bytes() == historical,
+              "unrendered-state-equals-rendered-export")
+        check(unrendered_sram.read_bytes() == sram(historical),
+              "unrendered-sram-equals-rendered-export")
+        check(unrendered_trace.read_bytes() == (root / "a.trace").read_bytes(),
+              "unrendered-trace-equals-rendered-export")
+
+        def resume(state: bytes, stem: str, *, final: bool = True):
+            source, sidecar, trace, target = [root / (stem + suffix) for suffix in
+                                             (".gnst", ".srm", ".trace", ".final")]
+            source.write_bytes(state)
+            sidecar.write_bytes(sram(state))
+            arguments = ["local-import", str(bundle), str(schedule), str(source),
+                         str(sidecar), str(trace)]
+            if final:
+                arguments += ["--final-state", str(target)]
+            result = child(arguments)
+            return target.read_bytes() if final else None, trace.read_bytes(), result
+
+        hybrid = with_sram(historical, sram(current))
+        final, trace, _ = resume(hybrid, "hybrid")
+        check(sram(final) != sram(hybrid), "suffix-guest-mutates-sram")
+        historical_final, _, _ = resume(historical, "historical")
+        check(final != with_sram(historical_final, sram(current)),
+              "post-suffix-swap-is-wrong")
+        check(with_sram(final, bytes(0x10000)) !=
+              with_sram(historical_final, bytes(0x10000)),
+              "boundary-sram-affects-suffix-machine")
+
+        # GNSL observation fields have a fixed 238-byte prefix, followed by
+        # full XRGB8888 pixels and delivered stereo PCM. Derive GNFI timing
+        # from that independent execution, rather than assuming equal budgets.
+        cursor, cumulative = 12, 0
+        inputs = bytearray(b"GNFI" + struct.pack(">II", 1, 4))
+        for _ in range(4):
+            cumulative += struct.unpack_from(">Q", trace, cursor + 16)[0]
+            delivered = struct.unpack_from(">Q", trace, cursor + 88)[0]
+            inputs.extend(struct.pack(">IQ", 0, cumulative))
+            cursor += 238 + 320 * 224 * 4 + delivered * 4
+        check(cursor == len(trace), "independent-trace-exact-consumption")
+        input_path = root / "inputs.gnfi"
+        input_path.write_bytes(inputs)
+        source = root / "hybrid.gnst"
+        frontend_final = root / "frontend.final"
+        child(["frontend-import", str(bundle), str(source), str(input_path),
+               str(root / "frontend.trace"), "--final-state", str(frontend_final)])
+        check(frontend_final.read_bytes() == final, "four-frame-final-state-exact")
+        child(["frontend-import", str(bundle), str(source), str(input_path),
+               str(root / "legacy-frontend.trace")])
+        resume(hybrid, "legacy", final=False)
+        for count in (1, 8):
+            write_schedule(future=count)
+            tailed, _, result = resume(final, "tail" + str(count))
+            check(parse_local_metadata(result).get("future_frames") == count and
+                  tailed != final, "bounded-tail-final-state")
+
+        rejected_state = root / "rejected.gnst"
+        export_arguments = ["local-export", str(bundle), str(schedule),
+                            str(rejected_state), str(root / "rejected.trace"),
+                            str(root / "rejected.srm")]
+        for size in (0, 65535, 65537):
+            bad = root / "bad.srm"
+            bad.write_bytes(bytes(size))
+            write_schedule()
+            child(export_arguments + ["--initial-sram", str(bad)], succeeds=False)
+            check(not rejected_state.exists(), "wrong-initial-size-fails-before-capture")
+        for flags in (0, 1, 3, 0xffffffff):
+            write_schedule(flags=flags)
+            child(export_arguments + ["--initial-sram", str(root / "a.srm")],
+                  succeeds=False)
+            check(not rejected_state.exists(), "bad-initial-mode-fails-before-capture")
+        for version in (0, 2):
+            write_schedule(version=version)
+            child(export_arguments, succeeds=False)
+        write_schedule()
+        child(export_arguments + ["--initial-sram", str(root / "missing.srm")],
+              succeeds=False)
+        for arguments in (
+                export_arguments + ["--final-state", str(root / "bad")],
+                export_arguments + ["--unknown", str(root / "a.srm")],
+                ["local-import", *export_arguments[1:], "--initial-sram", str(root / "a.srm")],
+                ["frontend-import", str(bundle), str(source), str(input_path),
+                 str(root / "bad.trace"), "--initial-sram", str(root / "a.srm")]):
+            child(arguments, succeeds=False)
+        # Exercise the Python forwarding seam and its unchanged paired-process
+        # result, in addition to the native protocol controls above.
+        output = root / "supervised"
+        output.mkdir(mode=0o700)
+        supervised = run_child(
+            [sys.executable, str(Path(__file__).resolve()), "--mode", "local",
+             "--runner", str(runner), "--bundle", str(bundle),
+             "--schedule", str(schedule), "--initial-sram", str(root / "a.srm"),
+             "--output-dir", str(output)], timeout=MAX_LOCAL_CHILD_SECONDS,
+            cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        check(not supervised.timed_out and not supervised.output_overflow and
+              supervised.returncode == 0 and
+              parse_local_metadata(supervised).get("full_trace_equal") is True,
+              "supervisor-forwards-initial-sram-and-retains-paired-proof")
+        prefix_output = root / "supervised-unrendered"
+        prefix_output.mkdir(mode=0o700)
+        prefix_supervised = run_child(
+            [sys.executable, str(Path(__file__).resolve()), "--mode", "local",
+             "--runner", str(runner), "--bundle", str(bundle),
+             "--schedule", str(schedule), "--initial-sram", str(root / "a.srm"),
+             "--allow-unrendered", "--output-dir", str(prefix_output)],
+            timeout=MAX_LOCAL_CHILD_SECONDS,
+            cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        prefix_metadata = parse_local_metadata(prefix_supervised)
+        check(not prefix_supervised.timed_out and
+              not prefix_supervised.output_overflow and
+              prefix_supervised.returncode == 0 and
+              prefix_metadata.get("full_trace_equal") is True and
+              prefix_metadata.get("unrendered_boundary") is True,
+              "supervisor-forwards-unrendered-prefix-admission")
+    return assertions
 
 
 def save_failure_evidence(report: dict[str, object], stem: str) -> None:
@@ -752,7 +984,13 @@ def run_exchange(debug_runner: Path, release_runner: Path) -> int:
         for record in records:
             print("STATE_EXCHANGE_PAIR " + json.dumps(record, sort_keys=True))
         assertion_count = sum(report.passed_assertions for report in pair_reports)
-        require(len(pair_reports) == 8 and assertion_count > 0,
+        profile_pair_counts = {
+            profile: sum(report.profile == profile for report in pair_reports)
+            for profile in PROFILE_CASES
+        }
+        require(len(pair_reports) == 4 * len(PROFILE_CASES) and
+                profile_pair_counts == {profile: 4 for profile in PROFILE_CASES} and
+                all(report.passed_assertions > 0 for report in pair_reports),
                 "sdk.state.exchange.nonzero-pairs-and-assertions", summary)
         print("STATE_EXCHANGE_RESULT " + json.dumps({
             "schema_version": 1,
@@ -808,8 +1046,61 @@ def bounded_file_bytes(path: Path, maximum: int, assertion: str,
     return path.read_bytes()
 
 
+def write_private_child_output(path: Path, child: ChildResult) -> None:
+    if len(child.raw_output) > MAX_CHILD_OUTPUT_BYTES:
+        raise ValueError("native child output exceeded its retained bound")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(child.raw_output)
+    except BaseException:
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+        raise
+
+
+def verify_private_child_output_writer() -> int:
+    raw = b"bounded child evidence\n"
+    with tempfile.TemporaryDirectory(prefix="glueyneo-state-child-log-") as root:
+        path = Path(root) / "child.log"
+        child = ChildResult([], 0, 0, 0, raw.decode("ascii"), None, 0.0,
+                            len(raw), raw_output=raw)
+        write_private_child_output(path, child)
+        require(path.read_bytes() == raw and path.is_file() and
+                not path.is_symlink() and
+                (os.name != "posix" or path.stat().st_mode & 0o077 == 0),
+                "sdk.state.local.child-output-private-exact-bytes", {})
+        try:
+            write_private_child_output(path, child)
+        except FileExistsError:
+            pass
+        else:
+            fail("sdk.state.local.child-output-no-replace", {})
+        require(path.read_bytes() == raw,
+                "sdk.state.local.child-output-no-replace-preserves-existing", {})
+        oversized = ChildResult([], 0, 0, 0, "", None, 0.0,
+                                MAX_CHILD_OUTPUT_BYTES + 1,
+                                raw_output=b"x" * (MAX_CHILD_OUTPUT_BYTES + 1))
+        oversized_path = Path(root) / "oversized.log"
+        try:
+            write_private_child_output(oversized_path, oversized)
+        except ValueError:
+            pass
+        else:
+            fail("sdk.state.local.child-output-limit-enforced", {})
+        require(not oversized_path.exists(),
+                "sdk.state.local.child-output-limit-no-partial-file", {})
+    return 4
+
+
 def run_local_state(runner: Path, bundle: Path, schedule: Path,
-                    output_dir: Path) -> int:
+                    output_dir: Path, *, initial_sram: Path | None = None,
+                    allow_unrendered: bool = False) -> int:
     report: dict[str, object] = {"mode": "local"}
     try:
         require(runner.is_file() and bundle.is_file() and schedule.is_file() and
@@ -822,18 +1113,31 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
         witness = output_dir / "uninterrupted.trace"
         saved_sram = output_dir / "historical-sram.bin"
         resumed = output_dir / "resumed.trace"
-        local_paths = (state, witness, saved_sram, resumed)
+        exporter_log = output_dir / "native-exporter.log"
+        importer_log = output_dir / "native-importer.log"
+        local_paths = (state, witness, saved_sram, resumed,
+                       exporter_log, importer_log)
         require(not any(path.exists() or path.is_symlink() for path in local_paths),
                 "sdk.state.local.output-names-unused", report)
         source_revision = subprocess.run(
             ["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT,
             capture_output=True, text=True, timeout=10, check=True).stdout.strip()
         source_content = source_identity()
+        initial_arguments = []
+        if initial_sram is not None:
+            initial_bytes = bounded_file_bytes(
+                initial_sram, 0x10000, "sdk.state.local.initial-sram", report)
+            require(len(initial_bytes) == 0x10000,
+                    "sdk.state.local.initial-sram-exact-size", report)
+            initial_arguments = ["--initial-sram", str(initial_sram.resolve())]
+        unrendered_arguments = ["--allow-unrendered"] if allow_unrendered else []
         exporter = run_child(
             [str(runner), "local-export", str(bundle), str(schedule),
-             str(state), str(witness), str(saved_sram)],
+             str(state), str(witness), str(saved_sram)] +
+            initial_arguments + unrendered_arguments,
             timeout=MAX_LOCAL_CHILD_SECONDS,
             cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        write_private_child_output(exporter_log, exporter)
         export_metadata = parse_local_metadata(exporter)
         if exporter.returncode != 0:
             child_assertion = local_child_assertion(exporter)
@@ -865,19 +1169,28 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
                 len(witness_bytes) >= 16,
                 "sdk.state.local.private-artifacts-have-exact-bounds", report)
         future_frames = export_metadata.get("future_frames")
-        require(isinstance(future_frames, int) and
-                1 <= future_frames <= MAX_LOCAL_FUTURE_FRAMES and
-                export_metadata.get("state_bytes") == len(state_bytes) and
-                export_metadata.get("elapsed_cycles", 0) > 0 and
-                export_metadata.get("nonzero_audio_samples", 0) > 0 and
-                export_metadata.get("nonzero_video_bytes", 0) > 0,
-                "sdk.state.local.exporter-observations-nonzero", report)
+        if allow_unrendered:
+            require(isinstance(future_frames, int) and
+                    1 <= future_frames <= MAX_LOCAL_FUTURE_FRAMES and
+                    export_metadata.get("state_bytes") == len(state_bytes) and
+                    export_metadata.get("elapsed_cycles", 0) > 0,
+                    "sdk.state.local.unrendered-exporter-observations-complete",
+                    report)
+        else:
+            require(isinstance(future_frames, int) and
+                    1 <= future_frames <= MAX_LOCAL_FUTURE_FRAMES and
+                    export_metadata.get("state_bytes") == len(state_bytes) and
+                    export_metadata.get("elapsed_cycles", 0) > 0 and
+                    export_metadata.get("nonzero_audio_samples", 0) > 0 and
+                    export_metadata.get("nonzero_video_bytes", 0) > 0,
+                    "sdk.state.local.exporter-observations-nonzero", report)
 
         importer = run_child(
             [str(runner), "local-import", str(bundle), str(schedule),
-             str(state), str(saved_sram), str(resumed)],
+             str(state), str(saved_sram), str(resumed)] + unrendered_arguments,
             timeout=MAX_LOCAL_CHILD_SECONDS,
             cpu_seconds=MAX_LOCAL_CHILD_CPU_SECONDS)
+        write_private_child_output(importer_log, importer)
         import_metadata = parse_local_metadata(importer)
         if importer.returncode != 0:
             child_assertion = local_child_assertion(importer)
@@ -891,6 +1204,13 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
                 importer.wall_seconds <= MAX_LOCAL_CHILD_SECONDS and
                 importer.output_bytes <= MAX_CHILD_OUTPUT_BYTES,
                 "sdk.state.local.independent-importer-process-bounds", report)
+        require(exporter_log.is_file() and importer_log.is_file() and
+                not exporter_log.is_symlink() and not importer_log.is_symlink() and
+                exporter_log.stat().st_size == exporter.output_bytes and
+                importer_log.stat().st_size == importer.output_bytes and
+                exporter_log.stat().st_mode & 0o077 == 0 and
+                importer_log.stat().st_mode & 0o077 == 0,
+                "sdk.state.local.native-child-output-retained-privately", report)
         require(import_metadata.get("mode") == "local-import" and
                 import_metadata.get("outcome") == "pass" and
                 isinstance(import_metadata.get("assertions"), int) and
@@ -922,7 +1242,9 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
             "independent_processes": True,
             "historical_sram_restored": True,
             "invalid_import_atomic": True,
+            "native_child_output_preserved": True,
             "full_trace_equal": True,
+            "unrendered_boundary": allow_unrendered,
         }, sort_keys=True))
         return 0
     except ExchangeFailure as error:
@@ -940,7 +1262,8 @@ def run_local_state(runner: Path, bundle: Path, schedule: Path,
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-identity", action="store_true")
-    parser.add_argument("--mode", choices=("process", "exchange", "local"),
+    parser.add_argument("--mode", choices=("process", "exchange", "local",
+                                           "seeded-history"),
                         default="process")
     parser.add_argument("--runner", type=Path)
     parser.add_argument("--debug-runner", type=Path)
@@ -948,7 +1271,13 @@ def main() -> int:
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--schedule", type=Path)
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--initial-sram", type=Path)
+    parser.add_argument("--allow-unrendered", action="store_true")
     args = parser.parse_args()
+    if args.initial_sram is not None and args.mode != "local":
+        parser.error("--initial-sram requires --mode local")
+    if args.allow_unrendered and args.mode != "local":
+        parser.error("--allow-unrendered requires --mode local")
     if args.source_identity:
         print(source_identity())
         return 0
@@ -964,17 +1293,27 @@ def main() -> int:
                   file=sys.stderr)
             return 2
         return run_local_state(args.runner, args.bundle, args.schedule,
-                               args.output_dir)
+                               args.output_dir, initial_sram=args.initial_sram,
+                               allow_unrendered=args.allow_unrendered)
     if args.runner is None or not args.runner.is_file():
         print("ASSERTION FAILED sdk.state.process.runner-present", file=sys.stderr)
         return 2
     runner = args.runner.resolve()
     try:
+        seeded_assertions = verify_seeded_native_history(runner)
+        if args.mode == "seeded-history":
+            print("STATE_SEEDED_HISTORY_RESULT " + json.dumps({
+                "outcome": "pass", "assertions": seeded_assertions,
+                "oracle_type": "derived", "public_fixture_only": True}, sort_keys=True))
+            return 0
+        log_assertions = verify_private_child_output_writer()
+        profile_admission_assertions = verify_lb2_local_bundle_admission(runner)
         reports = [run_profile_pair(runner, profile) for profile in PROFILE_CASES]
     except ExchangeFailure as error:
         print(f"ASSERTION FAILED {error.assertion}", file=sys.stderr)
         return 1
-    assertion_count = sum(item.passed_assertions for item in reports)
+    assertion_count = seeded_assertions + log_assertions + profile_admission_assertions + sum(
+        item.passed_assertions for item in reports)
     case_count = len(reports)
     if case_count == 0 or assertion_count == 0:
         print("ASSERTION FAILED sdk.state.process.nonzero-cases-and-assertions",

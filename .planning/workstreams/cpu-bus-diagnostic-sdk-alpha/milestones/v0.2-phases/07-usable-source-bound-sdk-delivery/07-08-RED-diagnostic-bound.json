@@ -1,0 +1,10 @@
+{
+  "command": "export PATH='/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin'; export PYTHONDONTWRITEBYTECODE=1 NO_COLOR=1; /opt/homebrew/bin/python3 -m unittest tests.workflow.test_ci_policy.PublicContentSummaryTests.test_large_failure_counts_keep_diagnostic_bounded",
+  "exitCode": 1,
+  "output": "F\n======================================================================\nFAIL: test_large_failure_counts_keep_diagnostic_bounded (tests.workflow.test_ci_policy.PublicContentSummaryTests.test_large_failure_counts_keep_diagnostic_bounded)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/jon/projects/glueyneo/tests/workflow/test_ci_policy.py\", line 117, in test_large_failure_counts_keep_diagnostic_bounded\n    self.assertLessEqual(len(str(caught.exception)), 1024)\n    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 2933 not less than or equal to 1024\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n",
+  "targetTest": "tests.workflow.test_ci_policy.PublicContentSummaryTests.test_large_failure_counts_keep_diagnostic_bounded",
+  "targetFile": "tests/workflow/test_ci_policy.py",
+  "expected": "The producer must cap diagnostics to 1024 characters even for unusually large reported counts.",
+  "actual": "The target executed and reported a 2933-character failure diagnostic.",
+  "semanticAssessment": "The named target executed once and failed only on its planned diagnostic-size assertion; the measured excessive length demonstrates the missing bound."
+}

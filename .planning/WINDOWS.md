@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 2
-waived_count: 1
-fixed_count: 8
-total_count: 11
-last_updated: 2026-10-08T11:51:10.577Z
+open_count: 13
+waived_count: 2
+fixed_count: 14
+total_count: 29
+last_updated: 2026-12-11T19:59:36.075Z
 ---
 
 # Broken Windows Ledger
@@ -26,6 +26,24 @@ last_updated: 2026-10-08T11:51:10.577Z
 | 9 | 04 | deviation | CMakeLists.txt |  | Installed Libretro core was missing for clean frontend qualification; install rule added under lib/libretro and static/shared installs verified. | fixed |  | 2026-10-07T22:07:35.122Z | 2026-10-07T22:07:43.989Z |
 | 10 | 04 | deviation | README.md |  | Clean package checks exposed README links to removed flat-mode planning paths; updated links to active workstream documents. | fixed |  | 2026-10-07T22:07:35.229Z | 2026-10-07T22:07:44.128Z |
 | 11 | 04 | deviation | .planning/workstreams/first-playable-game/phases/04-public-playable-tracer/04-12-SUMMARY.md |  | Requirement completion retains HOST-02 and QUAL-03 pending under the explicit frontend claim boundary. | open |  | 2026-10-08T11:51:10.577Z |  |
+| 12 | 05 | unrun-verify | .planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-PLAN.md | 202 | The C48 audit and full Task3/Task4 gate-and-finish verification remained unrun because synthetic append verification deterministically blocks audit, finish, and C49 readiness; no C48 or C49 reservation or call occurred. | waived | User-directed retirement of the former Phase05 development-run permission workflow on 2026-10-16. Its unrun audit remains historical evidence; this obsolete protocol task is no longer active. Current development follows .planning/workstreams/first-playable-game/DEVELOPMENT.md. No emulator fix, acceptance or security risk waiver is claimed. | 2026-10-16T04:05:34.081Z | 2026-10-16T23:54:59.254Z |
+| 13 | 05 | unrun-verify | tests/owned_cpu/test_semantics.c | 2446 | Plan 05-02 task 2 full verification remains open; the synthetic MOVEA address-error control targets the wrong vector-table offset. | open |  | 2026-10-19T00:46:38.933Z |  |
+| 14 | 07 | lint-warning | third_party/ymfm/src/ymfm.h | 527 | 16 pre-existing unused-parameter warnings in vendored ymfm during sdk-debug rights-check build; build and checker passed. | open |  | 2026-10-23T23:28:12.884Z |  |
+| 15 | 04 | unrun-verify | CMakeLists.txt |  | planning_security_register_consistency was not registered because .planning/workstreams/first-playable-game is absent. | open |  | 2026-10-25T23:09:35.626Z |  |
+| 16 | 04 | deviation | docs/state-z80-inventory.md | 23 | Pinned decoder step labels are contiguous 0..1708; validator rejects out-of-domain steps and source-derived cross-field violations because no interior holes exist. | fixed |  | 2026-10-25T23:36:46.988Z | 2026-10-25T23:36:49.734Z |
+| 17 | 04 | deviation | tests/sdk/state_controls.py |  | Added dedicated exact-signature supervisor for state omission controls. | open |  | 2026-10-26T01:37:46.281Z |  |
+| 18 | 04 | deviation | src/instance.c |  | Z80 staged OOM was reported as invalid media; restore now preserves the OOM status. | fixed |  | 2026-10-26T02:50:48.006Z | 2026-10-26T02:50:49.735Z |
+| 19 | 04 | deviation | tests/chips/check_ym2610.py |  | YMFM test-source digest pins lagged test instrumentation; refreshed hashes and rights provenance. | fixed |  | 2026-10-26T02:50:51.846Z | 2026-10-26T02:50:54.109Z |
+| 20 | 04 | deviation | tests/fuzz/state_mutation.c |  | State witness assertions printed raw retained RAM pointers; they now log boolean equality only. | fixed |  | 2026-10-26T02:50:56.211Z | 2026-10-26T02:50:58.163Z |
+| 21 | 04 | deviation | CMakeLists.txt |  | Release MVS test targets undefine NDEBUG so assertions remain active and strict Release builds pass. | fixed |  | 2026-10-26T03:31:26.952Z | 2026-10-26T03:31:40.572Z |
+| 22 | 05 | todo | src/instance.c | 956 | RTC serial interrupt-output commands 12–14 remain unsupported; the comment cites an upstream TODO. This pre-existing hardware gap is outside Plan 05-02 save ownership scope and does not prevent this plan’s goal. | open |  | 2026-10-26T23:33:58.392Z |  |
+| 23 | 08 | deviation | tests/workflow/test_phase08_prohibitions.py | 409 | Task 2 added an explicit target-existence assertion so missing adapters fail as named RED evidence instead of read_text setup errors. | fixed |  | 2026-10-31T16:11:02.843Z | 2026-10-31T16:11:14.470Z |
+| 24 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | Policies strict validator and the five final no-launch re-validators did not run: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record) on the seed-path audio-frame sequence restart; preserved at 6e245e30. | open |  | 2026-12-11T18:38:48.254Z |  |
+| 25 | 09 | unrun-verify | tests/libretro/retroarch_smoke.py |  | Policies strict validator and the five final no-launch re-validators did not run at 23d9ad5e: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record). The 93cdb60e current-epoch rebind requires reset==1, but the real post-reset seed row carries reset=0 after [Core] Réinitialisation; the restart is therefore not detected. Preserved. | open |  | 2026-12-11T18:56:29.467Z |  |
+| 26 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | Policies strict validator and the five final no-launch re-validators did not run at 5a1290eb: continuation failed at observations after 63.686 s in the fixed 2-second per-step FRAMEADVANCE wait (target 3425, complete 3424; exporter log contiguous 1..3424 with no reset; process alive). Preserved. | open |  | 2026-12-11T19:14:15.229Z |  |
+| 27 | 09 | unmet-truth | tests/libretro/retroarch_smoke.py |  | Continuation actual at 5a1290eb failed at observations: the fixed 2-second per-step FRAMEADVANCE waiter observed 3424 of 3425 rows while the exporter process stayed alive; the exporter log has contiguous sequences 1..3424 and no reset. The 72c47332 sequence-reset repair remains unvalidated by an actual policy run. Preserved. | open |  | 2026-12-11T19:14:21.343Z |  |
+| 28 | 09 | unrun-verify | tools/mvs/qualify_local_lb2.py |  | At 1fb03578 the policies actual passed the sequence-reset audio-frames stage but failed at continuation-witness; the policies strict validator and the five final no-launch validators did not run. Preserved. | open |  | 2026-12-11T19:59:36.010Z |  |
+| 29 | 09 | unmet-truth | tests/libretro/retroarch_smoke.py |  | At 1fb03578 the restore-history policy importer startup-history native local-export with initial SRAM returned non-zero: capture-boundary-has-full-raw-frame observed=0 (0 cycles, 0 video, 0 audio, state_bytes 0), so the independent reset-prefix result was missing. Continuation actual and its strict validator passed. Preserved. | open |  | 2026-12-11T19:59:36.075Z |  |
 
 ````json
 [
@@ -169,6 +187,240 @@ last_updated: 2026-10-08T11:51:10.577Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-10-08T11:51:10.577Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 12,
+    "kind": "unrun-verify",
+    "phase": "05",
+    "file": ".planning/workstreams/first-playable-game/phases/05-selected-mvs-boot/05-34-PLAN.md",
+    "line": 202,
+    "description": "The C48 audit and full Task3/Task4 gate-and-finish verification remained unrun because synthetic append verification deterministically blocks audit, finish, and C49 readiness; no C48 or C49 reservation or call occurred.",
+    "status": "waived",
+    "reason": "User-directed retirement of the former Phase05 development-run permission workflow on 2026-10-16. Its unrun audit remains historical evidence; this obsolete protocol task is no longer active. Current development follows .planning/workstreams/first-playable-game/DEVELOPMENT.md. No emulator fix, acceptance or security risk waiver is claimed.",
+    "recorded_at": "2026-10-16T04:05:34.081Z",
+    "resolved_at": "2026-10-16T23:54:59.254Z",
+    "milestone": null
+  },
+  {
+    "id": 13,
+    "kind": "unrun-verify",
+    "phase": "05",
+    "file": "tests/owned_cpu/test_semantics.c",
+    "line": 2446,
+    "description": "Plan 05-02 task 2 full verification remains open; the synthetic MOVEA address-error control targets the wrong vector-table offset.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-19T00:46:38.933Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 14,
+    "kind": "lint-warning",
+    "phase": "07",
+    "file": "third_party/ymfm/src/ymfm.h",
+    "line": 527,
+    "description": "16 pre-existing unused-parameter warnings in vendored ymfm during sdk-debug rights-check build; build and checker passed.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-23T23:28:12.884Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 15,
+    "kind": "unrun-verify",
+    "phase": "04",
+    "file": "CMakeLists.txt",
+    "line": null,
+    "description": "planning_security_register_consistency was not registered because .planning/workstreams/first-playable-game is absent.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-25T23:09:35.626Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 16,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "docs/state-z80-inventory.md",
+    "line": 23,
+    "description": "Pinned decoder step labels are contiguous 0..1708; validator rejects out-of-domain steps and source-derived cross-field violations because no interior holes exist.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-25T23:36:46.988Z",
+    "resolved_at": "2026-10-25T23:36:49.734Z",
+    "milestone": null
+  },
+  {
+    "id": 17,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "tests/sdk/state_controls.py",
+    "line": null,
+    "description": "Added dedicated exact-signature supervisor for state omission controls.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-26T01:37:46.281Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 18,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "src/instance.c",
+    "line": null,
+    "description": "Z80 staged OOM was reported as invalid media; restore now preserves the OOM status.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T02:50:48.006Z",
+    "resolved_at": "2026-10-26T02:50:49.735Z",
+    "milestone": null
+  },
+  {
+    "id": 19,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "tests/chips/check_ym2610.py",
+    "line": null,
+    "description": "YMFM test-source digest pins lagged test instrumentation; refreshed hashes and rights provenance.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T02:50:51.846Z",
+    "resolved_at": "2026-10-26T02:50:54.109Z",
+    "milestone": null
+  },
+  {
+    "id": 20,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "tests/fuzz/state_mutation.c",
+    "line": null,
+    "description": "State witness assertions printed raw retained RAM pointers; they now log boolean equality only.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T02:50:56.211Z",
+    "resolved_at": "2026-10-26T02:50:58.163Z",
+    "milestone": null
+  },
+  {
+    "id": 21,
+    "kind": "deviation",
+    "phase": "04",
+    "file": "CMakeLists.txt",
+    "line": null,
+    "description": "Release MVS test targets undefine NDEBUG so assertions remain active and strict Release builds pass.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-26T03:31:26.952Z",
+    "resolved_at": "2026-10-26T03:31:40.572Z",
+    "milestone": null
+  },
+  {
+    "id": 22,
+    "kind": "todo",
+    "phase": "05",
+    "file": "src/instance.c",
+    "line": 956,
+    "description": "RTC serial interrupt-output commands 12–14 remain unsupported; the comment cites an upstream TODO. This pre-existing hardware gap is outside Plan 05-02 save ownership scope and does not prevent this plan’s goal.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-26T23:33:58.392Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 23,
+    "kind": "deviation",
+    "phase": "08",
+    "file": "tests/workflow/test_phase08_prohibitions.py",
+    "line": 409,
+    "description": "Task 2 added an explicit target-existence assertion so missing adapters fail as named RED evidence instead of read_text setup errors.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-10-31T16:11:02.843Z",
+    "resolved_at": "2026-10-31T16:11:14.470Z",
+    "milestone": null
+  },
+  {
+    "id": 24,
+    "kind": "unrun-verify",
+    "phase": "09",
+    "file": "tools/mvs/qualify_local_lb2.py",
+    "line": null,
+    "description": "Policies strict validator and the five final no-launch re-validators did not run: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record) on the seed-path audio-frame sequence restart; preserved at 6e245e30.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T18:38:48.254Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 25,
+    "kind": "unrun-verify",
+    "phase": "09",
+    "file": "tests/libretro/retroarch_smoke.py",
+    "line": null,
+    "description": "Policies strict validator and the five final no-launch re-validators did not run at 23d9ad5e: SRAM restore-history actual failed at audio-frames (inconsistent chip frame record). The 93cdb60e current-epoch rebind requires reset==1, but the real post-reset seed row carries reset=0 after [Core] Réinitialisation; the restart is therefore not detected. Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T18:56:29.467Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 26,
+    "kind": "unrun-verify",
+    "phase": "09",
+    "file": "tools/mvs/qualify_local_lb2.py",
+    "line": null,
+    "description": "Policies strict validator and the five final no-launch re-validators did not run at 5a1290eb: continuation failed at observations after 63.686 s in the fixed 2-second per-step FRAMEADVANCE wait (target 3425, complete 3424; exporter log contiguous 1..3424 with no reset; process alive). Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:14:15.229Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 27,
+    "kind": "unmet-truth",
+    "phase": "09",
+    "file": "tests/libretro/retroarch_smoke.py",
+    "line": null,
+    "description": "Continuation actual at 5a1290eb failed at observations: the fixed 2-second per-step FRAMEADVANCE waiter observed 3424 of 3425 rows while the exporter process stayed alive; the exporter log has contiguous sequences 1..3424 and no reset. The 72c47332 sequence-reset repair remains unvalidated by an actual policy run. Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:14:21.343Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 28,
+    "kind": "unrun-verify",
+    "phase": "09",
+    "file": "tools/mvs/qualify_local_lb2.py",
+    "line": null,
+    "description": "At 1fb03578 the policies actual passed the sequence-reset audio-frames stage but failed at continuation-witness; the policies strict validator and the five final no-launch validators did not run. Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:59:36.010Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 29,
+    "kind": "unmet-truth",
+    "phase": "09",
+    "file": "tests/libretro/retroarch_smoke.py",
+    "line": null,
+    "description": "At 1fb03578 the restore-history policy importer startup-history native local-export with initial SRAM returned non-zero: capture-boundary-has-full-raw-frame observed=0 (0 cycles, 0 video, 0 audio, state_bytes 0), so the independent reset-prefix result was missing. Continuation actual and its strict validator passed. Preserved.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-11T19:59:36.075Z",
     "resolved_at": null,
     "milestone": null
   }

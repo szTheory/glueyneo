@@ -28,6 +28,11 @@ extern "C" {
 #define GN_MVS_MANIFEST_VERSION UINT32_C(2)
 #define GN_MVS_MANIFEST_VERSION_ZOOM UINT32_C(3)
 #define GN_MVS_PROFILE_MSX UINT32_C(0x4d53584d)
+#define GN_MVS_PROFILE_LB2 UINT32_C(0x4c42324d)
+/* Additive variable-size profile for ordinary MVS sets. The host importer
+ * still resolves only its finite verified set manifests; this identifier
+ * describes the native eight-role contract, not a generic name classifier. */
+#define GN_MVS_PROFILE_GENERIC UINT32_C(0x47454e4d)
 #define GN_MVS_INPUT_COIN1 UINT32_C(0x00000001)
 #define GN_MVS_INPUT_P1_START UINT32_C(0x00000002)
 #define GN_MVS_INPUT_P1_UP UINT32_C(0x00000004)
@@ -38,11 +43,24 @@ extern "C" {
 #define GN_MVS_INPUT_P1_B UINT32_C(0x00000080)
 #define GN_MVS_INPUT_P1_C UINT32_C(0x00000100)
 #define GN_MVS_INPUT_P1_D UINT32_C(0x00000200)
+#define GN_MVS_INPUT_COIN2 UINT32_C(0x00000400)
+#define GN_MVS_INPUT_P2_START UINT32_C(0x00000800)
+#define GN_MVS_INPUT_P2_UP UINT32_C(0x00001000)
+#define GN_MVS_INPUT_P2_DOWN UINT32_C(0x00002000)
+#define GN_MVS_INPUT_P2_LEFT UINT32_C(0x00004000)
+#define GN_MVS_INPUT_P2_RIGHT UINT32_C(0x00008000)
+#define GN_MVS_INPUT_P2_A UINT32_C(0x00010000)
+#define GN_MVS_INPUT_P2_B UINT32_C(0x00020000)
+#define GN_MVS_INPUT_P2_C UINT32_C(0x00040000)
+#define GN_MVS_INPUT_P2_D UINT32_C(0x00080000)
 #define GN_MVS_INPUT_SUPPORTED_MASK \
     (GN_MVS_INPUT_COIN1 | GN_MVS_INPUT_P1_START | GN_MVS_INPUT_P1_UP | \
      GN_MVS_INPUT_P1_DOWN | GN_MVS_INPUT_P1_LEFT | GN_MVS_INPUT_P1_RIGHT | \
      GN_MVS_INPUT_P1_A | GN_MVS_INPUT_P1_B | GN_MVS_INPUT_P1_C | \
-     GN_MVS_INPUT_P1_D)
+     GN_MVS_INPUT_P1_D | GN_MVS_INPUT_COIN2 | GN_MVS_INPUT_P2_START | \
+     GN_MVS_INPUT_P2_UP | GN_MVS_INPUT_P2_DOWN | GN_MVS_INPUT_P2_LEFT | \
+     GN_MVS_INPUT_P2_RIGHT | GN_MVS_INPUT_P2_A | GN_MVS_INPUT_P2_B | \
+     GN_MVS_INPUT_P2_C | GN_MVS_INPUT_P2_D)
 #define GN_MVS_LEGACY_REGIONS 6u
 #define GN_MVS_MAX_REGIONS 7u
 #define GN_MVS_V3_MAX_REGIONS 8u
@@ -55,7 +73,9 @@ extern "C" {
 #define GN_MVS_AUDIO_BIOS_BYTES ((size_t)0x20000u)
 #define GN_MVS_Y_ZOOM_BYTES ((size_t)0x20000u)
 #define GN_MVS_SAMPLES_BYTES ((size_t)0xa00000u)
+#define GN_MVS_LB2_SAMPLES_BYTES ((size_t)0x1000000u)
 #define GN_MVS_SPRITES_BYTES ((size_t)0x3000000u)
+#define GN_MVS_LB2_MAX_MEDIA_BYTES ((size_t)70u * 1024u * 1024u)
 #define GN_MAX_REGIONS 2u
 #define GN_MAX_MEDIA_BYTES ((size_t)1024u * (size_t)1024u)
 #define GN_MAX_CYCLE_BUDGET UINT64_C(1000000)
@@ -513,10 +533,11 @@ GN_API gn_status gn_destroy_checked_v1(
 GN_API gn_status gn_run_mvs(gn_instance *instance, uint64_t cycle_budget,
                             gn_run_result *out_result);
 /* MVS inputs belong to one instance, remain held until changed and clear on
- * successful MVS load or gn_reset. Coin1 and P1 Start keep their original bit
- * values; P1 direction and A-D bits are additive. All eight P1 lines are
- * active-low at the $300000 control byte (UP/DOWN/LEFT/RIGHT/A/B/C/D bits
- * 0-7). A diagnostic-profile image does not accept MVS inputs. */
+ * successful MVS load or gn_reset. Bits 0-9 are Coin1, P1 Start and P1
+ * UP/DOWN/LEFT/RIGHT/A-D; bits 10-19 are Coin2, P2 Start and P2
+ * UP/DOWN/LEFT/RIGHT/A-D. Controller lines are active-low at the $300000/P1
+ * and $340000/P2 control bytes (UP/DOWN/LEFT/RIGHT/A/B/C/D bits 0-7). A
+ * diagnostic-profile image does not accept MVS inputs. */
 GN_API gn_status gn_set_mvs_inputs(gn_instance *instance, uint32_t input_mask);
 /* Reports only guest-observed protocol events. The caller owns the output
  * buffer; buffers shorter than the stable prefix through

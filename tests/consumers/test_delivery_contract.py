@@ -30,6 +30,8 @@ WORKFLOW = ROOT / ".github/workflows/release.yml"
 CI_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 REPOSITORY = "szTheory/glueyneo"
 PROFILES = ("linux-x86_64", "macos-arm64", "windows-x86_64")
+RUNNERS = {"linux-x86_64": "ubuntu-24.04", "macos-arm64": "macos-15",
+           "windows-x86_64": "windows-2025"}
 ARCHIVES = {
     "glueyneo-source": "source",
     **{f"glueyneo-sdk-{profile}": profile for profile in PROFILES},
@@ -176,7 +178,8 @@ def _require_matrix_checkout_lane_depth(workflow: str) -> None:
 
 def _asset_rows(manifest: object, *, commit: str, version: str) -> list[dict[str, object]]:
     require(isinstance(manifest, dict), "release manifest is not an object")
-    require(type(manifest.get("schema_version")) is int and manifest["schema_version"] == 1,
+    schema_version = manifest.get("schema_version")
+    require(type(schema_version) is int and schema_version in {1, 2},
             "release manifest schema is unsupported")
     require(manifest.get("source_commit") == commit, "release manifest source differs from intended public commit")
     require(manifest.get("version") == version and manifest.get("tag") == f"v{version}",
@@ -196,12 +199,19 @@ def _asset_rows(manifest: object, *, commit: str, version: str) -> list[dict[str
         f"glueyneo-source-{version}.tar.gz",
         *(f"glueyneo-sdk-{version}-{profile}.tar.gz" for profile in PROFILES),
     }
+    if schema_version == 2:
+        expected.update(
+            name for profile in PROFILES
+            for name in (f"glueyneo-player-{version}-{profile}.tar.gz",
+                         f"glueyneo-player-{version}-{profile}.tar.gz.sha256")
+        )
     require(set(names) == expected, "release manifest is missing or adds a required distributable")
     return rows
 
 
 def _validate_consumer_result(result: object, *, commit: str, version: str,
-                              profile: str, source_sha: str, sdk_sha: str) -> None:
+                              profile: str, source_sha: str, sdk_sha: str,
+                              player_sha: str | None = None) -> None:
     require(isinstance(result, dict), "consumer result is not an object")
     require(result.get("outcome") == "pass" and result.get("source_commit") == commit,
             "consumer result does not pass at the intended public source")
@@ -223,13 +233,37 @@ def _validate_consumer_result(result: object, *, commit: str, version: str,
         case_id = row["id"]
         require(case_id not in by_id, "consumer result duplicates a case row")
         by_id[case_id] = row
-    require(set(by_id) == set(CASE_IDS), "consumer result case membership is incomplete or unexpected")
+    expected_cases = set(CASE_IDS)
+    if player_sha is not None:
+        expected_cases.add("player-core-system-info")
+    require(set(by_id) == expected_cases, "consumer result case membership is incomplete or unexpected")
     for case_id in CASE_IDS:
         status = by_id[case_id].get("status")
         if case_id.endswith("host-persistence") and profile != "macos-arm64":
             require(status == "unsupported", "non-Darwin host persistence must remain explicitly unsupported")
         else:
             require(status == "pass", f"consumer case did not pass: {case_id}")
+    if player_sha is not None:
+        require(by_id["player-core-system-info"].get("status") == "pass",
+                "player core system-info consumer did not pass")
+        player = result.get("player")
+        expected_player = f"glueyneo-player-{version}-{profile}.tar.gz"
+        require(isinstance(player, dict)
+                and player.get("outcome") == "pass"
+                and player.get("case_id") == "player.core-system-info"
+                and player.get("platform") == profile
+                and player.get("source_commit") == commit
+                and player.get("version") == version
+                and player.get("archive") == expected_player
+                and player.get("archive_sha256") == player_sha
+                and player.get("source_archive_sha256") == source_sha
+                and isinstance(player.get("core_sha256"), str)
+                and DIGEST_RE.fullmatch(player["core_sha256"]) is not None
+                and player.get("library_version") == f"{version} (source {commit})"
+                and player.get("valid_extensions") == "bin|gnmv|zip",
+                "consumer result omits matching downloaded player archive and real-core system-info proof")
+    else:
+        require("player" not in result, "historical consumer result unexpectedly claims player archive proof")
     toolchain = result.get("toolchain")
     require(isinstance(toolchain, dict) and isinstance(toolchain.get("cmake_version"), str)
             and toolchain.get("configuration") == "Release"
@@ -278,7 +312,9 @@ def _validate_platform_evidence(item: object, *, source: dict[str, object], rele
     require(item.get("consumer_result_sha256") == digest(consumer), "consumer producer-output digest is invalid")
     _validate_consumer_result(consumer, commit=str(source["commit"]), version=str(source["version"]),
                               profile=profile, source_sha=str(expected[source_name]["sha256"]),
-                              sdk_sha=str(expected[sdk_name]["sha256"]))
+                              sdk_sha=str(expected[sdk_name]["sha256"]),
+                              player_sha=(str(expected[f"glueyneo-player-{source['version']}-{profile}.tar.gz"]["sha256"])
+                                          if manifest["schema_version"] == 2 else None))
     run = item.get("run")
     require(isinstance(run, dict), "platform run identity is missing")
     run_id, attempt, job_id = run.get("run_id"), run.get("attempt"), run.get("job_id")
@@ -287,8 +323,8 @@ def _validate_platform_evidence(item: object, *, source: dict[str, object], rele
     base = f"https://github.com/{REPOSITORY}/actions/runs/{run_id}"
     require(run.get("repository") == REPOSITORY and run.get("run_url") == base
             and run.get("job_url") == f"{base}/job/{job_id}", "platform evidence URLs are not exact GitHub producer URLs")
-    expected_job = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
-    require(run.get("job_name") == f"{expected_job} ({profile})",
+    expected_job = _expected_platform_job_name(distribution=distribution, profile=profile)
+    require(run.get("job_name") == expected_job,
             "platform evidence does not identify its unique named producer job")
     release_run = release.get("run")
     require(isinstance(release_run, dict) and run_id == release_run.get("run_id")
@@ -401,6 +437,12 @@ def validate_receipt(receipt: object) -> dict[str, object]:
             "release workflow or publisher job URL is invalid")
     manifest = release.get("manifest")
     rows = _asset_rows(manifest, commit=commit, version=version)
+    archive_count = sum(1 for row in rows if str(row["name"]).endswith(".tar.gz"))
+    require(coverage.get("archives_supplied") == archive_count,
+            "public-content archive scan does not cover every manifest archive")
+    if manifest["schema_version"] == 2:
+        require(type(coverage.get("logs_supplied")) is int and coverage["logs_supplied"] >= len(PROFILES),
+                "public-content scan omits the player digest sidecars")
     require(release.get("manifest_sha256") == digest(manifest), "published manifest digest is invalid")
     require(release.get("anonymous_download") is True, "final anonymous release download was not verified")
     require(release.get("published_at") and isinstance(release.get("published_at"), str),
@@ -568,6 +610,7 @@ def validate_receipt(receipt: object) -> dict[str, object]:
     require(next(row for row in rows if row["name"] == f"glueyneo-source-{version}.tar.gz")["sha256"] == source_sha,
             "rights source archive digest differs from release bytes")
     return {"status": "pass", "source_commit": commit, "version": version,
+            "manifest_schema_version": release["manifest"]["schema_version"],
             "platform_rows": len(evidence), "case_rows": len(evidence) * len(CASE_IDS),
             "review_evidence_scope": "content-only", "review_origin_authenticated": False}
 
@@ -765,10 +808,20 @@ def validate_live_observations(receipt: object, live: object) -> dict[str, objec
         job_id = job["job_id"]
         require(job_id not in expected_job_ids, "multiple platform records reuse one GitHub job identity")
         expected_job_ids.add(job_id)
-        _validate_completed_job(jobs, job_id=job_id, name=job["job_name"], url=job["job_url"])
+        expected_name = _expected_platform_job_name(distribution=distribution, profile=profile)
+        _validate_completed_job(jobs, job_id=job_id, name=expected_name, url=job["job_url"])
         rows = observed_platforms.get(distribution)
         require(isinstance(rows, dict) and rows.get(profile) == item,
                 f"receipt platform evidence differs from the uploaded {distribution} producer artifact for {profile}")
+    expected_platform_names = {_expected_platform_job_name(distribution=distribution, profile=profile)
+                               for distribution in ("staged", "published") for profile in PROFILES}
+    observed_platform_names = [job["name"] for job in jobs.values()
+                               if isinstance(job.get("name"), str)
+                               and job["name"].startswith(("verify-downloaded-release (",
+                                                           "verify-published-release ("))]
+    require(len(observed_platform_names) == len(expected_platform_names)
+            and set(observed_platform_names) == expected_platform_names,
+            "release workflow has duplicate or unexpected platform job names")
     require(expected_job_ids.issubset(set(jobs)), "one or more recorded producer jobs were not observed")
 
     report = source.get("public_content_report")
@@ -973,6 +1026,7 @@ def verify_receipt_live(receipt: object) -> dict[str, object]:
     validate_receipt(receipt)
     require(isinstance(receipt, dict), "delivery receipt must be an object")
     source = receipt["source"]
+    commit = source["commit"]
     _verify_local_source_mapping(receipt["local_publication"]["mapping"])
     release = receipt["release"]
     run_record = release["run"]
@@ -1109,7 +1163,25 @@ def verify_receipt_live(receipt: object) -> dict[str, object]:
     return validate_live_observations(receipt, live)
 
 
-def _find_current_job(profile: str) -> dict[str, object]:
+def _expected_platform_job_name(*, distribution: str, profile: str) -> str:
+    require(distribution in {"staged", "published"} and profile in PROFILES,
+            "platform evidence profile or distribution is unsupported")
+    job_key = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
+    return f"{job_key} ({profile}, {RUNNERS[profile]})"
+
+
+def _select_current_platform_job(jobs: object, *, job_key: str, profile: str,
+                                 distribution: str) -> dict[str, object]:
+    expected_key = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
+    require(job_key == expected_key, "current workflow job key does not match the requested distribution")
+    expected_name = _expected_platform_job_name(distribution=distribution, profile=profile)
+    require(isinstance(jobs, list), "GitHub job metadata omitted jobs")
+    matches = [job for job in jobs if isinstance(job, dict) and job.get("name") == expected_name]
+    require(len(matches) == 1, "current named platform job is missing or ambiguous")
+    return matches[0]
+
+
+def _find_current_job(profile: str, distribution: str) -> dict[str, object]:
     env = os.environ
     repository = env.get("GITHUB_REPOSITORY", "")
     run_id = env.get("GITHUB_RUN_ID", "")
@@ -1126,12 +1198,8 @@ def _find_current_job(profile: str) -> dict[str, object]:
     except json.JSONDecodeError as error:
         raise DeliveryContractError("GitHub job metadata response is malformed") from error
     jobs = payload.get("jobs") if isinstance(payload, dict) else None
-    require(isinstance(jobs, list), "GitHub job metadata omitted jobs")
-    matches = [job for job in jobs if isinstance(job, dict)
-               and str(job.get("name", "")).startswith(job_key + " (")
-               and profile in str(job.get("name", ""))]
-    require(len(matches) == 1, "current named platform job is missing or ambiguous")
-    job = matches[0]
+    job = _select_current_platform_job(jobs, job_key=job_key, profile=profile,
+                                       distribution=distribution)
     require(type(job.get("id")) is int and job["id"] > 0 and job.get("status") in {"in_progress", "completed"},
             "current GitHub job is not an identified running/completed producer")
     run_url = f"{env.get('GITHUB_SERVER_URL', 'https://github.com').rstrip('/')}/{repository}/actions/runs/{run_id}"
@@ -1171,7 +1239,10 @@ def create_platform_evidence(*, directory: Path, manifest_path: Path, consumer_p
     sdk_name = f"glueyneo-sdk-{version}-{profile}.tar.gz"
     _validate_consumer_result(consumer, commit=str(commit), version=str(version), profile=profile,
                               source_sha=str(next(row["sha256"] for row in rows if row["name"] == source_name)),
-                              sdk_sha=str(next(row["sha256"] for row in rows if row["name"] == sdk_name)))
+                              sdk_sha=str(next(row["sha256"] for row in rows if row["name"] == sdk_name)),
+                              player_sha=(str(next(row["sha256"] for row in rows
+                                                   if row["name"] == f"glueyneo-player-{version}-{profile}.tar.gz"))
+                                          if manifest["schema_version"] == 2 else None))
     evidence: dict[str, object] = {
         "distribution": distribution,
         "platform": profile,
@@ -1183,17 +1254,17 @@ def create_platform_evidence(*, directory: Path, manifest_path: Path, consumer_p
         "downloaded_assets": downloaded_assets,
         "consumer_result": consumer,
         "consumer_result_sha256": digest(consumer),
-        "run": _find_current_job(profile),
+        "run": _find_current_job(profile, distribution),
     }
     evidence["evidence_sha256"] = digest(evidence)
     return evidence
 
 
-def _valid_platform_result(version: str = "1.2.3") -> dict[str, object]:
+def _valid_platform_result(version: str = "1.2.3", *, with_player: bool = False) -> dict[str, object]:
     cases = [{"id": case_id, "status": "unsupported" if case_id.endswith("host-persistence") else "pass"}
              for case_id in CASE_IDS]
-    return {"outcome": "pass", "source_commit": "a" * 40, "version": version,
-            "platform": "linux-x86_64", "variants": ["static", "shared"],
+    result = {"outcome": "pass", "source_commit": "a" * 40, "version": version,
+              "platform": "linux-x86_64", "variants": ["static", "shared"],
             "downloaded_byte_verification": "pass", "source_archive_sha256": "1" * 64,
             "sdk_archive_sha256": "2" * 64, "offline_source_rebuild": "pass",
             "guide_command_closure": "pass", "cases": cases,
@@ -1201,23 +1272,45 @@ def _valid_platform_result(version: str = "1.2.3") -> dict[str, object]:
                           "source_compiler_id": "Clang", "source_compiler_version": "19.1",
                           "builds": [{"linkage": "static", "compiler_id": "Clang", "compiler_version": "19.1"},
                                      {"linkage": "shared", "compiler_id": "Clang", "compiler_version": "19.1"}]}}
+    if with_player:
+        result["cases"].append({"id": "player-core-system-info", "status": "pass"})
+        result["player"] = {"outcome": "pass", "case_id": "player.core-system-info",
+                             "platform": "linux-x86_64", "source_commit": "a" * 40,
+                             "version": version,
+                             "archive": f"glueyneo-player-{version}-linux-x86_64.tar.gz",
+                             "archive_sha256": "3" * 64, "source_archive_sha256": "1" * 64,
+                             "core_sha256": "4" * 64,
+                             "library_version": f"{version} (source {'a' * 40})",
+                             "valid_extensions": "bin|gnmv|zip"}
+    return result
 
 
-def _valid_manifest(version: str = "1.2.3") -> dict[str, object]:
+def _valid_manifest(version: str = "1.2.3", *, schema_version: int = 1) -> dict[str, object]:
     names = [f"glueyneo-source-{version}.tar.gz",
              *(f"glueyneo-sdk-{version}-{profile}.tar.gz" for profile in PROFILES)]
-    return {"schema_version": 1, "tag": f"v{version}", "source_commit": "a" * 40,
+    if schema_version == 2:
+        names.extend(name for profile in PROFILES
+                     for name in (f"glueyneo-player-{version}-{profile}.tar.gz",
+                                  f"glueyneo-player-{version}-{profile}.tar.gz.sha256"))
+    return {"schema_version": schema_version, "tag": f"v{version}", "source_commit": "a" * 40,
             "version": version, "assets": [{"name": name, "size": 12, "sha256": hashlib.sha256(name.encode()).hexdigest()}
                                                for name in names]}
 
 
-def _valid_evidence(profile: str, distribution: str, version: str = "1.2.3") -> dict[str, object]:
-    manifest = _valid_manifest(version)
+def _valid_evidence(profile: str, distribution: str, version: str = "1.2.3", *,
+                    manifest_schema_version: int = 1) -> dict[str, object]:
+    manifest = _valid_manifest(version, schema_version=manifest_schema_version)
     rows = manifest["assets"]
     source_sha = next(row["sha256"] for row in rows if row["name"].startswith("glueyneo-source-"))
     sdk_sha = next(row["sha256"] for row in rows if f"-{profile}.tar.gz" in row["name"])
-    consumer = _valid_platform_result(version)
+    consumer = _valid_platform_result(version, with_player=manifest_schema_version == 2)
     consumer.update(platform=profile, source_archive_sha256=source_sha, sdk_archive_sha256=sdk_sha)
+    if manifest_schema_version == 2:
+        player_sha = next(row["sha256"] for row in rows
+                          if row["name"] == f"glueyneo-player-{version}-{profile}.tar.gz")
+        consumer["player"].update(platform=profile, archive_sha256=player_sha,
+                                  source_archive_sha256=source_sha,
+                                  archive=f"glueyneo-player-{version}-{profile}.tar.gz")
     if profile == "macos-arm64":
         for row in consumer["cases"]:
             if row["id"].endswith("host-persistence"):
@@ -1225,7 +1318,6 @@ def _valid_evidence(profile: str, distribution: str, version: str = "1.2.3") -> 
     profile_index = PROFILES.index(profile)
     distribution_index = ("staged", "published").index(distribution)
     job_id = 1000 + distribution_index * len(PROFILES) + profile_index
-    job_name = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
     base = {"distribution": distribution, "platform": profile, "source_commit": "a" * 40,
             "workflow_commit": "a" * 40, "version": version, "manifest": manifest,
             "manifest_sha256": digest(manifest),
@@ -1233,15 +1325,18 @@ def _valid_evidence(profile: str, distribution: str, version: str = "1.2.3") -> 
             "consumer_result_sha256": digest(consumer),
             "run": {"repository": REPOSITORY, "run_id": 123, "attempt": 1,
                     "run_url": f"https://github.com/{REPOSITORY}/actions/runs/123",
-                    "job_id": job_id, "job_name": f"{job_name} ({profile})",
+                    "job_id": job_id,
+                    "job_name": _expected_platform_job_name(distribution=distribution, profile=profile),
                     "job_url": f"https://github.com/{REPOSITORY}/actions/runs/123/job/{job_id}"}}
     base["evidence_sha256"] = digest(base)
     return base
 
 
-def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
-    manifest = _valid_manifest(version)
+def _valid_receipt(version: str = "1.2.3", *, manifest_schema_version: int = 1) -> dict[str, object]:
+    manifest = _valid_manifest(version, schema_version=manifest_schema_version)
     source_sha = manifest["assets"][0]["sha256"]
+    archive_count = 4 if manifest_schema_version == 1 else 7
+    log_count = 2 if manifest_schema_version == 1 else 5
     refs = ["refs/heads/main", f"refs/tags/v{version}"]
     run = {"repository": REPOSITORY, "run_id": 123, "attempt": 1,
            "run_url": f"https://github.com/{REPOSITORY}/actions/runs/123",
@@ -1263,7 +1358,8 @@ def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
                                                         "inventory_sha256": "7" * 64},
                                              "coverage": {"history_mode": "selected revision",
                                                           "history_revision": "a" * 40,
-                                                          "archives_supplied": 4, "logs_supplied": 2},
+                                                          "archives_supplied": archive_count,
+                                                          "logs_supplied": log_count},
                                              "counts": {"source": {"files": 250, "bytes": 900000},
                                                         "history": {"files": 200, "bytes": 3000},
                                                         "logs": {"files": 2, "bytes": 1000},
@@ -1273,7 +1369,8 @@ def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
                                     "selected_ref": "refs/heads/main", "private_refs_included": False,
                                     "files_scanned": 200, "bytes_scanned": 3000, "report_sha256": ""},
                    "rights_scan": {"status": "pass", "revision": "a" * 40, "candidate_count": 120,
-                                   "rights_rows": 120, "archive_count": 4, "log_count": 2,
+                                   "rights_rows": 120, "archive_count": archive_count,
+                                   "log_count": log_count,
                                    "source_file_count": 250, "source_bytes": 900000, "report_sha256": ""}},
         "release": {"status": "published", "tag": f"v{version}", "version": version,
                     "source_commit": "a" * 40, "url": f"https://github.com/{REPOSITORY}/releases/tag/v{version}",
@@ -1307,7 +1404,8 @@ def _valid_receipt(version: str = "1.2.3") -> dict[str, object]:
                                       "run_url": f"https://github.com/{REPOSITORY}/actions/runs/124",
                                       "job_url": f"https://github.com/{REPOSITORY}/actions/runs/124/job/988"},
                   "source_event": "push-main", "live_fork_trial": "not-claimed"},
-        "platform_evidence": [_valid_evidence(profile, distribution, version)
+        "platform_evidence": [_valid_evidence(profile, distribution, version,
+                                                manifest_schema_version=manifest_schema_version)
                               for distribution in ("staged", "published") for profile in PROFILES],
     }
     mapping = receipt["local_publication"]["mapping"]
@@ -1428,6 +1526,51 @@ def _valid_live_observations(receipt: dict[str, object]) -> dict[str, object]:
 class DeliveryReceiptTests(unittest.TestCase):
     def test_valid_source_bound_delivery_receipt_passes(self) -> None:
         self.assertEqual(validate_receipt(_valid_receipt())["status"], "pass")
+
+
+    def test_actual_platform_matrix_names_bind_all_profiles_and_runners(self) -> None:
+        expected_names = {
+            ("staged", "linux-x86_64"): "verify-downloaded-release (linux-x86_64, ubuntu-24.04)",
+            ("staged", "macos-arm64"): "verify-downloaded-release (macos-arm64, macos-15)",
+            ("staged", "windows-x86_64"): "verify-downloaded-release (windows-x86_64, windows-2025)",
+            ("published", "linux-x86_64"): "verify-published-release (linux-x86_64, ubuntu-24.04)",
+            ("published", "macos-arm64"): "verify-published-release (macos-arm64, macos-15)",
+            ("published", "windows-x86_64"): "verify-published-release (windows-x86_64, windows-2025)",
+        }
+        receipt = _valid_receipt()
+        self.assertEqual({(item["distribution"], item["platform"]): item["run"]["job_name"]
+                          for item in receipt["platform_evidence"]}, expected_names)
+        for (distribution, profile), name in expected_names.items():
+            with self.subTest(distribution=distribution, profile=profile):
+                job_key = "verify-downloaded-release" if distribution == "staged" else "verify-published-release"
+                self.assertEqual(_select_current_platform_job(
+                    [{"id": 1, "name": name}], job_key=job_key,
+                    profile=profile, distribution=distribution)["name"], name)
+
+    def test_platform_job_selection_rejects_wrong_profile_runner_and_duplicate_names(self) -> None:
+        name = "verify-downloaded-release (linux-x86_64, ubuntu-24.04)"
+        with self.assertRaisesRegex(DeliveryContractError, "named platform job is missing or ambiguous"):
+            _select_current_platform_job(
+                [{"id": 1, "name": "verify-downloaded-release (macos-arm64, macos-15)"}],
+                job_key="verify-downloaded-release", profile="linux-x86_64", distribution="staged")
+        with self.assertRaisesRegex(DeliveryContractError, "named platform job is missing or ambiguous"):
+            _select_current_platform_job(
+                [{"id": 1, "name": "verify-downloaded-release (linux-x86_64, ubuntu-latest)"}],
+                job_key="verify-downloaded-release", profile="linux-x86_64", distribution="staged")
+        with self.assertRaisesRegex(DeliveryContractError, "named platform job is missing or ambiguous"):
+            _select_current_platform_job(
+                [{"id": 1, "name": name}, {"id": 2, "name": name}],
+                job_key="verify-downloaded-release", profile="linux-x86_64", distribution="staged")
+
+    def test_live_release_jobs_reject_duplicate_platform_matrix_names(self) -> None:
+        receipt = _valid_receipt()
+        live = _valid_live_observations(receipt)
+        duplicate = copy.deepcopy(next(job for job in live["release_jobs"]
+                                       if job["name"] == "verify-published-release (macos-arm64, macos-15)"))
+        duplicate["id"] += 10000
+        live["release_jobs"].append(duplicate)
+        with self.assertRaisesRegex(DeliveryContractError, "duplicate or unexpected platform job names"):
+            validate_live_observations(receipt, live)
 
     def test_live_receipt_requires_observed_producer_and_exact_merged_tree(self) -> None:
         receipt = _valid_receipt()
@@ -1755,6 +1898,104 @@ class DeliveryWorkflowTests(unittest.TestCase):
     def test_verify_mode_requires_live_git_hub_observations(self) -> None:
         self.assertIn("result = verify_receipt_live(_read_json(args.receipt))",
                       (ROOT / "tests/consumers/test_delivery_contract.py").read_text(encoding="utf-8"))
+
+
+class PlayerDeliveryTests(unittest.TestCase):
+    def test_current_release_asset_allowlist_includes_player_archives_and_digests(self) -> None:
+        import release_state
+        names = release_state.required_archive_names("1.2.3")
+        expected = {
+            f"glueyneo-player-1.2.3-{profile}.tar.gz"
+            for profile in PROFILES
+        } | {
+            f"glueyneo-player-1.2.3-{profile}.tar.gz.sha256"
+            for profile in PROFILES
+        }
+        self.assertTrue(expected.issubset(names),
+                        "current release allowlist must include each platform player archive and sidecar")
+
+    def test_historical_sdk_receipt_remains_valid_and_player_receipt_requires_real_consumer_proof(self) -> None:
+        historical = validate_receipt(_valid_receipt())
+        self.assertEqual(historical['status'], 'pass')
+        self.assertEqual(historical['manifest_schema_version'], 1)
+        receipt = _valid_receipt(manifest_schema_version=2)
+        player = validate_receipt(receipt)
+        self.assertEqual(player['status'], 'pass')
+        self.assertEqual(player['manifest_schema_version'], 2)
+        first = receipt['platform_evidence'][0]
+        first['consumer_result'].pop('player')
+        first['consumer_result']['cases'] = [
+            row for row in first['consumer_result']['cases']
+            if row['id'] != 'player-core-system-info'
+        ]
+        first['consumer_result_sha256'] = digest(first['consumer_result'])
+        first['evidence_sha256'] = digest({key: value for key, value in first.items()
+                                           if key != 'evidence_sha256'})
+        with self.assertRaisesRegex(DeliveryContractError, 'player core system-info|player archive|case membership'):
+            validate_receipt(receipt)
+
+    def test_schema_two_manifest_is_exact_and_source_version_bound(self) -> None:
+        manifest = _valid_manifest(schema_version=2)
+        names = {row['name'] for row in _asset_rows(manifest, commit='a' * 40, version='1.2.3')}
+        self.assertIn('glueyneo-player-1.2.3-linux-x86_64.tar.gz', names)
+        self.assertIn('glueyneo-player-1.2.3-linux-x86_64.tar.gz.sha256', names)
+        mutations = []
+        missing = copy.deepcopy(manifest)
+        missing['assets'].pop()
+        mutations.append(missing)
+        duplicate = copy.deepcopy(manifest)
+        duplicate['assets'].append(copy.deepcopy(duplicate['assets'][0]))
+        mutations.append(duplicate)
+        extra = copy.deepcopy(manifest)
+        extra['assets'].append({'name': 'glueyneo-player-1.2.3-unknown.tar.gz',
+                                'size': 1, 'sha256': '0' * 64})
+        mutations.append(extra)
+        wrong_platform = copy.deepcopy(manifest)
+        wrong_platform['assets'][-1]['name'] = 'glueyneo-player-1.2.3-linux-x86_64.tar.gz.sha256'
+        mutations.append(wrong_platform)
+        for candidate in mutations:
+            with self.subTest(rows=candidate['assets'][-1]):
+                with self.assertRaises(DeliveryContractError):
+                    _asset_rows(candidate, commit='a' * 40, version='1.2.3')
+        with self.assertRaisesRegex(DeliveryContractError, 'version'):
+            _asset_rows(manifest, commit='a' * 40, version='1.2.4')
+        with self.assertRaisesRegex(DeliveryContractError, 'source'):
+            _asset_rows(manifest, commit='c' * 40, version='1.2.3')
+
+    def test_player_consumer_proof_rejects_wrong_profile_stale_source_and_wrong_archive(self) -> None:
+        receipt = _valid_receipt(manifest_schema_version=2)
+        evidence = receipt['platform_evidence'][0]
+        consumer = evidence['consumer_result']
+        rows = evidence['manifest']['assets']
+        expected = {row['name']: row for row in rows}
+        source_name = 'glueyneo-source-1.2.3.tar.gz'
+        sdk_name = 'glueyneo-sdk-1.2.3-linux-x86_64.tar.gz'
+        player_name = 'glueyneo-player-1.2.3-linux-x86_64.tar.gz'
+        for field, value in (
+            ('platform', 'macos-arm64'),
+            ('source_commit', 'c' * 40),
+            ('archive', 'glueyneo-player-1.2.3-windows-x86_64.tar.gz'),
+            ('archive_sha256', 'f' * 64),
+        ):
+            with self.subTest(field=field):
+                candidate = copy.deepcopy(consumer)
+                candidate['player'][field] = value
+                with self.assertRaises(DeliveryContractError):
+                    _validate_consumer_result(candidate, commit='a' * 40, version='1.2.3',
+                                              profile='linux-x86_64',
+                                              source_sha=expected[source_name]['sha256'],
+                                              sdk_sha=expected[sdk_name]['sha256'],
+                                              player_sha=expected[player_name]['sha256'])
+
+    def test_anonymous_release_asset_inventory_must_include_each_player_archive_and_sidecar(self) -> None:
+        receipt = _valid_receipt(manifest_schema_version=2)
+        live = _valid_live_observations(receipt)
+        self.assertEqual(validate_live_observations(receipt, live)['live_status'], 'pass')
+        removed = 'glueyneo-player-1.2.3-macos-arm64.tar.gz'
+        live['anonymous_asset_rows'] = [row for row in live['anonymous_asset_rows']
+                                        if row['name'] != removed]
+        with self.assertRaisesRegex(DeliveryContractError, 'exact|manifest|asset'):
+            validate_live_observations(receipt, live)
 
 
 def _read_json(path: Path) -> object:

@@ -1,0 +1,10 @@
+{
+  "command": "PYTHONPATH=tests/libretro python3 -m unittest test_retroarch_smoke.ActiveSceneObservationTests.test_zip_audio_run_without_replay_can_omit_visual_capture_frames",
+  "exitCode": 1,
+  "output": "F\n======================================================================\nFAIL: test_zip_audio_run_without_replay_can_omit_visual_capture_frames (test_retroarch_smoke.ActiveSceneObservationTests)\n----------------------------------------------------------------------\nTraceback: the ZIP audio-only schedule was rejected as invalid active scene bounds before the expected synthetic launch stop.\nAssertionError: 'input' != 'launch'\n----------------------------------------------------------------------\nRan 1 test in 0.003s\n\nFAILED (failures=1)",
+  "targetTest": "test_zip_audio_run_without_replay_can_omit_visual_capture_frames",
+  "targetFile": "tests/libretro/test_retroarch_smoke.py",
+  "expected": "A ZIP audio run without replay may omit visual capture frames and proceed through bounds, input preparation, and configuration to the launch boundary.",
+  "actual": "The focused test failed because the runner rejects empty capture frames when the normal action has no replay reference.",
+  "semanticAssessment": "The named unittest constructed valid synthetic ZIP and BIOS inputs and failed on the intended schedule-bound assertion before any process launch. The synthetic launch exception was not reached."
+}

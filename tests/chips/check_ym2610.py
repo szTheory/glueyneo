@@ -25,7 +25,7 @@ FILES = {
     "src/ymfm_fm.ipp": "46a31435d24393d15f0a3c78a6c37e80e7b92f39c48f9f80b91f21f4ec86610c",
     "src/ymfm_opn.cpp": "7ff2a907be4af34e3422f16569b591184f93d44e682d46b2f34e91be36a56af4",
     "src/ymfm_opn.h": "8b5881221fa0f26712421d34454cba942a68b85e6e394c7b4cc71c8cbe09af84",
-    "src/ymfm_ssg.cpp": "bf9911f074d4482e8ec7f07e7e227f0b5180c26442ec1ead0165a2b5ceaff196",
+    "src/ymfm_ssg.cpp": "65a6572eb7dde4ea77c1eacc9918b3993be964350343d506837f01a9d480d3b9",
     "src/ymfm_ssg.h": "27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584",
 }
 
@@ -127,6 +127,8 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
             "reset_and_chunked_continuation_reproduce_baseline",
             "callback_failure_latches_until_reset_and_exceptions_are_contained",
             "capacities_and_clock_limits_fail_before_mutation",
+            "timer_deadline_overflow_latches_limit_and_reset_recovers",
+            "continuing_ssg_envelope_state_above_six_bits_restores",
             "state_validation_bypass_hook_is_active_and_single_use",
         )
     }
@@ -137,7 +139,7 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
     )
     if summary is None or sample is None:
         raise RuntimeError("YM2610 consumer output omitted test totals or sample evidence")
-    if tuple(map(int, summary.groups())) != (9, 0, 0):
+    if tuple(map(int, summary.groups())) != (11, 0, 0):
         raise RuntimeError(f"YM2610 tests did not pass completely: {summary.group(0)}")
     if any(status != "pass" for status in tests.values()):
         raise RuntimeError(f"YM2610 required test is missing or failed: {tests}")
@@ -151,6 +153,7 @@ def test_run(binary: Path, report_path: Path) -> dict[str, object]:
         "bounded_register_event_storage": {"status": "pass", "evidence": tests["diagnostic_event_storage_is_bounded_with_saturating_drop_count"]},
         "distinct_instances": {"status": "pass", "evidence": tests["independent_interleaved_instances_match_isolated_baselines"]},
         "reset_continuation": {"status": "pass", "evidence": tests["reset_and_chunked_continuation_reproduce_baseline"]},
+        "continuing_ssg_envelope_restore": {"status": "pass", "evidence": tests["continuing_ssg_envelope_state_above_six_bits_restores"]},
         "callback_failure": {"status": "pass", "evidence": tests["callback_failure_latches_until_reset_and_exceptions_are_contained"]},
         "exception_containment": {"status": "pass", "evidence": "C ABI guard catches injected std::bad_alloc"},
         "bounds_and_progress": {"status": "pass", "evidence": tests["capacities_and_clock_limits_fail_before_mutation"]},

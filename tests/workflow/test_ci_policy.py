@@ -8,8 +8,11 @@ import sys
 import tempfile
 import json
 import os
+import re
 import subprocess
 import unittest
+from contextlib import redirect_stderr
+from copy import deepcopy
 from pathlib import Path
 from unittest import TestCase, mock
 
@@ -19,9 +22,31 @@ import ci_policy as policy  # noqa: E402
 sys.path.insert(0, str(ROOT / "tools"))
 import sdk_evidence as evidence  # noqa: E402
 import verify_sdk  # noqa: E402
+sys.path.insert(0, str(ROOT / "tests" / "consumers"))
+import test_example_docs as example_docs  # noqa: E402
+
+
+DOCS_CONTRACTS_TIMEOUT_SECONDS = 120
+DOCS_CONTRACTS_EXPECTED_TESTS = 9
+_REAL_SUBPROCESS_RUN = subprocess.run
 
 
 class ExampleRoutingTests(TestCase):
+    def test_phase08_archive_sources_route_and_enter_current_sdk_identity(self):
+        phase_sources = set(verify_sdk.FRONTEND_PHASE_SOURCE_FILES)
+        for path in sorted(phase_sources):
+            expected_jobs = ({policy.DOCS_JOB} if path in {"README.md", "LICENSE"}
+                             or path.startswith("docs/")
+                             else set(policy.REQUIRED_JOBS))
+            with self.subTest(path=path):
+                self.assertEqual(policy.classify_paths([path]), expected_jobs)
+
+        host_archive_sources = {"src/host/mvs_archive.c", "src/host/mvs_archive.h"}
+        self.assertTrue(host_archive_sources <= set(evidence.MVS_IMPORTER_SOURCE_FILES))
+        self.assertTrue(host_archive_sources <= set(evidence.RELEVANT_FILES))
+        self.assertEqual(policy.classify_paths([
+            "src/host/mvs_archive.c", "docs/first-play.md"]), set(policy.REQUIRED_JOBS))
+
     def test_example_helper_change_routes_runtime(self):
         runtime_paths = (
             "CMakeLists.txt",
@@ -73,6 +98,250 @@ class ExampleRoutingTests(TestCase):
             with self.subTest(denominator=denominator, names=names), self.assertRaises(
                     verify_sdk.VerificationError):
                 verify_sdk.validate_example_inventory(denominator, names)
+
+    def test_exact_docs_inventory(self):
+        expected = {
+            "sdk_package_docs_static",
+            "sdk_package_docs_shared",
+            "sdk_package_docs_readme",
+            "sdk_example_docs",
+            "sdk_example_docs_contracts",
+        }
+        self.assertEqual(verify_sdk.PACKAGE_CASES["docs"], expected)
+        cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertEqual(cmake.count("add_test(NAME sdk_example_docs_contracts"), 1)
+        start = cmake.index("add_test(NAME sdk_example_docs_contracts")
+        end = cmake.index("\n  add_test", start)
+        registration = cmake[start:end]
+        self.assertIn("${Python3_EXECUTABLE}", registration)
+        self.assertIn("tests/consumers/test_example_docs.py", registration)
+        self.assertRegex(registration, r"--mode\s+contracts")
+        self.assertIn(
+            'set_tests_properties(sdk_example_docs_contracts\n'
+            '    PROPERTIES LABELS "sdk-package-docs" TIMEOUT 120)',
+            cmake,
+        )
+
+
+def _save_matrix_identity(document: str) -> str:
+    rows = [line for line in document.splitlines()
+            if line.startswith("| Save source SHA-256 `")]
+    if len(rows) != 1:
+        raise AssertionError("native-save matrix must contain one measured source row")
+    return rows[0].split("|", 2)[1].split("`", 2)[1]
+
+
+def _replace_save_matrix_identity(document: str, identity: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{64}", identity):
+        raise AssertionError("save matrix identity must be a lowercase SHA-256")
+    lines = document.splitlines()
+    rows = [index for index, line in enumerate(lines)
+            if line.startswith("| Save source SHA-256 `")]
+    if len(rows) != 1:
+        raise AssertionError("native-save matrix must contain one measured source row")
+    index = rows[0]
+    start = lines[index].index("Save source SHA-256 `") + len("Save source SHA-256 `")
+    end = lines[index].index("`", start)
+    lines[index] = lines[index][:start] + identity + lines[index][end:]
+    return "\n".join(lines) + "\n"
+
+
+_CONTRACT_CLI_FIXTURE_RUNNER = r"""
+import importlib.util
+import json
+from pathlib import Path
+import sys
+
+script = Path(sys.argv[1]).resolve()
+documents_path = Path(sys.argv[2]).resolve()
+sys.path.insert(0, str(script.parent))
+spec = importlib.util.spec_from_file_location("isolated_example_docs", script)
+if spec is None or spec.loader is None:
+    raise SystemExit("could not load the documentation contracts CLI")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+documents = json.loads(documents_path.read_text(encoding="utf-8"))
+module.read_contract_documents = lambda: documents
+sys.argv = [str(script), "--mode", "contracts"]
+raise SystemExit(module.main())
+"""
+
+
+def _run_contract_cli_fixture(documents: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory(prefix="ci-docs-contracts-fixture-") as temporary:
+        fixture = Path(temporary) / "documents.json"
+        fixture.write_text(json.dumps(documents), encoding="utf-8")
+        script = ROOT / "tests" / "consumers" / "test_example_docs.py"
+        return _REAL_SUBPROCESS_RUN(
+            [sys.executable, "-B", "-c", _CONTRACT_CLI_FIXTURE_RUNNER,
+             str(script), str(fixture)],
+            cwd=temporary, text=True, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, timeout=60, check=False,
+        )
+
+
+def _preserve_contract_output(output: str) -> bool:
+    try:
+        verify_sdk.preserve_output("ci-policy-docs-contracts", output)
+    except OSError:
+        return False
+    return True
+
+
+def run_docs_contract_handoff() -> int:
+    """Run the real guide contract CLI as a bounded required CI-policy child."""
+    command = [sys.executable, str(ROOT / "tests/consumers/test_example_docs.py"),
+               "--mode", "contracts"]
+    try:
+        result = subprocess.run(
+            command, cwd=ROOT, text=True, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, timeout=DOCS_CONTRACTS_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        output = error.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", errors="replace")
+        preserved = _preserve_contract_output(output)
+        diagnostic = verify_sdk.redacted_failure_diagnostic(output, limit=1024)
+        preservation = "" if preserved else "; raw failure output could not be preserved locally"
+        raise ValueError(
+            f"documentation contracts timed out after {DOCS_CONTRACTS_TIMEOUT_SECONDS}s{preservation}: {diagnostic}"
+        ) from None
+    except OSError:
+        raise ValueError("documentation contracts child could not start") from None
+
+    output = result.stdout or ""
+    if result.returncode != 0:
+        preserved = _preserve_contract_output(output)
+        diagnostic = verify_sdk.redacted_failure_diagnostic(output, limit=1024)
+        preservation = "" if preserved else "; raw failure output could not be preserved locally"
+        raise ValueError(
+            f"documentation contracts failed (returncode={result.returncode}){preservation}: {diagnostic}"
+        )
+    match = re.search(r"(?m)^Ran ([1-9][0-9]*) tests? in ", output)
+    if match is None:
+        preserved = _preserve_contract_output(output)
+        preservation = "" if preserved else "; child output could not be preserved locally"
+        raise ValueError(f"documentation contracts child reported no executed tests{preservation}")
+    count = int(match.group(1))
+    if count != DOCS_CONTRACTS_EXPECTED_TESTS:
+        _preserve_contract_output(output)
+        raise ValueError(
+            f"documentation contracts expected {DOCS_CONTRACTS_EXPECTED_TESTS} tests; got {count}"
+        )
+    return count
+
+
+class DocumentationContractHandoffTests(TestCase):
+    def test_save_matrix_stale_digest_fails_real_cli_and_policy_handoff(self):
+        documents = deepcopy(example_docs.read_contract_documents())
+        native_save = documents["docs/native-save.md"]
+        measured_row = next(line for line in native_save.splitlines()
+                            if "save_source_identity_sha256" in line)
+        boundary_rows = [line for line in native_save.splitlines()
+                         if "Non-Darwin host commit protocol" in line or
+                         "Physical power-loss recovery" in line]
+        final_identity = verify_sdk.save_source_identity(ROOT)
+
+        positive = deepcopy(documents)
+        positive["docs/native-save.md"] = _replace_save_matrix_identity(
+            native_save, final_identity)
+        self.assertGreater(example_docs.validate_evidence_matrices(positive), 0)
+        positive_save = positive["docs/native-save.md"]
+        self.assertIn(measured_row, positive_save.splitlines())
+        self.assertEqual(boundary_rows, [line for line in positive_save.splitlines()
+                                         if "Non-Darwin host commit protocol" in line or
+                                         "Physical power-loss recovery" in line])
+
+        stale = deepcopy(positive)
+        stale["docs/native-save.md"] = _replace_save_matrix_identity(
+            positive_save, "0" * 64)
+        self.assertNotEqual(_save_matrix_identity(stale["docs/native-save.md"]), final_identity)
+        with self.assertRaisesRegex(example_docs.CheckError,
+                                    "native persistence matrix lost its measured host"):
+            example_docs.validate_evidence_matrices(stale)
+
+        child = _run_contract_cli_fixture(stale)
+        self.assertNotEqual(child.returncode, 0,
+                            "stale matrix must fail through the contracts CLI")
+        self.assertIn("native persistence matrix lost its measured host", child.stdout)
+        expected_command = [sys.executable, str(ROOT / "tests/consumers/test_example_docs.py"),
+                            "--mode", "contracts"]
+        with mock.patch.object(subprocess, "run", return_value=child) as run_child, \
+                mock.patch.object(verify_sdk, "preserve_output") as preserve:
+            with self.assertRaisesRegex(ValueError, "documentation contracts failed") as caught:
+                run_docs_contract_handoff()
+        self.assertEqual(run_child.call_args.args[0], expected_command)
+        self.assertEqual(run_child.call_args.kwargs["cwd"], ROOT)
+        self.assertEqual(run_child.call_args.kwargs["timeout"], DOCS_CONTRACTS_TIMEOUT_SECONDS)
+        self.assertEqual(run_child.call_args.kwargs["check"], False)
+        self.assertNotIn(str(ROOT), str(caught.exception))
+        self.assertLessEqual(len(str(caught.exception)), 1200)
+        preserve.assert_called_once_with("ci-policy-docs-contracts", child.stdout)
+
+    def test_handoff_checks_positive_test_count_and_bounds_failure_output(self):
+        command = [sys.executable, str(ROOT / "tests/consumers/test_example_docs.py"),
+                   "--mode", "contracts"]
+        passed = subprocess.CompletedProcess(command, 0, "Ran 9 tests in 0.1s\n\nOK\n", "")
+        with mock.patch.object(subprocess, "run", return_value=passed) as run_child:
+            self.assertEqual(run_docs_contract_handoff(), 9)
+        self.assertEqual(run_child.call_args.args[0], command)
+        self.assertEqual(run_child.call_args.kwargs, {
+            "cwd": ROOT, "text": True, "stdout": subprocess.PIPE,
+            "stderr": subprocess.STDOUT, "timeout": DOCS_CONTRACTS_TIMEOUT_SECONDS,
+            "check": False,
+        })
+
+        for output in ("Ran 1 test in 0.1s\n\nOK\n",
+                       "Ran 8 tests in 0.1s\n\nOK\n",
+                       "Ran 10 tests in 0.1s\n\nOK\n"):
+            with self.subTest(output=output), \
+                    mock.patch.object(subprocess, "run", return_value=
+                                      subprocess.CompletedProcess(command, 0, output, "")), \
+                    mock.patch.object(verify_sdk, "preserve_output"):
+                with self.assertRaisesRegex(ValueError, "expected 9 tests"):
+                    run_docs_contract_handoff()
+
+        canary = "ghp_" + "A" * 36
+        private_path = "/" + "/".join(("Users", "private-user", "token-output.txt"))
+        failure = subprocess.CompletedProcess(command, 1,
+                                              "failed at " + private_path + " token=" + canary, "")
+        with mock.patch.object(subprocess, "run", return_value=failure), \
+                mock.patch.object(verify_sdk, "preserve_output") as preserve:
+            with self.assertRaisesRegex(ValueError, "returncode=1") as caught:
+                run_docs_contract_handoff()
+        self.assertNotIn(canary, str(caught.exception))
+        self.assertNotIn(private_path, str(caught.exception))
+        self.assertLessEqual(len(str(caught.exception)), 1200)
+        preserve.assert_called_once_with("ci-policy-docs-contracts", failure.stdout)
+
+        with mock.patch.object(subprocess, "run", return_value=failure), \
+                mock.patch.object(verify_sdk, "preserve_output", side_effect=OSError("private log path")):
+            with self.assertRaisesRegex(ValueError, "raw failure output could not be preserved") as caught:
+                run_docs_contract_handoff()
+        self.assertNotIn("private log path", str(caught.exception))
+        self.assertNotIn(private_path, str(caught.exception))
+        self.assertNotIn(canary, str(caught.exception))
+        self.assertLessEqual(len(str(caught.exception)), 1300)
+
+    def test_handoff_fails_on_timeout_and_main_returns_failure(self):
+        command = [sys.executable, str(ROOT / "tests/consumers/test_example_docs.py"),
+                   "--mode", "contracts"]
+        timeout = subprocess.TimeoutExpired(command, DOCS_CONTRACTS_TIMEOUT_SECONDS,
+                                            output="synthetic contract timeout")
+        with mock.patch.object(subprocess, "run", side_effect=timeout), \
+                mock.patch.object(verify_sdk, "preserve_output") as preserve:
+            with self.assertRaisesRegex(ValueError, "timed out"):
+                run_docs_contract_handoff()
+        preserve.assert_called_once_with("ci-policy-docs-contracts", "synthetic contract timeout")
+
+        with mock.patch.object(sys, "argv", ["test_ci_policy.py"]), \
+                mock.patch.object(sys.modules[__name__], "run_docs_contract_handoff",
+                                  side_effect=ValueError("synthetic docs failure")), \
+                io.StringIO() as stderr, redirect_stderr(stderr):
+            self.assertEqual(main(), 1)
+            self.assertIn("synthetic docs failure", stderr.getvalue())
 
 
 class PublicContentSummaryTests(TestCase):
@@ -268,8 +537,8 @@ def check_public_content_summary_controls() -> None:
 def check_public_content_handoff() -> tuple[int, int]:
     """Exercise the public-content producer's serialized artifact through aggregation."""
     actual_cases, actual_assertions = policy.public_content_control_counts(ROOT)
-    expect(actual_cases == 27 and actual_assertions > actual_cases,
-           "public-content controls must report the current 27 cases and measured assertion calls")
+    expect(actual_cases == 33 and actual_assertions > actual_cases,
+           "public-content controls must report the current 33 cases and measured assertion calls")
     with tempfile.TemporaryDirectory(prefix="ci-content-handoff-") as temp:
         root = Path(temp) / "source"
         root.mkdir()
@@ -290,14 +559,18 @@ def check_public_content_handoff() -> tuple[int, int]:
                        "logs": {"files": 0, "bytes": 0},
                        "archives": {"files": 0, "bytes": 0}},
             "coverage": {"logs_supplied": 0, "archives_supplied": 0,
-                         "history_mode": "all reachable refs", "history_revision": "--all",
-                         "history_scope": "objects available in this checkout"},
+                         "history_mode": "new since base (metadata only)",
+                         "history_revision": f"{revision}..HEAD", "history_base": revision,
+                         "history_blob_bodies_scanned": False,
+                         "history_scope": "delivered source tree plus new commit metadata; historical blob bodies excluded"},
         }
 
         def run_public_content(argv, **_kwargs):
             if argv[:2] == ["git", "rev-parse"]:
                 return subprocess.CompletedProcess(argv, 0, revision + "\n", "")
             if argv[:2] == ["git", "status"]:
+                return subprocess.CompletedProcess(argv, 0, "", "")
+            if argv[:3] == ["git", "merge-base", "--is-ancestor"]:
                 return subprocess.CompletedProcess(argv, 0, "", "")
             if len(argv) > 1 and argv[1] == "-c":
                 result = {"schema_version": 1,
@@ -317,8 +590,8 @@ def check_public_content_handoff() -> tuple[int, int]:
         previous_argv = sys.argv
         try:
             sys.argv = ["ci_policy.py", "produce-public-content", "--root", str(root),
-                        "--source-revision", revision, "--report-output",
-                        "build/verify-sdk/public-content.json", "--output",
+                        "--source-revision", revision, "--history-base", revision,
+                        "--report-output", "build/verify-sdk/public-content.json", "--output",
                         "build/verify-sdk/public-content-receipt.json"]
             with mock.patch.object(policy.subprocess, "run", side_effect=run_public_content):
                 expect(policy.main() == 0, "public-content producer should serialize a passing receipt")
@@ -347,8 +620,10 @@ def check_public_content_handoff() -> tuple[int, int]:
         matrix_log_report = json.loads(json.dumps(raw_report))
         matrix_log_report["coverage"] = {
             "logs_supplied": 6, "archives_supplied": 0,
-            "history_mode": "selected revision", "history_revision": revision,
-            "history_scope": "objects available in this checkout",
+            "history_mode": "new since base (metadata only)",
+            "history_base": revision, "history_revision": f"{revision}..HEAD",
+            "history_blob_bodies_scanned": False,
+            "history_scope": "delivered source tree plus new commit metadata; historical blob bodies excluded",
         }
         (artifact_dir / "matrix-logs.json").write_bytes(evidence.canonical_bytes(matrix_log_report))
         matrix_dir = Path(temp) / "matrix"
@@ -398,6 +673,19 @@ def check_public_content_handoff() -> tuple[int, int]:
                matrix_success["jobs"][policy.DOCS_JOB]["assertion_count"] == actual_assertions,
                "aggregator should also accept the producer receipt with current-source scanned matrix logs")
 
+        stale_base = "a" * 40
+        stale_matrix_logs = json.loads(json.dumps(matrix_log_report))
+        stale_matrix_logs["coverage"]["history_base"] = stale_base
+        stale_matrix_logs["coverage"]["history_revision"] = f"{stale_base}..HEAD"
+        (artifact_dir / "matrix-logs.json").write_bytes(
+            evidence.canonical_bytes(stale_matrix_logs))
+        stale_matrix = aggregate_with_environment(Path(temp) / "stale-matrix-base",
+                                                  matrix_result="success", matrix_planned=True)
+        expect(stale_matrix["outcome"] == "fail",
+               "matrix log scan must bind the producer's exact history base")
+        (artifact_dir / "matrix-logs.json").write_bytes(
+            evidence.canonical_bytes(matrix_log_report))
+
         matrix_failed = aggregate_with_environment(Path(temp) / "matrix-failed", matrix_result="failure",
                                                    matrix_planned=True)
         expect(matrix_failed["outcome"] == "fail" and
@@ -444,6 +732,22 @@ def main() -> int:
     hosted = sys.argv[1:] == ["--hosted"]
     if sys.argv[1:] and not hosted:
         raise SystemExit("usage: test_ci_policy.py [--hosted]")
+
+    try:
+        run_docs_contract_handoff()
+    except ValueError as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        return 1
+
+    controls = unittest.TestSuite(
+        unittest.defaultTestLoader.loadTestsFromTestCase(case)
+        for case in (ExampleRoutingTests, DocumentationContractHandoffTests)
+    )
+    result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(controls)
+    if not result.wasSuccessful():
+        print("FAIL: documentation routing/handoff regression controls failed", file=sys.stderr)
+        return 1
+    print(f"Documentation routing/handoff regression controls: {result.testsRun} passed")
 
     with tempfile.TemporaryDirectory(prefix="ci-prepare-cli-") as temp:
         output_dir = Path(temp) / "inputs"
@@ -597,10 +901,16 @@ def main() -> int:
         "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
         "Verify native save-state continuation and rejection suite",
         "Verify native durable MVS backup-RAM save suite",
-        "produce-public-content", "SDK_SOURCE_REVISION", "public-content-receipt.json",
+        "produce-public-content", "SDK_SOURCE_REVISION", "SDK_HISTORY_BASE",
+        "--history-base", "public-content-receipt.json",
         "tests/workflow/test_ci_policy.py --hosted",
     ):
         expect(required in workflow, f"workflow omitted required contract: {required}")
+    expect('--history-base "$SDK_HISTORY_BASE"' in workflow and
+           "--history-revision=--all" not in workflow,
+           "hosted public-content must scan the delivered source plus delta metadata, not full history")
+    expect('--history-base "$HISTORY_BASE"' in workflow,
+           "ci-policy matrix log scan must use the delta history base")
     state_command = "run: python3 tools/verify_sdk.py --suite state"
     save_command = "run: python3 tools/verify_sdk.py --suite save"
     expect(workflow.count(state_command) == 1 and workflow.count(save_command) == 1,

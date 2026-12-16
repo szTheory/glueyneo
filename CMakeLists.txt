@@ -29,8 +29,49 @@ include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-# ZIP handling is isolated to the standalone importer. These exact upstream
-# zlib 1.3.2 inflater/CRC sources are pinned at da607da739fa6047df13e66a2af6b8bec7c2a498.
+set(GLUEYNEO_SOURCE_COMMIT "" CACHE STRING
+    "Exact immutable source commit for extracted source builds")
+include(cmake/GlueyneoBuildIdentity.cmake)
+glueyneo_resolve_source_identity(GLUEYNEO_SOURCE_COMMIT)
+set(GLUEYNEO_BUILD_DISPLAY_VERSION
+    "${GLUEYNEO_PROJECT_VERSION} (source ${GLUEYNEO_SOURCE_COMMIT})")
+string(LENGTH "${GLUEYNEO_BUILD_DISPLAY_VERSION}" GLUEYNEO_BUILD_DISPLAY_VERSION_LENGTH)
+if(GLUEYNEO_BUILD_DISPLAY_VERSION_LENGTH GREATER_EQUAL 128)
+  message(FATAL_ERROR "Generated Libretro display version must be shorter than 128 characters")
+endif()
+set(GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS "bin|gnmv|zip")
+set(GLUEYNEO_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(GLUEYNEO_BUILD_INFO "${GLUEYNEO_GENERATED_INCLUDE_DIR}/glueyneo_libretro.info")
+set(GLUEYNEO_IDENTITY_STAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated-stage")
+set(GLUEYNEO_IDENTITY_STAGE_HEADER
+  "${GLUEYNEO_IDENTITY_STAGE_DIR}/glueyneo_build_identity.h")
+set(GLUEYNEO_IDENTITY_STAGE_INFO
+  "${GLUEYNEO_IDENTITY_STAGE_DIR}/glueyneo_libretro.info")
+file(MAKE_DIRECTORY "${GLUEYNEO_GENERATED_INCLUDE_DIR}")
+file(MAKE_DIRECTORY "${GLUEYNEO_IDENTITY_STAGE_DIR}")
+configure_file(cmake/glueyneo_build_identity.h.in
+  "${GLUEYNEO_IDENTITY_STAGE_HEADER}" @ONLY)
+configure_file(src/libretro/glueyneo_libretro.info
+  "${GLUEYNEO_IDENTITY_STAGE_INFO}" @ONLY)
+# Keep the last complete public pair visible until both new files have been
+# generated. Consumers compare the runtime and info display versions, so an
+# interrupted later replacement is rejected rather than treated as complete.
+configure_file("${GLUEYNEO_IDENTITY_STAGE_HEADER}"
+  "${GLUEYNEO_GENERATED_INCLUDE_DIR}/glueyneo_build_identity.h" COPYONLY)
+configure_file("${GLUEYNEO_IDENTITY_STAGE_INFO}"
+  "${GLUEYNEO_BUILD_INFO}" COPYONLY)
+
+function(glueyneo_use_build_identity target)
+  target_include_directories(${target} PRIVATE "${GLUEYNEO_GENERATED_INCLUDE_DIR}")
+endfunction()
+
+function(glueyneo_use_build_info target)
+  target_compile_definitions(${target} PRIVATE
+    "GLUEYNEO_TEST_INFO_PATH=\"${GLUEYNEO_BUILD_INFO}\"")
+endfunction()
+
+# ZIP handling stays in host-only consumers. These exact upstream zlib 1.3.2
+# inflater/CRC sources are pinned at da607da739fa6047df13e66a2af6b8bec7c2a498.
 add_library(glueyneo_mvs_zlib STATIC
   third_party/zlib/adler32.c
   third_party/zlib/crc32.c
@@ -134,6 +175,24 @@ function(glueyneo_apply_sdk_sanitizer target)
 endfunction()
 
 glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
+
+# Buffer-only archive parsing and normalization stays on the host side. Native
+# runtime targets must not inherit ZIP, filesystem, or zlib dependencies.
+add_library(glueyneo_mvs_archive STATIC src/host/mvs_archive.c)
+target_compile_features(glueyneo_mvs_archive PRIVATE c_std_17)
+target_include_directories(glueyneo_mvs_archive PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
+  ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(glueyneo_mvs_archive PRIVATE glueyneo_mvs_zlib)
+set_target_properties(glueyneo_mvs_archive PROPERTIES C_STANDARD 17
+  C_STANDARD_REQUIRED YES C_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+  target_compile_options(glueyneo_mvs_archive PRIVATE /W4 /WX)
+else()
+  target_compile_options(glueyneo_mvs_archive PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+glueyneo_apply_sdk_sanitizer(glueyneo_mvs_archive)
+
 if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
@@ -256,7 +315,8 @@ endif()
 add_library(glueyneo_libretro SHARED src/libretro/libretro_core.c)
 target_compile_features(glueyneo_libretro PRIVATE c_std_17)
 target_compile_definitions(glueyneo_libretro PRIVATE
-  $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>)
+  $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>
+  $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC>)
 set_target_properties(glueyneo_libretro PROPERTIES
   C_STANDARD 17
   C_STANDARD_REQUIRED YES
@@ -268,11 +328,17 @@ set_target_properties(glueyneo_libretro PROPERTIES
 target_include_directories(glueyneo_libretro PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
 )
-target_link_libraries(glueyneo_libretro PRIVATE glueyneo_runtime_static)
+glueyneo_use_build_identity(glueyneo_libretro)
+target_link_libraries(glueyneo_libretro PRIVATE
+  glueyneo_runtime_static glueyneo_mvs_archive)
 install(TARGETS glueyneo_libretro
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
   RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
 )
+install(FILES "${GLUEYNEO_BUILD_INFO}"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/libretro/info")
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/first-play.md"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/Glueyneo")
 if(MSVC)
   target_compile_options(glueyneo_libretro PRIVATE /W4 /WX)
 else()
@@ -287,7 +353,8 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   target_compile_features(glueyneo_libretro_observed PRIVATE c_std_17)
   target_compile_definitions(glueyneo_libretro_observed PRIVATE
     GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
-    GLUEYNEO_MVS_INPUT_OBSERVATIONS)
+    GLUEYNEO_MVS_INPUT_OBSERVATIONS
+    GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC)
   set_target_properties(glueyneo_libretro_observed PROPERTIES
     C_STANDARD 17
     C_STANDARD_REQUIRED YES
@@ -299,7 +366,9 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   target_include_directories(glueyneo_libretro_observed PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
   )
-  target_link_libraries(glueyneo_libretro_observed PRIVATE glueyneo_runtime_static)
+  glueyneo_use_build_identity(glueyneo_libretro_observed)
+  target_link_libraries(glueyneo_libretro_observed PRIVATE
+    glueyneo_runtime_static glueyneo_mvs_archive)
   if(MSVC)
     target_compile_options(glueyneo_libretro_observed PRIVATE /W4 /WX)
   else()
@@ -309,17 +378,9 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   glueyneo_apply_sdk_sanitizer(glueyneo_libretro_observed)
 endif()
 
-# Source identity belongs to the checkout, independently of the C compiler.
-# An offline source archive without Git retains the explicit unknown identity.
-execute_process(
-  COMMAND git rev-parse --short=12 HEAD
-  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  RESULT_VARIABLE GLUEYNEO_SOURCE_REVISION_RESULT
-  OUTPUT_VARIABLE GLUEYNEO_SOURCE_REVISION
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-  ERROR_QUIET
-)
-if(NOT GLUEYNEO_SOURCE_REVISION_RESULT EQUAL 0 OR NOT GLUEYNEO_SOURCE_REVISION)
+if(GLUEYNEO_SOURCE_COMMIT MATCHES "^[0-9a-f]+$")
+  string(SUBSTRING "${GLUEYNEO_SOURCE_COMMIT}" 0 12 GLUEYNEO_SOURCE_REVISION)
+else()
   set(GLUEYNEO_SOURCE_REVISION "unknown")
 endif()
 
@@ -689,7 +750,10 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   target_include_directories(libretro_callback_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
   )
+  glueyneo_use_build_identity(libretro_callback_test)
+  glueyneo_use_build_info(libretro_callback_test)
   target_compile_features(libretro_callback_test PRIVATE c_std_17)
   set_target_properties(libretro_callback_test PROPERTIES
     C_STANDARD 17
@@ -703,6 +767,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_compile_definitions(libretro_callback_test PRIVATE $<$<PLATFORM_ID:Windows>:RARCH_DLL_IMPORT>)
   if(MSVC)
     target_compile_options(libretro_callback_test PRIVATE /W4 /WX)
+    target_link_libraries(libretro_callback_test PRIVATE glueyneo_mvs_zlib)
   else()
     target_compile_options(libretro_callback_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
@@ -712,6 +777,60 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME libretro_callback
     COMMAND libretro_callback_test "${GLUEYNEO_PUBLIC_FIXTURE}")
   set_tests_properties(libretro_callback PROPERTIES LABELS "libretro;callback-contract")
+
+  # The ZIP adapter contract uses synthetic member identities compiled only
+  # into this private test target. The installed core continues to link the
+  # production archive library with immutable payload digests.
+  add_library(glueyneo_mvs_archive_test STATIC src/host/mvs_archive.c)
+  target_include_directories(glueyneo_mvs_archive_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_features(glueyneo_mvs_archive_test PRIVATE c_std_17)
+  target_compile_definitions(glueyneo_mvs_archive_test PRIVATE
+    MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
+  set_target_properties(glueyneo_mvs_archive_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO
+    POSITION_INDEPENDENT_CODE ON)
+  target_link_libraries(glueyneo_mvs_archive_test PRIVATE glueyneo_mvs_zlib)
+  if(MSVC)
+    target_compile_options(glueyneo_mvs_archive_test PRIVATE /W4 /WX /experimental:c11atomics)
+  else()
+    target_compile_options(glueyneo_mvs_archive_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(glueyneo_mvs_archive_test)
+
+  add_executable(libretro_zip_adapter_test
+    tests/libretro/callback_harness.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libretro/libretro_core.c
+  )
+  target_include_directories(libretro_zip_adapter_test PRIVATE
+    src tests/sdk tests/fixture third_party/libretro third_party/chips
+    third_party/zlib)
+  glueyneo_use_build_identity(libretro_zip_adapter_test)
+  glueyneo_use_build_info(libretro_zip_adapter_test)
+  target_compile_features(libretro_zip_adapter_test PRIVATE c_std_17)
+  set_target_properties(libretro_zip_adapter_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(libretro_zip_adapter_test PRIVATE
+    glueyneo_test glueyneo_mvs_archive_test glueyneo_mvs_zlib
+    ${CMAKE_DL_LIBS})
+  if(MSVC)
+    target_compile_options(libretro_zip_adapter_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libretro_zip_adapter_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libretro_zip_adapter_test)
+  add_test(NAME libretro_zip_adapter_contract
+    COMMAND libretro_zip_adapter_test --zip-adapter-contract)
+  set_tests_properties(libretro_zip_adapter_contract PROPERTIES
+    FIXTURES_SETUP libretro_zip_adapter_contract
+    LABELS "libretro;callback-contract;synthetic-metadata" TIMEOUT 180)
+  set_tests_properties(libretro_callback PROPERTIES
+    FIXTURES_REQUIRED libretro_zip_adapter_contract)
   add_test(NAME libretro_audio_contract
     COMMAND libretro_callback_test --sound "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
   set_tests_properties(libretro_audio_contract PROPERTIES
@@ -725,7 +844,10 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   target_include_directories(libretro_frontend_observer_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
+    third_party/zlib
   )
+  glueyneo_use_build_identity(libretro_frontend_observer_test)
+  glueyneo_use_build_info(libretro_frontend_observer_test)
   target_compile_features(libretro_frontend_observer_test PRIVATE c_std_17)
   target_compile_definitions(libretro_frontend_observer_test PRIVATE
     GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
@@ -733,7 +855,8 @@ if(GLUEYNEO_BUILD_TESTS)
   set_target_properties(libretro_frontend_observer_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_observer_test PRIVATE
-    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive glueyneo_mvs_zlib
+    ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_observer_test PRIVATE /W4 /WX)
   else()
@@ -751,12 +874,16 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   target_include_directories(libretro_frontend_production_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
+    third_party/zlib
   )
+  glueyneo_use_build_identity(libretro_frontend_production_test)
+  glueyneo_use_build_info(libretro_frontend_production_test)
   target_compile_features(libretro_frontend_production_test PRIVATE c_std_17)
   set_target_properties(libretro_frontend_production_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_production_test PRIVATE
-    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive glueyneo_mvs_zlib
+    ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_production_test PRIVATE /W4 /WX)
   else()
@@ -801,9 +928,11 @@ if(GLUEYNEO_BUILD_TESTS)
   target_include_directories(libretro_mvs_state_safety_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
   )
+  glueyneo_use_build_identity(libretro_mvs_state_safety_test)
   target_compile_features(libretro_mvs_state_safety_test PRIVATE c_std_17)
   target_compile_definitions(libretro_mvs_state_safety_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_PARENT_MSX_STATE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixture/msx-state-parent-ae4a3f9.gnst"
   )
   set_target_properties(libretro_mvs_state_safety_test PROPERTIES
     C_STANDARD 17
@@ -811,7 +940,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_EXTENSIONS NO
   )
   target_link_libraries(libretro_mvs_state_safety_test PRIVATE
-    glueyneo_test glueyneo_unity ${CMAKE_DL_LIBS}
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive ${CMAKE_DL_LIBS}
   )
   if(MSVC)
     target_compile_options(libretro_mvs_state_safety_test PRIVATE /W4 /WX /UNDEBUG)
@@ -833,8 +962,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_compile_features(mvs_import_lib PRIVATE c_std_17)
   set_target_properties(mvs_import_lib PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
-  target_include_directories(mvs_import_lib PRIVATE third_party/zlib)
-  target_link_libraries(mvs_import_lib PRIVATE glueyneo_mvs_zlib)
+  target_link_libraries(mvs_import_lib PRIVATE glueyneo_mvs_archive)
   if(MSVC)
     target_compile_options(mvs_import_lib PRIVATE /W4 /WX)
   else()
@@ -846,8 +974,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_compile_features(mvs_importer PRIVATE c_std_17)
   set_target_properties(mvs_importer PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
-  target_include_directories(mvs_importer PRIVATE third_party/zlib)
-  target_link_libraries(mvs_importer PRIVATE glueyneo_mvs_zlib)
+  target_link_libraries(mvs_importer PRIVATE glueyneo_mvs_archive)
   if(MSVC)
     target_compile_options(mvs_importer PRIVATE /W4 /WX)
   else()
@@ -856,11 +983,16 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(mvs_importer)
 
   add_executable(mvs_test tests/mvs/test_mvs.c)
+  # The parser lifecycle contracts need private allocation hooks and synthetic
+  # identities. Compile a test-only copy into mvs_test; tools and installed
+  # targets continue to link the production archive library above.
+  target_sources(mvs_test PRIVATE src/host/mvs_archive.c)
   target_sources(mvs_test PRIVATE tests/fixture/public_guest.c)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
   target_compile_features(mvs_test PRIVATE c_std_17)
   target_compile_definitions(mvs_test PRIVATE GLUEYNEO_SDK_TEST_HOOKS
+    MVS_IMPORT_TEST_IDENTITIES
     $<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:GLUEYNEO_MVS_INPUT_OBSERVATIONS>)
   set_target_properties(mvs_test PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -868,7 +1000,7 @@ if(GLUEYNEO_BUILD_TESTS)
     glueyneo_test glueyneo_unity mvs_import_lib glueyneo_libretro
     ${CMAKE_DL_LIBS})
   if(MSVC)
-    target_compile_options(mvs_test PRIVATE /W4 /WX /UNDEBUG)
+    target_compile_options(mvs_test PRIVATE /W4 /WX /UNDEBUG /experimental:c11atomics)
   else()
     target_compile_options(mvs_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
   endif()
@@ -879,15 +1011,17 @@ if(GLUEYNEO_BUILD_TESTS)
     tests/fixture/public_guest.c src/libretro/libretro_core.c)
   target_include_directories(mvs_observations_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
+  glueyneo_use_build_identity(mvs_observations_test)
   target_compile_features(mvs_observations_test PRIVATE c_std_17)
   target_compile_definitions(mvs_observations_test PRIVATE
     GLUEYNEO_SDK_TEST_HOOKS GLUEYNEO_MVS_INPUT_OBSERVATIONS)
   set_target_properties(mvs_observations_test PROPERTIES C_STANDARD 17
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(mvs_observations_test PRIVATE
-    glueyneo_test glueyneo_unity mvs_import_lib ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity mvs_import_lib glueyneo_mvs_archive
+    ${CMAKE_DL_LIBS})
   if(MSVC)
-    target_compile_options(mvs_observations_test PRIVATE /W4 /WX /UNDEBUG)
+    target_compile_options(mvs_observations_test PRIVATE /W4 /WX /UNDEBUG /experimental:c11atomics)
   else()
     target_compile_options(mvs_observations_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
   endif()
@@ -899,10 +1033,19 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
     LABELS "mvs;importer;guest;libretro" TIMEOUT 60)
   add_test(NAME mvs_media_contract COMMAND mvs_test --media-contract)
+  add_test(NAME mvs_lb2_profile_contract
+    COMMAND mvs_test --lb2-profile-contract)
+  add_test(NAME mvs_generic_profile_contract
+    COMMAND mvs_test --generic-profile-contract)
   add_test(NAME mvs_import_contract
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer>
             --failure-driver $<TARGET_FILE:mvs_failure_driver> --mode positive)
+  add_test(NAME mvs_lb2_import_contract
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
+            --importer $<TARGET_FILE:mvs_importer> --mode lb2-import-contract)
+  set_tests_properties(mvs_lb2_import_contract PROPERTIES
+    LABELS "mvs;importer;qualification;synthetic" TIMEOUT 180)
   # Keep the full 3,600-frame guest run in ordinary integration coverage. Its
   # sanitizer-instrumented -O0 workload exceeds the existing 120-second child
   # bound; shorter guest, input and maximum-bound rejection checks remain in
@@ -924,6 +1067,24 @@ if(GLUEYNEO_BUILD_TESTS)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer>
             --failure-driver $<TARGET_FILE:mvs_failure_driver> --mode failure)
+  add_test(NAME mvs_replay_route
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_replay_route.py
+            --core $<TARGET_FILE:glueyneo_libretro>
+            --content "${GLUEYNEO_PUBLIC_FIXTURE}")
+  set_tests_properties(mvs_replay_route PROPERTIES
+    LABELS "mvs;replay" TIMEOUT 60)
+  add_test(NAME mvs_qualify_local_lastresort
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_qualify_local_lastresort.py)
+  set_tests_properties(mvs_qualify_local_lastresort PROPERTIES
+    LABELS "mvs;qualification-tools" TIMEOUT 60)
+  add_test(NAME mvs_qualify_local_neobomberman
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_qualify_local_neobomberman.py)
+  set_tests_properties(mvs_qualify_local_neobomberman PROPERTIES
+    LABELS "mvs;qualification-tools" TIMEOUT 60)
+  add_test(NAME mvs_qualify_local_lastblad
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_qualify_local_lastblad.py)
+  set_tests_properties(mvs_qualify_local_lastblad PROPERTIES
+    LABELS "mvs;qualification-tools" TIMEOUT 60)
   add_test(NAME mvs_import_mutation
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_mvs_qualification.py
             --importer $<TARGET_FILE:mvs_importer> --mode mutation)
@@ -938,19 +1099,25 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_board_sound COMMAND mvs_test --board-sound)
   add_test(NAME mvs_board_cartridge COMMAND mvs_test --board-cartridge)
   add_test(NAME mvs_board_video COMMAND mvs_test --board-video)
-  set_tests_properties(mvs_media_contract mvs_import_contract mvs_failure_diagnostics
+  set_tests_properties(mvs_media_contract mvs_lb2_profile_contract
+    mvs_generic_profile_contract
+    mvs_import_contract mvs_failure_diagnostics
     mvs_import_mutation
     mvs_callback_contract mvs_boot_checkpoint mvs_attract_predicate
     mvs_board_behavior mvs_board_io mvs_board_calendar mvs_board_sound
     mvs_board_cartridge mvs_board_video
     PROPERTIES LABELS "mvs" TIMEOUT 180)
 
-  add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c)
+  add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c tools/mvs/mvs_import.c
+    src/host/mvs_archive.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)
-  target_link_libraries(mvs_import_fuzz PRIVATE mvs_import_lib Glueyneo::glueyneo)
+  target_compile_definitions(mvs_import_fuzz PRIVATE MVS_IMPORT_NO_MAIN
+    MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
+  target_include_directories(mvs_import_fuzz PRIVATE src third_party/zlib)
+  target_link_libraries(mvs_import_fuzz PRIVATE glueyneo_mvs_zlib Glueyneo::glueyneo)
   add_dependencies(mvs_import_fuzz glueyneo-public-sound-fixture)
   if(MSVC)
-    target_compile_options(mvs_import_fuzz PRIVATE /W4 /WX)
+    target_compile_options(mvs_import_fuzz PRIVATE /W4 /WX /experimental:c11atomics)
   else()
     target_compile_options(mvs_import_fuzz PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
@@ -961,7 +1128,18 @@ if(GLUEYNEO_BUILD_TESTS)
             --importer $<TARGET_FILE:mvs_importer> --fuzzer $<TARGET_FILE:mvs_import_fuzz>
             --mode fuzz)
   set_tests_properties(mvs_import_fuzz_corpus PROPERTIES
-    LABELS "mvs;fuzz" TIMEOUT 180)
+    LABELS "mvs;fuzz" TIMEOUT 300)
+  if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
+    # The sanitizer build is substantially slower. The normal bound is 300
+    # seconds: the corpus measured 108.2 s on an M-series macOS host and hit the
+    # former 180 s bound at 180.05 s on a hosted linux-clang runner (run
+    # 49859472133), so 180 s is below the measured cost. The sanitizer lane
+    # completed its whole suite in 576.9 s on one hosted run and hit the former
+    # 600 s corpus bound at 600.12 s on the next (run 49913811352), so 600 s
+    # left no headroom for runner variance; 900 s keeps the same corpus and
+    # assertions.
+    set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 900)
+  endif()
   add_test(NAME mvs_audio_call_corpus COMMAND mvs_import_fuzz
     --audio-calls "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
   set_tests_properties(mvs_audio_call_corpus PROPERTIES
@@ -1331,6 +1509,10 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-state"
     TIMEOUT 60
   )
+  add_test(NAME mvs_lb2_state_contract COMMAND sdk_state_test lb2)
+  add_test(NAME mvs_lb2_isolation_contract COMMAND sdk_state_test lb2-isolation)
+  set_tests_properties(mvs_lb2_state_contract mvs_lb2_isolation_contract
+    PROPERTIES LABELS "mvs;state;synthetic" TIMEOUT 180)
   add_test(NAME sdk_state_controls
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/state_controls.py
@@ -1709,6 +1891,10 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_example_docs.py
             --mode commands)
+  add_test(NAME sdk_example_docs_contracts
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_example_docs.py
+            --mode contracts)
   add_test(NAME sdk_package_capabilities
     COMMAND ${Python3_EXECUTABLE} "${GLUEYNEO_CONSUMER_CHECK}"
             --case capabilities)
@@ -1720,6 +1906,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
     PROPERTIES LABELS "sdk-package-docs" TIMEOUT 600)
   set_tests_properties(sdk_example_docs
     PROPERTIES LABELS "sdk-package-docs" TIMEOUT 900)
+  set_tests_properties(sdk_example_docs_contracts
+    PROPERTIES LABELS "sdk-package-docs" TIMEOUT 120)
   set_tests_properties(sdk_package_capabilities
     PROPERTIES LABELS "sdk-package-capabilities" TIMEOUT 180)
 
@@ -1752,6 +1940,8 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME qualification_frontend_smoke
     COMMAND ${Python3_EXECUTABLE} -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_retroarch_smoke.py)
+  set_tests_properties(qualification_frontend_smoke PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   set_property(TEST qualification_frontend_smoke APPEND PROPERTY ENVIRONMENT
     "GLUEYNEO_MVS_OBSERVATION_TEST=$<TARGET_FILE:mvs_observations_test>")
   add_test(NAME libretro_frontend_registration
@@ -1763,6 +1953,17 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME qualification_frontend_replay
     COMMAND ${Python3_EXECUTABLE} -B -m unittest discover
             -s "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro" -p test_frontend_replay.py)
+  add_test(NAME libretro_lb2_route_contract
+    COMMAND ${Python3_EXECUTABLE} -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/test_lb2_frontend.py")
+  add_test(NAME libretro_lb2_fresh_process_contract
+    COMMAND ${Python3_EXECUTABLE} -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/libretro/test_lb2_frontend.py"
+            --fresh-process)
+  set_tests_properties(libretro_lb2_route_contract PROPERTIES
+    LABELS "libretro;mvs;qualification;synthetic" TIMEOUT 60)
+  set_tests_properties(libretro_lb2_fresh_process_contract PROPERTIES
+    LABELS "libretro;mvs;qualification;synthetic" TIMEOUT 60)
   set_tests_properties(qualification_frontend_replay PROPERTIES
     LABELS "qualification-tools;libretro" TIMEOUT 30)
   # The register consistency check reads planning state, which a source archive
@@ -1832,12 +2033,17 @@ message(STATUS "SDK runtime host-call closure passed for ${_sdk_library}")
   add_test(NAME runtime_writable_storage_audit
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/test_check_runtime_storage.py")
   set_tests_properties(runtime_writable_storage PROPERTIES SKIP_RETURN_CODE 77)
-  set_tests_properties(qualification_private_paths qualification_runner qualification_check_package
+  set_tests_properties(qualification_private_paths qualification_check_package
     qualification_independent_review
     qualification_frontend_smoke
     planning_security_register_mutations runtime_writable_storage runtime_writable_storage_audit
     runtime_host_source_audit
     PROPERTIES LABELS "qualification-tools" TIMEOUT 300)
+  # The 199-case verifier suite includes Git-backed cases and needs more room
+  # than the other qualification checks; keep its functional assertions and
+  # raise only its wall-clock ceiling.
+  set_tests_properties(qualification_runner
+    PROPERTIES LABELS "qualification-tools" TIMEOUT 420)
 
   # CI builds tests only against a static libglueyneo, where hidden private
   # symbols still link. Reject at configure time any executable that includes

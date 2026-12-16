@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -130,7 +131,7 @@ class DocumentationClosureTest(unittest.TestCase):
             (source / relative).mkdir(parents=True, exist_ok=True)
         files = (
             "CMakeLists.txt", "LICENSE", ".release-please-manifest.json",
-            "docs/sdk-examples.md", "tools/diagnostic/main.c",
+            "docs/first-play.md", "docs/sdk-examples.md", "tools/diagnostic/main.c",
             "docs/native-state.md", "docs/native-save.md", "docs/frontend-continuation.md",
             "docs/testing.md", "docs/ownership-and-errors.md",
             "tests/sdk/guest_fixture.c", "tests/sdk/guest_fixture.h",
@@ -171,6 +172,128 @@ class DocumentationClosureTest(unittest.TestCase):
         source = self.source_tree("third_party/ymfm/LICENSE")
         with self.assertRaisesRegex(check_package.CheckError, "missing notice"):
             self.stage(source)
+
+    def test_missing_first_play_guide_fails_with_a_named_reason(self) -> None:
+        source = self.source_tree("docs/first-play.md")
+        with self.assertRaisesRegex(check_package.CheckError, "missing guide"):
+            self.stage(source)
+
+    def test_first_play_guide_is_copied_into_documentation_project(self) -> None:
+        source = self.source_tree()
+        with tempfile.TemporaryDirectory(prefix="glueyneo-doc-stage-") as temporary, \
+                mock.patch.object(check_package, "ROOT", source):
+            staged = Path(temporary) / "staged"
+            check_package.stage_documentation_project(staged)
+            self.assertEqual(
+                (staged / "docs/first-play.md").read_bytes(),
+                (source / "docs/first-play.md").read_bytes(),
+            )
+
+
+class PlayerBundleContractTest(unittest.TestCase):
+    VERSION = "9.8.7"
+    COMMIT = "a" * 40
+    SOURCE_SHA256 = "b" * 64
+    PLATFORM = "linux-x86_64"
+
+    def bundle(self, root: Path) -> Path:
+        bundle = root / f"glueyneo-player-{self.VERSION}"
+        paths = {
+            "core/glueyneo_libretro.so": b"fake core bytes",
+            "info/glueyneo_libretro.info": (
+                f'display_version = "{self.VERSION} (source {self.COMMIT})"\n'
+                'supported_extensions = "bin|gnmv|zip"\n'
+            ).encode(),
+            "docs/first-play.md": b"guide\n",
+            "LICENSE": b"project license\n",
+            **{path: b"dependency notice\n" for path in check_package.PLAYER_NOTICES},
+        }
+        assets = []
+        for relative, data in paths.items():
+            output = bundle / relative
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(data)
+            assets.append({"path": relative, "size": len(data),
+                           "sha256": check_package.sha256(output)})
+        (bundle / "artifact-manifest.json").write_text(json.dumps({
+            "schema_version": 1,
+            "kind": "player",
+            "source_commit": self.COMMIT,
+            "version": self.VERSION,
+            "platform": "linux",
+            "architecture": "x86_64",
+            "configuration": "Release",
+            "source_archive": {"name": f"glueyneo-source-{self.VERSION}.tar.gz",
+                               "sha256": self.SOURCE_SHA256},
+            "assets": assets,
+        }), encoding="utf-8")
+        return bundle
+
+    def verify(self, bundle: Path, *, platform_name: str = PLATFORM) -> dict[str, object]:
+        runtime_info = {
+            "library_name": "Glueyneo",
+            "library_version": f"{self.VERSION} (source {self.COMMIT})",
+            "valid_extensions": "bin|gnmv|zip",
+            "need_fullpath": True,
+            "block_extract": True,
+        }
+        with mock.patch.object(check_package, "check_core_self_contained"), \
+                mock.patch.object(check_package, "_load_player_core_system_info", return_value=runtime_info):
+            return check_package.verify_player_bundle(
+                bundle, platform_name=platform_name, source_commit=self.COMMIT,
+                version=self.VERSION, source_archive_sha256=self.SOURCE_SHA256)
+
+    def test_exact_player_members_and_matching_runtime_info_pass(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-player-check-") as temporary:
+            result = self.verify(self.bundle(Path(temporary)))
+        self.assertEqual(result["case_id"], "player.core-system-info")
+        self.assertEqual(result["outcome"], "pass")
+
+    def test_missing_extra_wrong_platform_and_stale_identity_fail(self) -> None:
+        for kind in ("missing", "extra"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory(prefix="glueyneo-player-check-") as temporary:
+                bundle = self.bundle(Path(temporary))
+                if kind == "missing":
+                    (bundle / "licenses/zlib/LICENSE").unlink()
+                    message = "missing, extra, or wrong-platform members"
+                else:
+                    (bundle / "README.md").write_text("extra", encoding="utf-8")
+                    message = "missing, extra, or wrong-platform members"
+                with self.assertRaisesRegex(check_package.CheckError, message):
+                    self.verify(bundle)
+
+        with tempfile.TemporaryDirectory(prefix="glueyneo-player-check-") as temporary:
+            bundle = self.bundle(Path(temporary))
+            with self.assertRaisesRegex(check_package.CheckError, "identity is stale or mismatched"):
+                self.verify(bundle, platform_name="macos-arm64")
+            manifest_path = bundle / "artifact-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["source_commit"] = "c" * 40
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(check_package.CheckError, "identity is stale or mismatched"):
+                self.verify(bundle)
+
+    def test_member_digest_mismatch_fails(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-player-check-") as temporary:
+            bundle = self.bundle(Path(temporary))
+            (bundle / "docs/first-play.md").write_text("changed guide\n", encoding="utf-8")
+            with self.assertRaisesRegex(check_package.CheckError, "size or digest differs"):
+                self.verify(bundle)
+
+    def test_duplicate_manifest_field_and_empty_extra_directory_fail(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-player-check-") as temporary:
+            bundle = self.bundle(Path(temporary))
+            (bundle / "unexpected").mkdir()
+            with self.assertRaisesRegex(check_package.CheckError, "unexpected directories"):
+                self.verify(bundle)
+            (bundle / "unexpected").rmdir()
+            manifest_path = bundle / "artifact-manifest.json"
+            manifest_path.write_text(
+                manifest_path.read_text(encoding="utf-8").replace(
+                    '"kind": "player",', '"kind": "player", "kind": "player",', 1),
+                encoding="utf-8")
+            with self.assertRaisesRegex(check_package.CheckError, "duplicate field"):
+                self.verify(bundle)
 
 
 if __name__ == "__main__":

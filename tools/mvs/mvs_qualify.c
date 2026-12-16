@@ -19,7 +19,10 @@
 
 #define HEADER_BYTES 16u
 #define REGION_HEADER_BYTES 12u
-#define MAX_BUNDLE_BYTES (GN_MVS_MAX_MEDIA_BYTES + HEADER_BYTES + \
+#define MAX_PROFILE_MEDIA_BYTES \
+    (GN_MVS_LB2_MAX_MEDIA_BYTES > GN_MVS_MAX_MEDIA_BYTES ? \
+         GN_MVS_LB2_MAX_MEDIA_BYTES : GN_MVS_MAX_MEDIA_BYTES)
+#define MAX_BUNDLE_BYTES (MAX_PROFILE_MEDIA_BYTES + HEADER_BYTES + \
                           GN_MVS_V3_MAX_REGIONS * REGION_HEADER_BYTES)
 #define MAX_RUN_CHUNKS 256u
 #define MAX_INPUT_SCRIPT_FRAMES 1200u
@@ -1457,14 +1460,21 @@ static int gn_mvs_qualify_parse_bundle_v3(
     const uint8_t *bytes, size_t size, gn_mvs_manifest_v3 *manifest) {
     if (bytes == NULL || manifest == NULL || size < HEADER_BYTES ||
         memcmp(bytes, "GNMV", 4u) != 0 ||
-        read32be(bytes + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM ||
-        read32be(bytes + 8u) != GN_MVS_PROFILE_MSX) return 0;
+        read32be(bytes + 4u) != GN_MVS_MANIFEST_VERSION_ZOOM) return 0;
+    const uint32_t profile = read32be(bytes + 8u);
+    if (profile != GN_MVS_PROFILE_MSX && profile != GN_MVS_PROFILE_LB2 &&
+        profile != GN_MVS_PROFILE_GENERIC)
+        return 0;
     const uint32_t region_count = read32be(bytes + 12u);
-    if (region_count != GN_MVS_V3_MAX_REGIONS - 1u &&
-        region_count != GN_MVS_V3_MAX_REGIONS) return 0;
+    if ((profile == GN_MVS_PROFILE_MSX &&
+         region_count != GN_MVS_V3_MAX_REGIONS - 1u &&
+         region_count != GN_MVS_V3_MAX_REGIONS) ||
+        ((profile == GN_MVS_PROFILE_LB2 ||
+          profile == GN_MVS_PROFILE_GENERIC) &&
+         region_count != GN_MVS_V3_MAX_REGIONS)) return 0;
     memset(manifest, 0, sizeof(*manifest));
     manifest->version = GN_MVS_MANIFEST_VERSION_ZOOM;
-    manifest->profile = GN_MVS_PROFILE_MSX;
+    manifest->profile = profile;
     manifest->region_count = region_count;
     size_t cursor = HEADER_BYTES;
     for (size_t index = 0u; index < region_count; ++index) {

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import argparse
+import copy
 import contextlib
 import hashlib
 import io
@@ -17,8 +19,14 @@ import tempfile
 import threading
 import time
 import unittest
+import uuid
 import zlib
+import zipfile
 from unittest import mock
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import retroarch_smoke as smoke
 
@@ -30,6 +38,515 @@ def active_png_fixture(marker=b"", *, compressed=None, width=320, height=224):
         compressed=zlib.compress(bytes(height*(width*3+1)))
     return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0))+
             (chunk(b"tEXt",b"fixture\x00"+marker) if marker else b"")+chunk(b"IDAT",compressed)+chunk(b"IEND",b""))
+
+
+class PrivateContinuationCatalogTests(unittest.TestCase):
+    @staticmethod
+    def fixture(root):
+        root = root.resolve()
+        source = root / "glueyneo_libretro_observed.dylib"
+        source.write_bytes(b"synthetic pinned observed core")
+        work = root / "work"
+        work.mkdir(mode=0o700)
+        saves = work / "savefiles"
+        saves.mkdir(mode=0o700)
+        digest = smoke.sha256(source)
+        config, _ = smoke._continuation_work_tree(
+            work, saves, catalog_core=source, catalog_core_sha256=digest)
+        return source, digest, work, config
+
+    def test_factory_catalog_is_bound_before_digest_and_owner_launch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source, digest, work, config = self.fixture(Path(temporary))
+            core = work / "cores/glueyneo_libretro.dylib"
+            info = work / "info/glueyneo_libretro.info"
+            self.assertEqual(core.read_bytes(), source.read_bytes())
+            self.assertEqual(smoke.sha256(core), digest)
+            self.assertIn('systemid = "neogeo"\n', info.read_text())
+            self.assertNotIn("display_version", info.read_text())
+            self.assertNotIn("supported_extensions", info.read_text())
+            tracked = (REPOSITORY_ROOT / "src/libretro/glueyneo_libretro.info").read_text()
+            self.assertTrue(all(line in tracked.splitlines() for line in info.read_text().splitlines()))
+            for path in (work / "cores", work / "info", core, info):
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
+            self.assertIn(f'libretro_directory = "{work / "cores"}"', config.read_text())
+            self.assertIn(f'libretro_info_path = "{work / "info"}"', config.read_text())
+            self.assertIn('video_vsync = "true"', config.read_text())
+            baseline = smoke.effective_frontend_configuration_sha256(config, work)
+            other = work.parent / "other"
+            other.mkdir(mode=0o700)
+            (other / "savefiles").mkdir(mode=0o700)
+            other_config, _ = smoke._continuation_work_tree(
+                other, other / "savefiles", catalog_core=source, catalog_core_sha256=digest)
+            self.assertEqual(baseline, smoke.effective_frontend_configuration_sha256(other_config, other))
+            self.assertEqual(self.start_at_launch_seam(source, digest, work, config), core)
+
+    def test_catalog_path_check_handles_absent_posix_uid_api_without_a_platform_claim(self):
+        # Offline API fallback only: these are the current host's real private
+        # modes, not evidence of Windows ACLs or actual frontend support.
+        with tempfile.TemporaryDirectory() as temporary:
+            source, digest, work, config = self.fixture(Path(temporary))
+            with mock.patch.object(smoke.os, "getuid", create=True):
+                del smoke.os.getuid
+                self.assertEqual(smoke._validate_private_continuation_catalog(config, digest),
+                                 work / "cores/glueyneo_libretro.dylib")
+
+    def start_at_launch_seam(self, source, digest, work, config):
+        executable, core, content, witness = (work / name for name in
+                                             ("retroarch", "ordinary", "content", "witness"))
+        for path in (executable, core, content, witness):
+            path.write_bytes(path.name.encode())
+        identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                    "core_sha256": smoke.sha256(core)}
+        owner = smoke.OwnedContinuationFrontend(
+            argparse.Namespace(timeout=5), executable=executable, content=content,
+            observed_core=source, observed_digest=digest, identity=identity,
+            config=config, log=work / "retroarch.log", process_log=work / "output.log",
+            witness=witness, witness_digest=smoke.sha256(witness),
+            content_digest=smoke.sha256(content), core=core, failure_root=work,
+            process_local=True, catalog_required=True)
+        class ReachedLaunch(Exception):
+            pass
+        launched = []
+        def stop_before_launch(argv, **_kwargs):
+            launched.append(argv)
+            raise ReachedLaunch()
+        with mock.patch.object(smoke, "refuse_stacked_launch"), \
+                mock.patch.object(smoke, "validate_inputs", return_value=(executable, core, content, identity)), \
+                mock.patch.object(smoke, "crash_report_snapshot", return_value=set()), \
+                mock.patch.object(smoke, "launch_window", contextlib.nullcontext), \
+                mock.patch.object(smoke.subprocess, "Popen", side_effect=stop_before_launch):
+            try:
+                owner.start()
+            except ReachedLaunch:
+                return Path(launched[0][launched[0].index("-L") + 1])
+        self.fail("offline startup did not reach the launch seam")
+
+    def test_owner_rejects_missing_corrupt_or_redirected_catalog_before_launch(self):
+        mutations = ("missing-core", "corrupt-core", "empty-core", "missing-info", "empty-info",
+                     "empty-systemid", "wrong-systemid", "stale-version", "extra-core",
+                     "extra-info", "core-symlink", "info-symlink", "cores-symlink",
+                     "info-dir-symlink", "core-mode", "info-mode", "cores-mode", "info-dir-mode",
+                     "config-core-redirect", "config-info-redirect", "config-omitted", "source-change",
+                     "config-mode", "config-symlink", "source-symlink", "info-cache")
+        for mutation in mutations:
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temporary:
+                source, digest, work, config = self.fixture(Path(temporary))
+                core, info = work / "cores/glueyneo_libretro.dylib", work / "info/glueyneo_libretro.info"
+                if mutation.startswith("missing-"):
+                    (core if mutation.endswith("core") else info).unlink()
+                elif mutation in ("corrupt-core", "empty-core"):
+                    core.write_bytes(b"corrupt" if mutation == "corrupt-core" else b"")
+                elif mutation == "empty-info":
+                    info.write_bytes(b"")
+                elif mutation in ("empty-systemid", "wrong-systemid"):
+                    info.write_text(info.read_text().replace('"neogeo"', '""' if mutation == "empty-systemid" else '"other"'))
+                elif mutation == "stale-version":
+                    with info.open("a") as stream:
+                        stream.write('display_version = "stale"\n')
+                elif mutation.startswith("extra-"):
+                    (core.parent if mutation == "extra-core" else info.parent).joinpath("unrelated").write_bytes(b"extra")
+                elif mutation.endswith("symlink"):
+                    target = {"core-symlink": core, "info-symlink": info,
+                              "cores-symlink": core.parent, "info-dir-symlink": info.parent,
+                              "config-symlink": config, "source-symlink": source}[mutation]
+                    moved = work / (target.name + ".moved")
+                    target.rename(moved)
+                    target.symlink_to(moved, target_is_directory=moved.is_dir())
+                elif mutation.endswith("mode"):
+                    target = {"core-mode": core, "info-mode": info,
+                              "cores-mode": core.parent, "info-dir-mode": info.parent,
+                              "config-mode": config}[mutation]
+                    target.chmod(0o755 if target.is_dir() else 0o644)
+                elif mutation.startswith("config-"):
+                    text = config.read_text()
+                    if mutation == "config-omitted":
+                        text = "\n".join(line for line in text.splitlines() if not line.startswith("libretro_")) + "\n"
+                    else:
+                        path = core.parent if mutation == "config-core-redirect" else info.parent
+                        text = text.replace(str(path), str(work.parent))
+                    config.write_text(text)
+                elif mutation == "source-change":
+                    source.write_bytes(b"changed source")
+                elif mutation == "info-cache":
+                    (info.parent / "core_info.cache").write_bytes(b"untrusted cache")
+                with self.assertRaises(smoke.SmokeBlocked):
+                    self.start_at_launch_seam(source, digest, work, config)
+
+    def test_seed_uses_real_catalog_factory_before_its_owner_starts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            source = root / "glueyneo_libretro_observed.dylib"
+            source.write_bytes(b"synthetic observed seed pin")
+            digest = smoke.sha256(source)
+            saves = root / "savefiles"
+            saves.mkdir(mode=0o700)
+            owner = mock.Mock()
+            owner.start.side_effect = RuntimeError("offline seed launch seam")
+            with mock.patch.object(smoke, "OwnedContinuationFrontend", return_value=owner) as factory:
+                with self.assertRaisesRegex(RuntimeError, "offline seed launch seam"):
+                    smoke._run_sram_seed_frontend(
+                        argparse.Namespace(timeout=5), base=root, run_id="catalog",
+                        executable=root / "retroarch", core=root / "ordinary", content=root / "content",
+                        observed_core=source, identity={}, observed_digest=digest,
+                        witness=root / "witness", witness_digest="b" * 64,
+                        content_digest="c" * 64, savefiles=saves)
+            kwargs = factory.call_args.kwargs
+            self.assertTrue(kwargs["catalog_required"])
+            self.assertTrue(kwargs["process_local"])
+            self.assertEqual(kwargs["observed_core"], source)
+            config = kwargs["config"]
+            self.assertEqual(smoke._validate_private_continuation_catalog(config, digest).read_bytes(), source.read_bytes())
+
+    def test_factory_rejects_wrong_source_and_reused_catalog(self):
+        for fault in ("missing", "empty", "hash", "symlink", "existing"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                source = root / "observed.dylib"
+                source.write_bytes(b"synthetic pin")
+                digest = smoke.sha256(source)
+                work = root / "work"
+                work.mkdir(mode=0o700)
+                (work / "savefiles").mkdir(mode=0o700)
+                if fault == "missing":
+                    source.unlink()
+                elif fault == "empty":
+                    source.write_bytes(b"")
+                elif fault == "hash":
+                    digest = "a" * 64
+                elif fault == "symlink":
+                    moved = root / "other.dylib"
+                    source.rename(moved)
+                    source.symlink_to(moved)
+                elif fault == "existing":
+                    (work / "cores").mkdir(mode=0o700)
+                with self.assertRaises((smoke.SmokeBlocked, FileExistsError)):
+                    smoke._continuation_work_tree(work, work / "savefiles",
+                                                  catalog_core=source, catalog_core_sha256=digest)
+
+    def test_catalog_core_byte_bounds_include_minimum_maximum_and_oversize_neighbor(self):
+        for size in (0, 1, 7, 8, 9):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                source = root / "observed.dylib"
+                source.write_bytes(b"x" * size)
+                work = root / "work"
+                work.mkdir(mode=0o700)
+                (work / "savefiles").mkdir(mode=0o700)
+                with mock.patch.object(smoke, "PRIVATE_CONTINUATION_CORE_MAX_BYTES", 8):
+                    if size in (0, 9):
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke._continuation_work_tree(work, work / "savefiles",
+                                catalog_core=source, catalog_core_sha256=smoke.sha256(source))
+                    else:
+                        config, _ = smoke._continuation_work_tree(work, work / "savefiles",
+                            catalog_core=source, catalog_core_sha256=smoke.sha256(source))
+                        self.assertEqual(smoke._validate_private_continuation_catalog(
+                            config, smoke.sha256(source)).stat().st_size, size)
+
+    def test_clean_quit_rechecks_catalog_and_only_allows_bounded_private_cache_outputs(self):
+        mutations = ("clean", "cache", "refresh", "core", "info", "redirect",
+                     "other", "cache-symlink", "cache-mode", "cache-oversize")
+        for mutation in mutations:
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temporary:
+                source, digest, work, config = self.fixture(Path(temporary))
+                core, info = work / "cores/glueyneo_libretro.dylib", work / "info/glueyneo_libretro.info"
+                if mutation.startswith("cache") or mutation == "refresh":
+                    cache = info.parent / ("core_info.refresh" if mutation == "refresh" else "core_info.cache")
+                    smoke.write_private_bytes(cache, b"" if mutation == "refresh" else b"cache", 8)
+                    if mutation == "cache-symlink":
+                        cache.unlink()
+                        cache.symlink_to(info)
+                    elif mutation == "cache-mode":
+                        cache.chmod(0o644)
+                    elif mutation == "cache-oversize":
+                        cache.write_bytes(b"x" * (1024 * 1024 + 1))
+                elif mutation == "core":
+                    core.write_bytes(b"changed core")
+                elif mutation == "info":
+                    info.write_bytes(b"changed info")
+                elif mutation == "redirect":
+                    config.write_text(config.read_text().replace(str(info.parent), str(work)))
+                elif mutation == "other":
+                    (info.parent / "other").write_bytes(b"other")
+                owner = object.__new__(smoke.OwnedContinuationFrontend)
+                owner.process = mock.Mock(stdin=io.BytesIO())
+                owner.identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+                owner.config, owner.observed_digest, owner.catalog_required = config, digest, True
+                with mock.patch.object(owner, "send"), \
+                        mock.patch.object(smoke, "reap_frontend", return_value=0), \
+                        mock.patch.object(smoke, "running_retroarch_pids", return_value=set()):
+                    if mutation in ("clean", "cache", "refresh"):
+                        self.assertEqual(owner.quit(1), 0)
+                    else:
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            owner.quit(1)
+
+
+class ContinuationCleanupInterruptionTests(unittest.TestCase):
+    """Exercise the real owner and reporting path without children or OS signals."""
+
+    def run_cleanup_case(self, boundary, signum=signal.SIGTERM, *, cli=True):
+        events, handlers, owners, escaped, interruptions = [], {}, [], [], []
+        original = smoke.SmokeBlocked("input", "synthetic original readiness failure")
+        cleanup_failure = smoke.SmokeBlocked("input", "synthetic cleanup liveness failure")
+        real_cleanup = smoke.OwnedContinuationFrontend.cleanup
+        real_run = smoke.run_private_state
+        real_preserve = smoke.preserve_continuation_failure_log
+        real_read = smoke.read_frontend_log
+        reads = 0
+        fired = False
+
+        def forbidden(*_args, **_kwargs):
+            self.fail("fake cleanup must not launch, deliver signals or inspect OS children")
+
+        def interrupt():
+            nonlocal fired
+            self.assertFalse(fired)
+            fired = True
+            events.append("first-handler")
+            try:
+                handlers[signum](signum, None)
+            except smoke.SmokeBlocked as error:
+                interruptions.append(error)
+                raise
+
+        class Stream(io.BytesIO):
+            def close(stream):
+                if boundary in {"final-close", "finish-close"} and not fired:
+                    interrupt()
+                if fired:
+                    self.assertEqual(handlers[signum], signal.SIG_IGN)
+                    events.append("second-signal-ignored")
+                events.append("stdin-close")
+                super().close()
+
+        class Process:
+            pid = 424242
+            returncode = None
+            alive = True
+            exit_status = -9
+            stdin = Stream()
+
+            def poll(process):
+                forbidden()
+
+            def wait(process, timeout=None):
+                self.assertFalse(process.alive)
+                if boundary in {"reap", "finish-reap"} and not fired:
+                    interrupt()
+                events.append("reap-original")
+                process.returncode = process.exit_status
+                return process.returncode
+
+        process = Process()
+        # Failed baseline/mutant assertions must not defer an injected close
+        # until BytesIO finalization, outside the fake handler patch lifetime.
+        self.addCleanup(io.BytesIO.close, process.stdin)
+
+        def start(owner):
+            owners.append(owner)
+            owner.process = process
+            owner.deadline = 120.0
+            owner.config_digest = "a" * 64
+            return owner
+
+        def cleanup(owner, *, preserve=True):
+            events.append("cleanup")
+            return real_cleanup(owner, preserve=preserve)
+
+        def ready(_owner, _invocation):
+            if boundary == "already-interrupted":
+                interrupt()
+            raise original
+
+        def exited(child):
+            nonlocal reads
+            self.assertIs(child, process)
+            reads += 1
+            if (boundary.startswith("finish-") or boundary == "capture-gap") and reads == 1:
+                raise cleanup_failure
+            if ((boundary == "initial-liveness" and reads == 1) or
+                    (boundary == "fallback-liveness" and reads == 2)):
+                interrupt()
+            return not child.alive
+
+        def send(child, command):
+            self.assertIs(child, process)
+            self.assertEqual(command, "QUIT")
+            events.append("QUIT")
+            if boundary == "clean":
+                child.alive = False
+                child.exit_status = 0
+                return
+            if boundary == "QUIT" and not fired:
+                interrupt()
+            raise smoke.SmokeBlocked("unload", "synthetic QUIT unavailable")
+
+        def killpg(pid, sent):
+            self.assertEqual((pid, sent), (process.pid, signal.SIGKILL))
+            self.assertIsNone(process.returncode, "never signal a reaped leader's group")
+            if boundary in {"sweep", "finish-sweep"} and not fired:
+                interrupt()
+            if fired:
+                # Simulate delivery using the installed disposition. The first
+                # handler has already ignored every subsequent termination signal.
+                self.assertTrue(all(handlers[s] == signal.SIG_IGN for s in
+                                     (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)))
+                events.append("second-signal-ignored")
+            events.append("sweep-original")
+            process.alive = False
+
+        def read_log(path):
+            caller = sys._getframe(1)
+            while caller is not None and caller.f_code is not real_preserve.__code__:
+                caller = caller.f_back
+            if (boundary == "preserve-body" and not fired and
+                    caller is not None and
+                    caller.f_back.f_code.co_name == "_fallback_cleanup"):
+                interrupt()
+            return real_read(path)
+
+        def trace(frame, event, _arg):
+            if (boundary == "capture-gap" and not fired and event == "line" and
+                    frame.f_code is real_cleanup.__code__ and
+                    frame.f_locals.get("error") is cleanup_failure):
+                interrupt()
+            if (boundary == "preserve-entry" and not fired and event == "call" and
+                    frame.f_code is real_preserve.__code__ and
+                    frame.f_back.f_code.co_name == "_fallback_cleanup"):
+                interrupt()
+            return trace
+
+        def observe(args):
+            try:
+                return real_run(args)
+            except smoke.SmokeBlocked as error:
+                escaped.append(error)
+                raise
+
+        with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as stack:
+            root = Path(temporary)
+            report, path = root / "report.json", root / "synthetic-input"
+            identity = {"core_sha256": "c" * 64,
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            output = io.StringIO()
+            patches = [
+                mock.patch.object(smoke.subprocess, "Popen", side_effect=forbidden),
+                mock.patch.object(smoke.os, "kill", side_effect=forbidden),
+                mock.patch.object(smoke.os, "waitid", side_effect=forbidden),
+                mock.patch.object(smoke.os, "killpg", side_effect=killpg),
+                mock.patch.object(smoke.signal, "signal", side_effect=
+                                  lambda s, h: handlers.__setitem__(s, h)),
+                mock.patch.object(smoke, "running_retroarch_pids", return_value=set()),
+                mock.patch.object(smoke, "private_public_state_workspace", return_value=(root, report)),
+                mock.patch.object(smoke, "_private_state_scene", return_value={"capture_frame": 1, "masks": [0] * 6}),
+                mock.patch.object(smoke, "_continuation_identity", return_value=
+                                  (path, path, path, path, identity, "o" * 64, "w" * 64, "d" * 64)),
+                mock.patch.object(smoke, "_validate_private_state_content_binding"),
+                mock.patch.object(smoke, "refuse_stacked_launch"),
+                mock.patch.object(smoke, "_run_private_state_production_control", return_value=
+                                  {"frontend_unloaded": True, "identity": identity}),
+                mock.patch.object(smoke, "_continuation_work_tree", return_value=(root / "synthetic.cfg", None)),
+                mock.patch.object(smoke, "effective_frontend_configuration_sha256", return_value="a" * 64),
+                mock.patch.object(smoke, "write_private_bsv_replay", return_value={"sha256": "b" * 64}),
+                mock.patch.object(smoke, "_read_owned_process_start", return_value="synthetic-start"),
+                mock.patch.object(smoke, "_exited_unreaped", side_effect=exited),
+                mock.patch.object(smoke, "send_frontend_stdin_command", side_effect=send),
+                mock.patch.object(smoke, "read_frontend_log", side_effect=read_log),
+                mock.patch.object(smoke.OwnedContinuationFrontend, "start", start),
+                mock.patch.object(smoke.OwnedContinuationFrontend, "ready", ready),
+                mock.patch.object(smoke.OwnedContinuationFrontend, "cleanup", cleanup),
+                mock.patch.object(smoke, "run_private_state", side_effect=observe),
+            ]
+            for patch in patches:
+                stack.enter_context(patch)
+            old_trace = sys.gettrace()
+            try:
+                sys.settrace(trace)
+                if cli:
+                    argv = ["retroarch_smoke.py", "--retroarch", str(path), "--core", str(path),
+                            "--content", str(path), "--observed-core", str(path),
+                            "--witness", str(path), "--report", str(report),
+                            "--continuation-route", "private-state", "--timeout", "1"]
+                    with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(output):
+                        self.assertEqual(smoke.main(), 1)
+                    self.assertEqual(len(escaped), 1)
+                    expected = interruptions[0] if boundary == "already-interrupted" else original
+                    self.assertIs(escaped[0], expected)
+                    result = json.loads(report.read_text())
+                    self.assertEqual(result["stage"], expected.stage)
+                    self.assertEqual(result["reason"], str(expected))
+                    self.assertEqual(result["status"], "blocked_or_unknown")
+                    self.assertEqual(json.loads(output.getvalue())["status"], "blocked_or_unknown")
+                    owner = owners[0]
+                else:
+                    smoke.install_signal_cleanup()
+                    owner = smoke.OwnedContinuationFrontend(
+                        argparse.Namespace(timeout=1), executable=path, content=path,
+                        observed_core=path, identity=identity, config=path, log=path,
+                        process_log=path, observed_digest="o" * 64, witness=path,
+                        witness_digest="w" * 64, content_digest="d" * 64,
+                        core=path, failure_root=root, process_local=True)
+                    owner.process = process
+                    if boundary == "clean":
+                        real_cleanup(owner)
+                    else:
+                        with self.assertRaises(smoke.SmokeBlocked) as raised:
+                            real_cleanup(owner)
+                        self.assertEqual(len(interruptions), 1)
+                        expected = cleanup_failure if boundary.startswith("finish-") else interruptions[0]
+                        self.assertIs(raised.exception, expected)
+                        self.assertEqual(raised.exception.stage, expected.stage)
+            finally:
+                sys.settrace(old_trace)
+            self.assertIs(owner.process, process)
+            self.assertFalse(process.alive)
+            self.assertTrue(process.stdin.closed)
+            self.assertEqual(process.returncode, 0 if boundary == "clean" else -9)
+            self.assertEqual(owner.exit_code, process.returncode)
+            self.assertFalse(process._glueyneo_cleanup_command_allowed)
+            self.assertIn("sweep-original", events)
+            self.assertIn("reap-original", events)
+            if cli:
+                self.assertEqual(events.count("cleanup"), 1)
+            if boundary not in {"baseline", "clean"}:
+                self.assertTrue(fired)
+                self.assertIn("second-signal-ignored", events)
+
+    def test_real_cli_cleanup_retains_original_failure_after_first_handler(self):
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            for boundary in ("initial-liveness", "preserve-entry", "fallback-liveness",
+                             "preserve-body", "QUIT", "final-close", "sweep", "reap",
+                             "finish-close", "finish-sweep", "finish-reap", "capture-gap"):
+                with self.subTest(signum=signum, boundary=boundary):
+                    self.run_cleanup_case(boundary, signum)
+
+    def test_cleanup_itself_rethrows_exact_interruption_after_teardown(self):
+        for boundary in ("initial-liveness", "preserve-entry", "fallback-liveness",
+                         "preserve-body", "QUIT", "final-close", "sweep", "reap",
+                         "finish-close", "finish-sweep", "finish-reap"):
+            with self.subTest(boundary=boundary):
+                self.run_cleanup_case(boundary, cli=False)
+
+    def test_normal_failed_and_clean_owner_baselines_still_reap(self):
+        self.run_cleanup_case("baseline")
+        self.run_cleanup_case("clean", cli=False)
+
+    def test_real_cli_preserves_an_already_interrupted_failure(self):
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            with self.subTest(signum=signum):
+                self.run_cleanup_case("already-interrupted", signum)
+
+    def test_already_reaped_owner_closes_stdin_without_signalling_its_group(self):
+        process = mock.Mock(pid=424242, returncode=0, stdin=io.BytesIO())
+        owner = object.__new__(smoke.OwnedContinuationFrontend)
+        owner.process, owner.exit_code = process, None
+        with mock.patch.object(smoke.os, "killpg", side_effect=AssertionError("reaped group")):
+            owner.cleanup()
+        self.assertTrue(process.stdin.closed)
+        self.assertEqual(owner.exit_code, 0)
+        self.assertFalse(process._glueyneo_cleanup_command_allowed)
 
 
 class ActivePNGSnapshotTests(unittest.TestCase):
@@ -48,6 +565,908 @@ class ActivePNGSnapshotTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(),original)
             self.assertEqual(smoke.sha256(first),digest)
             self.assertTrue(producer.exists())
+
+
+class PrivateFirstFaultDiagnosticBuildTests(unittest.TestCase):
+    def test_first_fault_logger_is_enabled_only_by_private_input_observations(self):
+        cmake = (REPOSITORY_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        target = cmake.split(
+            "add_library(glueyneo_libretro SHARED src/libretro/libretro_core.c)",
+            1,
+        )[1].split("set_target_properties(glueyneo_libretro PROPERTIES", 1)[0]
+
+        self.assertIn(
+            "$<$<BOOL:${GLUEYNEO_MVS_INPUT_OBSERVATIONS}>:"
+            "GLUEYNEO_PRIVATE_FIRST_FAULT_DIAGNOSTIC>",
+            target,
+            "the Phase08 observation core must log its first guest fault",
+        )
+
+
+class Phase08RecoveryLifecycleTests(unittest.TestCase):
+    @staticmethod
+    def _fixture(root: Path, *, fault: str | None = None,
+                 process_local_input: bool = False, bind_configuration: bool = False,
+                 allow_foreground_activation: bool = False):
+        from contextlib import nullcontext
+        from tools.mvs import qualify_local_boot as q
+
+        game, bios, core = root / "selected.zip", root / "neogeo.zip", root / "core.dylib"
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("roms/p1.bin", b"public synthetic selected game")
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("sm1.sm1", b"public synthetic SM1")
+            archive.writestr("mainbios.bin", b"public synthetic main BIOS")
+            archive.writestr("000-lo.lo", b"public synthetic zoom")
+        core.write_bytes(b"public synthetic pinned core")
+        progress, scratch, captures, report = (
+            root / name for name in ("progress", "scratch", "captures", "report"))
+        for directory in (progress, scratch, captures, report):
+            directory.mkdir()
+        core_identity = {"path": str(core.resolve()), "sha256": smoke.sha256(core)}
+        app_identity = {
+            "retroarch_version": smoke.EXPECTED_VERSION,
+            "retroarch_executable_sha256": "5" * 64,
+            "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+            "core_sha256": core_identity["sha256"],
+        }
+        base_configuration = {"effective_sha256": "6" * 64}
+        if bind_configuration:
+            reference = root / "reference"
+            work, screenshots, system = (reference / name for name in ("work", "captures", "system"))
+            for directory in (work, screenshots, system, work / "savestates"):
+                directory.mkdir(parents=True, exist_ok=True)
+            config = smoke.write_frontend_config(
+                work, screenshots, direct_log=True, system_directory=system,
+                savestates=work / "savestates", process_local_input=True)
+            with config.open("a") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            base_configuration = q._frontend_configuration_identity(
+                config.read_text(), work_directory=work, capture_directory=screenshots,
+                system_directory=system, process_local_input=True)
+            assert isinstance(base_configuration, str)
+        processes = []
+        events = []
+        current_pid = [None]
+        clock = [1_000_000]
+        monotonic = [0.0]
+        child_starts = {}
+        foreground_override = [fault == "foreground_mismatch"]
+
+        class FakeProcess:
+            def __init__(self, pid):
+                self.pid = pid
+                self.returncode = None
+                self.terminated = False
+                self.wait_calls = 0
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                self.wait_calls += 1
+                self.returncode = 0
+                return self.returncode
+
+            def terminate(self):
+                self.terminated = True
+                self.returncode = 0
+
+            def kill(self):
+                self.returncode = -9
+
+        def write_video_records(descriptor):
+            payload = (b"glueyneo: mvs B 0 0 0 0\n"
+                       b"glueyneo: mvs S 1 0 0 0\n"
+                       b"glueyneo: mvs V 2 0 1 100\n"
+                       b"glueyneo: mvs V 3 0 2 200\n")
+            file_descriptor = descriptor if type(descriptor) is int else descriptor.fileno()
+            os.write(file_descriptor, payload)
+
+        def popen(command, *, stdout=None, stderr=None, start_new_session=False, **_kwargs):
+            ordinal = len(processes)
+            pid = 730 + ordinal
+            if fault == "retry_spawn" and ordinal == 1:
+                raise OSError("synthetic retry spawn failure")
+            process = FakeProcess(pid)
+            process.stdin_setting = _kwargs.get("stdin")
+            current_pid[0] = pid
+            child_starts[pid] = f"owned-start-{pid}"
+            processes.append(process)
+            events.append(("spawn", pid, tuple(map(str, command))))
+            if ordinal == 1 and fault != "retry_no_video":
+                write_video_records(stderr)
+            elif ordinal == 0 and fault == "no_failed_child_records":
+                write_video_records(stderr)
+            return process
+
+        def read_start(pid):
+            if fault == "start_identity" and pid == 730:
+                return None
+            return child_starts.get(pid)
+
+        def capture(pid, destination):
+            destination.write_bytes(active_png_fixture(
+                b"owned synthetic frontend window", width=800, height=600))
+            owner = pid + 99 if fault == "foreign_window" else pid
+            events.append(("capture", pid, owner))
+            return {"owner_pid": owner, "window_id": 42}
+
+        recognition_calls = []
+        def recognize(_path):
+            recognition_calls.append(_path)
+            if fault == "ocr_error":
+                raise OSError("synthetic OCR failure")
+            if fault == "notification_late" and len(recognition_calls) == 1:
+                return "notification_not_observed"
+            return "notification_not_observed" if fault == "wrong_notification" else "missing_sm1_visible"
+
+        def reap(process, _timeout):
+            if fault == "cleanup_first" and process.wait_calls == 0:
+                raise OSError("synthetic cleanup failure")
+            result = process.wait()
+            events.append(("reap", process.pid, result))
+            return result
+
+        def release(process):
+            events.append(("release", process.pid))
+            if fault == "release" and process.pid == 730:
+                raise OSError("synthetic neutral release failure")
+
+        def kill_group(process):
+            events.append(("kill-owned", process.pid))
+            process.kill()
+
+        def activate_owned(process):
+            events.append(("activate-pid", process.pid))
+            if fault == "activation_failed":
+                return False
+            current_pid[0] = process.pid
+            foreground_override[0] = False
+            return True
+
+        host = {
+            "popen": popen,
+            "launch_window": nullcontext,
+            "validate_inputs": lambda args: (
+                Path("/Applications/RetroArch.app/Contents/MacOS/RetroArch"),
+                core, Path(args.content),
+                {**app_identity, "content_route": "zip", "content_kind": "selected-mvs"}),
+            "clock_ns": lambda: clock.__setitem__(0, clock[0] + 10) or clock[0],
+            "monotonic": lambda: monotonic.__setitem__(0, monotonic[0] +
+                (121.0 if fault == "timeout" and monotonic[0] > 0 else 0.001)) or monotonic[0],
+            "sleep": lambda seconds: monotonic.__setitem__(0, monotonic[0] + seconds),
+            "read_process_start": read_start,
+            "frontmost_pid": lambda: (current_pid[0] + 999
+                                       if foreground_override[0] else current_pid[0]),
+            "capture_window": capture,
+            "recognize": recognize,
+            "activate_owned_frontend_pid": activate_owned,
+            "preflight_keyboard_posting": lambda **_kwargs: None,
+            "post_key_transition": lambda *_args, **_kwargs: None,
+            "release_neutral_input": release,
+            "terminate_frontend": lambda process: process.terminate(),
+            "reap_frontend": reap,
+            "kill_launched_group": kill_group,
+        }
+        factory = getattr(smoke, "create_phase08_recovery_services", None)
+        if not callable(factory):
+            return None, (game, bios, core, progress, scratch, captures, report), processes, events
+        factory_arguments = {
+            "core": core_identity,
+            "frontend_identity": app_identity,
+            "configuration_identity": base_configuration,
+            "report_directory": report,
+            "host_services": host,
+            "process_local_input": process_local_input,
+        }
+        if allow_foreground_activation:
+            factory_arguments["allow_foreground_activation"] = True
+        services = factory(**factory_arguments)
+        identity_context = {
+            "input_identity": {"game_zip_sha256": smoke.sha256(game),
+                               "bios_zip_sha256": smoke.sha256(bios)},
+            "code_identity": {"frontend_sources": {"core_sha256": core_identity["sha256"]},
+                              "importer": {"scope": "production", "sha256": "7" * 64}},
+            "frontend_identity": app_identity,
+            "configuration_identity": base_configuration,
+        }
+        # Synthetic PID fixtures are not waitable OS children. Model the real
+        # launcher's WNOWAIT result explicitly as still running for observation.
+        with mock.patch.object(smoke, "_exited_unreaped", return_value=False):
+            result = smoke.run_phase08_zip_recovery_sequence(
+                run_nonce="a" * 32, game_zip=game, accepted_bios_zip=bios,
+                progress_directory=progress, scratch_directory=scratch,
+                capture_root=captures, identity_context=identity_context, services=services)
+        with mock.patch.object(q, "ignored", return_value=True):
+            outcome = q._phase08_zip_recovery_observation(result)
+        return (result, outcome), (game, bios, core, progress, scratch, captures, report), processes, events
+
+    @staticmethod
+    def _cleanup_owner(root: Path, host: dict[str, object]):
+        report = root / "report"
+        report.mkdir()
+        config = root / "retroarch.cfg"
+        config.write_text("owned recovery config\n", encoding="utf-8")
+        process = mock.Mock(pid=7321, returncode=None)
+        owner = smoke.OwnedPhase08RecoveryFrontend(
+            core={}, frontend_identity={}, configuration_identity={},
+            report_directory=report, host_services=host)
+        owner.owned[id(process)] = {
+            "process": process, "pid": process.pid, "invocation_id": "a" * 32,
+            "config": config, "config_sha256": smoke.sha256(config),
+            "sink": None, "stream": None,
+        }
+        return owner, process
+
+    def test_recovery_owner_reaps_a_child_that_exited_before_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            events = []
+
+            def reap(process, timeout):
+                events.append(("reap", process.returncode, timeout))
+                process.returncode = 0
+                return 0
+
+            owner, process = self._cleanup_owner(
+                Path(temporary), {"reap_frontend": reap})
+            with mock.patch.object(smoke, "frontend_exited", return_value=True):
+                owner.cleanup_child(process)
+
+        self.assertEqual(events, [("reap", None, 2.0)])
+        self.assertTrue(owner.owned[id(process)]["cleaned"])
+
+    def test_recovery_owner_does_not_mark_an_unreaped_child_cleaned(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            owner, process = self._cleanup_owner(
+                Path(temporary), {"reap_frontend": lambda _process, _timeout: 0})
+            with mock.patch.object(smoke, "frontend_exited", return_value=True):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "remains unreaped"):
+                    owner.cleanup_child(process)
+
+        self.assertIsNone(process.returncode)
+        self.assertIsNot(owner.owned[id(process)].get("cleaned"), True)
+
+    def test_recovery_owner_reaps_a_child_that_exits_during_termination(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            events = []
+            terminated = [False]
+            reap_count = [0]
+
+            def terminate(process):
+                events.append("terminate")
+                terminated[0] = True
+
+            def reap(process, timeout):
+                reap_count[0] += 1
+                events.append(("reap", reap_count[0], process.returncode, timeout))
+                if reap_count[0] == 1:
+                    return None
+                process.returncode = 0
+                return 0
+
+            def kill_group(process):
+                events.append(("kill-group", process.pid))
+
+            owner, process = self._cleanup_owner(Path(temporary), {
+                "terminate_frontend": terminate,
+                "reap_frontend": reap,
+                "kill_launched_group": kill_group,
+            })
+            with mock.patch.object(smoke, "frontend_exited",
+                                   side_effect=lambda _process: terminated[0]):
+                with self.assertRaisesRegex(smoke.SmokeBlocked,
+                                            "recovery cleanup was interrupted"):
+                    owner.cleanup_child(process)
+
+        self.assertEqual(events, [
+            "terminate", ("reap", 1, None, 2.0), ("kill-group", process.pid),
+            ("reap", 2, None, 2.0),
+        ])
+        self.assertEqual(process.returncode, 0,
+                         "fallback reaping must run even after termination observed exit")
+        self.assertFalse(owner.owned[id(process)]["cleaned"],
+                         "the first bounded cleanup failure remains recorded")
+
+    def test_process_local_recovery_matches_real_visual_config_digest_with_closed_stdin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, processes, events = self._fixture(
+                Path(temporary), process_local_input=True, bind_configuration=True)
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(outcome["outcome"], "pass")
+            self.assertEqual(len(processes), 2)
+            for process in processes:
+                self.assertIs(process.stdin_setting, subprocess.DEVNULL)
+                self.assertTrue(process.terminated)
+            commands = [event[2] for event in events if event[0] == "spawn"]
+            self.assertIn("--load-menu-on-error", commands[0])
+            self.assertLess(commands[0].index("--load-menu-on-error"), commands[0].index("-L"))
+            self.assertNotIn("--load-menu-on-error", commands[1])
+            for event in events:
+                if event[0] == "spawn":
+                    command = event[2]
+                    config = Path(command[command.index("--config") + 1])
+                    self.assertIn('stdin_cmd_enable = "true"', config.read_text())
+                    self.assertTrue((config.parent / "savestates").is_dir())
+
+    def test_process_local_recovery_requires_a_configuration_digest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            for value in ({"effective_sha256": "6" * 64}, [], "short", "g" * 64):
+                with self.subTest(value_type=type(value).__name__):
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "configuration"):
+                        smoke.create_phase08_recovery_services(
+                            core={}, frontend_identity={}, configuration_identity=value,
+                            report_directory=Path(temporary), process_local_input=True)
+
+    def test_notification_readiness_retry_preserves_failed_capture_and_deadline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, processes, _events = self._fixture(
+                Path(temporary), fault="notification_late",
+                process_local_input=True, bind_configuration=True)
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(outcome["outcome"], "pass")
+            attempts = result["recovery_observation"]["notification_attempts"]
+            self.assertEqual([row["outcome"] for row in attempts], ["fail", "pass"])
+            paths = [Path(row["witness"]["capture_path"]) for row in attempts]
+            self.assertEqual(len(set(paths)), 2)
+            self.assertTrue(all(path.is_file() for path in paths))
+            child = result["child_invocations"][0]
+            self.assertTrue(all(child["started_at_ns"] <= row["witness"]["captured_at_ns"] <=
+                                child["capture_deadline_ns"] for row in attempts))
+            self.assertTrue(all(process.returncode is not None for process in processes))
+
+    def test_notification_retry_cannot_accept_images_over_the_shared_capture_budget(self):
+        encoded = active_png_fixture(b"owned synthetic frontend window", width=800, height=600)
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(smoke, "TITLE_CAPTURE_MAX_BYTES", len(encoded) + 1):
+            (result, outcome), _paths, _processes, _events = self._fixture(
+                Path(temporary), fault="notification_late",
+                process_local_input=True, bind_configuration=True)
+            self.assertEqual(result["status"], "incomplete")
+            self.assertNotEqual(outcome["outcome"], "pass")
+            captures = _paths[5]
+            self.assertLessEqual(sum(path.stat().st_size for path in captures.rglob("*.png")),
+                                 len(encoded) + 1)
+            failures = list(captures.rglob("*.oversize.json"))
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(json.loads(failures[0].read_text())["reason"],
+                             "retained_png_budget_exceeded")
+            attempts = result["recovery_observation"]["notification_attempts"]
+            self.assertEqual(attempts[-1], {
+                "outcome": "unknown", "witness": None,
+                "reason": "retained_png_budget_exceeded"})
+            for row in attempts:
+                if row["outcome"] == "pass":
+                    capture = Path(row["witness"]["capture_path"])
+                    self.assertTrue(capture.is_file())
+                    self.assertEqual(smoke.sha256(capture), row["witness"]["capture_sha256"])
+
+    def test_production_two_child_order_and_evidence(self):
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), (_game, _bios, _core, _progress, scratch, _captures,
+                                _report), processes, events = self._fixture(Path(temporary))
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(outcome["notification_outcome"], "pass")
+            self.assertEqual(outcome["retry_outcome"], "pass")
+            self.assertEqual(outcome["sentinel_outcome"], "pass")
+            children = result["child_invocations"]
+            self.assertEqual([child["role"] for child in children], ["missing_sm1", "valid_retry"])
+            self.assertNotEqual(children[0]["invocation_id"], children[1]["invocation_id"])
+            self.assertLess(children[0]["ended_at_ns"], children[1]["started_at_ns"])
+            cleanup = result["recovery_observation"]["failed_child_cleanup"]
+            self.assertLess(cleanup["completed_at_ns"], children[1]["started_at_ns"])
+            self.assertEqual(result["recovery_observation"]["retry"]["video_witness"], {
+                "status": "complete", "policy": "adapter_video", "video_sequences": [1, 2]})
+            self.assertEqual(len(processes), 2)
+            self.assertTrue(all(process.returncode == 0 for process in processes))
+            self.assertEqual([event[0] for event in events if event[0] in {"spawn", "reap"}],
+                             ["spawn", "reap", "spawn", "reap"])
+            scratch_snapshot = result["recovery_observation"]["sentinels"]["scratch_after_recovery"]
+            self.assertFalse(any("retroarch" in row["name"].lower() for row in scratch_snapshot))
+
+    def test_recovery_notification_stays_background_by_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, _processes, events = self._fixture(
+                Path(temporary), fault="foreground_mismatch")
+        self.assertEqual(outcome["notification_outcome"], "unknown")
+        self.assertEqual(outcome["outcome"], "unknown")
+        self.assertFalse(any(event[0] == "activate-pid" for event in events))
+
+    def test_recovery_notification_uses_guarded_activation_only_when_opted_in(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (result, outcome), _paths, _processes, events = self._fixture(
+                Path(temporary), fault="foreground_mismatch",
+                allow_foreground_activation=True)
+        self.assertEqual(outcome["notification_outcome"], "pass")
+        notification_pid = result["recovery_observation"]["notification"]["pid"]
+        self.assertIn(("activate-pid", notification_pid), events)
+
+    def test_timeout_and_fault_reap_only_owned_children(self):
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        for fault in ("start_identity", "ocr_error", "retry_spawn", "retry_no_video",
+                      "timeout",
+                      "release", "cleanup_first"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                (result, _outcome), (_game, _bios, _core, _progress, _scratch,
+                                     _captures, _report), processes, events = self._fixture(
+                                         Path(temporary), fault=fault)
+                self.assertEqual(result["status"], "incomplete")
+                self.assertTrue(all(process.returncode is not None for process in processes),
+                                f"owned process survived {fault}")
+                self.assertFalse(any(event[0] == "kill-owned" and event[1] > 731
+                                     for event in events),
+                                 "a foreign or unregistered process must never be cleaned")
+
+    def test_stale_or_foreign_child_and_missing_records_refused(self):
+        from tools.mvs import qualify_local_boot as q
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        for fault in ("foreign_window", "wrong_notification", "no_failed_child_records"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                (result, outcome), (_game, _bios, _core, _progress, _scratch,
+                                    _captures, _report), processes, _events = self._fixture(
+                                        Path(temporary), fault=fault)
+                self.assertNotEqual(outcome["notification_outcome"], "pass")
+                self.assertNotEqual(outcome["outcome"], "pass")
+                self.assertTrue(all(process.returncode is not None for process in processes))
+                forged = dict(result, child_invocations=[*result["child_invocations"],
+                    dict(result["child_invocations"][0])])
+                forged["recovery_observation"] = dict(
+                    result["recovery_observation"], child_invocations=forged["child_invocations"])
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertNotEqual(q._phase08_zip_recovery_observation(forged)["outcome"], "pass")
+
+    def test_failed_retry_and_changed_sentinels_remain_incomplete(self):
+        from tools.mvs import qualify_local_boot as q
+        self.assertTrue(callable(getattr(smoke, "create_phase08_recovery_services", None)),
+                        "production recovery services are not wired")
+        for fault in ("retry_spawn", "retry_no_video"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                (result, outcome), (_game, _bios, _core, _progress, _scratch,
+                                    _captures, _report), _processes, _events = self._fixture(
+                                        Path(temporary), fault=fault)
+                self.assertEqual(result["status"], "incomplete")
+                self.assertNotEqual(outcome["retry_outcome"], "pass")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (result, outcome), (game, _bios, _core, _progress, _scratch,
+                                _captures, _report), _processes, _events = self._fixture(root)
+            self.assertEqual(result["status"], "complete")
+            game.write_bytes(b"changed after the owned recovery run")
+            with mock.patch("tools.mvs.qualify_local_boot.ignored", return_value=True):
+                self.assertNotEqual(q._phase08_zip_recovery_observation(result)["outcome"], "pass")
+
+
+class Phase08RecoveryObservationTests(unittest.TestCase):
+    def test_native_window_capture_removes_oversized_output_and_retains_failure(self):
+        for timed_out in (False, True):
+            with self.subTest(timed_out=timed_out), tempfile.TemporaryDirectory() as temporary:
+                destination = Path(temporary) / "capture.png"
+                def execute(command, **kwargs):
+                    if command[0] == smoke.TITLE_OCR_EXECUTABLE:
+                        return subprocess.CompletedProcess(command, 0, "812 42\n", "")
+                    destination.write_bytes(b"x" * 65)
+                    if timed_out:
+                        raise subprocess.TimeoutExpired(command, 1)
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                with mock.patch.object(smoke.sys, "platform", "darwin"), \
+                        mock.patch.object(smoke, "TITLE_CAPTURE_MAX_BYTES", 64):
+                    self.assertIsNone(smoke._capture_owned_frontend_window(
+                        mock.Mock(pid=812), destination, execute=execute))
+                self.assertFalse(destination.exists())
+                failure = destination.with_name("capture.png.oversize.json")
+                self.assertEqual(json.loads(failure.read_text()), {
+                    "status": "capture_rejected", "reason": "retained_png_budget_exceeded",
+                    "observed_bytes": 65, "allowed_bytes": 64})
+                self.assertEqual(failure.stat().st_mode & 0o777, 0o600)
+
+    def test_native_window_capture_uses_only_selected_owner_and_keeps_bounds(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "capture.png"
+            process = mock.Mock(pid=812)
+            calls = []
+            def execute(command, **kwargs):
+                calls.append((command, kwargs))
+                if command[0] == smoke.TITLE_OCR_EXECUTABLE:
+                    return subprocess.CompletedProcess(command, 0, "812 42\n", "")
+                destination.write_bytes(active_png_fixture(width=640, height=480))
+                return subprocess.CompletedProcess(command, 0, "", "")
+            with mock.patch.object(smoke.sys, "platform", "darwin"):
+                self.assertEqual(smoke._capture_owned_frontend_window(
+                    process, destination, execute=execute), {"owner_pid": 812, "window_id": 42})
+            self.assertEqual(calls[1][0], ["/usr/sbin/screencapture", "-x", "-o", "-t", "png",
+                                         "-l42", str(destination)])
+            self.assertGreater(calls[1][1]["timeout"], 0)
+            self.assertLessEqual(calls[1][1]["timeout"], 12)
+            for output in ("999 42\n", "812 0\n", "not an owner\n"):
+                destination.unlink()
+                run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, output, ""))
+                with mock.patch.object(smoke.sys, "platform", "darwin"):
+                    self.assertIsNone(smoke._capture_owned_frontend_window(
+                        process, destination, execute=run))
+                run.assert_called_once()
+                self.assertFalse(destination.exists())
+                destination.write_bytes(b"sentinel")
+
+    @unittest.skipUnless(sys.platform == "darwin" and Path(smoke.TITLE_OCR_EXECUTABLE).is_file(),
+                         "native capture helper requires macOS and Swift")
+    def test_native_capture_helper_compiles_and_rejects_invalid_pid_without_capture(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "never-created.png"
+            environment = dict(smoke.TITLE_OCR_ENVIRONMENT,
+                               GLUEYNEO_TARGET_PID="0", GLUEYNEO_WINDOW_CAPTURE=str(destination))
+            result = subprocess.run(
+                [smoke.TITLE_OCR_EXECUTABLE, "-e", smoke.FRONTEND_WINDOW_CAPTURE_SCRIPT],
+                capture_output=True, text=True, check=False, timeout=12, env=environment)
+            self.assertEqual(result.returncode, 2, "native helper must compile and hit its invalid-PID guard")
+            self.assertFalse(destination.exists())
+
+    @staticmethod
+    def _observe(root, *, ocr="missing_sm1_visible", at=150,
+                 process_start="owned-start-identity", captured_owner=731,
+                 foreground=(731, 731), log_text=""):
+        process = type("OwnedProcess", (), {"pid": 731, "poll": lambda self: None})()
+        run_nonce = "a" * 32
+        invocation_id = "b" * 32
+        start = "owned-start-identity"
+        end = "owned-start-identity"
+        calls = []
+
+        def capture(pid, destination):
+            calls.append(("capture", pid, destination))
+            destination.write_bytes(active_png_fixture(b"owned frontend window", width=800, height=600))
+            return {"owner_pid": captured_owner, "window_id": 42}
+
+        focus_values = iter(foreground)
+        def focused_pid():
+            return next(focus_values)
+
+        actual_ocr = ocr
+        with mock.patch.object(smoke, "_exited_unreaped", return_value=False):
+            result = smoke.observe_missing_sm1_notification(
+                process=process,
+                invocation={"run_nonce": run_nonce, "invocation_id": invocation_id,
+                            "pid": 731, "process_start": start,
+                            "started_at_ns": 100, "ended_at_ns": 200},
+                capture_root=root,
+                capture_window=capture,
+                read_foreground_pid=focused_pid,
+                read_process_start=lambda pid: process_start,
+                recognize=(lambda path: actual_ocr),
+                clock_ns=lambda: at,
+            )
+        return result, calls, log_text
+
+    def test_notification_observer_does_not_reap_an_exited_owned_child(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            process = mock.Mock(pid=731, returncode=None)
+            def reaping_poll():
+                process.returncode = 0
+                return 0
+            process.poll.side_effect = reaping_poll
+            invocation = {
+                "run_nonce": "a" * 32, "invocation_id": "b" * 32,
+                "pid": 731, "process_start": "owned-start-identity",
+                "started_at_ns": 100, "ended_at_ns": 200,
+            }
+            with mock.patch.object(smoke, "_exited_unreaped", return_value=True) as exited, \
+                    mock.patch.object(smoke, "frontmost_pid") as foreground, \
+                    mock.patch.object(smoke, "_read_owned_process_start") as process_start, \
+                    mock.patch.object(smoke, "_capture_owned_frontend_window") as capture:
+                result = smoke.observe_missing_sm1_notification(
+                    process=process, invocation=invocation,
+                    capture_root=Path(temporary), clock_ns=lambda: 150)
+
+        self.assertEqual(result, {"outcome": "unknown", "witness": None})
+        exited.assert_called_once_with(process)
+        process.poll.assert_not_called()
+        self.assertIsNone(process.returncode, "notification observation reaped the group leader")
+        foreground.assert_not_called()
+        process_start.assert_not_called()
+        capture.assert_not_called()
+
+    def test_owned_window_visibility_and_freshness(self):
+        observe = getattr(smoke, "observe_missing_sm1_notification", None)
+        self.assertTrue(callable(observe), "visible-notification evidence needs an owned-window producer")
+        with tempfile.TemporaryDirectory() as temporary:
+            result, calls, _log = self._observe(Path(temporary))
+            self.assertEqual(result["outcome"], "pass")
+            witness = result["witness"]
+            self.assertEqual(witness["run_nonce"], "a" * 32)
+            self.assertEqual(witness["invocation_id"], "b" * 32)
+            self.assertEqual(witness["pid"], 731)
+            self.assertEqual(witness["process_start"], "owned-start-identity")
+            self.assertEqual(witness["window_id"], 42)
+            self.assertGreaterEqual(witness["captured_at_ns"], 100)
+            self.assertLessEqual(witness["captured_at_ns"], 200)
+            self.assertEqual(witness["capture_sha256"], smoke.sha256(Path(witness["capture_path"])))
+            self.assertEqual(calls[0][0:2], ("capture", 731))
+
+    def test_callback_and_log_are_not_visible_evidence(self):
+        observe = getattr(smoke, "observe_missing_sm1_notification", None)
+        self.assertTrue(callable(observe), "visible-notification evidence needs an owned-window producer")
+        with tempfile.TemporaryDirectory() as temporary:
+            result, _calls, _log = self._observe(
+                Path(temporary), ocr="unknown", log_text="SM1 sound BIOS notification callback succeeded")
+            self.assertEqual(result["outcome"], "unknown")
+            self.assertIsNone(result.get("witness"))
+
+    @staticmethod
+    def _run_sequence(root, *, retry_fails=False, mutate_on_retry=None):
+        game = root / "selected.zip"
+        bios = root / "neogeo.zip"
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("game.p1", b"original selected archive")
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr("sm1.sm1", b"accepted SM1 role")
+            archive.writestr("mainbios.bin", b"accepted main BIOS role")
+        progress, scratch, captures = root / "progress", root / "scratch", root / "captures"
+        progress.mkdir()
+        scratch.mkdir()
+        captures.mkdir()
+        observation_root = {"path": captures}
+        process = type("OwnedProcess", (), {"pid": 731, "poll": lambda self: None})()
+        valid_process = type("OwnedProcess", (), {"pid": 732, "poll": lambda self: None})()
+        invocation = {"run_nonce": "a" * 32, "invocation_id": "b" * 32,
+                      "pid": 731, "process_start": "start-1",
+                      "started_at_ns": 100, "ended_at_ns": 200}
+        valid_invocation = {"run_nonce": "a" * 32, "invocation_id": "c" * 32,
+                            "pid": 732, "process_start": "start-2",
+                            "started_at_ns": 210, "ended_at_ns": 500}
+        events = []
+
+        def launch_invalid(game_zip, bad_bios, progress_dir, scratch_dir, run_nonce, context):
+            events.append("launch-invalid")
+            return {"process": process, "invocation": dict(invocation)}
+
+        def observe(process_arg, invocation_arg):
+            events.append("observe-notification")
+            def capture_window(pid, destination):
+                destination.write_bytes(active_png_fixture(
+                    b"owned frontend notification window", width=800, height=600))
+                return {"owner_pid": pid, "window_id": 42}
+            with mock.patch.object(smoke, "_exited_unreaped", return_value=False):
+                return smoke.observe_missing_sm1_notification(
+                    process=process_arg, invocation=invocation_arg,
+                    capture_root=observation_root["path"],
+                    capture_window=capture_window,
+                    read_foreground_pid=iter((731, 731)).__next__,
+                    read_process_start=lambda pid: "start-1",
+                    recognize=lambda path: "missing_sm1_visible", clock_ns=lambda: 150)
+
+        def retry(*args):
+            events.append("launch-valid")
+            if retry_fails:
+                raise RuntimeError("synthetic retry failure")
+            original_zip, valid_bios, progress_dir, scratch_dir, run_nonce, context = args[-6:]
+            content_sha256 = smoke.sha256(original_zip)
+            if mutate_on_retry == "progress":
+                (progress_dir / "unexpected.srm").write_bytes(b"unexpected progress")
+            elif mutate_on_retry == "scratch":
+                (scratch_dir / "unexpected-output.bin").write_bytes(b"unexpected scratch")
+            elif mutate_on_retry == "game":
+                original_zip.write_bytes(b"mutated original ZIP")
+            return {"process": valid_process, "invocation": dict(valid_invocation),
+                    "receipt": {"run_nonce": run_nonce, "invocation_id": "c" * 32,
+                                "pid": 732, "process_start": "start-2",
+                                "started_at_ns": 220, "ended_at_ns": 300,
+                                "route": "retroarch_load_content", "content_route": "zip",
+                                "content_sha256": content_sha256,
+                                "video_witness": {"status": "complete", "policy": "adapter_video",
+                                                  "video_sequences": [12, 13]}}}
+
+        services = {"launch_invalid": launch_invalid,
+                    "observe_notification": observe,
+                    "retry_valid": retry,
+                    "clock_ns": lambda: 205,
+                    "release_neutral_input": lambda child: events.append(
+                        "release-invalid" if child is process else "release-valid"),
+                    "cleanup_child": lambda child: events.append(
+                        "cleanup-invalid" if child is process else "cleanup-valid")}
+        identity_context = {"input_identity": {"game_zip_sha256": smoke.sha256(game),
+                                                "bios_zip_sha256": smoke.sha256(bios)},
+                            "code_identity": {"core_sha256": "d" * 64},
+                            "frontend_identity": {"executable_sha256": "e" * 64},
+                            "configuration_identity": {"effective_sha256": "f" * 64}}
+        result = smoke.run_phase08_zip_recovery_sequence(
+            run_nonce="a" * 32, game_zip=game, accepted_bios_zip=bios,
+            progress_directory=progress, scratch_directory=scratch,
+            capture_root=captures, identity_context=identity_context,
+            services=services)
+        return result, events, game, bios, services, identity_context, observation_root
+
+    def test_failed_then_valid_zip_same_lifecycle(self):
+        run = getattr(smoke, "run_phase08_zip_recovery_sequence", None)
+        self.assertTrue(callable(run), "ZIP recovery needs a same-run retry and sentinel producer")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            result, events, game, bios, _services, _identity_context, _observation_root = (
+                self._run_sequence(root))
+            observation = result["recovery_observation"]
+            self.assertEqual(observation["notification"]["recognition"], "missing_sm1_visible")
+            self.assertEqual(observation["retry"]["route"], "retroarch_load_content")
+            self.assertEqual(observation["retry"]["content_route"], "zip")
+            self.assertEqual(observation["retry"]["content_sha256"], smoke.sha256(game))
+            self.assertEqual(observation["retry"]["video_witness"]["status"], "complete")
+            self.assertNotEqual(observation["notification"]["pid"], observation["retry"]["pid"])
+            self.assertNotEqual(observation["notification"]["process_start"],
+                                observation["retry"]["process_start"])
+            self.assertEqual(len(result["child_invocations"]), 2)
+            failed_child, valid_child = result["child_invocations"]
+            self.assertEqual((failed_child["role"], valid_child["role"]),
+                             ("missing_sm1", "valid_retry"))
+            self.assertNotEqual(failed_child["invocation_id"], valid_child["invocation_id"])
+            self.assertEqual(failed_child["run_nonce"], valid_child["run_nonce"])
+            self.assertNotEqual(failed_child["configuration_identity"],
+                                valid_child["configuration_identity"])
+            self.assertEqual(observation["failed_child_cleanup"]["invocation_id"],
+                             failed_child["invocation_id"])
+            self.assertEqual(observation["failed_child_cleanup"]["status"], "complete")
+            self.assertLess(events.index("cleanup-invalid"), events.index("launch-valid"))
+            self.assertEqual(observation["retry_outcome"], "pass")
+            self.assertEqual(observation["sentinel_outcome"], "pass")
+            self.assertEqual(observation["outcome"], "pass")
+            with zipfile.ZipFile(bios) as source, zipfile.ZipFile(
+                    observation["bad_bios_derivation"]["derived_path"]) as derivative:
+                self.assertIn("sm1.sm1", source.namelist())
+                self.assertNotIn("sm1.sm1", derivative.namelist())
+            for mutation in ("progress", "scratch", "game"):
+                with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as changed_tmp:
+                    changed_result, _events, _game, _bios, _services, _context, _capture_root = (
+                        self._run_sequence(Path(changed_tmp), mutate_on_retry=mutation))
+                    changed = changed_result["recovery_observation"]
+                    self.assertEqual(changed["retry_outcome"], "pass")
+                    self.assertNotEqual(changed["sentinel_outcome"], "pass")
+
+    def test_retry_cleanup_releases_owned_resources(self):
+        run = getattr(smoke, "run_phase08_zip_recovery_sequence", None)
+        self.assertTrue(callable(run), "ZIP recovery needs bounded cleanup after retry failure")
+        with tempfile.TemporaryDirectory() as temporary:
+            result, events, _game, _bios, _services, _identity_context, _observation_root = self._run_sequence(
+                Path(temporary), retry_fails=True)
+            self.assertNotEqual(result["recovery_observation"]["retry_outcome"], "pass")
+            self.assertIn("release-invalid", events)
+            self.assertIn("cleanup-invalid", events)
+            self.assertLess(events.index("cleanup-invalid"), events.index("launch-valid"))
+            self.assertNotIn("release-valid", events)
+
+    def test_recovery_sequence_is_wired_through_qualification_report(self):
+        from tools.mvs import qualify_local_boot as q
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _result, _events, game, bios, services, context, observation_root = self._run_sequence(root)
+            run_directory = root / "runner"
+            run_directory.mkdir()
+            second_capture_root = root / "report-captures"
+            second_capture_root.mkdir()
+            observation_root["path"] = second_capture_root
+            context["input_identity"] = [
+                {"path": str(path.resolve()), "size": path.stat().st_size,
+                 "sha256": smoke.sha256(path)}
+                for path in (game, bios)]
+            qualification = q._run_phase08_zip_recovery_observation(
+                smoke, run_directory, run_nonce="a" * 32, child_invocations=[],
+                input_identity=context["input_identity"],
+                code_identity=context["code_identity"],
+                frontend_identity=context["frontend_identity"],
+                configuration_identity=context["configuration_identity"],
+                media_pair=(game, bios), services=services)
+            with mock.patch.object(q, "ignored", return_value=True):
+                recovery = q._phase08_zip_recovery_observation(qualification)
+            self.assertEqual(recovery["outcome"], "pass")
+            self.assertEqual(len(qualification["child_invocations"]), 2)
+            report_parent = Path("local/qualification")
+            report_parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            report_parent.chmod(0o700)
+            report_path = report_parent / f"phase08-zip-{uuid.uuid4().hex}.json"
+            try:
+                with mock.patch.object(q, "ignored", return_value=True):
+                    self.assertTrue(q.write_phase08_zip_report({
+                        **qualification, "content_route": "zip", "status": "incomplete",
+                        "predicate_results": {"overall": "unknown"},
+                        "sound_outcomes": {"overall": "unknown"},
+                    }, path=report_path))
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                self.assertEqual(report["notification_outcome"], "pass")
+                self.assertEqual(report["retry_outcome"], "pass")
+                self.assertEqual(report["sentinel_outcome"], "pass")
+                self.assertEqual(report["recovery_outcome"], "pass")
+                self.assertEqual(report["status"], "incomplete")
+            finally:
+                report_path.unlink(missing_ok=True)
+
+
+class Phase08ZipFrontendRouteTests(unittest.TestCase):
+    @staticmethod
+    def _zip(path, member, payload):
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr(member, payload)
+
+    def test_zip_route_keeps_archive_as_content_and_binds_private_comparison_and_bios(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "RetroArch.app"
+            contents = bundle / "Contents"
+            executable = contents / "MacOS" / "RetroArch"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"synthetic pinned frontend")
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+                "CFBundleShortVersionString": smoke.EXPECTED_VERSION,
+                "CFBundleExecutable": "RetroArch",
+            }))
+            core = root / "core.dylib"
+            core.write_bytes(b"synthetic core identity")
+            game = root / "selected.zip"
+            bios = root / "bios.zip"
+            self._zip(game, "game.dat", b"whole game archive")
+            self._zip(bios, "bios.dat", b"explicit BIOS archive")
+            comparison = root / "selected.gnmv"
+            comparison.write_bytes(b"GNMV synthetic normalized comparison")
+            args = argparse.Namespace(retroarch=bundle, core=core, content=game,
+                                      content_route="zip", system_bios=bios,
+                                      comparison_bundle=comparison)
+            with mock.patch.object(smoke.sys, "platform", "darwin"), \
+                    mock.patch.object(smoke, "EXPECTED_EXECUTABLE_SHA256", smoke.sha256(executable)), \
+                    mock.patch.object(smoke, "is_normalized_mvs_bundle", return_value=True):
+                _executable, _core, content, identity = smoke.validate_inputs(args)
+            self.assertEqual(content, game.resolve(), "RetroArch content must remain the original ZIP")
+            self.assertEqual(identity["content_route"], "zip")
+            self.assertEqual(identity["content_kind"], "selected-mvs")
+            self.assertNotIn("frontend_content_sha256", identity)
+            self.assertNotIn("selected_bundle_sha256", identity)
+            self.assertNotIn("system_bios_sha256", identity)
+
+    def test_zip_route_copies_only_explicit_bios_and_requires_isolated_config_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "selected.zip"
+            bios = root / "bios.zip"
+            self._zip(game, "game.dat", b"game")
+            self._zip(bios, "bios.dat", b"explicit BIOS")
+            work = root / "work"
+            work.mkdir()
+            captures = root / "captures"
+            captures.mkdir()
+            system, copied, digest = smoke.prepare_zip_frontend_inputs(work, game, bios)
+            self.assertEqual(copied.read_bytes(), bios.read_bytes())
+            self.assertEqual(digest, smoke.sha256(bios))
+            self.assertEqual([path.name for path in system.iterdir()], ["neogeo.zip"])
+            config = smoke.write_frontend_config(work, captures, system_directory=system)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text(encoding="utf-8")
+            self.assertTrue(smoke.validate_active_config_destinations(
+                text, work, captures, system_directory=system))
+            self.assertFalse(smoke.validate_active_config_destinations(text, work, captures))
+
+    def test_zip_route_rejects_missing_bios_instead_of_falling_back(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "RetroArch.app"
+            contents = bundle / "Contents"
+            executable = contents / "MacOS" / "RetroArch"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"synthetic pinned frontend")
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": smoke.EXPECTED_BUNDLE_IDENTIFIER,
+                "CFBundleShortVersionString": smoke.EXPECTED_VERSION,
+                "CFBundleExecutable": "RetroArch",
+            }))
+            core = root / "core.dylib"
+            core.write_bytes(b"synthetic core identity")
+            game = root / "selected.zip"
+            self._zip(game, "game.dat", b"whole game archive")
+            args = argparse.Namespace(retroarch=bundle, core=core, content=game,
+                                      content_route="zip", system_bios=root / "missing.zip",
+                                      comparison_bundle=root / "comparison.gnmv")
+            with mock.patch.object(smoke.sys, "platform", "darwin"), \
+                    mock.patch.object(smoke, "EXPECTED_EXECUTABLE_SHA256", smoke.sha256(executable)):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "explicit BIOS ZIP"):
+                    smoke.validate_inputs(args)
 
 
 class RetroArchStateContainerTests(unittest.TestCase):
@@ -213,6 +1632,76 @@ class RetroArchStateContainerTests(unittest.TestCase):
 
 
 class PrivateStateContinuationTests(unittest.TestCase):
+    def test_private_workspace_accepts_only_owner_only_ignored_phase09_output(self):
+        private_root = REPOSITORY_ROOT / "local" / "qualification" / "phase09"
+        # A clean checkout (including hosted CI) has no ignored private tree yet.
+        for directory in (REPOSITORY_ROOT / "local",
+                          REPOSITORY_ROOT / "local" / "qualification",
+                          private_root):
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            directory.chmod(0o700)
+        workspace = private_root / ("workspace-test-" + uuid.uuid4().hex)
+        workspace.mkdir(mode=0o700)
+        report = workspace / "result.json"
+        try:
+            self.assertEqual(
+                subprocess.run(
+                    ["git", "check-ignore", "--quiet", "--",
+                     str(workspace.relative_to(REPOSITORY_ROOT))],
+                    cwd=REPOSITORY_ROOT, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, check=False, timeout=5).returncode,
+                0)
+            with mock.patch.dict(os.environ,
+                                 {"GLUEYNEO_FRONTEND_WORK": str(workspace)}):
+                accepted_root, accepted_report = smoke.private_public_state_workspace(
+                    report)
+            self.assertEqual(accepted_root, workspace.resolve(strict=True))
+            self.assertEqual(accepted_report, report.resolve(strict=False))
+
+            ordinary = REPOSITORY_ROOT / "tests" / "libretro" / (
+                "workspace-test-" + uuid.uuid4().hex)
+            ordinary.mkdir(mode=0o700)
+            try:
+                with mock.patch.dict(os.environ,
+                                     {"GLUEYNEO_FRONTEND_WORK": str(ordinary)}):
+                    with self.assertRaises(smoke.SmokeBlocked):
+                        smoke.private_public_state_workspace(ordinary / "result.json")
+            finally:
+                ordinary.rmdir()
+        finally:
+            workspace.rmdir()
+
+    def test_private_workspace_rejects_symlinked_or_permissive_ancestors(self):
+        with tempfile.TemporaryDirectory(prefix="workspace-boundary-") as temporary:
+            repository = Path(temporary) / "repository"
+            repository.mkdir(mode=0o700)
+            subprocess.run(["git", "init", "--quiet"], cwd=repository,
+                           check=True, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5)
+            (repository / ".gitignore").write_text("/local/\n", encoding="utf-8")
+            ordinary = repository / "ordinary"
+            candidate_target = ordinary / "qualification" / "phase09" / "workspace"
+            candidate_target.mkdir(parents=True, mode=0o700)
+            (repository / "local").symlink_to(ordinary, target_is_directory=True)
+            symlink_candidate = (repository / "local" / "qualification" /
+                                 "phase09" / "workspace")
+            with mock.patch.object(smoke.subprocess, "run",
+                                   return_value=mock.Mock(returncode=0)):
+                self.assertFalse(smoke._is_private_ignored_phase09_workspace(
+                    symlink_candidate, repository))
+
+            (repository / "local").unlink()
+            private = repository / "local" / "qualification" / "phase09" / "workspace"
+            private.mkdir(parents=True, mode=0o700)
+            for directory in (repository / "local",
+                              repository / "local" / "qualification",
+                              repository / "local" / "qualification" / "phase09",
+                              private):
+                directory.chmod(0o700)
+            (repository / "local" / "qualification").chmod(0o755)
+            self.assertFalse(smoke._is_private_ignored_phase09_workspace(
+                private, repository))
+
     @staticmethod
     def _synthetic_private_result():
         identifiers = {
@@ -245,8 +1734,7 @@ class PrivateStateContinuationTests(unittest.TestCase):
             argv = ["retroarch_smoke.py", "--retroarch", "synthetic-app",
                     "--core", "synthetic-core", "--content", "synthetic-content",
                     "--observed-core", "synthetic-observed", "--witness", "synthetic-witness",
-                    "--continuation-route", "private-state",
-                    "--private-contract", "synthetic-contract", "--report", str(report)]
+                    "--continuation-route", "private-state", "--report", str(report)]
             with (mock.patch.object(sys, "argv", argv),
                   mock.patch.dict(os.environ, {"GLUEYNEO_FRONTEND_WORK": str(root)}),
                   mock.patch.object(smoke, "install_signal_cleanup"),
@@ -308,6 +1796,114 @@ class PrivateStateContinuationTests(unittest.TestCase):
                 self.assertEqual(persisted["stage"], stage)
                 self.assertEqual(persisted["reason"], identifiers["saved_mem_sha256"])
 
+    def test_live_snapshot_timeout_diagnostic_stays_private_and_bounded(self):
+        first = LiveAudioFrameSnapshotTests.FIRST
+        tail = b"[libretro INFO] glueyneo: MVS audio frame: 2 " + b"private-tail-" * 100
+
+        def transaction(_args, _root, _attempt):
+            with mock.patch.object(smoke, "read_frontend_log", return_value=first + tail), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 2.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                smoke.read_live_frontend_audio_frame_snapshot(Path("unused"), mock.Mock(), 1.0)
+
+        code, receipt, output, persisted = self._private_main(transaction)
+        self.assertEqual(code, 1)
+        self.assertEqual(receipt, {"mode": "private-state", "status": "fail"})
+        diagnostic = persisted["diagnostic"]
+        self.assertEqual(diagnostic["schema"], "glueyneo.live-audio-snapshot.v1")
+        self.assertEqual(diagnostic["complete_audio_frame_rows"], 1)
+        self.assertEqual(diagnostic["pending_tail_bytes"], len(tail))
+        self.assertEqual(diagnostic["pending_tail_prefix_hex"], tail[:512].hex())
+        self.assertEqual(diagnostic["pending_tail_sha256"], hashlib.sha256(tail).hexdigest())
+        self.assertTrue(diagnostic["pending_tail_truncated"])
+        self.assertNotIn(tail[:512].hex(), output)
+        self.assertNotIn(diagnostic["pending_tail_sha256"], output)
+        self.assertNotIn("private-tail", output)
+
+    def test_private_status_reply_exit_preserves_query_and_launch_facts(self):
+        for prior_queries in (0, 1):
+            with self.subTest(prior_queries=prior_queries):
+                def transaction(_args, root, _attempt):
+                    owner = object.__new__(smoke.OwnedContinuationFrontend)
+                    process = mock.Mock(returncode=None, stdin=io.BytesIO())
+                    process.args = ["synthetic-frontend", "--config", str(root / "retroarch.cfg"),
+                                    "--max-frames=3613"]
+                    process._glueyneo_require_guest_ready = False
+                    process._glueyneo_command_trace = ["FRAMEADVANCE"] + ["GET_STATUS"] * prior_queries
+                    owner.process = process
+                    owner.process_log = root / "process-output.log"
+                    owner.process_log.write_bytes(b"startup\n")
+                    owner.config = root / "retroarch.cfg"
+                    owner.config.write_text('video_vsync = "true"\nstdin_cmd_enable = "true"\n')
+                    owner.frame_limit = 3613
+                    owner.deadline = time.monotonic() + 1
+                    protocol = b'[Command] Command "GET_STATUS" failed.\n'
+                    wall_reads = 0
+
+                    def stepped_wallclock():
+                        nonlocal wall_reads
+                        wall_reads += 1
+                        return 200 if wall_reads == 1 else 100
+
+                    with mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                            mock.patch.object(smoke, "frontend_returncode", return_value=-6), \
+                            mock.patch.object(smoke.time, "time_ns", side_effect=stepped_wallclock), \
+                            mock.patch.object(smoke, "read_frontend_log", side_effect=[b"startup\n", b"startup\n" + protocol]):
+                        owner.query("GET_STATUS")
+
+                code, receipt, output, persisted = self._private_main(transaction)
+                self.assertEqual(code, 1)
+                self.assertEqual(receipt, {"mode": "private-state", "status": "blocked_or_unknown"})
+                diagnostic = persisted["diagnostic"]
+                self.assertEqual(diagnostic["schema"], "glueyneo.frontend.stdin-reply-diagnostic.v1")
+                self.assertEqual(diagnostic["exit_code"], -6)
+                self.assertEqual(diagnostic["command"], "GET_STATUS")
+                self.assertEqual(diagnostic["query_ordinal"], prior_queries + 1)
+                self.assertEqual(diagnostic["last_nonquery_command"], "FRAMEADVANCE")
+                self.assertEqual(diagnostic["frame_limit"], 3613)
+                self.assertEqual(diagnostic["stdout_previous_size"], len(b"startup\n"))
+                self.assertGreaterEqual(diagnostic["reply_failure_monotonic_ns"], diagnostic["query_request_monotonic_ns"])
+                self.assertLess(diagnostic["reply_failure_wall_ns"], diagnostic["query_request_wall_ns"])
+                self.assertIn('--max-frames=3613', diagnostic["launch_argv_json"])
+                self.assertIn('"video_vsync": "true"', diagnostic["supplied_config_json"])
+                self.assertEqual(diagnostic["protocol_lines"], ['[Command] Command "GET_STATUS" failed.'])
+                self.assertNotIn("diagnostic", output)
+                self.assertNotIn("GET_STATUS", output)
+
+    def test_private_reply_diagnostic_bounds_protocol_lines_and_rejects_unrelated_fields(self):
+        record = smoke._private_state_diagnostic_record({
+            "schema": "glueyneo.frontend.stdin-reply-diagnostic.v1",
+            "protocol_lines": ["x" * 300 for _ in range(9)],
+            "unrelated_private_field": "must-not-survive",
+        })
+        self.assertEqual(record["protocol_lines"], ["x" * 256] * 8)
+        self.assertNotIn("unrelated_private_field", record)
+        for protocol in (None, [], ["ok", 1]):
+            with self.subTest(protocol=protocol):
+                record = smoke._private_state_diagnostic_record({"protocol_lines": protocol})
+                self.assertEqual(record, {"protocol_lines": []} if protocol == [] else None)
+
+    def test_private_row_wait_diagnostic_preserves_budget_and_counts_privately(self):
+        def transaction(_args, _root, _attempt):
+            with mock.patch.object(smoke, "read_frontend_log", return_value=LiveAudioFrameSnapshotTests.FIRST), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 3.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                smoke.wait_for_private_frontend_frame_rows(Path("unused"), mock.Mock(), 2, 0.025)
+
+        code, receipt, output, persisted = self._private_main(transaction)
+        self.assertEqual(code, 1)
+        self.assertEqual(receipt, {"mode": "private-state", "status": "fail"})
+        diagnostic = persisted["diagnostic"]
+        self.assertEqual(diagnostic["target_audio_frame_rows"], 2)
+        self.assertEqual(diagnostic["complete_audio_frame_rows"], 1)
+        self.assertEqual(diagnostic["last_complete_audio_sequence"], 1)
+        self.assertEqual(diagnostic["row_wait_entry_budget_ms"], 25)
+        self.assertEqual(diagnostic["row_wait_reads"], 1)
+        self.assertNotIn("diagnostic", output)
+        self.assertNotIn("row_wait_entry_budget_ms", output)
+
     def test_private_main_internal_failure_does_not_publish_exception_identity(self):
         result, identifiers = self._synthetic_private_result()
         private_error = type("SyntheticPrivateError_" + identifiers["video_sha256"],
@@ -343,13 +1939,19 @@ class PrivateStateContinuationTests(unittest.TestCase):
         validator = getattr(smoke, "validate_private_state_identity", None)
         self.assertTrue(callable(validator),
                         "private continuation must bind current source, scene, and content identities")
-        expected = {key: "a" * 64 for key in (
-            "scene_contract_sha256", "sound_contract_sha256", "schedule_identity",
-            "media_identity_sha256", "importer_sha256", "content_sha256",
-            "production_core_sha256", "observed_core_sha256", "witness_sha256",
-            "retroarch_sha256")}
+        identity_fields = {
+            "phase09_scene_sha256", "schedule_identity", "route_audio_binding_sha256",
+            "task01_manifest_sha256", "task01_receipt_sha256", "audio_manifest_sha256",
+            "task01_route_log_sha256", "audio_receipt_sha256", "action_receipt_sha256",
+            "omission_receipt_sha256", "audio_binding_start_sha256",
+            "audio_binding_result_sha256", "media_identity_sha256", "importer_sha256",
+            "content_sha256", "production_core_sha256", "observed_core_sha256",
+            "witness_sha256", "retroarch_sha256",
+        }
+        self.assertEqual(smoke.PRIVATE_STATE_IDENTITY_FIELDS, identity_fields)
+        expected = {key: "a" * 64 for key in identity_fields}
         self.assertTrue(validator(expected, dict(expected)))
-        stale_scene = dict(expected, scene_contract_sha256="b" * 64)
+        stale_scene = dict(expected, phase09_scene_sha256="b" * 64)
         self.assertFalse(validator(expected, stale_scene), "a different selected scene must fail closed")
         missing_media = dict(expected)
         del missing_media["media_identity_sha256"]
@@ -501,6 +2103,18 @@ class RetroArchContinuationLogTests(unittest.TestCase):
         self.assertEqual(len(parsed["frames"][0]["video"]), smoke.CONTINUATION_VIDEO_BYTES)
         self.assertEqual(parsed["frames"][3]["input_mask"], 3)
 
+    def test_post_restore_frames_accept_p2_input_mask_within_supported_bits(self):
+        records = self.records()
+        frame_zero = next(index for index, line in enumerate(records)
+                          if line.startswith(b"glueyneo: continuation F 0 "))
+        records[frame_zero] = b"glueyneo: continuation F 0 101411 100 2"
+        parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(parsed["frames"][0]["input_mask"], 0x18C23)
+
+        records[frame_zero] = b"glueyneo: continuation F 0 1048576 100 2"
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+
     def test_frame_barrier_waits_for_synchronous_video_and_audio_trace(self):
         records = self.records()
         first_frame = records.index(next(record for record in records
@@ -562,6 +2176,50 @@ class RetroArchContinuationLogTests(unittest.TestCase):
         self.assertEqual(len(parsed["captures"]), 2)
         self.assertEqual(parsed["captures"][-1]["completed_frames"],
                          parsed["restore"]["completed_frames"])
+
+    def test_identical_load_undo_capture_at_the_same_boundary_is_accepted(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 200".encode())
+        parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(len(parsed["captures"]), 2)
+        self.assertEqual(parsed["captures"][0], parsed["captures"][1])
+        self.assertEqual(parsed["capture"]["completed_frames"], 2)
+
+    def test_identical_undo_capture_restoring_at_the_same_boundary_is_accepted(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 200".encode())
+        records[2] = prefix + f"R {size} 2 200".encode()
+        parsed = smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+        self.assertEqual(parsed["captures"][-1]["completed_frames"],
+                         parsed["restore"]["completed_frames"])
+        self.assertEqual(parsed["captures"][-1]["executed_cycles"],
+                         parsed["restore"]["executed_cycles"])
+        self.assertEqual(parsed["restore"]["completed_frames"], 2)
+
+    def test_non_identical_non_advancing_capture_is_rejected(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 201".encode())
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
+
+    def test_repeated_identical_capture_after_the_undo_pair_still_fails(self):
+        prefix = b"glueyneo: continuation "
+        records = self.records()
+        size = len(RetroArchStateContainerTests._mvs_state(
+            (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC)))
+        records.insert(1, prefix + f"S {size} 2 200".encode())
+        records.insert(2, prefix + f"S {size} 2 200".encode())
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_continuation_observations(b"\n".join(records) + b"\n")
 
     def test_public_save_route_compares_exact_silent_output(self):
         parsed = smoke.parse_continuation_observations(b"\n".join(self.records()) + b"\n")
@@ -646,7 +2304,7 @@ class RetroArchContinuationLogTests(unittest.TestCase):
                           if line.startswith(prefix + b"V "))
         mutations = []
         mutations.append(base[1:])
-        mutations.append(base[:1] + [base[0]] + base[1:])
+        mutations.append(base[:2] + [base[1]] + base[2:])
         mutations.append(base[:video_line] + [base[video_line].replace(b"V 0 0 ", b"V 0 1 ", 1)] +
                          base[video_line + 1:])
         mutations.append(base[:video_line] + [prefix + b"X 0"] + base[video_line:])
@@ -1065,6 +2723,11 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
             self.assertEqual(result["fresh_reader"], reader)
 
     def test_sram_seed_requires_live_a_witness_then_uses_policy_exit_path(self):
+        for tail in (b"", b"[INFO] [Audio] pending", b"incomplete-required"):
+            with self.subTest(tail=tail):
+                self._sram_seed_requires_live_a_witness_then_uses_policy_exit_path(tail)
+
+    def _sram_seed_requires_live_a_witness_then_uses_policy_exit_path(self, tail):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             savefiles = root / "savefiles"
@@ -1076,51 +2739,146 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
             owner = mock.Mock(process=process, deadline=100,
                               config_digest=hashlib.sha256(b"config").hexdigest(),
                               exit_code=0)
-            owner.start.return_value = owner
             identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
-            keys = mock.Mock()
             digest = hashlib.sha256(b"config").hexdigest()
             options = {}
-            events = []
-            menu_calls = []
-            owner.quit.side_effect = lambda _timeout: events.append("quit") or 0
             startup = {"first_video_sequence": 1, "observation_epoch": 1}
-            owner.ready.side_effect = lambda _invocation: events.append("startup") or startup
-            state = {"sram_outcome": "A", "container_sha256": "a" * 64}
-            persisted = {"status": "persisted", "bytes": 65536,
-                         "sha256": "b" * 64, "sram_outcome": "A"}
+            state_mem = RetroArchStateContainerTests._mvs_state(
+                (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC),
+                (0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC))
+            state_sram = smoke.extract_mvs_save_ram(state_mem)
+            state = {"mem": state_mem, "sram_outcome": "A", "container_sha256": "a" * 64}
+            persisted = {"status": "persisted", "bytes": len(state_sram),
+                         "sha256": hashlib.sha256(state_sram).hexdigest(), "sram_outcome": "A"}
+            events = []
+            mvs_frames = [
+                {"successful_video_sequence": sequence, "sampled_mask": 64,
+                 "observation_epoch": epoch}
+                for sequence, epoch in ((1, 1), (1, 2), (2, 2))]
 
             def work_tree(work_dir, save_root, **kwargs):
                 options.update(kwargs)
                 self.assertEqual(save_root, savefiles)
+                (work_dir / "savestates").mkdir()
                 return config, work_dir / "captures"
 
-            def reset(*_args, **_kwargs):
-                events.append("reset")
-                return {"successful_video_sequence": 2,
-                        "sampled_mask": 64, "observation_epoch": 2,
-                        "reset_trigger_video_sequence": 1,
-                        "reset_action": "RetroArch Command > Reset"}
+            with contextlib.ExitStack() as patches:
+                patches.enter_context(mock.patch.object(
+                    smoke, "_continuation_work_tree", side_effect=work_tree))
+                owner_type = patches.enter_context(mock.patch.object(
+                    smoke, "OwnedContinuationFrontend", return_value=owner))
+                collector_type = patches.enter_context(mock.patch.object(
+                    smoke, "MVSObservationCollector"))
+                patches.enter_context(mock.patch.object(
+                    smoke, "preflight_keyboard_posting",
+                    side_effect=AssertionError("seed must be process-local")))
+                patches.enter_context(mock.patch.object(
+                    smoke, "HeldMVSKeys",
+                    side_effect=AssertionError("seed must not post host keys")))
+                patches.enter_context(mock.patch.object(
+                    smoke, "reset_guest_under_mask",
+                    side_effect=AssertionError("reset must use owned stdin")))
+                patches.enter_context(mock.patch.object(
+                    smoke, "_save_state_file",
+                    side_effect=AssertionError("save must use owned stdin")))
+                def reset_menu_call(_process, *, log):
+                    events.append(("reset", log))
+                    return {"reset_action": "RetroArch stdin RESET"}
 
-            def save(*_args, **_kwargs):
-                events.append("save")
-                return [state]
+                reset_menu = patches.enter_context(mock.patch.object(
+                    smoke, "invoke_native_reset_menu", side_effect=reset_menu_call))
+                patches.enter_context(mock.patch.object(
+                    smoke, "mvs_observation_epoch_count", return_value=1))
+                def wait_for_epoch(*_args, **_kwargs):
+                    events.append(("epoch", 2))
+                    return 2
 
-            with mock.patch.object(smoke, "_continuation_work_tree", side_effect=work_tree), \
-                 mock.patch.object(smoke, "OwnedContinuationFrontend",
-                                   return_value=owner) as owner_type, \
-                 mock.patch.object(smoke, "_start_continuation_frontend",
-                                   return_value=(process, 100, digest)), \
-                 mock.patch.object(smoke, "HeldMVSKeys") as keys_type, \
-                 mock.patch.object(smoke, "reset_guest_under_mask",
-                                   side_effect=reset) as reset_guest, \
-                 mock.patch.object(smoke, "_save_state_file", side_effect=save) as save_state, \
-                 mock.patch.object(smoke, "press_owned_menu_key",
-                                   side_effect=lambda _keys, code: menu_calls.append(code)), \
-                 mock.patch.object(smoke.time, "sleep"), \
-                 mock.patch.object(smoke, "sha256", return_value=digest), \
-                 mock.patch.object(smoke, "_clean_exit_sram", return_value=persisted):
-                keys_type.return_value.__enter__.return_value = keys
+                patches.enter_context(mock.patch.object(
+                    smoke, "wait_for_new_mvs_observation_epoch",
+                    side_effect=wait_for_epoch))
+                def wait_for_mask(*_args, **_kwargs):
+                    frame = mvs_frames.pop(0)
+                    events.append(("mask", frame["successful_video_sequence"],
+                                   frame["observation_epoch"]))
+                    return frame
+
+                wait_mask = patches.enter_context(mock.patch.object(
+                    smoke, "wait_for_mvs_completed_mask", side_effect=wait_for_mask))
+                def wait_paused(*_args, **_kwargs):
+                    events.append(("paused",))
+
+                paused_check = patches.enter_context(mock.patch.object(
+                    smoke, "_wait_for_private_paused_mvs_frontend", side_effect=wait_paused))
+                def start_replay_call(_owner, _path, masks):
+                    mask = masks[1]
+                    events.append(("replay", mask))
+                    return {"sha256": ("1" if mask else "2") * 64,
+                            "callback_sample_count": len(masks) - 1}
+
+                start_replay = patches.enter_context(mock.patch.object(
+                    smoke, "start_private_bsv_replay", side_effect=start_replay_call))
+                def retire_replay_call(_path, _sha256):
+                    events.append(("retire",))
+                    return "seed.halted" if len([e for e in events if e[0] == "retire"]) == 1 else "neutral.halted"
+
+                retire_replay = patches.enter_context(mock.patch.object(
+                    smoke, "retire_private_bsv_replay", side_effect=retire_replay_call))
+                clock = [0.0]
+                patches.enter_context(mock.patch.object(
+                    smoke.time, "monotonic", side_effect=lambda: clock[0]))
+                patches.enter_context(mock.patch.object(
+                    smoke.time, "sleep", side_effect=lambda _seconds: clock.__setitem__(0, clock[0] + 10)))
+                patches.enter_context(mock.patch.object(smoke, "frontend_exited", return_value=False))
+                encoded = LiveAudioFrameSnapshotTests.FIRST.replace(b"1 0 202752", b"1 64 202752")
+                pending = (LiveAudioFrameSnapshotTests.SECOND[:-8]
+                           if tail == b"incomplete-required" else tail)
+                def read_seed_log(path):
+                    if path == writer / "process-output.log":
+                        # The macOS mirror can lag at pause while the owned
+                        # logger has flushed the complete baseline callback.
+                        return encoded + LiveAudioFrameSnapshotTests.SECOND[:-8]
+                    self.assertEqual(path, writer / "retroarch.log")
+                    return encoded + pending
+
+                patches.enter_context(mock.patch.object(
+                    smoke, "read_frontend_log", side_effect=read_seed_log))
+                neutral_rows = patches.enter_context(mock.patch.object(
+                    smoke, "wait_for_private_frontend_frame_rows",
+                    return_value=[{"sequence": 1, "sampled_mask": 64},
+                                  {"sequence": 2, "sampled_mask": 0}]))
+                save_state = patches.enter_context(mock.patch.object(
+                    smoke, "save_private_process_local_state", return_value=state))
+                patches.enter_context(mock.patch.object(
+                    smoke, "frontend_sram_snapshot", side_effect=[None, None]))
+                patches.enter_context(mock.patch.object(
+                    smoke, "validate_final_policy_sram",
+                    return_value={"live_disk_bytes_match": True}))
+                patches.enter_context(mock.patch.object(
+                    smoke, "sha256", return_value=digest))
+                patches.enter_context(mock.patch.object(
+                    smoke, "_clean_exit_sram", return_value=persisted))
+                collector_type.return_value.drain.return_value = []
+                owner.send.side_effect = lambda command: events.append(("send", command))
+                def query_status(command):
+                    events.append(("query", command))
+                    return "GET_STATUS PAUSED CONTENTLESS"
+
+                owner.query.side_effect = query_status
+                owner.ready.return_value = startup
+                owner.quit.return_value = 0
+                if tail == b"incomplete-required":
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                        smoke._run_sram_seed_frontend(
+                            mock.Mock(timeout=45), base=root, run_id="seed",
+                            executable=Path("RetroArch"), core=Path("core"),
+                            content=Path("content"), observed_core=Path("observed"),
+                            identity=identity, observed_digest="c" * 64,
+                            witness=Path("witness"), witness_digest="d" * 64,
+                            content_digest="e" * 64, savefiles=savefiles)
+                    save_state.assert_not_called()
+                    self.assertEqual(owner.send.call_args_list.count(mock.call("FRAMEADVANCE")), 3,
+                                     "no neutral frame may be requested from an incomplete baseline")
+                    return
                 result = smoke._run_sram_seed_frontend(
                     mock.Mock(timeout=45), base=root, run_id="seed",
                     executable=Path("RetroArch"), core=Path("core"),
@@ -1132,20 +2890,47 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
             self.assertEqual(options, {
                 "state_route": True, "periodic_save": False,
                 "autosave_interval": 0,
+                "catalog_core": Path("observed"), "catalog_core_sha256": "c" * 64,
             })
+            self.assertTrue(owner_type.call_args.kwargs["catalog_required"])
             owner.ready.assert_called_once()
-            self.assertEqual(reset_guest.call_args.args[:4],
-                             (keys, 64, writer / "retroarch.log", process))
-            self.assertEqual(reset_guest.call_args.args[4],
-                             owner.ready.call_args.args[0])
-            self.assertEqual(reset_guest.call_args.args[5], 100)
-            self.assertEqual(reset_guest.call_args.kwargs,
-                             {"via_native_menu": True})
-            self.assertEqual(events, ["startup", "reset", "save", "quit"])
-            save_state.assert_called_once_with(
-                keys, writer / "retroarch.log", writer / "savestates", 1,
-                mock.ANY, process, 100, via_native_menu=True)
-            self.assertEqual(menu_calls, [])
+            reset_menu.assert_called_once_with(process, log=writer / "retroarch.log")
+            self.assertEqual(wait_mask.call_count, 3)
+            self.assertEqual(neutral_rows.call_args.args[0], writer / "retroarch.log")
+            self.assertEqual([call.args[2] for call in wait_mask.call_args_list],
+                             [-1, -1, 1])
+            self.assertEqual(owner.send.call_args_list, [
+                mock.call("PAUSE_TOGGLE"), mock.call("FRAMEADVANCE"),
+                mock.call("FRAMEADVANCE"), mock.call("FRAMEADVANCE"),
+                mock.call("HALT_REPLAY"), mock.call("FRAMEADVANCE")])
+            self.assertLess(events.index(("send", "PAUSE_TOGGLE")),
+                            events.index(("paused",)))
+            self.assertLess(events.index(("paused",)),
+                            events.index(("replay", 64)))
+            self.assertLess(events.index(("mask", 1, 1)),
+                            events.index(("query", "GET_STATUS")))
+            self.assertLess(events.index(("query", "GET_STATUS")),
+                            events.index(("reset", writer / "retroarch.log")))
+            self.assertLess(events.index(("reset", writer / "retroarch.log")),
+                            events.index(("epoch", 2)))
+            self.assertLess(events.index(("epoch", 2)), events.index(("mask", 1, 2)))
+            query_indices = [index for index, event in enumerate(events)
+                             if event == ("query", "GET_STATUS")]
+            self.assertEqual(len(query_indices), 2)
+            self.assertLess(events.index(("mask", 2, 2)), query_indices[1])
+            self.assertEqual(owner.query.call_args_list,
+                             [mock.call("GET_STATUS"), mock.call("GET_STATUS")])
+            self.assertLess(query_indices[1], events.index(("retire",)))
+            self.assertLess(events.index(("retire",)),
+                            events.index(("replay", 0)))
+            self.assertEqual(start_replay.call_args_list[0].args[2][1], 64)
+            self.assertEqual(start_replay.call_args_list[1].args[2], [0, 0])
+            self.assertEqual([call.args[2] for call in save_state.call_args_list],
+                             [writer / "savestates" / "content.state"])
+            self.assertTrue(save_state.call_args.kwargs["after_frame_advance"])
+            self.assertEqual(retire_replay.call_count, 2)
+            paused_check.assert_called_once()
+            self.assertIn("input_replay", result)
             owner_type.assert_called_once()
             owner.start.assert_called_once_with()
             owner.quit.assert_called_once_with(45)
@@ -1153,37 +2938,66 @@ class RetroArchSavePolicyRouteTests(unittest.TestCase):
             self.assertEqual(result["pre_exit_sram_outcome"], "A")
             self.assertEqual(result["pre_exit_state_sha256"], "a" * 64)
             self.assertEqual(result["reset_trigger_video_sequence"], 1)
-            self.assertEqual(result["reset_action"], "RetroArch Command > Reset")
+            self.assertEqual(result["reset_action"], "RetroArch stdin RESET")
             self.assertEqual(result["sha256"], persisted["sha256"])
 
-            owner.ready.side_effect = None
-            owner.ready.return_value = {"first_video_sequence": 1,
-                                        "observation_epoch": 1}
-            with mock.patch.object(smoke, "_continuation_work_tree", side_effect=work_tree), \
-                 mock.patch.object(smoke, "_start_continuation_frontend",
-                                   return_value=(process, 100, digest)), \
-                 mock.patch.object(smoke, "HeldMVSKeys") as keys_type, \
-                 mock.patch.object(smoke, "reset_guest_under_mask",
-                                   return_value={"successful_video_sequence": 2,
-                                                 "sampled_mask": 64,
-                                                 "observation_epoch": 2,
-                                                 "reset_trigger_video_sequence": 1,
-                                                 "reset_action": "RetroArch Command > Reset"}), \
-                 mock.patch.object(smoke, "_save_state_file",
-                                   return_value=[{**state, "sram_outcome": "B"}]), \
-                 mock.patch.object(smoke, "sha256", return_value=digest), \
-                 mock.patch.object(smoke, "_stop_continuation_frontend") as rejected_exit, \
-                 mock.patch.object(smoke, "frontend_returncode", return_value=0):
-                keys_type.return_value.__enter__.return_value = keys
-                with self.assertRaises(smoke.SmokeBlocked):
-                    smoke._run_sram_seed_frontend(
-                        mock.Mock(timeout=45), base=root, run_id="wrong-seed",
-                        executable=Path("RetroArch"), core=Path("core"),
-                        content=Path("content"), observed_core=Path("observed"),
-                        identity=identity, observed_digest="c" * 64,
-                        witness=Path("witness"), witness_digest="d" * 64,
-                        content_digest="e" * 64, savefiles=savefiles)
-                rejected_exit.assert_not_called()
+    def test_process_local_state_save_halts_replay_before_exact_state_file_boundary(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            savestates = root / "savestates"
+            savestates.mkdir(mode=0o700)
+            state_path = savestates / "game.state"
+            process = mock.Mock(returncode=None, stdin=io.BytesIO())
+            process.poll.return_value = None
+            process._glueyneo_guest_ready = True
+            process._glueyneo_command_trace = []
+            owner = object.__new__(smoke.OwnedContinuationFrontend)
+            owner.process_local = True
+            owner.process = process
+            owner.deadline = time.monotonic() + 1
+            container, mem = b"private RASTATE", b"private GNST"
+
+            with contextlib.ExitStack() as patches:
+                patches.enter_context(mock.patch.object(
+                    smoke, "read_frontend_log", return_value=b""))
+                event_wait = patches.enter_context(mock.patch.object(
+                    smoke, "_wait_continuation_event_count",
+                    return_value=[("S", (len(container), 2, 20))]))
+                rastate_wait = patches.enter_context(mock.patch.object(
+                    smoke, "_wait_for_private_rastate",
+                    return_value={"container": container, "mem": mem,
+                                  "container_sha256": "a" * 64,
+                                  "mem_sha256": "b" * 64}))
+                patches.enter_context(mock.patch.object(
+                    smoke, "public_save_guest_sram_outcome", return_value=None))
+                patches.enter_context(mock.patch.object(
+                    smoke, "public_save_guest_readback", return_value={"status": "unknown"}))
+
+                result = smoke.save_private_process_local_state(
+                    owner, root / "retroarch.log", state_path, time.time_ns(),
+                    after_frame_advance=True, require_public_sram=False)
+
+            self.assertEqual(process.stdin.getvalue(),
+                             b"PAUSE_TOGGLE\nHALT_REPLAY\nSAVE_STATE\n")
+            self.assertEqual(process._glueyneo_command_trace,
+                             ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
+            self.assertEqual(event_wait.call_args.args[1:3], ("S", 1))
+            rastate_wait.assert_called_once()
+            self.assertEqual(result["container"], container)
+            self.assertEqual(result["mem"], mem)
+
+            with mock.patch.object(smoke, "read_frontend_log", return_value=b""), \
+                    mock.patch.object(smoke, "_wait_continuation_event_count",
+                                      return_value=[("S", (len(container), 0, 20))]), \
+                    mock.patch.object(smoke, "_wait_for_private_rastate") as forbidden_read:
+                process = mock.Mock(returncode=None, stdin=io.BytesIO())
+                process.poll.return_value = None
+                owner.process = process
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "completed-frame marker"):
+                    smoke.save_private_process_local_state(
+                        owner, root / "retroarch.log", state_path, time.time_ns(),
+                        after_frame_advance=False, require_public_sram=False)
+                forbidden_read.assert_not_called()
 
     def test_continuation_exit_uses_configured_escape_command(self):
         process = mock.Mock(pid=4321)
@@ -1506,6 +3320,17 @@ class RetroArchSRAMPersistenceTests(unittest.TestCase):
 
 
 class ActiveSceneObservationTests(unittest.TestCase):
+    def setUp(self):
+        # Observation and log tests own their fake frontend process. Keep its
+        # Popen replacement away from sampler subprocesses; sampler behavior
+        # has separate real-child and deterministic-readback coverage below.
+        sampler = mock.Mock()
+        sampler.stop.return_value = {"status": "unavailable", "failure": "synthetic_not_measured"}
+        self.sampler = sampler
+        patcher = mock.patch.object(smoke, "OwnedProcessRssSampler", return_value=sampler)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_complete_sampled_video_chain_has_strict_host_binding(self):
         parser = getattr(smoke, "parse_mvs_input_observations", None)
         self.assertTrue(callable(parser), "active-scene input observations require a strict parser")
@@ -1516,6 +3341,15 @@ class ActiveSceneObservationTests(unittest.TestCase):
         self.assertEqual(records[-1]["sampled_mask"], 32)
         self.assertEqual(records[-1]["successful_video_sequence"], 1)
         self.assertEqual(records[-1]["invocation_id"], "fresh")
+        two_player = parser("glueyneo: mvs B 0 0 0 0\n"
+                            "glueyneo: mvs S 1 101411 0 0\n"
+                            "glueyneo: mvs V 1 101411 1 202752\n",
+                            invocation_id="two-player")
+        self.assertEqual(two_player[-1]["sampled_mask"], 0x18C23)
+        with self.assertRaises(smoke.SmokeBlocked):
+            parser("glueyneo: mvs B 0 0 0 0\n"
+                   "glueyneo: mvs S 1 1048576 0 0\n",
+                   invocation_id="invalid-two-player-mask")
 
     CHAIN = ("glueyneo: mvs B 0 0 0 0\n"
              "glueyneo: mvs S 1 0 0 0\n"
@@ -1547,11 +3381,22 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with self.assertRaises(smoke.SmokeBlocked):
             self.parse("glueyneo: mvs B 0 0 0 0\n" + "glueyneo: mvs S 1 0 0 0\n" * 256)
 
+    def test_parser_accepts_the_bounded_1214_sample_qualification_prefix(self):
+        lines = ["glueyneo: mvs B 0 0 0 0\n"]
+        lines.append("glueyneo: mvs S 1 0 0 0\n")
+        lines.append("glueyneo: mvs V 1 0 1 100\n")
+        for frame in range(2, 1215, 2):
+            lines.append(f"glueyneo: mvs V {frame} 0 {frame} {frame * 100}\n")
+        records = self.parse("".join(lines))
+        self.assertEqual(len(records), 610)
+        self.assertEqual(records[-1]["sample_sequence"], 1214)
+
     def test_capture_binds_interval_and_rejects_wrong_reverse_release_or_stale(self):
         before = self.parse()
         after = self.parse(self.CHAIN + "glueyneo: mvs V 44 32 44 8921088\n")
         binding = smoke.bind_active_scene_capture(before, after, invocation_id="fresh",
                                                    expected_mask=32, capture_sha256="a" * 64)
+        self.assertEqual(binding["sample_sequence_interval"], [40, 44])
         self.assertEqual(binding["successful_video_interval"], [40, 44])
         self.assertEqual(binding["exact_frame"], "unknown")
         bad = [before, self.parse(self.CHAIN + "glueyneo: mvs S 41 0 40 8110080\n"
@@ -1572,6 +3417,18 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with self.assertRaises(smoke.SmokeBlocked):
             smoke.bind_active_scene_capture(before, corrupted, invocation_id="fresh",
                                              expected_mask=32, capture_sha256="a" * 64)
+
+    def test_capture_sample_lower_bound_uses_latest_input_row_when_video_lags(self):
+        before = self.parse(self.CHAIN + "glueyneo: mvs S 41 0 40 8312832\n"
+                            "glueyneo: mvs S 42 32 40 8515584\n")
+        after = self.parse(self.CHAIN + "glueyneo: mvs S 41 0 40 8312832\n"
+                           "glueyneo: mvs S 42 32 40 8515584\n"
+                           "glueyneo: mvs V 44 32 44 8921088\n")
+        binding = smoke.bind_active_scene_capture(
+            before, after, invocation_id="fresh", expected_mask=32,
+            capture_sha256="a" * 64)
+        self.assertEqual(binding["sample_sequence_interval"], [42, 44])
+        self.assertEqual(binding["successful_video_interval"], [40, 44])
 
     def test_incremental_collector_drains_failure_after_ready_and_rejects_early_exit(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -1948,6 +3805,211 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 work, captures, savefiles=savefiles, savestates=savestates,
                 public_state=True, stdin_commands=True))
 
+    def test_active_process_local_config_pins_private_state_and_no_network_listener(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, captures = root / "work", root / "captures"
+            savestates = work / "savestates"
+            for directory in (work, captures):
+                directory.mkdir(mode=0o700)
+            savestates.mkdir(mode=0o700)
+            config = smoke.write_frontend_config(
+                work, captures, savestates=savestates, process_local_input=True)
+            with config.open("a") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text()
+            self.assertIn('stdin_cmd_enable = "true"', text)
+            self.assertIn('network_cmd_enable = "false"', text)
+            self.assertIn('sort_savestates_by_content_enable = "false"', text)
+            self.assertTrue(smoke.validate_active_config_destinations(
+                text, work, captures, savestates=savestates,
+                process_local_input=True))
+            self.assertFalse(smoke.validate_active_config_destinations(
+                text.replace('network_cmd_enable = "false"',
+                             'network_cmd_enable = "true"'),
+                work, captures, savestates=savestates,
+                process_local_input=True))
+            self.assertFalse(smoke.validate_active_config_destinations(
+                text, work, captures, process_local_input=True),
+                "the BSV slot must use its explicitly validated runtime state directory")
+
+    def test_process_local_owner_reads_state_redirect_from_stderr_and_ack_from_stdout_reply_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            savestates = root / "savestates"
+            savestates.mkdir(mode=0o700)
+            stderr_log = root / "process-stderr.log"
+            stdout_replies = root / "process-stdout-replies.log"
+            expected_state = savestates / "game.state"
+            stderr_log.write_text(
+                f'[Override] Save state path: "{expected_state}"\n')
+            stdout_replies.write_bytes(b"")
+            process = mock.Mock(returncode=None, stdin=io.BytesIO())
+            process.poll.return_value = None
+            replay_path = savestates / "game.replay0"
+            owner = smoke.OwnedActiveSceneInput(
+                process, stderr_log, stdout_replies, replay_path,
+                expected_state, smoke.time.monotonic() + 5)
+
+            def send_and_ack(_process, command):
+                self.assertEqual(command, "PLAY_REPLAY_SLOT 0")
+                with stdout_replies.open("ab") as stream:
+                    stream.write(b"PLAY_REPLAY_SLOT 0\n")
+                return {"command": command, "bytes_written": len(command) + 1}
+
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke, "send_frontend_stdin_command", side_effect=send_and_ack):
+                self.assertEqual(owner.verify_runtime_state_path(), expected_state)
+                replay = owner.play([0, 0, 0])
+            self.assertEqual(replay["command_reply"], "PLAY_REPLAY_SLOT 0")
+            self.assertEqual(owner.requests, ["PLAY_REPLAY_SLOT 0"])
+            self.assertEqual(owner.replies, ["PLAY_REPLAY_SLOT 0"])
+
+            swapped = smoke.OwnedActiveSceneInput(
+                process, stdout_replies, stderr_log, replay_path,
+                expected_state, smoke.time.monotonic() + 5)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "runtime path differs"):
+                swapped.verify_runtime_state_path()
+
+    def test_process_local_owner_reaps_an_already_exited_child_before_closing_stdin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            process_log, reply_log = root / "stderr.log", root / "stdout.log"
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin)
+            owner = smoke.OwnedActiveSceneInput(
+                process, process_log, reply_log, root / "game.replay0",
+                root / "game.state", smoke.time.monotonic() + 5)
+            def reap_exited(actual_process, timeout):
+                self.assertIs(actual_process, process)
+                self.assertEqual(timeout, 2.0)
+                process.returncode = 0
+                return 0
+
+            with mock.patch.object(smoke, "frontend_exited", return_value=True), \
+                    mock.patch.object(smoke, "reap_frontend",
+                                      side_effect=reap_exited) as reap:
+                owner.cleanup()
+            reap.assert_called_once_with(process, 2.0)
+            self.assertTrue(stdin.closed)
+
+    def test_process_local_owner_reaps_child_that_exits_during_quit_write(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin)
+            owner = smoke.OwnedActiveSceneInput(
+                process, root / "stderr.log", root / "stdout.log",
+                root / "game.replay0", root / "game.state",
+                smoke.time.monotonic() + 5)
+
+            def reap_after_broken_pipe(actual_process, timeout):
+                self.assertIs(actual_process, process)
+                self.assertEqual(timeout, 2.0)
+                self.assertFalse(stdin.closed, "stdin closed before the exited child was reaped")
+                process.returncode = 0
+                return 0
+
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(owner, "send", side_effect=smoke.SmokeBlocked(
+                        "input", "stdin broke while the child exited")) as send, \
+                    mock.patch.object(smoke, "reap_frontend",
+                                      side_effect=reap_after_broken_pipe) as reap, \
+                    mock.patch.object(smoke, "kill_launched_group") as kill_group:
+                owner.cleanup()
+
+            send.assert_called_once_with("QUIT")
+            reap.assert_called_once_with(process, 2.0)
+            kill_group.assert_not_called()
+            self.assertTrue(stdin.closed)
+
+    def test_process_local_owner_sweeps_then_reaps_child_that_exits_after_timeout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin)
+            owner = smoke.OwnedActiveSceneInput(
+                process, root / "stderr.log", root / "stdout.log",
+                root / "game.replay0", root / "game.state",
+                smoke.time.monotonic() + 5)
+            reap_calls = 0
+
+            def reap_after_timeout(actual_process, timeout):
+                nonlocal reap_calls
+                self.assertIs(actual_process, process)
+                self.assertEqual(timeout, 2.0)
+                self.assertFalse(stdin.closed, "stdin closed before the final reap")
+                reap_calls += 1
+                if reap_calls == 1:
+                    return None
+                process.returncode = 0
+                return 0
+
+            def sweep_zombie(actual_process):
+                self.assertIs(actual_process, process)
+                self.assertFalse(stdin.closed, "stdin closed before the group sweep")
+                # The child exits between the timed wait and group sweep. Its
+                # PID remains pinned until the sweep/reap finishes.
+                process.zombie = True
+
+            with mock.patch.object(smoke, "frontend_exited", side_effect=[False]), \
+                    mock.patch.object(owner, "send", return_value={"command": "QUIT"}) as send, \
+                    mock.patch.object(smoke, "reap_frontend",
+                                      side_effect=reap_after_timeout) as reap, \
+                    mock.patch.object(smoke, "kill_launched_group",
+                                      side_effect=sweep_zombie) as kill_group:
+                owner.cleanup()
+
+            send.assert_called_once_with("QUIT")
+            self.assertEqual(reap.call_count, 2)
+            kill_group.assert_called_once_with(process)
+            self.assertTrue(process.zombie)
+            self.assertTrue(stdin.closed)
+
+    def test_process_local_owner_reports_unreaped_child_when_group_sweep_is_denied(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdin = io.BytesIO()
+            process = mock.Mock(returncode=None, stdin=stdin, pid=4329)
+            owner = smoke.OwnedActiveSceneInput(
+                process, root / "stderr.log", root / "stdout.log",
+                root / "game.replay0", root / "game.state",
+                smoke.time.monotonic() + 5)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(owner, "send", return_value={"command": "QUIT"}), \
+                    mock.patch.object(smoke, "reap_frontend", return_value=None) as reap, \
+                    mock.patch.object(smoke.os, "killpg",
+                                      side_effect=PermissionError("denied")) as killpg:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked,
+                        "remains unreaped after bounded cleanup") as raised:
+                    owner.cleanup()
+
+            self.assertEqual(raised.exception.stage, "unload")
+            reap.assert_has_calls([mock.call(process, 2.0), mock.call(process, 2.0)])
+            killpg.assert_called_once_with(process.pid, smoke.signal.SIGKILL)
+            self.assertTrue(stdin.closed)
+
+    def test_continuation_work_tree_validates_explicit_system_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work, savefiles = root / "work", root / "savefiles"
+            system = root / "isolated-system"
+            for directory in (work, savefiles, system):
+                directory.mkdir(mode=0o700)
+
+            config, captures = smoke._continuation_work_tree(
+                work, savefiles, state_route=True, autosave_interval=0,
+                system_directory=system)
+
+            self.assertEqual(config.parent, work)
+            self.assertEqual(captures, work / "captures")
+            self.assertIn(f'system_directory = "{system}"', config.read_text())
+            self.assertTrue(smoke.validate_active_config_destinations(
+                config.read_text(), work, captures, savefiles=savefiles,
+                savestates=work / "savestates", public_state=True,
+                stdin_commands=True, system_directory=system))
+
     def test_frontend_stdin_command_sends_one_whitelisted_line_and_flushes(self):
         stream = io.BytesIO()
         process = mock.Mock(returncode=None, stdin=stream)
@@ -1955,16 +4017,215 @@ class ActiveSceneObservationTests(unittest.TestCase):
         result = smoke.send_frontend_stdin_command(process, "RESET")
         self.assertEqual(stream.getvalue(), b"RESET\n")
         self.assertEqual(result, {"command": "RESET", "bytes_written": 6})
+        screenshot_stream = io.BytesIO()
+        process.stdin = screenshot_stream
+        screenshot = smoke.send_frontend_stdin_command(process, "SCREENSHOT")
+        self.assertEqual(screenshot_stream.getvalue(), b"SCREENSHOT\n")
+        self.assertEqual(screenshot, {"command": "SCREENSHOT", "bytes_written": 11})
 
     def test_frontend_stdin_command_rejects_batching_and_closed_process(self):
         process = mock.Mock(returncode=None, stdin=io.BytesIO())
         process.poll.return_value = None
-        for invalid in ("RESET\nSAVE_STATE", "QUIT;RESET", "GET_STATUS path"):
+        for invalid in ("RESET\nSAVE_STATE", "QUIT;RESET", "GET_STATUS path",
+                        "PLAY_REPLAY_SLOT 1"):
             with self.subTest(command=invalid), self.assertRaises(smoke.SmokeBlocked):
                 smoke.send_frontend_stdin_command(process, invalid)
         process.returncode = 0
         with self.assertRaises(smoke.SmokeBlocked):
             smoke.send_frontend_stdin_command(process, "QUIT")
+
+    def test_frameadvance_recovery_sequence_is_one_exact_private_write(self):
+        stream = io.BytesIO()
+        process = mock.Mock(returncode=None, stdin=stream)
+        process.poll.return_value = None
+        process._glueyneo_require_guest_ready = True
+        process._glueyneo_guest_ready = True
+        process._glueyneo_command_trace = []
+        sequence = ("PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE")
+        result = smoke.send_frontend_stdin_sequence(process, sequence)
+        self.assertEqual(stream.getvalue(), b"PAUSE_TOGGLE\nHALT_REPLAY\nSAVE_STATE\n")
+        self.assertEqual(result, {"commands": list(sequence), "bytes_written": 36})
+        self.assertEqual(process._glueyneo_command_trace, list(sequence))
+        for invalid in (
+                ("HALT_REPLAY", "PAUSE_TOGGLE", "SAVE_STATE"),
+                ("PAUSE_TOGGLE", "SAVE_STATE"),
+                ("PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE", "QUIT"),
+                "PAUSE_TOGGLE\nHALT_REPLAY\nSAVE_STATE"):
+            with self.subTest(commands=invalid), self.assertRaises(smoke.SmokeBlocked):
+                smoke.send_frontend_stdin_sequence(process, invalid)
+
+        process._glueyneo_guest_ready = False
+        with self.assertRaisesRegex(
+                smoke.SmokeBlocked, "startup readiness was not established"):
+            smoke.send_frontend_stdin_sequence(process, sequence)
+
+    def test_input_compatibility_commands_are_exact_process_local_lines(self):
+        process = mock.Mock(returncode=None, stdin=io.BytesIO())
+        process.poll.return_value = None
+        for command in ("HALT_REPLAY", "PLAY_REPLAY_SLOT 0"):
+            result = smoke.send_frontend_stdin_command(process, command)
+            self.assertEqual(result["command"], command)
+        self.assertEqual(process.stdin.getvalue(),
+                         b"HALT_REPLAY\nPLAY_REPLAY_SLOT 0\n")
+
+    def test_process_local_replay_launch_skips_keyboard_preflight_and_focus(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable, core, content = (root / name for name in
+                                         ("retroarch", "core.dylib", "game.zip"))
+            witness, config, log, process_log = (root / name for name in
+                                                   ("witness.py", "config.cfg",
+                                                    "retroarch.log", "process.log"))
+            replay = root / "input.bsv"
+            for path in (executable, core, content, witness, config):
+                path.write_bytes(b"input")
+            replay.write_bytes(b"2VSB" + bytes(36))
+            identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                        "core_sha256": smoke.sha256(core),
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4324)
+            process.poll.return_value = None
+            with mock.patch.object(smoke, "validate_inputs",
+                                   return_value=(executable, core, content, identity)), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting") as preflight, \
+                 mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+                 mock.patch.object(smoke, "_wait_frontend_log_marker"), \
+                 mock.patch.object(smoke, "running_retroarch_pids", return_value={process.pid}), \
+                 mock.patch.object(smoke, "record_child_pid"), \
+                 mock.patch.object(smoke.subprocess, "Popen", return_value=process) as popen, \
+                 mock.patch.object(smoke, "launch_window", return_value=mock.MagicMock()):
+                started, _deadline, _digest = smoke._start_continuation_frontend(
+                    mock.Mock(timeout=5), executable=executable, content=content,
+                    observed_core=core, identity=identity, config=config, log=log,
+                    process_log=process_log, observed_digest=smoke.sha256(core),
+                    witness=witness, witness_digest=smoke.sha256(witness),
+                    content_digest=smoke.sha256(content), core=core,
+                    process_local=True, replay_file=replay, frame_limit=3660)
+            command = popen.call_args.args[0]
+            launch_options = popen.call_args.kwargs
+            self.assertIn("--play-replay", command)
+            self.assertEqual(command[command.index("--play-replay") + 1], str(replay))
+            self.assertIn("--max-frames=3660", command)
+            self.assertIs(started, process)
+            self.assertIs(launch_options["start_new_session"], False)
+            self.assertEqual(launch_options["process_group"], 0)
+            preflight.assert_not_called()
+            focus.assert_not_called()
+
+    def test_legacy_continuation_launch_keeps_a_separate_session(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable, core, content = (root / name for name in
+                                         ("retroarch", "core.dylib", "game.zip"))
+            witness, config, log, process_log = (root / name for name in
+                                                  ("witness.py", "config.cfg",
+                                                   "retroarch.log", "process.log"))
+            for path in (executable, core, content, witness, config):
+                path.write_bytes(b"input")
+            identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                        "core_sha256": smoke.sha256(core),
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4326)
+            process.poll.return_value = None
+            with mock.patch.object(smoke, "validate_inputs",
+                                   return_value=(executable, core, content, identity)), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting") as preflight, \
+                 mock.patch.object(smoke, "focus_owned_frontend") as focus, \
+                 mock.patch.object(smoke, "_wait_frontend_log_marker"), \
+                 mock.patch.object(smoke, "running_retroarch_pids", return_value={process.pid}), \
+                 mock.patch.object(smoke, "record_child_pid"), \
+                 mock.patch.object(smoke.subprocess, "Popen", return_value=process) as popen, \
+                 mock.patch.object(smoke, "launch_window", return_value=mock.MagicMock()):
+                started, _deadline, _digest = smoke._start_continuation_frontend(
+                    mock.Mock(timeout=5), executable=executable, content=content,
+                    observed_core=core, identity=identity, config=config, log=log,
+                    process_log=process_log, observed_digest=smoke.sha256(core),
+                    witness=witness, witness_digest=smoke.sha256(witness),
+                    content_digest=smoke.sha256(content), core=core)
+            self.assertIs(started, process)
+            self.assertIs(popen.call_args.kwargs["start_new_session"], True)
+            self.assertNotIn("process_group", popen.call_args.kwargs)
+            self.assertEqual(preflight.call_args_list,
+                             [mock.call(), mock.call(process=process)])
+            focus.assert_called_once_with(process)
+
+    def test_process_local_launch_requires_python_311_before_frontend_side_effects(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable, core, content = (root / name for name in
+                                         ("retroarch", "core.dylib", "game.zip"))
+            witness, config, log, process_log = (root / name for name in
+                                                  ("witness.py", "config.cfg",
+                                                   "retroarch.log", "process.log"))
+            for path in (executable, core, content, witness, config):
+                path.write_bytes(b"input")
+            identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                        "core_sha256": smoke.sha256(core),
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            with mock.patch.object(smoke.sys, "version_info", (3, 10)), \
+                 mock.patch.object(smoke, "refuse_stacked_launch") as refuse, \
+                 mock.patch.object(smoke.subprocess, "Popen") as popen, \
+                 self.assertRaisesRegex(
+                     smoke.SmokeBlocked,
+                     "process-local RetroArch launch requires Python 3.11 or newer"):
+                smoke._start_continuation_frontend(
+                    mock.Mock(timeout=5), executable=executable, content=content,
+                    observed_core=core, identity=identity, config=config, log=log,
+                    process_log=process_log, observed_digest=smoke.sha256(core),
+                    witness=witness, witness_digest=smoke.sha256(witness),
+                    content_digest=smoke.sha256(content), core=core,
+                    process_local=True)
+            refuse.assert_not_called()
+            popen.assert_not_called()
+
+    def test_continuation_launch_failure_retains_exit_code_and_log_sizes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable, core, content, witness, config = (
+                root / name for name in
+                ("retroarch", "core.dylib", "game.zip", "witness.py", "config.cfg"))
+            log, process_log = root / "retroarch.log", root / "process.log"
+            for path in (executable, core, content, witness, config):
+                path.write_bytes(b"input")
+            log.write_bytes(b"bounded frontend log")
+            identity = {"retroarch_executable_sha256": smoke.sha256(executable),
+                        "core_sha256": smoke.sha256(core),
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            process = mock.Mock(returncode=-6, stdin=io.BytesIO(), pid=4325)
+            process.poll.return_value = -6
+            failure = smoke.SmokeBlocked(
+                "launch", "RetroArch exited before the requested frontend event")
+            with (
+                mock.patch.object(smoke, "validate_inputs",
+                                  return_value=(executable, core, content, identity)),
+                mock.patch.object(smoke, "refuse_stacked_launch"),
+                mock.patch.object(smoke, "_wait_frontend_log_marker",
+                                  side_effect=failure),
+                mock.patch.object(smoke, "record_child_pid"),
+                mock.patch.object(smoke.subprocess, "Popen", return_value=process),
+                mock.patch.object(smoke, "crash_report_snapshot", return_value={}),
+                mock.patch.object(smoke, "wait_for_recent_crash_reason",
+                                  return_value="Exception: EXC_CRASH SIGABRT"),
+                mock.patch.object(smoke, "launch_window", return_value=mock.MagicMock()),
+                self.assertRaises(smoke.SmokeBlocked) as raised,
+            ):
+                smoke._start_continuation_frontend(
+                    mock.Mock(timeout=5), executable=executable, content=content,
+                    observed_core=core, identity=identity, config=config, log=log,
+                    process_log=process_log, observed_digest=smoke.sha256(core),
+                    witness=witness, witness_digest=smoke.sha256(witness),
+                    content_digest=smoke.sha256(content), core=core,
+                    process_local=True)
+            self.assertIs(raised.exception, failure)
+            self.assertEqual(failure.diagnostic, {
+                "schema": "glueyneo.frontend.continuation-launch-diagnostic.v1",
+                "frontend_exit_code": -6,
+                "frontend_log_bytes": len(b"bounded frontend log"),
+                "process_output_bytes": 0,
+                "macos_crash_reason": "Exception: EXC_CRASH SIGABRT",
+            })
 
     def test_owned_frontend_guest_commands_wait_for_shared_startup_readiness(self):
         process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4321)
@@ -1981,6 +4242,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
         startup = {"observation_epoch": 1}
         with self.assertRaisesRegex(smoke.SmokeBlocked, "startup readiness"):
             smoke.send_frontend_stdin_command(process, "RESET")
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "startup readiness"):
+            smoke.send_frontend_stdin_command(process, "QUIT")
         with mock.patch.object(smoke, "wait_for_initial_neutral_guest_frame",
                                return_value=startup) as wait_startup:
             self.assertEqual(owner.ready("invocation"), startup)
@@ -1989,16 +4252,24 @@ class ActiveSceneObservationTests(unittest.TestCase):
             owner.log, process, "invocation", owner.deadline)
         self.assertTrue(process._glueyneo_guest_ready)
         smoke.send_frontend_stdin_command(process, "RESET")
-        self.assertEqual(process.stdin.getvalue(), b"RESET\n")
+        smoke.send_frontend_stdin_command(process, "QUIT")
+        self.assertEqual(process.stdin.getvalue(), b"RESET\nQUIT\n")
 
     def test_owned_frontend_can_send_bounded_quit_when_startup_readiness_fails(self):
-        process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4322)
+        class TrackingStream(io.BytesIO):
+            def close(self):
+                if not self.closed:
+                    self.commands = self.getvalue()
+                super().close()
+
+        process = mock.Mock(returncode=None, stdin=TrackingStream(), pid=4322)
         process.poll.return_value = None
         process._glueyneo_require_guest_ready = True
         process._glueyneo_guest_ready = False
         process._glueyneo_cleanup_command_allowed = False
         process._glueyneo_command_trace = []
         owner = object.__new__(smoke.OwnedContinuationFrontend)
+        owner.catalog_required = False
         owner.process = process
         owner.identity = {"bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
         owner.args = mock.Mock(timeout=45)
@@ -2006,9 +4277,11 @@ class ActiveSceneObservationTests(unittest.TestCase):
         with mock.patch.object(smoke, "frontend_exited", return_value=False), \
              mock.patch.object(smoke, "reap_frontend", return_value=0), \
              mock.patch.object(smoke, "running_retroarch_pids", return_value=[]), \
-             mock.patch.object(owner, "close_stdin"):
+             mock.patch.object(smoke, "kill_launched_group") as sweep:
             owner.cleanup(preserve=False)
-        self.assertEqual(process.stdin.getvalue(), b"QUIT\n")
+        self.assertEqual(process.stdin.commands, b"QUIT\n")
+        self.assertTrue(process.stdin.closed)
+        sweep.assert_called_once_with(process)
         self.assertEqual(owner.exit_code, 0)
         self.assertFalse(process._glueyneo_cleanup_command_allowed)
 
@@ -2091,6 +4364,62 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 deadline=time.monotonic() + 1)
         self.assertEqual(result, "GET_STATUS CONTENTLESS")
 
+    def test_stdin_replay_slot_reply_requires_the_pinned_success_shape(self):
+        output = b'prefix\nPLAY_REPLAY_SLOT 42\n'
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+             mock.patch.object(smoke, "read_frontend_log", return_value=output):
+            result = smoke.wait_for_frontend_stdin_reply(
+                Path("private-process.log"), command="PLAY_REPLAY_SLOT 0",
+                previous_size=len(b"prefix\n"), process=object(),
+                deadline=time.monotonic() + 1)
+        self.assertEqual(result, "PLAY_REPLAY_SLOT 42")
+
+    def test_replay_end_evidence_requires_one_ordered_natural_eof_pair(self):
+        parse = getattr(smoke, "frontend_replay_eof_evidence", None)
+        self.assertTrue(callable(parse),
+                        "route handoff must wait for RetroArch to release the prior replay")
+        eof = b"[INFO] [Replay] EOF after buttons\n"
+        done = "[INFO] [Replay] La relecture des touches pressées est terminée.\n".encode(
+            "utf-8")
+        valid = parse(b"startup\n" + eof + done)
+        self.assertEqual(valid["status"], "observed")
+        self.assertEqual(valid["eof_marker_count"], 1)
+        self.assertEqual(valid["completion_marker_count"], 1)
+        for invalid in (b"startup\n" + eof,
+                        b"startup\n" + done + eof):
+            with self.subTest(log=invalid):
+                self.assertIsNone(parse(invalid))
+        with self.assertRaises(smoke.SmokeBlocked):
+            parse(b"startup\n" + eof + done + eof)
+
+    def test_route_replay_evidence_allows_only_a_later_active_completion(self):
+        parse = getattr(smoke, "frontend_route_replay_eof_evidence", None)
+        self.assertTrue(callable(parse))
+        eof = b"[INFO] [Replay] EOF after buttons\n"
+        done = "[INFO] [Replay] La relecture des touches pressées est terminée.\n".encode(
+            "utf-8")
+        active = b"glueyneo: mvs S 3393 32 1 10\n"
+        valid = parse(eof + done + active + done, active_start_frame=3393)
+        self.assertEqual(valid["eof_marker_count"], 1)
+        self.assertEqual(valid["completion_marker_count"], 1)
+        self.assertEqual(valid["extra_completion_marker_count"], 1)
+        self.assertIsNone(parse(eof + done + done + active,
+                                active_start_frame=3393))
+        self.assertIsNone(parse(eof + done + active + done + done,
+                                active_start_frame=3393))
+
+    def test_frontend_savestate_redirect_path_requires_one_absolute_target(self):
+        parse = getattr(smoke, "frontend_savestate_redirect_path", None)
+        self.assertTrue(callable(parse),
+                        "route replay slots must bind to RetroArch's runtime save path")
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "savestates" / "lastbld2.state"
+            line = f'[INFO] [Override] Redirecting savestate to "{target}".\n'
+            self.assertEqual(parse(line.encode()), target)
+            duplicate = (line + line.replace("lastbld2.state", "other.state")).encode()
+            self.assertIsNone(parse(duplicate))
+            self.assertIsNone(parse(b"startup without a savestate redirect\n"))
+
     def test_focused_reset_state_requires_a_sram_but_allows_no_prior_save_read(self):
         validate = getattr(smoke, "validate_focused_reset_state", None)
         self.assertTrue(callable(validate),
@@ -2110,6 +4439,78 @@ class ActiveSceneObservationTests(unittest.TestCase):
         for key, value in {"select": "num1", "start": "num2", "up": "up", "down": "down",
                            "left": "left", "right": "right", "b": "z", "a": "x", "y": "a", "x": "s"}.items():
             self.assertIn(f'input_player1_{key} = "{value}"', config)
+        for key, value in {"select": "num3", "start": "num4", "up": "i", "down": "k",
+                           "left": "j", "right": "l", "b": "b", "a": "n", "y": "m", "x": "o"}.items():
+            self.assertIn(f'input_player2_{key} = "{value}"', config)
+
+    def test_process_local_config_neutralizes_game_keyboard_bindings_only(self):
+        p1_keys = ("up", "down", "select", "start", "b", "a", "y", "x", "left", "right")
+        p2_keys = ("up", "down", "left", "right", "select", "start", "b", "a", "y", "x")
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            normal = smoke.write_frontend_config(work, work).read_text()
+            process_local = smoke.write_frontend_config(
+                work, work, process_local_input=True).read_text()
+
+        self.assertIn('video_vsync = "true"', normal)
+        self.assertIn('video_vsync = "false"', process_local)
+        for player, keys in ((1, p1_keys), (2, p2_keys)):
+            for key in keys:
+                binding = f'input_player{player}_{key}'
+                with self.subTest(player=player, key=key):
+                    self.assertIn(f'{binding} = "nul"', process_local)
+                    self.assertNotIn(f'{binding} = "nul"', normal)
+        self.assertIn('input_player1_l3 = "nul"', process_local)
+        self.assertIn('input_player1_l3 = "q"', normal)
+
+    def test_process_local_config_validator_requires_every_neutral_game_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            captures = work / "captures"
+            savestates = work / "savestates"
+            captures.mkdir()
+            savestates.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, savestates=savestates, process_local_input=True)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text()
+
+        self.assertTrue(smoke.validate_active_config_destinations(
+            text, work, captures, savestates=savestates, process_local_input=True))
+        for changed in (
+                text.replace('input_player1_up = "nul"\n', "", 1),
+                text.replace('input_player2_x = "nul"', 'input_player2_x = "o"', 1),
+                text.replace('input_player1_l3 = "nul"', 'input_player1_l3 = "q"', 1)):
+            with self.subTest(changed=changed != text):
+                self.assertFalse(smoke.validate_active_config_destinations(
+                    changed, work, captures, savestates=savestates,
+                    process_local_input=True))
+
+    def test_process_local_config_validator_requires_private_vsync_false(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            captures = work / "captures"
+            savestates = work / "savestates"
+            captures.mkdir()
+            savestates.mkdir()
+            config = smoke.write_frontend_config(
+                work, captures, savestates=savestates, process_local_input=True)
+            with config.open("a", encoding="utf-8") as stream:
+                stream.write('config_save_on_exit = "false"\n')
+            text = config.read_text()
+
+        self.assertTrue(smoke.validate_active_config_destinations(
+            text, work, captures, savestates=savestates, process_local_input=True))
+        for changed in (
+                text.replace('video_vsync = "false"\n', "", 1),
+                text.replace('video_vsync = "false"', 'video_vsync = "true"', 1),
+                text.replace('video_vsync = "false"', 'video_vsync = "off"', 1),
+                text + 'video_vsync = "false"\n'):
+            with self.subTest(changed=changed != text):
+                self.assertFalse(smoke.validate_active_config_destinations(
+                    changed, work, captures, savestates=savestates,
+                    process_local_input=True))
 
     def test_original_callback_trace_parses_when_executable_is_supplied(self):
         # CTest may supply the synthetic callback producer; no private media.
@@ -2193,9 +4594,33 @@ class ActiveSceneObservationTests(unittest.TestCase):
             self.assertNotEqual(path, capture)
             self.assertEqual(path.read_bytes(), active_png_fixture(b"synthetic"))
         self.assertEqual(binding["successful_video_interval"], [40,44])
+        self.assertEqual(binding["sample_sequence_interval"], [40,44])
         focus.assert_not_called()
         decode.assert_not_called()
         self.assertEqual(post.call_args_list, [mock.call(100, True), mock.call(100, False)])
+
+    def test_process_local_active_capture_requests_screenshot_without_keyboard_input(self):
+        before = self.parse()
+        after = self.parse(self.CHAIN + "glueyneo: mvs V 44 32 44 8921088\n")
+        collector = mock.Mock(invocation_id="fresh", records=before)
+        collector.drain.return_value = before
+        collector.wait_for_video.return_value = after
+        commands = []
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            capture = directory / "fresh.png"
+            capture.write_bytes(active_png_fixture(b"process-local screenshot"))
+            with mock.patch.object(smoke, "screenshot_snapshot", return_value={}), \
+                    mock.patch.object(smoke, "select_active_scene_png",
+                                      side_effect=lambda *_args: smoke.snapshot_active_scene_png(capture, {})), \
+                    mock.patch.object(smoke, "post_key_transition",
+                                      side_effect=AssertionError("process-local screenshot posted a key")):
+                path, binding = smoke.request_active_scene_screenshot(
+                    collector, directory, 32,
+                    request_command=lambda: commands.append("SCREENSHOT"))
+            self.assertEqual(path.read_bytes(), active_png_fixture(b"process-local screenshot"))
+        self.assertEqual(commands, ["SCREENSHOT"])
+        self.assertEqual(binding["successful_video_interval"], [40, 44])
 
     def test_repeated_active_captures_are_immutable_and_release_crosses_a_poll(self):
         test = self
@@ -2316,6 +4741,268 @@ class ActiveSceneObservationTests(unittest.TestCase):
                 with self.assertRaisesRegex(smoke.SmokeBlocked, "unexpected sampled input"):
                     collector.wait_for_video(2,32,0)
 
+    def test_collector_accepts_only_the_frozen_bsv_samples_during_startup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "fresh.log"
+            collector = smoke.MVSObservationCollector(object(), log, "fresh")
+            expect = getattr(collector, "expect_mask_schedule", None)
+            self.assertTrue(callable(expect),
+                            "startup replay must validate its fixed sample schedule")
+            expect({40: 32})
+            log.write_text(self.CHAIN)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                records = collector.drain()
+            self.assertEqual(records[-1]["sampled_mask"], 32)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "fresh.log"
+            collector = smoke.MVSObservationCollector(object(), log, "fresh")
+            collector.expect_mask_schedule({40: 16})
+            log.write_text(self.CHAIN)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    self.assertRaisesRegex(smoke.SmokeBlocked,
+                                           "unexpected sampled input mask"):
+                collector.drain()
+
+    def test_collector_validates_compact_exact_transitions_across_frozen_3600_frames(self):
+        origin = 99
+        masks = smoke.compile_active_scene_callback_masks(
+            [(3001, 0x40), (3011, 0), (3471, 0x60), (3501, 0), (3590, 0x20)],
+            3600)
+        expected = smoke.active_scene_expected_mask_changes(origin, masks)
+        self.assertLessEqual(len(expected), 64)
+        self.assertEqual(max(expected), origin + 3591)
+
+        def prepare(log, *, schedule=expected):
+            collector = smoke.MVSObservationCollector(object(), log, "frozen")
+            log.write_text("glueyneo: mvs B 0 0 0 0\n"
+                           "glueyneo: mvs S 1 0 0 0\n"
+                           "glueyneo: mvs V 1 0 1 202752\n"
+                           f"glueyneo: mvs V {origin} 0 {origin} {origin * 202752}\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                collector.drain()
+            collector.expect_mask_schedule(schedule, exact_changes=True)
+            return collector
+
+        def append_transitions(log, changes, *, omit=None, extra=None,
+                               wrong_post_change_video=False):
+            rows = [(sequence, mask) for sequence, mask in sorted(changes.items())
+                    if sequence != omit]
+            if extra is not None:
+                rows.append(extra)
+                rows.sort()
+            output = []
+            last_video = origin
+            for sequence, mask in rows:
+                cycles_before = (sequence - 1) * 202752
+                output.append(f"glueyneo: mvs S {sequence} {mask} {last_video} {cycles_before}\n")
+                if wrong_post_change_video and sequence == rows[0][0]:
+                    output.append(f"glueyneo: mvs V {sequence + 1} 0 {sequence + 1} "
+                                  f"{(sequence + 1) * 202752}\n")
+                    break
+                output.append(f"glueyneo: mvs V {sequence} {mask} {sequence} "
+                              f"{sequence * 202752}\n")
+                last_video = sequence
+            with log.open("a") as stream:
+                stream.writelines(output)
+
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False):
+            log = Path(temporary) / "valid.log"
+            collector = prepare(log)
+            append_transitions(log, expected)
+            collector.drain()
+            collector.complete_mask_schedule(origin + 3600)
+            self.assertEqual(collector.expected_schedule_seen, set(expected))
+
+            oversized = Path(temporary) / "oversized.log"
+            excess_collector = smoke.MVSObservationCollector(object(), oversized, "frozen")
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "invalid expected input schedule"):
+                excess_collector.expect_mask_schedule(
+                    {sequence: 0 for sequence in range(1, smoke.MVS_OBSERVATION_LIMIT + 2)},
+                    exact_changes=True)
+
+            missing_log = Path(temporary) / "missing.log"
+            missing = prepare(missing_log)
+            append_transitions(missing_log, expected, omit=max(expected))
+            missing.drain()
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "missing expected sampled input transition"):
+                missing.complete_mask_schedule(origin + 3600)
+
+            shifted_log = Path(temporary) / "shifted.log"
+            shifted_schedule = dict(expected)
+            first_change = min(shifted_schedule)
+            shifted_schedule[first_change + 1] = shifted_schedule.pop(first_change)
+            shifted = prepare(shifted_log, schedule=shifted_schedule)
+            append_transitions(shifted_log, expected)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "missing expected sampled input transition|unexpected sampled input mask transition"):
+                shifted.drain()
+
+            wrong_log = Path(temporary) / "wrong-mask.log"
+            wrong = prepare(wrong_log)
+            altered = dict(expected)
+            altered[min(altered)] ^= 0x20
+            wrong.expect_mask_schedule(altered, exact_changes=True)
+            append_transitions(wrong_log, expected)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "unexpected sampled input mask"):
+                wrong.drain()
+
+            extra_log = Path(temporary) / "extra.log"
+            extra = prepare(extra_log)
+            append_transitions(extra_log, expected, extra=(origin + 1, 4))
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "unexpected sampled input mask transition"):
+                extra.drain()
+
+            post_video_log = Path(temporary) / "post-video.log"
+            post_video = prepare(post_video_log)
+            append_transitions(post_video_log, expected, wrong_post_change_video=True)
+            with self.assertRaises(smoke.SmokeBlocked):
+                post_video.drain()
+
+    def test_process_local_startup_freezes_neutral_origin_before_active_replay(self):
+        order = []
+
+        def record(kind, sequence, mask, video, cycles):
+            return {"event_kind": kind, "sample_sequence": sequence,
+                    "sampled_mask": mask, "successful_video_sequence": video,
+                    "executed_cycles": cycles}
+
+        class Collector:
+            def __init__(self):
+                self.pending = [record("S", 11, 1, 10, 10 * 202752)]
+
+            def expect_mask(self, mask):
+                order.append(("expect", mask))
+
+            def expect_mask_schedule(self, schedule, *, exact_changes=False):
+                order.append(("expect-schedule", schedule, exact_changes))
+
+            def drain(self):
+                pending, self.pending = self.pending, []
+                return pending
+
+            def wait_for_video(self, target, mask, _timeout, *,
+                               accept_historical_match=False):
+                order.append(("wait-video", target, mask, accept_historical_match))
+                if target == 11:
+                    return [record("V", 11, 1, 11, 11 * 202752)]
+                if target == 19:
+                    # Sparse collector cadence can skip odd global sequence 19.
+                    return [record("V", 20, 1, 20, 20 * 202752)]
+                if target in (20, 610):
+                    return [record("V", target + 2, 0, target + 2,
+                                   (target + 2) * 202752)]
+                if target == 621:
+                    return [record("S", 621, 0, 620, 621 * 202752),
+                            record("V", 621, 0, 621, 621 * 202752)]
+                return []
+
+        class Owner:
+            def __init__(self, collector):
+                self.collector = collector
+                self.played = []
+                self.process = self
+                self.process_log = Path("synthetic-process-output.log")
+                self.deadline = 10.0
+                self.paused = False
+                self.core_frames = 0
+                self.registration_frame_counts = []
+
+            def play(self, masks, *, dense_ranges=None):
+                before = self.core_frames
+                # Model file serialization plus stdin acknowledgement latency:
+                # an unpaused guest advances two callbacks during the operation.
+                if not self.paused:
+                    self.core_frames += 2
+                self.played.append((list(masks), dense_ranges))
+                order.append(("play", len(self.played)))
+                if len(self.played) == 1:
+                    self.collector.pending = [record("S", 11, 1, 10, 10 * 202752),
+                                              record("V", 11, 1, 11, 11 * 202752)]
+                elif len(self.played) == 2:
+                    self.collector.pending = [record("P", 620, 2, 620,
+                                                     620 * 202752)]
+                else:
+                    self.registration_frame_counts.append((before, self.core_frames))
+                return {"sha256": "a" * 64}
+
+            def halt(self):
+                order.append(("halt", len(self.played)))
+                if len(self.played) == 1:
+                    self.collector.pending = [record("S", 20, 0, 20,
+                                                     19 * 202752)]
+            def send(self, command):
+                order.append(("send", command))
+                if command == "PAUSE_TOGGLE":
+                    self.paused = not self.paused
+                elif command == "FRAMEADVANCE":
+                    if not self.paused:
+                        raise AssertionError("FRAMEADVANCE requires the paused owner")
+                    self.core_frames += 1
+
+            def completed_core_frame_count(self):
+                return self.core_frames
+
+        collector = Collector()
+        owner = Owner(collector)
+        def wait_paused(process, _collector):
+            order.append(("paused", process.paused))
+            self.assertTrue(process.paused)
+            return 620
+
+        def wait_frame_rows(_log, process, target, _deadline):
+            order.append(("frame-rows", target))
+            return [{"sequence": sequence} for sequence in range(1, target + 1)]
+
+        with mock.patch.object(smoke, "time") as fake_time:
+            fake_time.sleep.side_effect = lambda _seconds: None
+            with mock.patch.object(
+                    smoke, "_wait_for_private_paused_mvs_frontend",
+                    side_effect=wait_paused), mock.patch.object(
+                    smoke, "wait_for_private_frontend_frame_rows",
+                    side_effect=wait_frame_rows):
+                origin, origin_sample, active_masks = smoke._run_process_local_startup(
+                    collector, owner,
+                    {"successful_video_sequence": 10, "sample_sequence": 10},
+                    {"active_frames": 3600}, [(3001, 0x40), (3011, 0)], [],
+                    lambda: 10.0)
+        self.assertEqual((origin, origin_sample), (621, 621))
+        self.assertEqual(len(active_masks), 3601)
+        self.assertEqual(owner.played[0][0][0], 0)
+        self.assertTrue(all(mask == 1 for mask in owner.played[0][0][1:]),
+                        "Coin remains held until the observed legacy +8-video threshold")
+        self.assertLess(order.index(("expect", 1)), order.index(("play", 1)))
+        self.assertLess(order.index(("expect", 0)), order.index(("halt", 1)))
+        self.assertIn(("wait-video", 19, 1, True), order)
+        self.assertLess(order.index(("paused", True)), order.index(("halt", 2)))
+        self.assertLess(order.index(("halt", 2)), order.index(("send", "FRAMEADVANCE")))
+        self.assertLess(order.index(("send", "FRAMEADVANCE")),
+                        order.index(("frame-rows", 5)))
+        self.assertEqual(owner.registration_frame_counts, [(5, 5)],
+                         "active replay serialization and acknowledgement must not advance the guest")
+        self.assertEqual(owner.paused, False, "resume only after active replay registration")
+        expected = next(event for event in order if event[0] == "expect-schedule")
+        self.assertEqual(expected[1], {origin_sample + 3002: 0x40,
+                                       origin_sample + 3012: 0})
+
+    def test_replay_wait_can_accept_target_video_after_later_neutral_frames(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "fresh.log"
+            collector = smoke.MVSObservationCollector(object(), log, "fresh")
+            log.write_text(self.CHAIN +
+                           "glueyneo: mvs S 41 0 40 8110080\n"
+                           "glueyneo: mvs V 41 0 41 8312832\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                try:
+                    records = collector.wait_for_video(
+                        40, 32, 0, accept_historical_match=True)
+                except TypeError:
+                    self.fail("replay waits must accept a matching target video already in history")
+        self.assertTrue(any(record["event_kind"] == "V" and
+                            record["successful_video_sequence"] == 40 and
+                            record["sampled_mask"] == 32 for record in records))
+        self.assertEqual(records[-1]["sampled_mask"], 0)
+
     def test_capture_upper_bound_precedes_post_completion_keyup_callbacks(self):
         test = self
         actions = []
@@ -2413,6 +5100,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
         collector.drain.return_value=records
         collector.wait_for_video.return_value=records
         def quit_frontend(*args):
+            self.assertFalse(self.sampler.stop.called,
+                             "RSS sampling must continue until the owned child is reaped")
             order.append("quit")
             process.returncode=0
             return True
@@ -2422,11 +5111,12 @@ class ActiveSceneObservationTests(unittest.TestCase):
             raise smoke.SmokeBlocked("video","synthetic invalid pixel stream")
         with tempfile.TemporaryDirectory() as temporary:
             directory=Path(temporary)/"captures"
-            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None,
+                           process_local_input=False)
             def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"plausible header but invalid pixel stream")
-                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
+                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="a" * 32)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -2442,8 +5132,9 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"decode_png",side_effect=full_decode), \
                  mock.patch.object(smoke.subprocess,"Popen",return_value=process):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"invalid pixel stream"):
-                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
         self.assertEqual(order,["quit","full-decode"])
+        self.sampler.stop.assert_called_once()
 
     def test_async_png_is_polled_while_hotkey_held_before_release_cleanup(self):
         test=self
@@ -2503,11 +5194,12 @@ class ActiveSceneObservationTests(unittest.TestCase):
             directory=Path(temporary)/"captures"
             content=Path(temporary)/"content"
             content.write_bytes(b"original synthetic media identity")
-            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=directory,child_pid_file=None,
+                           process_local_input=False)
             def capture(*args, **kwargs):
                 path=directory/"capture.png"
                 path.write_bytes(b"synthetic pixels")
-                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="fresh")
+                return path,dict(capture_sha256=smoke.sha256(path),invocation_id="a" * 32)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),content,
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -2523,20 +5215,73 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke,"decode_png",return_value=(320,224,3,b"")), \
                  mock.patch.object(smoke.subprocess,"Popen",side_effect=launch):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"configuration changed"):
-                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
         self.assertIn('config_save_on_exit = "false"',launch_identity["text"])
+
+    def test_active_scene_retains_requested_configuration_workspace(self):
+        with tempfile.TemporaryDirectory(prefix="active-scene-workspace-") as temporary:
+            root = Path(temporary)
+            run_directory = root / ("run-" + "a" * 32)
+            run_directory.mkdir()
+            captures = run_directory / "captures"
+            work_directory = (run_directory / "work").resolve()
+            content = root / "content.gnmv"
+            content.write_bytes(b"synthetic selected content")
+            args = mock.Mock(timeout=1, capture_dir=captures, child_pid_file=None,
+                             configuration_work_directory=work_directory,
+                             process_local_input=False)
+            with mock.patch.object(smoke, "validate_inputs", return_value=(
+                    Path("app"), Path("core"), content,
+                    {"content_kind": "selected-mvs",
+                     "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
+                 mock.patch.object(smoke, "preflight_keyboard_posting"), \
+                 mock.patch.object(smoke, "refuse_stacked_launch"), \
+                 mock.patch.object(smoke, "launch_window",
+                                   return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke.subprocess, "Popen",
+                                   side_effect=OSError("synthetic unavailable launch")) as launch:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "pinned active scene frontend could not be started"):
+                    smoke.run_mvs_active_scene(
+                        args, {"events": [], "capture_frames": [1], "active_frames": 2},
+                        invocation_id="a" * 32)
+
+            self.assertTrue(
+                work_directory.is_dir(),
+                "the retained report points into a per-run workspace that must outlive the invocation")
+            command = launch.call_args.args[0]
+            config = Path(command[command.index("--config") + 1])
+            self.assertEqual(config.parent, work_directory.resolve())
+            self.assertTrue(config.is_file())
+
+    def test_active_scene_rejects_workspace_outside_capture_run(self):
+        with tempfile.TemporaryDirectory(prefix="active-scene-workspace-boundary-") as temporary:
+            root = Path(temporary)
+            run_directory = root / ("run-" + "b" * 32)
+            run_directory.mkdir()
+            captures = run_directory / "captures"
+            captures.mkdir()
+            outside = root / "outside" / "work"
+            args = mock.Mock(configuration_work_directory=outside)
+
+            with self.assertRaises(smoke.SmokeBlocked) as caught:
+                smoke._active_scene_workspace_scope(args, captures)
+
+            self.assertEqual(caught.exception.stage, "workspace")
+            self.assertFalse(outside.exists(), "invalid paths must be rejected before creating output")
 
     def test_active_preflight_failure_retains_private_diagnostic(self):
         failure=smoke.SmokeBlocked("input","synthetic invalid selected content")
         with tempfile.TemporaryDirectory() as temporary:
-            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                           process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",side_effect=failure):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic invalid selected content") as caught:
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
-                                               invocation_id="fresh")
+                                               invocation_id="a" * 32)
         self.assertEqual(caught.exception.diagnostic,{
             "status":"incomplete","stage":"input",
-            "failure_reason":"synthetic invalid selected content","invocation_id":"fresh",
+            "failure_reason":"synthetic invalid selected content","invocation_id":"a" * 32,
             "observations":[],"captures":[],"observed_events":[]})
 
     def test_active_keyboard_preflight_failure_retains_readbacks_before_focus(self):
@@ -2583,7 +5328,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             process.returncode=0
             return True
         with tempfile.TemporaryDirectory() as temporary:
-            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                           process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -2602,7 +5348,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess,"Popen",return_value=process):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"synthetic stop before ready event"):
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
-                                               invocation_id="fresh")
+                                               invocation_id="a" * 32)
         self.assertEqual(order,["drain","focus","drain"],
                          "focus the owned frontend after its window renders, before waiting on guest readiness")
 
@@ -2651,7 +5397,8 @@ class ActiveSceneObservationTests(unittest.TestCase):
             process.returncode=0
             return True
         with tempfile.TemporaryDirectory() as temporary:
-            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args=mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                           process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"MVSObservationCollector",return_value=collector), \
@@ -2672,7 +5419,7 @@ class ActiveSceneObservationTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess,"Popen",return_value=process):
                 with self.assertRaisesRegex(smoke.SmokeBlocked,"unexpected sampled input mask") as caught:
                     smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},
-                                               invocation_id="fresh")
+                                               invocation_id="a" * 32)
         self.assertEqual(getattr(caught.exception,"diagnostic",{}).get("failure_process_readbacks"),{
             "owned_pid":4321,"owned_process_exited":False,
             "foreground_pid":1234,"foreground_readback":"available",
@@ -2685,14 +5432,15 @@ class ActiveSceneObservationTests(unittest.TestCase):
 
     def test_active_launch_separates_mirrored_stdout_from_observed_stderr(self):
         with tempfile.TemporaryDirectory() as temporary:
-            args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None)
+            args = mock.Mock(timeout=1,capture_dir=Path(temporary)/"captures",child_pid_file=None,
+                             process_local_input=False)
             with mock.patch.object(smoke,"validate_inputs",return_value=(Path("app"),Path("core"),Path("content"),
                          {"content_kind":"selected-mvs","bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke,"preflight_keyboard_posting"), \
                  mock.patch.object(smoke,"refuse_stacked_launch"), \
                  mock.patch.object(smoke.subprocess,"Popen",side_effect=OSError("synthetic unavailable launch")) as launch:
                 with self.assertRaises(smoke.SmokeBlocked):
-                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="fresh")
+                    smoke.run_mvs_active_scene(args,{"events":[],"capture_frames":[1],"active_frames":2},invocation_id="a" * 32)
             command=launch.call_args.args[0]
             for flag in ("--max-frames=8192","--no-patch","--sram-mode=noload-nosave"):
                 self.assertIn(flag,command,"active invocation must bound frames and isolate persistent inputs")
@@ -2709,11 +5457,468 @@ class ActiveSceneObservationTests(unittest.TestCase):
                              {"events": [[-1,32]], "capture_frames": [1], "active_frames": 10},
                              {"events": [], "capture_frames": [2,1], "active_frames": 10}):
                 with self.assertRaises(smoke.SmokeBlocked):
-                    smoke.run_mvs_active_scene(mock.Mock(timeout=1), schedule, invocation_id="fresh")
+                    smoke.run_mvs_active_scene(
+                        mock.Mock(timeout=1, process_local_input=False), schedule,
+                        invocation_id="a" * 32)
         launch.assert_not_called()
+
+    def test_process_local_schedule_rejects_final_frame_event_before_launch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            content, bios = root / "game.zip", root / "bios.zip"
+            args = mock.Mock(timeout=1, capture_dir=root / "captures",
+                             child_pid_file=None, content=content,
+                             comparison_bundle=content, system_bios=bios,
+                             process_local_input=True)
+            identity = {"content_kind": "selected-mvs", "content_route": "zip",
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            with mock.patch.object(smoke, "validate_inputs",
+                                   return_value=(Path("app"), Path("core"), content, identity)), \
+                    mock.patch.object(smoke.subprocess, "Popen") as launch:
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "no post-target sample inside the frozen horizon"):
+                    smoke.run_mvs_active_scene(
+                        args, {"events": [[3600, 0x20]], "capture_frames": [1],
+                               "active_frames": 3600}, invocation_id="d" * 32)
+            launch.assert_not_called()
+
+    def test_process_local_bsv_compiles_all_ten_frozen_pairs_at_target_plus_one(self):
+        compile_masks = getattr(smoke, "compile_active_scene_callback_masks", None)
+        self.assertTrue(callable(compile_masks))
+        entry = [(3001, 0x40), (3011, 0)]
+        pairs = {
+            "right": ([(3471, 0x20), (3501, 0)], [(3471, 0), (3501, 0)]),
+            "left": ([(3471, 0x10), (3501, 0)], [(3471, 0), (3501, 0)]),
+            "fire": ([(3471, 0x40), (3496, 0)], [(3471, 0), (3496, 0)]),
+            "combined": ([(3471, 0x60), (3501, 0)], [(3471, 0x20), (3501, 0)]),
+            "scroll": ([(3471, 0x20), (3590, 0)], [(3471, 0), (3590, 0)]),
+        }
+        compiled = {}
+        for pair, roles in pairs.items():
+            for role, active in zip(("action", "control"), roles):
+                events = sorted(entry + active)
+                masks = compile_masks(events, 3600)
+                compiled[(pair, role)] = masks
+                self.assertEqual(len(masks), 3601)
+                self.assertEqual(masks[0], 0)  # observed neutral origin/bootstrap
+                self.assertEqual(masks[3001], 0)
+                self.assertEqual(masks[3002], 0x40)
+                self.assertEqual(masks[3011], 0x40)
+                self.assertEqual(masks[3012], 0)
+                self.assertEqual(masks[3471], 0)
+                self.assertEqual(masks[3472], active[0][1])
+                self.assertEqual(masks[active[-1][0] + 1], 0)
+        self.assertEqual(len(compiled), 10, "all five action/control pairs remain separate cold schedules")
+        expected = compiled[("combined", "action")]
+        changed_mask = compile_masks(sorted(entry + [(3471, 0x20), (3501, 0)]), 3600)
+        self.assertNotEqual(changed_mask, expected, "a changed selector mask must change the replay bytes")
+        with self.assertRaises(smoke.SmokeBlocked):
+            compile_masks([(3011, 0), (3001, 0x40), (3471, 0x20), (3501, 0)], 3600)
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "invalid process-local active input event"):
+            compile_masks([(3600, 0x20)], 3600)
+
+    def test_process_local_zip_owner_skips_keyboard_preflight_for_action_and_audio_replay(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game, bios = root / "game.zip", root / "bios.zip"
+            for path, member, data in ((game, "roms/p1.bin", b"synthetic game"),
+                                       (bios, "neogeo.bin", b"synthetic BIOS")):
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr(member, data)
+            identity = {"content_kind": "selected-mvs", "content_route": "zip",
+                        "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4327)
+            process.poll.return_value = None
+            stop = smoke.SmokeBlocked("synthetic", "stop after process-local owner entry")
+            collector = mock.Mock()
+            collector.drain.side_effect = stop
+            replay = {"origin": 3, "masks": [0, 0, 0, 0x40, 0, 0],
+                      "events": [
+                          {"target_frame": 1, "mask": 0x40, "sample_sequence": 4,
+                           "successful_video_sequence": 4},
+                          {"target_frame": 2, "mask": 0, "sample_sequence": 5,
+                           "successful_video_sequence": 5}]}
+            cases = (
+                ({"events": [[1, 0x40], [2, 0]], "capture_frames": [1],
+                  "active_frames": 3}, None, None),
+                ({"events": [[1, 0x40], [2, 0]], "capture_frames": [],
+                  "active_frames": 3}, "muted", replay),
+            )
+            for case_index, (schedule, audio_control, input_replay) in enumerate(cases * 3):
+                # Exercise the same cold/replayed routes with explicit native
+                # activation and with the default no-activation behavior.
+                assisted = case_index >= len(cases)
+                activation_ok = case_index < 2 * len(cases)
+                expected_message = ("stop after process-local owner entry" if activation_ok
+                                    else "owned-PID activation could not be confirmed")
+                with self.subTest(process_local_replay=input_replay is not None,
+                                  owned_activation=assisted, activation_confirmed=activation_ok):
+                    order = []
+                    self.sampler.stop.reset_mock()
+                    self.sampler.stop.side_effect = lambda: (
+                        order.append("rss-sampler-stop") or
+                        {"status": "measured", "sample_count": 1,
+                         "max_rss_bytes": 1024})
+                    args = mock.Mock(timeout=1, capture_dir=root / str(uuid.uuid4()),
+                                     child_pid_file=None, content=game,
+                                     comparison_bundle=game, system_bios=bios,
+                                     process_local_input=True, activate_owned_pid=assisted)
+                    collector.drain.side_effect = (
+                        [[{"event_kind": "V"}], [{"event_kind": "R"}]]
+                        if assisted else stop)
+                    launch_process = mock.Mock(returncode=None, stdin=io.BytesIO(), pid=4327)
+                    launch_process.poll.return_value = None
+                    def cleanup_with_failure(_owner):
+                        order.append("owner-reap")
+                        raise smoke.SmokeBlocked(
+                            "unload", "synthetic owned-child cleanup failure")
+
+                    with mock.patch.object(smoke, "validate_inputs", return_value=(
+                            Path("app"), Path("core"), game, identity)), \
+                         mock.patch.object(smoke, "MVSObservationCollector", return_value=collector), \
+                         mock.patch.object(smoke, "preflight_keyboard_posting",
+                                           side_effect=AssertionError("process-local path used keyboard preflight")) as preflight, \
+                         mock.patch.object(smoke, "HeldMVSKeys",
+                                           side_effect=AssertionError("process-local path created keyboard owner")) as held_keys, \
+                         mock.patch.object(smoke, "activate_owned_frontend_pid", return_value=activation_ok) as activate, \
+                         mock.patch.object(smoke, "_run_process_local_startup", side_effect=stop), \
+                         mock.patch.object(smoke.OwnedActiveSceneInput, "verify_runtime_state_path", side_effect=stop), \
+                         mock.patch.object(smoke.OwnedActiveSceneInput, "cleanup",
+                                           autospec=True,
+                                           side_effect=cleanup_with_failure) as cleanup, \
+                         mock.patch.object(smoke, "refuse_stacked_launch"), \
+                         mock.patch.object(smoke, "launch_window", return_value=contextlib.nullcontext()), \
+                         mock.patch.object(smoke, "record_child_pid"), \
+                         mock.patch.object(smoke, "retain_frontend_logs", return_value=("unknown", [], [])), \
+                         mock.patch.object(smoke.subprocess, "Popen", return_value=launch_process) as launch:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, expected_message) as raised:
+                            smoke.run_mvs_active_scene(
+                                args, schedule, invocation_id="c" * 32,
+                                audio_control=audio_control, input_replay=input_replay)
+                    preflight.assert_not_called()
+                    held_keys.assert_not_called()
+                    if assisted:
+                        activate.assert_called_once_with(launch_process)
+                    else:
+                        activate.assert_not_called()
+                    cleanup.assert_called_once()
+                    self.assertEqual(order, ["owner-reap", "rss-sampler-stop"],
+                                     "RSS sampling must continue through owned-child cleanup")
+                    self.assertEqual(raised.exception.stage, "synthetic" if activation_ok else "activation",
+                                     "cleanup failure must not replace the primary failure")
+                    if assisted:
+                        self.assertIn("owned_pid_activation", raised.exception.diagnostic)
+                        self.assertEqual(raised.exception.diagnostic["owned_pid_activation"], {
+                            "method": "native AppKit activation with owned-PID readback",
+                            "confirmed": activation_ok,
+                        })
+                    self.assertEqual(
+                        raised.exception.diagnostic["secondary_cleanup_failure"],
+                        "synthetic owned-child cleanup failure")
+                    kwargs = launch.call_args.kwargs
+                    self.assertIs(kwargs["stdin"], subprocess.PIPE)
+                    self.assertIsNot(kwargs["stdout"], kwargs["stderr"])
+                    self.assertIsNot(kwargs["stderr"], subprocess.STDOUT)
+
+
+    def test_zip_audio_run_without_replay_can_omit_visual_capture_frames(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            game=root/"game.zip"; bios=root/"bios.zip"
+            with zipfile.ZipFile(game,"w") as archive:
+                archive.writestr("roms/p1.bin",b"synthetic game")
+            with zipfile.ZipFile(bios,"w") as archive:
+                archive.writestr("neogeo.bin",b"synthetic BIOS")
+            args=mock.Mock(timeout=1,capture_dir=root/"captures",child_pid_file=None,
+                           content=game,comparison_bundle=game,system_bios=bios,
+                           process_local_input=False)
+            identity={"content_kind":"selected-mvs","content_route":"zip",
+                      "bundle_id":smoke.EXPECTED_BUNDLE_IDENTIFIER}
+            with mock.patch.object(smoke,"validate_inputs",
+                                   return_value=(Path("app"),Path("core"),game,identity)), \
+                 mock.patch.object(smoke,"preflight_keyboard_posting"), \
+                 mock.patch.object(smoke,"refuse_stacked_launch"), \
+                 mock.patch.object(smoke,"launch_window",return_value=contextlib.nullcontext()), \
+                 mock.patch.object(smoke.subprocess,"Popen",
+                                   side_effect=OSError("synthetic stop after input validation")) as launch:
+                try:
+                    smoke.run_mvs_active_scene(
+                        args,{"events":[[10,0]],"capture_frames":[],"active_frames":48},
+                        invocation_id="a"*32,audio_control="normal")
+                except smoke.SmokeBlocked as error:
+                    self.assertEqual(error.stage,"launch",
+                                     "ZIP audio-only bounds must pass before frontend launch")
+                else:
+                    self.fail("synthetic launch stop should be reported")
+            launch.assert_called_once()
+
+    def test_audio_only_without_captures_does_not_request_video_observation_burst(self):
+        burst_start = getattr(smoke, "_active_scene_observation_burst_start", None)
+        self.assertTrue(callable(burst_start), "observation burst scheduling must be explicit")
+        self.assertIsNone(burst_start([]),
+                          "audio-only traces already retain frame audio and input transitions")
+        self.assertEqual(burst_start([3470, 3478, 3486, 3496, 3526, 3590]), 3430,
+                         "visual captures still arm bounded dense video observations")
+
+
+class OwnedProcessRssSamplerTests(unittest.TestCase):
+    def test_samples_only_the_live_owned_child_and_reports_synthetic_rss(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(3)"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
+        sampler = None
+        def readback(command, **kwargs):
+            self.assertEqual(command, ["/bin/ps", "-o", "rss=,lstart=", "-p", str(process.pid)])
+            self.assertEqual(kwargs["timeout"], 1.0)
+            return subprocess.CompletedProcess(command, 0, "512 Thu Oct 30 12:00:00 2026\n")
+        try:
+            sampler = smoke.OwnedProcessRssSampler(
+                process, invocation_id="a" * 32, interval_seconds=0.02)
+            with mock.patch.object(smoke.subprocess, "run", side_effect=readback):
+                sampler.start()
+                time.sleep(0.08)
+                receipt = sampler.stop()
+            self.assertEqual(receipt["status"], "measured")
+            self.assertEqual(receipt["owned_pid"], process.pid)
+            self.assertEqual(receipt["attribution"], "owned_direct_child")
+            self.assertEqual(receipt["unit"], "bytes")
+            self.assertGreater(receipt["sample_count"], 0)
+            self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+            self.assertEqual(receipt["peak_claim"], "observed_sampled_maximum_not_true_peak")
+            self.assertFalse(sampler.thread.is_alive())
+        finally:
+            if sampler is not None:
+                sampler.stop()
+            smoke.kill_launched_group(process)
+            process.wait(timeout=2)
+
+    def test_unavailable_readback_is_explicit_and_never_a_memory_measurement(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(3)"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="b" * 32)
+        try:
+            with mock.patch.object(smoke.subprocess, "run", return_value=
+                                   subprocess.CompletedProcess([], 1, "")):
+                sampler.start()
+                receipt = sampler.stop()
+            self.assertEqual(receipt["status"], "unavailable")
+            self.assertEqual(receipt["failure"], "owned_process_readback_unavailable")
+            self.assertEqual(receipt["sample_count"], 0)
+            self.assertIsNone(receipt["max_observed_rss_bytes"])
+            self.assertFalse(sampler.thread.is_alive())
+        finally:
+            sampler.stop()
+            smoke.kill_launched_group(process)
+            process.wait(timeout=2)
+
+    def test_exited_leader_stays_unreaped_until_owned_group_cleanup(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "pass"], stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="c" * 32)
+        try:
+            deadline = time.monotonic() + 2
+            while not smoke.frontend_exited(process) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(smoke.frontend_exited(process))
+            with mock.patch.object(process, "poll", side_effect=AssertionError("sampler reaped leader")), \
+                    mock.patch.object(smoke.subprocess, "run") as readback:
+                sampler.start()
+                receipt = sampler.stop()
+                readback.assert_not_called()
+            self.assertTrue(sampler.stop_event.is_set())
+            self.assertFalse(sampler.thread.is_alive())
+            self.assertEqual(receipt["sample_count"], 0)
+            self.assertIsNone(process.returncode)
+            sweeps = []
+            original_killpg = os.killpg
+            def sweep(pgid, signum):
+                sweeps.append(process.returncode)
+                original_killpg(pgid, signum)
+            with mock.patch.object(smoke.os, "killpg", side_effect=sweep):
+                self.assertEqual(smoke.reap_frontend(process, 2.0), 0)
+            self.assertEqual(sweeps, [None])
+            self.assertIsNotNone(process.returncode)
+        finally:
+            sampler.stop()
+            smoke.kill_launched_group(process)
+            process.wait(timeout=2)
+
+    def test_exit_during_readback_discards_sample_and_stops_sampling(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="d" * 32)
+        with mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]) as exited, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "512 synthetic-start\n")):
+            sampler._sample_once()
+        self.assertEqual(exited.call_count, 2)
+        process.poll.assert_not_called()
+        self.assertEqual(sampler.stop()["sample_count"], 0)
+        self.assertTrue(sampler.stop_event.is_set())
+
+    def test_zero_rss_during_shutdown_preserves_prior_samples(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "synthetic-start"
+        sampler.sample_count = 301
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, True]) as exited, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "measured")
+        self.assertEqual(exited.call_count, 3)
+        self.assertEqual(receipt["sample_count"], 301)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+        self.assertIsNone(receipt["failure"])
+
+    def test_zero_rss_for_live_owned_process_remains_unavailable(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="f" * 32)
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "invalid_owned_process_readback")
+        self.assertEqual(receipt["sample_count"], 0)
+
+    def test_zero_rss_before_exit_notification_preserves_prior_samples(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "synthetic-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, False, True]) as exited, \
+                mock.patch.object(smoke.time, "sleep") as sleep, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "measured")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+        self.assertIsNone(receipt["failure"])
+        self.assertEqual(exited.call_count, 4)
+        sleep.assert_called_once()
+        process.poll.assert_not_called()
+
+    def test_zero_rss_at_exit_without_prior_samples_stays_unavailable(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, True]), \
+                mock.patch.object(smoke.time, "sleep") as sleep, \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["sample_count"], 0)
+        self.assertIsNone(receipt["max_observed_rss_bytes"])
+        sleep.assert_not_called()
+
+    def test_live_zero_rss_preserves_failure_after_prior_positive_samples(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="f" * 32)
+        sampler.process_start = "synthetic-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        started = time.monotonic()
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "invalid_owned_process_readback")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+        self.assertLess(time.monotonic() - started, 1.0)
+
+    def test_zero_rss_exit_confirmation_must_be_within_grace(self):
+        for observed_after, expected_status in ((0.049, "measured"),
+                                                (0.051, "unavailable")):
+            with self.subTest(observed_after=observed_after):
+                process = mock.Mock(pid=4321, returncode=None)
+                sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+                sampler.process_start = "synthetic-start"
+                sampler.sample_count = 1
+                sampler.max_rss_kib = 512
+                with mock.patch.object(smoke, "frontend_exited",
+                                       side_effect=[False, False, True]), \
+                        mock.patch.object(smoke.time, "monotonic",
+                                          side_effect=[10.0, 10.0 + observed_after]), \
+                        mock.patch.object(smoke.subprocess, "run", return_value=
+                                          subprocess.CompletedProcess([], 0, "0 synthetic-start\n")):
+                    sampler._sample_once()
+                    receipt = sampler.stop()
+                self.assertEqual(receipt["status"], expected_status)
+                self.assertEqual(receipt["failure"], None if expected_status == "measured"
+                                 else "invalid_owned_process_readback")
+                self.assertEqual(receipt["sample_count"], 1)
+
+    def test_zero_rss_with_changed_start_identity_fails_even_during_exit(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "original-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited",
+                               side_effect=[False, False, True]), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "0 different-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "owned_pid_identity_changed")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+
+    def test_positive_rss_with_changed_start_identity_remains_unavailable(self):
+        process = mock.Mock(pid=4321, returncode=None)
+        sampler = smoke.OwnedProcessRssSampler(process, invocation_id="e" * 32)
+        sampler.process_start = "original-start"
+        sampler.sample_count = 1
+        sampler.max_rss_kib = 512
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.subprocess, "run", return_value=
+                                  subprocess.CompletedProcess([], 0, "1024 different-start\n")):
+            sampler._sample_once()
+            receipt = sampler.stop()
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["failure"], "owned_pid_identity_changed")
+        self.assertEqual(receipt["sample_count"], 1)
+        self.assertEqual(receipt["max_observed_rss_bytes"], 512 * 1024)
+
+    def test_invalid_owned_pid_invocation_and_sampling_bounds_are_rejected(self):
+        for pid, invocation, interval in ((True, "a" * 32, 0.25), (0, "a" * 32, 0.25),
+                                          (4321, "fresh", 0.25), (4321, "a" * 32, 0),
+                                          (4321, "a" * 32, 6)):
+            with self.subTest(pid=pid, invocation=invocation, interval=interval), \
+                    self.assertRaises(ValueError):
+                smoke.OwnedProcessRssSampler(mock.Mock(pid=pid), invocation_id=invocation,
+                                            interval_seconds=interval)
 
 
 class FrontendLogBoundTests(unittest.TestCase):
+    def setUp(self):
+        # Observation and log tests own their fake frontend process. Keep its
+        # Popen replacement away from sampler subprocesses; sampler behavior
+        # has separate real-child and deterministic-readback coverage below.
+        sampler = mock.Mock()
+        sampler.stop.return_value = {"status": "unavailable", "failure": "synthetic_not_measured"}
+        patcher = mock.patch.object(smoke, "OwnedProcessRssSampler", return_value=sampler)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_bounded_stderr_sink_preserves_exact_limit_and_rejects_one_more_byte(self):
         for size in (4096, 4097):
             with self.subTest(size=size), tempfile.TemporaryDirectory() as temporary:
@@ -2778,7 +5983,8 @@ class FrontendLogBoundTests(unittest.TestCase):
         collector.drain.side_effect = smoke.SmokeBlocked("observations", "synthetic primary observation failure")
         readbacks = {"owned_process_exited": True, "foreground_is_owned": False}
         with tempfile.TemporaryDirectory() as temporary:
-            args = mock.Mock(timeout=2, capture_dir=Path(temporary) / "captures", child_pid_file=None)
+            args = mock.Mock(timeout=2, capture_dir=Path(temporary) / "captures", child_pid_file=None,
+                             process_local_input=False)
             with mock.patch.object(smoke, "validate_inputs", return_value=(Path("app"), Path("core"), Path("content"),
                          {"content_kind": "selected-mvs", "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke, "MVS_FRONTEND_LOG_LIMIT", 4096), \
@@ -2793,7 +5999,7 @@ class FrontendLogBoundTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess, "Popen", side_effect=launch):
                 with self.assertRaisesRegex(smoke.SmokeBlocked, "synthetic primary observation failure") as caught:
                     smoke.run_mvs_active_scene(args, {"events": [], "capture_frames": [1], "active_frames": 2},
-                                               invocation_id="public-dual-fault")
+                                               invocation_id="b" * 32)
             diagnostic = caught.exception.diagnostic
             self.assertEqual(diagnostic["failure_process_readbacks"], readbacks)
             self.assertEqual(diagnostic["failure_reason"], "synthetic primary observation failure")
@@ -2813,7 +6019,8 @@ class FrontendLogBoundTests(unittest.TestCase):
             return process
         with tempfile.TemporaryDirectory() as temporary:
             captures = Path(temporary) / "captures"
-            args = mock.Mock(timeout=2, capture_dir=captures, child_pid_file=None)
+            args = mock.Mock(timeout=2, capture_dir=captures, child_pid_file=None,
+                             process_local_input=False)
             with mock.patch.object(smoke, "validate_inputs", return_value=(Path("app"), Path("core"), Path("content"),
                          {"content_kind": "selected-mvs", "bundle_id": smoke.EXPECTED_BUNDLE_IDENTIFIER})), \
                  mock.patch.object(smoke, "MVS_FRONTEND_LOG_LIMIT", 4096), \
@@ -2827,7 +6034,7 @@ class FrontendLogBoundTests(unittest.TestCase):
                  mock.patch.object(smoke.subprocess, "Popen", side_effect=launch):
                 with self.assertRaises(smoke.SmokeBlocked) as caught:
                     smoke.run_mvs_active_scene(args, {"events": [], "capture_frames": [1], "active_frames": 2},
-                                               invocation_id="public-noisy-child")
+                                               invocation_id="c" * 32)
             self.assertEqual(caught.exception.diagnostic["status"], "incomplete")
             self.assertIn("log output budget", json.dumps(caught.exception.diagnostic))
             self.assertEqual(len(children), 1)
@@ -2837,6 +6044,75 @@ class FrontendLogBoundTests(unittest.TestCase):
                                  for thread in threading.enumerate()), "owned pump must not leak")
             self.assertFalse((captures / "frontend-stdout-private.log").exists(),
                              "mirrored stdout is deliberately discarded")
+
+
+class BoundedFrontendStdoutTests(unittest.TestCase):
+    def test_unterminated_play_reply_is_available_while_frontend_stays_running(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            reply_log = Path(temporary) / "stdout-replies.log"
+            script = (
+                "import os, time; os.write(1, b'PLAY_REPLAY_SLOT 0'); "
+                "time.sleep(0.2); os.write(1, b'[INFO] following log\\n')"
+            )
+            with reply_log.open("xb", buffering=0) as output, \
+                    smoke.BoundedFrontendStdout(
+                        output, output_limit=4096, reply_limit=256) as sink:
+                child = subprocess.Popen(
+                    [sys.executable, "-c", script], stdout=sink.writer,
+                    stderr=subprocess.DEVNULL)
+                sink.close_writer()
+                deadline = time.monotonic() + 1
+                while reply_log.stat().st_size == 0 and time.monotonic() < deadline:
+                    time.sleep(0.005)
+                self.assertIsNone(child.poll(), "reply must be retained before child EOF")
+                self.assertEqual(reply_log.read_bytes(), b"PLAY_REPLAY_SLOT 0\n")
+                self.assertEqual(child.wait(timeout=5), 0)
+                sink.finish()
+                sink.check()
+
+    def test_retains_only_pinned_stdin_replies_and_drains_mirrored_noise(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            reply_log = Path(temporary) / "stdout-replies.log"
+            script = (
+                "import os; "
+                "os.write(1, b'mirrored log noise\\nPLAY_REPLAY_SLOT '); "
+                "os.write(1, b'0\\n[Command] Command \\\"0\\\" failed.\\n'); "
+                "os.write(1, b'GET_STATUS PAUSED content,crc32=01234567\\n')"
+            )
+            with reply_log.open("xb", buffering=0) as output, \
+                    smoke.BoundedFrontendStdout(
+                        output, output_limit=4096, reply_limit=256) as sink:
+                child = subprocess.Popen(
+                    [sys.executable, "-c", script], stdout=sink.writer,
+                    stderr=subprocess.DEVNULL)
+                sink.close_writer()
+                self.assertEqual(child.wait(timeout=5), 0)
+                sink.finish()
+                sink.check()
+            self.assertEqual(
+                reply_log.read_bytes(),
+                b'PLAY_REPLAY_SLOT 0\n[Command] Command "0" failed.\n'
+                b'GET_STATUS PAUSED content,crc32=01234567\n')
+            self.assertFalse(any(thread.name == "frontend-stdout-pump"
+                                 for thread in threading.enumerate()))
+
+    def test_stdout_budget_overflow_is_retained_as_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            reply_log = Path(temporary) / "stdout-replies.log"
+            with reply_log.open("xb", buffering=0) as output, \
+                    smoke.BoundedFrontendStdout(
+                        output, output_limit=8, reply_limit=64) as sink:
+                child = subprocess.Popen(
+                    [sys.executable, "-c", "import os; os.write(1,b'x'*128)"],
+                    stdout=sink.writer, stderr=subprocess.DEVNULL)
+                sink.close_writer()
+                self.assertEqual(child.wait(timeout=5), 0)
+                sink.finish()
+                with self.assertRaises(smoke.SmokeBlocked):
+                    sink.check()
+            self.assertEqual(reply_log.read_bytes(), b"")
+            self.assertFalse(any(thread.name == "frontend-stdout-pump"
+                                 for thread in threading.enumerate()))
 
 
 class VideoCheckpointTests(unittest.TestCase):
@@ -3637,25 +6913,85 @@ class SingleInstanceTest(unittest.TestCase):
         popen.assert_not_called()
 
     def test_lister_fails_closed(self) -> None:
-        failures = (
-            mock.patch.object(smoke.subprocess, "run", side_effect=OSError("no pgrep")),
-            mock.patch.object(smoke.subprocess, "run",
-                              side_effect=subprocess.TimeoutExpired("pgrep", 5)),
-            mock.patch.object(smoke.subprocess, "run", return_value=subprocess.CompletedProcess([], 2, "", "")),
-        )
-        for failure in failures:
-            with failure, self.assertRaises(smoke.SmokeBlocked) as raised:
-                smoke.running_retroarch_pids()
-            self.assertEqual(raised.exception.stage, "pre-launch")
+        with (
+            mock.patch.object(smoke.platform, "system", return_value="Darwin"),
+            mock.patch.object(smoke.ctypes, "CDLL",
+                              side_effect=OSError("libproc unavailable")),
+            self.assertRaises(smoke.SmokeBlocked) as raised,
+        ):
+            smoke.running_retroarch_pids()
+        self.assertEqual(raised.exception.stage, "pre-launch")
 
-    def test_lister_maps_pgrep_exit_codes(self) -> None:
-        with mock.patch.object(smoke.subprocess, "run",
-                               return_value=subprocess.CompletedProcess([], 1, "", "")) as run:
-            self.assertEqual(smoke.running_retroarch_pids(), set())
-        self.assertEqual(run.call_args.args[0], ["/usr/bin/pgrep", "-x", "RetroArch"])
-        with mock.patch.object(smoke.subprocess, "run",
-                               return_value=subprocess.CompletedProcess([], 0, "4242\n4243\n", "")):
-            self.assertEqual(smoke.running_retroarch_pids(), {4242, 4243})
+        services = mock.Mock()
+        services.proc_listpids = mock.Mock(return_value=-1)
+        services.proc_pidpath = mock.Mock()
+        with (
+            mock.patch.object(smoke.platform, "system", return_value="Darwin"),
+            mock.patch.object(smoke.ctypes, "CDLL", return_value=services),
+            mock.patch.object(smoke.ctypes, "get_errno", return_value=1),
+            self.assertRaises(smoke.SmokeBlocked) as raised,
+        ):
+            smoke.running_retroarch_pids()
+        self.assertEqual(raised.exception.stage, "pre-launch")
+
+        services.proc_listpids = mock.Mock(return_value=1)
+        with (
+            mock.patch.object(smoke.platform, "system", return_value="Darwin"),
+            mock.patch.object(smoke.ctypes, "CDLL", return_value=services),
+            self.assertRaises(smoke.SmokeBlocked) as raised,
+        ):
+            smoke.running_retroarch_pids()
+        self.assertEqual(raised.exception.stage, "pre-launch")
+
+    def test_lister_maps_native_process_paths_and_exit_races(self) -> None:
+        services = mock.Mock()
+
+        def list_processes(_kind, _info, buffer, _capacity):
+            values = (4242, 4243, 4244)
+            pids = smoke.ctypes.cast(buffer, smoke.ctypes.POINTER(smoke.ctypes.c_int))
+            for index, pid in enumerate(values):
+                pids[index] = pid
+            return len(values) * smoke.ctypes.sizeof(smoke.ctypes.c_int)
+
+        def process_path(pid, buffer, _capacity):
+            paths = {
+                4242: b"/Applications/RetroArch.app/Contents/MacOS/RetroArch",
+                4243: b"/Applications/Other.app/Contents/MacOS/Other",
+            }
+            if pid == 4244:
+                smoke.ctypes.set_errno(3)  # ESRCH: exited after the PID snapshot.
+                return 0
+            value = paths[pid] + b"\0"
+            smoke.ctypes.memmove(buffer, value, len(value))
+            return len(value) - 1
+
+        services.proc_listpids = mock.Mock(side_effect=list_processes)
+        services.proc_pidpath = mock.Mock(side_effect=process_path)
+        with (
+            mock.patch.object(smoke.platform, "system", return_value="Darwin"),
+            mock.patch.object(smoke.ctypes, "CDLL", return_value=services),
+        ):
+            self.assertEqual(smoke.running_retroarch_pids(), {4242})
+        self.assertEqual(services.proc_listpids.call_args.args[:2], (1, 0))
+        self.assertEqual(services.proc_pidpath.call_count, 3)
+
+    def test_lister_fails_closed_when_a_process_path_is_unavailable(self) -> None:
+        services = mock.Mock()
+
+        def list_processes(_kind, _info, buffer, _capacity):
+            smoke.ctypes.cast(buffer, smoke.ctypes.POINTER(smoke.ctypes.c_int))[0] = 4242
+            return smoke.ctypes.sizeof(smoke.ctypes.c_int)
+
+        services.proc_listpids = mock.Mock(side_effect=list_processes)
+        services.proc_pidpath = mock.Mock(return_value=0)
+        with (
+            mock.patch.object(smoke.platform, "system", return_value="Darwin"),
+            mock.patch.object(smoke.ctypes, "CDLL", return_value=services),
+            mock.patch.object(smoke.ctypes, "get_errno", return_value=1),
+            self.assertRaises(smoke.SmokeBlocked) as raised,
+        ):
+            smoke.running_retroarch_pids()
+        self.assertEqual(raised.exception.stage, "pre-launch")
 
     def test_quit_uses_osascript_only_when_started_pid_is_the_sole_instance(self) -> None:
         process = self.Running(pid=4321)
@@ -3689,6 +7025,139 @@ class SingleInstanceTest(unittest.TestCase):
         run.assert_not_called()
         self.assertTrue(process.terminated)
 
+
+class OwnedPIDActivationTests(unittest.TestCase):
+    """Visible activation must stay bound to one live, exact frontend PID."""
+
+    class Running:
+        def __init__(self, pid: object = 4321) -> None:
+            self.pid = pid
+            self.alive = True
+
+        def poll(self):
+            return None if self.alive else 1
+
+    def test_invalid_or_dead_owned_pid_refuses_before_enumerating(self) -> None:
+        for pid in (None, True, 0, -1, "4321"):
+            with self.subTest(pid=pid):
+                process = self.Running(pid)
+                with (mock.patch.object(smoke, "running_retroarch_pids") as pids,
+                      mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate):
+                    self.assertFalse(smoke.activate_owned_frontend_pid(process))
+                pids.assert_not_called()
+                activate.assert_not_called()
+
+        process = self.Running()
+        process.alive = False
+        with (mock.patch.object(smoke, "running_retroarch_pids") as pids,
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate):
+            self.assertFalse(smoke.activate_owned_frontend_pid(process))
+        pids.assert_not_called()
+        activate.assert_not_called()
+
+    def test_activation_requires_the_owned_pid_to_be_the_sole_preexisting_frontend(self) -> None:
+        for pids_before in (set(), {9999}, {4321, 9999}):
+            with self.subTest(pids_before=pids_before), \
+                    mock.patch.object(smoke, "running_retroarch_pids", return_value=pids_before), \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate:
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+            activate.assert_not_called()
+
+    def test_unavailable_pre_activation_process_readback_fails_closed(self) -> None:
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=smoke.SmokeBlocked("pre-launch", "unavailable")),
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit") as activate):
+            self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+        activate.assert_not_called()
+
+    def test_activation_requires_the_same_sole_frontend_afterward(self) -> None:
+        for pids_after in (set(), {9999}, {4321, 9999}):
+            with self.subTest(pids_after=pids_after), \
+                    mock.patch.object(smoke, "running_retroarch_pids",
+                                      side_effect=({4321}, pids_after)), \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                      return_value=True) as activate:
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+            activate.assert_called_once_with(4321)
+
+    def test_activation_requires_owned_process_to_remain_alive(self) -> None:
+        process = self.Running()
+
+        def activate(_pid):
+            process.alive = False
+            return True
+
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=({4321}, {4321})),
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                side_effect=activate)):
+            self.assertFalse(smoke.activate_owned_frontend_pid(process))
+
+    def test_activation_timeout_or_dispatch_exception_fails_closed(self) -> None:
+        for failure in (subprocess.TimeoutExpired(["/usr/bin/swift"], 8),
+                        OSError("Swift unavailable")):
+            with self.subTest(failure=type(failure).__name__), \
+                    mock.patch.object(smoke, "running_retroarch_pids", return_value={4321}), \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                      side_effect=failure):
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+
+    def test_post_activation_process_snapshot_runs_after_false_or_raised_dispatch(self) -> None:
+        for failure in (False, OSError("AppKit dispatch failed")):
+            with self.subTest(failure=failure), \
+                    mock.patch.object(smoke, "running_retroarch_pids",
+                                      side_effect=({4321}, {4321})) as pids, \
+                    mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                      return_value=False,
+                                      side_effect=failure if isinstance(failure, Exception) else None):
+                self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+            self.assertEqual(pids.call_count, 2)
+
+    def test_post_activation_snapshot_detects_extra_pid_even_when_dispatch_fails(self) -> None:
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=({4321}, {4321, 9999})) as pids,
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                return_value=False)):
+            self.assertFalse(smoke.activate_owned_frontend_pid(self.Running()))
+        self.assertEqual(pids.call_count, 2)
+
+    def test_appkit_activation_requires_successful_dispatch_and_frontmost_pid_readback(self) -> None:
+        for returncode in (4, 5):
+            with self.subTest(returncode=returncode), \
+                    mock.patch.object(smoke.sys, "platform", "darwin"), \
+                    mock.patch.object(smoke.subprocess, "run",
+                                      return_value=subprocess.CompletedProcess([], returncode)) as run:
+                self.assertFalse(smoke._activate_owned_pid_with_appkit(4321))
+
+            command = run.call_args.args[0]
+            self.assertEqual(command[:2], ["/usr/bin/swift", "-e"])
+            source = command[2]
+            self.assertIn("NSRunningApplication(processIdentifier: pid)", source)
+            self.assertIn("app.activate(options: [.activateIgnoringOtherApps])", source)
+            self.assertIn("NSWorkspace.shared.frontmostApplication?.processIdentifier == pid", source)
+            self.assertIn("RunLoop.current.run(until:", source)
+            self.assertEqual(run.call_args.kwargs["env"]["GLUEYNEO_TARGET_PID"], "4321")
+            self.assertEqual(run.call_args.kwargs["timeout"],
+                             smoke.OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS)
+
+    def test_appkit_activation_timeout_fails_closed_without_running_ui_code_in_test(self) -> None:
+        with (mock.patch.object(smoke.sys, "platform", "darwin"),
+              mock.patch.object(smoke.subprocess, "run",
+                                side_effect=subprocess.TimeoutExpired(["/usr/bin/swift"], 8)) as run):
+            self.assertFalse(smoke._activate_owned_pid_with_appkit(4321))
+        self.assertEqual(run.call_args.args[0][:2], ["/usr/bin/swift", "-e"])
+        self.assertEqual(run.call_args.kwargs["timeout"],
+                         smoke.OWNED_PID_ACTIVATION_PROCESS_TIMEOUT_SECONDS)
+
+    def test_success_requires_exact_before_and_after_snapshots_and_appkit_confirmation(self) -> None:
+        process = self.Running()
+        with (mock.patch.object(smoke, "running_retroarch_pids",
+                                side_effect=({4321}, {4321})) as pids,
+              mock.patch.object(smoke, "_activate_owned_pid_with_appkit",
+                                return_value=True) as activate):
+            self.assertTrue(smoke.activate_owned_frontend_pid(process))
+        self.assertEqual(pids.call_count, 2)
+        activate.assert_called_once_with(4321)
 
 class OuterTimeoutTest(unittest.TestCase):
     """E6: an outer runner timeout must not orphan the launched frontend (uses a fake executable)."""
@@ -4124,7 +7593,7 @@ Sensitive unrelated line: private capture name
                         "indicator": "Library not loaded: /Users/private-person/private/lib.dylib",
                         "details": "private desktop session detail",
                     },
-                }),
+                }, indent=2),
             ]
         )
 
@@ -4731,6 +8200,800 @@ class LeaderSweepTest(unittest.TestCase):
 
 
 class InputOnlyReplayTests(unittest.TestCase):
+    def test_seed_consecutive_steps_follow_core_poll_before_audio_publication(self):
+        # Derived oracle: the seed/reset/release caller's four consecutive
+        # steps can expose the next audio row before the next last-key check.
+        # Skipping the source-required core poll is the negative control: only
+        # then does the predicted coalescing actually lose the second command.
+        for omit_core_poll in (False, True):
+            with self.subTest(omit_core_poll=omit_core_poll):
+                clock = [0.0]
+                masks = [64, 64, 64, 0]
+                pending = []
+                rows = []
+                phase = ["pause-poll"]
+                level = [False]
+                old = [False]
+                trace = []
+                def poll():
+                    level[0] = False
+                    if pending:
+                        pending.clear()
+                        level[0] = True
+                def read_log(_path):
+                    trace.append((phase[0], len(rows), old[0]))
+                    if phase[0] == "check":
+                        trigger = level[0] and not old[0]
+                        old[0] = level[0]
+                        phase[0] = "core-poll" if trigger else "pause-poll"
+                    elif phase[0] == "core-poll":
+                        if not omit_core_poll:
+                            poll()
+                        phase[0] = "publish"
+                    elif phase[0] == "publish":
+                        rows.append(masks[len(rows)])
+                        phase[0] = "check"
+                    else:
+                        poll()
+                        phase[0] = "check"
+                    return b"".join(
+                        (f"[libretro INFO] glueyneo: MVS audio frame: {index} {mask} "
+                         "202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n").encode()
+                        for index, mask in enumerate(rows, 1))
+                with mock.patch.object(smoke, "read_frontend_log", side_effect=read_log), \
+                        mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                        mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                        mock.patch.object(smoke.time, "sleep", side_effect=lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+                    for index, mask in enumerate(masks):
+                        pending.append("FRAMEADVANCE")
+                        if omit_core_poll and index == 1:
+                            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                                smoke.wait_for_private_frontend_frame_rows(Path("owned.log"), object(), index + 1,
+                                                                          min(120.0, clock[0] + 2.0))
+                            break
+                        result = smoke.wait_for_private_frontend_frame_rows(
+                            Path("owned.log"), object(), index + 1, min(120.0, clock[0] + 2.0))
+                        self.assertEqual(len(result), index + 1)
+                        self.assertEqual(result[-1]["sampled_mask"], mask)
+                    self.assertEqual(rows, masks[:1] if omit_core_poll else masks)
+                    self.assertTrue(any(event[0] == "publish" and event[2] for event in trace),
+                                    "the next command may be queued before the old last-key flag clears")
+
+    def test_active_pause_query_uses_only_its_owned_reply_stream(self):
+        process = mock.Mock(stdin=io.BytesIO())
+        owner = smoke.OwnedActiveSceneInput(
+            process, Path("core.log"), Path("reply.log"), Path("slot.replay0"),
+            Path("slot.state"), deadline=123.0)
+        reply = "GET_STATUS PAUSED model,crc32=0"
+        with mock.patch.object(smoke, "read_frontend_log", return_value=b"previous") as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke, "wait_for_frontend_stdin_reply", return_value=reply) as wait:
+            self.assertEqual(owner.query("GET_STATUS"), reply)
+        read.assert_called_once_with(Path("reply.log"))
+        wait.assert_called_once_with(Path("reply.log"), command="GET_STATUS", previous_size=8,
+                                     process=process, deadline=123.0)
+        self.assertEqual(process.stdin.getvalue(), b"GET_STATUS\n")
+        self.assertEqual(owner.log, Path("core.log"))
+        self.assertTrue(owner.process_local)
+        self.assertEqual(owner.requests, ["GET_STATUS"])
+        self.assertEqual(owner.replies, [reply])
+
+    def test_private_pause_uses_version_and_stable_exact_audio(self):
+        for scenario in ("stable", "running", "partial", "empty", "exited", "expired",
+                         "exit-after-reply", "late-reply"):
+            with self.subTest(scenario=scenario):
+                clock = [0.0]
+                process = object()
+                owner = mock.Mock(process=process, log=Path("owned.log"), deadline=1.0,
+                                  process_local=True)
+                collector = mock.Mock()
+                # Sparse V remains constant for >0.25s despite ongoing core rows.
+                collector.drain.return_value = [{"event_kind": "V", "successful_video_sequence": 32}]
+                counts = [32]
+                queries = []
+                reads = []
+
+                def query(command):
+                    self.assertEqual(command, "VERSION")
+                    queries.append(command)
+                    clock[0] += 0.1
+                    return "VERSION"
+
+                owner.query.side_effect = query
+
+                def snapshot(*_args):
+                    if scenario == "partial":
+                        raise smoke.SmokeBlocked(
+                            "observations", "live audio frame snapshot exceeded its fixed boundary")
+                    if scenario == "empty":
+                        reads.append(1)
+                        return []
+                    reads.append(1)
+                    if scenario == "running" and len(reads) <= 2:
+                        counts[0] += 1
+                    return [{"sequence": i, "sampled_mask": 0}
+                            for i in range(1, counts[0] + 1)]
+
+                if scenario == "expired":
+                    clock[0] = 2.0
+                elif scenario == "late-reply":
+                    owner.deadline = 0.05
+                with mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                        mock.patch.object(smoke.time, "sleep",
+                                          side_effect=lambda seconds: clock.__setitem__(
+                                              0, clock[0] + seconds)), \
+                        mock.patch.object(smoke, "frontend_exited", side_effect=lambda _process: (
+                            scenario == "exited" or
+                            (scenario == "exit-after-reply" and bool(queries)))), \
+                        mock.patch.object(smoke, "read_live_frontend_audio_frame_snapshot",
+                                          side_effect=snapshot) as read:
+                    if scenario in ("stable", "running"):
+                        self.assertEqual(
+                            smoke._wait_for_private_paused_mvs_frontend(owner, collector), 32)
+                    else:
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke._wait_for_private_paused_mvs_frontend(owner, collector)
+                if scenario in ("stable", "running"):
+                    self.assertEqual(queries, ["VERSION"])
+                    self.assertGreaterEqual(len(reads), 4 if scenario == "running" else 2)
+                if scenario in ("exited", "expired"):
+                    owner.query.assert_not_called()
+                    read.assert_not_called()
+                elif scenario in ("exit-after-reply", "late-reply"):
+                    self.assertEqual(len(queries), 1)
+                    read.assert_not_called()
+                elif scenario == "empty":
+                    self.assertEqual(queries, ["VERSION"])
+                    self.assertGreaterEqual(len(reads), 2)
+
+    def test_fresh_exporter_pause_advance_save_lifetime_preserves_frontend_cap(self):
+        # Derived oracle: pinned RA69a4f runloop.c PAUSE renders cached video
+        # (spending --max-frames), FRAMEADVANCE idle polls/sleeps without video,
+        # and PAUSE_TOGGLE clears that special mode before HALT_REPLAY/SAVE_STATE.
+        # Drive the real exporter, row waiters, pause waiter and save helper.
+        # Only the external frontend/file callbacks are modeled; no app launches.
+        for capture_sequence in (181, 182, 3433, 3434):
+            scenarios = [(delay, "complete") for delay in (0.0, 6.0)]
+            if capture_sequence in (181, 3433):
+                scenarios += [(0.0, "async_release_suffix")]
+            if capture_sequence in (181, 182):
+                scenarios += [(6.0, "buffered_mirror")]
+            if capture_sequence == 181:
+                scenarios += [(6.0, tail) for tail in (
+                    "unrelated", "incomplete_baseline", "incomplete_capture", "overshoot", "wrong_save",
+                    "buffered_mirror_suffix", "incomplete_suffix_baseline", "incomplete_suffix_row",
+                    "overshoot_suffix", "wrong_suffix_mask")]
+            for observation_delay, tail_mode in scenarios:
+                with self.subTest(capture=capture_sequence, delay=observation_delay, tail=tail_mode), \
+                        tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary).resolve()
+                    observed = root / "glueyneo_libretro_observed.dylib"
+                    observed.write_bytes(b"synthetic observed pin")
+                    observed_digest = smoke.sha256(observed)
+                    prefix = [0] * capture_sequence
+                    prefix[8:11] = [64, 64, 0]
+                    context = {"content": "synthetic.gnmv", "capture_frame": capture_sequence - 1,
+                               "masks": [*prefix, 64, 0, 128, 0]}
+                    private_mem = RetroArchStateContainerTests._mvs_state((1, 2, 3, 4, 5, 6))
+                    startup_mem = RetroArchStateContainerTests._mvs_state((7, 8, 9, 10, 11, 12))
+                    identity = {"core_sha256": "c" * 64}
+                    owners = []
+                    clock = [0.0]
+                    audio_reads = []
+                    exporter_readers = []
+                    through_suffix = "suffix" in tail_mode
+                    asynchronous = tail_mode == "async_release_suffix"
+                    future_masks = context["masks"][capture_sequence:]
+
+                    class Frontend(smoke.OwnedContinuationFrontend):
+                        def __init__(self, args, **kwargs):
+                            super().__init__(args, **kwargs)
+                            owners.append(self)
+                            self.process = self
+                            self.pid = 731
+                            self.returncode = None
+                            self.stdin = self
+                            self.closed = False
+                            self.deadline = 120.0
+                            self.config_digest = "a" * 64
+                            self.rows = []
+                            self.video_frames = 0
+                            self.paused = False
+                            self.special_pause = False
+                            self.replay = True
+                            self.saved_at = None
+                            self.save_history = []
+                            self.commands = []
+                            self.delayed = False
+                            self.is_importer = len(owners) == 2
+                            self.suffix_started = False
+                            self.suffix_base = 1
+                            self.pending_payloads = []
+                            self.command_frameadvance = False
+                            self.old_frameadvance = False
+                            self.phase = "check"
+                            self.lifecycle = []
+
+                        def start(self):
+                            self.core_frame()
+
+                        def ready(self, _invocation):
+                            return {}
+
+                        def core_frame(self):
+                            sequence = len(self.rows) + 1
+                            mask = prefix[sequence - 1] if self.replay else 0
+                            if self.is_importer:
+                                mask = future_masks[sequence - self.suffix_base - 1] if self.suffix_started else 0
+                                if tail_mode == "wrong_suffix_mask" and self.suffix_started:
+                                    mask ^= 64
+                            self.rows.append({"sequence": sequence, "sampled_mask": mask})
+                            self.video_frames += 1
+
+                        def idle(self, seconds):
+                            if tail_mode != "complete" and not asynchronous:
+                                seconds = max(seconds, 1.0)  # Bounded simulated deadline, no real sleep.
+                            clock[0] += seconds
+                            if self.paused and not self.special_pause:
+                                # Six seconds of ordinary 60Hz redraws exhaust
+                                # the original 180-frame lead without guest work.
+                                self.video_frames += int(seconds * 60)
+                            if self.video_frames >= self.frame_limit:
+                                self.returncode = 0
+
+                        def write(self, payload):
+                            if asynchronous:
+                                # Pipe delivery cannot synchronously publish a
+                                # core row. Poll/check/core/row are separate.
+                                self.pending_payloads.append(payload)
+                                return len(payload)
+                            return self.apply_commands(payload)
+
+                        def apply_commands(self, payload):
+                            for command in payload.decode("ascii").splitlines():
+                                self.commands.append(command)
+                                if command == "PAUSE_TOGGLE":
+                                    self.paused = not self.paused
+                                    self.special_pause = False
+                                elif command == "FRAMEADVANCE":
+                                    self.paused = self.special_pause = True
+                                    self.core_frame()
+                                    if tail_mode == "overshoot" or (
+                                            self.is_importer and tail_mode == "overshoot_suffix"):
+                                        self.core_frame()
+                                elif command == "PLAY_REPLAY_SLOT 0":
+                                    self.suffix_started = True
+                                    self.suffix_base = len(self.rows)
+                                elif not self.special_pause and command == "HALT_REPLAY":
+                                    self.replay = False
+                                elif not self.special_pause and command == "SAVE_STATE":
+                                    self.saved_at = len(self.rows)
+                                    self.save_history.append(self.saved_at)
+                            # One stdin poll handles the atomic save sequence
+                            # before the following core_run. The fail sentinel
+                            # must therefore be replaced by one neutral sample.
+                            if not self.paused and self.saved_at is not None and not self.is_importer:
+                                self.core_frame()
+                            return len(payload)
+
+                        def poll_commands(self):
+                            # Pinned input_driver.c6421 clears before poll;
+                            # command.c302 reads/drains before parsing/replies.
+                            self.command_frameadvance = False
+                            pending, self.pending_payloads = self.pending_payloads, []
+                            for payload in pending:
+                                for command in payload.decode("ascii").splitlines():
+                                    if command == "FRAMEADVANCE":
+                                        self.commands.append(command)
+                                        self.command_frameadvance = True
+                                    else:
+                                        self.apply_commands((command + "\n").encode("ascii"))
+
+                        def progress(self):
+                            if not asynchronous:
+                                return
+                            self.lifecycle.append((self.phase, len(self.rows), self.old_frameadvance))
+                            if self.phase == "check":
+                                # runloop.c5644 collects prior polled flags,
+                                # 6583-6602 computes edge and updates last-key.
+                                trigger = self.command_frameadvance and not self.old_frameadvance
+                                self.old_frameadvance = self.command_frameadvance
+                                if trigger:
+                                    self.paused = self.special_pause = True
+                                self.phase = "core-poll" if trigger or not self.paused else "pause-poll"
+                            elif self.phase == "core-poll":
+                                self.poll_commands()
+                                self.phase = "publish"
+                            elif self.phase == "publish":
+                                # Core input poll is BEFORE log publication
+                                # (libretro_core.c1318/1459), never after it.
+                                self.core_frame()
+                                self.phase = "check"
+                            else:
+                                self.poll_commands()
+                                self.phase = "check"
+
+                        def flush(self):
+                            pass
+
+                        def quit(self, _timeout):
+                            if through_suffix and not self.is_importer:
+                                self.returncode = 0
+                                return 0
+                            if self.is_importer:
+                                # Full raw decoding now follows positive death;
+                                # this protocol-only model stops at that boundary.
+                                raise RuntimeError("offline exact suffix completed")
+                            raise RuntimeError("offline exact exporter completed")
+
+                        def query(self, command):
+                            self.send(command)
+                            while self.pending_payloads:
+                                self.progress()
+                            return (f"GET_STATUS {'PAUSED' if self.paused else 'PLAYING'} model,crc32=0"
+                                    if command == "GET_STATUS" else command)
+
+                        def cleanup(self):
+                            pass
+
+                    class Collector:
+                        def __init__(self, _process, _log, invocation):
+                            self.invocation_id = invocation
+                            self.process = None
+                            self.owner = owners[-1]
+
+                        def drain(self):
+                            owner = self.owner
+                            owner.progress()
+                            if owner.returncode is not None:
+                                raise smoke.SmokeBlocked("observations", "frontend exited before capture evidence")
+                            return [{"event_kind": "V", "sampled_mask": owner.rows[-1]["sampled_mask"],
+                                     "successful_video_sequence": len(owner.rows)}]
+
+                    def read_log(path, **_kwargs):
+                        owner = next(item for item in owners if path in (item.log, item.process_log))
+                        if owner.returncode is None:
+                            owner.progress()
+                        # Advance the running prefix to the existing checkpoint.
+                        checkpoint = max(1, capture_sequence - smoke.PROCESS_LOCAL_PAUSE_LEAD_FRAMES)
+                        while not owner.is_importer and not owner.paused and len(owner.rows) < checkpoint:
+                            owner.core_frame()
+                        encoded = b"".join(
+                            (f"[INFO] [Audio] pending frontend message\n"
+                             f"[libretro INFO] glueyneo: MVS audio frame: "
+                             f"{row['sequence']} {row['sampled_mask']} 202752 811 0 "
+                             "135168 0 0 0 1 1 0 0 0 1 1 128 7000\n").encode()
+                            for row in owner.rows)
+                        if owner.paused and (owner.saved_at is None or owner.is_importer):
+                            if owner.is_importer and (
+                                    tail_mode == "incomplete_suffix_baseline" or
+                                    (tail_mode == "incomplete_suffix_row" and owner.suffix_started
+                                     and len(owner.rows) > 1)):
+                                return encoded[:-8]
+                            if tail_mode in ("buffered_mirror", "buffered_mirror_suffix"):
+                                # RA69a4f verbosity.c flushes owned fp after
+                                # vfprintf, but its macOS printf mirror has no
+                                # flush. No new guest callback is available to
+                                # complete that mirror while special-paused.
+                                self.assertIn(path, (owner.log, owner.process_log))
+                                return encoded[:-8] if path == owner.process_log else encoded
+                            if tail_mode == "incomplete_baseline" or (
+                                    tail_mode == "incomplete_capture" and
+                                    len(owner.rows) == capture_sequence):
+                                return encoded[:-8]
+                            return encoded + b"[INFO] [Audio] pending frontend message"
+                        return encoded
+
+                    def snapshot(*args):
+                        audio_reads.append((args[0], args[1].log))
+                        rows = original_snapshot(*args)
+                        owner = owners[0]
+                        if not owner.delayed:
+                            owner.delayed = True
+                            owner.idle(observation_delay)
+                        return rows
+
+                    def save_records(_encoded):
+                        owner = owners[-1]
+                        return [("S", (1, count + int(tail_mode == "wrong_save")))
+                                for count in owner.save_history]
+
+                    def wait_save_records(*_args, **_kwargs):
+                        if asynchronous and _args[1] == "S":
+                            for _ in range(8):
+                                if len(owners[-1].save_history) >= _args[2]:
+                                    break
+                                owners[-1].progress()
+                        return save_records(b"")
+
+                    def read_state(*_args):
+                        return {"container": b"rastate",
+                                "mem": startup_mem if owners[-1].is_importer else private_mem,
+                                "container_sha256": "b" * 64, "mem_sha256": "c" * 64}
+
+                    original_snapshot = smoke.read_live_frontend_audio_frame_snapshot
+                    original_row_wait = smoke.wait_for_private_frontend_frame_rows
+
+                    def wait_rows(*args, **kwargs):
+                        audio_reads.append((args[0], args[1].log))
+                        if args[1] is owners[0]:
+                            exporter_readers.append(kwargs.get("frame_reader"))
+                        return original_row_wait(*args, **kwargs)
+
+                    with contextlib.ExitStack() as stack:
+                        for name, value in (
+                                ("_private_state_scene", context),
+                                ("_continuation_identity", (
+                                    Path("retroarch"), Path("core"), Path("game.gnmv"),
+                                    observed, identity,
+                                    observed_digest, "e" * 64, "f" * 64)),
+                                ("_validate_private_state_content_binding", None),
+                                ("refuse_stacked_launch", None),
+                                ("effective_frontend_configuration_sha256", "a" * 64),
+                                ("_read_owned_process_start", "owned-start"),
+                                ("sampled_mvs_masks", prefix),
+                                ("extract_rastate_mem", private_mem),
+                                ("invoke_independent_reset_prefix_state", {"state": private_mem}),
+                                ("_invoke_independent_neutral_tail", private_mem)):
+                            stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+                        stack.enter_context(mock.patch.object(smoke, "OwnedContinuationFrontend", Frontend))
+                        stack.enter_context(mock.patch.object(smoke, "_wait_for_private_rastate", side_effect=read_state))
+                        stack.enter_context(mock.patch.object(smoke, "MVSObservationCollector", Collector))
+                        stack.enter_context(mock.patch.object(smoke, "read_frontend_log", side_effect=read_log))
+                        stack.enter_context(mock.patch.object(smoke, "_frontend_frame_log_identity", return_value=(1, 1)))
+                        stack.enter_context(mock.patch.object(smoke, "continuation_marker_records", side_effect=save_records))
+                        stack.enter_context(mock.patch.object(
+                            smoke, "_wait_continuation_event_count", side_effect=wait_save_records))
+                        stack.enter_context(mock.patch.object(
+                            smoke, "frontend_exited", side_effect=lambda process: process.returncode is not None))
+                        stack.enter_context(mock.patch.object(
+                            smoke, "read_live_frontend_audio_frame_snapshot", side_effect=snapshot))
+                        stack.enter_context(mock.patch.object(
+                            smoke, "wait_for_private_frontend_frame_rows", side_effect=wait_rows))
+                        stack.enter_context(mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]))
+                        stack.enter_context(mock.patch.object(smoke.time, "sleep", side_effect=lambda seconds: owners[0].idle(seconds)))
+                        if through_suffix:
+                            for name, value in (
+                                    ("running_retroarch_pids", set()),
+                                    ("_wait_continuation_restore_boundary",
+                                     {"executed_cycles": 202752,
+                                      "completed_frames": 2,
+                                      "payload_bytes": len(private_mem),
+                                      "successful_video_sequence": 1,
+                                      "restore_channel": "owned-logfile",
+                                      "channel_identity": (1, 1),
+                                      "pre_pause_video": {"successful_video_sequence": 1}}),
+                                    ("wait_for_continuation_restore_states", [private_mem]),
+                                    ("completed_continuation_frame_count", 0),
+                                    ("wait_for_continuation_frame", None)):
+                                stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+                            stack.enter_context(mock.patch.object(
+                                smoke, "_wait_mvs_event",
+                                side_effect=AssertionError(
+                                    "the paused importer must not wait for a post-restore video")))
+                            decode = stack.enter_context(mock.patch.object(
+                                smoke, "parse_continuation_observations",
+                                side_effect=AssertionError("full raw decoding preceded importer death")))
+                        rejection = {
+                            "incomplete_baseline": "fixed boundary",
+                            "incomplete_capture": "fixed boundary",
+                            "overshoot": "FRAMEADVANCE diverged",
+                            "wrong_save": "exact neutral replay boundary",
+                            "incomplete_suffix_baseline": "fixed boundary",
+                            "incomplete_suffix_row": "fixed boundary",
+                            "overshoot_suffix": "outside the fixed schedule",
+                            "wrong_suffix_mask": "outside the fixed schedule",
+                        }.get(tail_mode)
+                        expected_error = smoke.SmokeBlocked if rejection else RuntimeError
+                        with self.assertRaisesRegex(expected_error, rejection or (
+                                "offline exact suffix completed" if through_suffix else "offline exact exporter completed")):
+                            smoke._run_private_state_transaction(
+                                argparse.Namespace(witness=Path("witness"), timeout=120), root,
+                                {"invocation_id": "a" * 24},
+                                production_control={"frontend_unloaded": True, "identity": identity})
+
+                    owner = owners[0]
+                    if rejection:
+                        if tail_mode != "wrong_save" and not through_suffix:
+                            self.assertIsNone(owner.saved_at, "incomplete/overshooting rows must never reach save")
+                        if through_suffix:
+                            expected_steps = 0 if tail_mode == "incomplete_suffix_baseline" else 1
+                            self.assertEqual(owners[1].commands.count("FRAMEADVANCE"), expected_steps,
+                                             "rejected suffix evidence must not cause blind extra steps")
+                        continue
+                    self.assertTrue(audio_reads)
+                    self.assertTrue(exporter_readers)
+                    self.assertTrue(all(isinstance(reader, smoke.PrivateFrontendFrameRows)
+                                        and reader is exporter_readers[0] for reader in exporter_readers),
+                                    "the exporter must reuse one invocation-local validated prefix")
+                    self.assertTrue(all(actual == owned for actual, owned in audio_reads),
+                                    "every exact audio count must share the owned MVS logfile")
+                    if through_suffix:
+                        importer = owners[1]
+                        self.assertEqual([row["sampled_mask"] for row in importer.rows],
+                                         [0] * importer.suffix_base + future_masks)
+                        self.assertEqual(importer.commands.count("FRAMEADVANCE"), 4)
+                        self.assertEqual(importer.frame_limit,
+                                         smoke.CONTINUATION_IMPORT_FRAME_CEILING)
+                        self.assertEqual(importer.deadline, 120.0)
+                        self.assertEqual(importer.save_history,
+                                         [importer.suffix_base, importer.suffix_base + 4])
+                        self.assertEqual([command for command in importer.commands
+                                          if command != "GET_STATUS"][-3:],
+                                         ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
+                        decode.assert_not_called()
+                    self.assertEqual(owner.saved_at, capture_sequence)
+                    self.assertEqual([row["sampled_mask"] for row in owner.rows], [*prefix, 0])
+                    self.assertFalse(owner.replay)
+                    if asynchronous:
+                        for item in owners:
+                            self.assertGreater(sum(event[0] == "pause-poll" for event in item.lifecycle), 1)
+                            self.assertGreater(sum(event[0] == "core-poll" for event in item.lifecycle), 1)
+                    self.assertEqual([command for command in owner.commands if command != "GET_STATUS"][-3:],
+                                     ["PAUSE_TOGGLE", "HALT_REPLAY", "SAVE_STATE"])
+                    self.assertLess(owner.video_frames, owner.frame_limit)
+                    self.assertEqual(owner.frame_limit, capture_sequence + 180)
+                    for session in owners:
+                        self.assertTrue(session.catalog_required)
+                        self.assertEqual(session.observed_core, observed)
+                        self.assertEqual(smoke._validate_private_continuation_catalog(
+                            session.config, observed_digest).read_bytes(), observed.read_bytes())
+                    self.assertEqual(owner.deadline, 120.0)
+                    self.assertLess(clock[0], owner.deadline)
+                    # Preserve the exact prefix plus hostile (non-neutral)
+                    # sentinel; successful halt must prevent its consumption.
+                    archived = list(owner.config.parent.rglob("*.halted"))
+                    self.assertEqual(len(archived), 1)
+                    self.assertEqual(archived[0].read_bytes(), smoke.mvs_input_replay_bytes(
+                        [*prefix, 32], dense_ranges=[(capture_sequence, capture_sequence + 1)],
+                        force_two_ports=True))
+                    if through_suffix:
+                        suffix_archived = list(importer.config.parent.rglob("*.halted"))
+                        self.assertEqual(len(suffix_archived), 1)
+                        self.assertEqual(suffix_archived[0].read_bytes(), smoke.mvs_input_replay_bytes(
+                            [0, *future_masks, 32], dense_from=1, dense_until=len(future_masks) + 2,
+                            force_two_ports=True))
+
+    def test_fresh_exporter_wires_bounded_capture_observations_for_long_prefix(self):
+        # Exercise the real transaction and writer, stopping at the launch seam.
+        # No frontend process or native witness is started by this test.
+        schedules = [(length, None) for length in
+                     (2, 1023, 1024, 1025, 3432, 3433, 3434)]
+        schedules += [(3433, policy) for policy in
+                      ("restore-history", "preserve-current")]
+        for capture_sequence, policy in schedules:
+            with self.subTest(capture_sequence=capture_sequence, policy=policy), \
+                    tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                observed = root / "glueyneo_libretro_observed.dylib"
+                observed.write_bytes(b"synthetic observed pin")
+                observed_digest = smoke.sha256(observed)
+                prefix = [0] * capture_sequence
+                for first, last, mask in (
+                        (2, 9, 1), (610, 619, 2), (1000, 1009, 64),
+                        (1500, 1509, 128), (2000, 2009, 1 << 10),
+                        (3000, 3009, (1 << 19) | 64), (3300, 3309, 32)):
+                    for sequence in range(first, min(last, capture_sequence - 1) + 1):
+                        prefix[sequence - 1] = mask
+                expected_masks = [*prefix, 32]
+                context = {"capture_frame": capture_sequence - 1,
+                           "masks": [*prefix, 64, 0, 128, 0]}
+                identity = {"core_sha256": "c" * 64}
+                owner = mock.Mock(process=None)
+                owner.start.side_effect = RuntimeError("offline exporter launch seam")
+                with contextlib.ExitStack() as stack:
+                    for name, value in (
+                            ("_private_state_scene", context),
+                            ("_continuation_identity", (
+                                Path("retroarch"), Path("core"), Path("game.gnmv"),
+                                observed, identity,
+                                observed_digest, "e" * 64, "f" * 64)),
+                            ("_validate_private_state_content_binding", None),
+                            ("refuse_stacked_launch", None),
+                            ("effective_frontend_configuration_sha256", "a" * 64),
+                            ("_prepare_private_policy_public_writer", {}),
+                            ("_run_private_policy_public_writer", {"state_mem": b"synthetic"})):
+                        stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+                    owner_factory = stack.enter_context(mock.patch.object(
+                        smoke, "OwnedContinuationFrontend", return_value=owner))
+                    with self.assertRaisesRegex(RuntimeError, "offline exporter launch seam"):
+                        smoke._run_private_state_transaction(
+                            argparse.Namespace(witness=Path("witness")), root,
+                            {"invocation_id": "a" * 24}, sram_policy=policy,
+                            production_control={"frontend_unloaded": True,
+                                                "identity": identity})
+                owner.start.assert_called_once_with()
+                owner.cleanup.assert_called_once_with()
+                self.assertTrue(owner_factory.call_args.kwargs["catalog_required"])
+                self.assertEqual(smoke._validate_private_continuation_catalog(
+                    owner_factory.call_args.kwargs["config"], observed_digest).read_bytes(), observed.read_bytes())
+                replay_paths = list(root.rglob("*.replay0"))
+                self.assertEqual(len(replay_paths), 1)
+                encoded = replay_paths[0].read_bytes()
+                self.assertEqual(len(encoded), 40 + 260 * (len(expected_masks) - 1))
+                dense_sequences = []
+                decoded_masks = [0]
+                mapping = {0: 64, 1: 256, 2: 1, 3: 2, 4: 4,
+                           5: 8, 6: 16, 7: 32, 8: 128, 9: 512}
+                for sequence in range(2, len(expected_masks) + 1):
+                    block = encoded[40 + (sequence - 2) * 260:
+                                    40 + (sequence - 1) * 260]
+                    self.assertEqual(block[:3], b"\0\x20\0")
+                    self.assertEqual(block[-1:], b"f")
+                    sampled = 0
+                    for port in range(2):
+                        for identifier in range(16):
+                            event = struct.unpack_from(
+                                "<BBBBHh", block, 3 + (port * 16 + identifier) * 8)
+                            self.assertEqual(event[:5], (port, 1, 0, 0, identifier))
+                            value = event[-1]
+                            self.assertIn(value, (0, 1))
+                            if port == 0 and identifier == 14:
+                                if value:
+                                    dense_sequences.append(sequence)
+                            elif identifier in mapping:
+                                sampled |= (mapping[identifier] << (10 * port)) * value
+                            else:
+                                self.assertEqual(value, 0)
+                    decoded_masks.append(sampled)
+                self.assertEqual(decoded_masks, expected_masks)
+                # Independent core contract: each transition can emit S plus
+                # three V rows; periodic video every 32 frames; B and R/P
+                # (including their V) add at most five records. Overcounting
+                # overlaps gives a safe bound, including the fail sentinel.
+                transitions = 1 + sum(left != right for left, right in
+                                      zip(expected_masks, expected_masks[1:]))
+                record_bound = (len(dense_sequences) + len(expected_masks) // 32 +
+                                transitions * 4 + 5)
+                self.assertLess(record_bound, smoke.MVS_OBSERVATION_LIMIT)
+                self.assertEqual(dense_sequences,
+                                 [capture_sequence, capture_sequence + 1])
+
+    def test_process_local_startup_and_frozen_active_replays_fit_private_byte_limit(self):
+        startup_masks = getattr(smoke, "compile_process_local_startup_hold_masks", None)
+        self.assertTrue(
+            callable(startup_masks),
+            "the process-local boot needs bounded held Coin/Start programs",
+        )
+
+        coin = startup_masks(1, 3600)
+        start = startup_masks(2, 3600)
+        self.assertEqual(coin, [0, *([1] * 3600)])
+        self.assertEqual(start, [0, *([2] * 3600)])
+
+        events = [(3001, 0x40), (3011, 0)]
+        active = smoke.compile_active_scene_callback_masks(events, 3600)
+        self.assertEqual(active, [0] * 3002 + [0x40] * 10 + [0] * 589)
+        active_ranges = smoke._process_local_active_dense_ranges(events, [], 3600)
+        self.assertEqual(active_ranges[-1], (3601, 3601))
+
+        schedules = (
+            ("coin", coin, [(2, 12)]),
+            ("start", start, [(2, 2)]),
+            ("active", active, active_ranges),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name, masks, dense_ranges in schedules:
+                with self.subTest(name=name):
+                    path = root / f"{name}.bsv"
+                    result = smoke.write_private_bsv_replay(
+                        path, masks, dense_ranges=dense_ranges)
+                    encoded = smoke.read_private_regular_file(
+                        path, smoke.PROCESS_LOCAL_REPLAY_MAX_BYTES)
+                    self.assertLessEqual(len(encoded), smoke.PROCESS_LOCAL_REPLAY_MAX_BYTES)
+                    self.assertEqual(result["bytes"], len(encoded))
+                    self.assertEqual(result["callback_sample_count"], len(masks) - 1)
+                    self.assertEqual(
+                        encoded,
+                        smoke.mvs_input_replay_bytes(
+                            masks, dense_ranges=dense_ranges, force_two_ports=True),
+                    )
+
+            active_bytes = (root / "active.bsv").read_bytes()
+
+            def l3(sequence):
+                offset = 40 + (sequence - 2) * 260 + 3 + 14 * 8
+                return struct.unpack_from("<BBBBHh", active_bytes, offset)[-1]
+
+            self.assertEqual([l3(sequence) for sequence in (3000, 3001, 3003, 3005, 3006)],
+                             [0, 1, 1, 1, 0])
+            self.assertEqual([l3(sequence) for sequence in (3600, 3601)], [0, 1])
+
+    def test_frozen_visual_windows_and_terminal_fit_observation_budget(self):
+        events = [(3001, 0x40), (3011, 0), (3488, 0x40), (3530, 0)]
+        captures = [3470, 3478, 3486, 3496, 3526, 3590]
+        ranges = smoke._process_local_active_dense_ranges(events, captures, 3600)
+        dense_active_rows = sum(last - first + 1 for first, last in ranges)
+        self.assertEqual(dense_active_rows, 181)
+        self.assertEqual(ranges[-1][1], 3601)
+        self.assertEqual(
+            sum(last - first + 1 for first, last in
+                smoke._process_local_active_dense_ranges(events, [], 3600)), 21)
+
+        # The production frontend command caps one owned process at 8,192
+        # frames. Capture windows cover 171 rows; four five-row event windows
+        # and a terminal row are added independently as a conservative bound.
+        # Then bound periodic, startup, and per-transition records separately.
+        periodic_video_rows = 8192 // 32
+        dense_active_upper_bound = 171 + 4 * 5 + 1
+        startup_dense_rows = (12 - 2 + 1) + 1
+        input_transitions = 9  # initial neutral, four startup, four active
+        worst_records = (periodic_video_rows + dense_active_upper_bound + startup_dense_rows +
+                         input_transitions * 4 + 2 + 2 + 1)
+        self.assertEqual(worst_records, 501)
+        self.assertLess(worst_records, smoke.MVS_OBSERVATION_LIMIT)
+        self.assertLess(worst_records * 90, smoke.MVS_OBSERVATION_LOG_LIMIT)
+
+    def test_sample_history_can_be_complete_while_video_callback_is_sparse(self):
+        invocation = "b" * 32
+        text = (
+            "glueyneo: mvs B 0 0 0 0\n"
+            "glueyneo: mvs S 1 0 0 0\n"
+            "glueyneo: mvs V 1 0 1 100\n"
+            "glueyneo: mvs S 3 32 1 100\n"
+            "glueyneo: mvs V 3 32 2 200\n")
+        records = smoke.parse_mvs_input_observations(text, invocation_id=invocation)
+        with self.assertRaisesRegex(smoke.SmokeBlocked, "incomplete replay input history"):
+            smoke.sampled_mvs_masks(
+                {"observations": records, "invocation_id": invocation}, 3)
+        self.assertEqual(smoke.sampled_mvs_masks(
+            {"observations": records, "invocation_id": invocation}, 3,
+            require_video_through_frame=False), [0, 0, 32])
+
+    def test_bsv1_encodes_full_twenty_bit_mvs_masks_on_both_ports(self):
+        masks = [0, (1 << 5) | (1 << 10) | (1 << 16), 1 << 11, 0]
+        try:
+            encoded = smoke.mvs_input_replay_bytes(
+                masks, dense_from=1, dense_until=4)
+        except smoke.SmokeBlocked as error:
+            self.fail(f"the input-only replay must encode both MVS ports: {error}")
+
+        self.assertEqual(struct.unpack('<10I', encoded[:40]), (0x42535632,1,0,0,0,0,0,0,0,0))
+        self.assertEqual(len(encoded), 40 + 260 * (len(masks) - 1))
+        mapping = {0:64, 1:256, 2:1, 3:2, 4:4, 5:8, 6:16, 7:32, 8:128, 9:512}
+        for frame, mask in enumerate(masks[1:], 2):
+            block = encoded[40 + (frame-2)*260:40+(frame-1)*260]
+            self.assertEqual(block[:3], b'\0\x20\0')
+            self.assertEqual(block[-1:], b'f')
+            for port in range(2):
+                port_mask = (mask >> (10 * port)) & 0x3ff
+                for identifier in range(16):
+                    event = struct.unpack_from(
+                        '<BBBBHh', block, 3 + (port * 16 + identifier) * 8)
+                    event_port, device, index, padding, key, value = event
+                    self.assertEqual((event_port, device, index, padding, key),
+                                     (port, 1, 0, 0, identifier))
+                    expected = (int(1 <= frame <= 4) if key == 14 and port == 0
+                                else int(bool(port_mask & mapping.get(key, 0))))
+                    self.assertEqual(value, expected, (frame, port, key))
+
+        for invalid in ((1 << 20), -1, True):
+            with self.subTest(invalid=invalid), self.assertRaises(smoke.SmokeBlocked):
+                smoke.mvs_input_replay_bytes(
+                    [0, invalid], dense_from=1, dense_until=1)
+
+    def test_bsv1_slot_replay_consumes_exact_suffix_and_releases_both_ports(self):
+        masks = [0x20, 0, 0x40, 0]
+        encoded = smoke.mvs_input_replay_bytes(
+            masks, dense_from=1, dense_until=len(masks),
+            include_first_frame=True, force_two_ports=True)
+        self.assertEqual(len(encoded), 40 + 260 * 4)
+        for frame, mask in enumerate(masks, 1):
+            block = encoded[40 + (frame - 1) * 260:40 + frame * 260]
+            self.assertEqual(block[:3], b'\0\x20\0')
+            for port in range(2):
+                for identifier in range(16):
+                    event = struct.unpack_from(
+                        '<BBBBHh', block, 3 + (port * 16 + identifier) * 8)
+                    self.assertEqual(event[:4], (port, 1, 0, 0))
+                    expected = int(bool(((mask >> (10 * port)) & 0x3ff) &
+                                        {0:64, 1:256, 2:1, 3:2, 4:4, 5:8,
+                                         6:16, 7:32, 8:128, 9:512}.get(identifier, 0)))
+                    if identifier == 14 and port == 0:
+                        expected = 1
+                    self.assertEqual(event[-1], expected, (frame, port, identifier))
+
     def test_bsv1_zero_state_keyed_masks_cover_all_queries_and_bounds(self):
         masks = [0, *[1 << bit for bit in range(10)], 1023, 0]
         encoded = smoke.mvs_input_replay_bytes(masks, dense_from=3, dense_until=8)
@@ -4753,6 +9016,544 @@ class InputOnlyReplayTests(unittest.TestCase):
             with self.assertRaises(smoke.SmokeBlocked):
                 smoke.mvs_input_replay_bytes(masks, dense_from=lo, dense_until=hi)
         self.assertEqual(len(smoke.mvs_input_replay_bytes([0]*8192,dense_from=1,dense_until=8192)),40+132*8191)
+
+    def test_bsv1_supports_separate_bounded_dense_observation_windows(self):
+        masks = [0] * 20
+        encoded = smoke.mvs_input_replay_bytes(masks, dense_ranges=[(3, 4), (10, 12)])
+        for frame in range(2, len(masks) + 1):
+            block = encoded[40 + (frame-2)*132:40 + (frame-1)*132]
+            observation = struct.unpack_from('<BBBBHh', block, 3 + 14*8)
+            self.assertEqual(observation[-1], int(frame in (3, 4, 10, 11, 12)), frame)
+        for ranges in ([], [(3, 4), (4, 5)], [(5, 4)], [(0, 1)], [(1, 21)]):
+            with self.subTest(ranges=ranges), self.assertRaises(smoke.SmokeBlocked):
+                smoke.mvs_input_replay_bytes(masks, dense_ranges=ranges)
+
+    def test_replay_event_video_requires_exact_source_sample_and_role_mask(self):
+        matcher = getattr(smoke, "_matching_replay_event_video", None)
+        self.assertTrue(callable(matcher), "replay event matching must bind an exact sample")
+        event = dict(target_frame=3488, mask=0, sample_sequence=4418,
+                     successful_video_sequence=4418)
+        records = [
+            dict(event_kind="V", sample_sequence=4388, sampled_mask=0,
+                 successful_video_sequence=4388),
+            dict(event_kind="V", sample_sequence=4418, sampled_mask=0,
+                 successful_video_sequence=4418),
+        ]
+        self.assertEqual(matcher(records, event, lower=4388, upper=4452), records[1])
+        for bad_event in (dict(event, mask=64), dict(event, sample_sequence=4419),
+                          dict(event, successful_video_sequence=4453)):
+            self.assertIsNone(matcher(records, bad_event, lower=4388, upper=4452))
+
+    def test_replay_dense_windows_stay_near_each_event_and_visual_capture(self):
+        ranges = smoke._bounded_replay_dense_ranges(
+            [dict(successful_video_sequence=value) for value in (105, 500, 505)],
+            origin=100, replay_length=1000, capture_frames=[100])
+        self.assertEqual(ranges, [(103, 107), (160, 232), (498, 507)])
+
+
+class LiveAudioFrameSnapshotTests(unittest.TestCase):
+    def test_incremental_target_wait_detaches_all_rows_only_once_at_target(self):
+        # Specified oracle: below-target polls validate bytes/counts without
+        # copying history; the target return includes overshoot and is detached.
+        copies = []
+
+        class CopyObservedRows(list):
+            def __iter__(self):
+                copies.append(len(self))
+                if self:
+                    self_test.assertGreaterEqual(len(self), 2,
+                                                 "below-target polls must not copy validated history")
+                return super().__iter__()
+
+        self_test = self
+        third = self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1)
+        fourth = self.SECOND.replace(b"frame: 2 ", b"frame: 4 ", 1)
+        snapshots = [b"", self.FIRST, self.FIRST + self.SECOND[:-8],
+                     self.FIRST + self.SECOND + third + fourth[:-8]]
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "core.log"
+            path.write_bytes(snapshots.pop(0))
+            reader = smoke.PrivateFrontendFrameRows(path)
+            reader.rows = CopyObservedRows()
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", return_value=0.0), \
+                    mock.patch.object(smoke.time, "sleep", side_effect=lambda _s: path.write_bytes(snapshots.pop(0))), \
+                    mock.patch.object(smoke, "read_frontend_log", wraps=smoke.read_frontend_log) as read:
+                rows = smoke.wait_for_private_frontend_frame_rows(
+                    path, mock.Mock(), 2, 1.0, frame_reader=reader)
+            self.assertEqual(read.call_count, 4, "every poll must read and validate actual bytes")
+            self.assertEqual(copies, [3], "copy all complete rows once, without slicing overshoot")
+            self.assertEqual([row["sequence"] for row in rows], [1, 2, 3])
+            self.assertEqual(rows, smoke.parse_frontend_audio_frame_records(
+                self.FIRST + self.SECOND + third))
+            rows[0]["sampled_mask"] = 99
+            rows[0]["chip"]["chip_clocks"] = 99
+            rows.pop()
+            _, later, pending = reader.read(path)
+            self.assertEqual([row["sequence"] for row in later], [1, 2, 3])
+            self.assertEqual(later[0]["sampled_mask"], 0)
+            self.assertEqual(later[0]["chip"]["chip_clocks"], 135168)
+            self.assertTrue(pending)
+
+    def test_incremental_rows_validate_only_appended_complete_lines(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "core.log"
+            reader = smoke.PrivateFrontendFrameRows(path)
+            path.write_bytes(self.FIRST + self.SECOND[:-8])
+            original = smoke.parse_live_frontend_audio_frame_snapshot
+            with mock.patch.object(smoke, "parse_live_frontend_audio_frame_snapshot", wraps=original) as parse:
+                _, rows, pending = reader.read(path)
+                self.assertEqual([row["sequence"] for row in rows], [1])
+                self.assertTrue(pending)
+                # Returned objects cannot mutate previously validated evidence.
+                rows[0]["sampled_mask"] = 99
+                rows[0]["chip"]["chip_clocks"] = 99
+                path.write_bytes(self.FIRST + self.SECOND)
+                _, rows, pending = reader.read(path)
+                self.assertEqual([row["sequence"] for row in rows], [1, 2])
+                self.assertEqual(rows[0]["sampled_mask"], 0)
+                self.assertEqual(rows[0]["chip"]["chip_clocks"], 135168)
+                self.assertFalse(pending)
+                self.assertEqual(parse.call_args_list[1], mock.call(self.SECOND, start_sequence=2))
+                reader.read(path)
+                self.assertEqual(parse.call_count, 2, "unchanged bytes require no numeric reparsing")
+
+    def test_live_snapshot_rebinds_to_the_current_epoch_after_a_guest_reset(self):
+        # The real seed log's first post-reset frame carries reset=0; the epoch
+        # restart is detected from the sequence returning to 1.
+        reset = (b"[libretro INFO] glueyneo: MVS audio frame: "
+                 b"1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
+        after = (b"[libretro INFO] glueyneo: MVS audio frame: "
+                 b"2 0 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n")
+        encoded = self.FIRST + self.SECOND + reset + after
+        rows, pending = smoke.parse_live_frontend_audio_frame_snapshot(encoded)
+        self.assertFalse(pending)
+        self.assertEqual([row["sequence"] for row in rows], [1, 2])
+        # Full-log evidence callers keep strict continuity and reject the restart.
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_frontend_audio_frame_records(encoded)
+
+    def test_incremental_rows_reject_rewrite_truncation_replacement_and_wrong_path(self):
+        for damage in ("rewrite", "truncate", "replace", "wrong-path"):
+            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST)
+                reader = smoke.PrivateFrontendFrameRows(path)
+                reader.read(path)
+                target = path
+                if damage == "rewrite":
+                    path.write_bytes(self.FIRST.replace(b" 202752 ", b" 202753 ") + self.SECOND)
+                elif damage == "truncate":
+                    path.write_bytes(self.FIRST[:-1])
+                elif damage == "replace":
+                    replacement = path.with_suffix(".new")
+                    replacement.write_bytes(self.FIRST + self.SECOND)
+                    replacement.replace(path)
+                else:
+                    target = path.with_suffix(".other")
+                    target.write_bytes(self.FIRST + self.SECOND)
+                with self.assertRaises(smoke.SmokeBlocked):
+                    reader.read(target)
+
+    def test_incremental_target_wait_checks_each_below_target_read(self):
+        # Specified oracle: a cached singleton cannot bypass byte, identity,
+        # regular-file, numeric or availability checks on its next poll.
+        for damage in ("rewrite", "truncate", "replace", "symlink", "malformed", "unavailable", "byte-limit"):
+            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST)
+                reader = smoke.PrivateFrontendFrameRows(path)
+
+                def damage_log(_seconds):
+                    if damage == "rewrite":
+                        path.write_bytes(self.FIRST.replace(b" 202752 ", b" 202753 ") + self.SECOND)
+                    elif damage == "truncate":
+                        path.write_bytes(self.FIRST[:-1])
+                    elif damage in ("replace", "symlink"):
+                        replacement = path.with_suffix(".new")
+                        replacement.write_bytes(self.FIRST + self.SECOND)
+                        if damage == "replace":
+                            replacement.replace(path)
+                        else:
+                            path.unlink()
+                            path.symlink_to(replacement)
+                    elif damage == "malformed":
+                        path.write_bytes(self.FIRST + self.SECOND.replace(b" 811 ", b" 813 "))
+                    elif damage == "unavailable":
+                        path.write_bytes(self.FIRST + b"glueyneo: MVS audio frame unavailable\n")
+                    else:
+                        path.write_bytes(self.FIRST + b"x" * smoke.MVS_FRONTEND_LOG_LIMIT)
+
+                with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                        mock.patch.object(smoke.time, "monotonic", return_value=0.0), \
+                        mock.patch.object(smoke.time, "sleep", side_effect=damage_log) as sleep, \
+                        mock.patch.object(reader, "snapshot", wraps=reader.snapshot) as snapshot:
+                    with self.assertRaises(smoke.SmokeBlocked):
+                        smoke.wait_for_private_frontend_frame_rows(
+                            path, mock.Mock(), 2, 1.0, frame_reader=reader)
+                sleep.assert_called_once()
+                snapshot.assert_not_called()
+
+    def test_incremental_progress_preserves_frame_limit_and_unrelated_tail(self):
+        def line(sequence):
+            return self.FIRST.replace(b"frame: 1 ", f"frame: {sequence} ".encode(), 1)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "core.log"
+            path.write_bytes(b"".join(line(sequence) for sequence in range(1, 8192)))
+            reader = smoke.PrivateFrontendFrameRows(path)
+            self.assertEqual(reader.read_progress(path), (8191, 8191))
+            with path.open("ab") as stream:
+                stream.write(line(8192))
+            self.assertEqual(reader.read_progress(path), (8192, 8192))
+            with path.open("ab") as stream:
+                stream.write(b"[INFO] unrelated complete message\n")
+            self.assertEqual(reader.read_progress(path), (8192, 8192))
+            with path.open("ab") as stream:
+                stream.write(line(8193))
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "inconsistent chip frame"):
+                reader.read_progress(path)
+
+    def test_incremental_target_wait_keeps_last_valid_diagnostic_without_final_copy(self):
+        for exited, times, reason, expected_reads in (
+                (False, [2.0], "fixed boundary", 0),
+                (True, [0.0], "frontend exited before", 0),
+                (False, [0.0, 0.0, 2.0], "fixed boundary", 1),
+                ([False, True], [0.0, 0.0, 0.1], "frontend exited before", 1)):
+            with self.subTest(exited=exited, times=times), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST + self.SECOND[:-8])
+                reader = smoke.PrivateFrontendFrameRows(path)
+                liveness = {"side_effect": exited} if isinstance(exited, list) else {"return_value": exited}
+                with mock.patch.object(smoke, "read_frontend_log", wraps=smoke.read_frontend_log) as read, \
+                        mock.patch.object(smoke, "frontend_exited", **liveness), \
+                        mock.patch.object(smoke.time, "monotonic", side_effect=times), \
+                        mock.patch.object(smoke.time, "sleep"), \
+                        mock.patch.object(reader, "snapshot", wraps=reader.snapshot) as snapshot:
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, reason) as caught:
+                        smoke.wait_for_private_frontend_frame_rows(
+                            path, mock.Mock(), 2, 1.0, frame_reader=reader)
+                diagnostic = caught.exception.diagnostic
+                self.assertEqual(diagnostic["row_wait_reads"], expected_reads)
+                self.assertEqual(diagnostic["snapshot_read"], bool(expected_reads))
+                self.assertEqual(diagnostic["complete_audio_frame_rows"], 1 if expected_reads else None)
+                self.assertEqual(diagnostic["last_complete_audio_sequence"], 1 if expected_reads else None)
+                self.assertEqual(diagnostic["row_wait_entry_budget_ms"], 0 if times[0] > 1.0 else 1000)
+                self.assertEqual(read.call_count, expected_reads)
+                snapshot.assert_not_called()
+
+    def test_incremental_row_wait_preserves_partial_malformed_overshoot_and_caps(self):
+        for suffix in (self.SECOND[:-8], self.SECOND,
+                       self.SECOND + self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1),
+                       self.SECOND.replace(b" 811 ", b" 813 ", 1),
+                       b"x" * (smoke.MVS_FRONTEND_LOG_LIMIT + 1)):
+            with self.subTest(size=len(suffix)), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "core.log"
+                path.write_bytes(self.FIRST)
+                reader = smoke.PrivateFrontendFrameRows(path)
+                reader.read(path)
+                path.write_bytes(self.FIRST + suffix)
+                with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                        mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 2.0]), \
+                        mock.patch.object(smoke.time, "sleep"):
+                    if suffix in (self.SECOND, self.SECOND + self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1)):
+                        rows = smoke.wait_for_private_frontend_frame_rows(path, mock.Mock(), 2, 1.0, frame_reader=reader)
+                        self.assertEqual(len(rows), 2 if suffix == self.SECOND else 3)
+                    else:
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke.wait_for_private_frontend_frame_rows(path, mock.Mock(), 2, 1.0, frame_reader=reader)
+
+    def test_row_timeout_retains_last_valid_count_and_entry_budget_without_extra_read(self):
+        for budget in (0.025, 2.0):
+            with self.subTest(budget=budget), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + self.SECOND[:-8]) as read, \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 3.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                with self.assertRaises(smoke.SmokeBlocked) as caught:
+                    smoke.wait_for_private_frontend_frame_rows(Path("core.log"), mock.Mock(), 2, budget)
+                diagnostic = caught.exception.diagnostic
+                self.assertIsInstance(diagnostic, dict)
+                self.assertEqual(diagnostic["schema"], "glueyneo.private-frame-row-wait.v1")
+                self.assertEqual(diagnostic["target_audio_frame_rows"], 2)
+                self.assertEqual(diagnostic["complete_audio_frame_rows"], 1)
+                self.assertEqual(diagnostic["last_complete_audio_sequence"], 1)
+                self.assertEqual(diagnostic["row_wait_entry_budget_ms"], int(budget * 1000))
+                self.assertEqual(diagnostic["row_wait_reads"], 1)
+                self.assertTrue(diagnostic["snapshot_read"])
+                read.assert_called_once()
+
+    def test_expired_or_exited_row_diagnostic_cannot_read_a_future_row(self):
+        for exited, times, reason in ((False, [2.0], "fixed boundary"),
+                                      (True, [0.0], "frontend exited before")):
+            with self.subTest(exited=exited), \
+                    mock.patch.object(smoke, "read_frontend_log") as read, \
+                    mock.patch.object(smoke, "frontend_exited", return_value=exited), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=times):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, reason) as caught:
+                    smoke.wait_for_private_frontend_frame_rows(Path("core.log"), mock.Mock(), 2, 1.0)
+                diagnostic = caught.exception.diagnostic
+                self.assertIsInstance(diagnostic, dict)
+                self.assertFalse(diagnostic["snapshot_read"])
+                self.assertIsNone(diagnostic["complete_audio_frame_rows"])
+                self.assertIsNone(diagnostic["last_complete_audio_sequence"])
+                self.assertEqual(diagnostic["row_wait_reads"], 0)
+                read.assert_not_called()
+
+    def test_row_wait_failure_merges_caller_context(self):
+        with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 2.0, 2.0]), \
+                mock.patch.object(smoke.time, "sleep"), \
+                mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary") as caught:
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("core.log"), mock.Mock(), 2, 1.0,
+                    context={"args_timeout": 120, "suffix_entry_budget_ms": 999})
+        self.assertEqual(caught.exception.diagnostic["args_timeout"], 120)
+        self.assertEqual(caught.exception.diagnostic["suffix_entry_budget_ms"], 999)
+
+    def test_exited_row_wait_retains_only_the_previous_live_read(self):
+        with mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST) as read, \
+                mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 0.1]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaises(smoke.SmokeBlocked) as caught:
+                smoke.wait_for_private_frontend_frame_rows(Path("core.log"), mock.Mock(), 2, 1.0)
+        self.assertEqual(caught.exception.diagnostic["complete_audio_frame_rows"], 1)
+        self.assertEqual(caught.exception.diagnostic["last_complete_audio_sequence"], 1)
+        read.assert_called_once()
+
+    FIRST = (b"[libretro INFO] glueyneo: MVS audio frame: "
+             b"1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n")
+    SECOND = (b"[libretro INFO] glueyneo: MVS audio frame: "
+              b"2 101411 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n")
+
+    def test_paused_buffered_mirror_cannot_replace_flushed_owned_audio_log(self):
+        # Derived oracle: RA69a4f verbosity.c writes both outputs, but flushes
+        # only owned fp. Exercise real buffered files with a producer held at
+        # pause: a partial mirror must block, while all owned rows are exact.
+        for split in (1, 55, len(self.SECOND) - 1):
+            with self.subTest(split=split), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                mirror, owned = root / "process-output.log", root / "retroarch.log"
+                with mirror.open("wb", buffering=8192) as producer, owned.open("wb") as logger:
+                    producer.write(self.FIRST + self.SECOND[:split])
+                    producer.flush()  # Last mirror buffer boundary before pause.
+                    producer.write(self.SECOND[split:])  # Still held by stdio.
+                    logger.write(self.FIRST + self.SECOND)
+                    logger.flush()  # Pinned logger flushes the whole message.
+                    frozen_mirror = mirror.read_bytes()
+                    self.assertEqual(frozen_mirror, self.FIRST + self.SECOND[:split])
+                    process = mock.Mock()
+                    with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                            mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 2.0]), \
+                            mock.patch.object(smoke.time, "sleep"):
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                            smoke.read_live_frontend_audio_frame_snapshot(mirror, process, 1.0)
+                    with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                        rows = smoke.read_live_frontend_audio_frame_snapshot(
+                            owned, process, time.monotonic() + 1)
+                    self.assertEqual(rows, smoke.parse_frontend_audio_frame_records(
+                        self.FIRST + self.SECOND))
+                    self.assertEqual([row["sequence"] for row in rows], [1, 2])
+                    self.assertEqual([row["sampled_mask"] for row in rows], [0, 0x18C23])
+                    self.assertEqual(mirror.read_bytes(), frozen_mirror,
+                                     "acceptance must not flush or advance the paused mirror")
+                    producer.flush()  # Teardown may later make both files identical.
+                    self.assertEqual(mirror.read_bytes(), owned.read_bytes())
+
+    def test_paused_snapshot_and_owned_count_ignore_only_frontend_subsystem_tail(self):
+        process = mock.Mock(stdin=mock.Mock())
+        owner = smoke.OwnedActiveSceneInput(
+            process, Path("core.log"), Path("reply.log"), Path("slot.replay0"),
+            Path("state"), deadline=10.0)
+        for tail in (b"", b"[INFO] [Audio] pending", b"[WARN] [Core] pending",
+                     b"[ERROR] [Core] pending", b"[DEBUG] [Audio] pending"):
+            with self.subTest(tail=tail), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + tail) as read, \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", return_value=0.0), \
+                    mock.patch.object(smoke.time, "sleep") as sleep:
+                self.assertEqual(owner.completed_core_frame_count(), 1)
+                read.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_owned_exact_count_cannot_hide_pending_audio_or_ambiguous_prefix(self):
+        process = mock.Mock(stdin=mock.Mock())
+        owner = smoke.OwnedActiveSceneInput(
+            process, Path("core.log"), Path("reply.log"), Path("slot.replay0"),
+            Path("state"), deadline=1.0)
+        tails = [b"[", b"[INFO] ", b"[libretro INFO] ", b"unknown",
+                 b"[INFO] [Core] glueyneo: MVS audio frame: 2 ",
+                 self.SECOND[:-8], self.SECOND[:-1]]
+        for tail in tails:
+            with self.subTest(tail=tail), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + tail), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 2.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                    owner.completed_core_frame_count()
+
+    def test_suffix_baseline_waits_for_pending_row_and_preserves_exact_overshoot(self):
+        process = mock.Mock()
+        clock = [0.0]
+        # A pending second row cannot become the suffix baseline. Only after
+        # it completes is the next requested row unambiguously sequence 3.
+        with mock.patch.object(smoke, "read_frontend_log", side_effect=[
+                self.FIRST + self.SECOND[:-8],
+                self.FIRST + self.SECOND + b"[INFO] [Audio] pending"]), \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(smoke.time, "sleep", side_effect=lambda _seconds: clock.__setitem__(0, 0.1)):
+            baseline = smoke.read_live_frontend_audio_frame_snapshot(Path("core.log"), process, 1.0)
+        self.assertEqual(len(baseline), 2)
+        third = self.SECOND.replace(b"frame: 2 ", b"frame: 3 ", 1)
+        fourth = self.SECOND.replace(b"frame: 2 ", b"frame: 4 ", 1)
+        for suffix, expected in ((third[:-8], "missing"), (third, "exact"),
+                                 (third + fourth, "overshoot")):
+            with self.subTest(suffix=expected), \
+                    mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST + self.SECOND + suffix), \
+                    mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 0.0, 2.0]), \
+                    mock.patch.object(smoke.time, "sleep"):
+                if expected == "missing":
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                        smoke.wait_for_private_frontend_frame_rows(Path("core.log"), process, len(baseline) + 1, 1.0)
+                else:
+                    rows = smoke.wait_for_private_frontend_frame_rows(Path("core.log"), process, len(baseline) + 1, 1.0)
+                    self.assertEqual(len(rows), 3 if expected == "exact" else 4)
+
+    def test_complete_checkpoint_allows_pause_before_partial_tail_reaches_eof(self):
+        process = mock.Mock(pid=731, returncode=None)
+        commands = []
+        reads = 0
+
+        def read_log(_path):
+            nonlocal reads
+            reads += 1
+            # The next read is too late: the finite producer finishes unless
+            # its consumer has already returned and requested the pause.
+            if reads > 1 and not commands:
+                process.returncode = 0
+            return self.FIRST + self.SECOND[:-8]
+
+        with mock.patch.object(smoke, "read_frontend_log", side_effect=read_log), \
+                mock.patch.object(smoke, "frontend_exited",
+                                  side_effect=lambda _process: process.returncode is not None), \
+                mock.patch.object(smoke, "send_frontend_stdin_command",
+                                  side_effect=lambda _process, command: commands.append(command)), \
+                mock.patch.object(smoke.time, "sleep"):
+            rows = smoke.wait_for_private_frontend_frame_rows(
+                Path("unused.log"), process, 1, time.monotonic() + 2)
+            smoke.send_frontend_stdin_command(process, "PAUSE_TOGGLE")
+
+        self.assertEqual([row["sequence"] for row in rows], [1])
+        self.assertEqual(commands, ["PAUSE_TOGGLE"])
+        self.assertEqual(reads, 1)
+        self.assertIsNone(process.returncode)
+
+    def test_wait_for_rows_buffers_partial_tail_until_exact_row_completes(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[partial, self.FIRST + self.SECOND]) as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "sleep"):
+            rows = smoke.wait_for_private_frontend_frame_rows(
+                Path("unused.log"), process, 2, time.monotonic() + 2)
+
+        self.assertEqual([row["sequence"] for row in rows], [1, 2])
+        self.assertEqual([row["sampled_mask"] for row in rows], [0, 0x18C23])
+        self.assertEqual(read.call_count, 2)
+
+    def test_complete_malformed_row_is_rejected_even_with_partial_tail(self):
+        malformed = self.SECOND.replace(b" 811 ", b" 813 ", 1)
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               return_value=self.FIRST + malformed + b"partial"), \
+                mock.patch.object(smoke, "frontend_exited", return_value=False):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "inconsistent chip frame"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), process, 1, time.monotonic() + 2)
+
+    def test_complete_rows_beyond_target_remain_visible_for_overshoot_checks(self):
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               return_value=self.FIRST + self.SECOND + b"partial"), \
+                mock.patch.object(smoke, "frontend_exited", return_value=False):
+            rows = smoke.wait_for_private_frontend_frame_rows(
+                Path("unused.log"), process, 1, time.monotonic() + 2)
+
+        self.assertEqual([row["sequence"] for row in rows], [1, 2],
+                         "callers must see overshoot rather than a truncated target prefix")
+
+    def test_expired_row_wait_does_not_read_complete_target(self):
+        with mock.patch.object(smoke, "read_frontend_log") as read, \
+                mock.patch.object(smoke.time, "monotonic", return_value=2.0):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), mock.Mock(), 1, deadline=1.0)
+        read.assert_not_called()
+
+    def test_exited_child_cannot_supply_complete_target(self):
+        with mock.patch.object(smoke, "read_frontend_log", return_value=self.FIRST) as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=True):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "frontend exited before"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), mock.Mock(), 1, time.monotonic() + 2)
+        read.assert_not_called()
+
+    def test_process_exit_with_incomplete_frame_cannot_satisfy_target(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log", return_value=partial), \
+                mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "exited before its process-local input rows"):
+                smoke.wait_for_private_frontend_frame_rows(
+                    Path("unused.log"), process, 2, time.monotonic() + 2)
+
+    def test_snapshot_does_not_accept_completion_after_deadline(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[partial, self.FIRST + self.SECOND]) as read, \
+                mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                mock.patch.object(smoke.time, "monotonic", side_effect=[0.0, 2.0]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "fixed boundary"):
+                smoke.read_live_frontend_audio_frame_snapshot(
+                    Path("unused.log"), process, deadline=1.0)
+
+        self.assertEqual(read.call_count, 1,
+                         "an expired snapshot must not read or accept later bytes")
+
+    def test_snapshot_does_not_accept_completion_after_process_exit(self):
+        partial = self.FIRST + self.SECOND[:-8]
+        process = mock.Mock(pid=731, returncode=None)
+        with mock.patch.object(smoke, "read_frontend_log",
+                               side_effect=[partial, self.FIRST + self.SECOND]) as read, \
+                mock.patch.object(smoke, "frontend_exited", side_effect=[False, True]), \
+                mock.patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "exited before"):
+                smoke.read_live_frontend_audio_frame_snapshot(
+                    Path("unused.log"), process, deadline=time.monotonic() + 2)
+
+        self.assertEqual(read.call_count, 1,
+                         "an exited child must not contribute a later completed snapshot")
+
+    def test_live_snapshot_checks_full_byte_bound_before_tail_handling(self):
+        oversized_partial = b"x" * (smoke.MVS_FRONTEND_LOG_LIMIT + 1)
+        with self.assertRaises(smoke.SmokeBlocked):
+            smoke.parse_live_frontend_audio_frame_snapshot(oversized_partial)
+
+    def test_final_audio_file_parser_still_rejects_a_truncated_tail(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "audio.log"
+            path.write_bytes(self.FIRST + self.SECOND[:-8])
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "malformed chip frame"):
+                smoke.parse_frontend_audio_frames(path)
 
 
 class FrontendAudioCaptureTests(unittest.TestCase):
@@ -4880,16 +9681,16 @@ class FrontendAudioCaptureTests(unittest.TestCase):
         parse = getattr(smoke,"parse_frontend_audio_frames",None)
         self.assertTrue(callable(parse))
         first="glueyneo: MVS audio frame: 1 0 202752 811 0 135168 0 0 0 1 1 0 0 0 1 1 128 7000\n"
-        second="glueyneo: MVS audio frame: 2 64 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n"
+        second="glueyneo: MVS audio frame: 2 101411 202752 811 0 135168 1 0 1 0 0 1 1 120 0 0 0 7000\n"
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"log"
             path.write_text(first+second)
             rows=parse(path)
             self.assertEqual(len(rows),2)
-            self.assertEqual(rows[1]["sampled_mask"],64)
+            self.assertEqual(rows[1]["sampled_mask"],0x18C23)
             self.assertEqual(rows[1]["chip"]["fm_key_on_writes"],1)
             self.assertFalse(rows[1]["chip"]["chip_reset"])
-            for bad in ("",second,first+first,first+second.replace("2 64","3 64"),
+            for bad in ("",second,first+first,first+second.replace("2 101411","3 101411"),
                         first.replace("202752","0"),first.replace(" 811 "," 813 "),
                         first.replace(" 0 135168 "," 2 135168 "),first.rstrip()+" extra\n"):
                 path.write_text(bad)
@@ -5052,6 +9853,835 @@ class FrontendAudioCaptureTests(unittest.TestCase):
         self.assertTrue(validate(capture, disabled, expected_control="disabled", delivery=delivery),
                         "pre-flush callback PCM may remain non-silent when device audio is disabled")
         self.assertFalse(validate(capture, active, expected_control="disabled", delivery=delivery))
+
+
+class PrivateSeededHistoryTests(unittest.TestCase):
+    @staticmethod
+    def state(sram, readback=b"", marker=0, *, private=False):
+        state = bytearray(RetroArchStateContainerTests._mvs_state(()))
+        if private:
+            state[24:28] = smoke.GNMV_PROFILE_LB2.to_bytes(4, "big")
+            state[28:32] = (3).to_bytes(4, "big")
+        start, _size = smoke._mvs_state_memory_bounds(bytes(state))
+        state[start:start + len(readback)] = readback
+        state[start + 20] = marker
+        state[start + 0x10000:start + 0x20000] = sram
+        return bytes(state)
+
+    @staticmethod
+    def public_update(incoming, outcome):
+        result = bytearray(incoming)
+        for offset, value in zip((0, 1, 0x1234, 0x1235, 0xfffe, 0xffff),
+                                 bytes.fromhex("123456789abc" if outcome == "A" else "a1b2c3d4e5f6")):
+            result[offset] = value
+        return bytes(result)
+
+    def test_public_writer_checks_all_bytes_and_actual_read_before_write(self):
+        for incoming in (bytes(65536), bytes(range(256)) * 256):
+            for outcome in ("A", "B"):
+                expected = self.public_update(incoming, outcome)
+                readback = bytes(incoming[offset] for offset in smoke.PUBLIC_SAVE_OFFSETS)
+                state = self.state(expected, readback)
+                disk = {"bytes": 65536, "sha256": hashlib.sha256(expected).hexdigest()}
+                smoke._validate_public_writer_state(state, incoming, outcome, disk)
+                mutations = [
+                    (state, incoming, {**disk, "sha256": "0" * 64}),
+                    (self.state(expected, bytes(value ^ 1 for value in readback)), incoming, disk),
+                    (state, bytes(value ^ 1 for value in incoming), disk),
+                    # A later masked execution can observe the written bytes
+                    # instead of the incoming read-before-write values.
+                    (self.state(expected, bytes.fromhex(
+                        "123456789abc" if outcome == "A" else "a1b2c3d4e5f6")),
+                     incoming, disk),
+                ]
+                changed = bytearray(expected)
+                changed[0x100] ^= 1  # Outside the six documented writes.
+                mutations.append((self.state(bytes(changed), readback), incoming, disk))
+                for bad_state, bad_input, bad_disk in mutations:
+                    with self.assertRaises(smoke.SmokeBlocked):
+                        smoke._validate_public_writer_state(bad_state, bad_input, outcome, bad_disk)
+        for size in (0, 65535, 65537):
+            with self.assertRaises(smoke.SmokeBlocked):
+                smoke._public_writer_expected_sram(bytes(size), "A")
+
+    def test_real_helper_preserves_public_default_and_accepts_explicit_private_role(self):
+        private = self.state(bytes(65536), marker=99, private=True)
+        cases = [(private, {}, False), (private, {"require_public_sram": False}, True)]
+        for outcome in ("A", "B"):
+            public = self.state(self.public_update(bytes(65536), outcome))
+            cases.append((public, {}, True))
+        for state, kwargs, accepted in cases:
+            with self.subTest(public=smoke.public_save_guest_sram_outcome(state), kwargs=kwargs), \
+                    tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve() / "writer" / "savestates"
+                root.mkdir(parents=True, mode=0o700)
+                owner = object.__new__(smoke.OwnedContinuationFrontend)
+                owner.process_local, owner.process, owner.deadline = True, mock.Mock(), time.monotonic() + 2
+                owner.send = mock.Mock()
+                container = RetroArchStateContainerTests._rastate(state)
+                with mock.patch.object(smoke, "read_frontend_log", return_value=b""), \
+                     mock.patch.object(smoke, "_wait_continuation_event_count", return_value=[("S", (len(container), 2))]), \
+                     mock.patch.object(smoke, "_wait_for_private_rastate", return_value={
+                         "mem": state, "container": container, "container_sha256": "a" * 64,
+                         "mem_sha256": hashlib.sha256(state).hexdigest()}):
+                    if accepted:
+                        self.assertEqual(smoke.save_private_process_local_state(
+                            owner, root / "log", root / "slot", time.time_ns(), **kwargs)["mem"], state)
+                    else:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, "save-guest effects"):
+                            smoke.save_private_process_local_state(
+                                owner, root / "log", root / "slot", time.time_ns(), **kwargs)
+
+    def test_reset_prefix_initial_sram_is_an_exact_separate_preframe_input(self):
+        incoming = bytes(range(256)) * 256
+        state = self.state(incoming, private=True)
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            def supervisor(argv, **kwargs):
+                self.assertIn("--initial-sram", argv)
+                initial = Path(argv[argv.index("--initial-sram") + 1])
+                self.assertEqual(initial.read_bytes(), incoming)
+                self.assertEqual(initial.stat().st_mode & 0o077, 0)
+                schedule = Path(argv[argv.index("--schedule") + 1]).read_bytes()
+                self.assertEqual(struct.unpack_from(">5I", schedule, 4), (1, 1, 4, 2, 6))
+                output = Path(argv[-1])
+                smoke.write_private_bytes(output / "continuation.bin", state, 1024 * 1024)
+                smoke.write_private_bytes(output / "historical-sram.bin", incoming, 65536)
+                smoke.write_private_bytes(output / "uninterrupted.trace", b"GNSL" + bytes(16), 100)
+                result = {"schema_version": 1, "outcome": "pass", "cases": 1, "assertions": 3,
+                          "independent_processes": True, "full_trace_equal": True,
+                          "future_frames": 4, "state_bytes": len(state)}
+                return subprocess.CompletedProcess(argv, 0,
+                    b"STATE_LOCAL_RESULT " + json.dumps(result).encode() + b"\n", b"")
+            with mock.patch.object(smoke.subprocess, "run", side_effect=supervisor):
+                result = smoke.invoke_independent_reset_prefix_state(
+                    Path("not-executed"), Path("public.gnmv"),
+                    {"capture_frame": 1, "masks": [0, 0, 32, 0, 64, 0]}, work,
+                    initial_sram=incoming)
+            self.assertEqual(result["state"], state)
+
+    def test_unrendered_prefix_witness_keeps_paired_trace_equality(self):
+        incoming = bytes(range(256)) * 256
+        state = self.state(incoming, private=True)
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            def supervisor(argv, **kwargs):
+                self.assertIn("--allow-unrendered", argv)
+                self.assertIn("--initial-sram", argv)
+                initial = Path(argv[argv.index("--initial-sram") + 1])
+                self.assertEqual(initial.read_bytes(), incoming)
+                schedule = Path(argv[argv.index("--schedule") + 1]).read_bytes()
+                self.assertEqual(struct.unpack_from(">5I", schedule, 4), (1, 1, 4, 2, 6))
+                output = Path(argv[-1])
+                smoke.write_private_bytes(output / "continuation.bin", state, 1024 * 1024)
+                smoke.write_private_bytes(output / "historical-sram.bin", incoming, 65536)
+                smoke.write_private_bytes(output / "uninterrupted.trace", b"GNSL" + bytes(16), 100)
+                result = {"schema_version": 1, "outcome": "pass", "cases": 1, "assertions": 12,
+                          "independent_processes": True, "full_trace_equal": True,
+                          "future_frames": 4, "state_bytes": len(state),
+                          "unrendered_boundary": True}
+                return subprocess.CompletedProcess(argv, 0,
+                    b"STATE_LOCAL_RESULT " + json.dumps(result).encode() + b"\n", b"")
+            with mock.patch.object(smoke.subprocess, "run", side_effect=supervisor):
+                result = smoke.invoke_independent_reset_prefix_state(
+                    Path("not-executed"), Path("public.gnmv"),
+                    {"capture_frame": 1, "masks": [0, 0, 32, 0, 64, 0]}, work,
+                    initial_sram=incoming, allow_unrendered=True)
+            self.assertEqual(result["state"], state)
+            self.assertTrue(result["unrendered_boundary"])
+            self.assertTrue(result["prefix_replayed"])
+
+    def test_auxiliary_writer_media_is_public_with_only_a_controlled_scratch_basename(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            runner = root / "sdk_state_process"
+            generator = root / "sdk_save_process"
+            generator.write_bytes(b"first-party fixture generator executable identity")
+            generator.chmod(0o700)
+            payload = b"GNMV synthetic first-party generator seam"
+            digest = hashlib.sha256(payload).hexdigest()
+            args = argparse.Namespace(independent_state_runner=runner, content=Path("private-game.zip"),
+                                      content_route="zip", comparison_bundle=Path("private.gnmv"),
+                                      system_bios=Path("private-bios.zip"))
+            observed = []
+            def generate(argv, **kwargs):
+                self.assertEqual(argv[:2], [str(generator), "--write-fixture"])
+                path = Path(argv[2])
+                self.assertEqual(path.name, "private-game.gnmv")
+                self.assertEqual(path.parent.name, "auxiliary-public-writer")
+                self.assertFalse(path.exists())
+                path.write_bytes(payload)
+                return subprocess.CompletedProcess(argv, 0, b"", b"")
+            def identity(writer_args, attempt):
+                observed.append(writer_args)
+                self.assertEqual(writer_args.content_route, "gnmv")
+                self.assertIsNone(writer_args.system_bios)
+                self.assertIsNone(writer_args.comparison_bundle)
+                self.assertEqual(writer_args.content.read_bytes(), payload)
+                return (Path("frontend"), Path("core"), writer_args.content, Path("observed"),
+                        {"core_sha256": "a" * 64}, "b" * 64, "c" * 64, digest)
+            with mock.patch.object(smoke.subprocess, "run", side_effect=generate), \
+                    mock.patch.object(smoke, "_continuation_identity", side_effect=identity), \
+                    mock.patch.object(smoke, "PUBLIC_SAVE_GUEST_SHA256", digest), \
+                    mock.patch.object(smoke, "PUBLIC_SAVE_GUEST_BYTES", len(payload)):
+                writer = smoke._prepare_private_policy_public_writer(args, root, args.content)
+            self.assertEqual(writer["content_role"], "first-party-public-save-diagnostic")
+            self.assertEqual(writer["savefile_name"], "private-game.srm")
+            self.assertEqual(writer["generator_sha256"], smoke.sha256(generator))
+            self.assertEqual(args.content_route, "zip")
+            self.assertEqual(list(root.rglob("*.srm")), [])
+            self.assertEqual(len(observed), 1)
+
+    def test_native_final_state_and_neutral_tail_wrappers_keep_exact_boundaries(self):
+        state = self.state(bytes(65536), marker=1, private=True)
+        final = self.state(bytes(65536), marker=2, private=True)
+        for tail in (0, 1, 8, 9):
+            with self.subTest(tail=tail), tempfile.TemporaryDirectory() as temporary:
+                work = Path(temporary)
+                def native(argv, **kwargs):
+                    self.assertEqual(argv[1], "local-import")
+                    self.assertEqual(Path(argv[4]).read_bytes(), state)
+                    self.assertEqual(Path(argv[5]).read_bytes(), bytes(65536))
+                    schedule = Path(argv[3]).read_bytes()
+                    self.assertEqual(struct.unpack_from(">5I", schedule, 4), (1, 0, tail, 2, tail + 1))
+                    self.assertEqual(argv[-2], "--final-state")
+                    smoke.write_private_bytes(Path(argv[-1]), final, 1024 * 1024)
+                    smoke.write_private_bytes(Path(argv[6]), b"GNSL" + bytes(16), 100)
+                    result = {"mode": "local-import", "outcome": "pass", "future_frames": tail,
+                              "assertions": 2, "state_bytes": len(state)}
+                    return subprocess.CompletedProcess(argv, 0,
+                        b"STATE_LOCAL_RESULT " + json.dumps(result).encode() + b"\n", b"")
+                with mock.patch.object(smoke.subprocess, "run", side_effect=native) as run:
+                    if tail > 8:
+                        with self.assertRaises(smoke.SmokeBlocked):
+                            smoke._invoke_independent_neutral_tail(Path("runner"), Path("public"), state, [0] * tail, work)
+                        run.assert_not_called()
+                    else:
+                        actual = smoke._invoke_independent_neutral_tail(
+                            Path("runner"), Path("public"), state, [0] * tail, work)
+                        self.assertEqual(actual, final if tail else state)
+                        self.assertEqual(run.call_count, int(tail > 0))
+        for capture in (False, True):
+            with self.subTest(capture=capture), tempfile.TemporaryDirectory() as temporary:
+                work = Path(temporary)
+                runner = work / "sdk_state_process"
+                runner.write_bytes(b"synthetic executable identity")
+                runner.chmod(0o700)
+                def native(argv, **kwargs):
+                    self.assertEqual(argv[1], "frontend-import")
+                    self.assertEqual(Path(argv[3]).read_bytes(), state)
+                    self.assertEqual(len(argv), 8 if capture else 6)
+                    if capture:
+                        self.assertEqual(argv[-2], "--final-state")
+                        smoke.write_private_bytes(Path(argv[-1]), final, 1024 * 1024)
+                    smoke.write_private_bytes(Path(argv[5]), b"fake trace checked separately", 100)
+                    result = {"outcome": "pass", "frames": 4, "state_bytes": len(state)}
+                    return subprocess.CompletedProcess(argv, 0,
+                        b"STATE_FRONTEND_RESULT " + json.dumps(result).encode() + b"\n", b"")
+                frames = [{"input_mask": 0, "cycle_delta": index * 202752} for index in range(1, 5)]
+                with mock.patch.object(smoke.subprocess, "run", side_effect=native), \
+                        mock.patch.object(smoke, "compare_frontend_trace", return_value={"raw_checked": True}):
+                    result = smoke.invoke_frontend_native_witness(
+                        runner, Path("public"), state, {"frames": frames}, work, "suffix", capture_final_state=capture)
+                self.assertEqual(result.get("final_state"), final if capture else None)
+
+    def test_policy_transaction_uses_independent_seed_startup_and_boundary_histories(self):
+        for policy in ("restore-history", "preserve-current"):
+            with self.subTest(policy=policy), tempfile.TemporaryDirectory() as temporary:
+                self.run_policy_model(Path(temporary).resolve(), policy)
+
+    def test_importer_independent_work_requires_positive_death(self):
+        for policy in (None, "restore-history", "preserve-current"):
+            with self.subTest(policy=policy), tempfile.TemporaryDirectory() as temporary:
+                self.run_policy_model(Path(temporary).resolve(), policy)
+
+    def test_importer_live_independent_work_would_spend_unchanged_budgets(self):
+        for policy, hazard in (("restore-history", "startup-cap"),
+                               ("preserve-current", "startup-cap"),
+                               (None, "suffix-tail"),
+                               ("restore-history", "suffix-tail"),
+                               ("preserve-current", "suffix-tail")):
+            with self.subTest(policy=policy, hazard=hazard), tempfile.TemporaryDirectory() as temporary:
+                self.run_policy_model(Path(temporary).resolve(), policy, hazard=hazard)
+
+    def test_importer_failed_lifecycle_prevents_deferred_work(self):
+        for failure in ("quit", "nonzero", "alive", "process-set", "cleanup"):
+            for policy in (None, "restore-history", "preserve-current"):
+                with self.subTest(failure=failure, policy=policy), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary).resolve()
+                    with self.assertRaisesRegex(smoke.SmokeBlocked, "model lifecycle|fresh importer"):
+                        self.run_policy_model(root, policy, lifecycle_failure=failure)
+
+    def test_importer_postdeath_mismatches_fail_and_retain_log(self):
+        for mismatch in ("startup", "restored", "effective", "suffix", "raw",
+                         "video", "audio", "cycle_delta", "audio_frames"):
+            with self.subTest(mismatch=mismatch), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve()
+                with self.assertRaises(smoke.SmokeBlocked):
+                    self.run_policy_model(root, "preserve-current", mismatch=mismatch)
+                retained = root / "continuation-failure.log"
+                self.assertTrue(retained.is_file(), "deferred rejection must retain importer observations")
+                self.assertIn(b"MVS audio frame", retained.read_bytes())
+
+    def test_importer_exit_tail_boundaries_remain_unchanged(self):
+        for policy in ("restore-history", "preserve-current"):
+            for tail_count in (0, 1, 8, 9):
+                with self.subTest(policy=policy, tail_count=tail_count), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary).resolve()
+                    if tail_count > 8:
+                        with self.assertRaisesRegex(smoke.SmokeBlocked, "eight-row neutral tail"):
+                            self.run_policy_model(root, policy, tail_count=tail_count)
+                    else:
+                        self.run_policy_model(root, policy, tail_count=tail_count)
+
+    def run_policy_model(self, root, policy, *, hazard=None, lifecycle_failure=None,
+                         mismatch=None, tail_count=1):
+        paths = {name: root / name for name in ("retroarch", "core", "observed", "witness", "game.zip", "public.gnmv")}
+        for name, path in paths.items():
+            path.write_bytes(name.encode())
+        identity = {"core_sha256": smoke.sha256(paths["core"]),
+                    "retroarch_executable_sha256": smoke.sha256(paths["retroarch"])}
+        observed_digest = smoke.sha256(paths["observed"])
+        a = self.public_update(bytes(65536), "A") if policy is not None else bytes(65536)
+        def advance(sram, count):
+            changed = bytearray(sram)
+            # The private guest may overwrite public marker locations as well
+            # as unrelated SRAM; no A/B classifier may become its oracle.
+            changed[0] = (changed[0] + count) & 255
+            changed[0x100] = (changed[0x100] + count) & 255
+            return bytes(changed)
+        historical = self.state(advance(a, 2), marker=11, private=True)
+        export_final = self.state(advance(a, 3), marker=12, private=True)
+        b = self.public_update(smoke.extract_mvs_save_ram(export_final), "B")
+        startup = self.state(advance(b, 2), marker=20, private=True)
+        boundary = (historical if policy != "preserve-current" else
+                    self.state(smoke.extract_mvs_save_ram(startup), marker=11, private=True))
+        final = self.state(advance(smoke.extract_mvs_save_ram(boundary), 4), marker=30, private=True)
+        exit_state = (self.state(advance(smoke.extract_mvs_save_ram(final), tail_count),
+                                 marker=31, private=True) if tail_count else final)
+        owners, independent_calls, witness_inputs, seed_calls, events = [], [], [], [], []
+        test = self
+        class Frontend(smoke.OwnedContinuationFrontend):
+            def start(self):
+                self.is_importer = bool(owners)
+                owners.append(self)
+                self.process, self.pid, self.deadline = self, len(owners) + 10, time.monotonic() + 60
+                self.returncode, self.saves = None, []
+                self.rows = [0, 0] if self.is_importer else [0]
+                self.config_digest = smoke.sha256(self.config)
+                self.stdin, self.closed = self, False
+                self._glueyneo_command_trace = []
+                self.log.write_bytes(b"")
+                self.process_log.write_bytes(b"")
+                self.suffix = False
+                self.measured_states = []
+                self.reaped = self.positive_death = self.cleaned = self.cap_spent = False
+                return self
+            def ready(self, invocation):
+                return {"first_video_sequence": 1, "observation_epoch": 1}
+            def send(self, command):
+                if self.cap_spent:
+                    raise smoke.SmokeBlocked("observations", "model cached redraws exhausted unchanged frame cap")
+                if command.startswith("PLAY_REPLAY_SLOT"):
+                    self.suffix = True
+                elif command == "FRAMEADVANCE":
+                    self.rows.append([32, 0, 64, 0][len(self.rows) - 2] if self.is_importer else 0)
+                elif command == "SAVE_STATE":
+                    self.saves.append(("S", (1, len(self.rows))))
+                    if not self.is_importer or len(self.saves) == (3 if policy is not None else 2):
+                        self.rows.extend([0] * (tail_count if self.is_importer else 1))
+            def write(self, payload):
+                for command in payload.decode().splitlines():
+                    self.send(command)
+                return len(payload)
+            def flush(self):
+                pass
+            def query(self, command):
+                return "GET_STATUS PAUSED model" if command == "GET_STATUS" else command
+            def quit(self, timeout):
+                events.append(("quit", self.is_importer))
+                if self.is_importer and lifecycle_failure == "quit":
+                    raise smoke.SmokeBlocked("unload", "model lifecycle quit failed")
+                self.returncode = 1 if self.is_importer and lifecycle_failure == "nonzero" else 0
+                self.reaped = True
+                events.append(("reap", self.is_importer))
+                destination = (self.config.parent.parent if policy is not None else
+                               self.config.parent) / "savefiles" / "game.srm"
+                # The real frontend alone owns this write in production.
+                destination.write_bytes(smoke.extract_mvs_save_ram(exit_state if self.is_importer else export_final))
+                destination.chmod(0o600)
+                return self.returncode
+            def cleanup(self):
+                if self.is_importer and lifecycle_failure == "cleanup":
+                    raise smoke.SmokeBlocked("unload", "model lifecycle cleanup failed")
+                self.cleaned = True
+                events.append(("cleanup", self.is_importer))
+        collector_logs = []
+        class Collector:
+            def __init__(self, process, log, invocation):
+                self.invocation_id, self.process = invocation, process
+                self.log = log
+                collector_logs.append(log)
+            def drain(self):
+                owner = next(owner for owner in owners if owner.log == self.log)
+                return [{"event_kind": "V", "sampled_mask": 0,
+                         "successful_video_sequence": 2, "executed_cycles": 405504}]
+        read_paths = []
+        def raw_log(path, **_kwargs):
+            read_paths.append(path)
+            owner = next(owner for owner in owners if path in (owner.log, owner.process_log))
+            return b"".join((f"glueyneo: MVS audio frame: {index} {mask} 202752 811 0 "
+                             "135168 0 0 0 1 1 0 0 0 1 1 128 7000\n").encode()
+                            for index, mask in enumerate(owner.rows, 1))
+        def captured(path, *_args):
+            owner = owners[-1]
+            state = historical if not owner.is_importer else (
+                startup if path.suffix == ".state1" else boundary
+                if policy is not None and len(owner.saves) == 2 else final)
+            if owner.is_importer and ((mismatch == "startup" and path.suffix == ".state1") or
+                    (mismatch == "effective" and policy is not None and len(owner.saves) == 2) or
+                    (mismatch == "suffix" and len(owner.saves) == (3 if policy is not None else 2))):
+                state = test.state(smoke.extract_mvs_save_ram(state), marker=99, private=True)
+            # Distinct actual observation object even when bytes match expected.
+            state = bytes(bytearray(state))
+            owner.measured_states.append(state)
+            return {"container": RetroArchStateContainerTests._rastate(state), "mem": state,
+                    "container_sha256": "a" * 64, "mem_sha256": hashlib.sha256(state).hexdigest()}
+        writer_args = argparse.Namespace(content=paths["public.gnmv"], witness=paths["witness"])
+        writer = {"args": writer_args,
+                  "identity_tuple": (paths["retroarch"], paths["core"], paths["public.gnmv"], paths["observed"],
+                                     identity, observed_digest, smoke.sha256(paths["witness"]), smoke.sha256(paths["public.gnmv"])),
+                  "generator_sha256": "9" * 64, "content_role": "first-party-public-save-diagnostic",
+                  "savefile_name": "game.srm"}
+        def seed(args, **kwargs):
+            test.assertIs(args, writer_args)
+            test.assertEqual(kwargs["content"], paths["public.gnmv"])
+            incoming = bytes(65536) if not seed_calls else smoke.extract_mvs_save_ram(export_final)
+            test.assertEqual(kwargs["known_incoming_sram"], incoming)
+            updated = a if not seed_calls else b
+            seed_calls.append(kwargs)
+            path = kwargs["savefiles"] / "game.srm"
+            path.write_bytes(updated)
+            path.chmod(0o600)
+            return {"configuration_sha256": "8" * 64, "sha256": hashlib.sha256(updated).hexdigest(),
+                    "state_mem": test.state(updated)}
+        def assert_dead(kind):
+            owner = owners[-1]
+            if owner.is_importer:
+                events.append((kind, True))
+                if (hazard is not None and owner.returncode is None and
+                        kind in ("decode", "full-state-comparison")):
+                    # Hostile callback controls model frontend progress during
+                    # native work; separate strict cases assert all full work
+                    # is after death rather than short-circuiting that model.
+                    return
+                if hazard == "startup-cap" and kind == "startup" and owner.returncode is None:
+                    # Ordinary pause can spend cached frontend video budget
+                    # without publishing any additional guest/audio row.
+                    test.assertEqual(owner.frame_limit,
+                                     smoke.CONTINUATION_IMPORT_FRAME_CEILING)
+                    owner.cap_spent = True
+                    return
+                if hazard == "suffix-tail" and kind == "suffix" and owner.returncode is None:
+                    owner.rows.extend([0] * 9)
+                    return
+            test.assertEqual(owner.returncode, 0, f"{kind} requires normal frontend death")
+            test.assertTrue(owner.reaped and owner.positive_death and owner.cleaned,
+                            f"{kind} requires reap, positive death and completed cleanup")
+        def independent(runner, bundle, context, work, **kwargs):
+            assert_dead("startup" if len(independent_calls) else "export-prefix")
+            independent_calls.append((context, kwargs))
+            if len(independent_calls) == 1:
+                test.assertEqual(kwargs["initial_sram"], a if policy is not None else None)
+                state = historical
+            else:
+                test.assertEqual(kwargs["initial_sram"], b)
+                test.assertEqual(context["masks"], [0] * 6)
+                test.assertEqual(context["capture_frame"], 1)
+                state = startup
+            return {"state": state, "state_sha256": hashlib.sha256(state).hexdigest(),
+                    "assertions": 3, "started_from_reset": True, "prefix_replayed": True,
+                    "independent_processes": True, "trace_sha256": "7" * 64}
+        def witness(runner, bundle, state, observed, work, stem, **kwargs):
+            assert_dead("suffix")
+            test.assertEqual(state, boundary)
+            test.assertFalse(any(state is measured for measured in owners[-1].measured_states),
+                             "the witness must never use the subject effective/startup snapshot")
+            test.assertTrue(kwargs["capture_final_state"])
+            witness_inputs.append(state)
+            if observed["frames"] != expected_frames:
+                raise smoke.SmokeBlocked("continuation-witness", "model raw four-frame output mismatch")
+            return {"result": {"outcome": "pass"}, "final_state": final, "trace_sha256": "6" * 64,
+                    "comparison": {"nonzero_audio_samples": 4, "nonzero_video_bytes": 4, "elapsed_cycles": 811008}}
+        def tail(runner, bundle, state, masks, work):
+            assert_dead("tail")
+            if len(masks) > 8:
+                raise smoke.SmokeBlocked("sram-policy", "model exceeds unchanged eight-row neutral tail")
+            test.assertEqual(masks, [0] * (tail_count if len(owners) == 2 else 1))
+            test.assertEqual(state, historical if len(owners) == 1 else final)
+            return export_final if len(owners) == 1 else exit_state
+        frames = [{"input_mask": mask, "cycle_delta": (index + 1) * 202752,
+                   "audio_frames": 811, "video": b"video", "audio": b"audio"}
+                  for index, mask in enumerate((32, 0, 64, 0))]
+        expected_frames = copy.deepcopy(frames)
+        observed = {"frames": frames, "restore": {"state": historical, "completed_frames": 2},
+                    "paused_states": [{"state_bytes": len(boundary)}]}
+        if mismatch == "raw":
+            observed["frames"][0]["input_mask"] = 1
+        elif mismatch in ("video", "audio"):
+            observed["frames"][0][mismatch] = b"changed"
+        elif mismatch in ("cycle_delta", "audio_frames"):
+            observed["frames"][0][mismatch] += 1
+        frozen_observed = copy.deepcopy(observed)
+        decoded_logs = []
+        def decoded(raw, **_kwargs):
+            assert_dead("decode")
+            if not decoded_logs:
+                test.assertEqual([row["sampled_mask"] for row in
+                                  smoke.parse_frontend_audio_frame_records(raw)],
+                                 [0, 0, 32, 0, 64, 0],
+                                 "the frozen four-frame stream must precede recovery rows")
+            decoded_logs.append(raw)
+            return observed
+        real_matching = smoke.require_matching_frontend_mem
+        def matching(actual, expected):
+            assert_dead("full-state-comparison")
+            return real_matching(actual, expected)
+        def exited(process):
+            if process.is_importer and lifecycle_failure == "alive":
+                return False
+            dead = process.returncode is not None
+            if dead:
+                process.positive_death = True
+                events.append(("positive-death", process.is_importer))
+            return dead
+        def processes():
+            return {999} if (owners and owners[-1].is_importer and
+                             owners[-1].reaped and lifecycle_failure == "process-set") else set()
+        restore_boundary_calls = []
+        def restore_boundary(log, pre_pause_video, process, deadline, *,
+                             previous_restores=0):
+            restore_boundary_calls.append((log, pre_pause_video, previous_restores))
+            return {"executed_cycles": 405504, "completed_frames": 2,
+                    "payload_bytes": len(historical),
+                    "successful_video_sequence": 2,
+                    "restore_channel": "owned-logfile",
+                    "restore_ordinal": previous_restores + 1,
+                    "channel_identity": (1, 1),
+                    "pre_pause_video": pre_pause_video}
+        context = {"content": paths["game.zip"], "capture_frame": 1,
+                   "masks": [0, 0, 32, 0, 64, 0], "scene": {"media_identity": {"bios_sha256": "5" * 64},
+                   "scene_sha256": "4" * 64}, "importer_path": paths["witness"],
+                   "importer_digest": smoke.sha256(paths["witness"])}
+        args = argparse.Namespace(witness=paths["witness"], timeout=60)
+        with contextlib.ExitStack() as stack:
+            values = {
+                "_private_state_scene": context,
+                "_continuation_identity": (paths["retroarch"], paths["core"], paths["game.zip"], paths["observed"], identity,
+                    observed_digest, smoke.sha256(paths["witness"]), smoke.sha256(paths["game.zip"])),
+                "_validate_private_state_content_binding": None, "refuse_stacked_launch": None,
+                "_prepare_private_policy_public_writer": writer, "_read_owned_process_start": "owned-start",
+                "effective_frontend_configuration_sha256": "a" * 64,
+                "_wait_for_private_paused_mvs_frontend": None, "sampled_mvs_masks": [0, 0],
+                "completed_continuation_frame_count": 0,
+                "wait_for_continuation_restore_states": [historical if mismatch != "restored" else startup],
+                "wait_for_continuation_frame": None,
+                "_revalidate_phase09_scene": None,
+                "_private_state_identity": {}, "_phase09_scene_report": {}, "validate_fresh_process_lifecycle": {},
+            }
+            for name, value in values.items():
+                stack.enter_context(mock.patch.object(smoke, name, return_value=value))
+            stack.enter_context(mock.patch.object(
+                smoke, "_wait_continuation_restore_boundary", side_effect=restore_boundary))
+            stack.enter_context(mock.patch.object(
+                smoke, "_wait_mvs_event",
+                side_effect=AssertionError(
+                    "the paused importer must not wait for a post-restore video")))
+            stack.enter_context(mock.patch.object(smoke, "OwnedContinuationFrontend", Frontend))
+            stack.enter_context(mock.patch.object(smoke, "MVSObservationCollector", Collector))
+            for name, effect in (("read_frontend_log", raw_log), ("_wait_for_private_rastate", captured),
+                    ("continuation_marker_records", lambda _raw: owners[-1].saves),
+                    ("_wait_continuation_event_count", lambda *_args, **_kwargs: owners[-1].saves),
+                    ("frontend_exited", exited), ("running_retroarch_pids", processes),
+                    ("parse_continuation_observations", decoded),
+                    ("require_matching_frontend_mem", matching),
+                    ("_run_sram_seed_frontend", seed), ("invoke_independent_reset_prefix_state", independent),
+                    ("invoke_frontend_native_witness", witness), ("_invoke_independent_neutral_tail", tail)):
+                stack.enter_context(mock.patch.object(smoke, name, side_effect=effect))
+            replay = mock.Mock(continuation_alignment=mock.Mock(return_value={}))
+            stack.enter_context(mock.patch.object(smoke.importlib, "import_module", return_value=replay))
+            try:
+                result = smoke._run_private_state_transaction(args, root, {"invocation_id": "a" * 24},
+                    sram_policy=policy, production_control={"frontend_unloaded": True, "identity": identity})
+            finally:
+                test.assertEqual(observed, frozen_observed, "subject raw observations must remain frozen")
+                if lifecycle_failure is not None:
+                    test.assertEqual(len(independent_calls), 1,
+                                     "failed importer lifecycle must prevent startup reconstruction")
+                    test.assertEqual(witness_inputs, [], "failed importer lifecycle must prevent suffix work")
+                    test.assertEqual(decoded_logs, [], "failed importer lifecycle must prevent full raw decoding")
+                if mismatch is not None:
+                    test.assertTrue(owners[-1].positive_death and owners[-1].cleaned,
+                                    "full comparisons must reject only after positive death and cleanup")
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(len(seed_calls), 2 if policy is not None else 0)
+        self.assertEqual(len(independent_calls), 2 if policy is not None else 1)
+        self.assertEqual(len(witness_inputs), 1)
+        importer_events = [kind for kind, is_importer in events if is_importer]
+        self.assertEqual(importer_events[:4], ["quit", "reap", "positive-death", "cleanup"])
+        self.assertTrue(all(owner.returncode == 0 and not owner.cap_spent for owner in owners))
+        importer = owners[-1]
+        self.assertTrue(restore_boundary_calls, "the importer must derive its restore boundary")
+        boundary_log, boundary_video, previous_restores = restore_boundary_calls[-1]
+        self.assertEqual(boundary_log, importer.log,
+                         "the restore marker must be observed on the flushed owned logfile")
+        self.assertEqual(previous_restores, 0,
+                         "the boundary must count restores emitted before LOAD_STATE")
+        self.assertEqual(boundary_video["successful_video_sequence"], 2)
+        self.assertIn(importer.log, collector_logs,
+                      "the MVS collector must read the flushed owned logfile")
+        self.assertNotIn(importer.process_log, collector_logs,
+                         "the buffered process-output mirror must not drive live MVS observation")
+        self.assertIn(importer.log, read_paths,
+                      "the pre-suffix frame guard must read the flushed owned logfile")
+        self.assertNotIn(importer.process_log, read_paths,
+                         "the buffered process-output mirror must not drive the live frame guard")
+        if policy is not None:
+            self.assertTrue(result["sram_history"]["sram_policy_applied_before_suffix"])
+        return result
+
+
+class ContinuationRestoreBoundaryTests(unittest.TestCase):
+    """A paused importer binds restore to its synchronous marker, not to video."""
+
+    @staticmethod
+    def _process():
+        return mock.Mock(returncode=None, pid=4242)
+
+    def test_live_restore_marker_is_observed_on_the_flushed_owned_log(self):
+        # The synchronous continuation R marker is emitted from retro_unserialize
+        # and reaches the flushed owned logfile while the child is still alive.
+        # The marker arrives during the wait, not before it starts.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"")
+            process = self._process()
+            clock = [0.0]
+            calls = [0]
+            def alive(_process):
+                calls[0] += 1
+                if calls[0] == 2:
+                    log.write_bytes(
+                        b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+                return False
+            with mock.patch.object(smoke, "frontend_exited", side_effect=alive), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
+                boundary = smoke._wait_continuation_restore_boundary(
+                    log, {"successful_video_sequence": 40}, process, 10.0)
+            self.assertIsNone(process.returncode, "the marker must be observed before exit")
+            self.assertGreaterEqual(calls[0], 2, "the marker must arrive during the wait")
+        self.assertEqual(boundary["executed_cycles"], 1216516)
+        self.assertEqual(boundary["completed_frames"], 6)
+        self.assertEqual(boundary["payload_bytes"], 224113)
+        self.assertEqual(boundary["successful_video_sequence"], 40)
+        self.assertEqual(boundary["restore_channel"], "owned-logfile")
+        self.assertIsInstance(boundary["channel_identity"], tuple)
+        self.assertEqual(len(boundary["channel_identity"]), 2)
+
+    def test_buffered_mirror_only_marker_does_not_satisfy_the_live_wait(self):
+        # The child's macOS stdout mirror is fully buffered. A marker that exists
+        # only in process-output.log must not be reported as a live observation.
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            log = work / "retroarch.log"
+            log.write_bytes(b"")
+            (work / "process-output.log").write_bytes(
+                b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+            clock = [0.0]
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "state operation was not observed"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, {"successful_video_sequence": 40}, self._process(), 1.0)
+
+    def test_paused_buffered_restore_without_mvs_video_reproduces_the_old_failure(self):
+        # Control: the old wait required an MVS R video record that a paused
+        # importer never emits; it must keep failing closed rather than return
+        # a synthetic success.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            collector = smoke.MVSObservationCollector(None, log, "old-failure")
+            log.write_bytes(b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+            clock = [0.0]
+            with mock.patch.object(smoke, "frontend_exited", return_value=False), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "selected scene did not reach"):
+                    smoke._wait_mvs_event(collector, "R", 1.0)
+
+    def test_restore_boundary_requires_a_pre_pause_video_record(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(
+                b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "pre-pause video boundary"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, None, self._process(), time.monotonic() + 2.0)
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "pre-pause video boundary"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, {"successful_video_sequence": 0},
+                        self._process(), time.monotonic() + 2.0)
+
+    def test_restore_boundary_rejects_a_marker_without_positive_cycles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(
+                b"[libretro INFO] glueyneo: continuation R 224113 6 0\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                with self.assertRaisesRegex(
+                        smoke.SmokeBlocked, "positive executed-cycle witness"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, {"successful_video_sequence": 40},
+                        self._process(), time.monotonic() + 2.0)
+
+    def test_restore_boundary_uses_the_first_new_marker_after_load(self):
+        # An earlier R on the same channel must not satisfy the post-load wait.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(
+                b"[libretro INFO] glueyneo: continuation R 111 4 500\n"
+                b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                boundary = smoke._wait_continuation_restore_boundary(
+                    log, {"successful_video_sequence": 40},
+                    self._process(), time.monotonic() + 2.0, previous_restores=1)
+        self.assertEqual(boundary["executed_cycles"], 1216516)
+        self.assertEqual(boundary["payload_bytes"], 224113)
+        self.assertEqual(boundary["restore_ordinal"], 2)
+
+    def test_live_restore_wait_rejects_a_replaced_channel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"noise\n")
+            clock = [0.0]
+            calls = [0]
+            def alive(_process):
+                calls[0] += 1
+                if calls[0] == 2:
+                    replacement = log.with_name("replacement.log")
+                    replacement.write_bytes(
+                        b"[libretro INFO] glueyneo: continuation R 224113 6 1216516\n")
+                    replacement.replace(log)
+                return False
+            with mock.patch.object(smoke, "frontend_exited", side_effect=alive), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "replaced"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, {"successful_video_sequence": 40}, self._process(), 10.0)
+
+    def test_live_restore_wait_rejects_a_truncated_channel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"noise\n")
+            clock = [0.0]
+            calls = [0]
+            def alive(_process):
+                calls[0] += 1
+                if calls[0] == 2:
+                    log.write_bytes(b"")
+                return False
+            with mock.patch.object(smoke, "frontend_exited", side_effect=alive), \
+                    mock.patch.object(smoke.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(smoke.time, "sleep",
+                                      side_effect=lambda seconds: clock.__setitem__(
+                                          0, clock[0] + max(seconds, 0.5))):
+                with self.assertRaisesRegex(smoke.SmokeBlocked, "truncated"):
+                    smoke._wait_continuation_restore_boundary(
+                        log, {"successful_video_sequence": 40}, self._process(), 10.0)
+
+    def test_read_frontend_log_binds_the_expected_identity_to_the_read(self):
+        # The identity check must be inside the same open as the read; a
+        # replacement between a caller's lstat and this read is rejected.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"old\n")
+            info = log.lstat()
+            old_identity = (info.st_dev, info.st_ino)
+            replacement = log.with_name("replacement.log")
+            replacement.write_bytes(b"new\n")
+            replacement.replace(log)
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "replaced before read"):
+                smoke.read_frontend_log(log, expected_identity=old_identity)
+            self.assertEqual(smoke.read_frontend_log(log), b"new\n")
+
+    def test_bounded_read_returns_the_identity_that_supplied_the_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"data\n")
+            info = log.lstat()
+            data, identity = smoke._read_frontend_log_with_identity(log)
+        self.assertEqual(data, b"data\n")
+        self.assertEqual(identity, (info.st_dev, info.st_ino))
+
+    def test_read_frontend_log_rejects_a_missing_bound_path(self):
+        # A bound read must not treat a removed channel as empty evidence.
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "retroarch.log"
+            log.write_bytes(b"noise\n")
+            info = log.lstat()
+            identity = (info.st_dev, info.st_ino)
+            log.unlink()
+            with self.assertRaisesRegex(smoke.SmokeBlocked, "disappeared before read"):
+                smoke.read_frontend_log(log, expected_identity=identity)
+            self.assertEqual(smoke.read_frontend_log(log), b"")
+
+    def test_live_restore_wait_rejects_non_regular_and_oversized_channels(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            directory = work / "channel"
+            directory.mkdir()
+            oversized = work / "oversized.log"
+            with oversized.open("wb") as stream:
+                stream.truncate(smoke.MVS_FRONTEND_LOG_LIMIT + 1)
+            with mock.patch.object(smoke, "frontend_exited", return_value=False):
+                for path in (directory, oversized):
+                    with self.subTest(path=path.name), self.assertRaisesRegex(
+                            smoke.SmokeBlocked, "bounded regular file"):
+                        smoke._wait_continuation_restore_boundary(
+                            path, {"successful_video_sequence": 40},
+                            self._process(), time.monotonic() + 2.0)
+
+
+class ContinuationFrameCeilingTests(unittest.TestCase):
+    """The fresh importer must use the established frontend frame ceiling."""
+
+    def test_fresh_importer_uses_the_established_frontend_ceiling(self):
+        self.assertEqual(smoke.CONTINUATION_IMPORT_FRAME_CEILING, 3660)
+        self.assertLessEqual(smoke.CONTINUATION_IMPORT_FRAME_CEILING, 8192)
+        self.assertGreater(smoke.CONTINUATION_IMPORT_FRAME_CEILING,
+                           smoke.PROCESS_LOCAL_SEED_HOLD_FRAMES)
+        tools_path = REPOSITORY_ROOT / "tools" / "mvs"
+        if str(tools_path) not in sys.path:
+            sys.path.insert(0, str(tools_path))
+        import qualify_local_lb2 as route
+        self.assertEqual(smoke.CONTINUATION_IMPORT_FRAME_CEILING,
+                         route.MAX_FRONTEND_FRAMES)
 
 
 if __name__ == "__main__":

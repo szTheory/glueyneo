@@ -1,0 +1,1154 @@
+{
+  "schema": 1,
+  "milestone": "v0.2",
+  "date": "2026-10-30",
+  "pre_closeout_head": "cdf38f7ff4697cbaa1e60c2bd6a0fa9d7ae62060",
+  "files": [
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-SECURITY-REVIEW-7e8de35.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-SECURITY-REVIEW-7e8de35.md",
+      "sha256": "7ca04d326834c83b97a509fe0c4ff14dc6745a1326f4b51a5b09e7dd09289313"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-UAT.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-UAT.md",
+      "sha256": "7d3d7b4cd14a41be45c9b5fd9d937850572d6ccbd1016cfa51425fa0b0f27d8d"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-03-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-03-SUMMARY.md",
+      "sha256": "15a6d206899288469b9d092c9943a04699342c009ff60f6b1947b75e149de699"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-EXECUTION-RESUMPTION.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-EXECUTION-RESUMPTION.md",
+      "sha256": "8b86723270aaccdbc91d75071671cc2274323ecc8c0c3f4ebe531a1f71ec5855"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/deferred-items.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/deferred-items.md",
+      "sha256": "b03cc619e986bc7a54246a000b3c0972b43bec1161d5676a0498e6c980b3c0e1",
+      "pre_acknowledgment_sha256": "a83db798db14aebff18b161042e03bbc13ad7b484b3eec5d09f31b6bfebb319a",
+      "change": "Approved installed audit-open acknowledgment writer only"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RED-diagnostic-bound.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RED-diagnostic-bound.json",
+      "sha256": "d0d18f41d5fda6584da4eecf10042ddb0dc2f9a115ffbd789fbd9498396404a0"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-06-02-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-06-02-RED-EVIDENCE.json",
+      "sha256": "f695052b6882fcc1482c5c92581ef6c597c2295862871efa2d1528a23a86d095"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-06-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-06-PLAN.md",
+      "sha256": "8c2a15a83e1f875ad018572fbfbdf19c3581d01e6f12797de1e1ec2364cb22e0"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-REGRESSION.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-REGRESSION.md",
+      "sha256": "0c445505f9779a3ea7dc450cf2f48787152e7dfe80a650e32c8a984937eb575d"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-07-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-07-PLAN.md",
+      "sha256": "e443980de3991e68e73f74d291efb1819aa9db061912e4f81ae053eed209ff4f"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-01-RED-EVIDENCE.json",
+      "sha256": "791d5b6c695a89a2788fcf0472ce32b4d822793d6969970a155ae9b1d2a6373a"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-SECURITY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-SECURITY.md",
+      "sha256": "68ced190846c1d04e60f3cea0a36ff51f49b853c769ad1a2a51ee8304353a5b1"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RED-summary-schema.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RED-summary-schema.json",
+      "sha256": "c1576d37ed1361f48bd6ef2c7672be4ce14a1cbcfbcb70f747117b8535bea3b5"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-07-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-07-01-RED-EVIDENCE.json",
+      "sha256": "a7ddba8b3831363c845001b7edc7b3cdc15a633e1a539353525d9f3f4b66358a"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-SECURITY-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-SECURITY-REVIEW.md",
+      "sha256": "331284402f800233ecc15fef0e8d7548341a2b3e59afd0e77d547069135ddbda"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-06-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-06-SUMMARY.md",
+      "sha256": "503fb7471ff3f3819e22b3fab93ff260056ef0fffceca14788f6c6f517ab439a"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-CONTEXT.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-CONTEXT.md",
+      "sha256": "b3c40b2a8af0b2d4278e8a9e1403e87d14ffa982efb21b042089f53ead6d5619"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-PR-CODE-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-PR-CODE-REVIEW.md",
+      "sha256": "b9e4ce3deefc5aa542e9a578a46db5d610e279cb736d29e25bd676834768d998"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-01-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-01-SUMMARY.md",
+      "sha256": "9b8d4b809be8e19b9df1a9d8bb3f16e7950d26355b510fc6482cfa13ac676d2e"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-DISCUSSION-LOG.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-DISCUSSION-LOG.md",
+      "sha256": "0988751edda64748e335c7e05e4695af9c496e9016609506fce2391bd881ef09"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-05-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-05-PLAN.md",
+      "sha256": "7ffa8af5e15c45ed69b479d1af7c9fcc2a504710c688f63b7888006197f9d1f7"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-RESEARCH.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-RESEARCH.md",
+      "sha256": "b083eccb677141fc5ca538f64a22ed575136f61fbc40490a669f24488071807d"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-CMAKE-IDENTITY-FIX-SECURITY-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-CMAKE-IDENTITY-FIX-SECURITY-REVIEW.md",
+      "sha256": "53faaa298ab144a4be1035228f85d2b720c161f3d63b9d82d041f1c04276b859"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-PATTERNS.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-PATTERNS.md",
+      "sha256": "d3257206a752149043d80555385b687d110fa686665a44e32408ba24b08d7553"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RED-result-protocol.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RED-result-protocol.json",
+      "sha256": "0a91ebf6422811f4be503b6829509b6b8575507f3307b354f2670aa129ea8b65"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RED-native-windows-path.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RED-native-windows-path.json",
+      "sha256": "d397747c0bdc81dbb0b4f2e63ca9b83b14b58429fa998e7100889715fd97f55e"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-09-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-09-REVIEW.md",
+      "sha256": "6e8ea6159746c3596b24e59db5bee09e138bc0005d222229bb20402a5a993fdf"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-0.2.3-CODE-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-0.2.3-CODE-REVIEW.md",
+      "sha256": "c43f2922d8c4071722bce4149b9b5e32e0fb1ee7f96c2eaebb1cac9498fc06c7"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-09-SUMMARY.md",
+      "sha256": "31965ec1e00ca6f1bb3a57a6c9545028c7d6674975135328d394f77ccb2aca91"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-VERIFICATION.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-VERIFICATION.md",
+      "sha256": "b9fb4165c8ec187140e7e5ac36793a35096f636b56af497754bb0ec18852bf00"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-06-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-06-01-RED-EVIDENCE.json",
+      "sha256": "c0f0c9d540679c41331d2192603bcd70b648557163f58de741b00062773e8c86"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-SOURCE-PR-RECOVERY-SECURITY-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-SOURCE-PR-RECOVERY-SECURITY-REVIEW.md",
+      "sha256": "eb318e91008fd4738e469e2338349f447ae17ce1c450abeb3a4d569f628cbfcc"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-09-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-09-01-RED-EVIDENCE.json",
+      "sha256": "00ffde991ddf5d721380321494fa2cec19c639cee511c8676c9652e181d001a3"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-04-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-04-PLAN.md",
+      "sha256": "a09d2b9117bb89a78a8902f42ffa6296d1fa818aad867cb9d811a3c451cb0eaa"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-04-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-04-SUMMARY.md",
+      "sha256": "b409913d3c59f6db439203468e50431fd9ece41231beb050451fab004cd5ee5a"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-01-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-01-PLAN.md",
+      "sha256": "4febe2b7ea65f2211fddda331216519a8702a3f496b12bfd58d0ea79ed72e3b7"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-UAT-RECONCILIATION.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-UAT-RECONCILIATION.md",
+      "sha256": "721dabcbb62254b2b8a4888d2276af3c60652a8ae7ed97dba958b4a28291705a"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-PLAN.md",
+      "sha256": "ed76a6a02e51550300fa98bbcf9979b4dbe8bcc5908e59bdd325a9453a37b080"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-07-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-07-SUMMARY.md",
+      "sha256": "b1ad526f21f98047becd0fe9599f364dae00d83a024039aaf9c4fb8d8d556bc4"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-REVIEW-DISPOSITION.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-REVIEW-DISPOSITION.md",
+      "sha256": "13456bcc766d4ea2c5a8f18b3ad27ab07d9bef6663fcf7ce85252fc0a7140741"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-DELIVERY-RECEIPT.json",
+      "sha256": "b045791bbc8f1d21aff548612d05b498105f21f6540ef2fb6151d83a71f199ee"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-09-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-09-PLAN.md",
+      "sha256": "ba519e7ec25a73f04796c165f2a38c3d8119ac9de01d805e1b0f0aa1f6f57375"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-02-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-02-SUMMARY.md",
+      "sha256": "baeecad42923727bad2ae77d8e8e2be0c10be47fe5f48fe50a6235d6d69846cf"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-REVIEW.md",
+      "sha256": "5209736f8db94f9a7a18391fbae69bfce76bb25371679a94cba3725577cb8693"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-PLAN-CHECK.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-PLAN-CHECK.md",
+      "sha256": "bd285d4cb84bfddfa5f0f7770bb7051b97807b02a4e5f096da6bf5af22a2f0fc"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-PR-SECURITY-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-PR-SECURITY-REVIEW.md",
+      "sha256": "037dc63b83a8baf49140c7a38737ad706487ae47fecc898bcbe8e6cbffdc9350"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/COVERAGE.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/COVERAGE.md",
+      "sha256": "4d772c2888f12da372e70cfb284ce81de5e90ffd4f691d782d818c9d67ba428e"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-CMAKE-IDENTITY-FIX-CODE-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-CMAKE-IDENTITY-FIX-CODE-REVIEW.md",
+      "sha256": "a533944559ee5e69aa2c633044ae436d9612fe3959967f9931c5257d496fc059"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-SUMMARY.md",
+      "sha256": "10223bf2b966b7481c9ce64d82bcdf64289bcb001df6baeebc43ffc2304174c9"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-05-SUMMARY.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-05-SUMMARY.md",
+      "sha256": "7bb130993926bcfbb931a437e35480ca81c5d42de54d5287b3877b6857ea0fb9"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-02-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-02-PLAN.md",
+      "sha256": "49cb94390a99b09b13d3e061ad3e58cde4b611e05c6ba6ff082a5ca4ac0d87f0"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-SECURITY-REVIEW-f8de2a9.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-SECURITY-REVIEW-f8de2a9.md",
+      "sha256": "92ef3862010c442b238c0597061e8543b77f81b25296923dbf131a3531405e44"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-0.2.3-SECURITY-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-RELEASE-0.2.3-SECURITY-REVIEW.md",
+      "sha256": "6e514b9f664cf715d6518478183f563a10d202f7a4934bec0cd23e214ca56171"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-03-PLAN.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-03-PLAN.md",
+      "sha256": "2e1d7340c48410e38d7afb4e387884e60ddc1d66b69cf5145938313276af9a4f"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-RESUMPTION-EVIDENCE.json",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-RESUMPTION-EVIDENCE.json",
+      "sha256": "a9c79802e30075cebeeea7bcce87b9ecb35c88f9656826a8a27a796f19356159"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-SOURCE-PR-RECOVERY-CODE-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-SOURCE-PR-RECOVERY-CODE-REVIEW.md",
+      "sha256": "bb066a8b76900af1e6507be46bd51a7302aaf1a8a19f29fe4f5664b9a41016ed"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-COMPLETION-NOTES.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-COMPLETION-NOTES.md",
+      "sha256": "2a5838936d73e6c5a0227c78fdceb008d8201f1236dc380c00a6d8987dcd3d50"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-09-PLAN-CHECK.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-09-PLAN-CHECK.md",
+      "sha256": "44ab63016b1a3bfa544c9d94f6ec1bf0db4b1d7047041df9203976e3776b2dfa"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-VALIDATION.md",
+      "sha256": "b4ae8afb1ed5c30979d3c32cfb498c85613acdc56b2110f9c78b18b0ada551d6"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/07-08-CODE-REVIEW.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/07-08-CODE-REVIEW.md",
+      "sha256": "255eea40bef19df60d5b674743912b9e4cfcfa5ae1c21bd56c5e0921a5c13c40"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-DISCUSSION-LOG.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-DISCUSSION-LOG.md",
+      "sha256": "0c864af6104a7b2e89b6c2a2a91c0c4d21068c40a3fc4c31a68b678ab6aaea00"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/deferred-items.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/deferred-items.md",
+      "sha256": "a9e2ae37b51513c3a3ff5fd6774e62109069f2e77fc1cad3a77b1280f97063d0",
+      "pre_acknowledgment_sha256": "b597f4ef24a93e94a97a0a2ed6feff1de28a0e355242e3a13c9e549a1310f959",
+      "change": "Approved installed audit-open acknowledgment writer only"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-REVIEW-FIX.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-REVIEW-FIX.md",
+      "sha256": "f4fc1310605d7427ccd556331fbbbbfd8c58e246ffc986eee4b5f31510167229"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-VALIDATION.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-VALIDATION.md",
+      "sha256": "07d33d7c33f228363d073cc4c12e01f31e532cc8b383a0fecd836844c2871bba"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-UAT.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-UAT.md",
+      "sha256": "1326bcefe588c5977efd6911351f23ccc2652e7e4638aaec62d5346639037aae"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-RESUMPTION-EVIDENCE.json",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-RESUMPTION-EVIDENCE.json",
+      "sha256": "b3ad0129f9bdc0bea3122ed06e7737216dd21e2fb49d285d0123b70834bd7367"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-02-BOARD-REVIEW.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-02-BOARD-REVIEW.md",
+      "sha256": "9abf46d16f9beb4555b7b3a77d59938cec50927754dbd8fc012296f77bc60365"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-REVIEW.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-REVIEW.md",
+      "sha256": "7936d02ed8a2e396a800f075580e24ef2c3ef6baad50b99a61646d454631afcb"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-04-PLAN.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-04-PLAN.md",
+      "sha256": "ca5d8b5bb8c064af6e8f86ff493dc960731fb92a92314744ff4a6fd851e3c669"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-PLAN-CHECK.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-PLAN-CHECK.md",
+      "sha256": "9b958b6df4f4c1880c993ebd3a68b3b66f82d4de3bb394eebcefb77bfee224b4"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-03-REVIEW-FIX.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-03-REVIEW-FIX.md",
+      "sha256": "77ae86e0b7c90ac0f54af4d173dc347c240f95b70b0648de2d98a4253e454246"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-02-SUMMARY.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-02-SUMMARY.md",
+      "sha256": "53cef451e4dc010e1bb536adb62a92d02da6eb16392ba6224d1851319f619462"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-CONTEXT.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-CONTEXT.md",
+      "sha256": "4463809d560b8e197d2cd532892b29a6194ccc0d7c8adafcceaba1b08b7a6a00"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-RESEARCH.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-RESEARCH.md",
+      "sha256": "e6085490c11fec52dcac283a1f5b306e33d28899d9532f9c4604361c5b46bb29"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-02-REVIEW-FIX.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-02-REVIEW-FIX.md",
+      "sha256": "41ac329efdf15fdda92121b826e553afee2f96498e0c6107c73221c2c402f292"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-PROVENANCE-REPAIR.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-PROVENANCE-REPAIR.md",
+      "sha256": "08f7eadc30c15e3ec3767f4d6b5129cb31476756ed47355d0896ba4d6b3ac194"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-RESUME-REVIEW-FIX.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-RESUME-REVIEW-FIX.md",
+      "sha256": "b97aac08ecc6a86a9a1538fc68e24560b42e42c2a2e9d60ce1f06307a39f72e1"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-REVIEW-DISPOSITION.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-REVIEW-DISPOSITION.md",
+      "sha256": "1278c630b81806c392d1cc781c05fa28bdb3a185550c8372c81b8565e935f31b"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-ACCEPTANCE-EVIDENCE.json",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-ACCEPTANCE-EVIDENCE.json",
+      "sha256": "2fae50e82bf098be43b2ee6fac0cffccd5b1a2c9c6ccb87ac0a17225726d83a7"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-02-PLAN.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-02-PLAN.md",
+      "sha256": "3af7ece6195552a278ffd100f5713da2c0c36858654bce491a1e187cbe7391be"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-PATTERNS.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-PATTERNS.md",
+      "sha256": "3981e3a71650fd91b357deed9c9e8af4b38d84b886ff76792eeb29e3f44a7acb"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-04-REVIEW.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-04-REVIEW.md",
+      "sha256": "87eff6e0de92de22d09c35ee134822d673168c7bd1d148edab6cc452573d5a0d"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-SOURCE-AUDIT.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-SOURCE-AUDIT.md",
+      "sha256": "9edbe6e2d17a04816b3bd1a93c78db5ae214d28c2c9a58b84db3e3af98742284"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-01-SUMMARY.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-01-SUMMARY.md",
+      "sha256": "1c36f93657cb6e5ec4df0585888c6a93a3014004bffdc3a97cb8196f7cfdaa37"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-03-PLAN.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-03-PLAN.md",
+      "sha256": "78c2898cc14c4007411069320ed963938f8e69f45e549112ec35991c22a7a0ab"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-VERIFICATION.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-VERIFICATION.md",
+      "sha256": "92ac7316300932328cff96ab859dc11341b31d2e873e1ada4e0ed54113c6520e"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-04-SUMMARY.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-04-SUMMARY.md",
+      "sha256": "20c7a7f2e96ca34bf38e15f792e2198270f0f3e24dd0ee1632b4d37db1d85a6d"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-02-REVIEW.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-02-REVIEW.md",
+      "sha256": "9b804bf6602826ffa562bccad64ce0d2d06bbb0c64a060102652e62e0ebd2703"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-UAT-RECONCILIATION.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-UAT-RECONCILIATION.md",
+      "sha256": "3f808b6f4f889612a37aa1b651f3b7c51aca9fa550f495e69191436de8573b37",
+      "pre_acknowledgment_sha256": "4d816915c5f6e6eb301f07b0441728df08d25213f94d81adfa5a5c14506adfb2",
+      "change": "Approved installed audit-open acknowledgment writer only"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/COVERAGE.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/COVERAGE.md",
+      "sha256": "59ce78111ac4144e57509f10721853f1bf152b36b6a5a4509ae81bf39455a19d"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-01-PLAN.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-01-PLAN.md",
+      "sha256": "dc6dfdc6faf4c7ecc58d6c6f7e4989f328b64ae5edbdff0da52e77f2eda20eed"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-EXECUTION-RESUMPTION.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-EXECUTION-RESUMPTION.md",
+      "sha256": "4518f21a48de1b226617fda2f024147d00e2137c056264d518a74a7b3828cd59"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-03-SUMMARY.md",
+      "sha256": "4f33b456230c48b57ae94e7d31f3c2ca7707dfc111198dc1dcf6ead862c8bc41"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-02-BOARD-TIMING.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-02-BOARD-TIMING.md",
+      "sha256": "72771945c7982c38a3b66819708286f7abd885200c0c516c71f7a95193efacdc"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-RESUME-REPAIR-REVIEW.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-RESUME-REPAIR-REVIEW.md",
+      "sha256": "8c3af54872f0ed0379d625670538bd0c79553b7ca4fdeacf688d6ec235a25e6e"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-SECURITY.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-SECURITY.md",
+      "sha256": "9cad1e4405bb7aa2f15731a465e1bcb4b66c34e43b50de0ef25e2964f5fc92ce"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-03-REVIEW.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-03-REVIEW.md",
+      "sha256": "e80a283fefce8b61738da518d8fc86d94deff5e1571892df910f6b7cb5dc82fe"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/05-REGRESSION.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/05-REGRESSION.md",
+      "sha256": "4777721c63219dcc18983dc5a014391fba1e330184896620ce54454d3b8d46bf"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-UAT-RECONCILIATION.md",
+      "sha256": "1844f16577c9f870133eb629a62b1bf1f3dc47f88fe34cc6d732c655a01018b6"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-VERIFICATION.md",
+      "sha256": "956f3aa8e73f4a121dc0ea6be969906d093bbe00b4bb4799f45690803e0fe533"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-VALIDATION.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-VALIDATION.md",
+      "sha256": "86607058fff524013a77ac39710346bdb40f05a37ff6f59cc9cc6b0b92452a96"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-01-PLAN.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-01-PLAN.md",
+      "sha256": "63cabe4cd0d91ac4350bd95d8a50064e1ee06b61ebdc8aea5096851d0ecae16c"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-REVIEW-FIX.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-REVIEW-FIX.md",
+      "sha256": "e9f0412752b2cf709439348f530f94319d560ec8ec940dee35e4243266d71132"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-01-red-menu-bounds-order.json",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-01-red-menu-bounds-order.json",
+      "sha256": "e33ee88c6c58cc6c45487906c71d26a3923cfb9692913408b5d5ecc486c6a74f"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-REVIEW-DISPOSITION.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-REVIEW-DISPOSITION.md",
+      "sha256": "78fe7769ba792e37a46be690302cbe6a574e9db2dff3dfc3adb10ee263d231db"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-05-SUMMARY.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-05-SUMMARY.md",
+      "sha256": "842a5b1216bbca5f7bd1846e4738257d6bea82e4aece54e52bc20337fbe02593"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-02-SUMMARY.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-02-SUMMARY.md",
+      "sha256": "3e70a3a60b21d5649075575f521d0a0628befc91e9b4438604cf679c391d78d4"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-03-PLAN.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-03-PLAN.md",
+      "sha256": "419c16490df64b60ea0adb54d9aebd9b0d817f7d1632bcfda41b0ec90b53babf"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-REVIEW-RESUMPTION.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-REVIEW-RESUMPTION.md",
+      "sha256": "38a0621e3df09796cb60788fdcf93e5ebf72b6a121d1bde96b836cef31ec882a"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-REVIEW-RESUMPTION-CLOSURE.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-REVIEW-RESUMPTION-CLOSURE.md",
+      "sha256": "ec54e658a5da29737628310f058d3e387887b5a3bd3895078424d800d0d745f6"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-DISCUSSION-LOG.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-DISCUSSION-LOG.md",
+      "sha256": "c9baaeefb6e4fe391ae65ca1726260bf83a0d8a5b816b2b3b0676f76a3323444"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-CHECKPOINT.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-CHECKPOINT.md",
+      "sha256": "95a2830d9c085b325463befd5caaddad4ed4a9a43c12de95ad5126a94bdb31f2"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-04-red-window-relative-mapping.json",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-04-red-window-relative-mapping.json",
+      "sha256": "01f74e0e2b3dd842f6b99c4362f65f4f50f890f39e2b2eb2fd5f340d420008fe"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-02-PLAN.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-02-PLAN.md",
+      "sha256": "ba7924c31ed23e67c438adc877bac18a64086b3914f3ed91be3f3063241fe899"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-01-red-evidence.json",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-01-red-evidence.json",
+      "sha256": "5fc4aa11a14aba45f44912f2e69aab672670553223c4951701fd4d0e7eb7c8a1"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-RESUMPTION-EVIDENCE.json",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-RESUMPTION-EVIDENCE.json",
+      "sha256": "6f0a667f41d2e853a916e449a5be611d96b80dc96761c57ff2ea3334a190b6d5"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-03-red-global-mouse.json",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-03-red-global-mouse.json",
+      "sha256": "8e9c01627ce4664fd0fb4c3df08f774d5f52250729df921a4739539ab98a4ca7"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-CONTEXT.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-CONTEXT.md",
+      "sha256": "25d8888f820434a25a36aacf276a68ca9eb2d995b8abebe3e35e53c57c17be8a"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-SUMMARY.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-SUMMARY.md",
+      "sha256": "5ac875b812885b6f458ca3fc5e8a389aeddb8b5e474e205d76d96f11d12d469f"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-SECURITY.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-SECURITY.md",
+      "sha256": "02704779e1b7fbdc09995f0111f75cdf254aa64b58b53250db43475ce6bdd45e"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-UAT.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-UAT.md",
+      "sha256": "771faf5f5327be036d3d1425e2a28aeaa39b2de6fc8984ac802c7a4bdc1b78fa"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-01-SUMMARY.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-01-SUMMARY.md",
+      "sha256": "ac14011a8404a995e366cb413f0e292141d805df00e51dd27250e880ef806cbc"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-REVIEW-REPAIR.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-REVIEW-REPAIR.md",
+      "sha256": "0a741e1b0a61e8e2ff310138cb5a1d9d1abc2505483d91941ccc6cb2e33f7b4e"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-EXECUTION-RESUMPTION.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-EXECUTION-RESUMPTION.md",
+      "sha256": "d7f5e9ccfa497b1ee31a79634c27dd911c86677abd70c2cbdab9e0fe36577532"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-02-red-owned-mouse.json",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-02-red-owned-mouse.json",
+      "sha256": "13e11034721d9ea6fdb45125a1cf5e121fbe7f76d708505263f0539f416e8d17"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/COVERAGE.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/COVERAGE.md",
+      "sha256": "2a26c5ab9d1bb261c429710ed6ea31735b498c943658611476d651ad29f2683f"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-01-red-window-geometry-properties.json",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-01-red-window-geometry-properties.json",
+      "sha256": "df28e5cbd5b22be526e060ae47e38d4000f6a4467d8f1c33798505d4a1d85ed5"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-04-PLAN.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-04-PLAN.md",
+      "sha256": "ca2df8224cf85b5d071b2fec36a714d557c39a1cd1c05d50f1a5dea06d83a162"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-REVIEW-CLOSURE.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-REVIEW-CLOSURE.md",
+      "sha256": "9e48150ec41527134490275b2c5bfdc5cb4bc1300a6cbb9f0795ad9ae9974bff"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-05-PLAN.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-05-PLAN.md",
+      "sha256": "5e82cc3a54167bb14201d1b5412b4735824bbb5a33fdd0f7a2a5ab7b5da1ce01"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-03-SUMMARY.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-03-SUMMARY.md",
+      "sha256": "638a76610151cb7319df3891d9e09459d1c82e71321293e5b5646a4e3e549c7c"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-PATTERNS.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-PATTERNS.md",
+      "sha256": "0be01104cd7143831b2f34ee27dc8f03622750d4b9b1ded128885d27f129449e"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-REVIEW.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-REVIEW.md",
+      "sha256": "52d10493d47fe4850f78632fbe20cb06841c1d6e2eabeedd775d59e80becd538"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/06-RESEARCH.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/06-RESEARCH.md",
+      "sha256": "ef19bbbbcfcfeb6b6591e0e1af3a4f16c9691db8a4c760e4bbd3e71a3298cf72"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-09-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-09-01-RED-EVIDENCE.json",
+      "sha256": "7ee85da7c44f5ec2e48aeccc29aba2c989cf623d103078be12f19a0eb016c985"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-03-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-03-PLAN.md",
+      "sha256": "8cbb578aeb8c7defacb066b02aff4e15ede5911873dc7149dfa5973df426c5b6"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/deferred-items.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/deferred-items.md",
+      "sha256": "c15e0c1c71811d9a29a4920fcf4b3da8948959dd4d453ec80da20836caeb1538"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-06-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-06-SUMMARY.md",
+      "sha256": "13396bfa1df02b85e60abbeb931d87932fb886728919edae8c6e06602f267704"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-10-02-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-10-02-RED-EVIDENCE.json",
+      "sha256": "3947c461fade00c0d4a7f14e9fa8ebf2b81fb6c894b7b7a5351855f4e68ac8ff"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-REVIEW-DISPOSITION.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-REVIEW-DISPOSITION.md",
+      "sha256": "c45945342ac49a2000a6ba47192ee9cf500bd7164874e4e7d904d89f82a7af4a"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-DISCUSSION-LOG.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-DISCUSSION-LOG.md",
+      "sha256": "4c5f330b3aec30af76183bf3fd27b35448f801f248c42273ad9b9e306e049c99"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-PATTERNS.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-PATTERNS.md",
+      "sha256": "f9454c37f6a8b7ff38a5070aa681bb6b543a981f4917758d1129f3648cd32947"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-UAT-RECONCILIATION.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-UAT-RECONCILIATION.md",
+      "sha256": "b86a626945514c1738495469f761493813758182f2a0882e60f5157360e0044a"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-07-02-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-07-02-RED-EVIDENCE.json",
+      "sha256": "5827e07945db8d48b8a75d87126e718e0a9581a748d03ef1cc1f152036d5e2c0"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-02-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-02-PLAN.md",
+      "sha256": "cbc63a9865bb7c2e2ed7baca70a67e072795e8368a021498e992dd8793ed1a90"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-08-02-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-08-02-RED-EVIDENCE.json",
+      "sha256": "302bffd8e142237beb7a651b2e6950f3a04e1b4a099916ec826b24a5c14f4556"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-RESEARCH.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-RESEARCH.md",
+      "sha256": "544fdd0f09543f2a8c09bd39e668e235acfa7fba69da3f74aa585a9afc0297a9"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-03-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-03-SUMMARY.md",
+      "sha256": "8f9a67a2b8de74280213cbde82502b0c6b8f5acd8e72adde3d697901a7742989"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-04-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-04-SUMMARY.md",
+      "sha256": "ae1158626c1468c22f73b530d6f42f138519b2bafbd751d918245eb156f99201"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-09-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-09-PLAN.md",
+      "sha256": "d42f52f1831495b56950c530b532e36df0cdac8af7fe4924219d9ba9dcf6ed6f"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-06-HOSTILE-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-06-HOSTILE-RED-EVIDENCE.json",
+      "sha256": "27502405b05e923ab0a043ab99a7a41f2db690cf5d92b93a4023e5631e702ebc"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-07-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-07-01-RED-EVIDENCE.json",
+      "sha256": "f67f6703f15b8e53b6ee3b968a044c2babb047b3b74ea00eee0a8ba21a459683"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-09-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-09-SUMMARY.md",
+      "sha256": "2bc6182f57d0c0b633cab697fdd52bd78432b4ac30f723db811d9a0c0dbad300"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-10-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-10-PLAN.md",
+      "sha256": "6aed95a50f637f92d76347467438e84c819cbb1672d8f98b9c0db60b45876bda"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-08-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-08-01-RED-EVIDENCE.json",
+      "sha256": "cecffeb7453efc26ce3e5d86441e723e479a471e52dcd813245308c251b5f12d"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-SECURITY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-SECURITY.md",
+      "sha256": "2a4d9092890386ccadfc7b5c1fb2e3edbb102d4b331da9f74415bd7004e8ad46"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-09-02-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-09-02-RED-EVIDENCE.json",
+      "sha256": "118a4f3af7e1997030a943eff1645860985d2c68f4ba401d7ae239bacae376d5"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-11-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-11-PLAN.md",
+      "sha256": "dde2509727367e8ab5c9105949a7fe62013ab7f5ef9b6ca308a39a2fb0cc705c"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-01-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-01-PLAN.md",
+      "sha256": "9dfeef77daadc370fc06103542d7c9bb6f8abb6467ff983472309de66d23a9c0"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-10-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-10-SUMMARY.md",
+      "sha256": "9599b145d9a62bbbfc9980d4da050d87a48724f4e6c8f1570e046589e3489a8c"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-01-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-01-SUMMARY.md",
+      "sha256": "5eaf2801497322e808abdcc7b3df28a919135127821bd8e77f237e2ff022aba3"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-08-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-08-PLAN.md",
+      "sha256": "b57dbd67929f1d913dd85cd5361fffcdc1039e160feb6658708957a958f35d0b"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/EDGE-DECISIONS.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/EDGE-DECISIONS.md",
+      "sha256": "6cc768ab569152a1cff69a087c957005c649be066fed337cae14de9aea1b8160"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-10-01-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-10-01-RED-EVIDENCE.json",
+      "sha256": "d9b90944062de5f42b39f01a89516f2efc5c8dd207c236ccc2ab5f7e31f1e4d5"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-REVIEW.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-REVIEW.md",
+      "sha256": "2f183161ac0996ad8cddeb090d30e59f110e6098de41fac275c0b247f802bf6d"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-PLAN-CHECK.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-PLAN-CHECK.md",
+      "sha256": "1e811624d3cc017e618c89f1f957551a8f80050f54a1877dd79b9303e0171728"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-04-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-04-PLAN.md",
+      "sha256": "bcd0d52208c5b660a0e513b6f795d9b007b04bef873470f07b46de27e183ac85"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-02-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-02-SUMMARY.md",
+      "sha256": "c5582639b3366a4e7f6bbfd123fdda9cd7541eaa4cff2017d511ce1225e2b23c"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-07-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-07-SUMMARY.md",
+      "sha256": "11363fdf6b5d4044b7fdb35af94e0de82af0eb831b328d4dee1636938269eb6c"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-05-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-05-PLAN.md",
+      "sha256": "aea1a1665412fb9db902e6e3964f7254d17098833e70e741870848e3224cd5b1"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-UAT.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-UAT.md",
+      "sha256": "202723c85f2026e0aa34e8613aa8958987fb25c32f41d3888602440017a9184e"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-06-BOUNDS.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-06-BOUNDS.md",
+      "sha256": "ffcda1c3ecf8ff3f6bcdf63caeb65d3e5e8a6112f038373fdc5cdfade0588122"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-FRESHNESS-RESUMPTION.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-FRESHNESS-RESUMPTION.md",
+      "sha256": "e5fc1ae1e44e40b80f71d28e7c02f4973f6f60db88eb825a80c79d6dd5f5b31a"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/COVERAGE.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/COVERAGE.md",
+      "sha256": "dbe5fd0a2b94a79ccf87877371b4ae5f2ffa89490228c6ef4b3c17f57776bc52"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-06-EXECUTION-LEDGER.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-06-EXECUTION-LEDGER.json",
+      "sha256": "57216c64e5501793a4c4721be980ea155b83bab8b6f02b59ca164951edc3eb4c"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-VERIFICATION.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-VERIFICATION.md",
+      "sha256": "5aeb4f1a781746b2c85f9738d13dc7b7cafc54a71747874b15469e2a88bf5f08"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-11-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-11-SUMMARY.md",
+      "sha256": "e204bdb509ccea7dd48361ee71542e7e1540543905cb9630996fe436835d29e4"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-10-A5-PRECONDITION-FAILURES.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-10-A5-PRECONDITION-FAILURES.json",
+      "sha256": "9df0a7f315764c40260ab08ee44030ae2b5dad10a2299693be0cc3d428126852"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-VALIDATION.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-VALIDATION.md",
+      "sha256": "c9a1374eb2f086e20943cccaa31e09b0b3ef08a187ae6fe8de79a480535056e2"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-06-RED-EVIDENCE.json",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-06-RED-EVIDENCE.json",
+      "sha256": "ad38007d346d743a2f889d7bf2398e90c3ac870ebb11074b70f6bbf8c67d2223"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-07-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-07-PLAN.md",
+      "sha256": "36a266b7b59011bce8307d6f725e6facf66f4c0996ecb1bb89de7b359d49cb26"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-CONTEXT.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-CONTEXT.md",
+      "sha256": "c1c25f0a44dd801a8fc5ffa9acdcb12a8642f287c785d73a8c4cf2a75a5e88a1"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-05-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-05-SUMMARY.md",
+      "sha256": "7984d04b3aca37556c7d5b0181c7231fc8e014c93d539cfd6355b622ae6481e5"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-08-SUMMARY.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-08-SUMMARY.md",
+      "sha256": "96f7a65d16c052e6346801e61a6395e831e60768deaaa1813a4fe2921d5509b2"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-REVIEW-FIX.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-REVIEW-FIX.md",
+      "sha256": "f1a5a978ce1ce2d84195edc72c1faa122aaa4db652169745c3d06abd226bfb4c"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/04-06-PLAN.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/04-06-PLAN.md",
+      "sha256": "93953f12ed581fa374ed357cf19eaafb51d6b42b29d6af4255305300ae2234a1"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-VERIFICATION-pre-refresh-2026-10-30-728a5ed8.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-VERIFICATION-pre-refresh-2026-10-30-728a5ed8.md",
+      "sha256": "2cdfb73ad1f273227dff1df692fba3e1d83033bbed97a503edfafab439b189af"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-REVIEW-pre-refresh-2026-10-30-42cff966.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-REVIEW-pre-refresh-2026-10-30-42cff966.md",
+      "sha256": "48d55e247043ee5a07aea5062e8f4a4cf3a85f9862fc62008f290861578cb2ab"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-REVIEW-resumption-2026-10-30.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-REVIEW-resumption-2026-10-30.md",
+      "sha256": "b5b155dbdd2ce7b59db14f06dc762a6756485d801a6acd91d6ad672599990c08"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-VERIFICATION-accepted-2026-10-26.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-VERIFICATION-accepted-2026-10-26.md",
+      "sha256": "7f7acd1d32208bf4e413f7b31e654ff02c37ebf64780b9f4ba38bca29b775507"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-VERIFICATION-before-phase06-shared-source-refresh-2026-10-30-42cff966.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-VERIFICATION-before-phase06-shared-source-refresh-2026-10-30-42cff966.md",
+      "sha256": "8a505410e1f0ec0167928b53838525af393f7db1219f3beb28f93f4d443554de"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-UAT-accepted-2026-10-26.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-UAT-accepted-2026-10-26.md",
+      "sha256": "19cfe301ad9a7106b85e9d656ba55592049e648edf26d2eb980cce09a0216908"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/README.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/README.md",
+      "sha256": "25038089dc40dce5b5f9ad73b4f1ded065392834b936fd64e9cc072ba3ff8529"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-REVIEW-initial-2026-10-26.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-REVIEW-initial-2026-10-26.md",
+      "sha256": "8de10526dc6bab633c470cae3eaf9ba35da923f1a4c8149774972bc918c3c5ff"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md",
+      "sha256": "162ee2e00ce7932d46efb20696558109eaf401c24efc7d74f07d880b96797b2f"
+    },
+    {
+      "original": "phases/04-native-playable-continuation/history/04-VERIFICATION-initial-2026-10-26-15d48708.md",
+      "archived": "v0.2-phases/04-native-playable-continuation/history/04-VERIFICATION-initial-2026-10-26-15d48708.md",
+      "sha256": "1e3ab71c6dd540852957bdaae1b92ec8ce917f4ecc68f9d477fc964214e08b79"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/history/06-VERIFICATION-before-resumption-2026-10-30-318e314a.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/history/06-VERIFICATION-before-resumption-2026-10-30-318e314a.md",
+      "sha256": "d7e137c28828c615e483f60d6a6f3770849f8c7622046e358592614b4eb9381c"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/history/06-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/history/06-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md",
+      "sha256": "36a5bb19c6e6a23e56b18f145445eb40478f90004622b18bca8971515bb4f14a"
+    },
+    {
+      "original": "phases/06-retroarch-continuation-and-save-policies/history/06-REVIEW-pre-refresh-2026-10-30.md",
+      "archived": "v0.2-phases/06-retroarch-continuation-and-save-policies/history/06-REVIEW-pre-refresh-2026-10-30.md",
+      "sha256": "27481bcbe20d20a1e213cee98c172e3ca35689273d7e9cf3e97f8073fbc7b87a"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-02-REVIEW-initial.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-02-REVIEW-initial.md",
+      "sha256": "a841f44686f981161ec3d78250a708f994178d97e2e0b820796de803215389b8"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-REVIEW-before-2026-10-30-resumption.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-REVIEW-before-2026-10-30-resumption.md",
+      "sha256": "e2699635119de32e664c37fe35419eaa9af420a10c06f3604604884f8f1f6649"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-before-phase06-shared-source-refresh-2026-10-30-f7d9df40.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-before-phase06-shared-source-refresh-2026-10-30-f7d9df40.md",
+      "sha256": "2c4bda0aef4473152df7175057ad40fa1a1bd0485564d83bb62ee92470716182"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-03-REVIEW-initial.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-03-REVIEW-initial.md",
+      "sha256": "5a6bafbfc9c940a5ef92613415fa1e373541e9cf7fe988eb363f1bb464d9ef66"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-initial-2026-10-27-56c639f2.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-initial-2026-10-27-56c639f2.md",
+      "sha256": "d0189de8057d0723ef4393190e22fad1982f60f15580621a5ddceb9459d1b5e9"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-before-phase07-shared-source-refresh-2026-10-30.md",
+      "sha256": "9fe5bee19af09bce36572394cd12a0b03fd756be4756d2b0a8c9d02a05113855"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/README.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/README.md",
+      "sha256": "898b88176cb63f44b8c06dd4aacea2ef386d5b29ed5b7e7f947f34576c048f11"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-02-REVIEW-repair-initial.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-02-REVIEW-repair-initial.md",
+      "sha256": "e9ec0546283843f5d04733242a7f5b149c756e47d00247fe18088a84ca53d0b3"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-03-REPAIR-REVIEW.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-03-REPAIR-REVIEW.md",
+      "sha256": "e7590f343f8ba1e901593e3d176a5235f8072e8329d18fe8ca11fc77bbcbc900"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-accepted-before-2026-10-30-resumption.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-VERIFICATION-accepted-before-2026-10-30-resumption.md",
+      "sha256": "888fa7a8185087a45ba7e9400a2862fdea8765d66c578be8e91ae2f269b4389b"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-REVIEW-initial.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-REVIEW-initial.md",
+      "sha256": "39fb7565ef2075271591a7e43b992f8c274b3caa292784bc8835beb8e070418f"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-REVIEW-iteration-2.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-REVIEW-iteration-2.md",
+      "sha256": "0d5f71116bf8515332e647c31352fc7b458d636374166ab3d53c2580ff2512ed"
+    },
+    {
+      "original": "phases/05-durable-mvs-backup-ram/history/05-PLAN-CHECK-initial.md",
+      "archived": "v0.2-phases/05-durable-mvs-backup-ram/history/05-PLAN-CHECK-initial.md",
+      "sha256": "d809da5ca07011ad55e63133f9487708d209bb6f61b3d681f77d78919070bb79"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-07-09-round1.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-07-09-round1.md",
+      "sha256": "ce2da542f967a66dd50b8f5fdfc66ba3e6474218d2400b468312975b35201c9c"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-VERIFICATION-before-2026-10-30-resumption.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-VERIFICATION-before-2026-10-30-resumption.md",
+      "sha256": "59720dfa92599383a5b57bdec1f8c3cf6882c856cd6c004ae94a501f2f4aa4b4"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-PLAN-CHECK-round2.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-PLAN-CHECK-round2.md",
+      "sha256": "7a240c26ec93c87e9a01c41c75deddf98c5d62c026827f8b75e3d71d393d726e"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-VERIFICATION-before-07-09.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-VERIFICATION-before-07-09.md",
+      "sha256": "eef5916603886275bac4accb479ebeee9ea3ea8ae2055db4611071609753c08c"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-2026-10-30-round1.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-2026-10-30-round1.md",
+      "sha256": "c35ba6f827fb7c33bb31a34c39ed3fc1e307b3c0b56e89e33ac541b11e04b6fe"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-VERIFICATION-before-UAT-reconciliation.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-VERIFICATION-before-UAT-reconciliation.md",
+      "sha256": "3610fe0a2859f25f50e23123d9629a15c53611177c4266adfb7bd4899ded5f4e"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-2026-10-30-round2.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-2026-10-30-round2.md",
+      "sha256": "2d01dbd0781673908d41dcd613625ba5d058ccec503037a6e34b1f1a8bc47211"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-PLAN-CHECK-round1.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-PLAN-CHECK-round1.md",
+      "sha256": "ed06787615e960ce325542ff732765cb024f8cc9945b478c6db465d4099d885c"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-before-07-09.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-before-07-09.md",
+      "sha256": "e0fd5fea781e8588ca712b3a219a896263ad17c913cab57977f67a03b713c948"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-09-PLAN-CHECK-round1.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-09-PLAN-CHECK-round1.md",
+      "sha256": "8c3ec89cb703c3545c642bf23ce8d70f992772dd8bcdf0a19a669de8e08b2172"
+    },
+    {
+      "original": "phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-before-2026-10-30-resumption.md",
+      "archived": "v0.2-phases/07-usable-source-bound-sdk-delivery/history/07-REVIEW-before-2026-10-30-resumption.md",
+      "sha256": "fcbdee0635dad630a8c0fd9bb5154fbd70bfb5cf2a4cd62f8b96095c4865a2f3"
+    },
+    {
+      "original": "v0.2-MILESTONE-AUDIT.md",
+      "archived": "v0.2-MILESTONE-AUDIT.md",
+      "sha256": "0b4c855f19b72fc6b1a698772222810c3742772e800b5ee6dc2ef371a44fc63e"
+    },
+    {
+      "original": "v0.2-INTEGRATION-AUDIT.md",
+      "archived": "v0.2-INTEGRATION-AUDIT.md",
+      "sha256": "ca0ad4a6503c1020e3e62e7191072d590aef7d2c16c58912737318f7215941a3"
+    },
+    {
+      "original": "v0.2-AUDIT-EVIDENCE.json",
+      "archived": "v0.2-AUDIT-EVIDENCE.json",
+      "sha256": "cee160b7652b03f9d68ce2f1b8d3015688868ace6333aef0934cb0c51d32ac40"
+    }
+  ],
+  "phase_files": 223,
+  "approved_acknowledgment_changed_files": 3,
+  "roadmap_original_sha256": "45300f965c802d6e68945ca62ddbd1f896ebe3e9b8c777a5097071feb0946b5c",
+  "requirements_original_sha256": "3e3566a539e7a74353fa7ee8f3258a831bde7ea71b132af7f15149d4563aaffb",
+  "pre_acknowledgment_state_sha256": "f92402cfd99f2b50a0ad24daf6b7a47556e73af39f1db66ee8882c9ca0c3dd6f",
+  "notes": [
+    "Frozen files are byte-identical to the acknowledged pre-move snapshot.",
+    "Three phase files carry only user-approved installed CLI acknowledgment writes.",
+    "Roadmap/requirements archives add headers and rebase navigation; original requirement wording and acceptance remain unchanged."
+  ]
+}

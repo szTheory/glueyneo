@@ -206,6 +206,7 @@ class SaveProcessTests(unittest.TestCase):
         expect_invalid_authoritative: bool = False,
         probe_failed_barriers: bool = False,
         retry_failed_commit: bool = False,
+        prepublication_discard: str | None = None,
     ) -> BoundedChildResult:
         command = [str(self.runner), "--mode", mode, "--value", value,
                    "--save-file", str(save_file)]
@@ -236,6 +237,8 @@ class SaveProcessTests(unittest.TestCase):
             command.append("--test-probe-failed-barriers")
         if retry_failed_commit:
             command.append("--test-retry-failed-commit")
+        if prepublication_discard is not None:
+            command.extend(("--test-prepublication-discard", prepublication_discard))
         if resolve_action is not None:
             command.extend(("--resolve-uncertain", resolve_action))
         result = _run_bounded_child(command, input_bytes=input_bytes)
@@ -436,6 +439,38 @@ class SaveProcessTests(unittest.TestCase):
     ) -> None:
         self.assertEqual(1, child.returncode, child.stdout + child.stderr)
         self.assertIn("ASSERTION FAILED save.guest-output", child.stderr)
+
+    def test_explicit_discard_before_first_publication_unloads_or_destroys_safely(self) -> None:
+        for lifecycle in ("unload", "destroy"):
+            with self.subTest(lifecycle=lifecycle), \
+                    tempfile.TemporaryDirectory(prefix="glueyneo-save-prepublish-discard-") as directory:
+                save_file = Path(directory) / "slot.gnsave"
+                child = self.run_child("write", "B", save_file,
+                                       prepublication_discard=lifecycle)
+                self.assertEqual(0, child.returncode, child.stdout + child.stderr)
+                line = next((line for line in child.stdout.splitlines()
+                             if line.startswith("SAVE_PREPUBLICATION_DISCARD ")), None)
+                self.assertIsNotNone(line, "save.prepublish-discard-observation")
+                state = json.loads(line.removeprefix("SAVE_PREPUBLICATION_DISCARD "))
+                self.assertEqual(lifecycle, state["kind"])
+                self.assertEqual(0, state["status"], "save.prepublish-discard-status")
+                self.assertEqual(1, state["dirty_before"], "save.prepublish-discard-had-pending-data")
+                self.assertEqual(1, state["discarded_pending"],
+                                 "save.prepublish-discard-reports-pending-loss")
+                self.assertEqual(0, state["active"], "save.prepublish-discard-clears-transaction")
+                self.assertEqual(0, state["commit_failed"])
+                self.assertEqual(0, state["publication_in_flight"])
+                self.assertEqual(0, state["unresolved"])
+                self.assertEqual(0, state["publish_attempts"],
+                                 "save.prepublish-discard-never-publishes")
+                self.assertEqual(1, state["owner_before"])
+                self.assertEqual(int(lifecycle == "unload"), state["owner_after"])
+                self.assertEqual(1, state["transition_ready"],
+                                 "save.prepublish-discard-releases-barrier")
+                self.assertEqual(1, state["continued_safe"],
+                                 "save.prepublish-discard-cannot-republish-after-teardown")
+                self.assertFalse(save_file.exists(), "save.prepublish-discard-created-no-file")
+                DOC_OBSERVATIONS[f"prepublication_discard_{lifecycle}"] = state
 
     def test_no_import_control_fails_at_guest_output(self) -> None:
         with tempfile.TemporaryDirectory(prefix="glueyneo-save-no-import-") as directory:
@@ -1126,7 +1161,9 @@ def _check_api_docs(
     compatibility_body = _c_function_body(
         source, "gn_state_compatibility_v1", "save.docs-api")
     query_body = _c_function_body(source, "gn_mvs_save_query_v1", "save.docs-api")
-    _docs_require("image->profile == GN_MVS_PROFILE_MSX" in compatibility_body and
+    _docs_require("image->profile != GN_PROFILE_DIAGNOSTIC" in compatibility_body and
+                  "!gn_mvs_profile_supported(image->profile)" in compatibility_body and
+                  "gn_mvs_profile_supported(image->profile)" in compatibility_body and
                   "? GN_MVS_SAVE_ID_V1 : 0u" in compatibility_body and
                   "memset(out_info, 0, sizeof(*out_info))" in query_body and
                   "out_info->supported = 1u" in query_body and
@@ -1138,9 +1175,11 @@ def _check_api_docs(
         native_state, "save.docs-api")
     profile_rows = { _clean_cell(row["Loaded profile"]): row
                      for row in compatibility_rows }
-    _docs_require(len(profile_rows) == len(compatibility_rows) == 3 and
+    _docs_require(len(profile_rows) == len(compatibility_rows) == 4 and
                   profile_rows.get("GN_MVS_PROFILE_MSX") is not None and
                   profile_rows["GN_MVS_PROFILE_MSX"]["durable_save_id"] == "1" and
+                  profile_rows.get("GN_MVS_PROFILE_LB2") is not None and
+                  profile_rows["GN_MVS_PROFILE_LB2"]["durable_save_id"] == "1" and
                   profile_rows.get("GN_PROFILE_DIAGNOSTIC") is not None and
                   profile_rows["GN_PROFILE_DIAGNOSTIC"]["durable_save_id"] == "0" and
                   profile_rows.get("Unsupported profile") is not None and
@@ -1221,8 +1260,9 @@ def _check_envelope_docs(
                       f"{path} row {field}: expected value {expected!r}, observed {row_value!r}")
     _docs_require("no terminating NUL" in by_field["Digest domain"]["Value"],
                   "save.docs-envelope", f"{path}: digest domain must exclude a terminating NUL")
-    _docs_require("GN_MVS_PROFILE_MSX" in by_field["Profile"]["Value"],
-                  "save.docs-envelope", f"{path}: MVS profile ID macro is missing")
+    _docs_require("GN_MVS_PROFILE_MSX" in by_field["Profile"]["Value"] and
+                  "GN_MVS_PROFILE_LB2" in by_field["Profile"]["Value"],
+                  "save.docs-envelope", f"{path}: supported MVS profile ID macros are missing")
 
     envelope = observations["envelopes"][0]
     _docs_require(isinstance(envelope, bytes) and len(envelope) == envelope_bytes,
@@ -1625,7 +1665,7 @@ def check_save_contract_docs(
         "gn_load_mvs_v3": "Successful image replacement discards the previous save lineage",
         "gn_unload": "Unload ends the current image and save lineage",
         "gn_destroy": "Destruction ends the instance and save lineage",
-        "durable_save_id": "1 for supported MVS MSX; 0 for diagnostic; unsupported profiles are rejected",
+        "durable_save_id": "1 for supported MVS MSX and LB2; 0 for diagnostic; unsupported profiles are rejected",
     }
     api_headers, api_rows = _read_table(documents[native], "Public records and operations",
                                        native, "save.docs-api")
@@ -1684,7 +1724,7 @@ def check_save_contract_docs(
         {"Offset": "12", "Length": "4", "Field": "Total length", "Value": f"`GN_MVS_SAVE_ENVELOPE_V1_BYTES` ({total_bytes:,})"},
         {"Offset": "16", "Length": "4", "Field": "SRAM payload length", "Value": f"`GN_MVS_SAVE_PAYLOAD_V1_BYTES` ({payload_bytes:,})"},
         {"Offset": "20", "Length": "4", "Field": "Durable save identity", "Value": f"`GN_MVS_SAVE_ID_V1` ({save_id})"},
-        {"Offset": "24", "Length": "4", "Field": "Profile", "Value": "`GN_MVS_PROFILE_MSX`"},
+        {"Offset": "24", "Length": "4", "Field": "Profile", "Value": "`GN_MVS_PROFILE_MSX` or `GN_MVS_PROFILE_LB2`"},
         {"Offset": "28", "Length": "4", "Field": "Reserved", "Value": "Zero"},
         {"Offset": "32", "Length": "32", "Field": "Normalized media identity", "Value": "SHA-256 identity cached for the loaded MVS image"},
         {"Offset": "64", "Length": "32", "Field": "Envelope digest", "Value": "SHA-256 of domain bytes, header bytes `[0,64)`, and payload bytes `[96,65632)"},
@@ -1790,6 +1830,7 @@ def check_save_contract_docs(
     native_state_rows = [
         {"Loaded profile": "`GN_PROFILE_DIAGNOSTIC`", "durable_save_id": "0", "Meaning": "No durable-save transfer for the diagnostic profile"},
         {"Loaded profile": "`GN_MVS_PROFILE_MSX`", "durable_save_id": "1", "Meaning": "`GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available"},
+        {"Loaded profile": "`GN_MVS_PROFILE_LB2`", "durable_save_id": "1", "Meaning": "`GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available"},
         {"Loaded profile": "Unsupported profile", "durable_save_id": "—", "Meaning": "Compatibility query rejects the profile; no save identity is issued"},
     ]
     counts["docs/native-state.md"] += _check_exact_doc_rows(
@@ -1867,7 +1908,8 @@ def check_portable_save_contract_docs(
                   "save.docs-ownership", f"{native_state}: compatibility table headings changed")
     by_profile = {_clean_cell(row["Loaded profile"]): row for row in rows}
     expected_profiles = {
-        "GN_PROFILE_DIAGNOSTIC", "GN_MVS_PROFILE_MSX", "Unsupported profile",
+        "GN_PROFILE_DIAGNOSTIC", "GN_MVS_PROFILE_MSX", "GN_MVS_PROFILE_LB2",
+        "Unsupported profile",
     }
     _docs_require(set(by_profile) == expected_profiles and len(rows) == len(expected_profiles),
                   "save.docs-ownership",
@@ -1875,6 +1917,7 @@ def check_portable_save_contract_docs(
     compatibility = {
         "GN_PROFILE_DIAGNOSTIC": ("0", "No durable-save transfer for the diagnostic profile"),
         "GN_MVS_PROFILE_MSX": ("1", "GN_MVS_SAVE_ID_V1; the bounded MVS backup-RAM transfer is available"),
+        "GN_MVS_PROFILE_LB2": ("1", "GN_MVS_SAVE_ID_V1; the bounded MVS backup-RAM transfer is available"),
         "Unsupported profile": ("—", "Compatibility query rejects the profile; no save identity is issued"),
     }
     for profile, (save_id, expected_meaning) in compatibility.items():
@@ -2328,12 +2371,28 @@ def _check_uncertain_transaction(
                   "transaction->active = transaction->commit_failed" in commit_body,
                   "save.docs-host-order",
                   "known pre-rename failure must retain its retry/discard barrier")
+    discard_guard = _c_function_body(host_source,
+                                     "save_host_explicit_discard_allowed",
+                                     "save.docs-host-order")
+    clear_pending = _c_function_body(host_source, "save_host_clear_pending",
+                                     "save.docs-host-order")
+    _docs_require("policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD" in discard_guard and
+                  "transaction->publication_in_flight == 0" in discard_guard and
+                  "transaction->unresolved == 0" in discard_guard,
+                  "save.docs-host-order",
+                  "explicit discard must be limited to known outcomes outside publication")
+    _docs_require("transaction->active = 0" in clear_pending and
+                  "transaction->commit_failed = 0" in clear_pending and
+                  "transaction->immutable_bytes = NULL" in clear_pending and
+                  "transaction->bytes_length = 0u" in clear_pending,
+                  "save.docs-host-order",
+                  "successful lifecycle discard must clear retained publication state")
     for wrapper in (unload_body, destroy_body):
-        _docs_require("explicit_failed_discard" in wrapper and
-                      "GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD" in wrapper and
-                      "transaction->commit_failed = 0" in wrapper,
+        _docs_require("explicit_discard" in wrapper and
+                      "save_host_explicit_discard_allowed(transaction, policy)" in wrapper and
+                      "save_host_clear_pending(transaction)" in wrapper,
                       "save.docs-host-order",
-                      "only successful explicit discard may release failed-commit ownership")
+                      "checked lifecycle wrappers must allow safe explicit discard and clear it")
     for name, call in {
         "save_host_restore": "gn_state_restore_v1",
         "save_host_renew_scope": "gn_mvs_save_scope_renew_v1",
@@ -2452,7 +2511,30 @@ def _check_uncertain_transaction(
                   failed_commit["after_discard_transition_ready"] == 1,
                   "save.docs-host-order",
                   "known pre-rename failure must block mutation until successful explicit discard")
-    _docs_require("a known pre-rename failure keeps the pending receipt and dirty sram blocked until retry succeeds or an explicit discard"
+    for lifecycle in ("unload", "destroy"):
+        prepublication = observations[f"prepublication_discard_{lifecycle}"]
+        _docs_require(prepublication["status"] == 0 and
+                      prepublication["dirty_before"] == 1 and
+                      prepublication["discarded_pending"] == 1 and
+                      prepublication["publish_attempts"] == 0 and
+                      prepublication["publication_in_flight"] == 0 and
+                      prepublication["unresolved"] == 0 and
+                      prepublication["active"] == 0 and
+                      prepublication["transition_ready"] == 1 and
+                      prepublication["continued_safe"] == 1 and
+                      prepublication["owner_after"] == int(lifecycle == "unload"),
+                      "save.docs-host-order",
+                      f"prepublication {lifecycle} discard did not clear safely without publishing")
+    normalized_recovery_docs = " ".join(documents[path].lower().split())
+    _docs_require("before its first publication, a host may explicitly discard" in
+                  normalized_recovery_docs and
+                  "no publication is in flight and no outcome is unresolved" in
+                  normalized_recovery_docs,
+                  "save.docs-host-order",
+                  "native-save contract omits safe explicit discard before first publication")
+    _docs_require("state keeps restore, scope renewal, slot change, transaction replacement, unload, and destroy blocked"
+                  in normalized_recovery_docs and
+                  "until the caller retries the same transaction or makes that same explicit discard choice"
                   in normalized_recovery_docs,
                   "save.docs-host-order",
                   "native-save contract omits the known failed-commit transition boundary")

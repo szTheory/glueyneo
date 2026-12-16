@@ -913,7 +913,8 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert lane["ctest_cases"] == 25 and len(names) == 25 and lane["named_tests"] == names
+    assert (lane["ctest_cases"] == len(names) == 36
+            and lane["named_tests"] == names)
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
 
@@ -992,6 +993,28 @@ class CtestLabelContractTests(unittest.TestCase):
                 verify_sdk.configured_mvs_importer_path(build)
 
 
+class CtestFailureDiagnosticLimitTests(unittest.TestCase):
+    def test_default_bound_applies_without_an_override(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV, None)
+            self.assertEqual(verify_sdk.ctest_failure_diagnostic_limit(),
+                             verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT)
+
+    def test_override_widens_the_bound_for_a_diagnostic_run(self) -> None:
+        with mock.patch.dict(os.environ,
+                             {verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV: "64000"}):
+            self.assertEqual(verify_sdk.ctest_failure_diagnostic_limit(), 64000)
+
+    def test_override_cannot_shrink_or_exceed_the_bound(self) -> None:
+        for value, expected in (("100", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+                                ("not-a-number", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+                                ("-5", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+                                ("1048576", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_MAX)):
+            with self.subTest(value=value), mock.patch.dict(
+                    os.environ, {verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV: value}):
+                self.assertEqual(verify_sdk.ctest_failure_diagnostic_limit(), expected)
+
+
 class MvsLaneTests(unittest.TestCase):
     def test_build_matrix_report_rejects_nonobject_rows_before_sorting(self) -> None:
         result = subprocess.run(
@@ -1041,7 +1064,7 @@ class MvsLaneTests(unittest.TestCase):
                     self.assertEqual(caught.exception.reason, "matrix-lane-malformed")
 
     def test_board_partitions_preserve_exact_subcheck_coverage(self) -> None:
-        # Structural harness oracle: retain the 30 pre-partition subchecks once.
+        # Structural harness oracle: retain the 31 pre-partition subchecks once.
         # Their executable assertions, rather than this registration check,
         # supply the board behavior evidence.
         source = (ROOT / "tests/mvs/test_mvs.c").read_text()
@@ -1049,7 +1072,8 @@ class MvsLaneTests(unittest.TestCase):
         expected = {
             "check_mvs_pcm_public_api", "check_start_input", "check_irq_timing",
             "check_logical_frame_budget", "check_failed_frame_prefix",
-            "check_io_status", "check_mvs_controls_guest", "check_calendar",
+            "check_io_status", "check_system_latch_unmapped_read",
+            "check_mvs_controls_guest", "check_calendar",
             "check_calendar_timing", "check_calendar_interrupt_noops",
             "check_calendar_resume_commands", "check_status_a",
             "check_controller_select_without_host_input", "check_sound_command_reply",
@@ -1107,6 +1131,12 @@ class MvsLaneTests(unittest.TestCase):
             "libretro_mvs_state_contract", "libretro_mvs_save_ram_contract",
             "libretro_mvs_state_rejection", "libretro_mvs_retention",
             "mvs_audio_call_corpus",
+            "mvs_generic_profile_contract", "mvs_replay_route",
+            "mvs_qualify_local_lastblad", "mvs_qualify_local_lastresort",
+            "mvs_qualify_local_neobomberman",
+            "mvs_lb2_import_contract", "mvs_lb2_state_contract",
+            "mvs_lb2_isolation_contract", "mvs_lb2_profile_contract",
+            "libretro_lb2_route_contract", "libretro_lb2_fresh_process_contract",
         }
         self.assertEqual(verify_sdk.CTEST_CASES.get("mvs"), expected)
 
@@ -1209,7 +1239,8 @@ class MvsLaneTests(unittest.TestCase):
 
     def test_mvs_importer_source_closure_is_in_sdk_identity(self) -> None:
         expected = {
-            "CMakeLists.txt", "CMakePresets.json", "docs/mvs-media.md",
+            "CMakeLists.txt", "CMakePresets.json", "cmake/GlueyneoBuildIdentity.cmake", "docs/mvs-media.md",
+            "src/host/mvs_archive.c", "src/host/mvs_archive.h",
             "tools/mvs/mvs_import.c", "third_party/zlib/LICENSE",
             "tools/verify_sdk.py",
             "third_party/zlib/adler32.c", "third_party/zlib/crc32.c",
@@ -1226,7 +1257,7 @@ class MvsLaneTests(unittest.TestCase):
 
     def test_replay_and_public_fixture_mutations_change_identity_and_dirty_flag(self) -> None:
         targets = {"tools/mvs/frontend_replay.py", "tests/libretro/test_frontend_replay.py",
-                   "docs/audio-contract.md", "tests/fixture/public_guest.c",
+                   "cmake/GlueyneoBuildIdentity.cmake", "docs/audio-contract.md", "tests/fixture/public_guest.c",
                    "tests/fixture/test_public_guest.c"}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -1380,6 +1411,7 @@ def main() -> int:
     mvs_lane_controls()
     expected_mvs_sources = {
         "tools/mvs/mvs_import.c", "tools/mvs/qualify_local_boot.py",
+        "src/host/mvs_archive.c", "src/host/mvs_archive.h",
         "tools/mvs/mvs_qualify.c", "src/mvs/mvs_bus.c", "src/mvs/mvs_protocol.c",
         "src/instance.c", "src/sdk_private.h",
         "src/libretro/libretro_core.c", "experiments/owned_cpu/cpu.c",

@@ -2860,6 +2860,14 @@ sdk_mvs_owner_thread(void *userdata) {
         const unsigned bit = 1u << owner;
         const unsigned other = 1u << (owner ^ 1u);
         sdk_mvs_marker_or(&argument->markers->active, bit);
+        /* Rendezvous so the overlap assertion does not depend on the host
+           scheduler interleaving two ready threads on a loaded runner. The
+           spin is bounded: a peer that never starts still fails the check. */
+        for (unsigned spins = 0u; spins < 1000000u; ++spins) {
+            if ((sdk_mvs_marker_read(&argument->markers->active) & other) != 0u)
+                break;
+            sdk_test_thread_yield();
+        }
         if ((sdk_mvs_marker_read(&argument->markers->active) & other) != 0u)
             sdk_mvs_marker_or(&argument->markers->overlap, bit);
         sdk_mvs_snapshot *snapshot = &argument->snapshots[boundary];

@@ -381,6 +381,24 @@ int save_host_before_transition(const save_host_context *transaction) {
         transaction->publication_in_flight == 0 && transaction->unresolved == 0);
 }
 
+static int save_host_explicit_discard_allowed(
+    const save_host_context *transaction,
+    gn_mvs_save_lifecycle_policy_v1 policy) {
+    return transaction != NULL &&
+        policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD &&
+        transaction->publication_in_flight == 0 && transaction->unresolved == 0;
+}
+
+static void save_host_clear_pending(save_host_context *transaction) {
+    transaction->active = 0;
+    transaction->commit_failed = 0;
+    transaction->unresolved = 0;
+    transaction->publication_in_flight = 0;
+    transaction->immutable_bytes = NULL;
+    transaction->bytes_length = 0u;
+    memset(&transaction->receipt, 0, sizeof(transaction->receipt));
+}
+
 gn_status save_host_restore(save_host_context *transaction, const void *state,
     size_t state_length, gn_state_detail_v1 *detail, size_t detail_size) {
     if (transaction == NULL || transaction->owner == NULL)
@@ -429,16 +447,13 @@ gn_status save_host_unload(save_host_context *transaction,
     gn_mvs_save_detail_v1 *detail, size_t detail_size) {
     if (transaction == NULL || transaction->owner == NULL)
         return GN_STATUS_INVALID_ARGUMENT;
-    const int explicit_failed_discard = policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD &&
-        transaction->commit_failed != 0 &&
-        transaction->publication_in_flight == 0 && transaction->unresolved == 0;
-    if (!save_host_before_transition(transaction) && !explicit_failed_discard)
+    const int explicit_discard = save_host_explicit_discard_allowed(transaction, policy);
+    if (!save_host_before_transition(transaction) && !explicit_discard)
         return GN_STATUS_INVALID_STATE;
     const gn_status status = gn_unload_checked_v1(transaction->owner, policy, 1u,
         result, result_size, detail, detail_size);
     if (status == GN_STATUS_OK) {
-        transaction->active = 0;
-        transaction->commit_failed = 0;
+        save_host_clear_pending(transaction);
     }
     return status;
 }
@@ -449,16 +464,13 @@ gn_status save_host_destroy(save_host_context *transaction,
     gn_mvs_save_detail_v1 *detail, size_t detail_size) {
     if (transaction == NULL || transaction->owner == NULL)
         return GN_STATUS_INVALID_ARGUMENT;
-    const int explicit_failed_discard = policy == GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD &&
-        transaction->commit_failed != 0 &&
-        transaction->publication_in_flight == 0 && transaction->unresolved == 0;
-    if (!save_host_before_transition(transaction) && !explicit_failed_discard)
+    const int explicit_discard = save_host_explicit_discard_allowed(transaction, policy);
+    if (!save_host_before_transition(transaction) && !explicit_discard)
         return GN_STATUS_INVALID_STATE;
     const gn_status status = gn_destroy_checked_v1(&transaction->owner,
         policy, 1u, result, result_size, detail, detail_size);
     if (status == GN_STATUS_OK) {
-        transaction->active = 0;
-        transaction->commit_failed = 0;
+        save_host_clear_pending(transaction);
     }
     return status;
 }

@@ -57,6 +57,56 @@ _Static_assert(GN_MVS_FRAME_CYCLES == GN_MVS_FRAME_BUDGET_CYCLES,
 #define GN_MVS_SAVE_RAM_BYTES ((size_t)0x10000u)
 #define GN_MVS_PALETTE_RAM_BYTES ((size_t)0x4000u)
 #define GN_MVS_VIDEO_RAM_WORDS ((size_t)0x8800u)
+#define GN_STATE_MVS_CONFIGURATION_V1 UINT32_C(2)
+#define GN_STATE_MVS_CONFIGURATION_LB2 UINT32_C(3)
+
+static uint32_t gn_mvs_state_configuration(uint32_t profile) {
+    return profile == GN_MVS_PROFILE_LB2
+        ? GN_STATE_MVS_CONFIGURATION_LB2
+        : GN_STATE_MVS_CONFIGURATION_V1;
+}
+
+static int gn_mvs_profile_supported(uint32_t profile) {
+    return profile == GN_MVS_PROFILE_MSX || profile == GN_MVS_PROFILE_LB2 ||
+           profile == GN_MVS_PROFILE_GENERIC;
+}
+
+/* Exact-size contracts stay in force for the selected MSX/LB2 profiles. The
+ * additive generic profile relaxes only the board-capacity role sizes: program,
+ * samples and sprites become variable within the MVS maxima. BIOS, fixed,
+ * audio-program, audio-BIOS and Y-zoom remain exact because the board and
+ * sound paths consume those regions at fixed sizes. */
+static int gn_mvs_region_size_valid(uint32_t profile, unsigned role,
+                                    size_t size) {
+    switch (role) {
+        case GN_MVS_REGION_BIOS:
+            return size == GN_MVS_BIOS_BYTES;
+        case GN_MVS_REGION_PROGRAM:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size != 0u && size <= GN_MVS_PROGRAM_BYTES &&
+                       (size & 1u) == 0u;
+            return size == GN_MVS_PROGRAM_BYTES;
+        case GN_MVS_REGION_FIXED:
+            return size == GN_MVS_FIXED_BYTES;
+        case GN_MVS_REGION_AUDIO_PROGRAM:
+            return size == GN_MVS_AUDIO_PROGRAM_BYTES;
+        case GN_MVS_REGION_SAMPLES:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size != 0u && size <= GN_MVS_LB2_SAMPLES_BYTES;
+            return size == (profile == GN_MVS_PROFILE_LB2
+                ? GN_MVS_LB2_SAMPLES_BYTES : GN_MVS_SAMPLES_BYTES);
+        case GN_MVS_REGION_SPRITES:
+            if (profile == GN_MVS_PROFILE_GENERIC)
+                return size != 0u && size <= GN_MVS_SPRITES_BYTES;
+            return size == GN_MVS_SPRITES_BYTES;
+        case GN_MVS_REGION_AUDIO_BIOS:
+            return size == GN_MVS_AUDIO_BIOS_BYTES;
+        case GN_MVS_REGION_Y_ZOOM:
+            return size == GN_MVS_Y_ZOOM_BYTES;
+        default:
+            return 0;
+    }
+}
 
 static const uint8_t gn_fixture_guest_program[] = {
     0x30u, 0x39u, 0x00u, 0x30u, 0x00u, 0x00u,
@@ -791,6 +841,8 @@ static uint8_t gn_mvs_status_a_value(const gn_image *image) {
          GN_MVS_REG_STATUS_A_DATA_OUT_SHIFT));
     if ((image->mvs_inputs & GN_MVS_INPUT_COIN1) != 0u)
         status = (uint8_t)(status & (UINT8_MAX ^ GN_MVS_INPUT_COIN1));
+    if ((image->mvs_inputs & GN_MVS_INPUT_COIN2) != 0u)
+        status = (uint8_t)(status & (uint8_t)~UINT8_C(0x02));
     return status;
 }
 
@@ -798,6 +850,8 @@ static uint8_t gn_mvs_status_b_value(const gn_image *image) {
     uint8_t status = GN_MVS_REG_STATUS_B_IDLE;
     if ((image->mvs_inputs & GN_MVS_INPUT_P1_START) != 0u)
         status = (uint8_t)(status & (uint8_t)~UINT8_C(0x01));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_START) != 0u)
+        status = (uint8_t)(status & (uint8_t)~UINT8_C(0x04));
     return status;
 }
 
@@ -1087,6 +1141,27 @@ static uint8_t gn_mvs_p1_control_value(const gn_image *image) {
     return value;
 }
 
+static uint8_t gn_mvs_p2_control_value(const gn_image *image) {
+    uint8_t value = GN_MVS_REG_P2_CONTROL_IDLE;
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_UP) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x01));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_DOWN) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x02));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_LEFT) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x04));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_RIGHT) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x08));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_A) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x10));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_B) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x20));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_C) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x40));
+    if ((image->mvs_inputs & GN_MVS_INPUT_P2_D) != 0u)
+        value = (uint8_t)(value & (uint8_t)~UINT8_C(0x80));
+    return value;
+}
+
 static int gn_mvs_mslugx_protection_decode(uint32_t address) {
     return address >= UINT32_C(0x2fffe0) &&
            address <= UINT32_C(0x2fffef);
@@ -1162,6 +1237,27 @@ static int gn_mvs_mslugx_protection_write(gn_image *image, uint32_t address,
     return 1;
 }
 
+static int gn_mvs_system_latch_decode(uint32_t address) {
+    /* MAME maps 0x3a0000-0x3a001f and mirrors the block through 0x01ffe0. */
+    const uint32_t decoded = address & ~UINT32_C(0x01ffe0);
+    return decoded >= UINT32_C(0x003a0000) &&
+           decoded <= UINT32_C(0x003a001f);
+}
+
+static uint16_t gn_mvs_system_latch_unmapped_word(gn_image *image) {
+    const uint32_t address = owned_cpu_current_execution_pc(image->cpu) &
+                             UINT32_C(0x00ffffff);
+    uint16_t value = UINT16_C(0xffff);
+    /* MAME's unmapped_r recursively reads the current PC, but returns 0xffff
+     * if that read is itself unmapped. Use the low-level map so the recursive
+     * handler cannot re-enter this callback or turn the fallback into a fault. */
+    (void)gn_mvs_bus_read16(image->mvs_regions, image->mvs_region_count,
+                            image->mvs_work_ram, image->mvs_work_ram_size,
+                            image->mvs_save_ram, image->mvs_save_ram_size,
+                            image->mvs_program_bank, address, &value);
+    return value;
+}
+
 static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     gn_image *image = (gn_image *)userdata;
     if (image == NULL || value == NULL || (address & UINT32_C(1)) != 0u) {
@@ -1169,7 +1265,12 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
     }
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
-        if (gn_mvs_mslugx_protection_decode(address)) {
+        if (gn_mvs_system_latch_decode(address)) {
+            *value = gn_mvs_system_latch_unmapped_word(image);
+            return 1;
+        }
+        if (image->profile == GN_MVS_PROFILE_MSX &&
+            gn_mvs_mslugx_protection_decode(address)) {
             if (!gn_mvs_mslugx_protection_read(image, address, value)) {
                 gn_record_mvs_bus_fault(image, address, GN_MVS_BUS_ACCESS_READ, 2u);
                 return 0;
@@ -1185,10 +1286,9 @@ static int gn_read16(void *userdata, uint32_t address, uint16_t *value) {
         }
         if (gn_mvs_p2_control_decode(address)) {
             /* MAME ngarcade_base_state::in1_edge_joy_r returns the P2
-             * joystick in the high byte and 0xff in the low byte. The
-             * bounded native profile has no P2 host input; all controls are
-             * released, so the complete word is 0xffff. */
-            *value = UINT16_C(0xffff);
+             * joystick in the high byte and 0xff in the low byte. */
+            *value = (uint16_t)(((uint16_t)gn_mvs_p2_control_value(image) << 8) |
+                                UINT16_C(0x00ff));
             return 1;
         }
         if ((address & ~GN_MVS_REG_STATUS_A_DECODE_MASK) ==
@@ -1301,6 +1401,12 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
     if (image == NULL || value == NULL) return 0;
     if (image->mvs_region_count != 0u) {
         gn_mvs_protocol_note_read(&image->mvs_protocol, address);
+        if (gn_mvs_system_latch_decode(address)) {
+            const uint16_t word = gn_mvs_system_latch_unmapped_word(image);
+            *value = (address & UINT32_C(1)) == 0u
+                ? (uint8_t)(word >> 8) : (uint8_t)word;
+            return 1;
+        }
         if (gn_mvs_p1_control_decode(address)) {
             *value = (address & UINT32_C(1)) == 0u
                 ? gn_mvs_p1_control_value(image)
@@ -1308,7 +1414,8 @@ static int gn_read8(void *userdata, uint32_t address, uint8_t *value) {
             return 1;
         }
         if (gn_mvs_p2_control_decode(address)) {
-            *value = GN_MVS_REG_P2_CONTROL_IDLE;
+            *value = (address & UINT32_C(1)) == 0u
+                ? gn_mvs_p2_control_value(image) : UINT8_C(0xff);
             return 1;
         }
         if ((address & UINT32_C(0x00fe0000)) == UINT32_C(0x003c0000) &&
@@ -1489,7 +1596,8 @@ static int gn_write16(void *userdata, uint32_t address, uint16_t value) {
         return 0;
     }
     if (image->mvs_region_count != 0u) {
-        if (gn_mvs_mslugx_protection_decode(address)) {
+        if (image->profile == GN_MVS_PROFILE_MSX &&
+            gn_mvs_mslugx_protection_decode(address)) {
             return gn_mvs_mslugx_protection_write(image, address, value);
         }
         if (address >= UINT32_C(0x2ffff0) &&
@@ -1910,8 +2018,8 @@ static void gn_mvs_media_identity(const gn_image *image,
     gn_sha256 sha;
     gn_sha256_init(&sha);
     gn_sha256_update(&sha, domain, sizeof(domain) - 1u);
-    gn_sha256_u32(&sha, GN_MVS_PROFILE_MSX);
-    gn_sha256_u32(&sha, UINT32_C(2)); /* MVS native-state configuration v1. */
+    gn_sha256_u32(&sha, image->profile);
+    gn_sha256_u32(&sha, gn_mvs_state_configuration(image->profile));
     for (unsigned role = GN_MVS_REGION_BIOS;
          role <= GN_MVS_REGION_Y_ZOOM; ++role) {
         const gn_mvs_owned_region *found = NULL;
@@ -2785,7 +2893,9 @@ static gn_status gn_build_mvs_candidate(
                       region_capacity == GN_MVS_V3_MAX_REGIONS;
     if ((!is_v3 && version != GN_MVS_MANIFEST_VERSION &&
          version != GN_MVS_MANIFEST_VERSION_LEGACY) ||
-        profile != GN_MVS_PROFILE_MSX) {
+        !gn_mvs_profile_supported(profile) ||
+        ((profile == GN_MVS_PROFILE_LB2 ||
+          profile == GN_MVS_PROFILE_GENERIC) && !is_v3)) {
         return GN_STATUS_UNSUPPORTED_PROFILE;
     }
     const size_t required_regions = version == GN_MVS_MANIFEST_VERSION_LEGACY
@@ -2796,11 +2906,12 @@ static gn_status gn_build_mvs_candidate(
         region_count > region_capacity) return GN_STATUS_INVALID_MEDIA;
     uint32_t roles = 0u;
     size_t total = 0u;
-    static const size_t expected_sizes[GN_MVS_V3_MAX_REGIONS] = {
-        GN_MVS_BIOS_BYTES, GN_MVS_PROGRAM_BYTES, GN_MVS_FIXED_BYTES,
-        GN_MVS_AUDIO_PROGRAM_BYTES, GN_MVS_SAMPLES_BYTES,
-        GN_MVS_SPRITES_BYTES, GN_MVS_AUDIO_BIOS_BYTES,
-        GN_MVS_Y_ZOOM_BYTES};
+    const size_t media_limit = profile == GN_MVS_PROFILE_LB2
+        ? GN_MVS_LB2_MAX_MEDIA_BYTES : GN_MVS_MAX_MEDIA_BYTES;
+    if ((profile == GN_MVS_PROFILE_LB2 ||
+         profile == GN_MVS_PROFILE_GENERIC) &&
+        region_count != GN_MVS_V3_MAX_REGIONS)
+        return GN_STATUS_INVALID_MEDIA;
     const unsigned max_role = is_v3 ? GN_MVS_V3_MAX_REGIONS :
         (unsigned)required_regions;
     for (size_t index = 0u; index < region_count; ++index) {
@@ -2809,9 +2920,10 @@ static gn_status gn_build_mvs_candidate(
             (unsigned)region->role > max_role ||
             region->source == NULL || region->source_size == 0u ||
             region->source_size != region->mapped_size ||
-            region->source_size != expected_sizes[(unsigned)region->role - 1u] ||
+            !gn_mvs_region_size_valid(profile, (unsigned)region->role,
+                                       region->source_size) ||
             region->source_size > GN_MVS_MAX_REGION_BYTES ||
-            region->source_size > GN_MVS_MAX_MEDIA_BYTES - total ||
+            region->source_size > media_limit - total ||
             (region->layout != GN_MVS_LAYOUT_LINEAR &&
              region->layout != GN_MVS_LAYOUT_WORD_SWAP) ||
             (region->layout == GN_MVS_LAYOUT_WORD_SWAP &&
@@ -2848,7 +2960,7 @@ static gn_status gn_build_mvs_candidate(
     if (candidate == NULL) return GN_STATUS_OUT_OF_MEMORY;
     memset(candidate, 0, sizeof(*candidate));
     candidate->allocator = candidate_allocator;
-    candidate->profile = GN_MVS_PROFILE_MSX;
+    candidate->profile = profile;
     candidate->mvs_region_count = region_count;
     candidate->mvs_work_ram_size = (size_t)0x10000u;
     candidate->mvs_work_ram = (uint8_t *)gn_allocate(
@@ -2893,18 +3005,21 @@ static gn_status gn_build_mvs_candidate(
         }
     }
     const gn_mvs_owned_region *audio_program = NULL;
+    const gn_mvs_owned_region *samples = NULL;
     for (size_t index = 0u; index < candidate->mvs_region_count; ++index) {
         if (candidate->mvs_regions[index].role == GN_MVS_REGION_AUDIO_PROGRAM) {
             audio_program = &candidate->mvs_regions[index];
-            break;
         }
+        if (candidate->mvs_regions[index].role == GN_MVS_REGION_SAMPLES)
+            samples = &candidate->mvs_regions[index];
     }
-    if (audio_program == NULL) {
+    if (audio_program == NULL || samples == NULL) {
         gn_free_image(candidate);
         return GN_STATUS_INVALID_MEDIA;
     }
-    const gn_status sound_status = gn_mvs_sound_create(
-        &candidate->mvs_sound, audio_program->bytes, audio_program->size);
+    const gn_status sound_status = gn_mvs_sound_create_with_samples(
+        &candidate->mvs_sound, audio_program->bytes, audio_program->size,
+        samples->bytes, samples->size);
     if (sound_status != GN_STATUS_OK) {
         gn_free_image(candidate);
         return sound_status;
@@ -2913,10 +3028,6 @@ static gn_status gn_build_mvs_candidate(
         if (candidate->mvs_regions[index].role == GN_MVS_REGION_AUDIO_BIOS) {
             candidate->mvs_sound.bios_program = candidate->mvs_regions[index].bytes;
             candidate->mvs_sound.bios_program_size = candidate->mvs_regions[index].size;
-        }
-        if (candidate->mvs_regions[index].role == GN_MVS_REGION_SAMPLES) {
-            candidate->mvs_sound.samples = candidate->mvs_regions[index].bytes;
-            candidate->mvs_sound.samples_size = candidate->mvs_regions[index].size;
         }
     }
     const owned_cpu_bus bus = {candidate, gn_read16, gn_write16, gn_write8, gn_read8};
@@ -3001,7 +3112,6 @@ GN_API gn_status gn_reset(gn_instance *instance) {
 #define GN_STATE_SECTION_MVS_YM2610 UINT32_C(5)
 #define GN_STATE_CPU_BYTES ((size_t)152u)
 #define GN_STATE_RAM_BYTES ((size_t)GN_RAM_SIZE)
-#define GN_STATE_MVS_CONFIGURATION_V1 UINT32_C(2)
 #define GN_STATE_MVS_SECTION_COUNT UINT32_C(5)
 #define GN_STATE_MVS_CALENDAR_BYTES ((size_t)46u)
 #define GN_STATE_MVS_PROTOCOL_EVENT_BYTES ((size_t)32u)
@@ -3578,7 +3688,7 @@ static void gn_state_encode_board(const gn_image *image,
     (void)start;
 }
 
-static int gn_state_decode_board(const uint8_t *bytes,
+static int gn_state_decode_board(const uint8_t *bytes, uint32_t profile,
                                  gn_state_mvs_board *board) {
     memset(board, 0, sizeof(*board));
     const uint8_t *cursor = bytes;
@@ -3621,6 +3731,8 @@ static int gn_state_decode_board(const uint8_t *bytes,
     if ((size_t)(cursor - bytes) != GN_STATE_MVS_BOARD_BYTES) return 0;
     if ((board->inputs & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u ||
         board->program_bank > 3u ||
+        (profile == GN_MVS_PROFILE_LB2 &&
+         (board->mslugx_command != 0u || board->mslugx_counter != 0u)) ||
         board->video_offset >= GN_MVS_VIDEO_RAM_WORDS ||
         board->animation_disabled > 1u ||
         board->display_interrupt_control > 0xf0u ||
@@ -3791,18 +3903,18 @@ static gn_status gn_state_loaded_diagnostic(const gn_instance *instance,
         image->mvs_region_count == 0u &&
         image->diagnostic_media_identity_valid != 0u)
         return GN_STATUS_OK;
-    if (image->profile == GN_MVS_PROFILE_MSX &&
+    if (gn_mvs_profile_supported(image->profile) &&
         image->mvs_region_count != 0u &&
         image->mvs_media_identity_valid != 0u &&
         image->mvs_state_capacity != 0u)
         return GN_STATUS_OK;
     if (image->profile != GN_PROFILE_DIAGNOSTIC &&
-        image->profile != GN_MVS_PROFILE_MSX)
+        !gn_mvs_profile_supported(image->profile))
         return gn_state_fail(detail, GN_STATE_REASON_UNSUPPORTED_PROFILE, 0u, 0u,
                              0u, GN_STATUS_UNSUPPORTED_PROFILE);
     if ((image->profile == GN_PROFILE_DIAGNOSTIC &&
          image->diagnostic_media_identity_valid == 0u) ||
-        (image->profile == GN_MVS_PROFILE_MSX &&
+        (gn_mvs_profile_supported(image->profile) &&
          image->mvs_media_identity_valid == 0u))
         return gn_state_fail(detail, GN_STATE_REASON_INVALID_STATE, 0u, 0u,
                              0u, GN_STATUS_INVALID_STATE);
@@ -3850,8 +3962,9 @@ static gn_status gn_state_encode_mvs_image(const gn_image *image,
     gn_state_write_u32(&cursor, (uint32_t)capacity);
     gn_state_write_u32(&cursor, GN_STATE_FORMAT_V1_ID);
     gn_state_write_u32(&cursor, GN_STATE_REPLAY_V1_ID);
-    gn_state_write_u32(&cursor, GN_MVS_PROFILE_MSX);
-    gn_state_write_u32(&cursor, GN_STATE_MVS_CONFIGURATION_V1);
+    gn_state_write_u32(&cursor, image->profile);
+    gn_state_write_u32(&cursor,
+                       gn_mvs_state_configuration(image->profile));
     memcpy(cursor, image->mvs_media_identity, 32u);
     cursor += 32u;
     gn_state_write_u32(&cursor, GN_STATE_MVS_SECTION_COUNT);
@@ -3941,7 +4054,7 @@ GN_API gn_status gn_state_capacity_v1(const gn_instance *instance,
         *out_capacity = GN_STATE_MAX_SIZE_V1;
         return GN_STATUS_OK;
     }
-    if (image->profile == GN_MVS_PROFILE_MSX &&
+    if (gn_mvs_profile_supported(image->profile) &&
         image->mvs_region_count != 0u &&
         image->mvs_media_identity_valid != 0u &&
         image->mvs_state_capacity != 0u) {
@@ -3949,7 +4062,7 @@ GN_API gn_status gn_state_capacity_v1(const gn_instance *instance,
         return GN_STATUS_OK;
     }
     if (image->profile != GN_PROFILE_DIAGNOSTIC &&
-        image->profile != GN_MVS_PROFILE_MSX)
+        !gn_mvs_profile_supported(image->profile))
         return GN_STATUS_UNSUPPORTED_PROFILE;
     return GN_STATUS_INVALID_STATE;
 }
@@ -4077,10 +4190,11 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     if (gn_read32_be(input + 20u) != GN_STATE_REPLAY_V1_ID)
         return gn_state_fail(detail, GN_STATE_REASON_REPLAY_IDENTITY, 0u, 0u,
                              20u, GN_STATUS_UNSUPPORTED_PROFILE);
-    if (gn_read32_be(input + 24u) != GN_MVS_PROFILE_MSX)
+    if (gn_read32_be(input + 24u) != image->profile)
         return gn_state_fail(detail, GN_STATE_REASON_PROFILE_IDENTITY, 0u, 0u,
                              24u, GN_STATUS_UNSUPPORTED_PROFILE);
-    if (gn_read32_be(input + 28u) != GN_STATE_MVS_CONFIGURATION_V1)
+    if (gn_read32_be(input + 28u) !=
+        gn_mvs_state_configuration(image->profile))
         return gn_state_fail(detail, GN_STATE_REASON_CONFIGURATION_IDENTITY,
                              0u, 0u, 28u, GN_STATUS_UNSUPPORTED_PROFILE);
     if (memcmp(input + 32u, image->mvs_media_identity, 32u) != 0)
@@ -4149,7 +4263,7 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     gn_state_mvs_board board;
     GN_STATE_CHARGE(instance, 2u, 2u * GN_STATE_MVS_BOARD_BYTES +
                                   2u * sizeof(board));
-    if (!gn_state_decode_board(sections[2], &board))
+    if (!gn_state_decode_board(sections[2], image->profile, &board))
         return gn_state_fail(detail, GN_STATE_REASON_RESERVED,
                              GN_STATE_SECTION_MVS_BOARD, 0u,
                              (uint32_t)(sections[2] - input),
@@ -4468,11 +4582,11 @@ GN_API gn_status gn_state_compatibility_v1(
     if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
     const gn_image *image = instance->image;
     if (image->profile != GN_PROFILE_DIAGNOSTIC &&
-        image->profile != GN_MVS_PROFILE_MSX)
+        !gn_mvs_profile_supported(image->profile))
         return GN_STATUS_UNSUPPORTED_PROFILE;
     if ((image->profile == GN_PROFILE_DIAGNOSTIC &&
          image->diagnostic_media_identity_valid == 0u) ||
-        (image->profile == GN_MVS_PROFILE_MSX &&
+        (gn_mvs_profile_supported(image->profile) &&
          (image->mvs_media_identity_valid == 0u ||
           image->mvs_state_capacity == 0u)))
         return GN_STATUS_INVALID_STATE;
@@ -4481,7 +4595,7 @@ GN_API gn_status gn_state_compatibility_v1(
     info.size = (uint32_t)sizeof(info);
     info.format_id = GN_STATE_FORMAT_V1_ID;
     info.replay_id = GN_STATE_REPLAY_V1_ID;
-    info.durable_save_id = image->profile == GN_MVS_PROFILE_MSX
+    info.durable_save_id = gn_mvs_profile_supported(image->profile)
         ? GN_MVS_SAVE_ID_V1 : 0u;
     info.public_abi_id = GN_STATE_PUBLIC_ABI_V1_ID;
     if (image->profile == GN_PROFILE_DIAGNOSTIC) {
@@ -4490,8 +4604,9 @@ GN_API gn_status gn_state_compatibility_v1(
         memcpy(info.media_identity_sha256, image->diagnostic_media_identity,
                sizeof(info.media_identity_sha256));
     } else {
-        info.profile_id = GN_MVS_PROFILE_MSX;
-        info.configuration_id = GN_STATE_MVS_CONFIGURATION_V1;
+        info.profile_id = image->profile;
+        info.configuration_id =
+            gn_mvs_state_configuration(image->profile);
         memcpy(info.media_identity_sha256, image->mvs_media_identity,
                sizeof(info.media_identity_sha256));
     }
@@ -4546,7 +4661,7 @@ static int gn_mvs_save_nonzero_scope(const uint8_t scope[16]) {
 
 static int gn_mvs_save_supported(const gn_instance *instance) {
     return instance != NULL && instance->image != NULL &&
-        instance->image->profile == GN_MVS_PROFILE_MSX &&
+        gn_mvs_profile_supported(instance->image->profile) &&
         instance->image->mvs_media_identity_valid != 0u &&
         instance->image->mvs_save_ram != NULL &&
         instance->image->mvs_save_ram_size == GN_MVS_SAVE_PAYLOAD_V1_BYTES;
@@ -6322,7 +6437,7 @@ gn_status gn_private_mvs_save_ram_view(gn_instance *instance,
     if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
 
     gn_image *const image = instance->image;
-    if (image->profile != GN_MVS_PROFILE_MSX ||
+    if (!gn_mvs_profile_supported(image->profile) ||
         image->mvs_region_count == 0u)
         return GN_STATUS_UNSUPPORTED_PROFILE;
     if (image->mvs_save_ram == NULL || image->mvs_save_ram_size == 0u)
@@ -6355,7 +6470,7 @@ GN_API gn_status gn_mvs_audio_capacity_v1(const gn_instance *instance,
         return GN_STATUS_INVALID_ARGUMENT;
     if (instance->image == NULL || instance->image->mvs_region_count == 0u)
         return GN_STATUS_INVALID_STATE;
-    if (instance->image->profile != GN_MVS_PROFILE_MSX)
+    if (!gn_mvs_profile_supported(instance->image->profile))
         return GN_STATUS_UNSUPPORTED_PROFILE;
     *out_capacity_frames = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
     return GN_STATUS_OK;
@@ -6431,7 +6546,7 @@ GN_API gn_status gn_mvs_advance_frame_v1(
 
     if (instance->image == NULL) return GN_STATUS_INVALID_STATE;
     if (instance->image->mvs_region_count == 0u ||
-        instance->image->profile != GN_MVS_PROFILE_MSX)
+        !gn_mvs_profile_supported(instance->image->profile))
         return GN_STATUS_UNSUPPORTED_PROFILE;
     const gn_status video_status = gn_private_mvs_render_frame_preflight(
         instance, frame.width, frame.height, frame.pitch_bytes, frame.pixels,

@@ -130,6 +130,258 @@ add_test(NAME owned_cpu_semantics COMMAND owned_cpu_semantics)
 set_tests_properties(owned_cpu_semantics PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
+add_test(NAME owned_cpu_suba_long_data_register_to_address_register
+  COMMAND owned_cpu_semantics --test
+          suba_long_data_register_to_address_register_covers_all_pairs_in_8_cycles)
+set_tests_properties(owned_cpu_suba_long_data_register_to_address_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_suba_word_data_register_to_address_register
+  COMMAND owned_cpu_semantics --test
+          suba_word_data_register_to_address_register_sign_extends_in_8_cycles)
+set_tests_properties(owned_cpu_suba_word_data_register_to_address_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_suba_word_direct_neighbors
+  COMMAND owned_cpu_semantics --test
+          suba_word_data_register_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_suba_word_direct_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_an_to_indirect
+  COMMAND owned_cpu_semantics --test
+          move_word_address_register_to_address_indirect_covers_all_pairs_in_8_cycles)
+set_tests_properties(owned_cpu_move_word_an_to_indirect PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_an_to_indirect_odd
+  COMMAND owned_cpu_semantics --test
+          move_word_address_register_to_address_indirect_odd_destination_enters_vector_three)
+set_tests_properties(owned_cpu_move_word_an_to_indirect_odd PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_an_to_memory_neighbors
+  COMMAND owned_cpu_semantics --test
+          move_word_address_register_unadmitted_destination_eas_stay_unsupported)
+set_tests_properties(owned_cpu_move_word_an_to_memory_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_dn_to_sr_supervisor
+  COMMAND owned_cpu_semantics --test
+          move_data_register_to_status_register_loads_all_dn_in_supervisor_mode)
+set_tests_properties(owned_cpu_move_dn_to_sr_supervisor PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_dn_to_sr_privilege
+  COMMAND owned_cpu_semantics --test
+          move_data_register_to_status_register_user_mode_raises_vector_eight)
+set_tests_properties(owned_cpu_move_dn_to_sr_privilege PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_suba_long_direct_neighbors
+  COMMAND owned_cpu_semantics --test
+          suba_long_displacement_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_suba_long_direct_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_ori_long_immediate_to_data_register
+  COMMAND owned_cpu_semantics --test
+          ori_long_immediate_to_data_register_ors_all_destinations_in_16_cycles)
+set_tests_properties(owned_cpu_ori_long_immediate_to_data_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_ori_long_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          ori_long_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_ori_long_immediate_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_ori_long_immediate_counter_overflow
+  COMMAND owned_cpu_semantics --test
+          ori_long_immediate_counter_overflow_follows_both_extension_words)
+set_tests_properties(owned_cpu_ori_long_immediate_counter_overflow PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_ori_long_immediate_extension_fault
+  COMMAND owned_cpu_semantics --test
+          ori_long_immediate_extension_fault_is_atomic)
+set_tests_properties(owned_cpu_ori_long_immediate_extension_fault PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_to_data_register
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_to_data_register_xors_all_destinations_in_16_cycles)
+set_tests_properties(owned_cpu_eori_long_immediate_to_data_register PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_eori_long_immediate_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_counter_overflow
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_counter_overflow_follows_both_extension_words)
+set_tests_properties(owned_cpu_eori_long_immediate_counter_overflow PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_eori_long_immediate_extension_fault
+  COMMAND owned_cpu_semantics --test
+          eori_long_immediate_extension_fault_is_atomic)
+set_tests_properties(owned_cpu_eori_long_immediate_extension_fault PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_byte_pc_indexed_source
+  COMMAND owned_cpu_semantics --test
+          cmp_byte_pc_indexed_source_to_data_register_uses_14_cycles)
+set_tests_properties(owned_cpu_cmp_byte_pc_indexed_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_byte_pc_indexed_neighbors
+  COMMAND owned_cpu_semantics --test
+          cmp_byte_pc_indexed_source_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_cmp_byte_pc_indexed_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_byte_pc_indexed_boundaries
+  COMMAND owned_cpu_semantics --test
+          cmp_byte_pc_indexed_source_boundaries_are_atomic)
+set_tests_properties(owned_cpu_cmp_byte_pc_indexed_boundaries PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_or_word_pc_indexed_source
+  COMMAND owned_cpu_semantics --test
+          or_word_pc_indexed_source_to_data_register_ors_in_14_cycles)
+set_tests_properties(owned_cpu_or_word_pc_indexed_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_or_word_pc_indexed_neighbors
+  COMMAND owned_cpu_semantics --test
+          or_word_pc_indexed_source_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_or_word_pc_indexed_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_or_word_pc_indexed_odd_source
+  COMMAND owned_cpu_semantics --test
+          or_word_pc_indexed_odd_source_takes_vector_three)
+set_tests_properties(owned_cpu_or_word_pc_indexed_odd_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_or_word_pc_indexed_extension_fault
+  COMMAND owned_cpu_semantics --test
+          or_word_pc_indexed_extension_fault_and_preflight_are_atomic)
+set_tests_properties(owned_cpu_or_word_pc_indexed_extension_fault PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_uses_26_cycles)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_neighbors
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_odd_source
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_odd_source_takes_vector_three)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_odd_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_odd_destination
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_odd_destination_takes_vector_three)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_odd_destination PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_move_word_pc_indexed_to_absolute_long_extension_fault
+  COMMAND owned_cpu_semantics --test
+          move_word_pc_indexed_source_to_absolute_long_extension_fault_and_preflight_are_atomic)
+set_tests_properties(owned_cpu_move_word_pc_indexed_to_absolute_long_extension_fault PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_lsr_word_register_count
+  COMMAND owned_cpu_semantics --test
+          lsr_word_register_count_covers_all_pairs_and_boundaries)
+set_tests_properties(owned_cpu_lsr_word_register_count PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_lsr_word_register_count_neighbors
+  COMMAND owned_cpu_semantics --test
+          lsr_word_register_count_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_lsr_word_register_count_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_roxr_word_immediate_count
+  COMMAND owned_cpu_semantics --test
+          roxr_word_immediate_count_shifts_through_extend_in_6_plus_2n_cycles)
+set_tests_properties(owned_cpu_roxr_word_immediate_count PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_roxr_word_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          roxr_word_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_roxr_word_immediate_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_asl_byte_immediate_count
+  COMMAND owned_cpu_semantics --test
+          asl_byte_immediate_count_shifts_in_6_plus_2n_cycles)
+set_tests_properties(owned_cpu_asl_byte_immediate_count PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_asl_byte_immediate_neighbors
+  COMMAND owned_cpu_semantics --test
+          asl_byte_immediate_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_asl_byte_immediate_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_add_byte_pc_indexed_source
+  COMMAND owned_cpu_semantics --test
+          add_byte_pc_indexed_source_to_data_register_loads_in_14_cycles)
+set_tests_properties(owned_cpu_add_byte_pc_indexed_source PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_add_byte_pc_indexed_source_neighbors
+  COMMAND owned_cpu_semantics --test
+          add_byte_pc_indexed_source_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_add_byte_pc_indexed_source_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_lea_pc_indexed_brief
+  COMMAND owned_cpu_semantics --test
+          lea_pc_indexed_brief_to_address_register_uses_12_cycles)
+set_tests_properties(owned_cpu_lea_pc_indexed_brief PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_lea_pc_indexed_full_extensions
+  COMMAND owned_cpu_semantics --test
+          lea_pc_indexed_full_extensions_stay_unsupported)
+set_tests_properties(owned_cpu_lea_pc_indexed_full_extensions PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_btst_static_address_indirect
+  COMMAND owned_cpu_semantics --test
+          btst_static_immediate_address_indirect_tests_byte_for_all_bases)
+set_tests_properties(owned_cpu_btst_static_address_indirect PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_btst_static_address_indirect_neighbors
+  COMMAND owned_cpu_semantics --test
+          btst_static_address_indirect_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_btst_static_address_indirect_neighbors PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_btst_static_indexed
+  COMMAND owned_cpu_semantics --test
+          btst_static_immediate_indexed_tests_byte_for_base_and_index_forms)
+set_tests_properties(owned_cpu_btst_static_indexed PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
 add_test(NAME owned_cpu_neg_long_displacement
   COMMAND owned_cpu_semantics --test neg_long_displacement_a6_uses_24_cycles)
 set_tests_properties(owned_cpu_neg_long_displacement PROPERTIES
@@ -153,6 +405,23 @@ set_tests_properties(owned_cpu_neg_word_alignment PROPERTIES
 add_test(NAME owned_cpu_neg_memory_fault_boundaries
   COMMAND owned_cpu_semantics --test neg_memory_faults_and_counter_preflight_keep_boundaries)
 set_tests_properties(owned_cpu_neg_memory_fault_boundaries PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_word_an_to_dn
+  COMMAND owned_cpu_semantics --test
+          cmp_word_address_register_to_data_register_compares_all_pairs_in_4_cycles)
+set_tests_properties(owned_cpu_cmp_word_an_to_dn PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_long_an_to_dn
+  COMMAND owned_cpu_semantics --test
+          cmp_long_address_register_to_data_register_compares_all_pairs_in_6_cycles)
+set_tests_properties(owned_cpu_cmp_long_an_to_dn PROPERTIES
+  LABELS "owned-cpu;owned-diagnostic"
+  TIMEOUT 30)
+add_test(NAME owned_cpu_cmp_an_direct_neighbors
+  COMMAND owned_cpu_semantics --test cmp_an_direct_neighbors_stay_unsupported)
+set_tests_properties(owned_cpu_cmp_an_direct_neighbors PROPERTIES
   LABELS "owned-cpu;owned-diagnostic"
   TIMEOUT 30)
 set_tests_properties(owned_cpu_negative PROPERTIES

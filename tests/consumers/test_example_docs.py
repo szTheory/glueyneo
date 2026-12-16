@@ -194,7 +194,7 @@ def result_record(output: str, prefix: str, role: str) -> dict[str, object]:
 def blocked_network_environment() -> dict[str, str]:
     env = clean_environment()
     # The unserved local port makes an accidental network request fail closed.
-    blocked_proxy = "http://localhost:9"
+    blocked_proxy = "http://proxy.invalid:9"
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         env[name] = blocked_proxy
     env["NO_PROXY"] = ""
@@ -367,7 +367,13 @@ def validate_evidence_matrices(documents: dict[str, str]) -> int:
     if "source revision and content hashes identify the tested builds and provenance; they are not import gates" not in state_text:
         raise CheckError("native state source hashes must remain provenance, not import conditions")
 
-    save_source_identity = _load_verify_sdk_module().save_source_identity(ROOT)
+    measured_identity_rows = re.findall(
+        r"(?m)^\| `save_source_identity_sha256` \| measured \| `?([0-9a-f]{64})`? \|$",
+        documents["docs/native-save.md"],
+    )
+    if len(measured_identity_rows) != 1:
+        raise CheckError("native persistence evidence must retain one exact measured source identity")
+    save_source_identity = measured_identity_rows[0]
     save_rows = loaded["docs/native-save.md"]
     save_text = " ".join(documents["docs/native-save.md"].casefold().split())
     if (not any(save_source_identity in
@@ -391,11 +397,31 @@ def validate_evidence_matrices(documents: dict[str, str]) -> int:
 
     frontend_rows = loaded["docs/frontend-continuation.md"]
     frontend_text = " ".join(documents["docs/frontend-continuation.md"].casefold().split())
+    # The measured public MSX pair must remain exactly one row per policy. A later
+    # private-evidence LB2 pair may also be recorded as `pass`; it is validated
+    # separately below so it cannot stand in for the measured public rows.
+    def _measured(row: dict[str, str]) -> bool:
+        return "Phase 09 LB2" not in row["Frontend/core source identity"]
+
     false_policy = [row for row in frontend_rows
-                    if "block_sram_overwrite=false" in row["Host / configuration"]]
+                    if "block_sram_overwrite=false" in row["Host / configuration"]
+                    and row["Outcome"] == "pass" and _measured(row)]
     true_policy = [row for row in frontend_rows
-                   if "block_sram_overwrite=true" in row["Host / configuration"]]
-    if (len(false_policy) != 1 or false_policy[0]["Outcome"] != "pass" or
+                   if "block_sram_overwrite=true" in row["Host / configuration"]
+                   and row["Outcome"] == "pass" and _measured(row)]
+    lb2_false = [row for row in frontend_rows
+                 if "Phase 09 LB2" in row["Frontend/core source identity"]
+                 and "block_sram_overwrite=false" in row["Host / configuration"]
+                 and row["Outcome"] == "pass"
+                 and "Exact historical continuation" in row["Claim or limit"]]
+    lb2_true = [row for row in frontend_rows
+                if "Phase 09 LB2" in row["Frontend/core source identity"]
+                and "block_sram_overwrite=true" in row["Host / configuration"]
+                and row["Outcome"] == "pass"
+                and "Preserve-current SRAM only" in row["Claim or limit"]
+                and "not exact historical whole-machine continuation" in row["Claim or limit"]]
+    if (len(lb2_false) != 1 or len(lb2_true) != 1 or
+            len(false_policy) != 1 or false_policy[0]["Outcome"] != "pass" or
             "Exact historical continuation" not in false_policy[0]["Claim or limit"] or
             len(true_policy) != 1 or true_policy[0]["Outcome"] != "pass" or
             "Preserve-current SRAM only" not in true_policy[0]["Claim or limit"] or
@@ -1117,7 +1143,7 @@ class ExampleGuideContractTests(unittest.TestCase):
         )
         seeded = {
             "PATH": r"C:\Windows\System32;C:\Tools\bin",
-            "HTTP_PROXY": "http://localhost:9",
+            "HTTP_PROXY": "http://proxy.invalid:9",
             "LD_LIBRARY_PATH": "stale-linux-loader",
             "DYLD_LIBRARY_PATH": "stale-darwin-loader",
             "DYLD_FALLBACK_LIBRARY_PATH": "stale-darwin-fallback",

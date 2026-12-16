@@ -1,0 +1,10 @@
+{
+  "command": "NO_COLOR=1 python3 /private/tmp/glueyneo06-prelude-red2.py",
+  "exitCode": 1,
+  "output": "test_scripted_start_stays_held_until_delayed_bios_poll (tests.mvs.test_mvs_qualification.ImporterTests.test_scripted_start_stays_held_until_delayed_bios_poll) ... FAIL\n\n======================================================================\nFAIL: test_scripted_start_stays_held_until_delayed_bios_poll (tests.mvs.test_mvs_qualification.ImporterTests.test_scripted_start_stays_held_until_delayed_bios_poll)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/jon/projects/glueyneo/tests/mvs/test_mvs_qualification.py\", line 2590, in test_scripted_start_stays_held_until_delayed_bios_poll\n    self.assertEqual(report.get(\"input_response\"), \"observed\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'not_observed' != 'observed'\n- not_observed\n? ----\n+ observed\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.658s\n\nFAILED (failures=1)\n",
+  "targetTest": "tests.mvs.test_mvs_qualification.ImporterTests.test_scripted_start_stays_held_until_delayed_bios_poll",
+  "targetFile": "tests/mvs/test_mvs_qualification.py",
+  "expected": "A watchdog-serviced synthetic BIOS delayed more than three frame budgets observes P1 Start held from frame 2 and reports its start indication.",
+  "actual": "The test returned no start indication, but its synthetic wait guest had incorrect DBRA displacements and looped indefinitely instead of reaching the delayed poll.",
+  "semanticAssessment": "The named test executed and the classifier accepted its unittest report, but post-run analysis found the synthetic DBRA branches reinitialized their loop counters because the displacement base was encoded incorrectly. The guest never reached its delayed Start poll and watchdog resets invalidated the intended causal comparison. This record is preserved as a non-qualifying test-fixture failure; the corrected target offsets must produce the qualifying RED."
+}

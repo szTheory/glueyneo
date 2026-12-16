@@ -1341,17 +1341,32 @@ class DocumentationCopies:
         for path in (*evidence_files, Path("README.md"), playable.RIGHTS_INVENTORY, playable.HISTORY_ALLOWLIST):
             if (ROOT / path).is_file():
                 (source_root / path).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ROOT / path, source_root / path)
+                shutil.copy2(ROOT / path, source_root / path)
         for item in public_content.load_rights_inventory(ROOT)["items"]:
             row = Path(item["path"])
             if item["path"].startswith("third_party/") or not (ROOT / row).is_file() or (source_root / row).exists():
                 continue
             (source_root / row).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / row, source_root / row)
+            shutil.copy2(ROOT / row, source_root / row)
+        # The outer rights row authorizes the complete manifest, whose nested source
+        # identities also bind current files not individually listed in that inventory.
+        manifest = json.loads((ROOT / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
+        identities, _references, errors = playable._fixture_source_records(manifest)
+        if errors:
+            raise AssertionError(errors)
+        for relative in sorted({record["path"] for _pointer, record in identities}):
+            source = ROOT / relative
+            if not source.is_file():
+                raise AssertionError(f"fixture source is missing: {relative}")
+            target = source_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
 
     def copy_documentation(self, source_root: Path) -> Path:
         """Copy the docs as they read without tracked frontend evidence."""
-        for path in (playable.GUIDE, playable.VALIDATION, Path("docs/audio-contract.md"),
+        for path in (playable.GUIDE, playable.VALIDATION, Path("docs/first-play.md"),
+                     Path("docs/audio-contract.md"), Path("docs/sdk-examples.md"),
+                     Path("docs/install-macos.md"), Path("docs/libfuturo-handoff.md"),
                      Path("tests/consumers/test_playable_install.py"), Path("tests/consumers/sound_consumer.c"),
                      Path("examples/diagnostic.c")):
             if (ROOT / path).is_file():
@@ -1395,8 +1410,10 @@ class DocumentationCopies:
         return validation
 
     def copy_documentation_with_evidence(self, source_root: Path) -> dict[str, object]:
-        for path in (playable.GUIDE, playable.VALIDATION,
-                     Path("docs/audio-contract.md"), Path("tests/consumers/test_playable_install.py"),
+        for path in (playable.GUIDE, playable.VALIDATION, Path("docs/first-play.md"),
+                     Path("docs/audio-contract.md"), Path("docs/sdk-examples.md"),
+                     Path("docs/install-macos.md"), Path("docs/libfuturo-handoff.md"),
+                     Path("tests/consumers/test_playable_install.py"),
                      Path("tests/consumers/sound_consumer.c"), Path("examples/diagnostic.c")):
             if (ROOT / path).is_file():
                 (source_root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -1430,6 +1447,95 @@ class DocumentationCopies:
             raise AssertionError("copied validation map lacks exactly one frontend qualification row")
         validation.write_text(row, encoding="utf-8")
         return summary
+
+    def bind_sanitized_guide_to_test_repository(self, source_root: Path, temporary: Path) -> Path:
+        """Commit a generated guide copy and its exact source identities in a temp-only Git repo."""
+        manifest_path = source_root / playable.FIXTURE_RIGHTS_MANIFEST
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        identities, _references, malformed = playable._fixture_source_records(manifest)
+        self.assertEqual(malformed, [])
+        guide_path = playable.GUIDE.as_posix()
+        guide_pointer = next(pointer for pointer, row in identities if row.get("path") == guide_path)
+        guide_error = (f"fixture source identity {guide_pointer} does not match the checked-head "
+                       "path and bytes")
+        self.assertEqual(playable.fixture_source_identity_errors(source_root, ROOT, "HEAD"), [guide_error])
+
+        repository = temporary / "repository"
+        subprocess.run(["git", "clone", "--shared", "--no-checkout", str(ROOT), str(repository)],
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        subprocess.run(["git", "-C", str(repository), "read-tree", "HEAD"],
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+        def write_repository_file(relative: str) -> None:
+            source = source_root / relative
+            target = repository / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+
+        def commit_file(relative: str, message: str) -> str:
+            subprocess.run(["git", "-C", str(repository), "add", relative],
+                           check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            subprocess.run(["git", "-C", str(repository), "-c", "user.name=GSD Test",
+                            "-c", "user.email=test@example.invalid", "commit", "-q", "-m", message],
+                           check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            return subprocess.run(["git", "-C", str(repository), "rev-parse", "HEAD"],
+                                  check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True).stdout.strip()
+
+        write_repository_file(guide_path)
+        guide_revision = commit_file(guide_path, "bind generated documentation fixture")
+        guide_bytes = (source_root / guide_path).read_bytes()
+        guide_row = next(row for row in manifest["frontend_continuation"]["source_files"]
+                         if row.get("path") == guide_path)
+        guide_row["bytes"] = len(guide_bytes)
+        guide_row["sha256"] = hashlib.sha256(guide_bytes).hexdigest()
+        guide_row["source_revision"] = guide_revision
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                                 encoding="utf-8")
+        write_repository_file(playable.FIXTURE_RIGHTS_MANIFEST.as_posix())
+        manifest_revision = commit_file(playable.FIXTURE_RIGHTS_MANIFEST.as_posix(),
+                                        "bind generated fixture rights manifest")
+
+        inventory_path = source_root / playable.RIGHTS_INVENTORY
+        inventory_lines = inventory_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        inventory_updates = {
+            playable.FIXTURE_RIGHTS_MANIFEST.as_posix(): (
+                hashlib.sha256(manifest_path.read_bytes()).hexdigest(), manifest_revision),
+        }
+        guide_outer_rows = [row for row in json.loads(
+            re.search(r"```json\s*(.*?)\s*```", inventory_path.read_text(encoding="utf-8"), re.DOTALL).group(1)
+        )["items"] if row.get("path") == guide_path]
+        if guide_outer_rows:
+            inventory_updates[guide_path] = (guide_row["sha256"], guide_revision)
+        in_json = False
+        updated = []
+        for index, line in enumerate(inventory_lines):
+            if line.strip() == "```json":
+                in_json = True
+                continue
+            if in_json and line.strip() == "```":
+                in_json = False
+                continue
+            if not in_json or '"path"' not in line:
+                continue
+            comma = line.strip().endswith(",")
+            row = json.loads(line.strip()[:-1] if comma else line.strip())
+            relative = row.get("path")
+            if relative in inventory_updates:
+                row["sha256"], row["source_revision"] = inventory_updates[relative]
+                indent = line[:len(line) - len(line.lstrip())]
+                newline = "\n" if line.endswith("\n") else ""
+                inventory_lines[index] = (indent + json.dumps(row, separators=(",", ":"),
+                                                               ensure_ascii=False) +
+                                          ("," if comma else "") + newline)
+                updated.append(relative)
+        if set(updated) != set(inventory_updates):
+            raise AssertionError(f"synthetic rights rows mismatch: {updated}")
+        inventory_path.write_text("".join(inventory_lines), encoding="utf-8")
+        inventory_relative = playable.RIGHTS_INVENTORY.as_posix()
+        write_repository_file(inventory_relative)
+        commit_file(inventory_relative, "bind generated docs rights inventory")
+        return repository
 
 
 class InstalledSoundRecipeTest(unittest.TestCase):
@@ -1490,6 +1596,41 @@ class InstalledSoundRecipeTest(unittest.TestCase):
 
 
 class ConsumerInputTest(DocumentationCopies, unittest.TestCase):
+    @unittest.skipUnless(has_bound_documentation_history(), "needs committed manifest source identities")
+    def test_copied_documentation_includes_nested_manifest_sources(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="playable-docs-sources-") as temporary:
+            root = Path(temporary)
+            manifest = json.loads((ROOT / playable.FIXTURE_RIGHTS_MANIFEST).read_text(encoding="utf-8"))
+            identities, _references, malformed = playable._fixture_source_records(manifest)
+            self.assertEqual(malformed, [])
+            guide_pointer = next(pointer for pointer, row in identities
+                                 if row.get("path") == playable.GUIDE.as_posix())
+            preset_pointer = next(pointer for pointer, row in identities
+                                  if row.get("path") == "CMakePresets.json")
+            self.assertEqual(playable.fixture_source_identity_errors(ROOT, ROOT, "HEAD"), [])
+            source_guide = (ROOT / playable.GUIDE).read_text(encoding="utf-8")
+            summary = (self.frontend_summary() if (ROOT / playable.FRONTEND_EVIDENCE).is_file()
+                       else None)
+            self.copy_documentation(root)
+            if summary is not None:
+                expected_guide = source_guide.replace(
+                    playable.frontend_status_block(summary), playable.frontend_status_block(None))
+            else:
+                expected_guide, replacements = re.subn(
+                    re.escape(playable.STATUS_BEGIN) + r".*?" + re.escape(playable.STATUS_END),
+                    playable.frontend_status_block(None), source_guide, count=1, flags=re.DOTALL)
+                self.assertEqual(replacements, 1)
+            self.assertEqual((root / playable.GUIDE).read_text(encoding="utf-8"), expected_guide)
+            guide_error = (f"fixture source identity {guide_pointer} does not match the checked-head "
+                           "path and bytes")
+            self.assertEqual(playable.fixture_source_identity_errors(root, ROOT, "HEAD"), [guide_error])
+            # This source is nested in the manifest, outside the old outer-row copy.
+            (root / "CMakePresets.json").unlink()
+            errors = playable.fixture_source_identity_errors(root, ROOT, "HEAD")
+            preset_error = (f"fixture source identity {preset_pointer} does not match the checked-head "
+                            "path and bytes")
+            self.assertCountEqual(errors, [guide_error, preset_error])
+
     def test_synthetic_documentation_fixtures_work_without_git_metadata(self) -> None:
         with tempfile.TemporaryDirectory(prefix="playable-source-archive-") as archive_dir, \
                 tempfile.TemporaryDirectory(prefix="playable-source-archive-review-") as review_dir:
@@ -1745,8 +1886,22 @@ class EvidenceBindingTest(DocumentationCopies, unittest.TestCase):
             validation.write_text(validation.read_text(encoding="utf-8").replace(
                 playable.frontend_row_status(summary), playable.frontend_row_status(forged)), encoding="utf-8")
             (source_root / playable.FRONTEND_EVIDENCE).write_text(json.dumps(forged), encoding="utf-8")
+            def bind_checked_allowlist(revision: str) -> None:
+                # Exercise receipt ancestry against that revision's authority, even
+                # when HEAD itself just committed a changed allowlist.
+                target = source_root / playable.HISTORY_ALLOWLIST
+                entry = playable._head_blob_entry(ROOT, revision, playable.HISTORY_ALLOWLIST.as_posix())
+                if entry is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    data, mode = entry
+                    target.write_bytes(data)
+                    target.chmod(0o755 if mode == "100755" else 0o644)
+
+            bind_checked_allowlist(parent)
             with self.assertRaisesRegex(RuntimeError, "not a committed ancestor"):
                 playable.check_docs(source_root, repository=ROOT, head=parent)
+            bind_checked_allowlist(head)
             forged["inventory_sha256"] = "0" * 64
             (source_root / playable.FRONTEND_EVIDENCE).write_text(json.dumps(forged), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "inventory digest does not match"):
@@ -1914,6 +2069,13 @@ class ReviewProvenanceTest(DocumentationCopies, unittest.TestCase):
             (root / playable.DISPOSITION).write_text(self.HEADER + rows, encoding="utf-8")
             (root / playable.REVIEW).write_text(
                 f"---\nphase: x\nreviewed_revision: {reviewed}\n---\n\nbody\n", encoding="utf-8")
+            entry = playable._head_blob_entry(repository, head, playable.HISTORY_ALLOWLIST.as_posix())
+            if entry is not None:
+                data, mode = entry
+                allowlist = root / playable.HISTORY_ALLOWLIST
+                allowlist.parent.mkdir(parents=True, exist_ok=True)
+                allowlist.write_bytes(data)
+                allowlist.chmod(0o755 if mode == "100755" else 0o644)
             return playable.review_provenance_errors(root, repository, head)
 
     def history(self, base: Path) -> list[str]:
@@ -2053,9 +2215,10 @@ class ReviewProvenanceTest(DocumentationCopies, unittest.TestCase):
             with self.subTest(case=label), tempfile.TemporaryDirectory(prefix="playable-reviewed-") as temporary:
                 root = Path(temporary)
                 self.copy_documentation(root)
-                # The live allowlist's base_revision is no ancestor of the first commit, so its anchor
-                # error would preempt the gate under test; without it every row is strict.
-                (root / playable.HISTORY_ALLOWLIST).unlink()
+                # Only the first-commit case has no committed allowlist. HEAD must
+                # retain its exact authority bytes to reach the reviewed-revision gate.
+                if label != "not a commit":
+                    (root / playable.HISTORY_ALLOWLIST).unlink()
                 review = root / playable.REVIEW
                 text = review.read_text(encoding="utf-8")
                 text = re.sub(r"(?m)^reviewed_revision:.*\n", "", text)
@@ -2115,14 +2278,16 @@ class ReviewProvenanceTest(DocumentationCopies, unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="playable-provenance-docs-") as temporary:
             root = Path(temporary)
             self.copy_documentation(root)
-            playable.check_docs(root, repository=ROOT)
-            record = root / playable.DISPOSITION
-            text = record.read_text(encoding="utf-8")
-            stripped = re.sub(r"(?m)^(\| WR-10 \|[^|]*\|[^|]*\|)[^|]*(\|)$", r"\1 resolved by hand \2", text, count=1)
-            self.assertNotEqual(stripped, text)
-            record.write_text(stripped, encoding="utf-8")
-            with self.assertRaisesRegex(RuntimeError, "review finding WR-10 disposition cites no review revision"):
-                playable.check_docs(root, repository=ROOT)
+            with tempfile.TemporaryDirectory(prefix="playable-provenance-history-") as history:
+                repository = self.bind_sanitized_guide_to_test_repository(root, Path(history))
+                playable.check_docs(root, repository=repository)
+                record = root / playable.DISPOSITION
+                text = record.read_text(encoding="utf-8")
+                stripped = re.sub(r"(?m)^(\| WR-10 \|[^|]*\|[^|]*\|)[^|]*(\|)$", r"\1 resolved by hand \2", text, count=1)
+                self.assertNotEqual(stripped, text)
+                record.write_text(stripped, encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "review finding WR-10 disposition cites no review revision"):
+                    playable.check_docs(root, repository=repository)
 
 
 class RightsRevisionTest(DocumentationCopies, unittest.TestCase):
@@ -2316,7 +2481,9 @@ class GuideClaimTest(DocumentationCopies, unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="playable-claim-ok-") as temporary:
             source_root = Path(temporary)
             self.guide_with(source_root, extra)
-            playable.check_docs(source_root, repository=ROOT)
+            with tempfile.TemporaryDirectory(prefix="playable-claim-history-") as history:
+                repository = self.bind_sanitized_guide_to_test_repository(source_root, Path(history))
+                playable.check_docs(source_root, repository=repository)
 
     def test_live_guide_has_no_outside_block_claims(self) -> None:
         guide = (ROOT / playable.GUIDE).read_text(encoding="utf-8")
@@ -3197,7 +3364,10 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         source_bytes = b"source identity bytes\n"
         (repo / source_path).parent.mkdir(parents=True, exist_ok=True)
         (repo / source_path).write_bytes(source_bytes)
-        source_revision = self.commit(repo, "source", source_path)
+        helper_paths = sorted(playable.HISTORICAL_SAMPLE_ORIGIN_PATHS)
+        for helper_path in helper_paths:
+            (repo / helper_path).write_bytes(f"historical {helper_path}\n".encode())
+        source_revision = self.commit(repo, "source", source_path, *helper_paths)
 
         manifest_path = playable.FIXTURE_RIGHTS_MANIFEST.as_posix()
         record = {
@@ -3222,6 +3392,11 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         manifest = {
             "mvs_save_fixture": save_fixture,
             "frontend_continuation": {"public_fixture_ancestry": ancestry},
+            "sample_owned_helper": {"origin_sources": [
+                {"path": path, "source_revision": source_revision,
+                 "sha256": hashlib.sha256((repo / path).read_bytes()).hexdigest(),
+                 "bytes": (repo / path).stat().st_size}
+                for path in helper_paths]},
         }
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         manifest_file = repo / manifest_path
@@ -3395,6 +3570,63 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         problems = playable.fixture_source_identity_errors(
             fx.repo, fx.repo, "HEAD", allowlist=wrong_origin_pin)
         self.assertTrue(any("does not hold the recorded bytes" in problem for problem in problems), problems)
+
+    def test_sample_helper_origin_preserves_historical_bytes_after_live_helper_changes(self) -> None:
+        fx = self.source_identity_fixture()
+        self.git(fx.repo, "checkout", "-q", "feature")
+        relative = "tests/sdk/save_host.c"
+        helper = fx.repo / relative
+        helper.write_bytes(b"original helper\n")
+        origin_revision = self.commit(fx.repo, "original helper", relative)
+        origin = {"path": relative, "source_revision": origin_revision,
+                  "sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+                  "bytes": helper.stat().st_size, "license": "MIT", "notice": "LICENSE"}
+        header_relative = "tests/sdk/save_host.h"
+        header = fx.repo / header_relative
+        header.write_bytes(b"original helper header\n")
+        header_revision = self.commit(fx.repo, "original helper header", header_relative)
+        header_origin = {"path": header_relative, "source_revision": header_revision,
+                         "sha256": hashlib.sha256(header.read_bytes()).hexdigest(),
+                         "bytes": header.stat().st_size, "license": "MIT", "notice": "LICENSE"}
+        helper.write_bytes(b"repaired live helper\n")
+        self.commit(fx.repo, "repair live helper", relative)
+        manifest_path = fx.repo / fx.manifest_path
+        baseline = json.loads(manifest_path.read_text(encoding="utf-8"))
+        baseline["sample_owned_helper"] = {"origin_sources": [origin, header_origin]}
+
+        def check_manifest(value: object) -> list[str]:
+            manifest_path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            revision = self.commit(fx.repo, "bind helper origin", fx.manifest_path)
+            self.write_inventory(fx.repo, [{
+                "path": fx.manifest_path,
+                "sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+                "kind": "fixture-rights-manifest", "license": "MIT", "rights": "affirmative",
+                "source_revision": revision, "provenance": "fixture manifest", "notice": "LICENSE",
+            }])
+            self.commit(fx.repo, "bind outer helper manifest", playable.RIGHTS_INVENTORY.as_posix())
+            return playable.fixture_source_identity_errors(fx.repo, fx.repo, "HEAD")
+
+        self.assertEqual(check_manifest(baseline), [])
+        missing_helper = copy.deepcopy(baseline)
+        del missing_helper["sample_owned_helper"]
+        self.assertTrue(check_manifest(missing_helper), "the helper origin section is required")
+        for origins in ([], [origin], [header_origin], [origin, origin],
+                        [origin, header_origin, origin], None, {},
+                        [origin, None], [origin, {"path": "tests/sdk/save_host.h"}],
+                        [origin, {**header_origin, "path": []}]):
+            with self.subTest(origins=origins):
+                changed = copy.deepcopy(baseline)
+                changed["sample_owned_helper"]["origin_sources"] = origins
+                self.assertTrue(check_manifest(changed), "helper origins must cover both paths exactly once")
+        for field, value in (("sha256", "0" * 64), ("bytes", 1),
+                             ("path", "tests/source.c"), ("source_revision", "f" * 40)):
+            with self.subTest(field=field):
+                changed = json.loads(json.dumps(baseline))
+                changed["sample_owned_helper"]["origin_sources"][0][field] = value
+                self.assertTrue(check_manifest(changed), "forged helper origin must fail")
+        current = json.loads(json.dumps(baseline))
+        current["sample_owned_helper"]["sample_sources"] = [origin]
+        self.assertTrue(check_manifest(current), "current source rows must still match live bytes")
 
     def test_historical_recipe_origin_is_mirrored_and_separate_from_current_identities(self) -> None:
         fx = self.source_identity_fixture()

@@ -990,12 +990,204 @@ def _markdown_table_rows(document: str, header: str) -> list[list[str]]:
     return rows
 
 
+def _player_contract_errors(sources: dict[str, str]) -> list[str]:
+    """Compare the player guide's structured claims with current Libretro source."""
+    errors: list[str] = []
+    readme, guide, media = sources["readme"], sources["guide"], sources["media"]
+    core, info, cmake = sources["core"], sources["info"], sources["cmake"]
+    readme_flat = " ".join(readme.split())
+    guide_flat, media_flat = " ".join(guide.split()), " ".join(media.split())
+
+    def rows(document: str, header: str, description: str) -> list[list[str]]:
+        try:
+            return _markdown_table_rows(document, header)
+        except RuntimeError:
+            errors.append(f"first-play documentation is missing its {description} table")
+            return []
+
+    info_values = {
+        key: value for key, value in re.findall(
+            r'^([A-Za-z0-9_]+)\s*=\s*"([^"]*)"\s*$', info, re.MULTILINE)
+    }
+    runtime_match = re.search(
+        r'info->valid_extensions\s*=\s*"([^"]+)"\s*;', core)
+    cmake_match = re.search(
+        r'set\(GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS\s+"([^"]+)"\)', cmake)
+    runtime_extensions: list[str] = []
+    if runtime_match is None or cmake_match is None:
+        errors.append("runtime or CMake supported-extension declaration is missing")
+    else:
+        runtime_extensions = runtime_match.group(1).split("|")
+        if (len(runtime_extensions) != len(set(runtime_extensions)) or
+                runtime_extensions != cmake_match.group(1).split("|") or
+                info_values.get("supported_extensions") !=
+                "@GLUEYNEO_BUILD_SUPPORTED_EXTENSIONS@"):
+            errors.append("runtime, generated info template, and CMake extensions disagree")
+    extension_rows = rows(guide, "| Suffix | Route |", "supported-format")
+    documented_extensions = {
+        row[0].strip().strip("`").lstrip(".")
+        for row in extension_rows if len(row) == 2
+    }
+    if runtime_extensions and documented_extensions != set(runtime_extensions):
+        errors.append("first-play format table does not match the runtime extensions")
+
+    for key, expected in (("firmware0_path", "neogeo.zip"), ("firmware0_opt", "true")):
+        documented = (f"`{expected}`" in guide if key == "firmware0_path" else
+                      "firmware0_opt = true" in guide)
+        if info_values.get(key) != expected or not documented:
+            errors.append(f"first-play firmware guidance disagrees with {key}")
+    if info_values.get("firmware0_desc") != (
+            "Required for raw MVS ZIP loading (Europe BIOS, SM1 audio BIOS, and zoom data); "
+            "GNFX and self-contained GNMV need no external copy."):
+        errors.append("Libretro info firmware description no longer states the bounded requirement")
+    firmware_rows = rows(
+        guide, "| Required role | Member in `neogeo.zip` |", "firmware-role")
+    members = {
+        row[0].strip(" `").lower(): row[1].strip(" `")
+        for row in firmware_rows if len(row) == 2
+    }
+    if members != {
+        "europe mvs main bios": "sp-s2.sp1",
+        "sm1 audio bios": "sm1.sm1",
+        "zoom lookup data": "000-lo.lo",
+    }:
+        errors.append("first-play firmware roles do not list the required archive members")
+
+    descriptor_rows = re.findall(
+        r'\{\s*0u,\s*RETRO_DEVICE_JOYPAD,\s*0u,\s*'
+        r'RETRO_DEVICE_ID_JOYPAD_([A-Z]+),\s*"([^"]+)"\s*\}', core)
+    pad_labels = {
+        "UP": "Up", "DOWN": "Down", "LEFT": "Left", "RIGHT": "Right",
+        "A": "A", "B": "B", "X": "X", "Y": "Y",
+        "SELECT": "Select", "START": "Start",
+    }
+    runtime_controls = {
+        pad_labels.get(button, button): re.sub(r"[^a-z0-9]", "", label.lower())
+        for button, label in descriptor_rows
+    }
+    control_rows = rows(guide, "| RetroPad input | Emulated line |", "control-mapping")
+    documented_controls = {
+        row[0].strip(" `"): re.sub(r"[^a-z0-9]", "", row[1].lower())
+        for row in control_rows if len(row) == 2
+    }
+    if (len(descriptor_rows) != 10 or len(runtime_controls) != len(descriptor_rows) or
+            documented_controls != runtime_controls):
+        errors.append("first-play controls do not match the adapter's P1 input descriptors")
+
+    install_contract = (
+        'LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"',
+        'RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"',
+        'DESTINATION "${CMAKE_INSTALL_DATADIR}/libretro/info"',
+        'DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/Glueyneo"',
+    )
+    if any(item not in cmake or item.split('"')[1] not in guide
+           for item in install_contract):
+        errors.append("first-play install paths disagree with the CMake install layout")
+    if "OUTPUT_NAME glueyneo_libretro" not in cmake or 'PREFIX ""' not in cmake:
+        errors.append("CMake Libretro core filename base has changed")
+    filename_rows = rows(guide, "| Platform | Core file |", "platform-core-filename")
+    filenames = {row[1].strip(" `") for row in filename_rows if len(row) == 2}
+    if filenames != {
+        "glueyneo_libretro.dylib", "glueyneo_libretro.so", "glueyneo_libretro.dll"
+    }:
+        errors.append("first-play platform filenames are incomplete or unexpected")
+
+    load = core[core.find("static bool load_zip_content"):core.find("bool retro_load_game")]
+    if (not load or load.find("system_candidate") < 0 or
+            load.find("parent_candidate") < load.find("system_candidate") or
+            "if (bios_status == HOST_FILE_ABSENT) continue;" not in load):
+        errors.append("ZIP firmware search order or absent-only fallback changed")
+    if ("system directory first" not in guide_flat or
+            "only when there is no `neogeo.zip` there" not in guide_flat or
+            "does not silently fall back" not in guide_flat):
+        errors.append("first-play BIOS lookup guidance does not explain the source fallback")
+
+    if ("[first-play guide](docs/first-play.md)" not in readme or
+            "private media acceptance" not in readme_flat.lower() or
+            "official v0.4.0 player archive delivers the matching Libretro core and .info pair"
+            not in readme_flat):
+        errors.append("README does not lead to the guide or state the release boundary")
+    if ("private media acceptance" not in guide_flat.lower() or
+            "remain pending" not in guide_flat.lower() or
+            "no machine remains" not in guide_flat):
+        errors.append("first-play guide overstates acceptance or failed-load recovery")
+    if ("block_sram_overwrite = false" not in guide or
+            "block_sram_overwrite = true" not in guide or
+            "hybrid" not in guide.lower() or "renaming a ZIP" not in guide):
+        errors.append("first-play guide omits SRAM/state or archive-path behavior")
+    if ("system directory first" not in media_flat or "host archive target" not in media_flat or
+            "native runtime library does not link" not in media_flat):
+        errors.append("MVS media guide omits ZIP placement or host-only boundaries")
+
+    if not errors:
+        # Require the positive control above to reject meaningful source/doc mismatches.
+        controls = (
+            ("extension", {**sources, "core": core.replace(
+                'info->valid_extensions = "bin|gnmv|zip";',
+                'info->valid_extensions = "bin|gnmv";', 1)}),
+            ("firmware", {**sources, "info": info.replace(
+                'firmware0_path = "neogeo.zip"',
+                'firmware0_path = "bios.zip"', 1)}),
+            ("controls", {**sources, "guide": guide.replace(
+                "| B | P1 Button A |", "| B | P1 Button B |", 1)}),
+            ("install path", {**sources, "cmake": cmake.replace(
+                '${CMAKE_INSTALL_LIBDIR}/libretro',
+                '${CMAKE_INSTALL_LIBDIR}/cores', 1)}),
+        )
+        for name, mismatched in controls:
+            if not _player_contract_errors(mismatched):
+                errors.append(f"first-play source check missed its deliberate {name} mismatch")
+    return errors
+
+
+def check_player_docs(source_root: Path) -> None:
+    """Validate player-facing claims against current source and package layout."""
+    paths = {
+        "readme": PLAYER_README, "guide": PLAYER_GUIDE, "media": MEDIA_GUIDE,
+        "core": Path("src/libretro/libretro_core.c"),
+        "info": Path("src/libretro/glueyneo_libretro.info"),
+        "cmake": Path("CMakeLists.txt"),
+    }
+    missing = [path.as_posix() for path in paths.values()
+               if not (source_root / path).is_file()]
+    if missing:
+        raise RuntimeError(f"player documentation check is missing source files: {', '.join(missing)}")
+    sources = {
+        name: (source_root / path).read_text(encoding="utf-8")
+        for name, path in paths.items()
+    }
+    try:
+        for name in ("readme", "guide", "media"):
+            private_paths.scan_public(sources[name], (ROOT, OUTPUT))
+    except private_paths.PrivatePathError as error:
+        raise RuntimeError("player documentation contains a private absolute path") from error
+    errors = _player_contract_errors(sources)
+    if errors:
+        raise RuntimeError(errors[0])
+
+    for name, document_path in (("readme", PLAYER_README), ("guide", PLAYER_GUIDE)):
+        document = sources[name]
+        for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", document):
+            target = target.split()[0].strip("<>")
+            if target.startswith(("https://", "http://", "mailto:")) or target.startswith("#"):
+                continue
+            local_target = target.split("#", 1)[0]
+            if not local_target:
+                continue
+            resolved = (source_root / document_path.parent / local_target).resolve()
+            if not resolved.is_relative_to(source_root.resolve()) or not resolved.exists():
+                raise RuntimeError(f"player documentation has a broken local link in {document_path}")
+
+
 # The accepted workstream is archived; its committed review ancestry retains
 # the original paths. Keep evidence lookup separate from historical Git lookup.
 PHASE_DIRECTORY = Path(".planning/milestones/ws-first-playable-game-2026-10-24/phases/04-public-playable-tracer")
 PHASE_HISTORY_DIRECTORY = Path(".planning/workstreams/first-playable-game/phases/04-public-playable-tracer")
 FRONTEND_EVIDENCE = PHASE_DIRECTORY / "04-FRONTEND-RECEIPT.json"
 GUIDE = Path("docs/first-playable-build.md")
+PLAYER_README = Path("README.md")
+PLAYER_GUIDE = Path("docs/first-play.md")
+MEDIA_GUIDE = Path("docs/mvs-media.md")
 VALIDATION = PHASE_DIRECTORY / "04-VALIDATION.md"
 SECURITY = PHASE_DIRECTORY / "04-SECURITY.md"
 REVIEW = PHASE_DIRECTORY / "04-REVIEW.md"
@@ -1500,6 +1692,7 @@ RIGHTS_INVENTORY = Path("docs/rights-inventory.md")
 FIXTURE_RIGHTS_MANIFEST = Path("tests/fixture/rights-manifest.json")
 HISTORICAL_RECIPE_ORIGIN_POINTER = "/mvs_save_fixture/recipe_origin"
 HISTORICAL_RECIPE_ORIGIN_PATH = "tests/sdk/save_process.c"
+HISTORICAL_SAMPLE_ORIGIN_PATHS = {"tests/sdk/save_host.c", "tests/sdk/save_host.h"}
 RIGHTS_REVISION = re.compile(r"[0-9a-f]{40}")
 RIGHTS_EXEMPT_PREFIX = "third_party/"
 
@@ -1987,6 +2180,15 @@ def _fixture_source_records(value: object) -> tuple[list[tuple[str, dict[str, An
         errors.append(f"fixture source reference {HISTORICAL_RECIPE_ORIGIN_POINTER} is missing")
     elif not isinstance(save_fixture["recipe_origin"], dict):
         errors.append(f"fixture source reference {HISTORICAL_RECIPE_ORIGIN_POINTER} has an unexpected historical-origin schema")
+    if isinstance(value, dict) and "sample_owned_helper" in value:
+        helper = value["sample_owned_helper"]
+        origins = helper.get("origin_sources") if isinstance(helper, dict) else None
+        required = {"path", "source_revision", "sha256", "bytes"}
+        if (not isinstance(origins, list) or len(origins) != len(HISTORICAL_SAMPLE_ORIGIN_PATHS) or
+                any(not isinstance(row, dict) or not required.issubset(row) or
+                    not isinstance(row["path"], str) for row in origins) or
+                {row["path"] for row in origins} != HISTORICAL_SAMPLE_ORIGIN_PATHS):
+            errors.append("fixture sample helper origins must identify both helper paths exactly once")
     return identities, references, errors
 
 
@@ -2040,6 +2242,8 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
     unverifiable; it is never presented as proof of the original commit's contents. A depth-limited
     checkout performs only the exact pin and checked-head byte checks; the required full-history
     public-content job remains responsible for proving source ancestry before merge.
+    The sample helper's two origin_sources name immutable derivation blobs, not
+    live helper bytes; their cited blobs are checked without a current-byte claim.
     """
     manifest_path = FIXTURE_RIGHTS_MANIFEST.as_posix()
     checked_entry = _head_blob_entry(repository, head, manifest_path)
@@ -2138,6 +2342,8 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
     identities, references, malformed = _fixture_source_records(value)
     if malformed:
         return malformed
+    if not isinstance(value, dict) or "sample_owned_helper" not in value:
+        return ["fixture sample helper origins are missing"]
     if not identities:
         return ["fixture rights manifest has no complete source identity records"]
     errors: list[str] = []
@@ -2154,17 +2360,25 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
             errors.append(f"fixture source identity {pointer} has malformed path, revision, digest, or byte count")
             continue
         by_path_revision.add((path, revision))
-        head_entry = _head_blob_entry(repository, head, path)
-        if head_entry is None:
-            errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
+        historical_helper = re.fullmatch(r"/sample_owned_helper/origin_sources/[0-9]+", pointer) is not None
+        if historical_helper and path not in HISTORICAL_SAMPLE_ORIGIN_PATHS:
+            errors.append(f"fixture source identity {pointer} has an unexpected historical helper path")
             continue
-        head_bytes, source_mode = head_entry
-        current_bytes = _read_regular_source_bytes(
-            source_root, path, expected_size=size, expected_mode=source_mode)
-        if (current_bytes is None or current_bytes != head_bytes or
-                len(head_bytes) != size or hashlib.sha256(head_bytes).hexdigest() != digest):
-            errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
-            continue
+        # The copied sample's derivation origin is immutable history, even when
+        # the live test helper is repaired later. Only these two named origins
+        # use historical bytes; sample_sources and all current rows stay strict.
+        if not historical_helper:
+            head_entry = _head_blob_entry(repository, head, path)
+            if head_entry is None:
+                errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
+                continue
+            head_bytes, source_mode = head_entry
+            current_bytes = _read_regular_source_bytes(
+                source_root, path, expected_size=size, expected_mode=source_mode)
+            if (current_bytes is None or current_bytes != head_bytes or
+                    len(head_bytes) != size or hashlib.sha256(head_bytes).hexdigest() != digest):
+                errors.append(f"fixture source identity {pointer} does not match the checked-head path and bytes")
+                continue
         resolves = (_git_exit(repository, ["rev-parse", "--verify", "--quiet",
                                            f"{revision}^{{commit}}"] ) == 0)
         relation = _revision_relation(repository, revision, head)
@@ -2190,8 +2404,10 @@ def fixture_source_identity_errors(source_root: Path, repository: Path, head: st
             if not outer_allowed:
                 errors.append(f"fixture source identity {pointer} is unavailable and the outer rights-manifest row is not pinned")
                 continue
+            detail = ("historical helper bytes are not verified" if historical_helper else
+                      "checked-head path and bytes match")
             _note_once(observed, f"fixture source identity {pointer} revision {revision[:12]}: historical commit unavailable; "
-                               "checked-head path and bytes match under the outer rights-manifest pin")
+                                 f"{detail} under the outer rights-manifest pin")
 
     ancestry = value.get("frontend_continuation", {}) if isinstance(value, dict) else {}
     ancestry = ancestry.get("public_fixture_ancestry", {}) if isinstance(ancestry, dict) else {}
@@ -2526,7 +2742,7 @@ def history_allowlist_check_applies(source_root: Path, repository: Path, head: s
 
 
 def check_docs(source_root: Path, *, repository: Path | None = None, head: str = "HEAD") -> list[str]:
-    """Check the integrator guide, the validation map and the review records against tracked evidence.
+    """Check the player/integrator guides, validation map, and reviews against source/evidence.
 
     The review provenance of each closure-bearing disposition is ordered strictly after the review round
     that raised the finding and bound to a committed ancestor of `head` (T-04-38, G3WR-05); it proves
@@ -2553,6 +2769,8 @@ def check_docs(source_root: Path, *, repository: Path | None = None, head: str =
             raise RuntimeError(anchor_problems[0])
     evidence = load_frontend_evidence(source_root, repository=binding, head=head,
                                       allowlist=allowlist, unverifiable=notes)
+    if (source_root / "CMakeLists.txt").is_file():
+        check_player_docs(source_root)
     guide = (source_root / GUIDE).read_text(encoding="utf-8")
     validation = (source_root / VALIDATION).read_text(encoding="utf-8")
     # Frontend status is generated from structured evidence. Prose outside the

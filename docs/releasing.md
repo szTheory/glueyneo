@@ -3,7 +3,12 @@
 The root `.release-please-manifest.json` is the release version source. CMake
 reads the same file when configuring the package. The pinned Release Please
 configuration creates a draft and forces the version tag to exist so its target
-can be checked before any artifact is trusted.
+can be checked before any artifact is trusted. The manifest tip value is the
+last released version (`0.2.3`); it is not the override. Force the next official
+version with an empty commit whose body carries `Release-As: 0.4.0`. Do not add
+the deprecated `release-as` config key and do not hand-edit the manifest to
+`0.4.0`. Release Please writes `0.4.0` in its release PR; the release workflow
+then requires the tag, source commit and manifest version to agree.
 
 On each `main` push, the serialized release workflow runs Release Please and
 queries GitHub for the manifest's tag even when the action reports no new
@@ -19,8 +24,15 @@ deletion or replacement.
 The workflow builds an offline source archive and complete static/shared SDK
 archives on Linux x86_64 with GNU 13.3.0, macOS arm64 with AppleClang
 17.0.0.17000013, and Windows x86_64 with MSVC 19.51.36260.0. It writes
-`release-manifest.json` with the exact source commit and final archive hashes,
-then stages the five expected release assets in the draft. The trusted staging
+`release-manifest.json` with the exact source commit and final archive hashes.
+The current schema-v2 inventory contains ten distributable files plus the
+manifest: the source archive, three SDK archives, three player archives, and
+one SHA-256 sidecar for each player archive. Schema-v1 inventories and receipts
+remain readable for historical deliveries. Each player archive is assembled
+from that platform's existing static Release install tree and includes the
+Libretro core, matching `.info` metadata, first-play guide, project license,
+dependency notices, and a per-member digest manifest. No separate player build
+lane is added. The trusted staging
 job downloads those private draft assets with its scoped App token and verifies
 all bytes against the expected manifest without extracting or executing them.
 It relays the raw downloaded files as an immutable workflow artifact. Three
@@ -31,6 +43,14 @@ that platform's downloaded SDK archive. The Linux job also scans the repository
 history, downloaded archives, and rights inventory. A separate final job
 rechecks the complete draft and publishes it only after all three downloaded
 consumer jobs pass. No signing or notarization is performed.
+
+The pre-release public-content gate scans the delivered release source
+tree/archive and the commit metadata (subjects, authors and changed paths) of
+commits new to `main` (`<base>..HEAD`). Historical blob bodies in already-public
+commits are out of scope for this pre-release scan: the gate protects the
+content the release actually delivers, and the repository's public history is
+already public. The existing rights/history allowlist continues to cover known
+historical rows. The 512 MiB total bound is unchanged for the scanned set.
 
 The workflow uses a short-lived, repository-scoped GitHub App token only in
 trusted release-control, staging, and final publication jobs. Configure the
@@ -66,10 +86,24 @@ recipes/helpers, CMake consumer project, linked guides and notices. It does not
 claim that the broad repository test tree is an offline consumer suite. These
 local archive checks are not evidence of a new hosted or public release. The
 07-06 source archive rights-path failure was reconciled in 07-07; the current
-inventory now also includes this plan's delivery-contract test source. Actual
-publication and downloaded public-release qualification remain pending until the
-protected 07-08 route completes. The published v0.2.1 package remains
-diagnostic-only. See the aggregate hosted CI
+inventory now also includes this plan's delivery-contract test source. A
+schema-v2 staged and anonymously downloaded platform consumer must verify the
+player archive against the manifest, relocate the extracted bundle, and load
+the real core to check Libretro system-info. Its producer record binds the
+player archive and core digests to the source archive, commit, version, and
+platform. Missing or extra assets, altered sidecars, wrong-platform bundles,
+stale identity, or missing player consumer evidence fail closed. A prepared
+manifest or staged draft does not establish publication. The public source,
+build, and consumer checks do not qualify the private game/BIOS combination.
+Separate local qualification covers the selected MSX opening ZIP route,
+including movement, firing/release, scrolling/composition and representative
+sound in pinned macOS arm64 RetroArch. The current-source Last Blade 2 route,
+audio, fresh-process restore and both SRAM policies pass the bounded local
+macOS arm64 qualification with privately retained receipts. The official v0.4.0
+release delivers the schema-v2 player archives, their SHA-256 sidecars and
+`release-manifest.json` through the same staging and downloaded-consumer gates.
+Private media acceptance and general game compatibility remain pending. The
+published v0.2.1 package remains diagnostic-only. See the aggregate hosted CI
 measurements in [the testing guide](testing.md#current-platform-and-cost-evidence).
 
 For a failed staging or verification run, rerun that workflow run or dispatch
@@ -88,7 +122,7 @@ failed stage and exact source revision without adding successful counts.
 The direct `Get a release by tag` lookup is retained for published releases. If
 it returns 404, recovery makes read-only `List releases` requests and selects
 only a case-sensitive exact `tag_name` match. GitHub documents that the list
-includes draft releases only for users with push access. This fallback reads at
+includes draft releases only for accounts with push access. This fallback reads at
 most five pages of 100 releases, uses a 10-second timeout per page request, and
 rejects a response body larger than 8 MiB. Malformed entries, duplicate exact
 tags, an unavailable list endpoint, or a full five-page result fail closed;
@@ -140,6 +174,107 @@ the current guard and archive scanner do not cover every such layout, and a
 clean scan does not qualify an unrecognized workspace. Separate path coverage
 and artifact validation are required before claiming those workspace profiles.
 
+## Historical interim player prerelease (superseded by the official v0.4.0 release)
+
+An interim player prerelease published the exact player artifact for an
+in-progress milestone without using the official `main`-based release flow. The
+official v0.4.0 release supersedes this interim path; the runbook below is kept
+as historical provenance.
+`.github/workflows/release.yml` remains the official release flow and is not
+changed by this interim path. The prerelease is disposable and clearly labeled;
+it is not a stable release. Autonomous publication is authorized by the
+workstream context decision D-01 and the project rule that automated releases
+are authorized within the selected step, so this runbook adds no separate human
+checkpoint.
+
+The last interim version was `0.4.1`, published as `v0.4.1-player.1` with
+macOS arm64 assets only. The historical steps were:
+
+1. Commit the player documentation changes (`docs/install-macos.md`,
+   `docs/releasing.md`, `README.md`, `docs/first-play.md`) in the main
+   repository **before** creating the release tree. `copy_release_fixture`
+   copies only `git ls-files` entries, so uncommitted docs are absent from the
+   release source.
+2. Create a fresh public release tree from the tracked
+   `release_manifest.SOURCE_PATHS`. Reuse
+   `tests/consumers/test_release_consumer.py::copy_release_fixture` or
+   `git archive`; do not copy private planning, evidence or capture paths.
+3. Set `.release-please-manifest.json` in the release tree to the single value
+   `0.4.1`.
+4. Copy `docs/install-macos.md` to the release-tree root as `INSTALL.md`.
+5. Commit one public root commit in the release tree.
+6. Run the Phase 04 documentation gate against the release-tree bytes with the
+   main repository history as its binding. `tools/verify_playable.py` resolves
+   its source root from its own location, has no source-root argument, and reads
+   the `.planning` review anchors, so it cannot run inside the release tree.
+   `release_manifest.SOURCE_PATHS` also omits `tools/verify_playable.py` and its
+   `tools/private_paths.py` dependency, and the release tree is a separate root
+   commit that cannot resolve the main-branch history allowlist base or the
+   Phase 04 review anchors. Overlay the release-tree bytes into a clean
+   main-history worktree and run the gate there, then restore the worktree:
+
+   ```sh
+   # <release-source-commit> is the main-repository commit the release tree was
+   # built from; its rights rows cite that history.
+   git worktree add --detach <gate-worktree> <release-source-commit>
+   cp -R <release-repo>/docs/. <gate-worktree>/docs/
+   cp <release-repo>/README.md <gate-worktree>/README.md
+   cp <release-repo>/tests/fixture/rights-manifest.json \
+      <gate-worktree>/tests/fixture/rights-manifest.json
+   (cd <gate-worktree> && python3 tools/verify_playable.py --check-docs)
+   # Restore the worktree and remove it; the main checkout is untouched.
+   git -C <gate-worktree> restore .
+   git worktree remove --force <gate-worktree>
+   ```
+
+   The gate binds the overlaid manifest and inventory to the worktree's checked
+   head, so check out the exact main commit the release tree was built from; a
+   later main commit with different rights rows fails that binding. Rebind only
+   the rights rows that the gate reports to the release commit; do not widen the
+   rebinding to unrelated rows.
+7. Commit that rebinding and use the resulting final commit as
+   `<release-commit>`. The release tree must be clean before the build.
+8. Build on a macOS arm64 host:
+
+   ```sh
+   python3 tools/release_manifest.py build \
+     --repo <release-repo> --commit <release-commit> \
+     --output-dir <out> --workspace-dir <neutral-temp>
+   ```
+
+9. Verify the player archive with
+   `tests/consumers/check_package.py::verify_player_bundle` against the exact
+   source commit, version, platform and source-archive digest.
+10. Write `SHA256SUMS` over the raw `.dylib`, `.info`, the player, source and
+    SDK archives, and `INSTALL.md`. It does not cover the `.sha256` sidecar or
+    itself.
+11. Push the release commit and tag, then create a staged draft:
+
+    ```sh
+    gh release create --draft --prerelease \
+      --title "Glueyneo player prerelease 0.4.1 (macOS arm64)" \
+      --notes-file <notes> v0.4.1-player.1 <assets...>
+    ```
+
+12. Upload every asset plus `SHA256SUMS`, verify every uploaded asset digest
+    and the `SHA256SUMS` contents, then publish the prerelease:
+
+    ```sh
+    gh release edit --draft=false v0.4.1-player.1
+    ```
+
+The historical `v0.4.1-player.1` source archive was built from the wave-1
+release commit and therefore excludes `docs/libfuturo-handoff.md`, which is
+added in wave 3. The official v0.3 release source archive, built from `main`
+after Phase 10 merges, includes it because `docs` is in
+`release_manifest.SOURCE_PATHS`. Do not claim the prerelease source archive
+contains the handoff.
+
+The interim release carried macOS arm64 assets only. The Linux x86_64 identity
+check used the existing published `v0.4.0-player.1` assets and published no new
+Linux artifacts. The official v0.4.0 release uses the schema-v2 three-platform
+player inventory above.
+
 ## Current qualification boundary
 
 The local recovery fixtures cover exact and partial drafts, retry lookup when
@@ -147,7 +282,11 @@ Release Please reports no new output, wrong tag targets, version disagreement,
 published state, duplicate/extra/missing/replaced assets, unordered responses,
 and downloaded-byte tampering. Local consumer tests also rebuild a source
 archive offline and relocate installed packages. These checks qualify the
-local release logic only. The v0.2.1 delivery is qualified at source revision
+local release logic only. The official v0.4.0 release is prepared from the
+merged milestone head with the root manifest at `0.2.3` and a `Release-As:
+0.4.0` override commit; the tag, source commit and manifest version must agree
+before publication. The v0.2.1 delivery below remains historical evidence. The
+v0.2.1 delivery is qualified at source revision
 `fdc241e0f554d61c7a270cad141fd51c2aa2b334`: [main CI run
 40222108429](https://github.com/szTheory/glueyneo/actions/runs/40222108429)
 passed, and [release run
@@ -313,15 +452,17 @@ the manifest, build archives, staged consumers and published consumers all bind
 to that immutable source SHA. Release Please remains the only version authority.
 
 Each staged and post-publication platform job retains a producer record with
-the exact manifest rows, observed downloaded archive digests, source and SDK
-digests, 13 named consumer cases, compiler/CMake configuration, linkage, and
-exact workflow/job URLs. The evidence job queries only its own read-only
+the exact manifest rows, observed downloaded asset digests, source and SDK
+digests, compiler/CMake configuration, linkage, and exact workflow/job URLs.
+Historical schema-v1 records retain their original 13 consumer cases. Current
+schema-v2 records also require player-core system-info evidence tied to the
+matching platform archive and source bytes. The evidence job queries only its own read-only
 Actions job metadata after the consumer processes have exited. It never gives
 that token or publisher credentials to downloaded examples. A second read-only
 matrix anonymously downloads the actual public tag assets after publication,
-revalidates them against the staged manifest, then rebuilds the source offline
-and repeats the static/shared relocated examples on Linux x86_64, macOS arm64,
-and Windows x86_64. The always-run release policy requires this final matrix to
+revalidates them against the staged manifest, then rebuilds the source offline,
+repeats the static/shared relocated examples, and loads each downloaded player
+core on Linux x86_64, macOS arm64, and Windows x86_64. The always-run release policy requires this final matrix to
 pass whenever publication is expected.
 
 `tests/consumers/test_delivery_contract.py --mode verify --receipt PATH`

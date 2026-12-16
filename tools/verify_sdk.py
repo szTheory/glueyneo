@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import time
+import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,8 +68,82 @@ SAVE_NATIVE_REQUIRED_CASES = {
 SAVE_DARWIN_REQUIRED_CASES = {
     "sdk_save_process", "sdk_save_host_faults", "sdk_save_recovery",
 }
+# This is an explicit coverage contract for each Python save-test invocation.
+# Keep these method IDs independent from test discovery and CTest mode
+# selection so removing a test cannot silently shrink the reported denominator.
+SAVE_PYTHON_TEST_IDS = {
+    "sdk_save_registration": (
+        "SaveRegistrationTests.test_actual_docs_helper_rejects_unobserved_measurement_mutations",
+        "SaveRegistrationTests.test_darwin_filesystem_observation_uses_mounted_volume_type",
+        "SaveRegistrationTests.test_exact_case_and_positive_assertion_inventory",
+        "SaveRegistrationTests.test_lifecycle_result_abi_size_is_bound_to_source_assertion",
+        "SaveRegistrationTests.test_omitted_extra_duplicate_zero_control_and_source_drift_fail",
+        "SaveRegistrationTests.test_portable_contract_mutations_cover_every_table_family",
+        "SaveRegistrationTests.test_portable_host_binds_all_supporting_save_contract_tables",
+        "SaveRegistrationTests.test_portable_host_preserves_measured_darwin_rows_and_loss_limits",
+        "SaveRegistrationTests.test_python_inventory_rejects_a_reduced_process_output",
+        "SaveRegistrationTests.test_save_host_posix_headers_are_inside_the_darwin_guard",
+        "SaveRegistrationTests.test_save_rights_manifest_binds_current_and_immutable_sources",
+        "SaveRegistrationTests.test_save_suite_exposes_fail_closed_case_and_measurement_contract",
+        "SaveRegistrationTests.test_save_suite_runs_serial_after_parallel_recovery_timeout",
+        "SaveRegistrationTests.test_suite_identity_guard_rejects_source_and_rights_drift",
+        "SaveRegistrationTests.test_unsupported_host_is_recorded_without_qualifying_darwin",
+    ),
+    "sdk_save_process": (
+        "SaveProcessTests.test_child_output_flood_is_terminated_and_reaped_with_bounded_capture",
+        "SaveProcessTests.test_explicit_discard_before_first_publication_unloads_or_destroys_safely",
+        "SaveProcessTests.test_fifo_without_writer_fails_invalid_without_timeout",
+        "SaveProcessTests.test_guest_output_uses_value_from_previous_process",
+        "SaveProcessTests.test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+        "SaveProcessTests.test_missing_first_slot_starts_with_unknown_zero_sram",
+        "SaveProcessTests.test_no_import_control_fails_at_guest_output",
+        "SaveProcessTests.test_uncertain_rename_requires_explicit_discard_to_drop_pending_work",
+        "SaveProcessTests.test_uncertain_retry_republishes_retained_transaction_through_full_protocol",
+        "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+        "SaveProcessTests.test_write_fixture_is_stable_and_preserves_legacy_identity",
+        "SaveProcessTests.test_wrong_valid_value_control_fails_at_guest_output",
+    ),
+    "sdk_save_host_faults": (
+        "SaveProcessTests.test_false_ack_control_fails_when_published_bytes_are_readable",
+        "SaveProcessTests.test_short_writes_and_eintr_publish_exact_bytes",
+        "SaveProcessTests.test_syscall_fault_matrix_preserves_authoritative_history",
+        "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+    ),
+    "sdk_save_recovery": (
+        "SaveProcessTests.test_killed_stage_writers_recover_only_authoritative_target",
+    ),
+    "sdk_save_barriers": (
+        "SaveProcessTests.test_host_barriers_serialize_old_a_before_restored_branch_b",
+        "SaveProcessTests.test_obsolete_publication_control_fails_disk_latest_branch",
+        "SaveProcessTests.test_stage_gate_notifies_after_real_file_close",
+        "SaveProcessTests.test_unresolved_post_rename_transaction_blocks_all_transitions",
+    ),
+}
+SAVE_DOCS_REPLAY_TEST_IDS = (
+    "SaveProcessTests.test_child_output_flood_is_terminated_and_reaped_with_bounded_capture",
+    "SaveProcessTests.test_explicit_discard_before_first_publication_unloads_or_destroys_safely",
+    "SaveProcessTests.test_false_ack_control_fails_when_published_bytes_are_readable",
+    "SaveProcessTests.test_fifo_without_writer_fails_invalid_without_timeout",
+    "SaveProcessTests.test_guest_output_uses_value_from_previous_process",
+    "SaveProcessTests.test_host_barriers_serialize_old_a_before_restored_branch_b",
+    "SaveProcessTests.test_invalid_authoritative_targets_fail_before_guest_and_are_not_missing",
+    "SaveProcessTests.test_killed_stage_writers_recover_only_authoritative_target",
+    "SaveProcessTests.test_missing_first_slot_starts_with_unknown_zero_sram",
+    "SaveProcessTests.test_no_import_control_fails_at_guest_output",
+    "SaveProcessTests.test_obsolete_publication_control_fails_disk_latest_branch",
+    "SaveProcessTests.test_short_writes_and_eintr_publish_exact_bytes",
+    "SaveProcessTests.test_stage_gate_notifies_after_real_file_close",
+    "SaveProcessTests.test_syscall_fault_matrix_preserves_authoritative_history",
+    "SaveProcessTests.test_uncertain_rename_requires_explicit_discard_to_drop_pending_work",
+    "SaveProcessTests.test_uncertain_retry_republishes_retained_transaction_through_full_protocol",
+    "SaveProcessTests.test_uncertain_retry_survives_repeated_sync_failures",
+    "SaveProcessTests.test_unresolved_post_rename_transaction_blocks_all_transitions",
+    "SaveProcessTests.test_write_fixture_is_stable_and_preserves_legacy_identity",
+    "SaveProcessTests.test_wrong_valid_value_control_fails_at_guest_output",
+)
 SAVE_SOURCE_PATHS = (
-    "CMakeLists.txt", "CMakePresets.json", "include/glueyneo/glueyneo.h", "src/instance.c",
+    "CMakeLists.txt", "CMakePresets.json", "cmake/GlueyneoBuildIdentity.cmake",
+    "include/glueyneo/glueyneo.h", "src/instance.c",
     "src/sdk_private.h", "tests/sdk/save_process.c", "tests/sdk/save_host.c",
     "tests/sdk/save_host.h", "tests/sdk/save_controls.py",
     "tests/sdk/save_fixture.c", "tests/sdk/save_fixture.h",
@@ -84,6 +159,8 @@ FRONTEND_REQUIRED_CASES = frozenset({
     "libretro_mvs_save_ram_contract", "libretro_mvs_state_rejection",
     "libretro_mvs_retention", "libretro_frontend_observer",
     "qualification_frontend_smoke", "libretro_frontend_registration",
+    "libretro_zip_adapter_contract", "mvs_media_contract", "mvs_import_contract",
+    "mvs_import_mutation", "mvs_failure_diagnostics", "mvs_import_fuzz_corpus",
 })
 FRONTEND_REQUIRED_COMMANDS = {
     "libretro_callback": ("libretro_callback_test", "public-playable.bin"),
@@ -104,24 +181,159 @@ FRONTEND_REQUIRED_COMMANDS = {
         "test_frontend_registration.py", "--build-dir", "build/owned-debug",
         "--mode", "registration",
     ),
+    "libretro_zip_adapter_contract": ("libretro_zip_adapter_test", "--zip-adapter-contract"),
+    "mvs_media_contract": ("mvs_test", "--media-contract"),
+    "mvs_import_contract": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--failure-driver", "mvs_failure_driver", "--mode", "positive",
+    ),
+    "mvs_import_mutation": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer", "--mode", "mutation",
+    ),
+    "mvs_failure_diagnostics": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--failure-driver", "mvs_failure_driver", "--mode", "failure",
+    ),
+    "mvs_import_fuzz_corpus": (
+        "test_mvs_qualification.py", "--importer", "mvs_importer",
+        "--fuzzer", "mvs_import_fuzz", "--mode", "fuzz",
+    ),
 }
 FRONTEND_CTEST_REGEX = (
     r"^libretro_(callback|audio_contract|mvs_state_contract|mvs_save_ram_contract|"
-    r"mvs_state_rejection|mvs_retention|frontend_observer|frontend_registration)$|"
-    r"^qualification_frontend_smoke$"
+    r"mvs_state_rejection|mvs_retention|frontend_observer|frontend_registration|"
+    r"zip_adapter_contract)$|^qualification_frontend_smoke$|"
+    r"^mvs_(media_contract|import_contract|import_mutation|failure_diagnostics|import_fuzz_corpus)$"
 )
 FRONTEND_PHASE_SOURCE_FILES = (
-    ".github/workflows/ci.yml", "CMakeLists.txt",
-    "docs/first-playable-build.md", "docs/frontend-continuation.md",
-    "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
-    "src/instance.c", "src/libretro/libretro_core.c", "src/sdk_private.h",
+    ".github/workflows/ci.yml", ".github/workflows/release.yml", "CMakeLists.txt",
+    "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
+    "docs/audio-contract.md", "docs/evidence-schema.md", "docs/first-play.md",
+    "docs/first-playable-build.md",
+    "docs/frontend-continuation.md", "docs/mvs-media.md", "docs/native-save.md",
+    "docs/native-state.md", "docs/ownership-and-errors.md", "docs/releasing.md",
+    "docs/testing.md",
+    "src/host/mvs_archive.c", "src/host/mvs_archive.h", "src/instance.c",
+    "src/libretro/glueyneo_libretro.info", "src/libretro/libretro_core.c", "src/sdk_private.h",
+    "tests/consumers/check_package.py", "tests/consumers/test_check_package.py",
+    "tests/consumers/test_delivery_contract.py", "tests/consumers/test_exports.py",
+    "tests/consumers/test_release_consumer.py",
+    "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
     "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
-    "tests/libretro/retroarch_smoke.py", "tests/libretro/test_frontend_registration.py",
-    "tests/libretro/state_safety.c", "tests/libretro/test_frontend_replay.py",
-    "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
-    "tests/support/portable_stdio.h",
-    "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
+    "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
+    "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
+    "tests/libretro/test_lb2_frontend.py", "tests/libretro/test_retroarch_smoke.py",
+    "tests/mvs/fuzz_import.c",
+    "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+    "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/sdk/test_matrix_evidence.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+    "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+    "tests/workflow/phase08-prohibition-actual-zip.test.cjs",
+    "tests/workflow/phase08-prohibition-firmware.test.cjs",
+    "tests/workflow/phase08-prohibition-privacy.test.cjs",
+    "tests/workflow/phase08-prohibition-publication.test.cjs",
+    "tests/workflow/phase08-prohibition-scope.test.cjs",
+    "tests/workflow/test_phase08_prohibitions.py",
+    "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
+    "tests/workflow/test_release_recovery.py",
+    "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
+    "tools/mvs/qualify_local_boot.py", "tools/mvs/qualify_local_lb2.py",
+    "tools/public_content.py",
+    "tools/release_manifest.py", "tools/release_state.py", "tools/verify_playable.py",
+    "tools/sdk_evidence.py", "tools/verify_sdk.py",
+    "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 )
+FRONTEND_WORKFLOW_TEST_IDS = {
+    "test_build_identity.py": (
+        "BuildIdentityTests.test_git_checkout_rejects_explicit_identity_that_differs_from_head",
+        "BuildIdentityTests.test_incremental_build_tracks_commit_and_detached_packed_ref_checkout",
+        "BuildIdentityTests.test_linked_worktree_uses_its_own_head_and_shared_packed_refs",
+        "BuildIdentityTests.test_clearing_explicit_pin_restores_automatic_checkout_identity",
+        "BuildIdentityTests.test_gitless_archive_does_not_inherit_unrelated_parent_repository",
+        "BuildIdentityTests.test_gitless_archive_accepts_exact_identity_or_honest_unknown",
+        "BuildIdentityTests.test_malformed_or_truncated_explicit_identities_are_rejected",
+        "BuildIdentityTests.test_exact_checkout_identity_is_accepted_but_cannot_survive_head_change",
+        "InterruptedBuildIdentityTests.test_interrupt_existing_and_empty_generation_refuses_partial",
+        "InterruptedBuildIdentityTests.test_interrupted_install_refuses_mixed_identity",
+        "InterruptedBuildIdentityTests.test_clean_retry_matches_runtime_and_info",
+    ),
+    "test_phase08_completion.py": (
+        "Phase08CompletionTests.test_execute_reconcile_demotes_stale_generic_completion",
+        "Phase08CompletionTests.test_check_is_read_only_and_rejects_stale_generic_completion",
+        "Phase08CompletionTests.test_missing_summary_requires_explicit_mode_and_is_never_fabricated",
+        "Phase08CompletionTests.test_wrong_workstream_and_unknown_plan_are_refused",
+        "Phase08CompletionTests.test_symlink_requirement_target_is_refused",
+        "Phase08CompletionTests.test_atomic_replace_failure_rolls_back_the_first_document",
+        "Phase08CompletionTests.test_concurrent_reconciles_serialize_and_leave_consistent_documents",
+        "Phase08CompletionTests.test_current_player_receipt_promotes_only_delivery_and_preserves_summary",
+        "Phase08CompletionTests.test_historical_generic_proof_remains_valid_but_cannot_qualify_player_shipping",
+        "Phase08CompletionTests.test_shipping_rejects_historical_proof_selected_during_receipt_replacement",
+        "Phase08CompletionTests.test_failed_shipping_proof_demotes_stale_delivery_only",
+        "Phase08CompletionTests.test_shipping_check_rejects_historical_proof_without_any_writes",
+        "Phase08CompletionTests.test_shipping_keeps_latest_unrelated_rows_written_during_verification",
+        "Phase08CompletionTests.test_shipping_failure_demotes_delivery_independently_of_execution_summary",
+        "Phase08CompletionTests.test_shipping_success_and_check_ignore_unowned_execution_summary",
+        "Phase08CompletionTests.test_shipping_refuses_unsafe_layout_before_changing_any_documents",
+        "Phase08CompletionTests.test_gap_plan_ids_are_supported_and_unknown_ids_remain_refused",
+        "Phase08CompletionTests.test_coverage_only_gap_plans_stay_pending",
+    ),
+    "test_phase08_prohibitions.py": (
+        "Phase08ProhibitionTests.test_actual_zip_evidence_required",
+        "Phase08ProhibitionTests.test_adapter_rejects_missing_and_malformed_subject",
+        "Phase08ProhibitionTests.test_bounded_compatibility_claim",
+        "Phase08ProhibitionTests.test_explicit_firmware_only",
+        "Phase08ProhibitionTests.test_private_output_refusal",
+        "Phase08ProhibitionTests.test_prohibition_targets_are_isolated",
+        "Phase08ProhibitionTests.test_scope_and_privacy_projections_are_isolated",
+        "Phase08ProhibitionTests.test_staging_is_not_publication",
+        "Phase08ProhibitionTests.test_prohibition_descriptors_are_isolated",
+        "Phase08GapRegistrationTests.test_recurring_registration_requires_all_gap_ids",
+        "Phase08GapRegistrationTests.test_missing_duplicate_skipped_gap_cases_fail",
+        "Phase08GapRegistrationTests.test_current_rights_cover_gap_source_files",
+        "Phase08GapRegistrationTests.test_missing_or_stale_gap_fingerprint_refused",
+    ),
+}
+PHASE08_RECOVERY_TEST_IDS = {
+    "test_retroarch_smoke.py": (
+        "Phase08RecoveryObservationTests.test_owned_window_visibility_and_freshness",
+        "Phase08RecoveryObservationTests.test_callback_and_log_are_not_visible_evidence",
+        "Phase08RecoveryObservationTests.test_failed_then_valid_zip_same_lifecycle",
+        "Phase08RecoveryObservationTests.test_retry_cleanup_releases_owned_resources",
+        "Phase08RecoveryLifecycleTests.test_production_two_child_order_and_evidence",
+        "Phase08RecoveryLifecycleTests.test_timeout_and_fault_reap_only_owned_children",
+        "Phase08RecoveryLifecycleTests.test_stale_or_foreign_child_and_missing_records_refused",
+        "Phase08RecoveryLifecycleTests.test_failed_retry_and_changed_sentinels_remain_incomplete",
+    ),
+    "test_mvs_qualification.py": (
+        "Phase08RecoveryObservationTests.test_zip_frontend_configuration_identity_binds_isolated_system_directory",
+        "Phase08RecoveryObservationTests.test_visible_notification_reaches_report",
+        "Phase08RecoveryObservationTests.test_notification_identity_and_image_substitutions_refused",
+        "Phase08RecoveryObservationTests.test_retry_and_sentinel_negative_controls",
+        "Phase08RecoveryObservationTests.test_recovery_does_not_accept_unknown_scene_sound_or_memory",
+        "Phase08RecoveryCliTests.test_main_zip_uses_production_recovery_factory",
+        "Phase08RecoveryCliTests.test_main_zip_missing_recovery_evidence_stays_incomplete",
+    ),
+}
+PHASE08_NODE_TESTS = {
+    "phase08-prohibition-scope.test.cjs":
+        "bounded compatibility claims stay within the selected ZIP contract",
+    "phase08-prohibition-privacy.test.cjs":
+        "public outputs contain no private media or identity material",
+    "phase08-prohibition-firmware.test.cjs":
+        "ZIP firmware uses only explicit inputs and never acquires substitutes",
+    "phase08-prohibition-actual-zip.test.cjs":
+        "actual ZIP acceptance requires same-run ZIP route and sound evidence",
+    "phase08-prohibition-publication.test.cjs":
+        "staged artifacts are not published-release proof",
+}
+RELEASE_CONSUMER_GAP_TEST_IDS = (
+    "InterruptedPlayerStagingTests.test_interrupted_copy_manifest_and_archive_refused",
+    "InterruptedPlayerStagingTests.test_interruption_preserves_prior_qualified_output",
+    "InterruptedPlayerStagingTests.test_retry_matches_real_runtime_and_info",
+)
+
 FRONTEND_DOC_PATHS = {
     "frontend": "docs/frontend-continuation.md",
     "first_playable": "docs/first-playable-build.md",
@@ -133,17 +345,42 @@ RETROARCH_PINNED_SOURCE_REVISION = "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576"
 RETROARCH_PINNED_EXECUTABLE_SHA256 = "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65"
 FRONTEND_SOURCE_PATHS = (
     "CMakeLists.txt", "CMakePresets.json", ".github/workflows/ci.yml",
-    "docs/first-playable-build.md", "docs/frontend-continuation.md",
-    "docs/native-save.md", "docs/native-state.md", "docs/testing.md",
-    "src/instance.c", "src/libretro/libretro_core.c", "src/sdk_private.h",
+    ".github/workflows/release.yml", "README.md", "cmake/GlueyneoBuildIdentity.cmake", "cmake/glueyneo_build_identity.h.in",
+    "docs/audio-contract.md", "docs/evidence-schema.md",
+    "docs/first-play.md", "docs/first-playable-build.md", "docs/frontend-continuation.md",
+    "docs/mvs-media.md", "docs/native-save.md", "docs/native-state.md",
+    "docs/ownership-and-errors.md", "docs/releasing.md", "docs/testing.md",
+    "src/host/mvs_archive.c", "src/host/mvs_archive.h", "src/instance.c",
+    "src/libretro/glueyneo_libretro.info", "src/libretro/libretro_core.c", "src/sdk_private.h",
     "tests/consumers/check_package.py", "tests/consumers/test_exports.py",
+    "tests/consumers/test_check_package.py", "tests/consumers/test_delivery_contract.py",
+    "tests/consumers/test_release_consumer.py",
     "tests/fixture/public_save_guest.c", "tests/fixture/public_sound_guest.c",
     "tests/libretro/callback_harness.c", "tests/libretro/frontend_observer_test.py",
     "tests/libretro/retroarch_smoke.py", "tests/libretro/state_safety.c",
     "tests/libretro/test_frontend_registration.py", "tests/libretro/test_frontend_replay.py",
-    "tests/libretro/test_retroarch_smoke.py", "tests/sdk/state_process.c",
-    "tests/support/portable_stdio.h",
-    "tools/mvs/frontend_replay.py", "tools/verify_sdk.py",
+    "tests/libretro/test_lb2_frontend.py",
+    "tests/libretro/test_retroarch_smoke.py", "tests/mvs/fuzz_import.c",
+    "tests/mvs/test_mvs.c", "tests/mvs/test_mvs_qualification.py",
+    "tests/sdk/state_process.c", "tests/support/portable_stdio.h",
+    "tests/sdk/test_matrix_evidence.py",
+    "tests/workflow/test_build_identity.py", "tests/workflow/test_ci_policy.py", "tests/workflow/test_phase08_completion.py",
+    "tests/workflow/fixtures/phase08-prohibitions-clean.json",
+    "tests/workflow/fixtures/phase08-prohibitions-violation.json",
+    "tests/workflow/phase08-prohibition-actual-zip.test.cjs",
+    "tests/workflow/phase08-prohibition-firmware.test.cjs",
+    "tests/workflow/phase08-prohibition-privacy.test.cjs",
+    "tests/workflow/phase08-prohibition-publication.test.cjs",
+    "tests/workflow/phase08-prohibition-scope.test.cjs",
+    "tests/workflow/test_phase08_prohibitions.py",
+    "tests/workflow/test_public_content.py", "tests/workflow/test_release_identity.py",
+    "tests/workflow/test_release_recovery.py",
+    "tools/mvs/frontend_replay.py", "tools/mvs/mvs_import.c",
+    "tools/mvs/qualify_local_boot.py", "tools/mvs/qualify_local_lb2.py",
+    "tools/public_content.py",
+    "tools/release_manifest.py", "tools/release_state.py", "tools/verify_playable.py",
+    "tools/sdk_evidence.py", "tools/verify_sdk.py",
+    "tools/workflow/ci_policy.py", "tools/workflow/phase08_completion.py",
 )
 FRONTEND_CMAKE_PACKAGES = frozenset({"Python3", "Threads"})
 FRONTEND_CMAKE_LINK_SURFACE = frozenset({
@@ -151,9 +388,10 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "${CMAKE_DL_LIBS}", "${target}", "Glueyneo::glueyneo", "Threads::Threads",
     "glueyneo", "glueyneo-diagnostic", "glueyneo_libretro", "glueyneo_libretro_observed",
     "glueyneo_mvs_zlib", "glueyneo_runtime_static", "glueyneo_test", "glueyneo_unity",
-    "glueyneo_ym2610_candidate", "libretro_callback_test", "libretro_frontend_observer_test",
+    "glueyneo_ym2610_candidate", "glueyneo_mvs_archive", "glueyneo_mvs_archive_test",
+    "libretro_callback_test", "libretro_frontend_observer_test",
     "libretro_frontend_production_test", "libretro_mvs_state_safety_test", "mvs_failure_driver",
-    "mvs_import_fuzz", "mvs_import_lib", "mvs_importer", "mvs_observations_test",
+    "libretro_zip_adapter_test", "mvs_import_fuzz", "mvs_import_lib", "mvs_importer", "mvs_observations_test",
     "mvs_qualify", "mvs_test", "public_guest_test", "public_sound_test", "sdk_diagnostic",
     "sdk_mutation", "sdk_save_lifecycle_test", "sdk_save_process", "sdk_save_test",
     "sdk_state_mutation", "sdk_state_process", "sdk_state_test", "sound_consumer_reference",
@@ -176,16 +414,21 @@ CTEST_CASES = {
                 "sdk_state_minimizer"},
     "provenance": {"sdk_fixture_write", "sdk_provenance"},
     "capabilities": {"sdk_host_closure"},
-    "mvs": {"mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
-            "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
-            "mvs_attract_predicate", "mvs_board_behavior",
-            "mvs_board_io", "mvs_board_calendar", "mvs_board_sound",
-            "mvs_board_cartridge", "mvs_board_video",
-            "mvs_import_fuzz_corpus", "mvs_failure_diagnostics", "mvs_import_max_horizon",
-            "mvs_input_observations", "public_sound_fixture", "sdk_sound_reference",
-            "libretro_audio_contract", "libretro_mvs_state_contract",
-            "libretro_mvs_save_ram_contract", "libretro_mvs_state_rejection",
-            "libretro_mvs_retention", "mvs_audio_call_corpus"},
+    "mvs": {"libretro_audio_contract", "libretro_lb2_fresh_process_contract",
+            "libretro_lb2_route_contract", "libretro_mvs_retention",
+            "libretro_mvs_save_ram_contract", "libretro_mvs_state_contract",
+            "libretro_mvs_state_rejection", "mvs_attract_predicate",
+            "mvs_audio_call_corpus", "mvs_board_behavior", "mvs_board_calendar",
+            "mvs_board_cartridge", "mvs_board_io", "mvs_board_sound",
+            "mvs_board_video", "mvs_boot_checkpoint", "mvs_callback_contract",
+            "mvs_failure_diagnostics", "mvs_generic_profile_contract",
+            "mvs_import_contract", "mvs_import_fuzz_corpus", "mvs_import_max_horizon",
+            "mvs_import_mutation", "mvs_input_observations", "mvs_lb2_import_contract",
+            "mvs_lb2_isolation_contract", "mvs_lb2_profile_contract",
+            "mvs_lb2_state_contract", "mvs_media_contract",
+            "mvs_qualify_local_lastblad", "mvs_qualify_local_lastresort",
+            "mvs_qualify_local_neobomberman", "mvs_replay_route",
+            "mvs_synthetic_trace", "public_sound_fixture", "sdk_sound_reference"},
     "examples": set(EXAMPLE_CTEST_CASES),
 }
 
@@ -193,7 +436,7 @@ PACKAGE_CASES = {
     "build": {"sdk_package_build_static", "sdk_package_build_shared"},
     "consumers": {"sdk_sound_reference", "sdk_package_consumers_static", "sdk_package_consumers_shared"},
     "docs": {"sdk_package_docs_static", "sdk_package_docs_shared", "sdk_package_docs_readme",
-             "sdk_example_docs"},
+             "sdk_example_docs", "sdk_example_docs_contracts"},
     "capabilities": {"sdk_package_capabilities"},
 }
 
@@ -448,7 +691,28 @@ def redacted_failure_diagnostic(output: str, *, limit: int = 8000) -> str:
 
 
 CTEST_FAILURE_DIAGNOSTIC_LIMIT = 5000
+CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV = "GLUEYNEO_CTEST_DIAGNOSTIC_LIMIT"
+CTEST_FAILURE_DIAGNOSTIC_LIMIT_MAX = 256 * 1024
 CTEST_LAST_TEST_LOG_LIMIT = 64 * 1024 * 1024
+
+
+def ctest_failure_diagnostic_limit() -> int:
+    """Return the receipt excerpt bound, allowing a bounded operator override.
+
+    The default keeps failure receipts small enough to read and scan. A
+    diagnostic run may raise the bound through the environment to capture a
+    full traceback; the excerpt still passes the privacy detector, and the
+    override can only widen the bound, never shrink it.
+    """
+    raw = os.environ.get(CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV, "").strip()
+    if not raw:
+        return CTEST_FAILURE_DIAGNOSTIC_LIMIT
+    try:
+        value = int(raw)
+    except ValueError:
+        return CTEST_FAILURE_DIAGNOSTIC_LIMIT
+    return min(max(value, CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+               CTEST_FAILURE_DIAGNOSTIC_LIMIT_MAX)
 
 
 def ctest_last_test_path(argv: list[str], cwd: Path) -> Path:
@@ -618,11 +882,12 @@ def _bounded_ctest_failed_blocks(blocks: list[tuple[str, str]]) -> tuple[str, bo
     """Keep a bounded excerpt for each failure rather than clipping away middle tests."""
     if not blocks:
         return "", False
+    limit = ctest_failure_diagnostic_limit()
     headers = [f"Failed test: {name}\n" for name, _ in blocks]
     header_bytes = sum(len(header.encode("utf-8")) for header in headers)
     separator_bytes = 2 * (len(blocks) - 1)
     body_budget = max(
-        0, (CTEST_FAILURE_DIAGNOSTIC_LIMIT - header_bytes - separator_bytes) // len(blocks))
+        0, (limit - header_bytes - separator_bytes) // len(blocks))
     parts: list[str] = []
     truncated = False
     for header, (_, body) in zip(headers, blocks):
@@ -640,19 +905,20 @@ def _bounded_ctest_failed_blocks(blocks: list[tuple[str, str]]) -> tuple[str, bo
             body = clipped.decode("utf-8", errors="replace")
         parts.append(header + body)
     excerpt = "\n\n".join(parts)
-    if len(excerpt.encode("utf-8", errors="replace")) > CTEST_FAILURE_DIAGNOSTIC_LIMIT:
+    if len(excerpt.encode("utf-8", errors="replace")) > limit:
         # Large failure counts can leave too little room for bodies. Preserve
         # every named test deterministically; the row list remains untruncated.
-        excerpt = excerpt.encode("utf-8", errors="replace")[:CTEST_FAILURE_DIAGNOSTIC_LIMIT].decode(
+        excerpt = excerpt.encode("utf-8", errors="replace")[:limit].decode(
             "utf-8", errors="replace")
         truncated = True
-    return redacted_failure_diagnostic(excerpt, limit=CTEST_FAILURE_DIAGNOSTIC_LIMIT), truncated
+    return redacted_failure_diagnostic(excerpt, limit=limit), truncated
 
 
 def ctest_failure_diagnostics(output: str, last_test_path: Path, *,
                               last_test_log_current: bool = True,
                               last_test_log_signature: tuple[int, int, int, int, int] | None = None) -> dict[str, Any]:
     """Build a safe, bounded receipt from failed CTest blocks before the log is overwritten."""
+    limit = ctest_failure_diagnostic_limit()
     output_bytes = output.encode("utf-8", errors="replace")
     expected_names = _ctest_failed_names(output)
     source = "ctest-output"
@@ -697,22 +963,22 @@ def ctest_failure_diagnostics(output: str, last_test_path: Path, *,
             "failed_tests": failed_names or sorted(selected_blocks),
             "output_sha256": evidence.sha256_bytes(output_bytes),
             "output_bytes": len(output_bytes),
-            "output_excerpt_truncated": len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
-            "excerpt_truncated": truncated or len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
+            "output_excerpt_truncated": len(output_bytes) > limit,
+            "excerpt_truncated": truncated or len(output_bytes) > limit,
             "excerpt": excerpt,
         }
     names_summary = ", ".join(failed_names) if failed_names else "unknown"
     excerpt = redacted_failure_diagnostic(
         f"Failed CTest tests: {names_summary}. "
         "Captured output withheld because no failed-test block could be bound safely.",
-        limit=CTEST_FAILURE_DIAGNOSTIC_LIMIT)
+        limit=limit)
     return {
         "source": source,
         "last_test_log_status": last_test_log_status,
         "failed_tests": failed_names,
         "output_sha256": evidence.sha256_bytes(output_bytes),
         "output_bytes": len(output_bytes),
-        "output_excerpt_truncated": len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
+        "output_excerpt_truncated": len(output_bytes) > limit,
         "excerpt_truncated": True,
         "excerpt": excerpt,
     }
@@ -979,7 +1245,7 @@ def validate_frontend_source_contract(cmake_source: str, smoke_source: str,
         "def run_private_state(args:", "PRIVATE_STATE_IDENTITY_FIELDS", "validate_private_state_identity",
         "require_matching_frontend_mem(restored_mem, saved_mem)", "continuation_alignment(",
         "nonzero_audio_samples", "nonzero_video_bytes", "private_paths.scan_public_value",
-        "failure_frames", "--private-contract", "args.timeout > 120",
+        "failure_frames", "_phase09_scene_report(context)", "args.timeout > 120",
         "validate_continuation_operation_matrix(",
     )
     required_observer = (
@@ -1133,21 +1399,35 @@ def frontend_docs_checks(root: Path = ROOT) -> dict[str, int]:
 
 
 def _frontend_private_manifest_safe(section: dict[str, Any]) -> bool:
-    encoded = json.dumps(section, sort_keys=True)
-    if re.search(r"(?i)(?:/Users/|/private/|/home/|[A-Za-z]:\\\\|local/qualification/)", encoded):
-        return False
-    def has_digest_key(value: Any) -> bool:
-        if isinstance(value, dict):
-            return any(("sha256" in str(key).lower() or "media_hash" in str(key).lower() or
-                        "scene_hash" in str(key).lower() or has_digest_key(item))
-                       for key, item in value.items())
-        if isinstance(value, list):
-            return any(has_digest_key(item) for item in value)
-        return False
-    return not has_digest_key(section)
+    # This public row describes policy only; arbitrary prose or extra fields can
+    # publish private identifiers even when they contain no path or digest.
+    expected = {
+        "status": "local-only",
+        "rights_basis": ("Existing authorized local scene contract; this manifest covers "
+                         "first-party Glueyneo tooling only."),
+        "content_bytes_committed": False,
+        "state_captures_committed": False,
+        "identity_hashes_published": False,
+        "public_ci_inputs": False,
+    }
+    return (isinstance(section, dict) and set(section) == set(expected) and
+            all(type(section[key]) is type(value) and section[key] == value
+                for key, value in expected.items()))
 
 
 _SOURCE_HISTORY_REPORTS: set[str] = set()
+
+
+def parse_frontend_fixture_manifest(raw: str) -> Any:
+    """Retain every raw field for validation by refusing duplicate JSON keys."""
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise VerificationError("duplicate fixture manifest key")
+            value[key] = item
+        return value
+    return json.loads(raw, object_pairs_hook=unique_object)
 
 
 def _report_unverifiable_source_history(notes: list[str]) -> None:
@@ -1164,22 +1444,33 @@ def _report_unverifiable_source_history(notes: list[str]) -> None:
         _SOURCE_HISTORY_REPORTS.add(payload)
 
 
-def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
-    """Bind phase-owned sources and first-party rights without publishing private inputs."""
+def validate_frontend_phase_provenance_contract(manifest: Any, root: Path = ROOT) -> int:
+    """Check phase rules against source bytes independently of the outer Git pin."""
     if not isinstance(manifest, dict):
         raise VerificationError("fixture rights manifest is not an object")
-    import verify_playable as source_provenance
-    source_notes: list[str] = []
-    source_errors = source_provenance.fixture_source_identity_errors(
-        root, root, "HEAD", manifest=manifest, unverifiable=source_notes)
-    if source_errors:
-        raise VerificationError(source_errors[0])
-    _report_unverifiable_source_history(source_notes)
     section = manifest.get("frontend_continuation")
     if not isinstance(section, dict):
         raise VerificationError("phase-specific frontend continuation provenance is missing")
+    section_fields = {"scope", "license", "notice", "rights", "selected_private_scene",
+                      "pinned_frontend", "public_fixture_ancestry", "historical_results",
+                      "phase07_global_rights_inventory_closed", "source_files"}
+    metadata_fields = {
+        "rights": {"status", "license", "notice", "private_content_included",
+                   "commercial_media_included", "hashes_establish_redistribution_rights"},
+        "pinned_frontend": {"product", "version", "source_revision", "executable_sha256",
+                            "host_scope", "status"},
+        "public_fixture_ancestry": {"save_fixture_manifest_path", "save_guest_source_revision",
+                                   "recipe_origin_revision", "sound_fixture_source_path",
+                                   "sound_fixture_source_sha256", "hardware_truth_established"},
+        "historical_results": {"phase04_accepted_results", "phase05_original_regression",
+                               "phase05_targeted_manifest_repair", "relabelled_as_phase06"},
+    }
+    if (set(section) != section_fields or any(
+            not isinstance(section.get(key), dict) or set(section[key]) - fields
+            for key, fields in metadata_fields.items())):
+        raise VerificationError("frontend continuation metadata schema changed")
     required = {
-        "scope": "Phase 06 frontend continuation tooling and source contracts",
+        "scope": "Phase 06 frontend continuation tooling, Phase 08 ZIP/BIOS source contracts, and Phase 09 LB2 validator/docs",
         "license": "MIT", "notice": "LICENSE",
     }
     if any(section.get(key) != value for key, value in required.items()):
@@ -1203,7 +1494,8 @@ def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
     if (not isinstance(pinned, dict) or pinned.get("product") != "RetroArch" or
             pinned.get("version") != "1.22.2" or
             pinned.get("source_revision") != RETROARCH_PINNED_SOURCE_REVISION or
-            pinned.get("executable_sha256") != RETROARCH_PINNED_EXECUTABLE_SHA256):
+            pinned.get("executable_sha256") != RETROARCH_PINNED_EXECUTABLE_SHA256 or
+            pinned.get("host_scope") != "local macOS arm64" or pinned.get("status") != "measured"):
         raise VerificationError("frontend provenance no longer identifies the measured RetroArch pin")
 
     source_rows = section.get("source_files")
@@ -1216,11 +1508,28 @@ def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
         raise VerificationError("frontend source inventory omitted, duplicated, or widened phase files")
     for row in source_rows:
         relative = row.get("path")
-        if (not isinstance(relative, str) or Path(relative).is_absolute() or
+        fields = {"path", "bytes", "sha256", "license", "notice", "provenance"}
+        public_provenance = {
+            "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
+            "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
+            "Original Glueyneo player/source overview for the selected MVS profiles; no commercial media, production BIOS payloads, or private captures.",
+            "Original Glueyneo audio contract documenting the bounded callback-PCM contract and current LB2 acceptance boundary; no private media, captures, or PCM bytes.",
+            "Original Glueyneo public SDK evidence schema with separate owner-only LB2 receipt boundaries; no private identities or local results.",
+            "Original Glueyneo selected-profile player guide for bounded LB2 loading, controls, and save/state boundaries; no commercial media, BIOS payloads, or private captures.",
+            "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
+            "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
+            "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
+            "Original Glueyneo host-side test portability helper used by frontend contract harnesses.",
+            "Original Glueyneo first-party source; semantically equivalent fixed-width status masks preserve the current contract while removing strict MSVC narrowing warnings.",
+            "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
+        }
+        if (not fields <= set(row) or set(row) - (fields | {"source_revision"}) or
+                ("source_revision" in row and (not isinstance(row["source_revision"], str) or
+                 re.fullmatch(r"[0-9a-f]{40}", row["source_revision"]) is None)) or
+                not isinstance(relative, str) or Path(relative).is_absolute() or
                 ".." in Path(relative).parts or "\\" in relative or
                 row.get("license") != "MIT" or row.get("notice") != "LICENSE" or
-                not isinstance(row.get("provenance"), str) or
-                "Glueyneo" not in row["provenance"] or
+                not isinstance(row.get("provenance"), str) or row["provenance"] not in public_provenance or
                 not isinstance(row.get("sha256"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", row["sha256"]) is None or
                 type(row.get("bytes")) is not int or row["bytes"] <= 0):
@@ -1277,49 +1586,101 @@ def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
     return len(source_rows) + 12
 
 
+def validate_frontend_phase_provenance(manifest: Any, root: Path = ROOT) -> int:
+    """Require both phase rules and the live checked-HEAD source/rights binding."""
+    assertions = validate_frontend_phase_provenance_contract(manifest, root)
+    # Check raw bytes here as well as in the recurring loader: callers may have
+    # used a parser that silently discarded an earlier duplicate value.
+    raw_manifest = (root / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8")
+    if parse_frontend_fixture_manifest(raw_manifest) != manifest:
+        raise VerificationError("fixture rights manifest differs from the supplied object")
+    import verify_playable as source_provenance
+    source_notes: list[str] = []
+    source_errors = source_provenance.fixture_source_identity_errors(
+        root, root, "HEAD", manifest=manifest, unverifiable=source_notes)
+    if source_errors:
+        raise VerificationError(source_errors[0])
+    _report_unverifiable_source_history(source_notes)
+    return assertions
+
+
 def frontend_provenance_checks(root: Path = ROOT) -> dict[str, int]:
     """Run positive and source/private/history mutation controls on the phase manifest."""
     path = root / "tests/fixture/rights-manifest.json"
     try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest = parse_frontend_fixture_manifest(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise VerificationError("fixture rights manifest could not be read as JSON") from error
     assertions = validate_frontend_phase_provenance(manifest, root)
+    for raw in ('{"field": "synthetic-private-identifier", "field": "public"}',
+                '{"row": {"rights_basis": "synthetic-private-identifier", "rights_basis": "public"}}'):
+        try:
+            parse_frontend_fixture_manifest(raw)
+        except VerificationError as error:
+            if str(error) != "duplicate fixture manifest key":
+                raise VerificationError("duplicate-key control reached the wrong guard") from error
+            assertions += 1
+        else:
+            raise VerificationError("duplicate fixture manifest key passed unexpectedly")
     controls = []
+    for field in (None, "rights", "pinned_frontend", "public_fixture_ancestry", "historical_results"):
+        extra_metadata = json.loads(json.dumps(manifest))
+        target = extra_metadata["frontend_continuation"]
+        if field is not None:
+            target = target[field]
+        target["private_scene_identifier"] = "synthetic-private-identifier"
+        controls.append((extra_metadata, "frontend continuation metadata schema changed"))
     for required_path in FRONTEND_PHASE_SOURCE_FILES:
         missing_source = json.loads(json.dumps(manifest))
         missing_source["frontend_continuation"]["source_files"] = [
             row for row in missing_source["frontend_continuation"]["source_files"]
             if row.get("path") != required_path
         ]
-        controls.append(missing_source)
+        controls.append((missing_source, "frontend source inventory omitted, duplicated, or widened phase files"))
     stale_source = json.loads(json.dumps(manifest))
     stale_source["frontend_continuation"]["source_files"][0]["sha256"] = "0" * 64
-    controls.append(stale_source)
+    controls.append((stale_source, "frontend source fingerprint is stale:"))
     private_bytes = json.loads(json.dumps(manifest))
     private_bytes["frontend_continuation"]["selected_private_scene"]["content_bytes_committed"] = True
-    controls.append(private_bytes)
+    controls.append((private_bytes, "private scene bytes, paths, or content identities escaped local storage"))
     private_hash = json.loads(json.dumps(manifest))
     private_hash["frontend_continuation"]["selected_private_scene"]["media_sha256"] = "a" * 64
-    controls.append(private_hash)
+    controls.append((private_hash, "private scene bytes, paths, or content identities escaped local storage"))
+    for key, value in (("scene_identifier", "synthetic-private-identifier"),
+                       ("rights_basis", "synthetic-private-identifier"),
+                       ("content_bytes_committed", 0)):
+        private_metadata = json.loads(json.dumps(manifest))
+        private_metadata["frontend_continuation"]["selected_private_scene"][key] = value
+        controls.append((private_metadata,
+                         "private scene bytes, paths, or content identities escaped local storage"))
+    private_path = json.loads(json.dumps(manifest))
+    private_path["frontend_continuation"]["selected_private_scene"]["media_path"] = (
+        "/Users/private-person/private-title.zip")
+    controls.append((private_path,
+                     "private scene bytes, paths, or content identities escaped local storage"))
+    malformed_source = json.loads(json.dumps(manifest))
+    malformed_source["frontend_continuation"]["source_files"][0]["bytes"] = True
+    controls.append((malformed_source, "frontend source provenance row is invalid:"))
     closed_global_debt = json.loads(json.dumps(manifest))
     closed_global_debt["frontend_continuation"]["phase07_global_rights_inventory_closed"] = True
-    controls.append(closed_global_debt)
+    controls.append((closed_global_debt, "Phase 06 provenance may not close Phase 07 global rights inventory debt"))
     bad_ancestry = json.loads(json.dumps(manifest))
     bad_ancestry["frontend_continuation"]["public_fixture_ancestry"]["recipe_origin_revision"] = "unknown"
-    controls.append(bad_ancestry)
+    controls.append((bad_ancestry, "public fixture ancestry was changed, misattributed, or promoted to hardware truth"))
     mislabelled_history = json.loads(json.dumps(manifest))
     mislabelled_history["frontend_continuation"]["historical_results"]["phase05_original_regression"] = "passed"
-    controls.append(mislabelled_history)
-    for candidate in controls:
+    controls.append((mislabelled_history, "Phase 04/05 historical frontend results were merged or relabelled"))
+    for candidate, expected_error in controls:
         try:
-            validate_frontend_phase_provenance(candidate, root)
-        except VerificationError:
+            validate_frontend_phase_provenance_contract(candidate, root)
+        except VerificationError as error:
+            if not str(error).startswith(expected_error):
+                raise VerificationError("frontend provenance mutation reached the wrong guard") from error
             assertions += 1
         else:
             raise VerificationError("frontend provenance mutation passed unexpectedly")
     return {"source_files": len(FRONTEND_PHASE_SOURCE_FILES),
-            "mutation_controls": len(controls), "assertions": assertions}
+            "mutation_controls": len(controls) + 2, "assertions": assertions}
 
 
 def frontend_source_identity(root: Path = ROOT) -> str:
@@ -1543,11 +1904,77 @@ def _unittest_denominator(block: str, name: str) -> int:
     return int(match.group(1))
 
 
+def _python_test_ids(block: str, name: str) -> tuple[str, ...]:
+    """Read unittest's emitted class/method IDs, independent of test selection."""
+    ids = []
+    pattern = re.compile(
+        r"(?m)^\s*(?:\d+:\s*)?(?P<display>test_[A-Za-z0-9_]+) "
+        r"\((?P<qualified>[A-Za-z0-9_.]+)\) \.\.\. [^\r\n]*$"
+    )
+    for match in pattern.finditer(block):
+        parts = match.group("qualified").split(".")
+        if len(parts) < 2 or parts[-1] != match.group("display"):
+            raise VerificationError(f"{name} emitted a malformed unittest method ID")
+        ids.append(f"{parts[-2]}.{parts[-1]}")
+    return tuple(ids)
+
+
+def _validate_python_test_inventory(
+    block: str, expected_ids: tuple[str, ...], name: str,
+) -> tuple[str, ...]:
+    """Require every expected unittest method exactly once and no other methods."""
+    denominator = _unittest_denominator(block, name)
+    observed_ids = _python_test_ids(block, name)
+    if len(observed_ids) != denominator:
+        raise VerificationError(
+            f"{name} omitted emitted method IDs: denominator={denominator}, "
+            f"observed={len(observed_ids)}")
+    if len(set(observed_ids)) != len(observed_ids):
+        raise VerificationError(f"{name} emitted duplicate unittest method IDs")
+    expected = set(expected_ids)
+    observed = set(observed_ids)
+    if observed != expected:
+        missing = sorted(expected - observed)
+        extra = sorted(observed - expected)
+        raise VerificationError(
+            f"{name} unittest method inventory mismatch: missing={missing}, extra={extra}")
+    if len(expected_ids) != len(expected):
+        raise VerificationError(f"{name} expected unittest inventory contains duplicate IDs")
+    return tuple(sorted(observed_ids))
+
+
+def _validate_node_single_test_output(block: str, expected_name: str, target: Path) -> int:
+    """Require one exact TAP semantic test, no skips, and its sole assertion call."""
+    summary = {}
+    for field in ("tests", "pass", "fail", "cancelled", "skipped", "todo"):
+        rows = re.findall(rf"(?m)^# {field} (\d+)$", block)
+        if len(rows) != 1:
+            raise VerificationError(f"{target.name} omitted or duplicated TAP {field} denominator")
+        summary[field] = int(rows[0])
+    passed = re.findall(r"(?m)^ok \d+ - (.+)$", block)
+    failed = re.findall(r"(?m)^not ok \d+ - (.+)$", block)
+    if (summary != {"tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0} or
+            passed != [expected_name] or failed):
+        raise VerificationError(f"{target.name} did not run its single exact semantic test without skips")
+    try:
+        source = target.read_text(encoding="utf-8")
+    except OSError as error:
+        raise VerificationError(f"{target.name} source was unavailable after its TAP run") from error
+    assertions = len(re.findall(r"(?m)^\s*assert\.[A-Za-z_][A-Za-z0-9_]*\s*\(", source))
+    if assertions != 1:
+        raise VerificationError(f"{target.name} must retain one named semantic assertion")
+    return assertions
+
+
 def _python_assertion_count(block: str, name: str) -> int:
-    """Require the Python harness to report executed assert-method calls."""
+    """Require the Python harness's exact test inventory and assertion count."""
     records = marker_records(block, "SAVE_PYTHON_RESULT")
     if len(records) != 1:
         raise VerificationError(f"{name} omitted or duplicated SAVE_PYTHON_RESULT")
+    expected_ids = SAVE_PYTHON_TEST_IDS.get(name)
+    if expected_ids is None:
+        raise VerificationError(f"{name} has no pinned Python test inventory")
+    _validate_python_test_inventory(block, expected_ids, name)
     row = records[0]
     tests = row.get("tests")
     assertions = row.get("assertions")
@@ -1642,8 +2069,14 @@ def validate_save_ctest_output(
 
 
 def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
+    # The hosted macOS mvs lane has a known slow mvs_import_fuzz_corpus run.
+    # Give that lane a bounded 900-second allowance while every individual
+    # CTest timeout (including the corpus's 180-second normal bound) stays
+    # unchanged. Other lanes keep the 600-second bound.
+    lane_timeout = 900 if lane == "mvs" else 600
     result = run(["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
-                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label], timeout=600)
+                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label],
+                 timeout=lane_timeout)
     output = result.stdout
     total = ctest_denominator(output)
     if total is None:
@@ -2694,8 +3127,14 @@ def suite_matrix() -> dict[str, Any]:
 
 
 def collect_audio_call_lane(preset: str) -> dict[str, Any]:
+    # The sanitizer build of mvs_import_fuzz_corpus has a documented 900-second
+    # CTest allowance for the same corpus; the wrapper outlives that bound by 60
+    # seconds so a timeout still yields the bounded CTest diagnostic. The normal
+    # debug corpus keeps its unchanged 300-second CTest bound inside the
+    # 300-second wrapper.
+    timeout = 960 if preset == "sdk-asan-ubsan" else 300
     result = run(["ctest", "--preset", preset, "--verbose", "--output-on-failure", "--no-tests=error",
-                  "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=300)
+                  "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=timeout)
     expected = {"mvs_audio_call_corpus", "mvs_import_fuzz_corpus"}
     counts = re.findall(r"MVS_AUDIO_CALLS success=([0-9]+) rejected=([0-9]+) seed=51a7c0de", result.stdout)
     if (ctest_denominator(result.stdout) != 2 or len(ctest_names(result.stdout)) != 2 or
@@ -2758,7 +3197,7 @@ def suite_state() -> dict[str, Any]:
     }
 
 
-def _run_save_docs_observations() -> tuple[Any, int, str]:
+def _run_save_docs_observations() -> tuple[Any, int, int, str, tuple[str, ...]]:
     """Collect a fresh Darwin host observation set for the direct docs checks."""
     import importlib.util
     import io
@@ -2779,10 +3218,14 @@ def _run_save_docs_observations() -> tuple[Any, int, str]:
     if not result.wasSuccessful():
         preserve_output("save-doc-observations-failed", output)
         raise VerificationError("Darwin save documentation observation rerun failed")
+    test_ids = _validate_python_test_inventory(
+        output, SAVE_DOCS_REPLAY_TEST_IDS, "save documentation observation rerun")
     assertions = getattr(module.SaveProcessTests, "assertion_count", 0)
     if not isinstance(assertions, int) or assertions <= 0:
         raise VerificationError("save documentation observation rerun emitted no Python assertions")
-    return module, result.testsRun, assertions, output
+    if result.testsRun != len(test_ids):
+        raise VerificationError("save documentation observation method denominator is inconsistent")
+    return module, result.testsRun, assertions, output, test_ids
 
 
 def save_source_identity(root: Path = ROOT) -> str:
@@ -2878,7 +3321,7 @@ def suite_save() -> dict[str, Any]:
     }
     if host_supported:
         (observation_module, docs_replay_tests, docs_replay_assertions,
-         docs_replay_output) = _run_save_docs_observations()
+         docs_replay_output, docs_replay_test_ids) = _run_save_docs_observations()
         observations = observation_module.DOC_OBSERVATIONS
         if docs_replay_tests <= 0 or docs_replay_assertions <= 0:
             raise VerificationError("save documentation observation rerun selected no tests")
@@ -2920,11 +3363,13 @@ def suite_save() -> dict[str, Any]:
             "interruption_cases": len(observations["recovery_kill_cases"]),
             "host_stage_trace": observations["host_stage_trace"],
             "docs_observation_tests": docs_replay_tests,
+            "docs_observation_test_ids": list(docs_replay_test_ids),
             "docs_observation_assertions": docs_replay_assertions,
         })
     else:
         doc_counts = _portable_save_docs_counts()
         docs_replay_tests = 0
+        docs_replay_test_ids = ()
         docs_output_sha256 = ""
 
     final_identity = evidence.current_identity(ROOT)
@@ -2948,6 +3393,7 @@ def suite_save() -> dict[str, Any]:
         "docs_assertions": doc_counts,
         "docs_assertion_count": sum(doc_counts.values()),
         "docs_observation_tests": docs_replay_tests,
+        "docs_observation_test_ids": list(docs_replay_test_ids),
         "docs_observation_assertions": docs_replay_assertions if host_supported else 0,
         "docs_observation_test_count": docs_replay_tests,
         "docs_observation_output_sha256": docs_output_sha256,
@@ -2957,9 +3403,144 @@ def suite_save() -> dict[str, Any]:
     }
 
 
+def run_frontend_workflow_controls() -> dict[str, Any]:
+    """Run both workflow modules once via real unittest discovery, counting assertions."""
+    # A temporary, child-only sitecustomize retains the ordinary -m unittest
+    # command and discovery semantics while measuring executed TestCase calls.
+    # It is inherited by helper processes, but only a TestRunner emits a receipt.
+    instrumentation = r'''import inspect, json, unittest
+counts = {"assertions": 0}
+for name in dir(unittest.TestCase):
+    method = getattr(unittest.TestCase, name)
+    if name.startswith(("assert", "fail")) and inspect.isfunction(method):
+        def counted(self, *args, _method=method, **kwargs):
+            counts["assertions"] += 1
+            return _method(self, *args, **kwargs)
+        setattr(unittest.TestCase, name, counted)
+original_run = unittest.TextTestRunner.run
+def counted_run(self, test):
+    result = original_run(self, test)
+    print("FRONTEND_WORKFLOW_RESULT " + json.dumps({
+        "tests": result.testsRun, "assertions": counts["assertions"],
+        "failures": len(result.failures), "errors": len(result.errors),
+        "skipped": len(result.skipped), "expected_failures": len(result.expectedFailures),
+        "unexpected_successes": len(result.unexpectedSuccesses)}, sort_keys=True))
+    return result
+unittest.TextTestRunner.run = counted_run
+'''
+    reports = {}
+    with tempfile.TemporaryDirectory(prefix="glueyneo-unittest-counter-") as temporary:
+        Path(temporary, "sitecustomize.py").write_text(instrumentation, encoding="utf-8")
+        env = clean_environment()
+        env["PYTHONPATH"] = os.pathsep.join((
+            temporary, str(ROOT), str(ROOT / "tests/libretro"), str(ROOT / "tests/mvs"),
+        ))
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        for name, expected_ids in FRONTEND_WORKFLOW_TEST_IDS.items():
+            command = [sys.executable, "-m", "unittest", "discover",
+                       "-s", "tests/workflow", "-p", name, "-v"]
+            started = time.monotonic()
+            try:
+                result = subprocess.run(command, cwd=ROOT, env=env, text=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        timeout=600, check=False)
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or b""
+                preserve_output(name, output.decode(errors="replace") if isinstance(output, bytes) else output)
+                raise VerificationError(f"frontend workflow control timed out: {name}") from error
+            output_hash = preserve_output(name, result.stdout)
+            if result.returncode != 0:
+                raise VerificationError(f"frontend workflow control failed: {name}")
+            observed = _validate_python_test_inventory(result.stdout, expected_ids, name)
+            rows = marker_records(result.stdout, "FRONTEND_WORKFLOW_RESULT")
+            if len(rows) != 1:
+                raise VerificationError(f"{name} omitted or duplicated measured assertion evidence")
+            row = rows[0]
+            if (set(row) != {"tests", "assertions", "failures", "errors", "skipped",
+                             "expected_failures", "unexpected_successes"} or
+                    any(type(value) is not int for value in row.values()) or
+                    row["tests"] != len(observed) or row["assertions"] <= 0 or
+                    any(row[field] != 0 for field in ("failures", "errors", "skipped",
+                                                     "expected_failures", "unexpected_successes"))):
+                raise VerificationError(f"{name} emitted empty, skipped, or failed assertion evidence")
+            reports[name] = {"cases": row["tests"], "assertions": row["assertions"],
+                             "named_tests": list(observed), "output_sha256": output_hash,
+                             "critical_path_seconds": round(time.monotonic() - started, 6),
+                             "command": ["python", *command[1:]]}
+
+        for name, expected_ids in PHASE08_RECOVERY_TEST_IDS.items():
+            module = Path(name).stem
+            selectors = [f"{module}.{test_id}" for test_id in expected_ids]
+            command = [sys.executable, "-B", "-m", "unittest", "-v", *selectors]
+            started = time.monotonic()
+            try:
+                result = subprocess.run(command, cwd=ROOT, env=env, text=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        timeout=120, check=False)
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or b""
+                preserve_output(f"phase08-recovery-{name}",
+                                output.decode(errors="replace") if isinstance(output, bytes) else output)
+                raise VerificationError(f"Phase 08 recovery case group timed out: {name}") from error
+            output_hash = preserve_output(f"phase08-recovery-{name}", result.stdout)
+            if result.returncode != 0:
+                raise VerificationError(f"Phase 08 recovery case group failed: {name}")
+            observed = _validate_python_test_inventory(result.stdout, expected_ids, name)
+            rows = marker_records(result.stdout, "FRONTEND_WORKFLOW_RESULT")
+            if len(rows) != 1:
+                raise VerificationError(f"{name} omitted or duplicated measured recovery evidence")
+            row = rows[0]
+            if (set(row) != {"tests", "assertions", "failures", "errors", "skipped",
+                             "expected_failures", "unexpected_successes"} or
+                    any(type(value) is not int for value in row.values()) or
+                    row["tests"] != len(observed) or row["tests"] != len(expected_ids) or
+                    row["assertions"] <= 0 or
+                    any(row[field] != 0 for field in ("failures", "errors", "skipped",
+                                                     "expected_failures", "unexpected_successes"))):
+                raise VerificationError(f"{name} emitted empty, skipped, or failed recovery evidence")
+            reports[f"phase08-recovery:{name}"] = {
+                "cases": row["tests"], "assertions": row["assertions"],
+                "named_tests": list(observed), "output_sha256": output_hash,
+                "critical_path_seconds": round(time.monotonic() - started, 6),
+                "command": ["python", *command[1:]],
+            }
+
+        node = shutil.which("node")
+        if node is None:
+            raise VerificationError("Phase 08 prohibition Node test runner is unavailable")
+        node_env = clean_environment()
+        node_env["GSD_PROHIB_SUBJECT"] = str(
+            ROOT / "tests/workflow/fixtures/phase08-prohibitions-clean.json")
+        for target_name, test_name in PHASE08_NODE_TESTS.items():
+            target = ROOT / "tests/workflow" / target_name
+            command = [node, "--test", "--test-reporter=tap", "--", target.relative_to(ROOT).as_posix()]
+            started = time.monotonic()
+            try:
+                result = subprocess.run(command, cwd=ROOT, env=node_env, text=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        timeout=45, check=False)
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or b""
+                preserve_output(f"phase08-node-{target_name}",
+                                output.decode(errors="replace") if isinstance(output, bytes) else output)
+                raise VerificationError(f"Phase 08 Node semantic target timed out: {target_name}") from error
+            output_hash = preserve_output(f"phase08-node-{target_name}", result.stdout)
+            if result.returncode != 0:
+                raise VerificationError(f"Phase 08 Node semantic target failed: {target_name}")
+            assertions = _validate_node_single_test_output(result.stdout, test_name, target)
+            reports[f"phase08-node:{target_name}"] = {
+                "cases": 1, "assertions": assertions, "named_tests": [test_name],
+                "output_sha256": output_hash,
+                "critical_path_seconds": round(time.monotonic() - started, 6),
+                "command": ["node", *command[1:]],
+            }
+    return reports
+
+
 def suite_frontend() -> dict[str, Any]:
     """Build the owned-debug adapter and run only the recurring public frontend boundary."""
     started = time.monotonic()
+    provenance = frontend_provenance_checks(ROOT)
     source_identity = frontend_source_identity(ROOT)
     configure_started = time.monotonic()
     configure = run(["cmake", "--preset", "owned-debug"], timeout=300)
@@ -2998,7 +3579,7 @@ def suite_frontend() -> dict[str, Any]:
     ctest_started = time.monotonic()
     ctest = run([
         "ctest", "--preset", "owned-debug", "--verbose", "--output-on-failure",
-        "--no-tests=error", "-R", FRONTEND_CTEST_REGEX,
+        "--no-tests=error", "--parallel", "1", "-R", FRONTEND_CTEST_REGEX,
     ], timeout=900)
     ctest_seconds = round(time.monotonic() - ctest_started, 6)
     observed = validate_frontend_ctest_output(ctest.stdout)
@@ -3012,6 +3593,9 @@ def suite_frontend() -> dict[str, Any]:
         raise VerificationError("frontend public export controls omitted a passing positive denominator")
     export_tests = int(export_match.group(1))
 
+    workflow_controls = run_frontend_workflow_controls()
+    workflow_cases = sum(row["cases"] for row in workflow_controls.values())
+    workflow_assertions = sum(row["assertions"] for row in workflow_controls.values())
     identity = evidence.current_identity(ROOT, "build/owned-debug")
     require_frontend_evidence_identity_stable(source_identity, frontend_source_identity(ROOT))
     return {
@@ -3021,9 +3605,12 @@ def suite_frontend() -> dict[str, Any]:
         "registration_inventory": registration,
         "registration_tests": registration_counts["tests"],
         "registration_assertions": registration_counts["assertions"],
-        "public_export_tests": export_tests,
-        "cases": observed["cases"] + export_tests,
-        "assertions": registration_counts["assertions"] + export_tests,
+        "provenance_source_files": provenance["source_files"],
+        "provenance_mutation_controls": provenance["mutation_controls"],
+        "provenance_assertions": provenance["assertions"],
+        "public_export_tests": export_tests, "workflow_controls": workflow_controls,
+        "cases": observed["cases"] + export_tests + provenance["mutation_controls"] + workflow_cases,
+        "assertions": registration_counts["assertions"] + export_tests + provenance["assertions"] + workflow_assertions,
         "critical_path_seconds": round(time.monotonic() - started, 6),
         "stage_seconds": {"configure": configure_seconds, "build": build_seconds,
                           "registration": registration_seconds, "ctest": ctest_seconds,
@@ -3052,10 +3639,13 @@ def suite_public_content() -> dict[str, Any]:
     match = re.search(r"(?m)^Ran (\d+) tests? in [\d.]+s$", output)
     if match is None or int(match.group(1)) <= 0 or "OK" not in output.splitlines()[-1:]:
         raise VerificationError("public-content controls omitted a positive unittest denominator")
+    base = run(["git", "merge-base", "origin/main", "HEAD"], timeout=30).stdout.strip()
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base) is None:
+        raise VerificationError("public-content history base is unavailable")
     report_path = ROOT / "build/verify-sdk/public-content.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     result = run([sys.executable, "tools/public_content.py", "--root", str(ROOT),
-                  "--history-revision=--all", "--json", str(report_path)], timeout=300)
+                  "--history-base", base, "--json", str(report_path)], timeout=300)
     report = evidence.load_canonical_json(report_path.read_bytes(), label="public-content report")
     if result.returncode != 0 or report.get("outcome") != "pass":
         raise VerificationError("public-content scan failed")
@@ -3067,12 +3657,22 @@ def suite_public_content() -> dict[str, Any]:
 
 
 def suite_release_consumer() -> dict[str, Any]:
-    output = run([sys.executable, "tests/consumers/test_release_consumer.py"], timeout=1800).stdout
+    output = run([sys.executable, "-B", "tests/consumers/test_release_consumer.py"], timeout=1800).stdout
     match = re.search(r"(?m)^Ran (\d+) tests? in [\d.]+s$", output)
     if match is None or int(match.group(1)) <= 0 or "OK" not in output.splitlines()[-1:]:
         raise VerificationError("release-consumer suite omitted a positive unittest denominator")
+    denominator = _unittest_denominator(output, "release-consumer")
+    observed = _python_test_ids(output, "release-consumer")
+    if (len(observed) != denominator or len(observed) != len(set(observed)) or
+            any(observed.count(test_id) != 1 for test_id in RELEASE_CONSUMER_GAP_TEST_IDS)):
+        missing = sorted(test_id for test_id in RELEASE_CONSUMER_GAP_TEST_IDS
+                         if observed.count(test_id) != 1)
+        raise VerificationError(
+            f"release-consumer suite omitted, duplicated, or renamed interruption cases: {missing}")
     return {"suite": "release-consumer", "outcome": "pass", "cases": int(match.group(1)),
-            "assertion_count": int(match.group(1)), "output_sha256": evidence.sha256_bytes(output.encode())}
+            "assertion_count": int(match.group(1)),
+            "required_named_tests": list(RELEASE_CONSUMER_GAP_TEST_IDS),
+            "output_sha256": evidence.sha256_bytes(output.encode())}
 
 
 def suite_release_recovery() -> dict[str, Any]:

@@ -1,0 +1,10 @@
+{
+  "command": "PYTHONPATH=/private/tmp/phase08-red-identities/repo/tests/libretro:/private/tmp/phase08-red-identities/repo/tests/mvs python3 -B -m unittest test_mvs_qualification.Phase08RecoveryContinuationCliTests.test_saved_frontend_recovery_rejects_changed_identity_inputs",
+  "exitCode": 1,
+  "output": "F\n======================================================================\nFAIL: test_saved_frontend_recovery_rejects_changed_identity_inputs (test_mvs_qualification.Phase08RecoveryContinuationCliTests)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/phase08-red-identities/repo/tests/mvs/test_mvs_qualification.py\", line 1739, in test_saved_frontend_recovery_rejects_changed_identity_inputs\n    self.assertTrue(check(report, **expected))\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: False is not true\n\n----------------------------------------------------------------------\nRan 1 test in 0.006s\n\nFAILED (failures=1)\n",
+  "targetTest": "test_saved_frontend_recovery_rejects_changed_identity_inputs",
+  "targetFile": "tests/mvs/test_mvs_qualification.py",
+  "expected": "The recovery continuation accepts valid saved evidence and rejects changed core, importer, game/BIOS, frontend, configuration, and contract identities.",
+  "actual": "A valid synthetic saved report was rejected because the run-directory safety validator received an absolute path instead of its required repository-relative path.",
+  "semanticAssessment": "The named test fails on its first valid-evidence assertion before any GUI or frontend stage; changing the validator call to the repository-relative run path makes the same test pass while all changed-identity variants remain rejected."
+}

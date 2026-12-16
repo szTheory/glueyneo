@@ -1,0 +1,322 @@
+{
+  "scope": "Public synthetic prearmed absolute/transition capture measured and independently reviewed; original private acceptance unresolved",
+  "frontend_revision": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576",
+  "frontend_source_pairs": {
+    "runloop.c": {
+      "original": "0a7414cce55674b37a2c08f371b95b1533b83d895bf3d1083d7fc48fb1e8c657",
+      "modified": "4701c4d2a59a3c073e5c9f04019951af7a12c9beb977c75793d652f9b9421bb7"
+    },
+    "retroarch.c": {
+      "original": "a7558611e34d6b800cde3290ec155bafb05820fcfc9c9e59543c6c7407ea8fd6",
+      "modified": "a5a5254c010b95cd7f5fb3c3aedc98c9b228cf599c1fc3d5f7069da7791c06c9"
+    },
+    "tasks/task_screenshot.c": {
+      "original": "ed15b68f66047b2149480da05e0bb1698b2260cbcba7d6b552d759e0cc5b433b",
+      "modified": "3100408ebd2b71a2fee4cd49576adc52ef0a1b36185d8099926e69b4652c2318"
+    },
+    "qb/config.libs.sh": {
+      "original": "16824195479f3f4d39fb23491260308da821f0a22dd2f44d4f2c53eb4799ca51",
+      "modified": "a06304b5993694404e2e2bd6e8c277debb86cd6687f3e21c53ff13d9e06af436"
+    },
+    "Makefile.common": {
+      "original": "c622f56d79967cd81e47c04bf06f0eb37ef52210f7c4466bf8a1ab5983a20c47",
+      "modified": "2b03b430b0fb62c32d5999f1c75d76b897ccb7cba2bdfd620ab93a274abd03da"
+    },
+    "Makefile.local": {
+      "original": null,
+      "modified": "43b10530217c3957e583d11d44c5f52c99003a919a39f6551cc70115de76e0ac"
+    }
+  },
+  "adapter_original_sha256": "98bf316f3abee0ccbdd689d98e2e63bf3e69a56548ab199eb06e7e5edc658cb7",
+  "adapter_patched_sha256": "6159f9bba6bd33e36cc047f6a62a65b9edd580756cb7cf89f3c0dfb20ec98d2d",
+  "public_files_sha256": {
+    "snapshot_frontend.patch": "5926bdc0ecee31f320525134aedb7da4bc86b0dc302a8d63fb5944306228e9be",
+    "snapshot_adapter.patch": "63fc5a3bcb2c1b4d2e1926cfeec34d8a4db0c5ff38301dda82963c1e48cc57db",
+    "submission_snapshot.c": "27a7da6a3f506fc2e90bc210b66d714e1fb2f73f4be4b4dde3c4a32ebf39e5a5",
+    "submission_snapshot.h": "c9d4c8047e8a371bce4e29b40b7a5dc91828bbd264ed47befc63359d6b779f52",
+    "snapshot_build_macos.patch": "0fb0b21a139378ca383e3527af856e0e72fcf5ff3bf6e4e64bb5a9cfaf652f25",
+    "scheduled_snapshot.c": "9c6bac02dedc51546d4f87d309454f0fe416650f151490076b3c24c700eb64f0",
+    "scheduled_snapshot.h": "b28b16594b3b692ab1307ad8beb6f6b29ee25c5d407b580c261f574e4627685b",
+    "scheduled_snapshot.py": "af62f6daf00b2cbf06fcc58af437f10df0fd1c23f7cbfbc0836eb0798f2c44c7",
+    "test_scheduled_snapshot.py": "7f1ee078f1317de4a8c96f540327a8a7e417a428baa5e4892eae73001fa1d5a3",
+    "quit_policy.py": "787975d4532725e4eed84768106d0c7e264461f0805466dde220053ab49e873c",
+    "test_quit_policy.py": "a917d248d6f6c48a81ec47b6b638f5cb86ab6141617289d9a0328afd49d8d794",
+    "LANDMARK-PROTOCOL.md": "a39b6756e526c5e1329b18eaf0d11c971fa0350b546781ffa5d00dbc74a79a01",
+    "landmark_review.py": "c4437c46f669ea2b1bc48cd246339e03435ea013b746ab8e8d336cfa7677b2f1",
+    "test_landmark_review.py": "0535b423a509295e716e83414702349a9177ccf018d4c193dd16f220b6a70e10"
+  },
+  "upstream_license": "RetroArch GPL-3.0-or-later; preserve upstream COPYING and original file notices. Owned standalone snapshot module MIT.",
+  "patch_scope": {
+    "snapshot_frontend.patch": "runtime synthetic integration only",
+    "snapshot_build_macos.patch": "separate failed-build host discovery/object-selection workaround; not part of snapshot protocol"
+  },
+  "frontend_original_tree_manifest_sha256": "8edb76266a4d2bfedf4b214782e55a4f67241dcc71ac243be9aa4593c9e8c7a9",
+  "frontend_original_tree_file_count": 11145,
+  "upstream_macos_recipe": {
+    "path": ".github/workflows/MacOS.yml",
+    "sha256": "7c72d08b30ce604148a6c80cff436c8f1b4f08889888aceceae7707e894c4e2d",
+    "command": "xcodebuild -workspace pkg/apple/RetroArch.xcworkspace -scheme RetroArch -config Release -xcconfig pkg/apple/GitHubCI.xcconfig -derivedDataPath build",
+    "qualification": "Metal workspace metadata succeeded with normal permissions; pristine Metal build failed missing optional Metal Toolchain; no installation"
+  },
+  "failed_gnu_build_profile": "GNU macOS profile tested with target-local CoreFoundation include, microphone disabled, system zlib; full build fails in unchanged Cocoa UI sources",
+  "observed_opengl_xcode_build": {
+    "baseline_executable_sha256": "cfa7d7e667d1ac1efa0905c5123fe7fe58397ec82142f8cb88423019f354b3c5",
+    "integrated_executable_sha256": "3340e5e3cf5653f3437a99c8b0f118158196eaeef7223ff2760eac414c195149",
+    "app_info_sha256": "17e93675fc15091856248655c77cc7c90a5634edeac01354fe4f72caa57ba4bc",
+    "run_manifest_sha256": "00f568ad0b09be2a694a2ed18d98536b3e4cb0d0a517811e6923efd4db3a796c",
+    "baseline_build_seconds": 27.264460083999438,
+    "integrated_build_seconds": 30.51415674999589,
+    "xcode_version": "Xcode 26.6\nBuild version 17F113",
+    "project": "pkg/apple/RetroArch.xcodeproj",
+    "scheme": "RetroArch",
+    "configuration": "Release",
+    "xcconfig": "pkg/apple/OpenGL_GitLabCI.xcconfig",
+    "overrides": [
+      "ARCHS=arm64",
+      "ONLY_ACTIVE_ARCH=YES",
+      "CODE_SIGNING_ALLOWED=NO"
+    ],
+    "bounds": "jobs2;120s per build; automatic package resolution disabled",
+    "runtime_changes": "snapshot_frontend.patch plus owned submission_snapshot.c/h only; no GNU build patch/config files",
+    "actual_protocol_png": "three reviewed prearm captures match ABS64/right-edge70+4/release-edge93+3; public only"
+  },
+  "actual_next_callback_result": {
+    "selected": [
+      [
+        61,
+        0
+      ],
+      [
+        78,
+        1
+      ],
+      [
+        95,
+        0
+      ]
+    ],
+    "source_interval_widths": [
+      4,
+      4,
+      4
+    ],
+    "readiness_target_skews": [
+      3,
+      4,
+      2
+    ],
+    "duration_seconds": 2.575,
+    "cleanup": {
+      "owned_frontend_reaped": true,
+      "owned_assertion_reaped": true
+    },
+    "retained_manifest_sha256": "a7183c7095436311c6996e367f95f04d5bc50f96d0d139d24f4e6ea1681a5e6b",
+    "qualification": "one public synthetic run; readiness target differs from frontend selection"
+  },
+  "actual_prearm_result": {
+    "request_acknowledgements": [
+      [
+        2,
+        64,
+        0,
+        0,
+        64
+      ],
+      [
+        3,
+        0,
+        1,
+        4,
+        150
+      ],
+      [
+        3,
+        0,
+        0,
+        3,
+        190
+      ]
+    ],
+    "sampled_input_edges": [
+      [
+        70,
+        1
+      ],
+      [
+        93,
+        0
+      ]
+    ],
+    "expected_selected_submissions": [
+      [
+        64,
+        0
+      ],
+      [
+        74,
+        1
+      ],
+      [
+        96,
+        0
+      ]
+    ],
+    "frontend_copied_metadata": [
+      [
+        64,
+        0
+      ],
+      [
+        74,
+        1
+      ],
+      [
+        96,
+        0
+      ]
+    ],
+    "duration_seconds": 3.035,
+    "cleanup": {
+      "owned_frontend_reaped": true,
+      "owned_assertion_reaped": true
+    },
+    "frontend_exit_code": 0,
+    "source_records": 114,
+    "png_sha256": [
+      "ba7ae8159acfda18f31fc8de82ce407d48d09c65e7763dbc78eae497ed812142",
+      "af6352e32066ecf80fd776719aa9d98ce1ceb6df4cf2157ea94e748e2e7f66a7",
+      "b74462590df341285cc2f7d29bb035f89822b1e51c421e88a1a6e27c6b7889b7"
+    ],
+    "qualification": "one public synthetic run; exact requested successful-video selection; no semantic player/equal guest phase/hardware/private acceptance claim"
+  },
+  "mvs_diagnostic_prelaunch": {
+    "scope": "user-approved diagnostic only; no acceptance adoption",
+    "adapter_build": "both roles linked",
+    "launch_status": "prelaunch-budget-abort",
+    "launched_roles": 0,
+    "captures": 0,
+    "record_certificate_per_role": {
+      "prefix": 47,
+      "base_burst": 189,
+      "events": 16,
+      "origin_context": 3,
+      "horizon_tail": 1,
+      "terminal": 1,
+      "total": 257,
+      "cap": 255
+    },
+    "additional_capture_delay_cost": "unqualified",
+    "meaning": "failed conservative certificate, not inevitable actual overflow",
+    "original_acceptance": "unresolved",
+    "status": "initial abort preserved, later reviewed conditional254 admitted one pair"
+  },
+  "mvs_diagnostic_actual": {
+    "scope": "single approved diagnostic-only pair; not acceptance",
+    "roles": 2,
+    "retained_real_captures": 12,
+    "source_and_rgb_matches": 12,
+    "records_per_role": [
+      241,
+      241
+    ],
+    "role_durations_seconds": [
+      65.539,
+      61.98
+    ],
+    "pair_duration_seconds": 127.552,
+    "both_role_status": "failed-unload",
+    "owned_cleanup": true,
+    "all_held_fullmask_ages_equal": true,
+    "baseline_fullmask_age_equal": false,
+    "baseline_rgb_equal": true,
+    "combined_evaluator": "fail",
+    "qualifying_movement": 1,
+    "required_movement": 2,
+    "projectile_track": true,
+    "early_final_action_tied_best_count": 2,
+    "original_acceptance": "unresolved"
+  },
+  "composite_source_grounding": {
+    "inspected_head": "a9d63531",
+    "outcome": "available renderer/API provenance insufficient for semantic composite grouping",
+    "new_prototype": false,
+    "new_private_execution": false,
+    "source_sha256": {
+      "src/instance.c": "6a6711c381d43157d4ee2e36c50091011c79f1417700e619b00784f8f26b675e",
+      "src/sdk_private.h": "20d35adc96d2b63b81f9298c4f340c0d95e192418321db0c6ce198b7e174162f",
+      "include/glueyneo/glueyneo.h": "d4413527d472a9a37e0b66eb2f33459676d469a5dc32dad9dcdc66ebe56de748",
+      "experiments/actor_anchor/probe.py": "ab81cdba10ae34cae21f0076c3f5ddd688ef99957f7cbcfba4718c9935ef596e"
+    },
+    "retained_negative": {
+      "captures": 6,
+      "candidate_components": 12,
+      "baseline_unanimous": false,
+      "lineage": "original overlay driver identity not recorded at launch; prior caveat retained"
+    },
+    "source_ancestry": "MAME31e52312 register S35/S35a/S35b, previously recorded raster mechanics; not refetched",
+    "conclusion_limit": "not impossibility of all independently grounded association methods",
+    "recommendation": "retain strict metric; user decision on independent annotations or guest-semantic evidence before expanded scope"
+  },
+  "diagnostic_quit_policy": {
+    "scope": "future disposable diagnostic config only; no GUI validation or original cleanup-failure repair claim",
+    "frontend_revision": "69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576",
+    "source_sha256": {
+      "runloop.c": "0a7414cce55674b37a2c08f371b95b1533b83d895bf3d1083d7fc48fb1e8c657",
+      "config.def.h": "bab4d0abf62f3e022bad1533d1adced28b7d211e108fc78410b5f76db99afc90",
+      "configuration.c": "67d33a5933bd3464df2c7846b05e644ca9d4da7596258e6814dcc782bdbffdca"
+    },
+    "default_requires_two_presses": true,
+    "measured_configs_have_explicit_override": false,
+    "measured_helper_pulses_per_call": 1,
+    "future_config_setting": "quit_press_twice=false",
+    "compiled_test": "actual extracted source branch rejects first press with default and accepts it with explicit single-press setting; strict time-window boundary preserved",
+    "runtime_validation": "UNKNOWN; no GUI invocation",
+    "prior_evidence": "failed configs/results unchanged; original bound runner retained with identity map"
+  },
+  "landmark_annotation_study": {
+    "scope": "user-approved capture-only; original criterion/receipts unchanged",
+    "annotators": "two fresh context-isolated model agents, not independent humans/model families",
+    "originals": 12,
+    "images_each": 14,
+    "hidden_exact_repeats_each": 2,
+    "copies_byte_identical": true,
+    "protocol_analysis_preregistered": true,
+    "outputs_frozen_before_comparison": true,
+    "orchestrator_not_annotator": true,
+    "association": {
+      "explicit_marker_identity_agreement": 10,
+      "appearance_only_identity_disagreed": 2,
+      "fallback": "preregistered unblinded description-only review; not third annotation"
+    },
+    "all_localized_landmarks": "ambiguous",
+    "definite_visible_agreement": 0,
+    "uncertainty_overlap": {
+      "head": 12,
+      "sole": 12,
+      "pelvis": 7,
+      "pelvis_unlocalized": 5
+    },
+    "repeat_each": {
+      "candidate_identity_consistent": 2,
+      "landmark_status_consistent": 6,
+      "uncertainty_overlap": 5,
+      "unlocalized": 1
+    },
+    "control_limit": "repeats only; semantic absence/distractor/switch and animation-pivot truth unavailable",
+    "private_coordinates_ids_hashes": "ignored only",
+    "new_private_execution": false,
+    "oracle_adoption": false,
+    "recommendation": "retain strict rejection; independent human/evidence-grounded labels plus invariance/specificity or narrower-claim decision needed"
+  },
+  "human_pilot_preparation": {
+    "scope": "Preparation only; human labels absent; actual toy-browser export verified; strict criterion unchanged",
+    "tests": 58,
+    "public_files": {
+      "HUMAN-LANDMARK-PROTOCOL.md": "3376206d42e0bdeead3e12c0b93fb1ecfc040bd9db1176219793b8f1758d4ec2",
+      "human_landmark_task.py": "244485aff729af38155bd40b0e1b75d6a97b4040578c2516974b638ce2aad937",
+      "human_landmark.html": "cf0ad206decf8488c9c263688dcd29aa6bbd0fef6194e6a25bb2f40a78ce02f3",
+      "human_landmark.js": "26b4fa53b327ee901882839e99a9366e5d4ec0b1e044a3d8d740ca99b7f94b13",
+      "test_human_landmark_task.py": "e05deb42410bc4e5e48090e856da69670d2261164e602428757ea7294f10902d"
+    }
+  }
+}

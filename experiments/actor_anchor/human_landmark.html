@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Private landmark pilot</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:16px system-ui;background:#f3f4f6;color:#18212f;margin:24px}main{display:flex;gap:24px;align-items:flex-start}.panel{max-width:420px}label{display:block;margin:12px 0}select,button,input,textarea{font:inherit;padding:8px}textarea{width:95%}button{cursor:pointer;margin:4px}#stage{position:relative;line-height:0;touch-action:none;border:2px solid #64748b}#picture{display:block;image-rendering:pixelated}#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.note{line-height:1.5;max-width:1000px}#status{min-height:1.5em;color:#9b1c1c}fieldset{margin:12px 0;padding:12px 16px}#loading{margin:0;padding:16px;line-height:1.5}a{color:#123ea0}input[type=checkbox]{width:20px;height:20px}rect{fill:#fbbe2450;stroke:#facc15;stroke-width:1}</style>
+<h1>Private landmark pilot</h1><p class="note">Visible features only. Unknown and occluded are valid. Draw uncertainty regions, never hidden body points. Zoom and overlays do not change image bytes. No uploads or automatic scoring.</p>
+<p><a href="protocol.txt" target="_blank" rel="noreferrer">Read the preregistered instructions</a> · <span id="progress"></span></p>
+<p><button id="start">Start labeling</button> <span id="clock">Not started</span> · Pause for breaks; pre-opened waiting time is excluded.</p>
+<main id="workspace" inert><section><label>Display zoom <select id="zoom"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option></select></label>
+<div id="stage"><p id="loading">Loading the local task…</p><svg id="overlay" viewBox="0 0 320 224"></svg></div>
+<p id="imageid"></p></section><section class="panel">
+<label>Image status <select id="imageStatus"><option>clear</option><option>ambiguous</option><option>unreadable</option><option>candidate_overflow</option></select></label>
+<p>List every recognizable humanoid, or leave zero when none is visible.</p><button id="add">Add figure</button><label>Selected figure <select id="candidate"></select></label>
+<div id="fields"></div><label><input type="checkbox" id="inspected"> I inspected this image and reviewed its figures/unknowns.</label>
+<p id="status" role="status"></p><button id="previous">Previous</button><button id="next">Save and next</button>
+<label>Interaction problems or task notes (optional)<textarea id="notes"></textarea></label>
+<label id="humanLabel"><input type="checkbox" id="humanConfirm"> I am labeling this pilot myself; these are not automated labels. This self-report does not independently verify authorship.</label>
+<p><button id="export">Export labels as local JSON</button></p><p class="note">Export stays on this computer. Save it privately. A single-human pilot does not establish agreement or physical position. Closing before export loses this unsaved task.</p></section></main>
+<script src="app.js"></script></html>

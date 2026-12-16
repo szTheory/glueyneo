@@ -166,6 +166,64 @@ foreign-media/configuration/profile/replay/format/section rejection, optional
 role presence, reset/failed-replacement capacity stability, and rejected-load
 state-byte equality.
 
+## MVS Last Blade 2 continuation profile
+
+The bounded Last Blade 2 profile uses the same GNST format/replay/public ABI
+identities (1/1/1) and five-section ordering as MSX, with profile
+`GN_MVS_PROFILE_LB2` (`0x4c42324d`) and configuration ID 3. MSX retains its
+existing profile/configuration pair and every accepted state identity. The
+media digest includes the LB2 profile/configuration and all normalized media
+roles; an equivalent manifest order and program layout therefore restore,
+while foreign game, media, or configuration identities fail before nested
+staging. The loaded image's exact capacity is queried and cached rather than
+inferred from the MSX fixture size. The YM callback rebind uses LB2's checked
+16 MiB sample extent.
+
+LB2 uses the shared CPU, memory, board, sound, and YM2610 sections. The board
+decoder applies profile-specific validation before staging: MSX-only protection
+command/counter fields must be zero in an LB2 state. Restore validates the
+outer envelope and nested CPU/Z80/YM payloads, then allocates and rebinds every
+fallible candidate before applying state to destination-owned memory and
+callbacks. Synthetic generated-media tests cover normalized identity,
+repeatable query/capture, caller-buffer disposal, future guest/video/PCM/time
+agreement across instances, wrong-identity and malformed nested rejection,
+allocation failure, SRAM-address preservation, and initial two-instance
+isolation. This evidence is limited to the named Debug suites and generated
+fixture; it is not RetroArch restart or commercial-media qualification.
+
+### Parent-revision compatibility fixture
+
+`tests/fixture/msx-state-parent-ae4a3f9.gnst` is a 224,113-byte GNST v1 MSX
+snapshot produced by revision `ae4a3f98746fee9c6942235cd44a5762939f840e`.
+The generator uses only the locally authored `public_sound_guest.c` synthetic
+media fixture, loads the normalized MSX profile, advances five neutral frames,
+and captures state. Its SHA-256 is
+`85680a041f73c7801c00ad548b719d12689505ac68b5f1a104fffec2063dec73`.
+The frontend regression imports these exact bytes, checks continuation against
+an independent parent-source witness, then advances both and compares future
+output. It proves compatibility with this parent state and generated input; it
+does not prove frontend restart behavior or broad cross-version compatibility.
+
+To regenerate the fixture, check out the pinned parent revision and build the
+small standalone generator from this revision's `tests/fixture/parent_msx_state`
+directory. The project verifies the requested revision identifier, links the
+parent checkout's test runtime, and reads that checkout's synthetic fixture
+and `state_fixture.h`:
+
+```sh
+git worktree add --detach /tmp/glueyneo-parent-msx ae4a3f98746fee9c6942235cd44a5762939f840e
+cmake -S tests/fixture/parent_msx_state -B build/parent-msx-state \
+  -DGLUEYNEO_SOURCE_DIR=/tmp/glueyneo-parent-msx \
+  -DGLUEYNEO_PARENT_REVISION=ae4a3f98746fee9c6942235cd44a5762939f840e
+cmake --build build/parent-msx-state --target parent_msx_state_fixture
+build/parent-msx-state/parent_msx_state_fixture \
+  tests/fixture/msx-state-parent-ae4a3f9.gnst
+shasum -a 256 tests/fixture/msx-state-parent-ae4a3f9.gnst
+```
+
+The generated digest must match the value above. The worktree can then be
+removed with `git worktree remove /tmp/glueyneo-parent-msx`.
+
 ## Diagnostic envelope v1
 
 Every integer is unsigned, fixed-width, and big-endian. The diagnostic
@@ -215,7 +273,9 @@ unchanged.
 `gn_state_compatibility_info_v1` exposes separate fields for format, replay
 behavior, durable-save, public ABI, profile, and configuration compatibility.
 The current format, replay, and public ABI IDs are 1. Diagnostic profile and
-configuration IDs are 1; MVS uses `GN_MVS_PROFILE_MSX` and configuration ID 2.
+configuration IDs are 1; MVS MSX uses `GN_MVS_PROFILE_MSX` and configuration
+ID 2, while the bounded Last Blade 2 profile uses `GN_MVS_PROFILE_LB2` and
+configuration ID 3.
 They occupy separate fields and have separate meanings; their values may be
 versioned independently. Durable backup-RAM bytes have a separate GNSV codec
 and ownership contract in [`native-save.md`](native-save.md); they are not part
@@ -227,6 +287,7 @@ of this GNST continuation schema.
 |---|---:|---|
 | `GN_PROFILE_DIAGNOSTIC` | 0 | No durable-save transfer for the diagnostic profile |
 | `GN_MVS_PROFILE_MSX` | 1 | `GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available |
+| `GN_MVS_PROFILE_LB2` | 1 | `GN_MVS_SAVE_ID_V1`; the bounded MVS backup-RAM transfer is available |
 | Unsupported profile | — | Compatibility query rejects the profile; no save identity is issued |
 
 No network-security claim follows from either continuation or save identity.

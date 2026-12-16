@@ -1,0 +1,10 @@
+{
+  "command": "python3 -c '<single ActiveSceneObservationTests unittest harness>'",
+  "exitCode": 1,
+  "output": "test_owned_mouse_click_targets_process_and_releases_both_events (test_retroarch_smoke.ActiveSceneObservationTests) ... FAIL\n\n======================================================================\nFAIL: test_owned_mouse_click_targets_process_and_releases_both_events (test_retroarch_smoke.ActiveSceneObservationTests)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"test_retroarch_smoke.py\", line 1252, in test_owned_mouse_click_targets_process_and_releases_both_events\n    self.assertTrue(callable(getattr(smoke, \"post_owned_mouse_click\", None)),\nAssertionError: False is not true : owned window dismissal needs a process-targeted mouse helper\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n",
+  "targetTest": "test_owned_mouse_click_targets_process_and_releases_both_events",
+  "targetFile": "tests/libretro/test_retroarch_smoke.py",
+  "expected": "post_owned_mouse_click posts a left-button down/up pair to the requested process at the supplied global window center and releases both native events",
+  "actual": "the assertion that the process-targeted mouse helper exists failed before the delivery assertions could run",
+  "semanticAssessment": "The named unittest executed and failed on the planned behavior assertion because the process-targeted mouse helper is absent; no setup, import, or unrelated failure occurred."
+}

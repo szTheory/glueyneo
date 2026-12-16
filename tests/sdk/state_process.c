@@ -38,11 +38,15 @@
 #endif
 
 #define STATE_PROCESS_MAX_PAYLOAD ((size_t)1024u * 1024u)
-#define STATE_LOCAL_MAX_BUNDLE_BYTES ((size_t)64u * 1024u * 1024u + 512u)
+#define STATE_LOCAL_MAX_BUNDLE_BYTES \
+    (GN_MVS_LB2_MAX_MEDIA_BYTES + 16u + GN_MVS_V3_MAX_REGIONS * 12u)
 #define STATE_LOCAL_MAX_ACTIVE_FRAMES 3600u
 #define STATE_LOCAL_MAX_FUTURE_FRAMES 8u
 #define STATE_LOCAL_MAX_BOOT_FRAMES 1200u
 #define STATE_LOCAL_MAX_ATTRACT_CHUNKS 256u
+#define STATE_LOCAL_SCHEDULE_BOOT_TO_PLAYER_START 0u
+#define STATE_LOCAL_SCHEDULE_PUBLIC_FIXTURE 1u
+#define STATE_LOCAL_SCHEDULE_RESET_PREFIX 2u
 #define STATE_LOCAL_SAVE_RAM_BYTES ((size_t)0x10000u)
 #define DIAGNOSTIC_WARMUP_CYCLES UINT64_C(40)
 #define STATE_FRONTEND_WINDOW_FRAMES 4u
@@ -78,6 +82,7 @@ typedef struct {
     uint8_t media_identity[32];
     uint32_t profile_id;
     uint32_t configuration_id;
+    uint32_t lb2_reset_prefix_witness;
 } process_metrics;
 
 static int process_check(const char *name, int condition) {
@@ -369,6 +374,8 @@ static int load_profile(const char *profile, gn_instance **out_instance,
         return load_diagnostic(out_instance, variant);
     if (strcmp(profile, "mvs") == 0)
         return state_fixture_load(out_instance, variant);
+    if (strcmp(profile, "lb2") == 0)
+        return state_fixture_load_lb2(out_instance, variant);
     return 0;
 }
 
@@ -401,6 +408,49 @@ static int warm_profile(const char *profile, gn_instance *instance) {
            state_fixture_advance(instance, GN_MVS_INPUT_P1_A, &observation);
 }
 
+static int lb2_reset_prefix_control(const char *payload_path,
+                                    const char *trace_path,
+                                    const char *exporter_trace_path) {
+    gn_instance *reference = NULL;
+    uint8_t *exported_state = NULL;
+    uint8_t *prefix_state = NULL;
+    size_t exported_size = 0u, prefix_size = 0u;
+    char prefix_trace[4096] = {0};
+    process_metrics reference_metrics;
+    memset(&reference_metrics, 0, sizeof(reference_metrics));
+    int ok = append_suffix(trace_path, ".reset-prefix", prefix_trace,
+                           sizeof(prefix_trace)) &&
+             load_profile("lb2", &reference, 0u) &&
+             warm_profile("lb2", reference) &&
+             read_state_file(payload_path, &exported_state, &exported_size) &&
+             state_fixture_capture(reference, &prefix_state, &prefix_size);
+    ok = process_check("sdk.state.process.lb2.reset-prefix-starts-from-reset",
+                       ok);
+    if (ok) {
+        ok = process_check(
+            "sdk.state.process.lb2.reset-prefix-state-matches-export",
+            exported_size == prefix_size &&
+            memcmp(exported_state, prefix_state, prefix_size) == 0);
+    }
+    if (ok) {
+        ok = run_mvs(reference, prefix_trace, &reference_metrics) &&
+             process_check(
+                 "sdk.state.process.lb2.reset-prefix-future-matches-exporter",
+                 file_contents_equal(exporter_trace_path, prefix_trace));
+    }
+    if (prefix_trace[0] != '\0') (void)remove(prefix_trace);
+    if (exported_state != NULL) {
+        memset(exported_state, 0xa5, exported_size);
+        free(exported_state);
+    }
+    if (prefix_state != NULL) {
+        memset(prefix_state, 0xa5, prefix_size);
+        free(prefix_state);
+    }
+    gn_destroy(reference);
+    return ok;
+}
+
 static int export_process(const char *profile, const char *payload_path,
                           const char *trace_path, process_metrics *metrics) {
     gn_instance *instance = NULL;
@@ -422,6 +472,10 @@ static int export_process(const char *profile, const char *payload_path,
         ok = strcmp(profile, "diagnostic") == 0
                  ? run_diagnostic(instance, trace_path, metrics)
                  : run_mvs(instance, trace_path, metrics);
+    }
+    if (ok && strcmp(profile, "lb2") == 0) {
+        ok = lb2_reset_prefix_control(payload_path, trace_path, trace_path);
+        if (ok) metrics->lb2_reset_prefix_witness = 1u;
     }
     gn_destroy(instance);
     return ok;
@@ -484,7 +538,7 @@ static int distinguishable_peer_control(const char *profile,
                                         gn_instance *reference,
                                         const char *trace_path) {
     int ok = peer != NULL && reference != NULL;
-    if (ok && strcmp(profile, "mvs") == 0) {
+    if (ok && strcmp(profile, "diagnostic") != 0) {
         for (size_t index = 0u; ok && index <
              sizeof(mvs_future_inputs) / sizeof(mvs_future_inputs[0]); ++index) {
             state_fixture_observation peer_observation;
@@ -522,7 +576,7 @@ static int distinguishable_peer_control(const char *profile,
 
 static gn_status restore_import(const char *profile, gn_instance *instance,
                                 const uint8_t *state, size_t state_size) {
-    if (strcmp(profile, "mvs") == 0)
+    if (strcmp(profile, "diagnostic") != 0)
         return state_fixture_restore(instance, state, state_size)
                    ? GN_STATUS_OK : GN_STATUS_INVALID_MEDIA;
     gn_state_detail_v1 detail;
@@ -643,6 +697,7 @@ static void print_result(const char *mode, const char *profile,
         "\"nonzero_video_bytes\":%" PRIu64 ",\"audio_frames\":%" PRIu64 ","
         "\"audio_samples\":%" PRIu64 ",\"nonzero_audio_samples\":%" PRIu64 ","
         "\"payload_bytes\":%" PRIu64 ",\"cpu_seconds\":%.6f,"
+        "\"lb2_reset_prefix_witness\":%s,"
         "\"profile_id\":%u,"
         "\"configuration_id\":%u,\"media_identity_sha256\":\"%s\","
         "\"source_revision\":\"%s\",\"source_content_sha256\":\"%s\","
@@ -654,6 +709,7 @@ static void print_result(const char *mode, const char *profile,
         metrics->video_bytes, metrics->nonzero_video_bytes,
         metrics->audio_frames, metrics->audio_samples,
         metrics->nonzero_audio_samples, metrics->payload_bytes, cpu_seconds,
+        metrics->lb2_reset_prefix_witness != 0u ? "true" : "false",
         metrics->profile_id, metrics->configuration_id, media_identity,
         GLUEYNEO_SOURCE_REVISION, GLUEYNEO_SOURCE_CONTENT_ID,
         GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
@@ -723,24 +779,48 @@ static int state_local_read_file(const char *path, size_t maximum,
     return 1;
 }
 
-static int state_local_load_bundle(const char *path, gn_instance **out_instance) {
-    *out_instance = NULL;
+static int state_local_input_mask_supported(uint32_t input) {
+    return (input & ~GN_MVS_INPUT_SUPPORTED_MASK) == 0u;
+}
+
+static int state_local_install_initial_sram(gn_instance *instance,
+                                           uint32_t flags,
+                                           const char *path) {
+    if (path == NULL) return 1;
     uint8_t *bytes = NULL;
     size_t size = 0u;
-    int ok = state_local_read_file(path, STATE_LOCAL_MAX_BUNDLE_BYTES,
-                                   &bytes, &size) && size >= 16u &&
+    const uintptr_t address = gn_test_mvs_save_ram_address(instance);
+    const int ok = flags == STATE_LOCAL_SCHEDULE_RESET_PREFIX &&
+        address != (uintptr_t)0 &&
+        state_local_read_file(path, STATE_LOCAL_SAVE_RAM_BYTES, &bytes, &size) &&
+        size == STATE_LOCAL_SAVE_RAM_BYTES;
+    if (ok) memcpy((void *)address, bytes, size);
+    if (bytes != NULL) { memset(bytes, 0xa5, size); free(bytes); }
+    return ok;
+}
+
+static int state_local_instance_from_bundle(const uint8_t *bytes, size_t size,
+                                            gn_instance **out_instance) {
+    if (out_instance == NULL) return 0;
+    *out_instance = NULL;
+    int ok = bytes != NULL && size >= 16u && size <= STATE_LOCAL_MAX_BUNDLE_BYTES &&
              memcmp(bytes, "GNMV", 4u) == 0 &&
              state_fixture_read_u32be(bytes + 4u) ==
-                 GN_MVS_MANIFEST_VERSION_ZOOM &&
-             state_fixture_read_u32be(bytes + 8u) == GN_MVS_PROFILE_MSX;
+                 GN_MVS_MANIFEST_VERSION_ZOOM;
+    const uint32_t profile = ok ? state_fixture_read_u32be(bytes + 8u) : 0u;
+    ok = ok && (profile == GN_MVS_PROFILE_MSX ||
+                profile == GN_MVS_PROFILE_LB2);
     gn_mvs_manifest_v3 manifest;
     memset(&manifest, 0, sizeof(manifest));
     const uint32_t count = ok ? state_fixture_read_u32be(bytes + 12u) : 0u;
-    if (ok && (count != GN_MVS_V3_MAX_REGIONS - 1u &&
-               count != GN_MVS_V3_MAX_REGIONS)) ok = 0;
+    if (ok && ((profile == GN_MVS_PROFILE_LB2 &&
+                count != GN_MVS_V3_MAX_REGIONS) ||
+               (profile == GN_MVS_PROFILE_MSX &&
+                count != GN_MVS_V3_MAX_REGIONS - 1u &&
+                count != GN_MVS_V3_MAX_REGIONS))) ok = 0;
     if (ok) {
         manifest.version = GN_MVS_MANIFEST_VERSION_ZOOM;
-        manifest.profile = GN_MVS_PROFILE_MSX;
+        manifest.profile = profile;
         manifest.region_count = count;
         size_t cursor = 16u;
         for (size_t index = 0u; ok && index < count; ++index) {
@@ -769,16 +849,126 @@ static int state_local_load_bundle(const char *path, gn_instance **out_instance)
     gn_instance *instance = NULL;
     if (ok) ok = gn_create(&instance) == GN_STATUS_OK && instance != NULL &&
                   gn_load_mvs_v3(instance, &manifest) == GN_STATUS_OK;
-    if (bytes != NULL) {
-        memset(bytes, 0xa5, size);
-        free(bytes);
-    }
     if (!ok) {
         gn_destroy(instance);
         return 0;
     }
     *out_instance = instance;
     return 1;
+}
+
+static int state_local_start_mode_admitted(uint32_t flags, uint32_t profile) {
+    if (flags == STATE_LOCAL_SCHEDULE_BOOT_TO_PLAYER_START ||
+        flags == STATE_LOCAL_SCHEDULE_PUBLIC_FIXTURE) return 1;
+    return flags == STATE_LOCAL_SCHEDULE_RESET_PREFIX &&
+           profile == GN_MVS_PROFILE_LB2;
+}
+
+static int state_local_load_bundle(const char *path, gn_instance **out_instance,
+                                   uint32_t *out_profile) {
+    if (out_instance == NULL) return 0;
+    *out_instance = NULL;
+    if (out_profile != NULL) *out_profile = 0u;
+    uint8_t *bytes = NULL;
+    size_t size = 0u;
+    int ok = state_local_read_file(path, STATE_LOCAL_MAX_BUNDLE_BYTES,
+                                   &bytes, &size) &&
+             state_local_instance_from_bundle(bytes, size, out_instance);
+    if (ok && out_profile != NULL)
+        *out_profile = state_fixture_read_u32be(bytes + 8u);
+    if (bytes != NULL) {
+        memset(bytes, 0xa5, size);
+        free(bytes);
+    }
+    return ok;
+}
+
+static int state_local_lb2_profile_admission_test(uint32_t *out_assertions) {
+    if (out_assertions == NULL) return 0;
+    *out_assertions = 0u;
+    state_fixture_bundle fixture = {0};
+    gn_instance *instance = NULL;
+    if (!state_fixture_build(&fixture, 0u)) return 0;
+    int ok = state_local_instance_from_bundle(
+        fixture.bytes, fixture.size, &instance);
+    ++*out_assertions;
+    gn_destroy(instance);
+    instance = NULL;
+
+    const int lb2_prepared = state_fixture_bundle_prepare_profile(
+        &fixture, GN_MVS_PROFILE_LB2, 0);
+    const int lb2_accepted = lb2_prepared && state_local_instance_from_bundle(
+        fixture.bytes, fixture.size, &instance);
+    ++*out_assertions;
+    ok = ok && lb2_accepted;
+    gn_destroy(instance);
+    instance = NULL;
+
+    const int lb2_reset_prefix_admitted = state_local_start_mode_admitted(
+        STATE_LOCAL_SCHEDULE_RESET_PREFIX, GN_MVS_PROFILE_LB2);
+    ++*out_assertions;
+    ok = ok && lb2_reset_prefix_admitted;
+    const int msx_reset_prefix_rejected = !state_local_start_mode_admitted(
+        STATE_LOCAL_SCHEDULE_RESET_PREFIX, GN_MVS_PROFILE_MSX);
+    ++*out_assertions;
+    ok = ok && msx_reset_prefix_rejected;
+
+    int lb2_incomplete_rejected = 0;
+    if (lb2_prepared) {
+        state_fixture_write_u32be(fixture.bytes + 12u,
+                                  GN_MVS_V3_MAX_REGIONS - 1u);
+        lb2_incomplete_rejected = !state_local_instance_from_bundle(
+            fixture.bytes, fixture.size, &instance);
+        state_fixture_write_u32be(fixture.bytes + 12u,
+                                  GN_MVS_V3_MAX_REGIONS);
+    }
+    ++*out_assertions;
+    ok = ok && lb2_incomplete_rejected;
+    const int p2_mask_accepted = state_local_input_mask_supported(
+        GN_MVS_INPUT_P2_A | GN_MVS_INPUT_COIN2 | GN_MVS_INPUT_P2_START);
+    ++*out_assertions;
+    ok = ok && p2_mask_accepted;
+    const int unsupported_mask_rejected = !state_local_input_mask_supported(
+        UINT32_C(0x00100000));
+    ++*out_assertions;
+    ok = ok && unsupported_mask_rejected;
+    state_fixture_destroy(&fixture);
+    return ok;
+}
+
+static int state_local_write_seeded_history_fixture(const char *path) {
+    state_fixture_bundle fixture = {0};
+    int ok = state_fixture_build(&fixture, 0u) &&
+        state_fixture_bundle_prepare_profile(&fixture, GN_MVS_PROFILE_LB2, 0);
+    if (ok) {
+        uint8_t *bios = fixture.bytes + fixture.offsets[0];
+        /* Original test-only 68000 code: consume initial SRAM before the
+         * public sound setup, then consume and mutate SRAM continuously. */
+        static const uint8_t entry[] = {
+            0x13u,0xf9u,0x00u,0xd0u,0x00u,0x00u,0x00u,0x10u,0x00u,0x00u,
+            0x13u,0xfcu,0x00u,0x00u,0x00u,0x3au,0x00u,0x1du,
+            0x4eu,0xf9u,0x00u,0xc0u,0x01u,0x00u
+        };
+        static const uint8_t poll[] = {
+            0x10u,0x39u,0x00u,0x30u,0x00u,0x00u,0x0cu,0x00u,0x00u,0xefu
+        };
+        static const uint8_t jump[] = {
+            0x4eu,0xf9u,0x00u,0xc0u,0x09u,0x00u,0x4eu,0x71u,0x4eu,0x71u
+        };
+        static const uint8_t loop[] = {
+            0x33u,0xf9u,0x00u,0xd0u,0x00u,0x04u,0x00u,0x10u,0x00u,0x04u,
+            0x52u,0x79u,0x00u,0xd0u,0x00u,0x04u,
+            0x60u,0xeeu
+        };
+        ok = state_fixture_patch(bios, fixture.lengths[0], poll, sizeof(poll),
+                                  jump, 1u);
+        state_fixture_write_u32be(bios + 4u, UINT32_C(0x00c00800));
+        memcpy(bios + 0x800u, entry, sizeof(entry));
+        memcpy(bios + 0x900u, loop, sizeof(loop));
+    }
+    if (ok) ok = write_state_file(path, fixture.bytes, fixture.size);
+    state_fixture_destroy(&fixture);
+    return ok;
 }
 
 static int state_local_read_schedule(const char *path,
@@ -798,7 +988,8 @@ static int state_local_read_schedule(const char *path,
     const uint32_t flags = state_fixture_read_u32be(bytes + 16u);
     const uint32_t declared_frames = state_fixture_read_u32be(bytes + 20u);
     const size_t frame_count = (size - 24u) / 4u;
-    if (flags > 1u || declared_frames != frame_count ||
+    if (flags > STATE_LOCAL_SCHEDULE_RESET_PREFIX ||
+        declared_frames != frame_count ||
         (size - 24u) % 4u != 0u || frame_count == 0u ||
         frame_count > STATE_LOCAL_MAX_ACTIVE_FRAMES ||
         capture >= frame_count || future == 0u ||
@@ -812,7 +1003,7 @@ static int state_local_read_schedule(const char *path,
     int ok = inputs != NULL;
     for (size_t index = 0u; ok && index < frame_count; ++index) {
         inputs[index] = state_fixture_read_u32be(bytes + 24u + index * 4u);
-        if ((inputs[index] & ~UINT32_C(0x3ff)) != 0u) ok = 0;
+        if (!state_local_input_mask_supported(inputs[index])) ok = 0;
     }
     memset(bytes, 0xa5, size);
     free(bytes);
@@ -875,8 +1066,9 @@ static int state_local_public_fixture_start(gn_instance *instance) {
            raw.elapsed_cycles == raw.requested_cycles + raw.overshoot_cycles;
 }
 
-static int state_local_advance(gn_instance *instance, uint32_t input,
-                               state_local_observation *out) {
+static int state_local_advance_common(gn_instance *instance, uint32_t input,
+                                      state_local_observation *out,
+                                      int require_rendered) {
     memset(out, 0, sizeof(*out));
     const gn_mvs_frame_request_v1 request = {
         GN_MVS_FRAME_REQUEST_V1_VERSION, input, GN_PIXEL_XRGB8888,
@@ -887,11 +1079,12 @@ static int state_local_advance(gn_instance *instance, uint32_t input,
     if (gn_mvs_advance_frame_v1(instance, &request, sizeof(request),
                                 &out->result, sizeof(out->result)) !=
             GN_STATUS_OK ||
-        out->result.video_pixels_produced !=
-            STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT ||
-        out->result.audio_frames_generated !=
-            out->result.audio_frames_delivered ||
-        out->result.audio_frames_discarded != 0u ||
+        (require_rendered &&
+         (out->result.video_pixels_produced !=
+              STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT ||
+          out->result.audio_frames_generated !=
+              out->result.audio_frames_delivered ||
+          out->result.audio_frames_discarded != 0u)) ||
         out->result.audio_frames_delivered >
             GN_MVS_AUDIO_CAPACITY_FRAMES_V1 ||
         gn_observe_mvs_progress(instance, &out->progress,
@@ -910,6 +1103,19 @@ static int state_local_advance(gn_instance *instance, uint32_t input,
     for (size_t index = 0u; index < out->audio_frames * 2u; ++index)
         out->nonzero_audio_samples += out->audio[index] != 0;
     return 1;
+}
+
+static int state_local_advance(gn_instance *instance, uint32_t input,
+                               state_local_observation *out) {
+    return state_local_advance_common(instance, input, out, 1);
+}
+
+/* A reset-prefix startup history can end before the BIOS completes its first
+ * full raw frame. The unrendered witness still requires a successful advance
+ * and complete observation reads; it omits only the rendered-output checks. */
+static int state_local_advance_unrendered(gn_instance *instance, uint32_t input,
+                                          state_local_observation *out) {
+    return state_local_advance_common(instance, input, out, 0);
 }
 
 static int state_local_write_observation(FILE *trace, uint32_t input,
@@ -990,6 +1196,7 @@ static int state_local_write_observation(FILE *trace, uint32_t input,
 static int state_local_trace_future(gn_instance *instance,
                                    const state_local_schedule *schedule,
                                    const char *trace_path,
+                                   int allow_unrendered,
                                    uint64_t *out_frames,
                                    uint64_t *out_elapsed,
                                    uint64_t *out_nonzero_audio,
@@ -1008,8 +1215,13 @@ static int state_local_trace_future(gn_instance *instance,
     for (uint32_t index = schedule->capture_frame + 1u;
          ok && index < schedule->frame_count; ++index) {
         state_local_observation observation;
-        if (!state_local_advance(instance, schedule->inputs[index],
-                                 &observation) || observation.bus.valid != 0u ||
+        if (!(allow_unrendered
+                  ? state_local_advance_unrendered(instance,
+                                                   schedule->inputs[index],
+                                                   &observation)
+                  : state_local_advance(instance, schedule->inputs[index],
+                                        &observation)) ||
+            observation.bus.valid != 0u ||
             !state_local_write_observation(trace, schedule->inputs[index],
                                            &observation) ||
             UINT64_MAX - *out_elapsed < observation.result.elapsed_cycles) {
@@ -1072,6 +1284,7 @@ static int state_frontend_write_trace(FILE *trace,
 
 static int state_frontend_import(const char *bundle_path, const char *state_path,
                                  const char *input_path, const char *trace_path,
+                                 const char *final_state_path,
                                  uint64_t *out_cycles, uint64_t *out_nonzero_audio,
                                  uint64_t *out_nonzero_video, uint64_t *out_payload) {
     uint32_t inputs[STATE_FRONTEND_WINDOW_FRAMES] = {0u};
@@ -1080,7 +1293,7 @@ static int state_frontend_import(const char *bundle_path, const char *state_path
     uint8_t *state = NULL, *roundtrip = NULL;
     size_t state_size = 0u, capacity = 0u, captured = 0u;
     int ok = state_frontend_read_inputs(input_path, inputs, expected_cycles) &&
-             state_local_load_bundle(bundle_path, &instance) &&
+             state_local_load_bundle(bundle_path, &instance, NULL) &&
              state_local_read_file(state_path, STATE_PROCESS_MAX_PAYLOAD,
                                    &state, &state_size) &&
              state_size >= 72u && state_size <= STATE_PROCESS_MAX_PAYLOAD &&
@@ -1136,6 +1349,15 @@ static int state_frontend_import(const char *bundle_path, const char *state_path
     if (trace != NULL && fclose(trace) != 0) ok = 0;
     ok = process_check("sdk.state.frontend-four-fresh-native-observations-complete",
                        ok && cycle_sum == expected_cycles[STATE_FRONTEND_WINDOW_FRAMES - 1u]) && ok;
+    if (ok && final_state_path != NULL) {
+        captured = 0u;
+        ok = gn_state_capture_v1(instance, roundtrip, state_size, &captured,
+                                 NULL, 0u) == GN_STATUS_OK &&
+             captured == state_size &&
+             write_state_file(final_state_path, roundtrip, captured);
+        ok = process_check("sdk.state.frontend-final-state-follows-four-frames",
+                           ok) && ok;
+    }
     *out_cycles = cycle_sum;
     *out_payload = state_size;
     if (state != NULL) { memset(state, 0xa5, state_size); free(state); }
@@ -1170,6 +1392,8 @@ static int state_local_export(const char *bundle_path,
                               const char *state_path,
                               const char *witness_path,
                               const char *sram_path,
+                              const char *initial_sram_path,
+                              int allow_unrendered,
                               uint64_t *out_payload,
                               uint64_t *out_frames,
                               uint64_t *out_elapsed,
@@ -1178,13 +1402,20 @@ static int state_local_export(const char *bundle_path,
     state_local_schedule schedule;
     memset(&schedule, 0, sizeof(schedule));
     gn_instance *instance = NULL;
+    uint32_t profile = 0u;
     uint8_t *state = NULL;
     size_t capacity = 0u, state_size = 0u;
     int ok = state_local_read_schedule(schedule_path, &schedule) &&
-             state_local_load_bundle(bundle_path, &instance) &&
-             (schedule.flags == 1u
-                  ? state_local_public_fixture_start(instance)
-                  : state_local_boot_to_player_start(instance));
+             state_local_load_bundle(bundle_path, &instance, &profile) &&
+             state_local_start_mode_admitted(schedule.flags, profile) &&
+             state_local_install_initial_sram(instance, schedule.flags,
+                                               initial_sram_path);
+    if (ok && schedule.flags == STATE_LOCAL_SCHEDULE_PUBLIC_FIXTURE)
+        ok = state_local_public_fixture_start(instance);
+    else if (ok && schedule.flags == STATE_LOCAL_SCHEDULE_BOOT_TO_PLAYER_START)
+        ok = state_local_boot_to_player_start(instance);
+    /* RESET_PREFIX begins at loaded BIOS state with its explicit SRAM input,
+     * if supplied, installed before any guest instruction or frame. */
     ok = process_check("sdk.state.local.selected-media-load-and-start", ok) && ok;
     uintptr_t save_ram = ok ? gn_test_mvs_save_ram_address(instance) : 0u;
     ok = process_check("sdk.state.local.save-ram-owner-present",
@@ -1192,7 +1423,10 @@ static int state_local_export(const char *bundle_path,
     state_local_observation boundary;
     memset(&boundary, 0, sizeof(boundary));
     for (uint32_t index = 0u; ok && index <= schedule.capture_frame; ++index) {
-        ok = state_local_advance(instance, schedule.inputs[index], &boundary);
+        ok = allow_unrendered
+            ? state_local_advance_unrendered(instance, schedule.inputs[index],
+                                             &boundary)
+            : state_local_advance(instance, schedule.inputs[index], &boundary);
         if (index == schedule.capture_frame) break;
     }
     const uint64_t timer_writes = boundary.sound.timer_register_writes[0] +
@@ -1201,28 +1435,34 @@ static int state_local_export(const char *bundle_path,
     gn_mvs_sound_observation sound;
     memset(&sound, 0, sizeof(sound));
     ok = ok && gn_private_mvs_sound_observe(instance, &sound) == GN_STATUS_OK;
-    ok = process_check("sdk.state.local.capture-boundary-has-full-raw-frame",
-                       ok && boundary.result.video_pixels_produced ==
-                           STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT &&
-                       boundary.nonzero_video_bytes > 0u) && ok;
-    ok = process_check("sdk.state.local.capture-boundary-has-nonzero-pcm",
-                       ok && boundary.audio_frames > 0u &&
-                           boundary.nonzero_audio_samples > 0u) && ok;
-    ok = process_check("sdk.state.local.capture-boundary-has-filter-phase",
-                       ok && boundary.sound.native_samples > 0u &&
-                           boundary.sound.pcm_output_phase != 0u &&
-                           boundary.sound.filter_history_next != 0u &&
-                           boundary.sound.filter_history_digest != 0u) && ok;
-    if (schedule.flags == 0u) {
+    if (allow_unrendered) {
         ok = process_check(
-            "sdk.state.local.capture-boundary-has-ym-timer-activity",
-            ok && timer_writes > 0u &&
-                (sound.chip.timer_programs > 0u ||
-                 sound.chip.timer_expirations > 0u)) && ok;
+            "sdk.state.local.unrendered-prefix-boundary-admitted",
+            ok && boundary.result.elapsed_cycles > 0u) && ok;
+    } else {
+        ok = process_check("sdk.state.local.capture-boundary-has-full-raw-frame",
+                           ok && boundary.result.video_pixels_produced ==
+                               STATE_FIXTURE_WIDTH * STATE_FIXTURE_HEIGHT &&
+                           boundary.nonzero_video_bytes > 0u) && ok;
+        ok = process_check("sdk.state.local.capture-boundary-has-nonzero-pcm",
+                           ok && boundary.audio_frames > 0u &&
+                               boundary.nonzero_audio_samples > 0u) && ok;
+        ok = process_check("sdk.state.local.capture-boundary-has-filter-phase",
+                           ok && boundary.sound.native_samples > 0u &&
+                               boundary.sound.pcm_output_phase != 0u &&
+                               boundary.sound.filter_history_next != 0u &&
+                               boundary.sound.filter_history_digest != 0u) && ok;
+        if (schedule.flags == 0u) {
+            ok = process_check(
+                "sdk.state.local.capture-boundary-has-ym-timer-activity",
+                ok && timer_writes > 0u &&
+                    (sound.chip.timer_programs > 0u ||
+                     sound.chip.timer_expirations > 0u)) && ok;
+        }
+        ok = process_check("sdk.state.local.capture-boundary-has-frame-and-time",
+                           ok && boundary.machine.frame_count > 0u &&
+                               boundary.result.elapsed_cycles > 0u) && ok;
     }
-    ok = process_check("sdk.state.local.capture-boundary-has-frame-and-time",
-                       ok && boundary.machine.frame_count > 0u &&
-                           boundary.result.elapsed_cycles > 0u) && ok;
     ok = ok && gn_state_capacity_v1(instance, &capacity) == GN_STATUS_OK &&
          capacity > 0u && capacity <= STATE_PROCESS_MAX_PAYLOAD;
     if (ok) {
@@ -1242,6 +1482,7 @@ static int state_local_export(const char *bundle_path,
     if (ok) {
         *out_payload = state_size;
         ok = state_local_trace_future(instance, &schedule, witness_path,
+                                      allow_unrendered,
                                       out_frames, out_elapsed, out_audio,
                                       out_video);
     }
@@ -1260,6 +1501,8 @@ static int state_local_import(const char *bundle_path,
                               const char *state_path,
                               const char *sram_path,
                               const char *trace_path,
+                              const char *final_state_path,
+                              int allow_unrendered,
                               uint64_t *out_payload,
                               uint64_t *out_frames,
                               uint64_t *out_elapsed,
@@ -1272,7 +1515,7 @@ static int state_local_import(const char *bundle_path,
             *after = NULL, *invalid = NULL;
     size_t state_size = 0u, sram_size = 0u, capacity = 0u;
     int ok = state_local_read_schedule(schedule_path, &schedule) &&
-             state_local_load_bundle(bundle_path, &instance) &&
+             state_local_load_bundle(bundle_path, &instance, NULL) &&
              state_local_read_file(state_path, STATE_PROCESS_MAX_PAYLOAD,
                                    &state, &state_size) &&
              state_local_read_file(sram_path, STATE_LOCAL_SAVE_RAM_BYTES,
@@ -1282,6 +1525,8 @@ static int state_local_import(const char *bundle_path,
              capacity == state_size;
     ok = process_check("sdk.state.local.independently-load-matching-media", ok) && ok;
     uintptr_t save_ram = ok ? gn_test_mvs_save_ram_address(instance) : 0u;
+    ok = process_check("sdk.state.local.save-ram-owner-present",
+                       save_ram != (uintptr_t)0) && ok;
     if (ok) {
         before = (uint8_t *)malloc(capacity);
         after = (uint8_t *)malloc(capacity);
@@ -1315,9 +1560,11 @@ static int state_local_import(const char *bundle_path,
             instance, state, state_size, &detail, sizeof(detail));
         if (restore_status != GN_STATUS_OK) {
             (void)fprintf(stderr,
-                           "STATE_LOCAL_RESTORE status=%u reason=%u section=%u\n",
+                           "STATE_LOCAL_RESTORE status=%u reason=%u section=%u "
+                           "field=%u offset=%u\n",
                            (unsigned)restore_status, (unsigned)detail.reason,
-                           (unsigned)detail.section);
+                           (unsigned)detail.section, (unsigned)detail.field,
+                           (unsigned)detail.offset);
         }
         const int address_retained =
             gn_test_mvs_save_ram_address(instance) == save_ram;
@@ -1341,10 +1588,20 @@ static int state_local_import(const char *bundle_path,
     if (ok) {
         *out_payload = state_size;
         ok = state_local_trace_future(instance, &schedule, trace_path,
+                                      allow_unrendered,
                                       out_frames, out_elapsed, out_audio,
                                       out_video);
     }
     ok = process_check("sdk.state.local.imported-future-observations-complete", ok) && ok;
+    if (ok && final_state_path != NULL) {
+        size_t final_size = 0u;
+        ok = gn_state_capture_v1(instance, after, state_size, &final_size,
+                                 NULL, 0u) == GN_STATUS_OK &&
+             final_size == state_size &&
+             write_state_file(final_state_path, after, final_size);
+        ok = process_check("sdk.state.local.final-state-follows-future-frames",
+                           ok) && ok;
+    }
     if (state != NULL) { memset(state, 0xa5, state_size); free(state); }
     if (saved_sram != NULL) { memset(saved_sram, 0xa5, sram_size); free(saved_sram); }
     if (before != NULL) { memset(before, 0xa5, capacity); free(before); }
@@ -1377,13 +1634,34 @@ static void print_local_result(const char *mode, int passed,
 }
 
 int main(int argc, char **argv) {
-    if (argc == 6 && strcmp(argv[1], "frontend-import") == 0) {
+    if (argc < 2) {
+        (void)fprintf(stderr,
+                      "usage: sdk_state_process <export|import> "
+                      "<diagnostic|mvs|lb2> <payload-path> <trace-path> or "
+                      "frontend-import <bundle> <GNST> <inputs> <trace>\n");
+        return 2;
+    }
+    if (argc == 3 && strcmp(argv[1], "local-seeded-history-fixture") == 0)
+        return state_local_write_seeded_history_fixture(argv[2]) ? 0 : 1;
+    if (argc == 2 && strcmp(argv[1], "local-lb2-profile-admission") == 0) {
+        uint32_t assertions = 0u;
+        const int passed = state_local_lb2_profile_admission_test(&assertions);
+        (void)printf(
+            "STATE_LOCAL_PROFILE_RESULT {\"schema_version\":1,"
+            "\"profile\":\"LB2\",\"regions\":%u,\"outcome\":\"%s\","
+            "\"assertions\":%u}\n",
+            (unsigned)GN_MVS_V3_MAX_REGIONS, passed ? "pass" : "fail",
+            (unsigned)assertions);
+        return passed ? 0 : 1;
+    }
+    if ((argc == 6 || (argc == 8 && strcmp(argv[6], "--final-state") == 0)) &&
+        strcmp(argv[1], "frontend-import") == 0) {
         process_assertions = 0u;
         process_failures = 0u;
         uint64_t cycles = 0u, nonzero_audio = 0u, nonzero_video = 0u,
                  payload_bytes = 0u;
         const int ok = state_frontend_import(
-            argv[2], argv[3], argv[4], argv[5], &cycles,
+            argv[2], argv[3], argv[4], argv[5], argc == 8 ? argv[7] : NULL, &cycles,
             &nonzero_audio, &nonzero_video, &payload_bytes);
         const int passed = process_check(
             "sdk.state.frontend-child-completes-observations", ok) &&
@@ -1392,35 +1670,57 @@ int main(int argc, char **argv) {
                               nonzero_video, payload_bytes);
         return passed ? 0 : 1;
     }
-    if (argc == 7 &&
-        (strcmp(argv[1], "local-export") == 0 ||
-         strcmp(argv[1], "local-import") == 0)) {
-        const clock_t cpu_started = clock();
-        process_assertions = 0u;
-        process_failures = 0u;
-        uint64_t payload_bytes = 0u, frames = 0u, elapsed = 0u,
-                 nonzero_audio = 0u, nonzero_video = 0u;
-        const int exported = strcmp(argv[1], "local-export") == 0;
-        int ok = exported
-            ? state_local_export(argv[2], argv[3], argv[4], argv[5], argv[6],
-                                 &payload_bytes, &frames, &elapsed, &nonzero_audio,
-                                 &nonzero_video)
-            : state_local_import(argv[2], argv[3], argv[4], argv[5], argv[6],
-                                 &payload_bytes, &frames, &elapsed, &nonzero_audio,
-                                 &nonzero_video);
-        ok = process_check("sdk.state.local.child-completes-observations", ok) && ok;
-        const int passed = ok && process_failures == 0u;
-        (void)cpu_started;
-        print_local_result(argv[1], passed, payload_bytes, frames, elapsed,
-                           nonzero_audio, nonzero_video);
-        return passed ? 0 : 1;
+    const int exported = strcmp(argv[1], "local-export") == 0;
+    const int imported = strcmp(argv[1], "local-import") == 0;
+    if ((exported || imported) && argc >= 7) {
+        const char *path_flag = exported ? "--initial-sram" : "--final-state";
+        const char *path_value = NULL;
+        int allow_unrendered = 0;
+        int tail_ok = 1;
+        for (int index = 7; index < argc; ) {
+            if (strcmp(argv[index], path_flag) == 0 && path_value == NULL &&
+                index + 1 < argc) {
+                path_value = argv[index + 1];
+                index += 2;
+            } else if (strcmp(argv[index], "--allow-unrendered") == 0 &&
+                       !allow_unrendered) {
+                allow_unrendered = 1;
+                index += 1;
+            } else {
+                tail_ok = 0;
+                break;
+            }
+        }
+        if (tail_ok) {
+            const clock_t cpu_started = clock();
+            process_assertions = 0u;
+            process_failures = 0u;
+            uint64_t payload_bytes = 0u, frames = 0u, elapsed = 0u,
+                     nonzero_audio = 0u, nonzero_video = 0u;
+            int ok = exported
+                ? state_local_export(argv[2], argv[3], argv[4], argv[5],
+                                     argv[6], path_value, allow_unrendered,
+                                     &payload_bytes, &frames, &elapsed,
+                                     &nonzero_audio, &nonzero_video)
+                : state_local_import(argv[2], argv[3], argv[4], argv[5],
+                                     argv[6], path_value, allow_unrendered,
+                                     &payload_bytes, &frames, &elapsed,
+                                     &nonzero_audio, &nonzero_video);
+            ok = process_check("sdk.state.local.child-completes-observations", ok) && ok;
+            const int passed = ok && process_failures == 0u;
+            (void)cpu_started;
+            print_local_result(argv[1], passed, payload_bytes, frames, elapsed,
+                               nonzero_audio, nonzero_video);
+            return passed ? 0 : 1;
+        }
     }
     if (argc != 5 ||
         (strcmp(argv[1], "export") != 0 && strcmp(argv[1], "import") != 0) ||
-        (strcmp(argv[2], "diagnostic") != 0 && strcmp(argv[2], "mvs") != 0)) {
+        (strcmp(argv[2], "diagnostic") != 0 && strcmp(argv[2], "mvs") != 0 &&
+         strcmp(argv[2], "lb2") != 0)) {
         (void)fprintf(stderr,
                       "usage: sdk_state_process <export|import> "
-                      "<diagnostic|mvs> <payload-path> <trace-path> or "
+                      "<diagnostic|mvs|lb2> <payload-path> <trace-path> or "
                       "frontend-import <bundle> <GNST> <inputs> <trace>\n");
         return 2;
     }

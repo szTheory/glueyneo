@@ -6,8 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "glueyneo/glueyneo.h"
+#include "host/mvs_archive.h"
 
 #define MAX_INPUT ((size_t)64u * 1024u * 1024u)
+#define MAX_SELECTED_INPUT ((size_t)96u * 1024u * 1024u + 1u)
 #define MUTATIONS 48u
 
 int mvs_import_memory(const uint8_t *zip, size_t zip_size,
@@ -18,6 +20,92 @@ static void exercise(const uint8_t *bytes, size_t length) {
     size_t bundle_size = 0u;
     (void)mvs_import_memory(bytes, length, &bundle, &bundle_size);
     free(bundle);
+}
+
+static gn_mvs_archive_status exercise_selected(const uint8_t *game, size_t game_size,
+                                                const uint8_t *bios, size_t bios_size) {
+    const gn_mvs_archive_input input = {
+        GN_MVS_ARCHIVE_SELECTED, game, game_size, bios, bios_size
+    };
+    gn_mvs_archive_result result = gn_mvs_archive_normalize(&input);
+    const gn_mvs_archive_status status = result.status;
+    gn_mvs_archive_result_dispose(&result);
+    return status;
+}
+
+static int read_fuzz_file(const char *path, size_t maximum,
+                          uint8_t **bytes, size_t *size) {
+    FILE *file = gn_portable_fopen(path, "rb");
+    if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
+        if (file != NULL) fclose(file);
+        return 0;
+    }
+    const long measured = ftell(file);
+    if (measured < 0 || (unsigned long)measured > maximum ||
+        fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        return 0;
+    }
+    *size = (size_t)measured;
+    *bytes = (uint8_t *)malloc(*size == 0u ? 1u : *size);
+    if (*bytes == NULL || fread(*bytes, 1u, *size, file) != *size ||
+        fgetc(file) != EOF) {
+        free(*bytes);
+        *bytes = NULL;
+        fclose(file);
+        return 0;
+    }
+    fclose(file);
+    return 1;
+}
+
+static int selected_corpus(const char *game_path, const char *bios_path) {
+    uint8_t *game = NULL, *bios = NULL;
+    size_t game_size = 0u, bios_size = 0u;
+    if (!read_fuzz_file(game_path, MAX_SELECTED_INPUT, &game, &game_size) ||
+        !read_fuzz_file(bios_path, MAX_SELECTED_INPUT, &bios, &bios_size)) {
+        free(game);
+        free(bios);
+        return 2;
+    }
+    exercise_selected(game, game_size, bios, bios_size);
+    uint32_t state = UINT32_C(0x51a7c0de);
+    for (size_t iteration = 0u; iteration < MUTATIONS; ++iteration) {
+        state ^= state << 13; state ^= state >> 17; state ^= state << 5;
+        uint8_t *target = (state & 1u) == 0u ? game : bios;
+        const size_t length = (state & 1u) == 0u ? game_size : bios_size;
+        if (length == 0u) continue;
+        const size_t offset = (size_t)(state >> 1) % length;
+        const uint8_t previous = target[offset];
+        target[offset] ^= (uint8_t)(1u << ((state >> 8) & 7u));
+        exercise_selected(game, game_size, bios, bios_size);
+        target[offset] = previous;
+    }
+    free(game);
+    free(bios);
+    return 0;
+}
+
+static int selected_control(const char *name, const char *expected_text,
+                            const char *game_path, const char *bios_path) {
+    char *end = NULL;
+    const unsigned long expected = strtoul(expected_text, &end, 10);
+    if (expected_text[0] == '\0' || end == NULL || *end != '\0' ||
+        expected > GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE) return 2;
+    uint8_t *game = NULL, *bios = NULL;
+    size_t game_size = 0u, bios_size = 0u;
+    if (!read_fuzz_file(game_path, MAX_SELECTED_INPUT, &game, &game_size) ||
+        !read_fuzz_file(bios_path, MAX_SELECTED_INPUT, &bios, &bios_size)) {
+        free(game);
+        free(bios);
+        return 2;
+    }
+    const gn_mvs_archive_status actual = exercise_selected(
+        game, game_size, bios, bios_size);
+    printf("MVS_SELECTED_CONTROL %s status=%u\n", name, (unsigned)actual);
+    free(game);
+    free(bios);
+    return (unsigned long)actual == expected ? 0 : 1;
 }
 
 static uint32_t be32(const uint8_t *p) {
@@ -149,6 +237,10 @@ done:
 
 int main(int argc, char **argv) {
     if (argc==3 && strcmp(argv[1],"--audio-calls")==0) return audio_calls(argv[2]);
+    if (argc==4 && strcmp(argv[1],"--selected")==0)
+        return selected_corpus(argv[2], argv[3]);
+    if (argc==6 && strcmp(argv[1],"--selected-control")==0)
+        return selected_control(argv[2], argv[3], argv[4], argv[5]);
     if (argc != 2) return 2;
     FILE *file = gn_portable_fopen(argv[1], "rb");
     if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
