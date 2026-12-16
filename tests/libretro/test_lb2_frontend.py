@@ -9032,6 +9032,9 @@ class LB2FrontendContractTests(unittest.TestCase):
 
     def test_fresh_state_runner_workspace_passes_the_child_smoke_preflight(self):
         phase_root = ROOT / "local" / "qualification" / "phase09"
+        # A clean checkout (including hosted CI) has no ignored private tree yet.
+        # The temp workspace still needs its private parent to exist.
+        phase_root.mkdir(parents=True, mode=0o700, exist_ok=True)
         smoke_spec = importlib.util.spec_from_file_location(
             "lb2_workspace_handoff_smoke", ROOT / "tests/libretro/retroarch_smoke.py")
         smoke = importlib.util.module_from_spec(smoke_spec)
