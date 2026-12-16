@@ -844,6 +844,7 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   target_include_directories(libretro_frontend_observer_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
+    third_party/zlib
   )
   glueyneo_use_build_identity(libretro_frontend_observer_test)
   glueyneo_use_build_info(libretro_frontend_observer_test)
@@ -854,7 +855,8 @@ if(GLUEYNEO_BUILD_TESTS)
   set_target_properties(libretro_frontend_observer_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_observer_test PRIVATE
-    glueyneo_test glueyneo_unity glueyneo_mvs_archive ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive glueyneo_mvs_zlib
+    ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_observer_test PRIVATE /W4 /WX)
   else()
@@ -872,6 +874,7 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   target_include_directories(libretro_frontend_production_test PRIVATE
     src tests/sdk tests/fixture third_party/libretro third_party/chips
+    third_party/zlib
   )
   glueyneo_use_build_identity(libretro_frontend_production_test)
   glueyneo_use_build_info(libretro_frontend_production_test)
@@ -879,7 +882,8 @@ if(GLUEYNEO_BUILD_TESTS)
   set_target_properties(libretro_frontend_production_test PROPERTIES
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_production_test PRIVATE
-    glueyneo_test glueyneo_unity glueyneo_mvs_archive ${CMAKE_DL_LIBS})
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive glueyneo_mvs_zlib
+    ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_production_test PRIVATE /W4 /WX)
   else()
