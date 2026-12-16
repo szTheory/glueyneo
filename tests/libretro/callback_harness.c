@@ -1374,8 +1374,9 @@ static int run_zip_adapter_contract(void) {
     test_content_path = "games/msx.zip";
     test_game_info_ext.full_path = test_content_path;
 
-    static const char invalid_utf8_path[] = {
-        'g', 'a', 'm', 'e', 's', '/', (char)0xff, '.', 'z', 'i', 'p', '\0'};
+    static const unsigned char invalid_utf8_path_bytes[] = {
+        'g', 'a', 'm', 'e', 's', '/', 0xff, '.', 'z', 'i', 'p', '\0'};
+    const char *invalid_utf8_path = (const char *)invalid_utf8_path_bytes;
     reset_fake_vfs_counts();
     test_game_info_ext.full_path = invalid_utf8_path;
     test_game_info_ext.ext = "zip";
