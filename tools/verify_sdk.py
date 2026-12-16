@@ -3104,8 +3104,13 @@ def suite_matrix() -> dict[str, Any]:
 
 
 def collect_audio_call_lane(preset: str) -> dict[str, Any]:
+    # The sanitizer build of mvs_import_fuzz_corpus has a documented 600-second
+    # CTest allowance for the same corpus; the wrapper must outlive that bound.
+    # The normal debug corpus keeps its unchanged 180-second CTest bound inside
+    # the 300-second wrapper.
+    timeout = 900 if preset == "sdk-asan-ubsan" else 300
     result = run(["ctest", "--preset", preset, "--verbose", "--output-on-failure", "--no-tests=error",
-                  "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=300)
+                  "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=timeout)
     expected = {"mvs_audio_call_corpus", "mvs_import_fuzz_corpus"}
     counts = re.findall(r"MVS_AUDIO_CALLS success=([0-9]+) rejected=([0-9]+) seed=51a7c0de", result.stdout)
     if (ctest_denominator(result.stdout) != 2 or len(ctest_names(result.stdout)) != 2 or

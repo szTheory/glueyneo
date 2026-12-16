@@ -1463,7 +1463,7 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
         library = next(build_dir.rglob("glueyneo_mvs_zlib.lib"))
         # Match the CMake default MSVC runtime of the zlib library, or the link fails with LNK2038.
         runtime = "/MDd" if cache_values.get("CMAKE_BUILD_TYPE") == "Debug" else "/MD"
-        command = [compiler, "/nologo", "/std:c17", runtime,
+        command = [compiler, "/nologo", "/std:c17", runtime, "/experimental:c11atomics",
                    "/DMVS_IMPORT_TEST_IDENTITIES", "/DGLUEYNEO_SDK_TEST_HOOKS",
                    f"/I{root / 'include'}",
                    f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"),
