@@ -414,16 +414,21 @@ CTEST_CASES = {
                 "sdk_state_minimizer"},
     "provenance": {"sdk_fixture_write", "sdk_provenance"},
     "capabilities": {"sdk_host_closure"},
-    "mvs": {"mvs_synthetic_trace", "mvs_media_contract", "mvs_import_contract",
-            "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
-            "mvs_attract_predicate", "mvs_board_behavior",
-            "mvs_board_io", "mvs_board_calendar", "mvs_board_sound",
-            "mvs_board_cartridge", "mvs_board_video",
-            "mvs_import_fuzz_corpus", "mvs_failure_diagnostics", "mvs_import_max_horizon",
-            "mvs_input_observations", "public_sound_fixture", "sdk_sound_reference",
-            "libretro_audio_contract", "libretro_mvs_state_contract",
-            "libretro_mvs_save_ram_contract", "libretro_mvs_state_rejection",
-            "libretro_mvs_retention", "mvs_audio_call_corpus"},
+    "mvs": {"libretro_audio_contract", "libretro_lb2_fresh_process_contract",
+            "libretro_lb2_route_contract", "libretro_mvs_retention",
+            "libretro_mvs_save_ram_contract", "libretro_mvs_state_contract",
+            "libretro_mvs_state_rejection", "mvs_attract_predicate",
+            "mvs_audio_call_corpus", "mvs_board_behavior", "mvs_board_calendar",
+            "mvs_board_cartridge", "mvs_board_io", "mvs_board_sound",
+            "mvs_board_video", "mvs_boot_checkpoint", "mvs_callback_contract",
+            "mvs_failure_diagnostics", "mvs_generic_profile_contract",
+            "mvs_import_contract", "mvs_import_fuzz_corpus", "mvs_import_max_horizon",
+            "mvs_import_mutation", "mvs_input_observations", "mvs_lb2_import_contract",
+            "mvs_lb2_isolation_contract", "mvs_lb2_profile_contract",
+            "mvs_lb2_state_contract", "mvs_media_contract",
+            "mvs_qualify_local_lastblad", "mvs_qualify_local_lastresort",
+            "mvs_qualify_local_neobomberman", "mvs_replay_route",
+            "mvs_synthetic_trace", "public_sound_fixture", "sdk_sound_reference"},
     "examples": set(EXAMPLE_CTEST_CASES),
 }
 
@@ -3599,10 +3604,13 @@ def suite_public_content() -> dict[str, Any]:
     match = re.search(r"(?m)^Ran (\d+) tests? in [\d.]+s$", output)
     if match is None or int(match.group(1)) <= 0 or "OK" not in output.splitlines()[-1:]:
         raise VerificationError("public-content controls omitted a positive unittest denominator")
+    base = run(["git", "merge-base", "origin/main", "HEAD"], timeout=30).stdout.strip()
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base) is None:
+        raise VerificationError("public-content history base is unavailable")
     report_path = ROOT / "build/verify-sdk/public-content.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     result = run([sys.executable, "tools/public_content.py", "--root", str(ROOT),
-                  "--history-revision=--all", "--json", str(report_path)], timeout=300)
+                  "--history-base", base, "--json", str(report_path)], timeout=300)
     report = evidence.load_canonical_json(report_path.read_bytes(), label="public-content report")
     if result.returncode != 0 or report.get("outcome") != "pass":
         raise VerificationError("public-content scan failed")
