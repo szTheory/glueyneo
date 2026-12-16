@@ -322,15 +322,35 @@ class LB2FrontendContractTests(unittest.TestCase):
             witness, missing_output))
 
     def test_input_compatibility_observation_budget_covers_frozen_selector_run(self):
+        # The frozen run uses bounded dense ranges around the pause checkpoint
+        # and the capture/sentinel window (47 frames total). The bound counts
+        # one V row per dense-requested frame, matching 9e5ab6ad.
         bound = route.input_compatibility_observation_record_upper_bound(
-            frame_count=1215, mask_change_count=15)
-        self.assertEqual(bound, 755)
+            frame_count=1215, mask_change_count=15, dense_frames=47)
+        self.assertEqual(bound, 159)
         self.assertLessEqual(
             bound, route.INPUT_COMPATIBILITY_OBSERVATION_RECORD_LIMIT)
         self.assertIsNone(route.input_compatibility_observation_record_upper_bound(
             frame_count=True, mask_change_count=15))
         self.assertIsNone(route.input_compatibility_observation_record_upper_bound(
             frame_count=route.MAX_GUEST_FRAMES + 1, mask_change_count=15))
+        self.assertIsNone(route.input_compatibility_observation_record_upper_bound(
+            frame_count=1215, mask_change_count=15, dense_frames=1216))
+
+    def test_input_compatibility_observation_budget_tracks_dense_video_cadence(self):
+        # One additional dense-requested frame must add exactly one V row.
+        # A regression to the old every-other-frame model fails this check.
+        baseline = route.input_compatibility_observation_record_upper_bound(
+            frame_count=1000, mask_change_count=10, dense_frames=100)
+        next_dense = route.input_compatibility_observation_record_upper_bound(
+            frame_count=1001, mask_change_count=10, dense_frames=101)
+        self.assertEqual(next_dense - baseline, 1)
+        self.assertGreater(next_dense, baseline)
+        self.assertGreater(
+            route.input_compatibility_observation_record_upper_bound(
+                frame_count=1215, mask_change_count=15, dense_frames=47),
+            route.input_compatibility_observation_record_upper_bound(
+                frame_count=1215, mask_change_count=15, dense_frames=0))
 
     def test_input_compatibility_child_artifacts_are_private_before_receipting(self):
         path = self.repo_root / "local" / "child-created.log"

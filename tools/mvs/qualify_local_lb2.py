@@ -8724,19 +8724,27 @@ def configure_startup_input_expectation(collector, *, uses_bsv_inputs: bool,
 
 
 def input_compatibility_observation_record_upper_bound(
-        frame_count: object, mask_change_count: object) -> int | None:
-    """Bound B/S/V/R/P rows for one dense-L3 compatibility replay.
+        frame_count: object, mask_change_count: object,
+        dense_frames: object = 0) -> int | None:
+    """Bound B/S/V/R/P rows for one bounded dense-L3 compatibility replay.
 
-    L3 can emit one video row every two completed frames. Each input change
-    can add at most one sample row and eight nearby video rows; readiness adds
-    at most two more rows. Keep this estimate conservative and schedule-bound.
+    Since 9e5ab6ad the observed core emits one V row for every dense-requested
+    frame, not one every two frames. Outside the caller's bounded dense ranges
+    it emits V rows on input changes, short transition windows,
+    readiness/player-start, and every 32nd video. The fixed 1024-record budget
+    is unchanged; callers pass the exact dense frame count so this bound tracks
+    the current cadence and a drift back to the old model fails closed.
     """
     if (type(frame_count) is not int or not 1 <= frame_count <= MAX_GUEST_FRAMES or
             type(mask_change_count) is not int or
-            not 0 <= mask_change_count < frame_count):
+            not 0 <= mask_change_count < frame_count or
+            type(dense_frames) is not int or
+            not 0 <= dense_frames <= frame_count):
         return None
-    return (1 + (1 + mask_change_count) + (frame_count + 1) // 2 +
-            8 * (mask_change_count + 1) + 2)
+    sparse_frames = frame_count - dense_frames
+    sparse_video = (mask_change_count + 2 + 2 * mask_change_count +
+                    (sparse_frames + 31) // 32 + 1)
+    return (1 + (1 + mask_change_count) + dense_frames + sparse_video + 2 + 8)
 
 
 def input_compatibility_schedule(selector_inputs: object) -> dict[str, object]:
@@ -10891,17 +10899,32 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
         if len(expected_prefix) != len(schedule["prefix_masks"]) + 1:
             raise QualificationError("schedule", "input-compatibility-prefix-length-invalid")
         playback_masks = expected_prefix + [32]
+        capture_sequence = len(expected_prefix)
+        pause_target = max(
+            1, capture_sequence - INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES)
+        # Dense L3 observations are bounded to the two fixed orchestration
+        # checkpoints. The pause window lets the exporter confirm the exact
+        # pre-capture frame before PAUSE_TOGGLE; the capture window covers the
+        # neutral save frame and the halt sentinel. Per-frame audio rows still
+        # carry every sampled input, so the frame-advance, state, suffix and
+        # independent-process predicates are unchanged. See 9e5ab6ad: one V row
+        # is now emitted per dense frame, so the full-prefix range would exceed
+        # the fixed 1024-record budget.
+        dense_ranges = smoke._bounded_replay_dense_ranges(
+            [{"successful_video_sequence": pause_target}],
+            origin=1, replay_length=len(playback_masks),
+            capture_frames=[capture_sequence - 1])
+        dense_frames = sum(last - first + 1 for first, last in dense_ranges)
         progression_recovery: dict[str, object] = {
             "status": "not-needed",
-            "target_guest_frame": max(
-                1, len(expected_prefix) - INPUT_COMPATIBILITY_PAUSE_LEAD_FRAMES),
+            "target_guest_frame": pause_target,
             "frame_advance_count": 0, "acknowledged_frame_count": 0,
         }
         report["prefix"]["progression_recovery"] = progression_recovery
         mask_change_count = sum(
             before != after for before, after in zip(playback_masks, playback_masks[1:]))
         observation_record_upper_bound = input_compatibility_observation_record_upper_bound(
-            len(playback_masks), mask_change_count)
+            len(playback_masks), mask_change_count, dense_frames)
         observation_record_limit = getattr(smoke, "MVS_OBSERVATION_LIMIT", None)
         if (observation_record_limit != INPUT_COMPATIBILITY_OBSERVATION_RECORD_LIMIT or
                 observation_record_upper_bound is None or
@@ -10947,7 +10970,7 @@ def run_input_compatibility(manifest: dict[str, object], output: Path,
 
         prefix_replay = root / "input-prefix.bsv"
         prefix_bytes = smoke.mvs_input_replay_bytes(
-            playback_masks, dense_from=1, dense_until=len(playback_masks),
+            playback_masks, dense_ranges=dense_ranges,
             force_two_ports=True)
         smoke.write_private_bytes(prefix_replay, prefix_bytes, 2 * 1024 * 1024)
         export_work = root / "exporter"
