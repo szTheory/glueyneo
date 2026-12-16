@@ -96,9 +96,23 @@ def _yaml_array(value: str, label: str) -> list[str]:
 def _plan_requirements(root: Path, plan_id: str) -> tuple[Path, list[str]]:
     if plan_id not in PHASE_PLANS:
         raise CompletionError("plan ID must be a known Phase 08 plan such as 08-01")
-    relative = (f".planning/workstreams/{WORKSTREAM}/phases/{PHASE_DIR}/"
-                f"{plan_id}-PLAN.md")
-    path = _path(root, relative)
+    relatives = (
+        f".planning/workstreams/{WORKSTREAM}/phases/{PHASE_DIR}/{plan_id}-PLAN.md",
+        # Milestone completion archives the v0.3 phase directories here.
+        f".planning/workstreams/{WORKSTREAM}/milestones/v0.3-phases/"
+        f"{PHASE_DIR}/{plan_id}-PLAN.md",
+    )
+    path = None
+    for relative in relatives:
+        try:
+            candidate = _path(root, relative)
+        except CompletionError:
+            continue
+        if candidate.is_file():
+            path = candidate
+            break
+    if path is None:
+        raise CompletionError("plan file could not be read")
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:

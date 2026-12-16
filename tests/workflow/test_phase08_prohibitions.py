@@ -54,13 +54,27 @@ TARGETS = {
     ),
 }
 
+PHASE_DIRS = (
+    ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play",
+    # Milestone completion archives the v0.3 phase directories here.
+    ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.3-phases/"
+    "08-zip-and-bios-first-play",
+)
 PLAN_PATHS = {
-    "scope": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-01-PLAN.md",
-    "privacy": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-05-PLAN.md",
-    "firmware": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-PLAN.md",
-    "actual_zip": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-06-PLAN.md",
-    "publication": ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/08-zip-and-bios-first-play/08-07-PLAN.md",
+    "scope": "08-01-PLAN.md",
+    "privacy": "08-05-PLAN.md",
+    "firmware": "08-06-PLAN.md",
+    "actual_zip": "08-06-PLAN.md",
+    "publication": "08-07-PLAN.md",
 }
+
+
+def read_plan(name: str) -> str:
+    for directory in PHASE_DIRS:
+        path = ROOT / directory / name
+        if path.is_file():
+            return path.read_text(encoding="utf-8")
+    raise AssertionError(f"Phase 08 plan is missing from the active and archived paths: {name}")
 
 STATEMENTS = {
     "scope": "MUST NOT present ordinary ZIP recognition as universal Neo Geo compatibility",
@@ -328,7 +342,7 @@ def _write_map(path: Path, subjects: dict[str, object]) -> None:
 def _assert_projection(key: str) -> None:
     target_name = TARGETS[key][0]
     check_target = f"tests/workflow/{target_name}"
-    text = (ROOT / PLAN_PATHS[key]).read_text(encoding="utf-8")
+    text = read_plan(PLAN_PATHS[key])
     record_starts = [match.start() for match in re.finditer(r"(?m)^\s+- statement:\s*", text)]
     matches = [index for index, start in enumerate(record_starts)
                if STATEMENTS[key] in text[start:record_starts[index + 1] if index + 1 < len(record_starts) else len(text)]]
