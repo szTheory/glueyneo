@@ -611,6 +611,43 @@ def validate_inventory(inventory: Any, actual: dict[str, bytes]) -> dict[str, An
             "inventory_sha256": sha256_bytes(canonical_bytes(inventory))}
 
 
+def _validate_history_base(root: Path, base: str) -> None:
+    """Require a full commit ID that is an ancestor of the scanned head."""
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base) is None:
+        raise ContentError("history-base", "history base is not a full commit ID")
+    try:
+        result = subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"],
+                                cwd=root, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, check=False, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ContentError("history-base", "history base could not be verified") from error
+    if result.returncode != 0:
+        raise ContentError("history-base", "history base is not an ancestor of the scanned head")
+
+
+def _git_history_metadata(root: Path, revision: str) -> bytes:
+    """Scan only commit metadata and changed paths for the selected range.
+
+    The delivered source tree is scanned separately by ``scan_inputs``. This
+    mode deliberately does not read historical blob bodies, so the pre-release
+    gate covers the delivered content plus the new commit metadata without
+    being dominated by already-public history.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "log", revision, "--name-only",
+             "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s%x00%b"],
+            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            check=False, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ContentError("history-unreadable", "publishable commit metadata could not be inspected") from error
+    if result.returncode or not result.stdout:
+        raise ContentError("history-unreadable", "publishable history is empty or unavailable")
+    if len(result.stdout) > MAX_TOTAL_BYTES:
+        raise ContentError("history-limit", "publishable history metadata exceeds the byte limit")
+    return result.stdout
+
+
 def _git_history(root: Path, revision: str = "--all") -> tuple[bytes, list[dict[str, Any]], int, int]:
     """Scan reachable commit metadata and every unique reachable blob body."""
     try:
@@ -758,7 +795,8 @@ def _scan_blob(data: bytes, location: str) -> dict[str, Any]:
 
 def scan_inputs(*, root: Path = ROOT, paths: list[str] | None = None,
                 logs: list[Path] | None = None, archives: list[Path] | None = None,
-                history_text: str | None = None, history_revision: str = "--all") -> dict[str, Any]:
+                history_text: str | None = None, history_revision: str = "--all",
+                history_base: str | None = None) -> dict[str, Any]:
     """Scan source, history, captured logs and each supplied release archive."""
     root = root.resolve()
     selected = paths if paths is not None else _git_source_paths(root)
@@ -766,6 +804,11 @@ def scan_inputs(*, root: Path = ROOT, paths: list[str] | None = None,
     rights = validate_repository_inventory(root) if paths is None else None
     if history_text is not None:
         history_data = history_text.encode()
+        history = _scan_blob(history_data, "history/commit-metadata")
+        history_dispositions = []
+    elif history_base is not None:
+        _validate_history_base(root, history_base)
+        history_data = _git_history_metadata(root, f"{history_base}..HEAD")
         history = _scan_blob(history_data, "history/commit-metadata")
         history_dispositions = []
     else:
@@ -805,10 +848,17 @@ def scan_inputs(*, root: Path = ROOT, paths: list[str] | None = None,
             "counts": counts, "detector_negative_only": True,
             "coverage": {"logs_supplied": len(log_rows), "archives_supplied": len(archive_rows),
                          "history_mode": ("synthetic supplied input" if history_text is not None
+                                          else "new since base (metadata only)" if history_base is not None
                                           else "all reachable refs" if history_revision == "--all"
                                           else "selected revision"),
-                         "history_revision": history_revision if history_text is None else None,
-                         "history_scope": "objects available in this checkout" if history_text is None else None},
+                         "history_revision": (None if history_text is not None
+                                              else f"{history_base}..HEAD" if history_base is not None
+                                              else history_revision),
+                         "history_base": history_base if history_text is None else None,
+                         "history_blob_bodies_scanned": history_text is None and history_base is None,
+                         "history_scope": ("delivered source tree plus new commit metadata; historical blob bodies excluded"
+                                           if history_base is not None
+                                           else "objects available in this checkout" if history_text is None else None)},
             "limits": {"file_bytes": MAX_FILE_BYTES, "total_bytes": MAX_TOTAL_BYTES,
                        "archive_members": MAX_MEMBERS, "source_files": MAX_SOURCE_FILES,
                        "history_objects": MAX_HISTORY_OBJECTS}}
@@ -820,11 +870,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log", type=Path, action="append", default=[])
     parser.add_argument("--archive", type=Path, action="append", default=[])
     parser.add_argument("--history-revision", default="--all")
+    parser.add_argument("--history-base",
+                        help="scan only commit metadata new since this full commit ID")
     parser.add_argument("--json", type=Path, help="write canonical redacted JSON report here")
     args = parser.parse_args(argv)
     try:
         report = scan_inputs(root=args.root, logs=args.log, archives=args.archive,
-                             history_revision=args.history_revision)
+                             history_revision=args.history_revision,
+                             history_base=args.history_base)
     except ContentError as error:
         report = {"schema": 1, "outcome": "fail", "reason": error.reason,
                   "message": str(error), "detector_negative_only": True}

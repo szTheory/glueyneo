@@ -366,14 +366,16 @@ raise SystemExit(0 if summary["outcome"] == "pass" else 1)
     return cases, assertions
 
 
-def produce_public_content(root: Path, *, source_revision: str,
+def produce_public_content(root: Path, *, source_revision: str, history_base: str,
                            report_path: Path, output_path: Path) -> dict[str, Any]:
-    """Run public-content controls and bind their counts to the exact source scan."""
+    """Run public-content controls and bind their counts to the delivered source plus delta metadata."""
     from sdk_evidence import canonical_bytes, load_canonical_json, sha256_bytes
 
     root = root.resolve()
     if not _is_commit_sha(source_revision):
         raise ValueError("public-content event revision is not a full commit SHA")
+    if not _is_commit_sha(history_base):
+        raise ValueError("public-content history base is not a full commit SHA")
 
     def git(*args: str) -> str:
         result = subprocess.run(["git", *args], cwd=root, text=True,
@@ -386,6 +388,11 @@ def produce_public_content(root: Path, *, source_revision: str,
         raise ValueError("public-content checkout does not match the workflow event SHA")
     if git("status", "--porcelain", "--untracked-files=all"):
         raise ValueError("public-content checkout is not a clean immutable source tree")
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", history_base, "HEAD"],
+                              cwd=root, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, check=False)
+    if ancestor.returncode != 0:
+        raise ValueError("public-content history base is not an ancestor of the scanned head")
     control_cases, assertion_count = public_content_control_counts(root)
     scan_env = dict(os.environ)
     scan_env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -395,7 +402,7 @@ def produce_public_content(root: Path, *, source_revision: str,
     report_path.parent.mkdir(parents=True, exist_ok=True)
     scan_result = subprocess.run(
         [sys.executable, "tools/public_content.py", "--root", str(root),
-         "--history-revision=--all", "--json", str(report_path)], cwd=root,
+         "--history-base", history_base, "--json", str(report_path)], cwd=root,
         env=scan_env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         timeout=300, check=False)
     if scan_result.returncode != 0:
@@ -418,9 +425,11 @@ def produce_public_content(root: Path, *, source_revision: str,
             raise ValueError("public-content scanner emitted a malformed category count")
         scanned_files += files
     if (scanned_files <= 0 or counts["source"]["files"] <= 0 or counts["history"]["files"] <= 0
-            or coverage.get("history_mode") != "all reachable refs"
-            or coverage.get("history_revision") != "--all"):
-        raise ValueError("public-content scanner omitted the required history/count evidence")
+            or coverage.get("history_mode") != "new since base (metadata only)"
+            or coverage.get("history_base") != history_base
+            or coverage.get("history_blob_bodies_scanned") is not False
+            or coverage.get("history_revision") != f"{history_base}..HEAD"):
+        raise ValueError("public-content scanner omitted the required delta history/count evidence")
     if git("rev-parse", "HEAD") != source_revision or git("status", "--porcelain", "--untracked-files=all"):
         raise ValueError("public-content source changed while evidence was collected")
     receipt = {
@@ -654,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
     content_producer = commands.add_parser("produce-public-content")
     content_producer.add_argument("--root", type=Path, required=True)
     content_producer.add_argument("--source-revision", required=True)
+    content_producer.add_argument("--history-base", required=True)
     content_producer.add_argument("--report-output", type=Path, required=True)
     content_producer.add_argument("--output", type=Path, required=True)
     readiness = commands.add_parser("merge-readiness")
@@ -673,6 +683,7 @@ def main(argv: list[str] | None = None) -> int:
                                               proposed_sha=args.head_sha)
         elif args.command == "produce-public-content":
             report = produce_public_content(args.root, source_revision=args.source_revision,
+                                            history_base=args.history_base,
                                             report_path=args.report_output, output_path=args.output)
         else:
             report = assemble_aggregate(json.loads(args.results.read_text()),

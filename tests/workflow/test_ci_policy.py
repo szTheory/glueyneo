@@ -559,14 +559,18 @@ def check_public_content_handoff() -> tuple[int, int]:
                        "logs": {"files": 0, "bytes": 0},
                        "archives": {"files": 0, "bytes": 0}},
             "coverage": {"logs_supplied": 0, "archives_supplied": 0,
-                         "history_mode": "all reachable refs", "history_revision": "--all",
-                         "history_scope": "objects available in this checkout"},
+                         "history_mode": "new since base (metadata only)",
+                         "history_revision": f"{revision}..HEAD", "history_base": revision,
+                         "history_blob_bodies_scanned": False,
+                         "history_scope": "delivered source tree plus new commit metadata; historical blob bodies excluded"},
         }
 
         def run_public_content(argv, **_kwargs):
             if argv[:2] == ["git", "rev-parse"]:
                 return subprocess.CompletedProcess(argv, 0, revision + "\n", "")
             if argv[:2] == ["git", "status"]:
+                return subprocess.CompletedProcess(argv, 0, "", "")
+            if argv[:3] == ["git", "merge-base", "--is-ancestor"]:
                 return subprocess.CompletedProcess(argv, 0, "", "")
             if len(argv) > 1 and argv[1] == "-c":
                 result = {"schema_version": 1,
@@ -586,8 +590,8 @@ def check_public_content_handoff() -> tuple[int, int]:
         previous_argv = sys.argv
         try:
             sys.argv = ["ci_policy.py", "produce-public-content", "--root", str(root),
-                        "--source-revision", revision, "--report-output",
-                        "build/verify-sdk/public-content.json", "--output",
+                        "--source-revision", revision, "--history-base", revision,
+                        "--report-output", "build/verify-sdk/public-content.json", "--output",
                         "build/verify-sdk/public-content-receipt.json"]
             with mock.patch.object(policy.subprocess, "run", side_effect=run_public_content):
                 expect(policy.main() == 0, "public-content producer should serialize a passing receipt")
@@ -882,10 +886,16 @@ def main() -> int:
         "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
         "Verify native save-state continuation and rejection suite",
         "Verify native durable MVS backup-RAM save suite",
-        "produce-public-content", "SDK_SOURCE_REVISION", "public-content-receipt.json",
+        "produce-public-content", "SDK_SOURCE_REVISION", "SDK_HISTORY_BASE",
+        "--history-base", "public-content-receipt.json",
         "tests/workflow/test_ci_policy.py --hosted",
     ):
         expect(required in workflow, f"workflow omitted required contract: {required}")
+    expect('--history-base "$SDK_HISTORY_BASE"' in workflow and
+           "--history-revision=--all" not in workflow,
+           "hosted public-content must scan the delivered source plus delta metadata, not full history")
+    expect('--history-base "$HISTORY_BASE"' in workflow,
+           "ci-policy matrix log scan must use the delta history base")
     state_command = "run: python3 tools/verify_sdk.py --suite state"
     save_command = "run: python3 tools/verify_sdk.py --suite save"
     expect(workflow.count(state_command) == 1 and workflow.count(save_command) == 1,

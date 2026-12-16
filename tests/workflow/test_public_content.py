@@ -211,6 +211,61 @@ class PublicContentTests(unittest.TestCase):
                             for finding in result["findings"]))
         self.assertNotIn(marker, json.dumps(result))
 
+    def test_delta_history_scans_new_metadata_only_and_keeps_the_bound(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "README.md").write_text("public\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            env = {**os.environ, "GIT_AUTHOR_NAME": "Public User",
+                   "GIT_AUTHOR_EMAIL": "public@example.org", "GIT_COMMITTER_NAME": "Public User",
+                   "GIT_COMMITTER_EMAIL": "public@example.org"}
+            marker = "ghp_" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            (root / "deleted.bin").write_text(marker, encoding="ascii")
+            subprocess.run(["git", "add", "README.md", "deleted.bin"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "base commit"], cwd=root, env=env, check=True)
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                                  text=True, stdout=subprocess.PIPE).stdout.strip()
+            (root / "deleted.bin").unlink()
+            (root / "delta.txt").write_text("public delta\n", encoding="utf-8")
+            synthetic_path = "/" + "Users" + "/synthetic/private"
+            subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm",
+                            f"remove canary and add delta {synthetic_path}"],
+                           cwd=root, env=env, check=True)
+            result = content.scan_inputs(root=root, paths=["README.md", "delta.txt"],
+                                         history_base=base)
+        self.assertEqual(result["coverage"]["history_mode"], "new since base (metadata only)")
+        self.assertEqual(result["coverage"]["history_base"], base)
+        self.assertEqual(result["coverage"]["history_revision"], f"{base}..HEAD")
+        self.assertIs(result["coverage"]["history_blob_bodies_scanned"], False)
+        self.assertEqual(result["counts"]["history"]["files"], 1)
+        self.assertEqual(result["limits"]["total_bytes"], 512 * 1024 * 1024)
+        rules = {rule for finding in result["findings"] for rule in finding["rules"]}
+        self.assertIn("personal-path", rules)
+        self.assertNotIn(marker, json.dumps(result))
+        self.assertNotIn(synthetic_path, json.dumps(result))
+
+    def test_delta_history_metadata_bound_is_still_enforced(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "README.md").write_text("x", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            env = {**os.environ, "GIT_AUTHOR_NAME": "Public User",
+                   "GIT_AUTHOR_EMAIL": "public@example.org", "GIT_COMMITTER_NAME": "Public User",
+                   "GIT_COMMITTER_EMAIL": "public@example.org"}
+            subprocess.run(["git", "add", "README.md"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "base"], cwd=root, env=env, check=True)
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                                  text=True, stdout=subprocess.PIPE).stdout.strip()
+            (root / "delta.txt").write_text("y", encoding="utf-8")
+            subprocess.run(["git", "add", "delta.txt"], cwd=root, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "d" * 200], cwd=root, env=env, check=True)
+            with mock.patch.object(content, "MAX_TOTAL_BYTES", 100):
+                with self.assertRaises(content.ContentError) as caught:
+                    content.scan_inputs(root=root, paths=["README.md", "delta.txt"],
+                                        history_base=base)
+        self.assertEqual(caught.exception.reason, "history-limit")
+
     def test_exact_history_dispositions_remain_visible_and_provenance_bound(self) -> None:
         # Exercise the exact available audited blobs, rather than scan unrelated
         # private refs or let repository growth consume the scanner's byte limit.

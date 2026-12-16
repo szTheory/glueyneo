@@ -178,12 +178,14 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Scan public source, history, notices, and rights inventory
+      - name: Scan delivered source, delta history metadata, notices, and rights inventory
         env:
           SDK_SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          SDK_HISTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: >-
           python3 tools/workflow/ci_policy.py produce-public-content --root .
           --source-revision "$SDK_SOURCE_REVISION"
+          --history-base "$SDK_HISTORY_BASE"
           --report-output build/verify-sdk/public-content.json
           --output build/verify-sdk/public-content-receipt.json
       # G7WR-02: runs on every pull request; the tool applies the check whenever the
@@ -235,6 +237,7 @@ jobs:
         shell: bash
         env:
           SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          HISTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
           mkdir -p build/ci/public-content
@@ -242,7 +245,7 @@ jobs:
           for receipt in build/ci/matrix/*.json; do
             [[ -f "$receipt" ]] && LOG_ARGS+=(--log "$receipt")
           done
-          python3 tools/public_content.py --root . --history-revision "$SOURCE_REVISION" "${LOG_ARGS[@]}" --json build/ci/public-content/matrix-logs.json
+          python3 tools/public_content.py --root . --history-base "$HISTORY_BASE" "${LOG_ARGS[@]}" --json build/ci/public-content/matrix-logs.json
       - name: Validate required jobs and current-SHA evidence
         if: always()
         shell: bash

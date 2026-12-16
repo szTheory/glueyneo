@@ -44,6 +44,14 @@ history, downloaded archives, and rights inventory. A separate final job
 rechecks the complete draft and publishes it only after all three downloaded
 consumer jobs pass. No signing or notarization is performed.
 
+The pre-release public-content gate scans the delivered release source
+tree/archive and the commit metadata (subjects, authors and changed paths) of
+commits new to `main` (`<base>..HEAD`). Historical blob bodies in already-public
+commits are out of scope for this pre-release scan: the gate protects the
+content the release actually delivers, and the repository's public history is
+already public. The existing rights/history allowlist continues to cover known
+historical rows. The 512 MiB total bound is unchanged for the scanned set.
+
 The workflow uses a short-lived, repository-scoped GitHub App token only in
 trusted release-control, staging, and final publication jobs. Configure the
 repository App installation with contents write, pull request write, and issue
