@@ -220,6 +220,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # The matrix-log scan verifies the PR base is an ancestor of the
+          # scanned head, which a depth-1 checkout cannot prove.
+          fetch-depth: 0
           persist-credentials: false
       - name: Run CI policy producer and aggregation controls
         run: python3 tests/workflow/test_ci_policy.py --hosted

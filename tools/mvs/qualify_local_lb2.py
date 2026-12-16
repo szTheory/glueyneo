@@ -251,7 +251,10 @@ def retain_route_internal_traceback(work: Path, output: Path,
                  getattr(os, "O_NOFOLLOW", 0))
         descriptor = os.open(path, flags, 0o600)
         try:
-            os.fchmod(descriptor, 0o600)
+            # Windows models only the read-only bit and lacks os.fchmod before
+            # Python 3.13; the owner-only intent is carried by POSIX mode bits.
+            if POSIX_PERMISSION_BITS:
+                os.fchmod(descriptor, 0o600)
             with os.fdopen(descriptor, "wb") as stream:
                 descriptor = -1
                 stream.write(payload)
@@ -6909,7 +6912,8 @@ def run_route(manifest: dict[str, object], output: Path, smoke, *,
     with log.open("wb") as stream, smoke.BoundedFrontendLog(stream) as sink, \
             stdout_reply_log.open("xb", buffering=0) as reply_stream, \
             smoke.BoundedFrontendStdout(reply_stream) as stdout_sink:
-        os.fchmod(reply_stream.fileno(), 0o600)
+        if POSIX_PERMISSION_BITS:
+            os.fchmod(reply_stream.fileno(), 0o600)
         collector = smoke.MVSObservationCollector(None, log, invocation)
         collector.log_guard = sink
         collector.stdout_guard = stdout_sink

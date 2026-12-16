@@ -620,8 +620,10 @@ def check_public_content_handoff() -> tuple[int, int]:
         matrix_log_report = json.loads(json.dumps(raw_report))
         matrix_log_report["coverage"] = {
             "logs_supplied": 6, "archives_supplied": 0,
-            "history_mode": "selected revision", "history_revision": revision,
-            "history_scope": "objects available in this checkout",
+            "history_mode": "new since base (metadata only)",
+            "history_base": revision, "history_revision": f"{revision}..HEAD",
+            "history_blob_bodies_scanned": False,
+            "history_scope": "delivered source tree plus new commit metadata; historical blob bodies excluded",
         }
         (artifact_dir / "matrix-logs.json").write_bytes(evidence.canonical_bytes(matrix_log_report))
         matrix_dir = Path(temp) / "matrix"
@@ -670,6 +672,19 @@ def check_public_content_handoff() -> tuple[int, int]:
         expect(matrix_success["outcome"] == "pass" and
                matrix_success["jobs"][policy.DOCS_JOB]["assertion_count"] == actual_assertions,
                "aggregator should also accept the producer receipt with current-source scanned matrix logs")
+
+        stale_base = "a" * 40
+        stale_matrix_logs = json.loads(json.dumps(matrix_log_report))
+        stale_matrix_logs["coverage"]["history_base"] = stale_base
+        stale_matrix_logs["coverage"]["history_revision"] = f"{stale_base}..HEAD"
+        (artifact_dir / "matrix-logs.json").write_bytes(
+            evidence.canonical_bytes(stale_matrix_logs))
+        stale_matrix = aggregate_with_environment(Path(temp) / "stale-matrix-base",
+                                                  matrix_result="success", matrix_planned=True)
+        expect(stale_matrix["outcome"] == "fail",
+               "matrix log scan must bind the producer's exact history base")
+        (artifact_dir / "matrix-logs.json").write_bytes(
+            evidence.canonical_bytes(matrix_log_report))
 
         matrix_failed = aggregate_with_environment(Path(temp) / "matrix-failed", matrix_result="failure",
                                                    matrix_planned=True)

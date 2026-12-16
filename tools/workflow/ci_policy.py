@@ -627,6 +627,16 @@ def prepare_workflow_inputs(output_dir: Path) -> tuple[Path, Path]:
         except (OSError, ValueError, TypeError):
             pass
 
+    # The matrix-log scan is produced with the same delta base as the delivered
+    # source scan, so it must name that bounded metadata mode and the producer's
+    # exact base rather than a whole-checkout revision.
+    producer_history_base = None
+    if receipt.get("artifact_verified") is True:
+        producer_coverage = receipt.get("coverage")
+        if isinstance(producer_coverage, dict):
+            candidate = producer_coverage.get("history_base")
+            if isinstance(candidate, str):
+                producer_history_base = candidate
     if results[MATRIX_JOB] == "success":
         matrix_logs_path = content_dir / "matrix-logs.json"
         try:
@@ -641,8 +651,12 @@ def prepare_workflow_inputs(output_dir: Path) -> tuple[Path, Path]:
                 and matrix_logs.get("findings") == []
                 and matrix_logs.get("detector_negative_only") is True
                 and isinstance(log_count, int) and not isinstance(log_count, bool) and log_count > 0
-                and coverage.get("history_revision") == results["source_revision"]
-                and coverage.get("history_mode") == "selected revision"
+                and isinstance(producer_history_base, str)
+                and re.fullmatch(r"[0-9a-f]{40}", producer_history_base) is not None
+                and coverage.get("history_mode") == "new since base (metadata only)"
+                and coverage.get("history_base") == producer_history_base
+                and coverage.get("history_revision") == f"{producer_history_base}..HEAD"
+                and coverage.get("history_blob_bodies_scanned") is False
             )
             receipt["matrix_logs_verified"] = bool(logs_verified)
             receipt["matrix_log_coverage"] = coverage if logs_verified else {}
