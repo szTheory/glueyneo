@@ -860,12 +860,12 @@
       },
       {
         "path": "tests/libretro/retroarch_smoke.py",
-        "bytes": 680008,
-        "sha256": "9d5bf1536d5529662c572115e97ab07502bf13cdc344794d44975dabfd429dd8",
+        "bytes": 680626,
+        "sha256": "09b9ba536235c1c968f38e050ac2874cda7fc7182e05866731fd165ad8c73f32",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "23b284d23fe3a0f2fcd541fae668ee166165969e"
+        "source_revision": "5672166261c1d05f895ae262f4123a762c6e1a61"
       },
       {
         "path": "tests/libretro/state_safety.c",
@@ -896,12 +896,12 @@
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
-        "bytes": 509025,
-        "sha256": "2b9fe24bbbbef04fa5d1fa357a4c45b8590d61bebd620a2d24c028bfc07471c9",
+        "bytes": 509204,
+        "sha256": "dd6bb583c13283b1f28a47507c71759e9a56f7f53eca6af0cbc22545a708bd99",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
-        "source_revision": "3d197489cf8169469bd393e0df59ccf30feed228"
+        "source_revision": "5672166261c1d05f895ae262f4123a762c6e1a61"
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
