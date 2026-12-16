@@ -1070,7 +1070,11 @@ class ReleaseConsumerTests(unittest.TestCase):
 class PlayerArchiveTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.temp = tempfile.TemporaryDirectory(prefix="glueyneo-player-archive-")
+        # Stage under the neutral release workspace parent so Windows hosted
+        # runners do not place the archive workspace inside a user profile.
+        cls.temp = tempfile.TemporaryDirectory(
+            prefix="glueyneo-player-archive-",
+            dir=release_manifest.workspace_parent())
         cls.addClassCleanup(cls.temp.cleanup)
         root = Path(cls.temp.name)
         repo = root / "repo"
