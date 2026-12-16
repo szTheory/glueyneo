@@ -598,8 +598,16 @@ def prepare_workflow_inputs(output_dir: Path) -> tuple[Path, Path]:
                 and scan.get("outcome") == "pass"
                 and scan.get("findings") == []
                 and scan.get("detector_negative_only") is True
-                and scan_coverage.get("history_mode") == "all reachable refs"
-                and scan_coverage.get("history_revision") == "--all"
+                # The scan covers the delivered source tree plus the delta's
+                # commit metadata; historical blob bodies are deliberately
+                # excluded, so the receipt must name that bounded mode and the
+                # exact base its delta is measured from.
+                and scan_coverage.get("history_mode") == "new since base (metadata only)"
+                and isinstance(scan_coverage.get("history_base"), str)
+                and re.fullmatch(r"[0-9a-f]{40}", scan_coverage["history_base"]) is not None
+                and scan_coverage.get("history_revision") ==
+                    f"{scan_coverage['history_base']}..HEAD"
+                and scan_coverage.get("history_blob_bodies_scanned") is False
             )
             if valid_producer:
                 receipt = {
