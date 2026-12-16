@@ -896,12 +896,12 @@
       },
       {
         "path": "tests/libretro/test_lb2_frontend.py",
-        "bytes": 506345,
-        "sha256": "2e0a1a839d4157f3a1660100749d335b8a4ea42458c32c1cfcd676d67be941b8",
+        "bytes": 507690,
+        "sha256": "7668d4467b9ce91118a749c84fe78dace55630b6a0da23eb9c4d0317f4b28de9",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo generated-only LB2 receipt, privacy, lifecycle, and no-launch validator controls; no commercial media, BIOS payloads, private captures, or local receipt bytes.",
-        "source_revision": "1d6f4e84855c07cfe2d2a9e78bba8c459ea9f400"
+        "source_revision": "85393bc5d779d0f3bdce9f5f65bf4102886de4f1"
       },
       {
         "path": "tests/libretro/test_retroarch_smoke.py",
@@ -1121,12 +1121,12 @@
       },
       {
         "path": "tools/mvs/qualify_local_lb2.py",
-        "bytes": 634599,
-        "sha256": "3cb971a60706c490e40d438c255af55f7ddeb129be1676b9a6ca473a42c8e275",
+        "bytes": 636050,
+        "sha256": "ae68b8bc945f89b931a69e02283a6b93ab35fdc1aa2199084cd0e2cba738d48a",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo private local qualification wrapper and read-only strict receipt validator; no commercial media, BIOS payloads, or local receipt identities are embedded.",
-        "source_revision": "1d6f4e84855c07cfe2d2a9e78bba8c459ea9f400"
+        "source_revision": "85393bc5d779d0f3bdce9f5f65bf4102886de4f1"
       },
       {
         "path": "tools/public_content.py",
