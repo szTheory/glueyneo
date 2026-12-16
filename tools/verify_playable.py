@@ -2973,7 +2973,7 @@ def main() -> int:
                 reason = history_allowlist_check_applies(ROOT, ROOT, "HEAD", base)
                 if reason is None:
                     print(f"History allowlist check does not apply: {HISTORY_ALLOWLIST.as_posix()} is unchanged "
-                          "and none of its rows is in this history.")
+                          "and none of its rows is new in this history.")
                     return 0
                 print(f"History allowlist check applies: {reason}.")
             if args.history_allowlist == "write":
