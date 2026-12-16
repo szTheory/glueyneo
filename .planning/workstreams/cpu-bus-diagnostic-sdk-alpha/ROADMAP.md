@@ -98,11 +98,11 @@ Plans:
 - [ ] Re-prove MSX/LB2 routes, state/continuation and isolation as regression controls.
 - [ ] Publish the official v0.4 release from tested source with exact delivered artifacts, anonymous-download verification and the delivered-byte public route.
 
-**Plans:** 5 plans
+**Plans:** 1/5 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 15-01-PLAN.md — Merge main, update the official-release boundary docs and rights identities, and add the `Release-As: 0.4.0` commit
+- [x] 15-01-PLAN.md — Merge main, update the official-release boundary docs and rights identities, and add the `Release-As: 0.4.0` commit
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 15-02-PLAN.md — Build frozen-HEAD controls, allocate fresh manifests, and re-prove the MSX route and state/continuation

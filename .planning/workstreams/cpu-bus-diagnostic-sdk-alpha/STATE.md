@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 15
 current_phase_name: Regression controls and official v0.4 release
-current_plan: Not started
+current_plan: 2
 status: executing
-stopped_at: Phase 15 context gathered
-last_updated: "2026-12-16T00:04:09.219Z"
+stopped_at: "Completed 15-01-PLAN.md; frozen HEAD c14f7841 (Release-As: 0.4.0)"
+last_updated: "2026-12-16T00:45:31.534Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 14 complete, transitioned to Phase 15
-state_head: 38e320b6a2cd17aacd156eef1837cd24030007e3
+state_head: c14f7841b01414b13cbc7968aa28b7de9e7dafaa
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 17
-  completed_plans: 12
+  completed_plans: 13
   percent: 40
 ---
 
@@ -31,11 +31,11 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 
 ## Current Position
 
-Phase: 15 (Regression controls and official v0.4 release) — READY TO EXECUTE
-Current Plan: Not started
+Phase: 15 (Regression controls and official v0.4 release) — EXECUTING
+Current Plan: 2
 Total Plans in Phase: 5
 Status: Ready to execute
-Last activity: 2026-12-15 — Phase 14 complete, transitioned to Phase 15
+Last activity: 2026-12-15 — Plan 15-01 complete; merge and release freeze done
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1004,6 +1004,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 14 P02 | 14min | 2 tasks | 11 files |
 | Phase 14 P03 | 4min | 3 tasks | 0 files |
 | Phase 14 P04 | 5min | 3 tasks | 3 files |
+| Phase 15 P01 | ~45min | 3 tasks | 12 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1304,6 +1305,9 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 14]: Phase 14 Plan 03: the all-title coverage summary is path-free with per-title content digests, ledger and core-source digests, 3 fixed forms and 0 deferred sites; the Last Blade driver and tests stay byte-identical because no helper was needed.
 - [Phase 14]: Phase 14 Plan 03: the native deterministic schedule replays satisfy the D-07 replay clause; the optional replay_route receipt was not produced because no prepared Last Blade schedule file existed.
 - [Phase 14]: Phase 14 Plan 04: rebound the fixture CMakeLists and rights inventory rows in cascade order; the Last Blade test row cites the last-change commit whose blob holds the recorded digest; both rights gates and the owned-CPU/MVS/regression gates pass with no waiver.
+- [Phase 15]: 15-01: took only .release-please-manifest.json (0.2.3) from origin/main; kept every branch-owned path and the schema-v2 release workflow.
+- [Phase 15]: 15-01: dropped main's byte-identical v0.1 phase-03 and first-playable-game phase-04 planning copies; the branch archives them under milestones/.
+- [Phase 15]: 15-01: froze c14f7841 with an empty Release-As: 0.4.0 commit; the root manifest stays at 0.2.3.
 
 ### Blockers
 
@@ -1475,9 +1479,9 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-15T21:36:55.595Z
-**Stopped at:** Phase 15 context gathered
-**Resume file:** .planning/workstreams/cpu-bus-diagnostic-sdk-alpha/phases/15-regression-controls-and-official-v0-4-release/15-CONTEXT.md
+**Last session:** 2026-12-16T00:45:31.236Z
+**Stopped at:** Completed 15-01-PLAN.md; frozen HEAD c14f7841 (Release-As: 0.4.0)
+**Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault
 
