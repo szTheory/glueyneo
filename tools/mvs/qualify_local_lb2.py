@@ -24,6 +24,22 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
+POSIX_PERMISSION_BITS = os.name == "posix"
+
+
+def owner_only_mode(mode: int, mask: int = 0o077) -> bool:
+    """True when the host reports no group/other permission bits for this mode.
+
+    Windows does not model POSIX group/other bits: a writable file reports
+    0o666 there, so a mode-bit check would reject every private file. The
+    owner-identity half of the same predicate is already guarded with
+    ``hasattr(os, "getuid")``; the mode half is guarded here so the contract
+    tests can exercise the portable logic on every host. The actual route still
+    refuses to run outside macOS, where these checks are enforced.
+    """
+    return not POSIX_PERMISSION_BITS or not (mode & mask)
+
+
 MANIFEST_SCHEMA = "glueyneo.phase09.input-manifest.v13"
 RECEIPT_SCHEMA = "glueyneo.phase09.lb2-route-receipt.v23"
 DISCOVERY_RECEIPT_SCHEMA = "glueyneo.phase09.lb2-selector-discovery-receipt.v1"
@@ -215,8 +231,8 @@ def retain_route_internal_traceback(work: Path, output: Path,
                 output_path not in work_path.parents):
             return None
         output_stat, work_stat = output_path.stat(), work_path.stat()
-        if (stat.S_IMODE(output_stat.st_mode) & 0o077 or
-                stat.S_IMODE(work_stat.st_mode) & 0o077):
+        if (not owner_only_mode(output_stat.st_mode) or
+                not owner_only_mode(work_stat.st_mode)):
             return None
         get_uid = getattr(os, "getuid", None)
         if get_uid is not None and (output_stat.st_uid != get_uid() or
@@ -1953,7 +1969,7 @@ def audio_savestate_override_valid(output: Path, invocation: object,
         if not savestate_directory.is_dir():
             return False
         directory_info = savestate_directory.stat()
-        if (directory_info.st_mode & 0o077 or
+        if (not owner_only_mode(directory_info.st_mode) or
                 (hasattr(os, "getuid") and directory_info.st_uid != os.getuid())):
             return False
         payload = read_private_owned_bytes(config_path, 4096)
@@ -2082,7 +2098,7 @@ def read_private_owned_bytes(path: Path, maximum: int) -> bytes:
     reject_symlink_components(path)
     try:
         before = path.lstat()
-        if (not stat.S_ISREG(before.st_mode) or before.st_mode & 0o077 or
+        if (not stat.S_ISREG(before.st_mode) or not owner_only_mode(before.st_mode) or
                 (hasattr(os, "getuid") and before.st_uid != os.getuid()) or
                 before.st_size < 0 or before.st_size > maximum):
             raise QualificationError("audio", "private-audio-file-rejected")
@@ -2132,7 +2148,7 @@ def require_private_directory_chain(path: Path) -> None:
         except OSError as error:
             raise QualificationError("preflight", "private-path-unavailable") from error
         if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or
-                info.st_mode & 0o077 or
+                not owner_only_mode(info.st_mode) or
                 (hasattr(os, "getuid") and info.st_uid != os.getuid())):
             raise QualificationError("preflight", "private-directory-permissions-rejected")
         if current == boundary:
@@ -2226,7 +2242,8 @@ def load_manifest(path: Path, output_dir: Path | None = None, *,
                     raise QualificationError("preflight", "build-artifact-path-rejected")
                 directory_info = resolved_candidate.parent.lstat()
                 file_info = resolved_candidate.lstat()
-                if (directory_info.st_mode & 0o277 or file_info.st_mode & 0o277 or
+                if (not owner_only_mode(directory_info.st_mode, 0o277) or
+                        not owner_only_mode(file_info.st_mode, 0o277) or
                         not stat.S_ISREG(file_info.st_mode) or file_info.st_nlink != 1 or
                         (hasattr(os, "getuid") and
                          (directory_info.st_uid != os.getuid() or
@@ -2699,7 +2716,7 @@ def require_private_output(path: Path, *, create: bool = True) -> Path:
         info = absolute.lstat()
     except OSError as error:
         raise QualificationError("preflight", "output-directory-unavailable") from error
-    if (not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or
+    if (not stat.S_ISDIR(info.st_mode) or not owner_only_mode(info.st_mode) or
             (hasattr(os, "getuid") and info.st_uid != os.getuid())):
         raise QualificationError("preflight", "output-directory-permissions-rejected")
     return absolute
@@ -5643,7 +5660,7 @@ def screenshot_png_inventory(directory: Path) -> dict[Path, tuple[int, int, int,
     try:
         info = directory.lstat()
         if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode) or
-                info.st_mode & 0o077 or
+                not owner_only_mode(info.st_mode) or
                 (hasattr(os, "getuid") and info.st_uid != os.getuid())):
             raise QualificationError("video", "shared-screenshot-directory-invalid")
         entries = list(directory.iterdir())
@@ -9270,7 +9287,7 @@ def _read_fresh_private_file(path: Path, maximum: int, *, exact_size: int | None
     try:
         reject_symlink_components(path)
         before_path = path.lstat()
-        if (not stat.S_ISREG(before_path.st_mode) or before_path.st_mode & 0o077 or
+        if (not stat.S_ISREG(before_path.st_mode) or not owner_only_mode(before_path.st_mode) or
                 (hasattr(os, "getuid") and before_path.st_uid != os.getuid()) or
                 before_path.st_size < 0 or before_path.st_size > maximum or
                 (exact_size is not None and before_path.st_size != exact_size)):
@@ -9279,7 +9296,7 @@ def _read_fresh_private_file(path: Path, maximum: int, *, exact_size: int | None
         before_fd = os.fstat(descriptor)
         identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
                                  item.st_mtime_ns, item.st_mode, item.st_uid)
-        if (not stat.S_ISREG(before_fd.st_mode) or before_fd.st_mode & 0o077 or
+        if (not stat.S_ISREG(before_fd.st_mode) or not owner_only_mode(before_fd.st_mode) or
                 (hasattr(os, "getuid") and before_fd.st_uid != os.getuid()) or
                 identity(before_fd) != identity(before_path)):
             raise QualificationError("receipt", "fresh-state-private-file-changed")
@@ -9820,7 +9837,8 @@ def fresh_state_workspace_root(output: Path) -> Path:
     except OSError as error:
         raise QualificationError("preflight", "fresh-state-private-workspace-unavailable") from error
     if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or
-            info.st_mode & 0o077 or (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+            not owner_only_mode(info.st_mode) or
+            (hasattr(os, "getuid") and info.st_uid != os.getuid())):
         raise QualificationError("preflight", "fresh-state-private-workspace-not-private")
     require_private_directory_chain(root)
     return root.resolve(strict=True)
@@ -9842,7 +9860,7 @@ def release_fresh_state_ownership(ownership: Path) -> None:
     try:
         info = ownership.lstat()
         if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or
-                info.st_mode & 0o077 or
+                not owner_only_mode(info.st_mode) or
                 (hasattr(os, "getuid") and info.st_uid != os.getuid())):
             return
         ownership.rmdir()
@@ -10384,14 +10402,14 @@ def secure_private_compatibility_artifact(path: Path) -> None:
     if (not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or
             (hasattr(os, "getuid") and info.st_uid != os.getuid())):
         raise QualificationError("receipt", "input-compatibility-raw-file-type-invalid")
-    if info.st_mode & 0o077:
+    if POSIX_PERMISSION_BITS and not owner_only_mode(info.st_mode):
         try:
             os.chmod(path, 0o600, follow_symlinks=False)
         except OSError as error:
             raise QualificationError(
                 "receipt", "input-compatibility-raw-file-private-mode-failed") from error
     after = path.lstat()
-    if (not stat.S_ISREG(after.st_mode) or after.st_mode & 0o077 or
+    if (not stat.S_ISREG(after.st_mode) or not owner_only_mode(after.st_mode) or
             (hasattr(os, "getuid") and after.st_uid != os.getuid())):
         raise QualificationError("receipt", "input-compatibility-raw-file-not-private")
 

@@ -495,7 +495,11 @@ static void state_lb2_profile_state_is_identity_gated_and_atomic(void) {
     gn_instance *witness = NULL;
     uint8_t *state = NULL;
     size_t state_size = 0u;
-    state_fixture_observation expected, actual;
+    /* Each observation holds a 320x224 RGBA frame (~287 KiB). Two of them on
+       the stack exceed the 1 MiB MSVC default stack once the state and frame
+       helpers are called, so the LB2 profile case keeps them in static
+       storage. The case runs once per process; the fixture fills them fully. */
+    static state_fixture_observation expected, actual;
     gn_state_compatibility_info_v1 source_info, destination_info;
     SDK_CHECK_TRUE("sdk.state.lb2.source-load",
                    state_fixture_load_lb2(&source, 0u));

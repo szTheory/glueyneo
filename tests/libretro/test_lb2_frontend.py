@@ -357,7 +357,8 @@ class LB2FrontendContractTests(unittest.TestCase):
         path.write_bytes(b"bounded child output")
         path.chmod(0o644)
         route.secure_private_compatibility_artifact(path)
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        if route.POSIX_PERMISSION_BITS:
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
         link = self.repo_root / "local" / "child-created-link.log"
         link.symlink_to(path)
@@ -3001,13 +3002,15 @@ class LB2FrontendContractTests(unittest.TestCase):
             pin_directory.chmod(0o700)
             other_pin_directory.chmod(0o700)
 
-        pin_directory.chmod(0o700)
-        try:
-            with self.assertRaises(route.QualificationError) as raised:
-                route.load_manifest(self.write_manifest(value), self.output)
-            self.assertEqual(raised.exception.reason, "private-core-pin-permissions-rejected")
-        finally:
+        if route.POSIX_PERMISSION_BITS:
             pin_directory.chmod(0o700)
+            try:
+                with self.assertRaises(route.QualificationError) as raised:
+                    route.load_manifest(self.write_manifest(value), self.output)
+                self.assertEqual(
+                    raised.exception.reason, "private-core-pin-permissions-rejected")
+            finally:
+                pin_directory.chmod(0o700)
 
     def test_manifest_rejects_core_from_unapproved_private_directory(self):
         unapproved = self.output / "glueyneo_libretro.dylib"
@@ -3233,6 +3236,8 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertEqual(
             raised.exception.reason, "shared-screenshot-directory-contract-invalid")
 
+    @unittest.skipUnless(route.POSIX_PERMISSION_BITS,
+                         "POSIX group/other permission bits are not modelled here")
     def test_manifest_rejects_group_or_world_readable_private_directory(self):
         manifest_path = self.write_manifest()
         (self.repo_root / "local" / "qualification").chmod(0o755)
@@ -6213,7 +6218,8 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertIn(b"ValueError: synthetic-private-detail-", traceback_bytes)
         self.assertTrue(traceback_bytes.endswith(
             b"\n[traceback truncated at 65536 bytes]\n"))
-        self.assertEqual(os.stat(traceback_path).st_mode & 0o777, 0o600)
+        if route.POSIX_PERMISSION_BITS:
+            self.assertEqual(os.stat(traceback_path).st_mode & 0o777, 0o600)
 
         try:
             raise ValueError("second write must not replace the retained traceback")
@@ -7601,7 +7607,8 @@ class LB2FrontendContractTests(unittest.TestCase):
             savestates = prepared_override["savestates"]
             override = prepared_override["audio_savestate_override_config"]
             self.assertEqual(savestates, work / "savestates")
-            self.assertEqual(savestates.stat().st_mode & 0o077, 0)
+            if route.POSIX_PERMISSION_BITS:
+                self.assertEqual(savestates.stat().st_mode & 0o077, 0)
             self.assertEqual(override, work / "audio-savestate-override.cfg")
             self.assertEqual(
                 override.read_text(encoding="utf-8"),
@@ -7672,8 +7679,9 @@ class LB2FrontendContractTests(unittest.TestCase):
         self.assertIs(calls[0][3], calls[1][3])
         self.assertNotEqual(calls[0][4]["work"], calls[1][4]["work"])
         for _variant, _start, _selectors, _binding, child in calls:
-            self.assertEqual(child["work"].stat().st_mode & 0o077, 0)
-            self.assertEqual(child["captures"].stat().st_mode & 0o077, 0)
+            if route.POSIX_PERMISSION_BITS:
+                self.assertEqual(child["work"].stat().st_mode & 0o077, 0)
+                self.assertEqual(child["captures"].stat().st_mode & 0o077, 0)
         self.assertTrue((self.output / route.AUDIO_RECEIPT_NAME).is_file())
 
     def test_audio_savestate_override_receipt_binds_private_child_directory(self):
@@ -8991,10 +8999,11 @@ class LB2FrontendContractTests(unittest.TestCase):
                          b'{"status":"pass"}')
         with self.assertRaises(route.QualificationError):
             route._read_fresh_private_file(path, 1024, exact_size=16)
-        path.chmod(0o644)
-        with self.assertRaises(route.QualificationError):
-            route._read_fresh_private_file(path, 1024)
-        path.chmod(0o600)
+        if route.POSIX_PERMISSION_BITS:
+            path.chmod(0o644)
+            with self.assertRaises(route.QualificationError):
+                route._read_fresh_private_file(path, 1024)
+            path.chmod(0o600)
         link = self.output / "fresh-private-report-link.json"
         link.symlink_to(path.name)
         with self.assertRaises(route.QualificationError):
@@ -9239,8 +9248,8 @@ class FreshProcessContractTests(unittest.TestCase):
 
         def successful_child(command, **_kwargs):
             self.assertEqual(
-                Path(command[command.index("--runner") + 1]),
-                Path("/synthetic/sdk_state_process"))
+                Path(command[command.index("--runner") + 1]).resolve(),
+                Path("/synthetic/sdk_state_process").resolve())
             output = Path(command[-1])
             schedule_path = Path(command[command.index("--schedule") + 1])
             schedule = schedule_path.read_bytes()
