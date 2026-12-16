@@ -35,6 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import private_paths  # noqa: E402
 
 
+BINARY_FLAGS = getattr(os, "O_BINARY", 0)
+
 EXPECTED_VERSION = "1.22.2"
 EXPECTED_EXECUTABLE_SHA256 = (
     "ed90b54434a2899de0ddbfed59f335255fb462c8691bd970a1a761ebb5656d65"
@@ -1655,7 +1657,8 @@ def read_private_regular_file(path: Path, maximum: int) -> bytes:
         before_path = path.lstat()
         if (not stat_module.S_ISREG(before_path.st_mode) or before_path.st_size > maximum):
             raise SmokeBlocked("state-container", "private evidence file is not a bounded regular file")
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        descriptor = os.open(path, os.O_RDONLY | BINARY_FLAGS |
+                             getattr(os, "O_NOFOLLOW", 0))
         before_fd = os.fstat(descriptor)
         identity = lambda item: (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns)
         if not stat_module.S_ISREG(before_fd.st_mode) or identity(before_fd) != identity(before_path):
@@ -1699,7 +1702,7 @@ def preserve_private_unclassified_state(directory: Path, native_state: bytes) ->
     descriptor = -1
     try:
         descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
-                             getattr(os, "O_NOFOLLOW", 0), 0o600)
+                             BINARY_FLAGS | getattr(os, "O_NOFOLLOW", 0), 0o600)
     except FileExistsError:
         if read_private_regular_file(target, len(native_state)) != native_state:
             raise SmokeBlocked("state-container", "private state evidence name collision")
@@ -2044,7 +2047,7 @@ def write_private_public_state_report(path: Path, report: dict[str, object]) -> 
     descriptor = -1
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
-                             getattr(os, "O_NOFOLLOW", 0), 0o600)
+                             BINARY_FLAGS | getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             descriptor = -1
             if stream.write(encoded) != len(encoded):
@@ -2071,7 +2074,8 @@ def _read_frontend_log_with_identity(
         if (not stat_module.S_ISREG(before_path.st_mode) or
                 before_path.st_size > MVS_FRONTEND_LOG_LIMIT):
             raise SmokeBlocked("observations", "frontend log is not a bounded regular file")
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
+        descriptor = os.open(path, os.O_RDONLY | BINARY_FLAGS |
+                             getattr(os, "O_NOFOLLOW", 0) |
                              getattr(os, "O_NONBLOCK", 0))
         before_fd = os.fstat(descriptor)
         identity = lambda item: (item.st_dev, item.st_ino)
@@ -3010,7 +3014,7 @@ def write_private_bytes(path: Path, data: bytes, maximum: int) -> None:
     descriptor = -1
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
-                             getattr(os, "O_NOFOLLOW", 0), 0o600)
+                             BINARY_FLAGS | getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             descriptor = -1
             if stream.write(data) != len(data):
@@ -3881,7 +3885,7 @@ def parse_frontend_audio_capture(path: Path, *, owned_directory: Path,
         raise SmokeBlocked("audio-capture", "frontend audio capture is stale, oversized, or outside its owner")
     descriptor = -1
     try:
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_RDONLY | BINARY_FLAGS | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(target, flags)
         before_fd = os.fstat(descriptor)
         if (not stat_module.S_ISREG(before_fd.st_mode) or
@@ -6433,7 +6437,9 @@ def snapshot_active_scene_png(path: Path, prior: dict[Path, int]) -> tuple[Path,
         if (not stat_module.S_ISREG(initial.st_mode) or initial.st_size > TITLE_CAPTURE_MAX_BYTES
                 or (path in prior and initial.st_mtime_ns <= prior[path])):
             return None
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        descriptor = os.open(path, os.O_RDONLY | BINARY_FLAGS |
+                             getattr(os, "O_NOFOLLOW", 0) |
+                             getattr(os, "O_NONBLOCK", 0))
         with os.fdopen(descriptor, "rb", buffering=0) as producer:
             before = os.fstat(producer.fileno())
             if not stat_module.S_ISREG(before.st_mode) or identity(before) != identity(initial):

@@ -9085,7 +9085,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                     manifest, output, smoke, "continuation")
 
             self.assertEqual(result["status"], "blocked_or_unknown", result)
-            self.assertEqual(result["failure"]["stage"], "pre-launch")
+            self.assertEqual(result["failure"]["stage"], "pre-launch", result)
             self.assertEqual(observed["root"], output / "fresh-state-private" /
                              observed["root"].name)
             self.assertTrue(observed["report"].is_relative_to(observed["root"]))

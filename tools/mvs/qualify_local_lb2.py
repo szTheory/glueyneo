@@ -25,6 +25,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 POSIX_PERMISSION_BITS = os.name == "posix"
+BINARY_FLAGS = getattr(os, "O_BINARY", 0)
 
 
 def owner_only_mode(mode: int, mask: int = 0o077) -> bool:
@@ -246,7 +247,8 @@ def retain_route_internal_traceback(work: Path, output: Path,
         if truncated:
             marker = b"\n[traceback truncated at 65536 bytes]\n"
             payload = payload[:MAX_ROUTE_INTERNAL_TRACEBACK_BYTES - len(marker)] + marker
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | BINARY_FLAGS |
+                 getattr(os, "O_NOFOLLOW", 0))
         descriptor = os.open(path, flags, 0o600)
         try:
             os.fchmod(descriptor, 0o600)
@@ -1647,7 +1649,8 @@ def write_private_bytes_noreplace(path: Path, payload: bytes) -> None:
     temporary = path.with_name(path.name + ".tmp-" + uuid.uuid4().hex)
     descriptor = -1
     try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             BINARY_FLAGS, 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             descriptor = -1
             stream.write(payload)
@@ -2102,7 +2105,8 @@ def read_private_owned_bytes(path: Path, maximum: int) -> bytes:
                 (hasattr(os, "getuid") and before.st_uid != os.getuid()) or
                 before.st_size < 0 or before.st_size > maximum):
             raise QualificationError("audio", "private-audio-file-rejected")
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        descriptor = os.open(path, os.O_RDONLY | BINARY_FLAGS |
+                             getattr(os, "O_NOFOLLOW", 0))
         try:
             opened = os.fstat(descriptor)
             if (opened.st_dev, opened.st_ino, opened.st_size, opened.st_mtime_ns) != (
@@ -4438,7 +4442,8 @@ def write_receipt(path: Path, receipt: dict[str, object]) -> None:
         raise QualificationError("receipt", "private-receipt-size-limit-exceeded")
     descriptor = -1
     try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             BINARY_FLAGS, 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             descriptor = -1
             stream.write(encoded)
@@ -5643,15 +5648,27 @@ def validate_input_replay_transport(manifest: dict[str, object], output: Path,
         transport.get("active_replay_sha256") == hashlib.sha256(active_bytes).hexdigest())
 
 
-def capture_file_identity(path: Path) -> tuple[int, int, int, int, int]:
+def capture_identity(info: os.stat_result) -> tuple[int, ...]:
+    """Identity fields that detect a capture swapped between lstat and open.
+
+    Windows reports creation time as st_ctime and can report it differently for
+    a path and an open handle, so that field is compared only on POSIX. Device,
+    inode, size and modification time still bind the file on every host.
+    """
+    if POSIX_PERMISSION_BITS:
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
+                info.st_ctime_ns)
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+def capture_file_identity(path: Path) -> tuple[int, ...]:
     try:
         info = path.lstat()
     except OSError as error:
         raise QualificationError("video", "capture-copy-verification-failed") from error
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         raise QualificationError("video", "capture-copy-verification-failed")
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
-            info.st_ctime_ns)
+    return capture_identity(info)
 
 
 def screenshot_png_inventory(directory: Path) -> dict[Path, tuple[int, int, int, int, int]]:
@@ -5689,10 +5706,10 @@ def read_capture_bytes_stable(path: Path) -> bytes:
         raise QualificationError("video", "frontend-capture-size-bound-exceeded")
     descriptor = -1
     try:
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        descriptor = os.open(path, os.O_RDONLY | BINARY_FLAGS |
+                             getattr(os, "O_NOFOLLOW", 0))
         opened = os.fstat(descriptor)
-        if (opened.st_dev, opened.st_ino, opened.st_size, opened.st_mtime_ns,
-                opened.st_ctime_ns) != before:
+        if capture_identity(opened) != before:
             raise QualificationError("video", "capture-copy-verification-failed")
         chunks = []
         total = 0
@@ -5704,8 +5721,7 @@ def read_capture_bytes_stable(path: Path) -> bytes:
             total += len(chunk)
         after_fd = os.fstat(descriptor)
         after_path = capture_file_identity(path)
-        after_identity = (after_fd.st_dev, after_fd.st_ino, after_fd.st_size,
-                          after_fd.st_mtime_ns, after_fd.st_ctime_ns)
+        after_identity = capture_identity(after_fd)
         if (total > MAX_CAPTURE_BYTES or after_identity != before or
                 after_path != before or total != before[2]):
             raise QualificationError("video", "capture-copy-verification-failed")
@@ -5940,9 +5956,7 @@ def take_capture(smoke, collector, keys, captures: Path, mask: int,
                 raise QualificationError(
                     "video", "capture-copy-verification-failed") from error
             if stat.S_ISREG(info.st_mode):
-                before_capture[path] = (
-                    info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
-                    info.st_ctime_ns)
+                before_capture[path] = capture_identity(info)
         if paused_frame_video_sequence is None:
             stored, binding = smoke.request_active_scene_screenshot(
                 collector, screenshot_directory, mask, timeout=timeout,
@@ -9292,7 +9306,8 @@ def _read_fresh_private_file(path: Path, maximum: int, *, exact_size: int | None
                 before_path.st_size < 0 or before_path.st_size > maximum or
                 (exact_size is not None and before_path.st_size != exact_size)):
             raise QualificationError("receipt", "fresh-state-private-file-invalid")
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        descriptor = os.open(path, os.O_RDONLY | BINARY_FLAGS |
+                             getattr(os, "O_NOFOLLOW", 0))
         before_fd = os.fstat(descriptor)
         identity = lambda item: (item.st_dev, item.st_ino, item.st_size,
                                  item.st_mtime_ns, item.st_mode, item.st_uid)
