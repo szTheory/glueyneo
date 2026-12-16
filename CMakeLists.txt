@@ -750,6 +750,7 @@ if(GLUEYNEO_BUILD_TESTS)
   )
   target_include_directories(libretro_callback_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libretro
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
   )
   glueyneo_use_build_identity(libretro_callback_test)
   glueyneo_use_build_info(libretro_callback_test)
@@ -766,6 +767,7 @@ if(GLUEYNEO_BUILD_TESTS)
   target_compile_definitions(libretro_callback_test PRIVATE $<$<PLATFORM_ID:Windows>:RARCH_DLL_IMPORT>)
   if(MSVC)
     target_compile_options(libretro_callback_test PRIVATE /W4 /WX)
+    target_link_libraries(libretro_callback_test PRIVATE glueyneo_mvs_zlib)
   else()
     target_compile_options(libretro_callback_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
