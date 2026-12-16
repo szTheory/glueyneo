@@ -117,6 +117,8 @@ jobs:
         shell: pwsh
         env:
           GLUEYNEO_CI_LANE: ${{ matrix.lane }}
+          # Bounded diagnostic excerpt for the Windows LB2 cluster triage.
+          GLUEYNEO_CTEST_DIAGNOSTIC_LIMIT: '64000'
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $install = & $vswhere -latest -products '*' -property installationPath

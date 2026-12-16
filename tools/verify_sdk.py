@@ -691,7 +691,28 @@ def redacted_failure_diagnostic(output: str, *, limit: int = 8000) -> str:
 
 
 CTEST_FAILURE_DIAGNOSTIC_LIMIT = 5000
+CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV = "GLUEYNEO_CTEST_DIAGNOSTIC_LIMIT"
+CTEST_FAILURE_DIAGNOSTIC_LIMIT_MAX = 64 * 1024
 CTEST_LAST_TEST_LOG_LIMIT = 64 * 1024 * 1024
+
+
+def ctest_failure_diagnostic_limit() -> int:
+    """Return the receipt excerpt bound, allowing a bounded operator override.
+
+    The default keeps failure receipts small enough to read and scan. A
+    diagnostic run may raise the bound through the environment to capture a
+    full traceback; the excerpt still passes the privacy detector, and the
+    override can only widen the bound, never shrink it.
+    """
+    raw = os.environ.get(CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV, "").strip()
+    if not raw:
+        return CTEST_FAILURE_DIAGNOSTIC_LIMIT
+    try:
+        value = int(raw)
+    except ValueError:
+        return CTEST_FAILURE_DIAGNOSTIC_LIMIT
+    return min(max(value, CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+               CTEST_FAILURE_DIAGNOSTIC_LIMIT_MAX)
 
 
 def ctest_last_test_path(argv: list[str], cwd: Path) -> Path:
@@ -861,11 +882,12 @@ def _bounded_ctest_failed_blocks(blocks: list[tuple[str, str]]) -> tuple[str, bo
     """Keep a bounded excerpt for each failure rather than clipping away middle tests."""
     if not blocks:
         return "", False
+    limit = ctest_failure_diagnostic_limit()
     headers = [f"Failed test: {name}\n" for name, _ in blocks]
     header_bytes = sum(len(header.encode("utf-8")) for header in headers)
     separator_bytes = 2 * (len(blocks) - 1)
     body_budget = max(
-        0, (CTEST_FAILURE_DIAGNOSTIC_LIMIT - header_bytes - separator_bytes) // len(blocks))
+        0, (limit - header_bytes - separator_bytes) // len(blocks))
     parts: list[str] = []
     truncated = False
     for header, (_, body) in zip(headers, blocks):
@@ -883,19 +905,20 @@ def _bounded_ctest_failed_blocks(blocks: list[tuple[str, str]]) -> tuple[str, bo
             body = clipped.decode("utf-8", errors="replace")
         parts.append(header + body)
     excerpt = "\n\n".join(parts)
-    if len(excerpt.encode("utf-8", errors="replace")) > CTEST_FAILURE_DIAGNOSTIC_LIMIT:
+    if len(excerpt.encode("utf-8", errors="replace")) > limit:
         # Large failure counts can leave too little room for bodies. Preserve
         # every named test deterministically; the row list remains untruncated.
-        excerpt = excerpt.encode("utf-8", errors="replace")[:CTEST_FAILURE_DIAGNOSTIC_LIMIT].decode(
+        excerpt = excerpt.encode("utf-8", errors="replace")[:limit].decode(
             "utf-8", errors="replace")
         truncated = True
-    return redacted_failure_diagnostic(excerpt, limit=CTEST_FAILURE_DIAGNOSTIC_LIMIT), truncated
+    return redacted_failure_diagnostic(excerpt, limit=limit), truncated
 
 
 def ctest_failure_diagnostics(output: str, last_test_path: Path, *,
                               last_test_log_current: bool = True,
                               last_test_log_signature: tuple[int, int, int, int, int] | None = None) -> dict[str, Any]:
     """Build a safe, bounded receipt from failed CTest blocks before the log is overwritten."""
+    limit = ctest_failure_diagnostic_limit()
     output_bytes = output.encode("utf-8", errors="replace")
     expected_names = _ctest_failed_names(output)
     source = "ctest-output"
@@ -940,22 +963,22 @@ def ctest_failure_diagnostics(output: str, last_test_path: Path, *,
             "failed_tests": failed_names or sorted(selected_blocks),
             "output_sha256": evidence.sha256_bytes(output_bytes),
             "output_bytes": len(output_bytes),
-            "output_excerpt_truncated": len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
-            "excerpt_truncated": truncated or len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
+            "output_excerpt_truncated": len(output_bytes) > limit,
+            "excerpt_truncated": truncated or len(output_bytes) > limit,
             "excerpt": excerpt,
         }
     names_summary = ", ".join(failed_names) if failed_names else "unknown"
     excerpt = redacted_failure_diagnostic(
         f"Failed CTest tests: {names_summary}. "
         "Captured output withheld because no failed-test block could be bound safely.",
-        limit=CTEST_FAILURE_DIAGNOSTIC_LIMIT)
+        limit=limit)
     return {
         "source": source,
         "last_test_log_status": last_test_log_status,
         "failed_tests": failed_names,
         "output_sha256": evidence.sha256_bytes(output_bytes),
         "output_bytes": len(output_bytes),
-        "output_excerpt_truncated": len(output_bytes) > CTEST_FAILURE_DIAGNOSTIC_LIMIT,
+        "output_excerpt_truncated": len(output_bytes) > limit,
         "excerpt_truncated": True,
         "excerpt": excerpt,
     }

@@ -992,6 +992,28 @@ class CtestLabelContractTests(unittest.TestCase):
                 verify_sdk.configured_mvs_importer_path(build)
 
 
+class CtestFailureDiagnosticLimitTests(unittest.TestCase):
+    def test_default_bound_applies_without_an_override(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV, None)
+            self.assertEqual(verify_sdk.ctest_failure_diagnostic_limit(),
+                             verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT)
+
+    def test_override_widens_the_bound_for_a_diagnostic_run(self) -> None:
+        with mock.patch.dict(os.environ,
+                             {verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV: "64000"}):
+            self.assertEqual(verify_sdk.ctest_failure_diagnostic_limit(), 64000)
+
+    def test_override_cannot_shrink_or_exceed_the_bound(self) -> None:
+        for value, expected in (("100", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+                                ("not-a-number", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+                                ("-5", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT),
+                                ("1048576", verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_MAX)):
+            with self.subTest(value=value), mock.patch.dict(
+                    os.environ, {verify_sdk.CTEST_FAILURE_DIAGNOSTIC_LIMIT_ENV: value}):
+                self.assertEqual(verify_sdk.ctest_failure_diagnostic_limit(), expected)
+
+
 class MvsLaneTests(unittest.TestCase):
     def test_build_matrix_report_rejects_nonobject_rows_before_sorting(self) -> None:
         result = subprocess.run(
