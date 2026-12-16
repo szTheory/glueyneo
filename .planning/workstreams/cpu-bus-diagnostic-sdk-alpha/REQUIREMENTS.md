@@ -23,7 +23,7 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 
 ### Regression and delivery
 
-- [ ] **REG-01**: The accepted Metal Slug X and Last Blade 2 routes, state/continuation contracts and per-instance isolation remain valid regression controls.
+- [x] **REG-01**: The accepted Metal Slug X and Last Blade 2 routes, state/continuation contracts and per-instance isolation remain valid regression controls.
 - [ ] **DEL-09**: An official v0.4 release publishes exact delivered artifacts (macOS arm64 player/core/info plus the existing platform packages) from the tested source, with anonymous-download verification and the bounded public-fixture route re-run against the delivered bytes.
 
 ## Out of Scope
@@ -44,7 +44,7 @@ Requirements for the v0.4 milestone. Each maps to exactly one roadmap phase.
 | PLAY-03 | Phase 12 | Complete |
 | PLAY-04 | Phase 13 | Complete |
 | CPU-01 | Phase 14 | Complete |
-| REG-01 | Phase 15 | Pending |
+| REG-01 | Phase 15 | Complete |
 | DEL-09 | Phase 15 | Pending |
 
 **Coverage:**

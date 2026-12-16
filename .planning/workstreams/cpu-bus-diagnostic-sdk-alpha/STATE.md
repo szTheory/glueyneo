@@ -4,18 +4,18 @@ milestone: v0.4
 milestone_name: Broad MVS compatibility
 current_phase: 15
 current_phase_name: Regression controls and official v0.4 release
-current_plan: 3
+current_plan: 4
 status: executing
-stopped_at: Completed 15-02-PLAN.md
-last_updated: "2026-12-16T01:35:46.395Z"
-last_activity: 2026-12-15
+stopped_at: Completed 15-03-PLAN.md
+last_updated: "2026-12-16T02:36:59.766Z"
+last_activity: 2026-12-16
 last_activity_desc: Phase 14 complete, transitioned to Phase 15
-state_head: fcdd4824e4db1b661c440ebde0336fdf6236df12
+state_head: 42755605c94330c303472a915cc7ef8cb7f48f93
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 17
-  completed_plans: 14
+  completed_plans: 15
   percent: 40
 ---
 
@@ -32,10 +32,10 @@ See shared [PROJECT.md](../../PROJECT.md), retained unchanged under the installe
 ## Current Position
 
 Phase: 15 (Regression controls and official v0.4 release) — EXECUTING
-Current Plan: 3
+Current Plan: 4
 Total Plans in Phase: 5
 Status: Ready to execute
-Last activity: 2026-12-16 — Plan 15-02 complete; MSX route/state controls and LB2 input-compatibility pass
+Last activity: 2026-12-16 — Plan 15-03 complete; LB2 route/audio/continuation/policies and isolation controls pass with known TSan/fuzz limits
 
 ### Deferred CI optimization — 2026-12-14
 
@@ -1006,6 +1006,7 @@ Historical metrics and accepted evidence remain in the v0.1/v0.2 archives.
 | Phase 14 P04 | 5min | 3 tasks | 3 files |
 | Phase 15 P01 | ~45min | 3 tasks | 12 files |
 | Phase 15 P02 | ~44min | 3 tasks | 4 files |
+| Phase 15 P03 | ~46min | 3 tasks | 0 files |
 
 ## Accepted Baseline Evidence and Limits
 
@@ -1313,6 +1314,10 @@ Historical next action: user release of GUIHOLD, followed by execute-phase. This
 - [Phase 15]: 15-02: rebuilt the isolated native state runner and the owned-release observation core at the frozen HEAD; both are private build artifacts, not tracked changes
 - [Phase 15]: 15-02: the MSX recovery-only stage supplies notification/retry/sentinel/recovery; the full campaign alone writes an incomplete report
 - [Phase 15]: 15-02: REG-01 stays Pending because 15-03 owns the LB2 route/audio/continuation/policies and isolation controls
+- [Phase 15]: 15-03: used a byte-identical private phase09 copy of the phase15 route manifest because the audio binding validator requires the task01 manifest under local/qualification/phase09; the original phase15 manifest and overlay are unchanged.
+- [Phase 15]: 15-03: rebuilt build/owned-debug-isolated/sdk_state_process at HEAD 42755605 and re-acquired input-compatibility in phase15-input-compat-run4 because the 15-02 receipt bound the older runner digest.
+- [Phase 15]: 15-03: accepted the TSan sdk_isolation 60.41 s timeout at the unchanged 60 s bound and the mvs_import_fuzz_corpus 180 s timeout as known environmental/pre-existing limits; dedicated isolation CTests and the ASan/UBSan lane are the isolation evidence.
+- [Phase 15]: 15-03: public-bound evidence is path-free; the audio receipt shared_screenshot_directory and task01 binding path fields are private-only tool-contract fields under ignored local/ and never enter a tracked sink.
 
 ### Blockers
 
@@ -1484,8 +1489,8 @@ running the command.
 
 ## Session
 
-**Last session:** 2026-12-16T01:35:46.108Z
-**Stopped at:** Completed 15-02-PLAN.md
+**Last session:** 2026-12-16T02:36:58.943Z
+**Stopped at:** Completed 15-03-PLAN.md
 **Resume file:** None
 
 ## Phase 08 Safety Stop (2026-11-01): Current-Source Guest-Run Fault

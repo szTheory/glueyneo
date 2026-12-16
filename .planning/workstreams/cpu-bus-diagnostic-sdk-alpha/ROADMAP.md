@@ -98,7 +98,7 @@ Plans:
 - [ ] Re-prove MSX/LB2 routes, state/continuation and isolation as regression controls.
 - [ ] Publish the official v0.4 release from tested source with exact delivered artifacts, anonymous-download verification and the delivered-byte public route.
 
-**Plans:** 2/5 plans executed
+**Plans:** 3/5 plans executed
 
 Plans:
 **Wave 1**
@@ -108,7 +108,7 @@ Plans:
 - [x] 15-02-PLAN.md — Build frozen-HEAD controls, allocate fresh manifests, and re-prove the MSX route and state/continuation
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 15-03-PLAN.md — Re-prove LB2 route/audio/continuation/policies and per-instance isolation
+- [x] 15-03-PLAN.md — Re-prove LB2 route/audio/continuation/policies and per-instance isolation
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 15-04-PLAN.md — Protected PR, full CI at the tested head, no-bypass merge and the milestone-merge no-op
