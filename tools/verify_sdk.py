@@ -3127,11 +3127,12 @@ def suite_matrix() -> dict[str, Any]:
 
 
 def collect_audio_call_lane(preset: str) -> dict[str, Any]:
-    # The sanitizer build of mvs_import_fuzz_corpus has a documented 600-second
-    # CTest allowance for the same corpus; the wrapper must outlive that bound.
-    # The normal debug corpus keeps its unchanged 180-second CTest bound inside
-    # the 300-second wrapper.
-    timeout = 900 if preset == "sdk-asan-ubsan" else 300
+    # The sanitizer build of mvs_import_fuzz_corpus has a documented 900-second
+    # CTest allowance for the same corpus; the wrapper outlives that bound by 60
+    # seconds so a timeout still yields the bounded CTest diagnostic. The normal
+    # debug corpus keeps its unchanged 300-second CTest bound inside the
+    # 300-second wrapper.
+    timeout = 960 if preset == "sdk-asan-ubsan" else 300
     result = run(["ctest", "--preset", preset, "--verbose", "--output-on-failure", "--no-tests=error",
                   "-R", "^(mvs_audio_call_corpus|mvs_import_fuzz_corpus)$"], timeout=timeout)
     expected = {"mvs_audio_call_corpus", "mvs_import_fuzz_corpus"}

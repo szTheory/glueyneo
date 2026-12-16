@@ -1133,9 +1133,12 @@ if(GLUEYNEO_BUILD_TESTS)
     # The sanitizer build is substantially slower. The normal bound is 300
     # seconds: the corpus measured 108.2 s on an M-series macOS host and hit the
     # former 180 s bound at 180.05 s on a hosted linux-clang runner (run
-    # 49859472133), so 180 s is below the measured cost. Only the sanitizer lane
-    # gets a longer allowance for the same corpus.
-    set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 600)
+    # 49859472133), so 180 s is below the measured cost. The sanitizer lane
+    # completed its whole suite in 576.9 s on one hosted run and hit the former
+    # 600 s corpus bound at 600.12 s on the next (run 49913811352), so 600 s
+    # left no headroom for runner variance; 900 s keeps the same corpus and
+    # assertions.
+    set_tests_properties(mvs_import_fuzz_corpus PROPERTIES TIMEOUT 900)
   endif()
   add_test(NAME mvs_audio_call_corpus COMMAND mvs_import_fuzz
     --audio-calls "${GLUEYNEO_PUBLIC_SOUND_FIXTURE}")
