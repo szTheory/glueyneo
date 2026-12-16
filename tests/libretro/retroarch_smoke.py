@@ -36,6 +36,18 @@ import private_paths  # noqa: E402
 
 
 BINARY_FLAGS = getattr(os, "O_BINARY", 0)
+POSIX_PERMISSION_BITS = os.name == "posix"
+
+
+def owner_only_mode(mode: int, mask: int = 0o077) -> bool:
+    """True when the host reports no group/other permission bits for this mode.
+
+    Windows does not model POSIX group/other bits, so the owner-identity half
+    of these predicates is already guarded with hasattr(os, "getuid"); guard the
+    mode half the same way so the portable harness logic runs on every host.
+    """
+    return not POSIX_PERMISSION_BITS or not (mode & mask)
+
 
 EXPECTED_VERSION = "1.22.2"
 EXPECTED_EXECUTABLE_SHA256 = (
@@ -1696,7 +1708,7 @@ def preserve_private_unclassified_state(directory: Path, native_state: bytes) ->
     effective_uid = getattr(os, "geteuid", None)
     current_uid = effective_uid() if effective_uid is not None else None
     if (stat_module.S_ISLNK(root_info.st_mode) or not stat_module.S_ISDIR(root_info.st_mode) or
-            root_info.st_mode & 0o077 or
+            not owner_only_mode(root_info.st_mode) or
             (current_uid is not None and root_info.st_uid != current_uid)):
         raise SmokeBlocked("state-container", "private state evidence workspace is not owner-only")
     descriptor = -1
@@ -1997,7 +2009,7 @@ def _is_private_ignored_phase09_workspace(candidate: Path,
                 stat_module.S_ISLNK(info.st_mode)):
             return False
         if current == private_prefix or current.is_relative_to(private_prefix):
-            if (info.st_mode & 0o077 or
+            if (not owner_only_mode(info.st_mode) or
                     (hasattr(os, "getuid") and info.st_uid != os.getuid())):
                 return False
         current = current.parent
@@ -2025,7 +2037,7 @@ def private_public_state_workspace(report_value: Path | None) -> tuple[Path, Pat
         root_candidate, repository)
     if (stat_module.S_ISLNK(root_stat.st_mode) or not root.is_dir() or
             (inside_repository and not approved_private_output) or
-            root_stat.st_mode & 0o077 or not os.access(root, os.W_OK)):
+            not owner_only_mode(root_stat.st_mode) or not os.access(root, os.W_OK)):
         raise SmokeBlocked(
             "preflight", "private frontend workspace must be outside Git or inside the owner-only ignored Phase 09 output area")
     report = report_value if report_value.is_absolute() else (Path.cwd() / report_value)
@@ -3068,7 +3080,7 @@ def write_private_bsv_replay(path: Path, callback_masks: list[int], *,
         raise SmokeBlocked("input", "owned process-local replay path is unavailable") from error
     if before is not None:
         if (not retire_existing or not stat_module.S_ISREG(before.st_mode) or
-                stat_module.S_ISLNK(before.st_mode) or before.st_mode & 0o077 or
+                stat_module.S_ISLNK(before.st_mode) or not owner_only_mode(before.st_mode) or
                 (hasattr(os, "getuid") and before.st_uid != os.getuid())):
             raise SmokeBlocked("input", "process-local replay replacement was not authorized")
         old = read_private_regular_file(path, PROCESS_LOCAL_REPLAY_MAX_BYTES)
@@ -3083,7 +3095,7 @@ def write_private_bsv_replay(path: Path, callback_masks: list[int], *,
             raise SmokeBlocked("input", "process-local replay archive is unavailable") from error
         if (not stat_module.S_ISDIR(archive_info.st_mode) or
                 stat_module.S_ISLNK(archive_info.st_mode) or
-                archive_info.st_mode & 0o077 or
+                not owner_only_mode(archive_info.st_mode) or
                 (hasattr(os, "getuid") and archive_info.st_uid != os.getuid())):
             raise SmokeBlocked("input", "process-local replay archive is not private")
         archived_path = archive_directory / f"{path.name}.{old_digest[:16]}.halted"
@@ -3240,7 +3252,7 @@ class OwnedActiveSceneInput:
             directory_info = self.replay_path.parent.stat()
         except OSError as error:
             raise SmokeBlocked("input", "private process-local replay directory is unavailable") from error
-        if directory_info.st_mode & 0o077 or (
+        if not owner_only_mode(directory_info.st_mode) or (
                 hasattr(os, "getuid") and directory_info.st_uid != os.getuid()):
             raise SmokeBlocked("identity", "process-local replay directory is not owner-only")
         self.verify_runtime_state_path()
@@ -3352,7 +3364,7 @@ def retire_private_bsv_replay(path: Path, expected_sha256: str) -> str:
     except OSError as error:
         raise SmokeBlocked("input", "halted process-local replay is unavailable") from error
     if (not stat_module.S_ISREG(info.st_mode) or stat_module.S_ISLNK(info.st_mode) or
-            info.st_mode & 0o077 or
+            not owner_only_mode(info.st_mode) or
             (hasattr(os, "getuid") and info.st_uid != os.getuid())):
         raise SmokeBlocked("input", "halted process-local replay is not a private regular file")
     encoded = read_private_regular_file(path, PROCESS_LOCAL_REPLAY_MAX_BYTES)
@@ -3366,7 +3378,7 @@ def retire_private_bsv_replay(path: Path, expected_sha256: str) -> str:
         raise SmokeBlocked("input", "process-local replay archive is unavailable") from error
     if (not stat_module.S_ISDIR(archive_info.st_mode) or
             stat_module.S_ISLNK(archive_info.st_mode) or
-            archive_info.st_mode & 0o077 or
+            not owner_only_mode(archive_info.st_mode) or
             (hasattr(os, "getuid") and archive_info.st_uid != os.getuid())):
         raise SmokeBlocked("input", "process-local replay archive is not private")
     destination = archive_directory / f"{path.name}.{expected_sha256[:16]}.halted"
@@ -9049,7 +9061,7 @@ def _private_catalog_path(path: Path, *, directory: bool) -> None:
         info = path.lstat()
         kind = stat_module.S_ISDIR if directory else stat_module.S_ISREG
         if (not kind(info.st_mode) or path.absolute() != path.resolve(strict=True) or
-                (hasattr(os, "getuid") and info.st_uid != os.getuid()) or info.st_mode & 0o077):
+                (hasattr(os, "getuid") and info.st_uid != os.getuid()) or not owner_only_mode(info.st_mode)):
             raise SmokeBlocked("identity", "private core catalog path is not owner-only and direct")
     except OSError as error:
         raise SmokeBlocked("identity", "private core catalog path is unavailable") from error
@@ -9138,7 +9150,7 @@ def _continuation_work_tree(work: Path, savefiles: Path, *,
         directory.mkdir(mode=0o700)
     if not system.exists():
         system.mkdir(mode=0o700)
-    if system.is_symlink() or not system.is_dir() or system.stat().st_mode & 0o077:
+    if system.is_symlink() or not system.is_dir() or not owner_only_mode(system.stat().st_mode):
         raise SmokeBlocked("identity", "isolated frontend system directory is not private")
     config = write_frontend_config(
         work, captures, savefiles=savefiles, savestates=savestates,

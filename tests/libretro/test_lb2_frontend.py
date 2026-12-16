@@ -1408,7 +1408,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                 "glueyneo: MVS audio frame: " +
                 f"{sequence} {mask} 202752 2 0 " + "0 " * 13 + "\n")
         log_path = work.parent / "process-output.log"
-        log_path.write_text("".join(log_rows), encoding="utf-8")
+        log_path.write_text("".join(log_rows), encoding="utf-8", newline="\n")
         log_path.chmod(0o600)
         receipt_path = output / route.RECEIPT_NAME
         receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
@@ -1676,7 +1676,7 @@ class LB2FrontendContractTests(unittest.TestCase):
                     "glueyneo: MVS audio frame: " +
                     f"{sequence} {mask} 202752 2 0 " + "0 " * 13 + "\n")
             log_path = child_work / "process-output.log"
-            log_path.write_text("".join(log_rows), encoding="utf-8")
+            log_path.write_text("".join(log_rows), encoding="utf-8", newline="\n")
             log_path.chmod(0o600)
 
             recording_path = captures / "frontend-audio-callback.wav"
@@ -7012,7 +7012,7 @@ class LB2FrontendContractTests(unittest.TestCase):
             parsed = smoke.parse_frontend_audio_capture(
                 wav_path, owned_directory=wav_path.parent,
                 started_ns=recording["capture_started_ns"],
-                finished_ns=time.time_ns() + 1_000_000)
+                finished_ns=time.time_ns() + 1_000_000_000)
             recording.update({key: parsed[key] for key in recording if key in parsed})
             recording["source_recording_sha256"] = parsed["recording_sha256"]
             receipt["runs"]["omission"] = child
@@ -7843,7 +7843,6 @@ class LB2FrontendContractTests(unittest.TestCase):
         captures.mkdir(parents=True, mode=0o700)
         restart_dir.mkdir(mode=0o700)
         work.mkdir(parents=True, mode=0o700)
-        start_ns = time.time_ns()
         initial = captures / "frontend-audio-callback.wav"
         with wave.open(str(initial), "wb") as target:
             target.setnchannels(2)
@@ -7851,6 +7850,9 @@ class LB2FrontendContractTests(unittest.TestCase):
             target.setframerate(48000)
             target.writeframes(b"")
         initial.chmod(0o600)
+        # Derive the window from the written file so a coarse Windows clock
+        # tick cannot make the fresh recording look stale.
+        start_ns = initial.stat().st_mtime_ns
         samples = []
         for index in range(120):
             samples.extend((index + 10, -(index + 10)))
