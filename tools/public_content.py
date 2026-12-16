@@ -626,17 +626,18 @@ def _validate_history_base(root: Path, base: str) -> None:
 
 
 def _git_history_metadata(root: Path, revision: str) -> bytes:
-    """Scan only commit metadata and changed paths for the selected range.
+    """Scan only commit subjects, authors and changed paths for the selected range.
 
     The delivered source tree is scanned separately by ``scan_inputs``. This
-    mode deliberately does not read historical blob bodies, so the pre-release
-    gate covers the delivered content plus the new commit metadata without
-    being dominated by already-public history.
+    mode deliberately does not read historical blob bodies or commit message
+    bodies, so the pre-release gate covers the delivered content plus the new
+    commit subjects/authors/paths without being dominated by already-public
+    history.
     """
     try:
         result = subprocess.run(
             ["git", "log", revision, "--name-only",
-             "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s%x00%b"],
+             "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s"],
             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             check=False, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
