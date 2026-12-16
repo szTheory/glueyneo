@@ -53,6 +53,36 @@ per-lane compiler caching with a preserved cold-build control; (4) raise the
 three-lane release matrices from 2 to 3 while keeping publication serialized.
 Apply at a boundary where the affected phase verification can be refreshed.
 
+### Deferred CI optimization — 2026-12-16 (PR #19)
+
+Measured on run `49903987977` (head `b13a4bd4`): critical path 1086.5 s
+(windows-msvc); lane durations linux-clang 431.7 s, fuzz 143.6 s, sanitizer
+576.9 s, linux-gcc 595.5 s, macOS 763.3 s, windows 1086.5 s; 60.0
+runner-minutes. With `max-parallel: 2` the six lanes run in three waves, so four
+lanes sit queued while two run, and `fail-fast: false` on PRs means every lane
+finishes even after a failure. `ci-policy` runs only after all lanes, so the
+required aggregate is the last signal (~20 min). Proposed follow-up, applied
+after the v0.4 release boundary when verification can be refreshed:
+(1) raise the matrix `max-parallel` from 2 to 6 (memory permitting) and update
+the `tests/workflow/test_ci_policy.py` contract assertion; expected PR wall
+clock approaches the ~18-min Windows lane with no summed-minute increase;
+(2) run the `mvs_import_fuzz_corpus` fuzz pass in the dedicated fuzz lane only
+and keep a short importer smoke in the general matrix lanes — the same corpus
+currently runs in five lanes (four matrix lanes plus fuzz); measure before
+removing, and keep the sanitizer corpus;
+(3) surface failures earlier with a sub-2-minute static/policy job (classify,
+ci-policy controls, public-content) ahead of the matrix, and consider PR-only
+fail-fast for non-required lanes;
+(4) evaluate per-lane compiler caching (sccache) for the 18-min Windows lane,
+preserving a cold-build control;
+(5) measure CTest `jobs: 2 -> 4` for non-sanitizer presets before changing it;
+(6) raise the three-lane release matrices from 2 to 3 while keeping publication
+serialized.
+Applied during Phase 15 (not deferred): the ci-policy checkout now fetches full
+history (adds ~4 s) so the delta base is present; the sanitizer corpus CTest
+bound is 900 s with a 960 s wrapper after a 600.12 s hosted timeout; the normal
+corpus keeps its 300 s bound.
+
 ### Phase 12 execution complete — 2026-12-14
 
 Plans 12-01 (CMP.W/L An,Dn + native route), 12-02 (replay callback, observation
