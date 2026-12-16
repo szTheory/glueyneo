@@ -2719,11 +2719,13 @@ def history_allowlist_check_applies(source_root: Path, repository: Path, head: s
     """Why the pull request freshness check applies, or None when it cannot apply (G7WR-02).
 
     The check applies whenever `docs/history-allowlist.json` differs from `base` (a failed diff counts as
-    a change), and whenever any listed revision is an ancestor of `head`, which holds on the pre-ship
-    branch whose history the rows come from, whatever file the pull request touches: a disposition
-    row, a receipt, a rights item or a rights file's bytes can each make the shipped allowlist stale.
-    It does not apply to an unchanged allowlist none of whose rows is in this history, which is every
-    pull request after the milestone squash merge; there `check` refuses by design and a voided row is
+    a change), and whenever any listed revision is an ancestor of `head` but not of `base`, which holds
+    on the pre-ship branch whose history the rows come from, whatever file the pull request touches: a
+    disposition row, a receipt, a rights item or a rights file's bytes can each make the shipped
+    allowlist stale. Rows already reachable from `base` are public history, not rows this pull request
+    introduces, so they do not make the check apply. That covers both post-squash pull requests, where
+    the rows are history-absent, and pull requests after a milestone merge commit, where the rows stay
+    reachable from the merged base. `check` refuses by design on squashed history and a voided row is
     strict, so `--check-docs` is the gate. No history-independent staleness check is added (G8IN-01):
     after the squash an unrefreshed edit to a listed rights file already fails the tolerated branch's
     digest check, a refreshed row cites a main commit and is evaluated strictly, and an orphaned row is
@@ -2734,8 +2736,11 @@ def history_allowlist_check_applies(source_root: Path, repository: Path, head: s
         raise RuntimeError("history allowlist base is not a revision or branch name")
     if _git_exit(repository, ["diff", "--quiet", base, head, "--", HISTORY_ALLOWLIST.as_posix()]) != 0:
         return f"{HISTORY_ALLOWLIST.as_posix()} differs from {base}"
-    for _kind, _key, revision in sorted(
-            load_history_allowlist(source_root, repository=repository, head=head).rows):
+    allowlist = load_history_allowlist(source_root, repository=repository, head=head)
+    reachable_from_base = _rows_reachable_from(allowlist, repository, base)
+    for kind, key, revision in sorted(allowlist.rows):
+        if (kind, key, revision) in reachable_from_base:
+            continue
         if _revision_relation(repository, revision, head) == "ancestor":
             return f"listed revision {revision[:12]} is in this history"
     return None
