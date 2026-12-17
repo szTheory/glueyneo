@@ -235,7 +235,7 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $install = & $vswhere -latest -products '*' -property installationPath
           if (-not $install) { throw 'Visual Studio with MSVC was not found' }
-          $command = 'call "' + $install + '\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && python build/release-tools/tools/release_manifest.py build --repo . --commit "${{ needs.release-control.outputs.commit }}" --source-archive "build/release-source/glueyneo-source-$env:RELEASE_VERSION.tar.gz" --output-dir build/release-assets'
+          $command = 'call "' + $install + '\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && python build/release-tools/tools/release_manifest.py build --repo . --commit "${{ needs.release-control.outputs.commit }}" --source-archive "build/release-source/glueyneo-source-${{ needs.release-control.outputs.version }}.tar.gz" --output-dir build/release-assets'
           cmd.exe /d /s /c $command
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

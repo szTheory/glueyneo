@@ -275,6 +275,8 @@ class ReleaseIdentityTests(unittest.TestCase):
         build_job = workflow.split('\n  build-release:\n', 1)[1].split('\n  stage-release:\n', 1)[0]
         self.assertIn('name: release-source-archive', build_job)
         self.assertIn('path: build/release-source', build_job)
+        self.assertNotIn('$env:RELEASE_VERSION', build_job)
+        self.assertIn('glueyneo-source-${{ needs.release-control.outputs.version }}.tar.gz', build_job)
         ci = (ROOT / '.github/workflows/ci.yml').read_text()
         platform = (ROOT / '.github/workflows/platform-regression.yml').read_text()
         self.assertIn('Record Windows MSVC matrix lane and release consumers', platform)
