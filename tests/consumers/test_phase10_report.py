@@ -40,6 +40,8 @@ FORBIDDEN_PATTERNS = (
 
 class Phase10ReportTests(unittest.TestCase):
     def setUp(self) -> None:
+        if not REPORT.is_file():
+            self.skipTest("planning tree is not in the public checkout")
         self.text = REPORT.read_text(encoding="utf-8")
         self.phase_text = PHASE_REPORT.read_text(encoding="utf-8")
 

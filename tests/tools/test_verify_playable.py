@@ -1663,7 +1663,8 @@ class ConsumerInputTest(DocumentationCopies, unittest.TestCase):
             self.copy_documentation(Path(temporary))
             playable.check_docs(Path(temporary))
 
-    @unittest.skipUnless(has_bound_documentation_history(), "needs a parent commit and allowlist base for review binding")
+    @unittest.skipUnless(has_bound_documentation_history() and (ROOT / playable.FRONTEND_EVIDENCE).is_file(),
+                         "needs the private frontend evidence receipt")
     def test_check_docs_accepts_complete_status_generated_from_tracked_receipt(self) -> None:
         with tempfile.TemporaryDirectory(prefix="playable-docs-evidence-") as temporary:
             self.copy_documentation_with_evidence(Path(temporary))
@@ -1757,7 +1758,8 @@ class ConsumerInputTest(DocumentationCopies, unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "inventory digest does not match"):
                 playable.load_frontend_evidence(clone)
 
-    @unittest.skipUnless(has_bound_documentation_history(), "needs a parent commit and allowlist base for review binding")
+    @unittest.skipUnless(has_bound_documentation_history() and (ROOT / playable.FRONTEND_EVIDENCE).is_file(),
+                         "needs the private frontend evidence receipt")
     def test_check_docs_requires_generated_status_to_match_evidence(self) -> None:
         cases = (
             ("evidence with pending block", self.copy_documentation, True, "status block does not match"),
@@ -1866,7 +1868,8 @@ class EvidenceBindingTest(DocumentationCopies, unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "cannot be bound to committed bytes"):
                     playable.check_docs(source_root)
 
-    @unittest.skipUnless(has_bound_documentation_history(), "needs HEAD^ and the history allowlist base")
+    @unittest.skipUnless(has_bound_documentation_history() and (ROOT / playable.FRONTEND_EVIDENCE).is_file(),
+                         "needs the private frontend evidence receipt")
     def test_explicit_repository_binds_the_copied_evidence(self) -> None:
         with tempfile.TemporaryDirectory(prefix="playable-bound-") as temporary:
             source_root = Path(temporary)

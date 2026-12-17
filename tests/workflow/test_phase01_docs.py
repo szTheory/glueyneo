@@ -37,7 +37,10 @@ def markdown_link_targets(markdown):
 class WorkflowDocsControls(unittest.TestCase):
     def setUp(self):
         self.readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.roadmap = (ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-ROADMAP.md").read_text(encoding="utf-8")
+        roadmap = ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha/milestones/v0.1-ROADMAP.md"
+        if not roadmap.is_file():
+            self.skipTest("planning tree is not in the public checkout")
+        self.roadmap = roadmap.read_text(encoding="utf-8")
 
     def check_navigation(self, readme, roadmap):
         self.assertIn(ADMISSION_STATUS, roadmap, "current admission status missing")
