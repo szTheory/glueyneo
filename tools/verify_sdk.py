@@ -18,6 +18,11 @@ import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def planning_available() -> bool:
+    """True when the private planning tree is present (local full gate)."""
+    return (ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha").is_dir()
 BUILD = ROOT / "build/sdk-debug"
 TREE = BUILD / "verify-sdk"
 LOG_DIR = BUILD / "verify-sdk/logs"
@@ -3437,6 +3442,13 @@ unittest.TextTestRunner.run = counted_run
         ))
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         for name, expected_ids in FRONTEND_WORKFLOW_TEST_IDS.items():
+            if name == "test_phase08_prohibitions.py" and not planning_available():
+                # The prohibition control reads private Phase 08 plan text. CI runs
+                # without the planning tree; the local full gate still runs it.
+                reports[name] = {"outcome": "not-run", "cases": 0, "assertions": 0,
+                                 "reason": "planning tree is not in the public checkout",
+                                 "named_tests": []}
+                continue
             command = [sys.executable, "-m", "unittest", "discover",
                        "-s", "tests/workflow", "-p", name, "-v"]
             started = time.monotonic()

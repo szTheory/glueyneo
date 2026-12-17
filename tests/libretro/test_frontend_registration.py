@@ -209,7 +209,8 @@ class FrontendRegistrationTests(unittest.TestCase):
                    "# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n")
             outputs.append(subprocess.CompletedProcess([], 0, tap))
 
-        with mock.patch.object(VERIFY.subprocess, "run", side_effect=outputs) as runner, \
+        with mock.patch.object(VERIFY, "planning_available", return_value=True), \
+                mock.patch.object(VERIFY.subprocess, "run", side_effect=outputs) as runner, \
                 mock.patch.object(VERIFY, "preserve_output", return_value="a" * 64):
             report = VERIFY.run_frontend_workflow_controls()
         expected_report = set(VERIFY.FRONTEND_WORKFLOW_TEST_IDS)
@@ -259,6 +260,7 @@ class FrontendRegistrationTests(unittest.TestCase):
             mutations.append((0, block + "\nFRONTEND_WORKFLOW_RESULT " + json.dumps(candidate)))
         for returncode, output in mutations:
             with self.subTest(returncode=returncode, output=output[-100:]), \
+                    mock.patch.object(VERIFY, "planning_available", return_value=True), \
                     mock.patch.object(VERIFY.subprocess, "run", return_value=
                                       subprocess.CompletedProcess([], returncode, output)), \
                     mock.patch.object(VERIFY, "preserve_output", return_value="a" * 64), \
