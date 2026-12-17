@@ -628,7 +628,7 @@ def check_public_content_handoff() -> tuple[int, int]:
         (artifact_dir / "matrix-logs.json").write_bytes(evidence.canonical_bytes(matrix_log_report))
         matrix_dir = Path(temp) / "matrix"
         matrix_dir.mkdir()
-        for lane in evidence.REQUIRED_MATRIX_LANES:
+        for lane in evidence.PULL_REQUEST_MATRIX_LANES:
             os_name, compiler_ids, architectures = evidence.MATRIX_LANE_IDENTITY[lane]
             row = {
                 "lane": lane, "compiler": {"id": next(iter(compiler_ids)), "version": "18.1"},
@@ -893,8 +893,8 @@ def main() -> int:
 
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     for required in (
-        "pull_request:", "push:", "permissions:\n  contents: read", "max-parallel: 2",
-        "if: always()", "linux-clang", "linux-gcc", "macos-appleclang", "windows-msvc",
+        "pull_request:", "push:", "permissions:\n  contents: read", "max-parallel: 4",
+        "if: always()", "linux-clang", "linux-gcc",
         "linux-clang-sanitizer", "linux-clang-fuzz",
         "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
         "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
@@ -906,6 +906,16 @@ def main() -> int:
         "tests/workflow/test_ci_policy.py --hosted",
     ):
         expect(required in workflow, f"workflow omitted required contract: {required}")
+    platform = (ROOT / ".github/workflows/platform-regression.yml").read_text(encoding="utf-8")
+    for required in ("schedule:", "workflow_dispatch:", "windows-msvc", "macos-appleclang",
+                     "--suite matrix --lane windows-msvc", "--suite matrix --lane macos-appleclang"):
+        expect(required in platform, f"platform workflow omitted required contract: {required}")
+    expect("macos-appleclang" not in workflow and "windows-msvc" not in workflow,
+           "pull-request CI must stay Linux only")
+    release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    for required in ("macos-arm64", "windows-x86_64", "linux-x86_64",
+                     "needs: [release-control, stage-release, verify-downloaded-release]"):
+        expect(required in release, f"release workflow omitted platform gate: {required}")
     expect('--history-base "$SDK_HISTORY_BASE"' in workflow and
            "--history-revision=--all" not in workflow,
            "hosted public-content must scan the delivered source plus delta metadata, not full history")
@@ -993,7 +1003,7 @@ def main() -> int:
     revision = "a" * 40
     with tempfile.TemporaryDirectory(prefix="ci-matrix-test-") as temp:
         matrix_dir = Path(temp)
-        for lane in evidence.REQUIRED_MATRIX_LANES:
+        for lane in evidence.PULL_REQUEST_MATRIX_LANES:
             os_name, compiler_ids, architectures = evidence.MATRIX_LANE_IDENTITY[lane]
             row = {
                 "lane": lane, "compiler": {"id": next(iter(compiler_ids)), "version": "18.1"},

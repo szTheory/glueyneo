@@ -39,6 +39,7 @@ Planning is a nested private Git repository at `.planning/`, ignored by this pub
 - Prefer branches and PRs, protected green main, current-revision checks and an independent review pass. Triage relevant open issues/PRs at milestone start and shipping. Do not bypass protections or treat stale green checks as approval.
 - Automate repeatable verification and release tasks within the authorized workflow step. In addition to the user's workflow/model checkpoints, surface unavailable credentials/account decisions or physical evidence that actually requires human involvement. Keep the unverified claim narrow and continue independent work within the approved step.
 - Keep CI small and reliable. Measure critical path and runner-minutes, remove duplicate preparation, bound parallelism by memory, and cache only when it helps. Retain cold builds and fail-safe change classification.
+- Pull-request CI is Linux only. macOS and Windows run on the scheduled platform workflow when `main` changes, and must pass before a release; the release workflow builds and verifies all three platforms before publication.
 - Bind releases to tested commits and artifacts. Stage complete releases before publication; verify token/event behavior. Keep untrusted PR execution separate from signing/publishing authority.
 
 ## Public repository hygiene

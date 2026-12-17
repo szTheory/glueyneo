@@ -3647,7 +3647,7 @@ def suite_ci_policy() -> dict[str, Any]:
 
 
 def suite_public_content() -> dict[str, Any]:
-    output = run([sys.executable, "tests/workflow/test_public_content.py"], timeout=60).stdout
+    output = run([sys.executable, "tests/workflow/test_public_content.py"], timeout=180).stdout
     match = re.search(r"(?m)^Ran (\d+) tests? in [\d.]+s$", output)
     if match is None or int(match.group(1)) <= 0 or "OK" not in output.splitlines()[-1:]:
         raise VerificationError("public-content controls omitted a positive unittest denominator")

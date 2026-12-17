@@ -1815,8 +1815,6 @@ class DeliveryWorkflowTests(unittest.TestCase):
         expected_depths = {
             "linux-clang": 0,
             "linux-gcc": 1,
-            "macos-appleclang": 1,
-            "windows-msvc": 1,
             "linux-clang-sanitizer": 0,
             "linux-clang-fuzz": 1,
         }
