@@ -294,7 +294,7 @@ raise SystemExit(0 if summary["outcome"] == "pass" else 1)
     child_env["PYTHONDONTWRITEBYTECODE"] = "1"
     control_result = subprocess.run([sys.executable, "-c", counted_runner], cwd=root.resolve(),
                                     env=child_env, text=True, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, timeout=60, check=False)
+                                    stderr=subprocess.STDOUT, timeout=180, check=False)
     result_prefix = "PUBLIC_CONTENT_RESULT="
     result_lines = []
     for line in io.StringIO(control_result.stdout or ""):

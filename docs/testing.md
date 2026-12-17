@@ -106,7 +106,7 @@ test ran eight Debug/Release pairs with 176 assertions. These are local
 Darwin arm64 / AppleClang measurements, not a claim about other toolchains.
 
 The required state suite is also part of the existing Linux Clang matrix job,
-which already runs on matrix-suite changes. CI keeps the existing two-runner
+which already runs on matrix-suite changes. CI keeps a four-lane
 parallel limit and fail-closed path classifier: an unavailable or invalid diff
 selects every job. Unknown path classification is covered by `ci-policy`.
 
