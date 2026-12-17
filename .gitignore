@@ -20,6 +20,10 @@ __pycache__/
 /private-corpus/
 /private-results/
 
+# Private planning repository: a nested git repository with its own remote.
+# It is not part of the public tree; sync it with .planning/sync.sh.
+/.planning/
+
 # Regenerable OpenGSD research retrieval cache
 /.planning/research/.cache/
 
