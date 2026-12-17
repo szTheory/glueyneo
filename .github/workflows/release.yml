@@ -134,10 +134,6 @@ jobs:
         with:
           ref: ${{ needs.release-control.outputs.commit }}
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: release-source-archive
-          path: build/release-source
       - name: Check out trusted release packaging helper
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -184,6 +180,10 @@ jobs:
         with:
           ref: ${{ needs.release-control.outputs.commit }}
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-source-archive
+          path: build/release-source
       - name: Run exact-commit SDK matrix and installed consumers
         if: runner.os != 'Windows'
         env:
