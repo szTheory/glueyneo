@@ -4303,14 +4303,20 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
     def test_g7wr_02_ci_mode_checks_every_pre_ship_pull_request(self) -> None:
         """On the pre-ship branch the check applies even when the allowlist file is unchanged."""
         fx = self.on_feature()
-        (fx.repo / "docs/history-allowlist.json").write_text(self.generate(fx.repo, base="main"), encoding="utf-8")
+        generated = self.generate(fx.repo, base="main")
+        (fx.repo / "docs/history-allowlist.json").write_text(generated, encoding="utf-8")
         self.commit(fx.repo, "allowlist", "docs/history-allowlist.json")
-        # A base holding the identical allowlist file: the check still applies through the listed rows.
-        reason = playable.history_allowlist_check_applies(fx.repo, fx.repo, "HEAD", "HEAD")
+        # A base holding the identical allowlist bytes but not the listed pre-ship revisions: the check
+        # still applies through the rows.
+        self.git(fx.repo, "checkout", "-q", "main")
+        (fx.repo / "docs/history-allowlist.json").write_text(generated, encoding="utf-8")
+        mirror = self.commit(fx.repo, "mirror allowlist", "docs/history-allowlist.json")
+        self.git(fx.repo, "checkout", "-q", "feature")
+        reason = playable.history_allowlist_check_applies(fx.repo, fx.repo, "HEAD", mirror)
         self.assertIsNotNone(reason)
         self.assertIn("listed revision", reason)
-        status, out, _err = self.run_cli(fx.repo, "--history-allowlist", "ci", "--base", fx.B)
-        self.assertEqual(status, 0, out)
+        status, out, err = self.run_cli(fx.repo, "--history-allowlist", "ci", "--base", mirror)
+        self.assertEqual(status, 0, f"{out}\n{err}")
         self.assertIn("History allowlist check applies", out)
         self.assertIn("History allowlist is current", out)
         # A later pull request edits a pinned disposition row but not the allowlist: it must fail.
@@ -4342,6 +4348,37 @@ class SquashMergeHistoryTest(DocumentationCopies, unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             self.run_cli(root, "--history-allowlist", "ci")
         self.assertEqual(caught.exception.code, 2)
+
+    def test_g7wr_02_ci_mode_after_a_milestone_merge_commit(self) -> None:
+        """Rows reachable from the merged base are public history and do not make the check apply."""
+        with tempfile.TemporaryDirectory(prefix="playable-merge-") as temporary:
+            repo = Path(temporary) / "repo"
+            repo.mkdir()
+            self.git(repo, "init", "-q", "-b", "main")
+            (repo / "base.txt").write_text("base\n", encoding="utf-8")
+            base = self.commit(repo, "base", "base.txt")
+            self.git(repo, "checkout", "-q", "-b", "feature")
+            (repo / "tests").mkdir()
+            (repo / "tests/a.txt").write_text("one\n", encoding="utf-8")
+            f1 = self.commit(repo, "f1", "tests/a.txt")
+            (repo / "docs").mkdir()
+            (repo / "docs/history-allowlist.json").write_text(json.dumps({
+                "schema": 1, "scope": "first-playable-game milestone branch pre-ship records",
+                "base_revision": base,
+                "rows": [{"kind": "rights", "key": "tests/a.txt", "revision": f1,
+                          "pin": "0" * 64}]}, indent=1), encoding="utf-8")
+            self.commit(repo, "allowlist", "docs/history-allowlist.json")
+            # A milestone merge commit keeps the pre-ship row reachable from main, unlike a squash.
+            self.git(repo, "checkout", "-q", "main")
+            self.git(repo, "merge", "--no-ff", "-q", "-m", "merge feature", "feature")
+            self.git(repo, "checkout", "-q", "-b", "later")
+            (repo / "notes.txt").write_text("notes\n", encoding="utf-8")
+            self.commit(repo, "notes", "notes.txt")
+            self.assertIsNone(
+                playable.history_allowlist_check_applies(repo, repo, "HEAD", "main"))
+            status, out, _err = self.run_cli(repo, "--history-allowlist", "ci", "--base", "main")
+            self.assertEqual(status, 0, out)
+            self.assertIn("does not apply", out)
 
     def test_g7in_01_check_docs_reports_unanchored_allowlist_first(self) -> None:
         """An unresolvable base_revision (as in a shallow clone) is reported before any other docs check."""
