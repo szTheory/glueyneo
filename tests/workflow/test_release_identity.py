@@ -270,6 +270,11 @@ class ReleaseIdentityTests(unittest.TestCase):
         self.assertIn('source-archive:', workflow)
         self.assertIn('release-source-archive', workflow)
         self.assertIn('--source-archive', workflow)
+        source_job = workflow.split('\n  source-archive:\n', 1)[1].split('\n  build-release:\n', 1)[0]
+        self.assertNotIn('download-artifact', source_job)
+        build_job = workflow.split('\n  build-release:\n', 1)[1].split('\n  stage-release:\n', 1)[0]
+        self.assertIn('name: release-source-archive', build_job)
+        self.assertIn('path: build/release-source', build_job)
         ci = (ROOT / '.github/workflows/ci.yml').read_text()
         platform = (ROOT / '.github/workflows/platform-regression.yml').read_text()
         self.assertIn('Record Windows MSVC matrix lane and release consumers', platform)
