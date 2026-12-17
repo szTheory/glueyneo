@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/szTheory/glueyneo/compare/v0.4.0...v0.4.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **release:** expand the Windows source-archive version path ([1afa0b8](https://github.com/szTheory/glueyneo/commit/1afa0b86fc37ecc7368b795f2829372357a2b468))
+* **release:** expand the Windows source-archive version path ([c7957b9](https://github.com/szTheory/glueyneo/commit/c7957b9e5ee00acd6e5ed1b2a682ac118805073d))
+
 ## [0.4.0](https://github.com/szTheory/glueyneo/compare/v0.2.3...v0.4.0) (2026-12-17)
 
 
