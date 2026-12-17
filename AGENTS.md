@@ -7,6 +7,7 @@ Planning is a nested private Git repository at `.planning/`, ignored by this pub
 
 ## Engineering
 
+- Give disposable output a per-task temporary directory. Before pausing or finishing, close task-owned test processes, keep required evidence, and remove obsolete scratch files, test reports, traces, caches created for the task, and disposable resources. Verify cleanup. Preserve user files, active services, and shared caches. Apply this across projects and sessions.
 - Keep owned runtime code and selected runtime dependencies in C by default. The user approved a narrow exception for evaluating/admitting the C++14 `ymfm` YM2610 dependency in `first-playable-game`, behind a private C interface and subject to source/state, isolation, deterministic timing and build evidence. Prefer C for future replacements without making a rewrite a milestone prerequisite. C17, target-based CMake, CTest and a small pinned Unity dependency remain initial defaults; prove actual platform support.
 - Keep the native core independent of frontend, filesystem, audio device, graphics API, network, secrets and wall clock. Use opaque per-instance state and explicit ownership, buffers, errors and deterministic time.
 - Audit reused CPU/audio code for every mutable global, callback, initialization race and state field. A context API alone does not establish reentrancy. Keep third-party changes small, pinned, licensed and documented.
