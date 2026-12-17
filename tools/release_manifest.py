@@ -428,20 +428,14 @@ def build_player_archive(repo: Path, static_prefix: Path, output_dir: Path, stag
     return archive_name, digest
 
 
-def build_archives(repo: Path, commit: str, output_dir: Path,
-                   workspace_dir: Path | None = None) -> dict[str, object]:
+def build_source_archive(repo: Path, commit: str, output_dir: Path,
+                         workspace_dir: Path | None = None) -> Path:
+    """Build the exact-commit source archive once, for every platform job to share."""
     repo = repo.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     commit, version = read_commit(repo, commit)
-    source_name = f"glueyneo-source-{version}.tar.gz"
-    system = {"darwin": "macos", "windows": "windows"}.get(platform.system().lower(), platform.system().lower())
-    machine = {"amd64": "x86_64", "x86-64": "x86_64", "aarch64": "arm64"}.get(
-        platform.machine().lower(), platform.machine().lower())
-    sdk_name = f"glueyneo-sdk-{version}-{system}-{machine}.tar.gz"
-    source_archive = output_dir / source_name
-    sdk_archive = output_dir / sdk_name
-
-    with tempfile.TemporaryDirectory(prefix="glueyneo-release-",
+    source_archive = output_dir / f"glueyneo-source-{version}.tar.gz"
+    with tempfile.TemporaryDirectory(prefix="glueyneo-source-",
                                      dir=workspace_parent(workspace_dir)) as temp_name:
         work = Path(temp_name)
         raw_tar = work / "source.tar"
@@ -452,13 +446,40 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
         if archive.returncode:
             raise ReleaseError(f"git archive failed: {archive.stderr.decode(errors='replace')}")
         raw_tar.write_bytes(archive.stdout)
-        # Repackage members with normalized ownership and timestamps.
         safe_extract_raw_tar(raw_tar, work / "source-tree")
         write_archive(work / "source-tree", source_archive, "")
         write_digest(source_archive)
+    return source_archive
 
+
+def build_archives(repo: Path, commit: str, output_dir: Path,
+                   workspace_dir: Path | None = None,
+                   source_archive: Path | None = None) -> dict[str, object]:
+    repo = repo.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    commit, version = read_commit(repo, commit)
+    source_name = f"glueyneo-source-{version}.tar.gz"
+    system = {"darwin": "macos", "windows": "windows"}.get(platform.system().lower(), platform.system().lower())
+    machine = {"amd64": "x86_64", "x86-64": "x86_64", "aarch64": "arm64"}.get(
+        platform.machine().lower(), platform.machine().lower())
+    sdk_name = f"glueyneo-sdk-{version}-{system}-{machine}.tar.gz"
+    if source_archive is None:
+        shared_source = build_source_archive(repo, commit, output_dir, workspace_dir)
+    else:
+        provided = source_archive.resolve()
+        if provided.name != source_name or not provided.is_file():
+            raise ReleaseError("provided source archive is missing or misnamed for this release")
+        shared_source = output_dir / source_name
+        if provided != shared_source:
+            shutil.copyfile(provided, shared_source)
+        write_digest(shared_source)
+    sdk_archive = output_dir / sdk_name
+
+    with tempfile.TemporaryDirectory(prefix="glueyneo-release-",
+                                     dir=workspace_parent(workspace_dir)) as temp_name:
+        work = Path(temp_name)
         extracted = work / "extracted-source"
-        safe_extract(source_archive, extracted)
+        safe_extract(shared_source, extracted)
         source_root = extracted / "glueyneo-source"
         sdk_root = work / "sdk-tree"
         sdk_root.mkdir()
@@ -596,6 +617,13 @@ def main() -> int:
     build.add_argument("--output-dir", type=Path, required=True)
     build.add_argument("--workspace-dir", type=Path,
                        help="existing absolute temporary parent (defaults to RUNNER_TEMP, then system temp)")
+    build.add_argument("--source-archive", type=Path,
+                       help="shared source archive built once for every platform job")
+    source = subparsers.add_parser("source", help="build only the exact-commit source archive")
+    source.add_argument("--commit", required=True, help="full immutable Git commit ID")
+    source.add_argument("--repo", type=Path, default=Path.cwd())
+    source.add_argument("--output-dir", type=Path, required=True)
+    source.add_argument("--workspace-dir", type=Path)
     release_manifest_cmd = subparsers.add_parser("release-manifest", help="manifest the four staged release archives")
     release_manifest_cmd.add_argument("--commit", required=True)
     release_manifest_cmd.add_argument("--version", required=True)
@@ -604,8 +632,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "build":
-            result = build_archives(args.repo, args.commit, args.output_dir, args.workspace_dir)
+            result = build_archives(args.repo, args.commit, args.output_dir, args.workspace_dir,
+                                    args.source_archive)
             print(json.dumps({"outcome": "pass", **result}, sort_keys=True))
+        elif args.command == "source":
+            archive = build_source_archive(args.repo, args.commit, args.output_dir, args.workspace_dir)
+            print(json.dumps({"outcome": "pass", "source_archive": archive.name}, sort_keys=True))
         elif args.command == "release-manifest":
             resolved, version = read_commit(args.repo, args.commit)
             if args.version != version:
