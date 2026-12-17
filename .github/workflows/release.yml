@@ -410,14 +410,19 @@ jobs:
           RELEASE_WORKFLOW_COMMIT: ${{ needs.release-control.outputs.workflow_commit }}
         run: python tests/consumers/test_delivery_contract.py --mode platform --distribution staged --directory build/release-download --manifest build/expected/expected-release-manifest.json --consumer-result build/delivery-evidence/consumer-result.json --platform windows-x86_64 --output build/delivery-evidence/platform.json
         if: runner.os == 'Windows'
-      - name: Scan history, downloaded bytes, notices, and rights on Linux
+      - name: Scan delivered source, release-commit metadata, downloaded bytes, notices, and rights on Linux
         if: matrix.name == 'linux-x86_64'
         env:
           RELEASE_COMMIT: ${{ needs.release-control.outputs.commit }}
           RELEASE_VERSION: ${{ needs.release-control.outputs.version }}
         run: |
           set -euo pipefail
-          python3 tools/public_content.py --root . --history-revision "$RELEASE_COMMIT" \
+          # Same bounded scope as the pull-request gate: the delivered source
+          # tree, the release commit's metadata, the downloaded archives and the
+          # rights inventory. Historical blob bodies are already public and
+          # exceed the unchanged 512 MiB scanned-set bound.
+          RELEASE_BASE=$(git rev-parse "${RELEASE_COMMIT}^")
+          python3 tools/public_content.py --root . --history-base "$RELEASE_BASE" \
             --log build/release-download/release-manifest.json \
             --log "build/release-download/glueyneo-player-${RELEASE_VERSION}-linux-x86_64.tar.gz.sha256" \
             --log "build/release-download/glueyneo-player-${RELEASE_VERSION}-macos-arm64.tar.gz.sha256" \

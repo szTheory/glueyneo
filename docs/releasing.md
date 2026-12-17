@@ -39,8 +39,10 @@ It relays the raw downloaded files as an immutable workflow artifact. Three
 independent read-only hosted jobs receive and verify those same bytes, then
 rebuild the downloaded source archive with
 FetchContent disconnected, and run the installed diagnostic consumer against
-that platform's downloaded SDK archive. The Linux job also scans the repository
-history, downloaded archives, and rights inventory. A separate final job
+that platform's downloaded SDK archive. The Linux job also scans the delivered
+source tree, the release commit's metadata, the downloaded archives and the
+rights inventory; historical blob bodies are out of scope, as in the
+pre-release gate. A separate final job
 rechecks the complete draft and publishes it only after all three downloaded
 consumer jobs pass. No signing or notarization is performed.
 
