@@ -582,11 +582,11 @@
       {
         "path": ".github/workflows/release.yml",
         "bytes": 42965,
-        "sha256": "26cd1da59b372d6e5979672698306fc97a2d30ed2aff994ce61ba4dc23fdc288",
+        "sha256": "862e9f8ebcaaaed9f6ab7e38ffa865ad0d8103f986841f1ea74593dc54412dd6",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "9684c4b487cdb9ff1db75975767d7319a0e411d5"
+        "source_revision": "655e138907066a84cf242eb0ab242caeede7815e"
       },
       {
         "path": "CMakeLists.txt",
@@ -1076,12 +1076,12 @@
       },
       {
         "path": "tests/workflow/test_release_identity.py",
-        "bytes": 17760,
-        "sha256": "cca9295ada7d30a5283fc0602bd6264ecffeb14b70a2d837120aa9299ce5a330",
+        "bytes": 18150,
+        "sha256": "e56423a2297320db8983afd04949c5e74c9a4f9aa287fa4fd1bdae70e623ecf5",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "059286fc730c626e973ed03da34c11ce43651109"
+        "source_revision": "655e138907066a84cf242eb0ab242caeede7815e"
       },
       {
         "path": "tests/workflow/test_release_recovery.py",
