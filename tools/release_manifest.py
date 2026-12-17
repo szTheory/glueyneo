@@ -537,7 +537,7 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
             shutil.copy2(source_root / original, example / "source" / packaged)
         player_name, player_sha256 = build_player_archive(
             repo, sdk_root / "static", output_dir, work / "player-tree", commit=commit,
-            version=version, source_archive=source_archive,
+            version=version, source_archive=shared_source,
             platform_name=f"{system}-{machine}")
         installed_files = [p for p in sorted(sdk_root.rglob("*")) if p.is_file()]
         assets = [{"path": p.relative_to(sdk_root).as_posix(), "size": p.stat().st_size,
@@ -553,7 +553,7 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
             "configuration": "Release",
             "cmake": cmake_version,
             "compiler": compiler,
-            "source_archive": {"name": source_name, "sha256": sha256_file(source_archive)},
+            "source_archive": {"name": source_name, "sha256": sha256_file(shared_source)},
             "assets": assets,
         }
         (sdk_root / "artifact-manifest.json").write_bytes(canonical_json(manifest))
@@ -561,7 +561,7 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
         write_digest(sdk_archive)
     return {"source": source_name, "sdk": sdk_name, "player": player_name,
             "commit": commit, "version": version,
-            "source_sha256": sha256_file(source_archive), "sdk_sha256": sha256_file(sdk_archive),
+            "source_sha256": sha256_file(shared_source), "sdk_sha256": sha256_file(sdk_archive),
             "player_sha256": player_sha256}
 
 
