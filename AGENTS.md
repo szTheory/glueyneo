@@ -2,6 +2,9 @@
 
 Glueyneo is a portable C Neo Geo MVS/AES emulation core. Phase 01 accepted the owned C17 backend for its bounded diagnostic subset; no broad hardware/platform compatibility is qualified yet. Begin with .planning/PROJECT.md and the active GSD workstream's STATE.md, REQUIREMENTS.md and ROADMAP.md under `.planning/workstreams/<name>/` (or the root `.planning/` files in flat mode). Use .planning/preparation/README.md to find dated evidence and DECISIONS.md for decision provenance; current canonical documents own active scope. Do not treat proposed designs or historical sibling-project receipts as implemented behavior.
 
+Planning is a nested private Git repository at `.planning/`, ignored by this public tree; run
+`.planning/sync.sh` to commit and push it.
+
 ## Engineering
 
 - Keep owned runtime code and selected runtime dependencies in C by default. The user approved a narrow exception for evaluating/admitting the C++14 `ymfm` YM2610 dependency in `first-playable-game`, behind a private C interface and subject to source/state, isolation, deterministic timing and build evidence. Prefer C for future replacements without making a rewrite a milestone prerequisite. C17, target-based CMake, CTest and a small pinned Unity dependency remain initial defaults; prove actual platform support.

@@ -303,6 +303,8 @@ class SinkTest(unittest.TestCase):
         self.assertNotIn("glueyneo", json.dumps(record))
 
     def test_frontend_evidence_rejects_a_division_slash_home_path(self) -> None:
+        if not (ROOT / playable.FRONTEND_EVIDENCE).is_file():
+            self.skipTest("private frontend evidence is not in the public checkout")
         summary = json.loads((ROOT / playable.FRONTEND_EVIDENCE).read_text(encoding="utf-8"))
         playable.validate_frontend_evidence(summary)
         summary["os"] = "macOS " + HOME.replace("/", "\u2215") + "/build"

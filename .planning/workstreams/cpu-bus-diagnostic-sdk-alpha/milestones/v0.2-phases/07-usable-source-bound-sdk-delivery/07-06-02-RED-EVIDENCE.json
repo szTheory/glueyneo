@@ -1,9 +1,0 @@
-{
-  "command": "python3 -m unittest discover -s /private/tmp/glueyneo-tdd-red.QIWtQd -p test_ci_policy.py -k test_exact_example_inventory",
-  "exitCode": 1,
-  "output": "E\n======================================================================\nERROR: test_exact_example_inventory (test_ci_policy.ExampleRoutingTests.test_exact_example_inventory)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/glueyneo-tdd-red.QIWtQd/test_ci_policy.py\", line 51, in test_exact_example_inventory\n    self.assertEqual(verify_sdk.EXAMPLE_CTEST_CASES, expected)\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'verify_sdk' has no attribute 'EXAMPLE_CTEST_CASES'\n\n----------------------------------------------------------------------\nRan 1 test in 0.1s\n\nFAILED (errors=1)\n",
-  "targetTest": "test_exact_example_inventory",
-  "targetFile": "tests/workflow/test_ci_policy.py",
-  "expected": "verify_sdk exposes an exact nonempty continuation and persistence CTest inventory, and rejects missing, duplicate or zero observed cases.",
-  "actual": "The regression fails because verify_sdk does not define EXAMPLE_CTEST_CASES or validate_example_inventory."
-}

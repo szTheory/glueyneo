@@ -1,1 +1,0 @@
-No external API integration: Phase 05 builds the native MVS media path, board, owned 68000, device emulation and local qualification tooling; the only "API" mention is the read-only MediaWiki API route that tools/mvs/check_sources.py uses to re-fetch pinned NeoGeo Development Wiki revisions as source evidence, which is not a product integration.

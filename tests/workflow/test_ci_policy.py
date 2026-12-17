@@ -971,9 +971,9 @@ def main() -> int:
            "published support docs must identify the exact released source and tag")
     # Hosted observations supersede the former unknown rows only for the exact
     # recorded source and identities. Keep the release/authority boundary above.
-    if not hosted:
-        hosted_paths = sorted((ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha").rglob(
-            "03-CI-HOSTED-RECEIPT.json"))
+    planning_root = ROOT / ".planning/workstreams/cpu-bus-diagnostic-sdk-alpha"
+    if not hosted and planning_root.is_dir():
+        hosted_paths = sorted(planning_root.rglob("03-CI-HOSTED-RECEIPT.json"))
         expect(len(hosted_paths) == 1, "exactly one canonical hosted CI observation must be available")
         hosted_receipt = evidence.load_canonical_json(hosted_paths[0].read_bytes(),
                                                       label="hosted CI observation")

@@ -1,9 +1,0 @@
-{
-  "command": "python3 /private/tmp/glueyneo-tdd-red.fjFSvN/test_check_package.py DocumentationClosureTest.test_missing_notice_fails_with_a_named_reason",
-  "exitCode": 1,
-  "output": "F\n======================================================================\nFAIL: test_missing_notice_fails_with_a_named_reason (__main__.DocumentationClosureTest.test_missing_notice_fails_with_a_named_reason)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/glueyneo-tdd-red.fjFSvN/test_check_package.py\", line 166, in test_missing_notice_fails_with_a_named_reason\n    with self.assertRaisesRegex(check_package.CheckError, \"missing notice\"):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: CheckError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.010s\n\nFAILED (failures=1)\n",
-  "targetTest": "test_missing_notice_fails_with_a_named_reason",
-  "targetFile": "tests/consumers/test_check_package.py",
-  "expected": "stage_documentation_project rejects a missing third-party license notice with a named CheckError.",
-  "actual": "The targeted assertion failed because CheckError was not raised for a missing ymfm license."
-}
