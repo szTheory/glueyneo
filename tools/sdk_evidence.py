@@ -270,7 +270,7 @@ def validate_matrix_report(report: Any, *,
     for field in ("cold_build_seconds", "critical_path_seconds", "runner_minutes"):
         require(_positive_finite(cost.get(field)), "matrix-invalid-duration", f"{field} must be positive and measured")
     durations = cost.get("job_durations_seconds")
-    require(isinstance(durations, list) and len(durations) == len(REQUIRED_MATRIX_LANES)
+    require(isinstance(durations, list) and len(durations) == len(required_lanes)
             and all(_positive_finite(value) for value in durations),
             "matrix-invalid-duration", "cost must retain one positive duration for every required lane")
     require(abs(cost["critical_path_seconds"] - max(durations)) < 0.001,
