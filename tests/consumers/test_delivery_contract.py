@@ -1859,7 +1859,8 @@ class DeliveryWorkflowTests(unittest.TestCase):
 
     def test_private_ref_exclusion_uses_exact_sanitized_public_revision(self) -> None:
         verify = workflow_job("verify-downloaded-release")
-        self.assertIn('--history-revision "$RELEASE_COMMIT"', verify)
+        self.assertIn('RELEASE_BASE=$(git rev-parse "${RELEASE_COMMIT}^")', verify)
+        self.assertIn('--history-base "$RELEASE_BASE"', verify)
         self.assertNotIn("--history-revision HEAD", verify)
         self.assertNotIn("--history-revision --all", verify)
 
