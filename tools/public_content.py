@@ -364,6 +364,8 @@ def scan_bytes(data: bytes, location: str) -> dict[str, Any]:
     source_path = location.removeprefix("glueyneo-source/")
     if re.fullmatch(r"glueyneo-sdk-[^/]+/(?:static|shared)/share/licenses/Glueyneo/zlib/LICENSE", location):
         source_path = "third_party/zlib/LICENSE"
+    if re.fullmatch(r"glueyneo-player-[^/]+/licenses/zlib/LICENSE", location):
+        source_path = "third_party/zlib/LICENSE"
     disposition = SOURCE_FINDING_DISPOSITIONS.get((source_path, digest))
     disposed = rules.intersection(disposition["rules"]) if disposition else set()
     rules -= disposed
