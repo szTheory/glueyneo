@@ -449,7 +449,7 @@ def produce_public_content(root: Path, *, source_revision: str, history_base: st
 
 def assemble_aggregate(results: dict[str, Any], selected: dict[str, Any],
                        matrix_dir: Path) -> dict[str, Any]:
-    from sdk_evidence import (EvidenceError, build_matrix_report, canonical_bytes,
+    from sdk_evidence import (EvidenceError, PULL_REQUEST_MATRIX_LANES, build_matrix_report, canonical_bytes,
                               load_canonical_json, sha256_bytes)
 
     planned = set(selected.get("selected_jobs", []))
@@ -461,7 +461,8 @@ def assemble_aggregate(results: dict[str, Any], selected: dict[str, Any],
             row = load_canonical_json(path.read_bytes(), label="matrix lane receipt")
             matrix_rows.append(row)
         try:
-            matrix_summary = build_matrix_report(matrix_rows)
+            matrix_summary = build_matrix_report(
+                matrix_rows, required_lanes=PULL_REQUEST_MATRIX_LANES)
             if matrix_summary["source_revision"] != results.get("source_revision"):
                 raise EvidenceError("matrix-revision-mismatch", "matrix receipts do not bind to the tested event SHA")
             jobs[MATRIX_JOB].update(lane_count=len(matrix_rows),

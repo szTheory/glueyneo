@@ -89,6 +89,11 @@ REQUIRED_MATRIX_LANES = (
     "linux-clang", "linux-gcc", "macos-appleclang", "windows-msvc",
     "linux-clang-sanitizer", "linux-clang-fuzz",
 )
+# Pull-request CI is Linux only; macOS and Windows run on the scheduled
+# platform lane and must pass before a release, not on every pull request.
+PULL_REQUEST_MATRIX_LANES = (
+    "linux-clang", "linux-gcc", "linux-clang-sanitizer", "linux-clang-fuzz",
+)
 MATRIX_LANE_IDENTITY = {
     "linux-clang": ("Linux", {"Clang"}, {"x86_64", "AMD64"}),
     "linux-gcc": ("Linux", {"GNU"}, {"x86_64", "AMD64"}),
@@ -197,7 +202,8 @@ def _positive_finite(value: Any) -> bool:
             and value > 0 and value < float("inf"))
 
 
-def validate_matrix_report(report: Any) -> None:
+def validate_matrix_report(report: Any, *,
+                           required_lanes: tuple[str, ...] = REQUIRED_MATRIX_LANES) -> None:
     """Validate exact observed lane identities, outcomes and measured CI cost."""
     require(isinstance(report, dict), "matrix-malformed", "matrix report must be an object")
     require(report.get("schema_version") == MATRIX_SCHEMA_VERSION,
@@ -211,12 +217,12 @@ def validate_matrix_report(report: Any) -> None:
     for row in lanes:
         require(isinstance(row, dict), "matrix-lane-malformed", "each lane must be an object")
         name = row.get("lane")
-        require(name in REQUIRED_MATRIX_LANES and name not in by_name,
+        require(name in required_lanes and name not in by_name,
                 "matrix-lane-duplicate", "lane name is unknown or duplicated")
         by_name[name] = row
-    require(set(by_name) == set(REQUIRED_MATRIX_LANES),
+    require(set(by_name) == set(required_lanes),
             "matrix-missing-lane", "matrix must preserve every required platform and control lane")
-    for name in REQUIRED_MATRIX_LANES:
+    for name in required_lanes:
         row = by_name[name]
         outcome = row.get("outcome")
         require(outcome in OUTCOMES, "matrix-outcome-invalid", "lane outcome is outside the declared vocabulary")
@@ -424,7 +430,8 @@ def matrix_lane_from_environment(lane: str, verification: dict[str, Any],
     return lane_record
 
 
-def build_matrix_report(lanes: list[dict[str, Any]]) -> dict[str, Any]:
+def build_matrix_report(lanes: list[dict[str, Any]], *,
+                        required_lanes: tuple[str, ...] = REQUIRED_MATRIX_LANES) -> dict[str, Any]:
     """Aggregate per-job receipts without converting unknowns into support."""
     require(isinstance(lanes, list), "matrix-lanes-missing", "matrix lanes must be an array")
     require(all(isinstance(row, dict) for row in lanes), "matrix-lane-malformed",
@@ -445,7 +452,7 @@ def build_matrix_report(lanes: list[dict[str, Any]]) -> dict[str, Any]:
             "runner_id": "per-lane runner identities in lane rows",
         },
     }
-    validate_matrix_report(report)
+    validate_matrix_report(report, required_lanes=required_lanes)
     return report
 
 

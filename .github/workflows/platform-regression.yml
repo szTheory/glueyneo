@@ -1,0 +1,96 @@
+name: Platform regression
+
+# macOS and Windows do not gate pull requests. They run here on a schedule
+# (and on demand) when main has changed, and the release workflow builds and
+# verifies all three platforms before publication.
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glueyno-platform-regression
+  cancel-in-progress: false
+
+jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/platform-regression.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          if [ "$last" = "$GITHUB_SHA" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "main is unchanged since the last successful platform run"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  platform-matrix:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - lane: windows-msvc
+            runner: windows-2025
+            fetch_depth: 1
+          - lane: macos-appleclang
+            runner: macos-15
+            fetch_depth: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ matrix.fetch_depth }}
+          persist-credentials: false
+      - name: Record macOS AppleClang matrix lane
+        if: matrix.lane == 'macos-appleclang'
+        shell: bash
+        env:
+          GLUEYNEO_CI_LANE: macos-appleclang
+          MATRIX_SUITE: matrix
+          MATRIX_LANE: macos-appleclang
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/sdk
+          python3 tools/verify_sdk.py --suite matrix --lane macos-appleclang --output evidence/sdk/matrix-macos-appleclang.json
+      - name: Record Windows MSVC matrix lane and release consumers
+        if: matrix.lane == 'windows-msvc'
+        shell: pwsh
+        env:
+          GLUEYNEO_CI_LANE: windows-msvc
+          GLUEYNEO_CTEST_DIAGNOSTIC_LIMIT: '262144'
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products '*' -property installationPath
+          if (-not $install) { throw 'Visual Studio with MSVC was not found' }
+          New-Item -ItemType Directory -Force evidence/sdk | Out-Null
+          $matrix = 'call "' + $install + '\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && python tools/verify_sdk.py --suite matrix --lane windows-msvc --output evidence/sdk/matrix-windows-msvc.json'
+          cmd.exe /d /s /c $matrix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $consumer = 'call "' + $install + '\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && python tools/verify_sdk.py --suite release-consumer'
+          cmd.exe /d /s /c $consumer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: platform-lane-${{ matrix.lane }}
+          path: evidence/sdk/matrix-${{ matrix.lane }}.json
+          if-no-files-found: ignore
+          retention-days: 7
