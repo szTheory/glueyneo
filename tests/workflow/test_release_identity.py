@@ -268,8 +268,9 @@ class ReleaseIdentityTests(unittest.TestCase):
         self.assertIn('python tests/consumers/test_release_consumer.py --verify-downloaded', workflow)
         self.assertIn('player-core-system-info', (ROOT / 'tests/consumers/test_release_consumer.py').read_text())
         ci = (ROOT / '.github/workflows/ci.yml').read_text()
-        self.assertIn('Verify Windows release archives and relocated consumers', ci)
-        self.assertIn('&& python tools/verify_sdk.py --suite release-consumer', ci)
+        platform = (ROOT / '.github/workflows/platform-regression.yml').read_text()
+        self.assertIn('Record Windows MSVC matrix lane and release consumers', platform)
+        self.assertIn('&& python tools/verify_sdk.py --suite release-consumer', platform)
         self.assertIn('python3 tools/verify_sdk.py --suite release-recovery', ci)
 
 

@@ -54,15 +54,9 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include:
-          - lane: windows-msvc
-            runner: windows-2025
-            suite: matrix
-            cc: ""
-            cxx: ""
-            fetch_depth: 1
           - lane: linux-clang-sanitizer
             runner: ubuntu-24.04
             suite: sanitizer
@@ -81,12 +75,6 @@ jobs:
             cc: gcc
             cxx: g++
             fetch_depth: 1
-          - lane: macos-appleclang
-            runner: macos-15
-            suite: matrix
-            cc: ""
-            cxx: ""
-            fetch_depth: 1
           - lane: linux-clang-fuzz
             runner: ubuntu-24.04
             suite: fuzz
@@ -100,7 +88,6 @@ jobs:
           fetch-depth: ${{ matrix.fetch_depth }}
           persist-credentials: false
       - name: Record matrix lane and measured identity (sanitizer lane verifies installed consumers)
-        if: runner.os != 'Windows'
         shell: bash
         env:
           CC: ${{ matrix.cc }}
@@ -112,31 +99,6 @@ jobs:
           set -euo pipefail
           mkdir -p evidence/sdk
           python3 tools/verify_sdk.py --suite "$MATRIX_SUITE" --lane "$MATRIX_LANE" --output "evidence/sdk/matrix-${MATRIX_LANE}.json"
-      - name: Record Windows MSVC matrix lane
-        if: matrix.lane == 'windows-msvc'
-        shell: pwsh
-        env:
-          GLUEYNEO_CI_LANE: ${{ matrix.lane }}
-          # Bounded diagnostic excerpt for the Windows LB2 cluster triage.
-          GLUEYNEO_CTEST_DIAGNOSTIC_LIMIT: '262144'
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $install = & $vswhere -latest -products '*' -property installationPath
-          if (-not $install) { throw 'Visual Studio with MSVC was not found' }
-          New-Item -ItemType Directory -Force evidence/sdk | Out-Null
-          $command = 'call "' + $install + '\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && python tools/verify_sdk.py --suite matrix --lane windows-msvc --output evidence/sdk/matrix-windows-msvc.json'
-          cmd.exe /d /s /c $command
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify Windows release archives and relocated consumers
-        if: matrix.lane == 'windows-msvc'
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $install = & $vswhere -latest -products '*' -property installationPath
-          if (-not $install) { throw 'Visual Studio with MSVC was not found' }
-          $command = 'call "' + $install + '\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 && python tools/verify_sdk.py --suite release-consumer'
-          cmd.exe /d /s /c $command
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify bumped release archives and exact consumer versions
         if: matrix.lane == 'linux-clang'
         shell: bash

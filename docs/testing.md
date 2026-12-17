@@ -106,7 +106,7 @@ test ran eight Debug/Release pairs with 176 assertions. These are local
 Darwin arm64 / AppleClang measurements, not a claim about other toolchains.
 
 The required state suite is also part of the existing Linux Clang matrix job,
-which already runs on matrix-suite changes. CI keeps the existing two-runner
+which already runs on matrix-suite changes. CI keeps a four-lane
 parallel limit and fail-closed path classifier: an unavailable or invalid diff
 selects every job. Unknown path classification is covered by `ci-policy`.
 
@@ -898,9 +898,11 @@ passed the archive checks and all three downloaded consumers before publishing.
 The archive compiler profiles were GNU 13.3.0 on Linux x86_64 (`ubuntu-24.04`),
 AppleClang 17.0.0.17000013 on macOS arm64 (`macos-15`), and MSVC 19.51.36260.0
 on Windows x86_64 (`windows-2025`, Windows SDK 10.0.26100.0); the Windows
-archive build uses Ninja inside the Visual Studio environment. The separate CI
-matrix exercises Linux Clang and GNU, macOS AppleClang, Windows MSVC, and Linux
-Clang sanitizer and fuzz lanes. This evidence qualifies only these named
+archive build uses Ninja inside the Visual Studio environment. Pull-request CI
+exercises the four Linux lanes (Clang, GNU, sanitizer and fuzz). The scheduled
+platform workflow exercises macOS AppleClang and Windows MSVC when `main` has
+changed, and the release workflow builds and verifies all three platforms
+before publication. This evidence qualifies only these named
 profiles. The declared CMake 3.20 floor, other compiler/platform combinations,
 original hardware behavior, and general game compatibility remain unqualified.
 
