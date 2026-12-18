@@ -262,8 +262,8 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "7aa91a3f042c901ee103044203f481e2b24059538558de1b00e3f51e66cff8af",
-        "bytes": 98828,
+        "sha256": "82a60cb1dd23e4981bc1b50eed81d5dcfc8a0ae1a58129eaba94ece9e1efa171",
+        "bytes": 99741,
         "source_revision": "42693546c09a8f44c3d36793d918daf5f4c50d0e",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
@@ -590,8 +590,8 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 98828,
-        "sha256": "7aa91a3f042c901ee103044203f481e2b24059538558de1b00e3f51e66cff8af",
+        "bytes": 99741,
+        "sha256": "82a60cb1dd23e4981bc1b50eed81d5dcfc8a0ae1a58129eaba94ece9e1efa171",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
@@ -761,8 +761,8 @@
       },
       {
         "path": "src/libretro/libretro_core.c",
-        "bytes": 68415,
-        "sha256": "d6b065099c0af2a583340b4eb94f4f8ab472c093e09aa2ad871312fc62c768be",
+        "bytes": 67178,
+        "sha256": "408c3876f52b02b99940a6cf11f1625c9e9aefd3e647d9dca2e476817d8a1adf",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
