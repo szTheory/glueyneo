@@ -205,13 +205,14 @@ static void play_video_buffer_free(play_video_buffer *buffer) {
     memset(buffer, 0, sizeof(*buffer));
 }
 
-static lf_status play_advance_video(lf_instance *instance,
-                                    const play_video_buffer *buffer,
-                                    lf_run_result *out) {
+static lf_status play_advance_video_units(lf_instance *instance,
+                                          const play_video_buffer *buffer,
+                                          uint32_t units,
+                                          lf_run_result *out) {
     lf_run_request request;
     memset(&request, 0, sizeof(request));
     request.struct_size = sizeof(request);
-    request.work_units = 1u;
+    request.work_units = units;
     request.video_data = buffer->bytes;
     request.video_capacity_bytes = buffer->capacity;
     request.video_stride_bytes = buffer->stride;
@@ -220,6 +221,12 @@ static lf_status play_advance_video(lf_instance *instance,
     memset(out, 0, sizeof(*out));
     out->struct_size = sizeof(*out);
     return gn_lf_advance(instance, &request, out);
+}
+
+static lf_status play_advance_video(lf_instance *instance,
+                                    const play_video_buffer *buffer,
+                                    lf_run_result *out) {
+    return play_advance_video_units(instance, buffer, 1u, out);
 }
 
 static int play_seed_backdrop(gn_instance *native) {
@@ -1311,6 +1318,187 @@ cleanup:
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 
+static void play_time(void) {
+    SDK_CASE("libfuturo.play.time");
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *fault_bundle = NULL;
+    size_t fault_bundle_size = 0u;
+    lf_instance *instance = NULL;
+    lf_instance *reference = NULL;
+    lf_instance *faulting = NULL;
+    lf_instance *fault_reference = NULL;
+    play_video_buffer buffer;
+    play_video_buffer reference_buffer;
+    play_video_buffer fault_buffer;
+    play_video_buffer fault_reference_buffer;
+    memset(&buffer, 0, sizeof(buffer));
+    memset(&reference_buffer, 0, sizeof(reference_buffer));
+    memset(&fault_buffer, 0, sizeof(fault_buffer));
+    memset(&fault_reference_buffer, 0, sizeof(fault_reference_buffer));
+
+    lf_profile profile;
+    memset(&profile, 0, sizeof(profile));
+    profile.struct_size = sizeof(profile);
+    SDK_CHECK_STATUS("libfuturo.play.time.profile", LF_OK,
+                     gn_lf_get_profile(NULL, configuration_id, &profile));
+    SDK_CHECK_U64("libfuturo.play.time.cadence-numerator", 15625u,
+                  profile.frame_rate_numerator);
+    SDK_CHECK_U64("libfuturo.play.time.cadence-denominator", 264u,
+                  profile.frame_rate_denominator);
+
+    bundle = play_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.time.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    instance = play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    reference = play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.time.instance", instance != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.time.reference-instance",
+                   reference != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.time.buffer",
+                   play_video_buffer_alloc(&buffer, PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    SDK_CHECK_TRUE("libfuturo.play.time.reference-buffer",
+                   play_video_buffer_alloc(&reference_buffer, PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    if (instance == NULL || reference == NULL || buffer.bytes == NULL ||
+        reference_buffer.bytes == NULL)
+        goto cleanup;
+
+    /* Nothing has advanced yet: a preflight rejection reports the reset
+     * counters copied from the instance and the declared time units. */
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.play.time.before-advance", LF_INVALID_ARGUMENT,
+                     play_advance_video_units(instance, &buffer, 0u, &result));
+    SDK_CHECK_U64("libfuturo.play.time.before-units", 0u,
+                  result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.play.time.before-ticks", 0u,
+                  result.cumulative_core_ticks);
+    SDK_CHECK_U64("libfuturo.play.time.before-valid", 0u,
+                  result.core_ticks_valid);
+    SDK_CHECK_U64("libfuturo.play.time.rejection-time-unit", LF_TIME_FRAME,
+                  result.time_unit);
+    SDK_CHECK_U64("libfuturo.play.time.rejection-core-tick-unit",
+                  GN_LF_TIME_MVS_MASTER_TICK, result.core_tick_time_unit);
+
+    /* One frame: the provider total is the native elapsed value exactly. */
+    gn_mvs_frame_result_v1 native_one;
+    SDK_CHECK_TRUE(
+        "libfuturo.play.time.native-one",
+        play_native_frame(reference, &reference_buffer, NULL, 0u, &native_one) ==
+                GN_STATUS_OK &&
+            native_one.video_pixels_produced ==
+                (size_t)PLAY_VIDEO_WIDTH * (size_t)PLAY_VIDEO_HEIGHT);
+    SDK_CHECK_STATUS("libfuturo.play.time.advance-one", LF_OK,
+                     play_advance_video(instance, &buffer, &result));
+    SDK_CHECK_U64("libfuturo.play.time.units-one", 1u,
+                  result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.play.time.actual-units-one", 1u,
+                  result.actual_units);
+    SDK_CHECK_U64("libfuturo.play.time.ticks-one", native_one.elapsed_cycles,
+                  result.cumulative_core_ticks);
+    SDK_CHECK_U64("libfuturo.play.time.valid-one", 1u, result.core_ticks_valid);
+    SDK_CHECK_U64("libfuturo.play.time.frame-time-unit", LF_TIME_FRAME,
+                  result.time_unit);
+    SDK_CHECK_U64("libfuturo.play.time.frame-core-tick-unit",
+                  GN_LF_TIME_MVS_MASTER_TICK, result.core_tick_time_unit);
+
+    /* Two frames: the provider total is the sum of both native results. */
+    gn_mvs_frame_result_v1 native_two;
+    SDK_CHECK_TRUE(
+        "libfuturo.play.time.native-two",
+        play_native_frame(reference, &reference_buffer, NULL, 0u, &native_two) ==
+                GN_STATUS_OK &&
+            native_two.video_pixels_produced ==
+                (size_t)PLAY_VIDEO_WIDTH * (size_t)PLAY_VIDEO_HEIGHT);
+    SDK_CHECK_STATUS("libfuturo.play.time.advance-two", LF_OK,
+                     play_advance_video(instance, &buffer, &result));
+    SDK_CHECK_U64("libfuturo.play.time.units-two", 2u,
+                  result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.play.time.ticks-two",
+                  native_one.elapsed_cycles + native_two.elapsed_cycles,
+                  result.cumulative_core_ticks);
+    SDK_CHECK_TRUE("libfuturo.play.time.not-frames-times-budget",
+                   result.cumulative_core_ticks != UINT64_C(2) * UINT64_C(202752));
+    const uint64_t two_frame_ticks = result.cumulative_core_ticks;
+
+    /* A rejected advance changes no counter. */
+    SDK_CHECK_STATUS("libfuturo.play.time.rejection", LF_INVALID_ARGUMENT,
+                     play_advance_video_units(instance, &buffer, 0u, &result));
+    SDK_CHECK_U64("libfuturo.play.time.rejection-units", 2u,
+                  result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.play.time.rejection-ticks", two_frame_ticks,
+                  result.cumulative_core_ticks);
+    SDK_CHECK_U64("libfuturo.play.time.rejection-valid", 1u,
+                  result.core_ticks_valid);
+
+    /* A successful load resets every counter. */
+    SDK_CHECK_STATUS("libfuturo.play.time.reload", LF_OK,
+                     play_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.play.time.after-reload", LF_INVALID_ARGUMENT,
+                     play_advance_video_units(instance, &buffer, 0u, &result));
+    SDK_CHECK_U64("libfuturo.play.time.reload-units", 0u,
+                  result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.play.time.reload-ticks", 0u,
+                  result.cumulative_core_ticks);
+    SDK_CHECK_U64("libfuturo.play.time.reload-valid", 0u,
+                  result.core_ticks_valid);
+
+    /* A faulting guest contributes its partial elapsed cycles and completes
+     * no unit; the partial value is not a whole frame budget. */
+    fault_bundle = play_faulting_bundle(&fault_bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-bundle", fault_bundle != NULL);
+    if (fault_bundle == NULL) goto cleanup;
+    faulting = play_video_instance(fault_bundle, fault_bundle_size,
+                                   configuration_id, NULL);
+    fault_reference = play_video_instance(fault_bundle, fault_bundle_size,
+                                          configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-instance", faulting != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-reference-instance",
+                   fault_reference != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-buffer",
+                   play_video_buffer_alloc(&fault_buffer, PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-reference-buffer",
+                   play_video_buffer_alloc(&fault_reference_buffer,
+                                           PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    if (faulting == NULL || fault_reference == NULL ||
+        fault_buffer.bytes == NULL || fault_reference_buffer.bytes == NULL)
+        goto cleanup;
+    gn_mvs_frame_result_v1 native_fault;
+    const gn_status fault_status =
+        play_native_frame(fault_reference, &fault_reference_buffer, NULL, 0u,
+                          &native_fault);
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-native",
+                   fault_status != GN_STATUS_OK &&
+                       native_fault.reason == GN_RUN_FAULT);
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-native-partial",
+                   native_fault.elapsed_cycles > 0u &&
+                       native_fault.elapsed_cycles < UINT64_C(202752));
+    (void)play_advance_video(faulting, &fault_buffer, &result);
+    SDK_CHECK_U64("libfuturo.play.time.fault-units", 0u,
+                  result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.play.time.fault-ticks",
+                  native_fault.elapsed_cycles, result.cumulative_core_ticks);
+    SDK_CHECK_U64("libfuturo.play.time.fault-valid", 1u,
+                  result.core_ticks_valid);
+    SDK_CHECK_TRUE("libfuturo.play.time.fault-not-frames-times-budget",
+                   result.cumulative_core_ticks != UINT64_C(202752));
+
+cleanup:
+    play_video_buffer_free(&fault_reference_buffer);
+    play_video_buffer_free(&fault_buffer);
+    play_video_buffer_free(&reference_buffer);
+    play_video_buffer_free(&buffer);
+    free(fault_bundle);
+    free(bundle);
+    if (fault_reference != NULL) (void)gn_lf_destroy(&fault_reference);
+    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
+    if (reference != NULL) (void)gn_lf_destroy(&reference);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "smoke";
     UnityBegin("tests/sdk/test_libfuturo_play.c");
@@ -1324,6 +1512,8 @@ int main(int argc, char **argv) {
         RUN_TEST(play_video);
     } else if (strcmp(suite, "audio") == 0) {
         RUN_TEST(play_audio);
+    } else if (strcmp(suite, "time") == 0) {
+        RUN_TEST(play_time);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

@@ -768,12 +768,23 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
     const gn_status native_status = gn_mvs_advance_frame_v1(
         instance->native, &native_request, sizeof(native_request),
         &native_result, sizeof(native_result));
-    if (native_status != GN_STATUS_OK ||
-        (native_result.reason != GN_RUN_BUDGET &&
-         native_result.reason != GN_RUN_STOPPED)) {
+
+    /* Guest time is the exact sum of every populated native result, including
+     * a partial fault or error frame; it is never derived from a frame count.
+     * The accumulation happens before the outcome branch so a failed call
+     * still contributes the cycles it actually executed. */
+    gn_lf_accumulate_elapsed(instance, &native_result);
+
+    const int frame_completed =
+        native_status == GN_STATUS_OK &&
+        (native_result.reason == GN_RUN_BUDGET ||
+         native_result.reason == GN_RUN_STOPPED);
+    if (!frame_completed) {
         const lf_status mapped = native_status == GN_STATUS_OK
                                      ? LF_INVALID_ARGUMENT
                                      : gn_lf_map_native_status(native_status);
+        out->cumulative_core_ticks = instance->cumulative_core_ticks;
+        out->core_ticks_valid = instance->core_ticks_valid;
         gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, mapped,
                          (uint32_t)native_result.reason, 0u, 0u);
         return mapped;
@@ -781,12 +792,10 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
 
     /* A caller capacity at or above the queried native capacity must deliver
      * every generated frame. A partial block is an internal accounting
-     * violation: report no audio rather than a silently truncated prefix, and
-     * keep the exact elapsed cycles the native call already reported. */
+     * violation: report no audio rather than a silently truncated prefix. */
     if (request->audio_data != NULL &&
         native_result.audio_frames_generated !=
             native_result.audio_frames_delivered) {
-        gn_lf_accumulate_elapsed(instance, &native_result);
         out->audio_valid = 0u;
         out->audio_produced_samples = 0u;
         out->cumulative_core_ticks = instance->cumulative_core_ticks;
@@ -826,7 +835,6 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
 
     if (instance->cumulative_units != UINT64_MAX)
         instance->cumulative_units += 1u;
-    gn_lf_accumulate_elapsed(instance, &native_result);
     out->cumulative_units = instance->cumulative_units;
     out->cumulative_core_ticks = instance->cumulative_core_ticks;
     out->core_ticks_valid = instance->core_ticks_valid;

@@ -1821,6 +1821,10 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(libfuturo_play_audio PROPERTIES
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
+  add_test(NAME libfuturo_play_time COMMAND libfuturo_play_test time)
+  set_tests_properties(libfuturo_play_time PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
 
   # Always-on shared-parser audit. It requires the one target-neutral GNMV
   # module in the parser source, a call in libretro and the adapter, no second
