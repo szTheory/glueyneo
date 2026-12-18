@@ -1601,9 +1601,21 @@ static void play_status(void) {
 
     uint8_t *bundle = NULL;
     size_t bundle_size = 0u;
+    uint8_t *fault_bundle = NULL;
+    size_t fault_bundle_size = 0u;
     lf_instance *instance = NULL;
+    lf_instance *faulting = NULL;
+    lf_instance *fault_reference = NULL;
+    lf_instance *erroring = NULL;
     play_buffers buffers;
+    play_buffers fault_buffers;
+    play_buffers error_buffers;
+    play_video_buffer fault_reference_buffer;
+    int16_t *reference_audio = NULL;
     memset(&buffers, 0, sizeof(buffers));
+    memset(&fault_buffers, 0, sizeof(fault_buffers));
+    memset(&error_buffers, 0, sizeof(error_buffers));
+    memset(&fault_reference_buffer, 0, sizeof(fault_reference_buffer));
 
     bundle = play_public_bundle(&bundle_size);
     SDK_CHECK_TRUE("libfuturo.play.status.bundle", bundle != NULL);
@@ -1665,9 +1677,142 @@ static void play_status(void) {
     SDK_CHECK_U64("libfuturo.play.status.ok-detail-reason",
                   GN_STATE_REASON_NONE, ok_detail.reason);
 
+    /* A guest CPU fault is an honest halt: LF_OK, LF_STOP_CORE_HALTED, zero
+     * completed work and no video, with the partial elapsed/audio prefix. */
+    fault_bundle = play_faulting_bundle(&fault_bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-bundle",
+                   fault_bundle != NULL);
+    if (fault_bundle == NULL) goto cleanup;
+    faulting = play_video_instance(fault_bundle, fault_bundle_size,
+                                   configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-instance", faulting != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-buffers",
+                   play_buffers_alloc(&fault_buffers));
+    if (faulting == NULL || fault_buffers.video == NULL ||
+        fault_buffers.audio == NULL)
+        goto cleanup;
+    lf_run_result fault_result;
+    SDK_CHECK_STATUS("libfuturo.play.status.fault-status", LF_OK,
+                     play_advance(faulting, &fault_buffers, 1u,
+                                  &fault_result));
+    SDK_CHECK_U64("libfuturo.play.status.fault-stop-reason",
+                  LF_STOP_CORE_HALTED, fault_result.stop_reason);
+    SDK_CHECK_U64("libfuturo.play.status.fault-actual-units", 0u,
+                  fault_result.actual_units);
+    SDK_CHECK_U64("libfuturo.play.status.fault-overshoot-units", 0u,
+                  fault_result.overshoot_units);
+    SDK_CHECK_U64("libfuturo.play.status.fault-sampled-buttons", 0u,
+                  fault_result.sampled_buttons);
+    SDK_CHECK_U64("libfuturo.play.status.fault-video-valid", 0u,
+                  fault_result.video_valid);
+    SDK_CHECK_U64("libfuturo.play.status.fault-video-extent", 0u,
+                  fault_result.video_extent_bytes);
+    SDK_CHECK_U64("libfuturo.play.status.fault-cumulative-units", 0u,
+                  fault_result.cumulative_units);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-ticks-positive",
+                   fault_result.cumulative_core_ticks > 0u);
+    SDK_CHECK_U64("libfuturo.play.status.fault-ticks-valid", 1u,
+                  fault_result.core_ticks_valid);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-video-pristine",
+                   !play_video_was_written(&fault_buffers));
+    SDK_CHECK_TRUE(
+        "libfuturo.play.status.fault-audio-canary",
+        play_audio_canary_intact(&fault_buffers,
+                                 fault_result.audio_produced_samples));
+    const gn_lf_error_detail fault_detail =
+        gn_lf_test_last_detail(faulting);
+    SDK_CHECK_U64("libfuturo.play.status.fault-detail-operation", 4u,
+                  fault_detail.operation);
+    SDK_CHECK_U64("libfuturo.play.status.fault-detail-status", LF_OK,
+                  fault_detail.status);
+    SDK_CHECK_U64("libfuturo.play.status.fault-detail-reason",
+                  GN_STATE_REASON_GUEST_FAULT, fault_detail.reason);
+
+    /* The partial tick sum is exactly the native elapsed value for the same
+     * patched bundle, input and audio capacity. */
+    fault_reference = play_video_instance(fault_bundle, fault_bundle_size,
+                                          configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-reference-instance",
+                   fault_reference != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-reference-buffer",
+                   play_video_buffer_alloc(&fault_reference_buffer,
+                                           PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    reference_audio =
+        (int16_t *)malloc(PLAY_AUDIO_SAMPLES * sizeof(int16_t));
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-reference-audio",
+                   reference_audio != NULL);
+    if (fault_reference == NULL || fault_reference_buffer.bytes == NULL ||
+        reference_audio == NULL)
+        goto cleanup;
+    memset(reference_audio, 0x5a, PLAY_AUDIO_SAMPLES * sizeof(int16_t));
+    gn_mvs_frame_result_v1 native_fault;
+    const gn_status native_fault_status =
+        play_native_frame(fault_reference, &fault_reference_buffer,
+                          reference_audio, PLAY_AUDIO_SAMPLES / 2u,
+                          &native_fault);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-native-reason",
+                   native_fault_status == GN_STATUS_CPU_FAILURE &&
+                       native_fault.reason == GN_RUN_FAULT);
+    SDK_CHECK_TRUE("libfuturo.play.status.fault-native-partial",
+                   native_fault.elapsed_cycles > 0u);
+    SDK_CHECK_U64("libfuturo.play.status.fault-ticks-match-native",
+                  native_fault.elapsed_cycles,
+                  fault_result.cumulative_core_ticks);
+
+    /* A non-fault execution failure is a genuine error, never a halt and never
+     * LF_UNSUPPORTED, with the partial tick sum preserved. */
+    erroring = play_video_instance(bundle, bundle_size, configuration_id,
+                                   NULL);
+    SDK_CHECK_TRUE("libfuturo.play.status.error-instance", erroring != NULL);
+    if (erroring == NULL) goto cleanup;
+    gn_instance *const error_native = gn_lf_test_native_instance(erroring);
+    SDK_CHECK_STATUS("libfuturo.play.status.error-arm", GN_STATUS_OK,
+                     gn_test_mvs_set_failure(
+                         error_native, GN_TEST_MVS_FAILURE_MAIN_IRQ_UPDATE));
+    SDK_CHECK_TRUE("libfuturo.play.status.error-buffers",
+                   play_buffers_alloc(&error_buffers));
+    if (error_buffers.video == NULL || error_buffers.audio == NULL)
+        goto cleanup;
+    lf_run_result error_result;
+    const lf_status error_status =
+        play_advance(erroring, &error_buffers, 1u, &error_result);
+    SDK_CHECK_STATUS("libfuturo.play.status.error-status",
+                     LF_INVALID_ARGUMENT, error_status);
+    SDK_CHECK_TRUE("libfuturo.play.status.error-not-unsupported",
+                   error_status != LF_UNSUPPORTED);
+    SDK_CHECK_U64("libfuturo.play.status.error-stop-reason",
+                  LF_STOP_REJECTED, error_result.stop_reason);
+    SDK_CHECK_TRUE("libfuturo.play.status.error-not-halt",
+                   error_result.stop_reason != LF_STOP_CORE_HALTED);
+    SDK_CHECK_U64("libfuturo.play.status.error-actual-units", 0u,
+                  error_result.actual_units);
+    SDK_CHECK_U64("libfuturo.play.status.error-video-valid", 0u,
+                  error_result.video_valid);
+    SDK_CHECK_TRUE("libfuturo.play.status.error-ticks-positive",
+                   error_result.cumulative_core_ticks > 0u);
+    SDK_CHECK_TRUE("libfuturo.play.status.error-video-pristine",
+                   !play_video_was_written(&error_buffers));
+    const gn_lf_error_detail error_detail =
+        gn_lf_test_last_detail(erroring);
+    SDK_CHECK_U64("libfuturo.play.status.error-detail-operation", 4u,
+                  error_detail.operation);
+    SDK_CHECK_U64("libfuturo.play.status.error-detail-status",
+                  LF_INVALID_ARGUMENT, error_detail.status);
+    SDK_CHECK_TRUE("libfuturo.play.status.error-detail-not-guest-fault",
+                   error_detail.reason != GN_STATE_REASON_GUEST_FAULT);
+
 cleanup:
+    free(reference_audio);
+    play_video_buffer_free(&fault_reference_buffer);
+    play_buffers_free(&error_buffers);
+    play_buffers_free(&fault_buffers);
     play_buffers_free(&buffers);
+    free(fault_bundle);
     free(bundle);
+    if (erroring != NULL) (void)gn_lf_destroy(&erroring);
+    if (fault_reference != NULL) (void)gn_lf_destroy(&fault_reference);
+    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 

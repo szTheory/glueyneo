@@ -191,6 +191,20 @@ static void gn_lf_accumulate_elapsed(lf_instance *instance,
     if (elapsed != 0u) instance->core_ticks_valid = 1u;
 }
 
+/* A failed frame may already have delivered an audio prefix. The caller
+ * capacity is expressed in scalar int16_t channel values, so the count is
+ * delivered native frames times two; an odd count is never reported. */
+static void gn_lf_report_partial_audio(const lf_run_request *request,
+                                       const gn_mvs_frame_result_v1 *native,
+                                       lf_run_result *out) {
+    const size_t produced_samples = native->audio_frames_delivered * 2u;
+    const int produced = request->audio_data != NULL &&
+                         native->audio_frames_delivered > 0u &&
+                         (produced_samples % 2u) == 0u;
+    out->audio_valid = produced ? 1u : 0u;
+    out->audio_produced_samples = produced ? produced_samples : 0u;
+}
+
 /* The RGB24 configuration needs one XRGB8888 scratch buffer per instance.
  * Allocate it through the host allocator on the first RGB24 load, keep it for
  * the instance lifetime, and free it in gn_lf_destroy. A failed allocation
@@ -913,18 +927,59 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
      * still contributes the cycles it actually executed. */
     gn_lf_accumulate_elapsed(instance, &native_result);
 
+    /* A guest CPU fault arrives as GN_STATUS_CPU_FAILURE but is an honest
+     * halt, not an error: the machine stopped, no unit completed and the
+     * native rendered nothing. This check must precede the coarse status
+     * mapping so the fault is never erased into LF_INVALID_ARGUMENT or
+     * LF_UNSUPPORTED. */
+    const int guest_fault =
+        native_status == GN_STATUS_CPU_FAILURE &&
+        native_result.reason == GN_RUN_FAULT;
+    if (guest_fault) {
+        gn_lf_report_partial_audio(request, &native_result, out);
+        out->stop_reason = LF_STOP_CORE_HALTED;
+        out->actual_units = 0u;
+        out->overshoot_units = 0u;
+        out->sampled_buttons = 0u;
+        out->video_valid = 0u;
+        out->video_extent_bytes = 0u;
+        out->cumulative_units = instance->cumulative_units;
+        out->cumulative_core_ticks = instance->cumulative_core_ticks;
+        out->core_ticks_valid = instance->core_ticks_valid;
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         gn_lf_map_state_reason(GN_STATE_REASON_GUEST_FAULT),
+                         GN_STATE_REASON_GUEST_FAULT, 0u, 0u);
+        return LF_OK;
+    }
+
     const int frame_completed =
         native_status == GN_STATUS_OK &&
         (native_result.reason == GN_RUN_BUDGET ||
          native_result.reason == GN_RUN_STOPPED);
     if (!frame_completed) {
+        /* A populated result means the guest executed before the failure, so
+         * the partial audio prefix and the partial elapsed cycles are real. A
+         * pre-execution rejection leaves the deterministic rejected record. */
+        const int executed =
+            native_result.version == GN_MVS_FRAME_RESULT_V1_VERSION;
         const lf_status mapped = native_status == GN_STATUS_OK
                                      ? LF_INVALID_ARGUMENT
                                      : gn_lf_map_native_status(native_status);
+        uint32_t detail_reason;
+        if (executed) {
+            gn_lf_report_partial_audio(request, &native_result, out);
+            detail_reason = GN_STATE_REASON_CPU_STATE;
+        } else if (mapped == LF_UNSUPPORTED) {
+            detail_reason = GN_STATE_REASON_UNSUPPORTED_PROFILE;
+        } else if (native_status == GN_STATUS_INVALID_STATE) {
+            detail_reason = GN_STATE_REASON_INVALID_STATE;
+        } else {
+            detail_reason = GN_STATE_REASON_INVALID_ARGUMENT;
+        }
         out->cumulative_core_ticks = instance->cumulative_core_ticks;
         out->core_ticks_valid = instance->core_ticks_valid;
         gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, mapped,
-                         GN_STATE_REASON_CPU_STATE, 0u, 0u);
+                         detail_reason, 0u, 0u);
         return mapped;
     }
 
