@@ -1509,6 +1509,33 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-contract;libfuturo"
   )
 
+  # Always-on ABI drift test. The installed provider header, the private
+  # namespaced mirror and the committed expectations table are three
+  # independently authored artifacts asserted against each other at compile
+  # time. Nothing is generated, and no implementation is linked.
+  add_executable(libfuturo_abi_drift_test
+    tests/sdk/test_libfuturo_abi.c
+  )
+  target_include_directories(libfuturo_abi_drift_test PRIVATE
+    include tests/support
+  )
+  target_compile_features(libfuturo_abi_drift_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_abi_drift_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_abi_drift_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_abi_drift_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME libfuturo_abi_drift COMMAND libfuturo_abi_drift_test)
+  set_tests_properties(libfuturo_abi_drift PROPERTIES
+    LABELS "sdk-contract;libfuturo"
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)
