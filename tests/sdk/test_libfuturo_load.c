@@ -8,6 +8,7 @@
 #include "test_support.h"
 
 #include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -395,14 +396,15 @@ static void load_multi_route(void) {
                    load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
 
     /* A record truncated before its `spans` field must be rejected by the
-     * declared-size check without reading that field. The four-byte allocation
-     * makes any access past struct_size visible to the ASan lane. */
-    uint32_t *truncated_request =
-        (uint32_t *)malloc(sizeof(*truncated_request));
+     * declared-size check without reading that field. The buffer ends exactly
+     * at the spans offset, so the ASan lane sees any access to `spans`. */
+    const size_t truncated_size = offsetof(gn_lf_load_request_v2, spans);
+    uint8_t *truncated_request = (uint8_t *)malloc(truncated_size);
     SDK_CHECK_TRUE("libfuturo.load-multi.truncated-request-buffer",
                    truncated_request != NULL);
     if (truncated_request != NULL) {
-        *truncated_request = (uint32_t)sizeof(*truncated_request);
+        const uint32_t declared = (uint32_t)truncated_size;
+        memcpy(truncated_request, &declared, sizeof(declared));
         memset(&detail, 0xcc, sizeof(detail));
         SDK_CHECK_STATUS("libfuturo.load-multi.truncated-request-struct-size",
                          LF_INVALID_ARGUMENT,
