@@ -173,6 +173,23 @@ static void gn_lf_reset_loaded_state(lf_instance *instance) {
     instance->audio_capacity_frames = capacity;
 }
 
+/* The one guest-time accumulator. Every populated native result contributes
+ * its actual elapsed cycles, including a partial fault or error frame; the sum
+ * is never derived from a frame count. Saturation clears the validity claim
+ * because a saturated sum is no longer an exact measurement. */
+static void gn_lf_accumulate_elapsed(lf_instance *instance,
+                                     const gn_mvs_frame_result_v1 *native) {
+    if (native->version != GN_MVS_FRAME_RESULT_V1_VERSION) return;
+    const uint64_t elapsed = native->elapsed_cycles;
+    if (UINT64_MAX - instance->cumulative_core_ticks < elapsed) {
+        instance->cumulative_core_ticks = UINT64_MAX;
+        instance->core_ticks_valid = 0u;
+        return;
+    }
+    instance->cumulative_core_ticks += elapsed;
+    if (elapsed != 0u) instance->core_ticks_valid = 1u;
+}
+
 /* The RGB24 configuration needs one XRGB8888 scratch buffer per instance.
  * Allocate it through the host allocator on the first RGB24 load, keep it for
  * the instance lifetime, and free it in gn_lf_destroy. A failed allocation
@@ -762,6 +779,26 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         return mapped;
     }
 
+    /* A caller capacity at or above the queried native capacity must deliver
+     * every generated frame. A partial block is an internal accounting
+     * violation: report no audio rather than a silently truncated prefix, and
+     * keep the exact elapsed cycles the native call already reported. */
+    if (request->audio_data != NULL &&
+        native_result.audio_frames_generated !=
+            native_result.audio_frames_delivered) {
+        gn_lf_accumulate_elapsed(instance, &native_result);
+        out->audio_valid = 0u;
+        out->audio_produced_samples = 0u;
+        out->cumulative_core_ticks = instance->cumulative_core_ticks;
+        out->core_ticks_valid = instance->core_ticks_valid;
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_INVALID_ARGUMENT, (uint32_t)native_result.reason,
+                         0u,
+                         (uint32_t)offsetof(lf_run_request,
+                                            audio_capacity_samples));
+        return LF_INVALID_ARGUMENT;
+    }
+
     const int frame_complete =
         native_result.video_pixels_produced ==
         (size_t)GN_LF_VIDEO_WIDTH * (size_t)GN_LF_VIDEO_HEIGHT;
@@ -775,25 +812,21 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
     out->sampled_buttons = instance->held_input_mask;
     out->stop_reason = LF_STOP_BUDGET_REACHED;
     out->video_valid = frame_complete ? 1u : 0u;
-    out->audio_valid = request->audio_data != NULL &&
-                               native_result.audio_frames_delivered > 0u
-                           ? 1u
-                           : 0u;
-    out->audio_produced_samples = native_result.audio_frames_delivered * 2u;
+    /* The caller capacity is expressed in scalar int16_t channel values, so
+     * the produced count is delivered native frames times two. The guard
+     * keeps an odd count from ever being reported. */
+    const size_t produced_samples = native_result.audio_frames_delivered * 2u;
+    const int audio_produced =
+        request->audio_data != NULL &&
+        native_result.audio_frames_delivered > 0u &&
+        (produced_samples % 2u) == 0u;
+    out->audio_valid = audio_produced ? 1u : 0u;
+    out->audio_produced_samples = audio_produced ? produced_samples : 0u;
     out->video_extent_bytes = required_video_bytes;
 
     if (instance->cumulative_units != UINT64_MAX)
         instance->cumulative_units += 1u;
-    if (native_result.version == GN_MVS_FRAME_RESULT_V1_VERSION &&
-        native_result.elapsed_cycles != 0u) {
-        if (UINT64_MAX - instance->cumulative_core_ticks <
-            native_result.elapsed_cycles) {
-            instance->cumulative_core_ticks = UINT64_MAX;
-        } else {
-            instance->cumulative_core_ticks += native_result.elapsed_cycles;
-        }
-        instance->core_ticks_valid = 1u;
-    }
+    gn_lf_accumulate_elapsed(instance, &native_result);
     out->cumulative_units = instance->cumulative_units;
     out->cumulative_core_ticks = instance->cumulative_core_ticks;
     out->core_ticks_valid = instance->core_ticks_valid;

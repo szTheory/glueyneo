@@ -315,10 +315,12 @@ static int play_rgb24_matches_native(const play_video_buffer *rgb24,
     return 1;
 }
 
-static int play_native_reference(lf_instance *instance, play_video_buffer *out,
-                                 gn_mvs_frame_result_v1 *result) {
+static gn_status play_native_frame(lf_instance *instance,
+                                   play_video_buffer *out, int16_t *audio,
+                                   size_t audio_capacity_frames,
+                                   gn_mvs_frame_result_v1 *result) {
     gn_instance *const native = gn_lf_test_native_instance(instance);
-    if (native == NULL) return 0;
+    if (native == NULL) return GN_STATUS_INVALID_STATE;
     gn_mvs_frame_request_v1 request;
     memset(&request, 0, sizeof(request));
     request.version = GN_MVS_FRAME_REQUEST_V1_VERSION;
@@ -329,11 +331,16 @@ static int play_native_reference(lf_instance *instance, play_video_buffer *out,
     request.pitch_bytes = out->stride;
     request.pixels = out->bytes;
     request.pixel_capacity_bytes = out->capacity;
-    request.audio = NULL;
-    request.audio_capacity_frames = 0u;
+    request.audio = audio;
+    request.audio_capacity_frames = audio_capacity_frames;
     memset(result, 0, sizeof(*result));
     return gn_mvs_advance_frame_v1(native, &request, sizeof(request), result,
-                                   sizeof(*result)) == GN_STATUS_OK &&
+                                   sizeof(*result));
+}
+
+static int play_native_reference(lf_instance *instance, play_video_buffer *out,
+                                 gn_mvs_frame_result_v1 *result) {
+    return play_native_frame(instance, out, NULL, 0u, result) == GN_STATUS_OK &&
            result->video_pixels_produced ==
                (size_t)PLAY_VIDEO_WIDTH * (size_t)PLAY_VIDEO_HEIGHT;
 }
@@ -343,20 +350,23 @@ static uint32_t play_read_u32_be(const uint8_t *bytes) {
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
-/* A copy of the public bundle whose BIOS entry starts with an unsupported
- * instruction. Loading succeeds; the first advance faults before rendering. */
+/* A copy of the public bundle whose BIOS entry starts with a NOP followed by
+ * an unsupported instruction. Loading succeeds; the first advance completes
+ * the NOP, faults on the next instruction and renders nothing. */
 static uint8_t *play_faulting_bundle(size_t *out_size) {
     uint8_t *bundle = play_public_bundle(out_size);
     if (bundle == NULL) return NULL;
     const uint32_t region_count = play_read_u32_be(bundle + 12u);
     const size_t entry =
         16u + (size_t)region_count * 12u + (size_t)0x100u;
-    if (entry + 2u > *out_size) {
+    if (entry + 4u > *out_size) {
         free(bundle);
         return NULL;
     }
-    bundle[entry] = 0xffu;
-    bundle[entry + 1u] = 0xffu;
+    bundle[entry] = 0x4eu;
+    bundle[entry + 1u] = 0x71u;
+    bundle[entry + 2u] = 0xffu;
+    bundle[entry + 3u] = 0xffu;
     return bundle;
 }
 
@@ -1111,6 +1121,196 @@ cleanup:
     if (default_single != NULL) (void)gn_lf_destroy(&default_single);
 }
 
+static void play_audio(void) {
+    SDK_CASE("libfuturo.play.audio");
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    lf_instance *instance = NULL;
+    lf_instance *reference = NULL;
+    lf_instance *discard = NULL;
+    play_buffers buffers;
+    play_buffers discard_buffers;
+    play_video_buffer reference_video;
+    const size_t reference_audio_alloc =
+        PLAY_AUDIO_SAMPLES + PLAY_AUDIO_CANARY_SAMPLES;
+    int16_t *reference_audio = NULL;
+    memset(&buffers, 0, sizeof(buffers));
+    memset(&discard_buffers, 0, sizeof(discard_buffers));
+    memset(&reference_video, 0, sizeof(reference_video));
+
+    bundle = play_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.audio.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    instance = play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.audio.instance", instance != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.audio.buffers",
+                   play_buffers_alloc(&buffers));
+    if (instance == NULL || buffers.video == NULL || buffers.audio == NULL)
+        goto cleanup;
+
+    /* The queried native capacity is the single source of truth; the profile
+     * declares the same frame count in scalar int16_t channel values. */
+    gn_instance *const native = gn_lf_test_native_instance(instance);
+    SDK_CHECK_TRUE("libfuturo.play.audio.native", native != NULL);
+    if (native == NULL) goto cleanup;
+    size_t capacity_frames = 0u;
+    SDK_CHECK_STATUS("libfuturo.play.audio.capacity-query", GN_STATUS_OK,
+                     gn_mvs_audio_capacity_v1(native, &capacity_frames));
+    SDK_CHECK_U64("libfuturo.play.audio.capacity-native",
+                  GN_MVS_AUDIO_CAPACITY_FRAMES_V1, capacity_frames);
+    lf_profile profile;
+    memset(&profile, 0, sizeof(profile));
+    profile.struct_size = sizeof(profile);
+    SDK_CHECK_STATUS("libfuturo.play.audio.profile", LF_OK,
+                     gn_lf_get_profile(NULL, configuration_id, &profile));
+    SDK_CHECK_U64("libfuturo.play.audio.profile-samples", 1624u,
+                  profile.max_audio_samples_per_call);
+    SDK_CHECK_U64("libfuturo.play.audio.capacity-scalar",
+                  profile.max_audio_samples_per_call, capacity_frames * 2u);
+
+    /* Every capacity rejection leaves the machine intact and writes nothing. */
+    play_state baseline;
+    memset(&baseline, 0, sizeof(baseline));
+    SDK_CHECK_TRUE("libfuturo.play.audio.state-capture",
+                   play_state_capture(native, &baseline));
+    if (baseline.bytes == NULL) goto cleanup;
+
+    lf_run_request base;
+    play_make_request(&buffers, 1u, &base);
+    lf_run_request variant;
+
+    variant = base;
+    variant.audio_capacity_samples = PLAY_AUDIO_SAMPLES - 1u;
+    SDK_CHECK_TRUE("libfuturo.play.audio.odd-capacity",
+                   play_rejection_case(instance, native, &variant,
+                                       LF_INVALID_ARGUMENT, &baseline,
+                                       &buffers));
+    variant = base;
+    variant.audio_capacity_samples = PLAY_AUDIO_SAMPLES - 2u;
+    SDK_CHECK_TRUE("libfuturo.play.audio.short-capacity",
+                   play_rejection_case(instance, native, &variant,
+                                       LF_BUFFER_TOO_SMALL, &baseline,
+                                       &buffers));
+    variant = base;
+    variant.audio_data = NULL;
+    variant.audio_capacity_samples = PLAY_AUDIO_SAMPLES;
+    SDK_CHECK_TRUE("libfuturo.play.audio.null-pointer-capacity",
+                   play_rejection_case(instance, native, &variant,
+                                       LF_INVALID_ARGUMENT, &baseline,
+                                       &buffers));
+    variant = base;
+    variant.audio_data = (int16_t *)(void *)((uint8_t *)buffers.audio + 1u);
+    SDK_CHECK_TRUE("libfuturo.play.audio.misaligned",
+                   play_rejection_case(instance, native, &variant,
+                                       LF_INVALID_ARGUMENT, &baseline,
+                                       &buffers));
+    play_state_free(&baseline);
+
+    /* One valid frame delivers the exact scalar count and leaves the tail. */
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.play.audio.advance", LF_OK,
+                     play_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.play.audio.valid", 1u, result.audio_valid);
+    SDK_CHECK_TRUE("libfuturo.play.audio.produced-even",
+                   result.audio_produced_samples % 2u == 0u);
+    SDK_CHECK_TRUE("libfuturo.play.audio.produced-positive",
+                   result.audio_produced_samples > 0u);
+    SDK_CHECK_TRUE("libfuturo.play.audio.produced-bounded",
+                   result.audio_produced_samples <= PLAY_AUDIO_SAMPLES);
+    SDK_CHECK_U64("libfuturo.play.audio.encoding", LF_AUDIO_S16_NATIVE,
+                  result.audio_encoding);
+    SDK_CHECK_U64("libfuturo.play.audio.layout", LF_AUDIO_INTERLEAVED,
+                  result.audio_layout);
+    SDK_CHECK_U64("libfuturo.play.audio.rate-numerator", 48000u,
+                  result.audio_rate_numerator);
+    SDK_CHECK_U64("libfuturo.play.audio.rate-denominator", 1u,
+                  result.audio_rate_denominator);
+    SDK_CHECK_U64("libfuturo.play.audio.channels", 2u,
+                  result.audio_channels);
+    SDK_CHECK_TRUE("libfuturo.play.audio.canary",
+                   play_audio_canary_intact(&buffers,
+                                            result.audio_produced_samples));
+    const size_t produced_samples = result.audio_produced_samples;
+    const uint64_t valid_units = result.cumulative_units;
+    const uint64_t valid_ticks = result.cumulative_core_ticks;
+    const lf_stop_reason valid_stop = result.stop_reason;
+
+    /* The native reference proves the provider delivered the same PCM. */
+    reference =
+        play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.audio.reference-instance",
+                   reference != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.audio.reference-video",
+                   play_video_buffer_alloc(&reference_video, PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    reference_audio =
+        (int16_t *)malloc(reference_audio_alloc * sizeof(int16_t));
+    SDK_CHECK_TRUE("libfuturo.play.audio.reference-audio",
+                   reference_audio != NULL);
+    if (reference == NULL || reference_video.bytes == NULL ||
+        reference_audio == NULL)
+        goto cleanup;
+    memset(reference_audio, 0x5a, reference_audio_alloc * sizeof(int16_t));
+    gn_mvs_frame_result_v1 native_result;
+    SDK_CHECK_STATUS("libfuturo.play.audio.reference-status", GN_STATUS_OK,
+                     play_native_frame(reference, &reference_video,
+                                       reference_audio,
+                                       GN_MVS_AUDIO_CAPACITY_FRAMES_V1,
+                                       &native_result));
+    SDK_CHECK_U64("libfuturo.play.audio.generated-equals-delivered",
+                  native_result.audio_frames_generated,
+                  native_result.audio_frames_delivered);
+    SDK_CHECK_U64("libfuturo.play.audio.discarded", 0u,
+                  native_result.audio_frames_discarded);
+    SDK_CHECK_U64("libfuturo.play.audio.produced-matches-native",
+                  native_result.audio_frames_delivered * 2u, produced_samples);
+    SDK_CHECK_TRUE(
+        "libfuturo.play.audio.pcm-matches-native",
+        produced_samples == native_result.audio_frames_delivered * 2u &&
+            memcmp(buffers.audio, reference_audio,
+                   produced_samples * sizeof(int16_t)) == 0);
+
+    /* The null-audio discard path advances the same video and guest time. */
+    discard = play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.audio.discard-instance", discard != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.audio.discard-buffers",
+                   play_buffers_alloc(&discard_buffers));
+    if (discard == NULL || discard_buffers.video == NULL) goto cleanup;
+    lf_run_request discard_request;
+    play_make_request(&discard_buffers, 1u, &discard_request);
+    discard_request.audio_data = NULL;
+    discard_request.audio_capacity_samples = 0u;
+    lf_run_result discard_result;
+    memset(&discard_result, 0, sizeof(discard_result));
+    discard_result.struct_size = sizeof(discard_result);
+    SDK_CHECK_STATUS("libfuturo.play.audio.discard-advance", LF_OK,
+                     gn_lf_advance(discard, &discard_request,
+                                   &discard_result));
+    SDK_CHECK_U64("libfuturo.play.audio.discard-audio-valid", 0u,
+                  discard_result.audio_valid);
+    SDK_CHECK_U64("libfuturo.play.audio.discard-produced", 0u,
+                  discard_result.audio_produced_samples);
+    SDK_CHECK_U64("libfuturo.play.audio.discard-units", valid_units,
+                  discard_result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.play.audio.discard-ticks", valid_ticks,
+                  discard_result.cumulative_core_ticks);
+    SDK_CHECK_U64("libfuturo.play.audio.discard-stop", valid_stop,
+                  discard_result.stop_reason);
+    SDK_CHECK_TRUE("libfuturo.play.audio.discard-video-matches",
+                   memcmp(buffers.video, discard_buffers.video,
+                          PLAY_VIDEO_BYTES) == 0);
+
+cleanup:
+    free(reference_audio);
+    play_video_buffer_free(&reference_video);
+    play_buffers_free(&discard_buffers);
+    play_buffers_free(&buffers);
+    free(bundle);
+    if (discard != NULL) (void)gn_lf_destroy(&discard);
+    if (reference != NULL) (void)gn_lf_destroy(&reference);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "smoke";
     UnityBegin("tests/sdk/test_libfuturo_play.c");
@@ -1122,6 +1322,8 @@ int main(int argc, char **argv) {
         RUN_TEST(play_advance_limits);
     } else if (strcmp(suite, "video") == 0) {
         RUN_TEST(play_video);
+    } else if (strcmp(suite, "audio") == 0) {
+        RUN_TEST(play_audio);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;
