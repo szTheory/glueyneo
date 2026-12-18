@@ -42,6 +42,15 @@ enum {
     SAVE_SNAPSHOT_CANARY_BYTES = 16
 };
 
+/* The six SRAM offsets and the two byte patterns the public save guest writes.
+ * They match tests/sdk/save_fixture.c and tests/fixture/public_save_guest.c. */
+static const uint32_t save_sram_offsets[SAVE_FIXTURE_OUTPUT_COUNT] = {
+    0u, 1u, 0x1234u, 0x1235u, 0xfffeu, 0xffffu};
+static const uint8_t save_expected_a[SAVE_FIXTURE_OUTPUT_COUNT] = {
+    0x12u, 0x34u, 0x56u, 0x78u, 0x9au, 0xbcu};
+static const uint8_t save_expected_b[SAVE_FIXTURE_OUTPUT_COUNT] = {
+    0xa1u, 0xb2u, 0xc3u, 0xd4u, 0xe5u, 0xf6u};
+
 typedef struct {
     uint8_t *video;
     int16_t *audio;
@@ -212,6 +221,34 @@ static int save_scope_is_nonzero(const uint8_t scope[16]) {
     uint8_t combined = 0u;
     for (size_t index = 0u; index < 16u; ++index) combined |= scope[index];
     return combined != 0u;
+}
+
+/* The six diagnostic SRAM bytes inside a canonical GNSV payload. */
+static int save_payload_matches(
+    const uint8_t *envelope,
+    const uint8_t expected[SAVE_FIXTURE_OUTPUT_COUNT]) {
+    for (size_t index = 0u; index < SAVE_FIXTURE_OUTPUT_COUNT; ++index) {
+        if (envelope[GN_MVS_SAVE_HEADER_V1_BYTES + save_sram_offsets[index]] !=
+            expected[index])
+            return 0;
+    }
+    return 1;
+}
+
+static int save_live_sram_matches(
+    lf_instance *instance,
+    const uint8_t expected[SAVE_FIXTURE_OUTPUT_COUNT]) {
+    uint8_t sram[SAVE_FIXTURE_OUTPUT_COUNT];
+    if (!save_fixture_read_sram(gn_lf_test_native_instance(instance), sram))
+        return 0;
+    return memcmp(sram, expected, sizeof(sram)) == 0;
+}
+
+static lf_status save_copy_media(lf_instance *instance, uint8_t *destination,
+                                 size_t capacity_bytes, lf_media_info *out) {
+    memset(out, 0, sizeof(*out));
+    out->struct_size = sizeof(*out);
+    return gn_lf_copy_media(instance, destination, capacity_bytes, out);
 }
 
 /* A counting allocator around libc's malloc/free. The provider record, the
@@ -1534,6 +1571,644 @@ cleanup:
     if (instance != NULL) save_discard_instance(&instance);
 }
 
+/* The twelve stock mappings must all be functional on the opaque handle. This
+ * case calls each one with a valid request and asserts the exact status; none
+ * may return LF_UNSUPPORTED. It also checks the media identity, extent and
+ * generation contract on the copy call. */
+static void save_stock_mappings(void) {
+    SDK_CASE("libfuturo.save.stock.mappings");
+    lf_instance *instance = NULL;
+    lf_instance *importer = NULL;
+    lf_instance *clean = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *snapshot = NULL;
+    size_t snapshot_size = 0u;
+    uint8_t *envelope = NULL;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.mappings.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    lf_profile profile;
+    memset(&profile, 0, sizeof(profile));
+    profile.struct_size = sizeof(profile);
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.get-profile", LF_OK,
+                     gn_lf_get_profile(profile_id, configuration_id,
+                                       &profile));
+    uint32_t supported = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.get-capability", LF_OK,
+                     gn_lf_get_capability(profile_id, configuration_id,
+                                          LF_CAP_IN_MEMORY_MEDIA_COPY,
+                                          &supported));
+    /* The supported value is flipped and asserted by the provider lane; this
+     * case only proves the mapping itself is functional. */
+    SDK_CHECK_TRUE("libfuturo.save.stock.mappings.get-capability-valid",
+                   supported <= 1u);
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.get-snapshot-size", LF_OK,
+                     gn_lf_get_snapshot_size(instance, &snapshot_size));
+    snapshot = save_alloc_bytes(snapshot_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.mappings.snapshot-alloc",
+                   snapshot != NULL && snapshot_size != 0u);
+    if (snapshot == NULL || snapshot_size == 0u) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.capture-snapshot", LF_OK,
+                     gn_lf_capture_snapshot(instance, snapshot,
+                                            snapshot_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.restore-snapshot", LF_OK,
+                     gn_lf_restore_snapshot(instance, snapshot,
+                                            snapshot_size));
+
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.set-input", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_TRUE("libfuturo.save.stock.mappings.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+
+    envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.stock.mappings.envelope-alloc",
+                   envelope != NULL);
+    if (envelope == NULL) goto cleanup;
+    lf_media_info media_info;
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.copy-media", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_TRUE("libfuturo.save.stock.mappings.copy-identity",
+                   media_info.identity != NULL &&
+                       strcmp(media_info.identity,
+                              "glueyneo-mvs-sram-v1") == 0);
+    SDK_CHECK_U64("libfuturo.save.stock.mappings.copy-extent",
+                  GN_MVS_SAVE_ENVELOPE_V1_BYTES, media_info.extent_bytes);
+    SDK_CHECK_U64("libfuturo.save.stock.mappings.copy-generation",
+                  instance->guest_generation, media_info.guest_generation);
+
+    /* Import is a startup operation: a fresh loaded instance accepts the
+     * canonical envelope before its first advance. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.import-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &importer));
+    if (importer == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.import-load", LF_OK,
+                     save_load_public(importer, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.import-media", LF_OK,
+                     gn_lf_import_media(importer, "glueyneo-mvs-sram-v1",
+                                        envelope,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+
+    /* Destroy is proven on a separate clean instance so the primary handle
+     * remains available for the cleanup below. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.destroy-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &clean));
+    if (clean == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.mappings.destroy", LF_OK,
+                     gn_lf_destroy(&clean));
+    SDK_CHECK_TRUE("libfuturo.save.stock.mappings.destroy-cleared",
+                   clean == NULL);
+
+cleanup:
+    save_buffers_free(&buffers);
+    free(envelope);
+    free(snapshot);
+    free(bundle);
+    save_discard_instance(&instance);
+    save_discard_instance(&importer);
+    if (clean != NULL)
+        SDK_CHECK_STATUS("libfuturo.save.stock.mappings.destroy-cleanup",
+                         LF_OK, gn_lf_destroy(&clean));
+}
+
+/* Every copy/import caller error is rejected before any write. A short
+ * destination writes nothing and leaves the caller record untouched. */
+static void save_stock_rejections(void) {
+    SDK_CASE("libfuturo.save.stock.rejections");
+    lf_instance *instance = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.rejections.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+
+    uint8_t destination[64];
+    memset(destination, 0xa5, sizeof(destination));
+    lf_media_info out;
+    memset(&out, 0, sizeof(out));
+    out.struct_size = sizeof(out);
+    out.identity = "sentinel";
+    out.extent_bytes = (size_t)1234u;
+    out.guest_generation = UINT64_C(77);
+    const lf_media_info before = out;
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.short-capacity",
+                     LF_BUFFER_TOO_SMALL,
+                     gn_lf_copy_media(instance, destination, 1u, &out));
+    SDK_CHECK_TRUE("libfuturo.save.stock.rejections.short-no-write",
+                   save_bytes_are(destination, sizeof(destination), 0xa5u));
+    SDK_CHECK_TRUE("libfuturo.save.stock.rejections.short-out-untouched",
+                   memcmp(&out, &before, sizeof(out)) == 0);
+    const gn_lf_error_detail short_detail = gn_lf_test_last_detail(instance);
+    SDK_CHECK_U64("libfuturo.save.stock.rejections.short-operation", 12u,
+                  short_detail.operation);
+    SDK_CHECK_U64("libfuturo.save.stock.rejections.short-reason",
+                  GN_MVS_SAVE_REASON_CAPACITY, short_detail.reason);
+
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.null-out",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_copy_media(instance, destination,
+                                      sizeof(destination), NULL));
+    lf_media_info wrong_size;
+    memset(&wrong_size, 0, sizeof(wrong_size));
+    wrong_size.struct_size = sizeof(wrong_size) - 1u;
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.wrong-out-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_copy_media(instance, destination,
+                                      sizeof(destination), &wrong_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.out-record-alias",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_copy_media(instance, destination,
+                                      sizeof(destination),
+                                      (lf_media_info *)(void *)instance));
+    SDK_CHECK_STATUS(
+        "libfuturo.save.stock.rejections.destination-record-alias",
+        LF_INVALID_ARGUMENT,
+        gn_lf_copy_media(instance, (uint8_t *)(void *)instance, 8u, &out));
+
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.import-null-instance",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(NULL, "glueyneo-mvs-sram-v1",
+                                        destination, 1u));
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.import-null-identity",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(instance, NULL, destination, 1u));
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.import-wrong-identity",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(instance, "glueyneo-mvs-sram-v0",
+                                        destination, 1u));
+    SDK_CHECK_U64("libfuturo.save.stock.rejections.import-identity-reason",
+                  GN_MVS_SAVE_REASON_MEDIA_IDENTITY,
+                  gn_lf_test_last_detail(instance).reason);
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.import-null-source",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(instance, "glueyneo-mvs-sram-v1",
+                                        NULL,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_STATUS(
+        "libfuturo.save.stock.rejections.import-unrepresentable",
+        LF_INVALID_ARGUMENT,
+        gn_lf_import_media(instance, "glueyneo-mvs-sram-v1", destination,
+                           SIZE_MAX));
+
+cleanup:
+    free(bundle);
+    save_discard_instance(&instance);
+}
+
+/* The generation is a payload-change counter: 1 after load, unchanged on the
+ * first observation and on identical bytes, +1 when the observed 65,536-byte
+ * payload differs, and saturated at UINT64_MAX. */
+static void save_stock_generation(void) {
+    SDK_CASE("libfuturo.save.stock.generation");
+    lf_instance *instance = NULL;
+    lf_instance *peer = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *envelope = NULL;
+    uint8_t *state_a = NULL;
+    uint8_t *state_b = NULL;
+    size_t state_a_size = 0u;
+    size_t state_b_size = 0u;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+    envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.envelope-alloc",
+                   envelope != NULL);
+    if (envelope == NULL) goto cleanup;
+
+    /* The first observation establishes the mirror without incrementing. */
+    lf_media_info media_info;
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.copy-first", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.generation.first-generation", 1u,
+                  media_info.guest_generation);
+    SDK_CHECK_U64("libfuturo.save.stock.generation.first-extent",
+                  GN_MVS_SAVE_ENVELOPE_V1_BYTES, media_info.extent_bytes);
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.first-identity",
+                   media_info.identity != NULL &&
+                       strcmp(media_info.identity,
+                              "glueyneo-mvs-sram-v1") == 0);
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.copy-repeat", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.generation.repeat-generation", 1u,
+                  media_info.guest_generation);
+
+    /* Input A makes the guest write its A bytes on its first execution. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.input-a", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.advance-a", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.live-a",
+                   save_live_sram_matches(instance, save_expected_a));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.size-a", LF_OK,
+                     gn_lf_get_snapshot_size(instance, &state_a_size));
+    state_a = save_capture_exact(instance, state_a_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.capture-a",
+                   state_a != NULL);
+    if (state_a == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.copy-a", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.generation.changed-generation", 2u,
+                  media_info.guest_generation);
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.payload-a",
+                   save_payload_matches(envelope, save_expected_a));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.copy-a-repeat", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.generation.a-repeat-generation", 2u,
+                  media_info.guest_generation);
+
+    /* A peer instance runs B from its first execution, so its capture carries
+     * the B bytes even though the primary guest has already self-branched. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.peer-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &peer));
+    if (peer == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.peer-load", LF_OK,
+                     save_load_public(peer, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.peer-input", LF_OK,
+                     save_set_input(peer, GN_MVS_INPUT_P1_B));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.peer-advance", LF_OK,
+                     save_advance(peer, &buffers, 1u, &result));
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.live-b",
+                   save_live_sram_matches(peer, save_expected_b));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.size-b", LF_OK,
+                     gn_lf_get_snapshot_size(peer, &state_b_size));
+    state_b = save_capture_exact(peer, state_b_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.capture-b",
+                   state_b != NULL);
+    if (state_b == NULL) goto cleanup;
+
+    /* A historical restore whose bytes equal the last observation leaves the
+     * generation unchanged; a restore that changes them increments once. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.restore-a", LF_OK,
+                     gn_lf_restore_snapshot(instance, state_a, state_a_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.copy-restored-a", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.generation.identical-restore", 2u,
+                  media_info.guest_generation);
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.restore-b", LF_OK,
+                     gn_lf_restore_snapshot(instance, state_b, state_b_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.copy-restored-b", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.generation.changed-restore", 3u,
+                  media_info.guest_generation);
+    SDK_CHECK_TRUE("libfuturo.save.stock.generation.payload-b",
+                   save_payload_matches(envelope, save_expected_b));
+
+    /* Saturation: a changed payload at UINT64_MAX stays UINT64_MAX and the
+     * mirror still tracks the observed bytes. */
+    instance->guest_generation = UINT64_MAX;
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.restore-a-again", LF_OK,
+                     gn_lf_restore_snapshot(instance, state_a, state_a_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.generation.copy-saturated", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.generation.saturated", UINT64_MAX,
+                  media_info.guest_generation);
+    SDK_CHECK_U64("libfuturo.save.stock.generation.saturated-instance",
+                  UINT64_MAX, instance->guest_generation);
+    SDK_CHECK_TRUE(
+        "libfuturo.save.stock.generation.mirror-tracks-payload",
+        instance->media_mirror != NULL && instance->media_mirror_valid != 0u &&
+            memcmp(instance->media_mirror,
+                   envelope + GN_MVS_SAVE_HEADER_V1_BYTES,
+                   GN_MVS_SAVE_PAYLOAD_V1_BYTES) == 0);
+
+cleanup:
+    free(state_b);
+    free(state_a);
+    free(envelope);
+    save_buffers_free(&buffers);
+    free(bundle);
+    save_discard_instance(&instance);
+    save_discard_instance(&peer);
+}
+
+/* Import is startup-only and establishes the mirror without incrementing; a
+ * rejected import copies no SRAM and changes no generation. */
+static void save_stock_import(void) {
+    SDK_CASE("libfuturo.save.stock.import");
+    lf_instance *peer = NULL;
+    lf_instance *peer_b = NULL;
+    lf_instance *import_first = NULL;
+    lf_instance *copy_first = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *envelope = NULL;
+    uint8_t *envelope_b = NULL;
+    uint8_t *malformed = NULL;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    envelope_b = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    malformed = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.envelope-alloc",
+                   envelope != NULL && envelope_b != NULL &&
+                       malformed != NULL);
+    if (envelope == NULL || envelope_b == NULL || malformed == NULL)
+        goto cleanup;
+
+    /* The peer writes A bytes and exports the canonical envelope. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &peer));
+    if (peer == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-load", LF_OK,
+                     save_load_public(peer, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-input", LF_OK,
+                     save_set_input(peer, GN_MVS_INPUT_P1_A));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-advance", LF_OK,
+                     save_advance(peer, &buffers, 1u, &result));
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.peer-sram-a",
+                   save_live_sram_matches(peer, save_expected_a));
+    size_t extent = 0u;
+    gn_lf_save_receipt receipt;
+    gn_lf_error_detail detail;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-export", LF_OK,
+                     save_export(peer, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt, &detail));
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.peer-payload-a",
+                   save_payload_matches(envelope, save_expected_a));
+
+    /* A second peer produces the B-bytes envelope. A second baseline import is
+     * allowed while no guest or host work is pending, so it can establish a
+     * different observed payload without a copy (an export would close the
+     * native host-work gate). */
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-b-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &peer_b));
+    if (peer_b == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-b-load", LF_OK,
+                     save_load_public(peer_b, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-b-input", LF_OK,
+                     save_set_input(peer_b, GN_MVS_INPUT_P1_B));
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-b-advance", LF_OK,
+                     save_advance(peer_b, &buffers, 1u, &result));
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.peer-b-sram",
+                   save_live_sram_matches(peer_b, save_expected_b));
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.peer-b-export", LF_OK,
+                     save_export(peer_b, envelope_b,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt, &detail));
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.peer-payload-b",
+                   save_payload_matches(envelope_b, save_expected_b));
+
+    /* Import before the first observation establishes the mirror without an
+     * increment, so the following copy still reports generation 1. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.first-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &import_first));
+    if (import_first == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.first-load", LF_OK,
+                     save_load_public(import_first, bundle, bundle_size));
+    uint8_t sram_before[SAVE_FIXTURE_OUTPUT_COUNT];
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.first-sram-before",
+                   save_fixture_read_sram(
+                       gn_lf_test_native_instance(import_first), sram_before));
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.wrong-identity",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(import_first,
+                                        "glueyneo-mvs-sram-v0", envelope,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_U64("libfuturo.save.stock.import.wrong-identity-reason",
+                  GN_MVS_SAVE_REASON_MEDIA_IDENTITY,
+                  gn_lf_test_last_detail(import_first).reason);
+    uint8_t sram_after[SAVE_FIXTURE_OUTPUT_COUNT];
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.first-sram-after",
+                   save_fixture_read_sram(
+                       gn_lf_test_native_instance(import_first), sram_after));
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.wrong-identity-no-copy",
+                   memcmp(sram_before, sram_after, sizeof(sram_before)) == 0);
+    SDK_CHECK_U64("libfuturo.save.stock.import.wrong-identity-generation", 1u,
+                  import_first->guest_generation);
+
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.valid", LF_OK,
+                     gn_lf_import_media(import_first,
+                                        "glueyneo-mvs-sram-v1", envelope,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.imported-a",
+                   save_live_sram_matches(import_first, save_expected_a));
+    lf_media_info media_info;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.copy-after-import", LF_OK,
+                     save_copy_media(import_first, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.import.copy-generation", 1u,
+                  media_info.guest_generation);
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.copy-payload",
+                   save_payload_matches(envelope, save_expected_a));
+
+    /* The first positive advance closes the startup gate permanently. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.input-b", LF_OK,
+                     save_set_input(import_first, GN_MVS_INPUT_P1_B));
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.advance", LF_OK,
+                     save_advance(import_first, &buffers, 1u, &result));
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.closed", LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(import_first,
+                                        "glueyneo-mvs-sram-v1", envelope,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_U64("libfuturo.save.stock.import.closed-reason",
+                  GN_MVS_SAVE_REASON_STARTUP_CLOSED,
+                  gn_lf_test_last_detail(import_first).reason);
+
+    /* A second import changes an already-established mirror: the first import
+     * establishes A without incrementing, the second observes B and increments
+     * once. The native baseline gate forbids an export between the two imports
+     * because an unconsumed receipt is pending host work, so the observation is
+     * driven by imports rather than a stock copy. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.second-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &copy_first));
+    if (copy_first == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.second-load", LF_OK,
+                     save_load_public(copy_first, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.second-import-a", LF_OK,
+                     gn_lf_import_media(copy_first, "glueyneo-mvs-sram-v1",
+                                        envelope,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_U64("libfuturo.save.stock.import.second-generation-a", 1u,
+                  copy_first->guest_generation);
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.second-import-b", LF_OK,
+                     gn_lf_import_media(copy_first, "glueyneo-mvs-sram-v1",
+                                        envelope_b,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_U64("libfuturo.save.stock.import.second-generation-b", 2u,
+                  copy_first->guest_generation);
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.second-copy-after", LF_OK,
+                     save_copy_media(copy_first, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_U64("libfuturo.save.stock.import.second-generation", 2u,
+                  media_info.guest_generation);
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.second-payload",
+                   save_payload_matches(envelope, save_expected_b));
+
+    /* A flipped magic and a flipped digest are rejected before any SRAM copy;
+     * the live bytes and the generation are unchanged. */
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.second-sram-before",
+                   save_fixture_read_sram(
+                       gn_lf_test_native_instance(copy_first), sram_before));
+    memcpy(malformed, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    malformed[0] = (uint8_t)(malformed[0] ^ 0xffu);
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.bad-magic",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(copy_first,
+                                        "glueyneo-mvs-sram-v1", malformed,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_U64("libfuturo.save.stock.import.bad-magic-reason",
+                  GN_MVS_SAVE_REASON_FORMAT,
+                  gn_lf_test_last_detail(copy_first).reason);
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.bad-magic-no-copy",
+                   save_fixture_read_sram(
+                       gn_lf_test_native_instance(copy_first), sram_after) &&
+                       memcmp(sram_before, sram_after,
+                              sizeof(sram_before)) == 0);
+    SDK_CHECK_U64("libfuturo.save.stock.import.bad-magic-generation", 2u,
+                  copy_first->guest_generation);
+    memcpy(malformed, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    malformed[64] = (uint8_t)(malformed[64] ^ 0xffu);
+    SDK_CHECK_STATUS("libfuturo.save.stock.import.bad-digest",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(copy_first,
+                                        "glueyneo-mvs-sram-v1", malformed,
+                                        GN_MVS_SAVE_ENVELOPE_V1_BYTES));
+    SDK_CHECK_U64("libfuturo.save.stock.import.bad-digest-reason",
+                  GN_MVS_SAVE_REASON_INTEGRITY,
+                  gn_lf_test_last_detail(copy_first).reason);
+    SDK_CHECK_TRUE("libfuturo.save.stock.import.bad-digest-no-copy",
+                   save_fixture_read_sram(
+                       gn_lf_test_native_instance(copy_first), sram_after) &&
+                       memcmp(sram_before, sram_after,
+                              sizeof(sram_before)) == 0);
+    SDK_CHECK_U64("libfuturo.save.stock.import.bad-digest-generation", 2u,
+                  copy_first->guest_generation);
+
+cleanup:
+    free(malformed);
+    free(envelope_b);
+    free(envelope);
+    save_buffers_free(&buffers);
+    free(bundle);
+    save_discard_instance(&peer);
+    save_discard_instance(&peer_b);
+    save_discard_instance(&import_first);
+    save_discard_instance(&copy_first);
+}
+
+/* Stock copy is a native export: it advances export lineage and supersedes an
+ * unconsumed extension receipt, which then acks as stale. Dirty is retained. */
+static void save_stock_lineage(void) {
+    SDK_CASE("libfuturo.save.stock.lineage");
+    lf_instance *instance = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *envelope = NULL;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.stock.lineage.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.lineage.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.stock.lineage.load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.save.stock.lineage.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+    envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.stock.lineage.envelope-alloc",
+                   envelope != NULL);
+    if (envelope == NULL) goto cleanup;
+
+    SDK_CHECK_STATUS("libfuturo.save.stock.lineage.input", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.stock.lineage.advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    size_t extent = 0u;
+    gn_lf_save_receipt receipt;
+    gn_lf_error_detail detail;
+    SDK_CHECK_STATUS("libfuturo.save.stock.lineage.export", LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt, &detail));
+    lf_media_info media_info;
+    SDK_CHECK_STATUS("libfuturo.save.stock.lineage.copy", LF_OK,
+                     save_copy_media(instance, envelope,
+                                     GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                     &media_info));
+    SDK_CHECK_STATUS("libfuturo.save.stock.lineage.pre-copy-receipt-stale",
+                     LF_INVALID_ARGUMENT,
+                     save_ack(instance, &receipt, &detail));
+    SDK_CHECK_U64("libfuturo.save.stock.lineage.stale-reason",
+                  GN_MVS_SAVE_REASON_STALE_RECEIPT, detail.reason);
+    gn_mvs_save_info_v1 info;
+    SDK_CHECK_TRUE("libfuturo.save.stock.lineage.dirty-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.stock.lineage.dirty-retained", 1u,
+                  info.dirty);
+
+cleanup:
+    free(envelope);
+    save_buffers_free(&buffers);
+    free(bundle);
+    save_discard_instance(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "snapshot";
     UnityBegin("tests/sdk/test_libfuturo_save.c");
@@ -1547,6 +2222,12 @@ int main(int argc, char **argv) {
         RUN_TEST(save_topology_import);
     } else if (strcmp(suite, "lifecycle") == 0) {
         RUN_TEST(save_lifecycle);
+    } else if (strcmp(suite, "stock") == 0) {
+        RUN_TEST(save_stock_mappings);
+        RUN_TEST(save_stock_rejections);
+        RUN_TEST(save_stock_generation);
+        RUN_TEST(save_stock_import);
+        RUN_TEST(save_stock_lineage);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

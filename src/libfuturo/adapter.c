@@ -58,6 +58,13 @@ static const gn_lf_configuration_entry gn_lf_configurations[] = {
 #define GN_LF_OPERATION_SAVE_IMPORT UINT32_C(9)
 #define GN_LF_OPERATION_SAVE_ACK UINT32_C(10)
 #define GN_LF_OPERATION_LIFECYCLE UINT32_C(11)
+#define GN_LF_OPERATION_MEDIA_COPY UINT32_C(12)
+#define GN_LF_OPERATION_MEDIA_IMPORT UINT32_C(13)
+
+/* The provider-defined identity of the stock media span. The native query
+ * exposes only the 32-byte media digest, so the string is a provider constant,
+ * not a native value. It is a string literal in read-only storage. */
+#define GN_LF_MEDIA_IDENTITY_ID "glueyneo-mvs-sram-v1"
 
 /* The provider receipt must be a field-for-field native receipt: the adapter
  * copies it without reinterpretation and delegates every equality check to the
@@ -1431,26 +1438,154 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
     return LF_OK;
 }
 
+/* Stock media copy maps to a native GNSV export. The native call owns the
+ * envelope and issues a receipt, so the copy advances export lineage and
+ * supersedes an unconsumed extension receipt; a host must not interleave this
+ * call with the extension export/ack flow. The provider adds pointer/alias
+ * preflight, the reason-first status mapping and the payload observation that
+ * drives `guest_generation`. The caller record is written only on success. */
 GN_LF_API lf_status gn_lf_copy_media(lf_instance *instance,
                                      uint8_t *destination,
                                      size_t capacity_bytes,
                                      lf_media_info *out) {
-    (void)instance;
-    (void)destination;
-    (void)capacity_bytes;
-    (void)out;
-    return LF_UNSUPPORTED;
+    if (instance == NULL || out == NULL ||
+        (uintptr_t)out % (uintptr_t)_Alignof(lf_media_info) != 0u) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_COPY,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* Reject every provider alias before reading the caller record or writing
+     * any byte. The record, the RGB24 staging span and the media mirror are
+     * provider-owned and invisible to the native codec. */
+    if (gn_lf_overlaps_provider(instance, out, sizeof(*out))) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_COPY,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (out->struct_size != sizeof(lf_media_info)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_COPY,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_media_info, struct_size));
+        return LF_INVALID_ARGUMENT;
+    }
+    if (destination != NULL && capacity_bytes != 0u &&
+        (gn_lf_overlaps_provider(instance, destination, capacity_bytes) ||
+         gn_lf_range_overlaps(destination, capacity_bytes, out,
+                              sizeof(*out)))) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_COPY,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* The provider binds its derived scope and the media mirror before the
+     * native call. A failure here writes no envelope and no caller record. */
+    const lf_status topology = gn_lf_ensure_save_topology(instance);
+    if (topology != LF_OK) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_COPY, topology,
+                         GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+        return topology;
+    }
+
+    gn_mvs_save_receipt_v1 native_receipt;
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_receipt, 0, sizeof(native_receipt));
+    memset(&native_detail, 0, sizeof(native_detail));
+    size_t native_written = 0u;
+    const gn_status native_status = gn_mvs_save_export_v1(
+        instance->native, destination, capacity_bytes, &native_written,
+        &native_receipt, sizeof(native_receipt), &native_detail,
+        sizeof(native_detail));
+    if (native_status != GN_STATUS_OK) {
+        /* The destination bound is the caller's, so a CAPACITY reason is
+         * always a short caller buffer here, including a zero capacity. Every
+         * other reason maps through the shared save-reason table. */
+        const lf_status status =
+            native_detail.reason == GN_MVS_SAVE_REASON_CAPACITY
+                ? LF_BUFFER_TOO_SMALL
+                : gn_lf_map_save_failure(
+                      native_status, &native_detail,
+                      capacity_bytes != 0u ? UINT32_C(1) : UINT32_C(0));
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_COPY, status,
+                         (uint32_t)native_detail.reason, native_detail.field,
+                         native_detail.offset);
+        return status;
+    }
+    if (destination != NULL &&
+        native_written >= GN_MVS_SAVE_ENVELOPE_V1_BYTES)
+        gn_lf_observe_media_payload(
+            instance, destination + GN_MVS_SAVE_HEADER_V1_BYTES);
+    out->identity = GN_LF_MEDIA_IDENTITY_ID;
+    out->extent_bytes = native_written;
+    out->guest_generation = instance->guest_generation;
+    gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_COPY, LF_OK,
+                     GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
+/* Stock media import maps to the native baseline import. It requires the exact
+ * provider media identity and is startup-only: the native gate refuses it once
+ * guest work has advanced. A rejected import copies no SRAM and changes no
+ * generation; the payload is observed only after the native call succeeds. */
 GN_LF_API lf_status gn_lf_import_media(lf_instance *instance,
                                        const char *identity,
                                        const uint8_t *source,
                                        size_t extent_bytes) {
-    (void)instance;
-    (void)identity;
-    (void)source;
-    (void)extent_bytes;
-    return LF_UNSUPPORTED;
+    if (instance == NULL) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_IMPORT,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (identity == NULL || strcmp(identity, GN_LF_MEDIA_IDENTITY_ID) != 0) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_IMPORT,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_MEDIA_IDENTITY, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (source == NULL) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_IMPORT,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* A source range that cannot be represented is rejected, as is any alias
+     * of provider-owned storage. Neither copies a byte. */
+    if ((uintptr_t)source > UINTPTR_MAX - extent_bytes ||
+        gn_lf_overlaps_provider(instance, source, extent_bytes)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_IMPORT,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    const lf_status topology = gn_lf_ensure_save_topology(instance);
+    if (topology != LF_OK) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_IMPORT, topology,
+                         GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+        return topology;
+    }
+
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status native_status = gn_mvs_save_import_baseline_v1(
+        instance->native, source, extent_bytes, &native_detail,
+        sizeof(native_detail));
+    if (native_status != GN_STATUS_OK) {
+        const lf_status status =
+            gn_lf_map_save_failure(native_status, &native_detail, 0u);
+        gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_IMPORT, status,
+                         (uint32_t)native_detail.reason, native_detail.field,
+                         native_detail.offset);
+        return status;
+    }
+    if (extent_bytes >= GN_MVS_SAVE_ENVELOPE_V1_BYTES)
+        gn_lf_observe_media_payload(
+            instance, source + GN_MVS_SAVE_HEADER_V1_BYTES);
+    gn_lf_set_detail(instance, GN_LF_OPERATION_MEDIA_IMPORT, LF_OK,
+                     GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_extension_query(uint32_t extension_id,
