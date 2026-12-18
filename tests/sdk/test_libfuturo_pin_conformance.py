@@ -45,6 +45,9 @@ COMPILE_TIMEOUT_SECONDS = 60
 RUN_TIMEOUT_SECONDS = 30
 MAX_OUTPUT_BYTES = 1 << 20
 MAX_DIAGNOSTIC_BYTES = 4000
+# 8 TYPE + 78 FIELD + 26 ENUM + 4 SIZEOF_ENUM + 2 MACRO + 14 SIG lines.
+# A regression that empties either probe must fail, not report "0 facts agree".
+EXPECTED_FACT_COUNT = 132
 ROOT = Path(__file__).resolve().parents[2]
 
 RECORDS = (
@@ -595,6 +598,16 @@ def main(argv: list[str] | None = None) -> int:
     observed_lines = [
         normalize_mirror_line(line) for line in mirror_output.splitlines()
     ]
+    if len(expected_lines) != EXPECTED_FACT_COUNT:
+        return fail(
+            f"pin probe emitted {len(expected_lines)} facts, expected "
+            f"{EXPECTED_FACT_COUNT}"
+        )
+    if len(observed_lines) != EXPECTED_FACT_COUNT:
+        return fail(
+            f"mirror probe emitted {len(observed_lines)} facts, expected "
+            f"{EXPECTED_FACT_COUNT}"
+        )
     difference = first_difference(expected_lines, observed_lines)
     if difference is not None:
         index, expected, observed = difference
