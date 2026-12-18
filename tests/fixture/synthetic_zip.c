@@ -86,13 +86,16 @@ uint8_t *synthetic_zip_make(const synthetic_zip_member *members, size_t count,
     uint32_t crcs[SYNTHETIC_ZIP_MEMBER_MAX];
     for (size_t index = 0u; index < count; ++index) {
         const size_t name_size = strlen(members[index].name);
-        if (name_size == 0u || name_size > UINT16_MAX ||
-            members[index].size > UINT32_MAX || total > UINT32_MAX)
+        if (name_size == 0u || name_size > UINT16_MAX || total > UINT32_MAX)
             return NULL;
+        /* Do the record-size arithmetic in 64 bits so a 32-bit size_t host
+         * cannot wrap before the UINT32_MAX bound is applied. */
+        const uint64_t record_size = (uint64_t)30u + (uint64_t)name_size +
+                                     (uint64_t)members[index].size;
+        if (record_size > (uint64_t)UINT32_MAX - total) return NULL;
         offsets[index] = (uint32_t)total;
         crcs[index] = synthetic_zip_crc(&members[index]);
-        total += 30u + name_size + members[index].size;
-        if (total > UINT32_MAX) return NULL;
+        total += record_size;
     }
     const uint32_t central_offset = (uint32_t)total;
     for (size_t index = 0u; index < count; ++index)
