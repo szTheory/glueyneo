@@ -2,6 +2,7 @@
 #include "glueyneo/gn_lf.h"
 #include "glueyneo/glueyneo.h"
 #include "libfuturo/adapter_private.h"
+#include "save_fixture.h"
 #include "test_support.h"
 
 #include <stdio.h>
@@ -856,6 +857,347 @@ cleanup:
     if (faulting != NULL) (void)gn_lf_destroy(&faulting);
 }
 
+/* Every receipt that is not the exact latest unconsumed receipt of this
+ * instance in this load epoch is rejected, and no rejection clears dirty. */
+static void save_topology_rejections(void) {
+    SDK_CASE("libfuturo.save.topology.rejections");
+    lf_instance *instance = NULL;
+    lf_instance *peer = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *envelope = NULL;
+    uint8_t *peer_envelope = NULL;
+    uint8_t *state = NULL;
+    size_t state_size = 0u;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.peer-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &peer));
+    if (peer == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.peer-load", LF_OK,
+                     save_load_public(peer, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+    envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    peer_envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.envelope-alloc",
+                   envelope != NULL && peer_envelope != NULL);
+    if (envelope == NULL || peer_envelope == NULL) goto cleanup;
+
+    /* The receipt is exported while the save is clean, before the guest ever
+     * executes. The first guest execution then writes the A SRAM bytes, which
+     * advances the mutation sequence and makes the receipt stale. */
+    size_t extent = 0u;
+    gn_lf_save_receipt receipt_a;
+    gn_lf_error_detail detail;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.export-a", LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt_a, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.export-a-sequence", 1u,
+                  receipt_a.export_sequence);
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.generation-baseline", 1u,
+                  instance->guest_generation);
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.input-a", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.advance-a", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+
+    /* A guest mutation after export makes the receipt stale; dirty remains. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-after-mutation",
+                     LF_INVALID_ARGUMENT,
+                     save_ack(instance, &receipt_a, &detail));
+    SDK_CHECK_U64(
+        "libfuturo.save.topology.rejections.ack-after-mutation-reason",
+        GN_MVS_SAVE_REASON_STALE_RECEIPT, detail.reason);
+    gn_mvs_save_info_v1 info;
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.ack-after-mutation-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64(
+        "libfuturo.save.topology.rejections.ack-after-mutation-dirty", 1u,
+        info.dirty);
+
+    /* The first observation of the changed payload increments the generation
+     * by exactly one; an identical repeat leaves it unchanged. */
+    gn_lf_save_receipt receipt_r1;
+    size_t extent_r1 = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.export-r1", LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent_r1,
+                                 &receipt_r1, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.generation-changed", 2u,
+                  instance->guest_generation);
+    gn_lf_save_receipt receipt_r2;
+    size_t extent_r2 = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.export-r2", LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent_r2,
+                                 &receipt_r2, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.generation-identical",
+                  2u, instance->guest_generation);
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.reordered-supersedes",
+                   receipt_r1.export_sequence != receipt_r2.export_sequence);
+
+    /* Reordered ack: only the latest receipt is accepted. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-reordered",
+                     LF_INVALID_ARGUMENT,
+                     save_ack(instance, &receipt_r1, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.ack-reordered-reason",
+                  GN_MVS_SAVE_REASON_STALE_RECEIPT, detail.reason);
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.ack-reordered-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.ack-reordered-dirty", 1u,
+                  info.dirty);
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-latest", LF_OK,
+                     save_ack(instance, &receipt_r2, &detail));
+
+    /* A restore invalidates the prior provider receipt. */
+    size_t snapshot_size = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.size", LF_OK,
+                     gn_lf_get_snapshot_size(instance, &snapshot_size));
+    state = save_capture_exact(instance, snapshot_size);
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.capture",
+                   state != NULL);
+    if (state == NULL) goto cleanup;
+    state_size = snapshot_size;
+    gn_lf_save_receipt receipt_restore;
+    size_t extent_restore = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.export-restore",
+                     LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                                 &extent_restore, &receipt_restore, &detail));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.advance-restore",
+                     LF_OK, save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.restore", LF_OK,
+                     gn_lf_restore_snapshot(instance, state, state_size));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-after-restore",
+                     LF_INVALID_ARGUMENT,
+                     save_ack(instance, &receipt_restore, &detail));
+    SDK_CHECK_U64(
+        "libfuturo.save.topology.rejections.ack-after-restore-reason",
+        GN_MVS_SAVE_REASON_STALE_RECEIPT, detail.reason);
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.ack-after-restore-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.ack-after-restore-dirty",
+                  1u, info.dirty);
+
+    /* A foreign instance's receipt is rejected by scope even when both
+     * instances have bound a scope; the primary receipt still acks. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.export-primary", LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt_a, &detail));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.export-peer", LF_OK,
+                     save_export(peer, peer_envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt_r1, &detail));
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.foreign-distinct-scope",
+                   memcmp(receipt_a.scope, receipt_r1.scope, 16u) != 0);
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-foreign",
+                     LF_INVALID_ARGUMENT,
+                     save_ack(instance, &receipt_r1, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.ack-foreign-reason",
+                  GN_MVS_SAVE_REASON_STALE_RECEIPT, detail.reason);
+    SDK_CHECK_TRUE("libfuturo.save.topology.rejections.ack-foreign-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.ack-foreign-dirty", 1u,
+                  info.dirty);
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-primary", LF_OK,
+                     save_ack(instance, &receipt_a, &detail));
+
+    /* A reload starts a new load epoch; the pre-reload receipt is stale. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.export-reload", LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt_r2, &detail));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-reload", LF_OK,
+                     save_ack(instance, &receipt_r2, &detail));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.reload", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.topology.rejections.ack-after-reload",
+                     LF_INVALID_ARGUMENT,
+                     save_ack(instance, &receipt_r2, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.ack-after-reload-reason",
+                  GN_MVS_SAVE_REASON_STALE_RECEIPT, detail.reason);
+    SDK_CHECK_U64("libfuturo.save.topology.rejections.generation-after-reload",
+                  1u, instance->guest_generation);
+
+cleanup:
+    free(state);
+    free(peer_envelope);
+    free(envelope);
+    save_buffers_free(&buffers);
+    free(bundle);
+    if (peer != NULL) (void)gn_lf_destroy(&peer);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
+/* Baseline import is a startup operation: it is accepted before the first
+ * positive advance, may be repeated while no guest or host work is pending,
+ * and refuses every later call. A malformed import copies no SRAM. */
+static void save_topology_import(void) {
+    SDK_CASE("libfuturo.save.topology.import");
+    lf_instance *instance = NULL;
+    lf_instance *peer = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *envelope = NULL;
+    uint8_t *malformed = NULL;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.peer-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &peer));
+    if (peer == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.peer-load", LF_OK,
+                     save_load_public(peer, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+    envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    malformed = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.envelope-alloc",
+                   envelope != NULL && malformed != NULL);
+    if (envelope == NULL || malformed == NULL) goto cleanup;
+
+    /* The peer writes A SRAM and exports a valid envelope with the same media
+     * identity as the fresh instance. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.peer-input", LF_OK,
+                     save_set_input(peer, GN_MVS_INPUT_P1_A));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.peer-advance", LF_OK,
+                     save_advance(peer, &buffers, 1u, &result));
+    size_t extent = 0u;
+    gn_lf_save_receipt receipt;
+    gn_lf_error_detail detail;
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.peer-export", LF_OK,
+                     save_export(peer, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt, &detail));
+    uint8_t peer_sram[SAVE_FIXTURE_OUTPUT_COUNT];
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.peer-sram",
+                   save_fixture_read_sram(gn_lf_test_native_instance(peer),
+                                          peer_sram));
+
+    gn_mvs_save_info_v1 info;
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.query-before",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.import.before-dirty", 0u,
+                  info.dirty);
+    SDK_CHECK_U64("libfuturo.save.topology.import.before-startup", 1u,
+                  info.startup_import_allowed);
+    SDK_CHECK_U64("libfuturo.save.topology.import.before-scope", 0u,
+                  info.scope_valid);
+
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.valid", LF_OK,
+                     gn_lf_save_import_baseline_v1(
+                         instance, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.after-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.import.after-dirty", 0u, info.dirty);
+    SDK_CHECK_U64("libfuturo.save.topology.import.after-baseline", 1u,
+                  info.baseline_known);
+    SDK_CHECK_U64("libfuturo.save.topology.import.after-scope", 1u,
+                  info.scope_valid);
+    uint8_t imported_sram[SAVE_FIXTURE_OUTPUT_COUNT];
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.after-sram",
+                   save_fixture_read_sram(gn_lf_test_native_instance(instance),
+                                          imported_sram));
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.copied-payload",
+                   memcmp(imported_sram, peer_sram, sizeof(peer_sram)) == 0);
+
+    /* The native contract allows a repeated authoritative startup import while
+     * no guest or host work is pending. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.repeat", LF_OK,
+                     gn_lf_save_import_baseline_v1(
+                         instance, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         &detail, sizeof(detail)));
+
+    /* The first positive advance closes the startup gate permanently. Input B
+     * differs from the imported A bytes, so the save lineage is dirty. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.input-b", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_B));
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.closed-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.import.closed-startup", 0u,
+                  info.startup_import_allowed);
+    SDK_CHECK_U64("libfuturo.save.topology.import.closed-dirty", 1u,
+                  info.dirty);
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.closed",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_import_baseline_v1(
+                         instance, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.save.topology.import.closed-reason",
+                  GN_MVS_SAVE_REASON_STARTUP_CLOSED, detail.reason);
+
+    /* A malformed magic and a malformed digest are rejected before any SRAM
+     * copy; the six live SRAM bytes and dirty state are unchanged. */
+    uint8_t sram_before[SAVE_FIXTURE_OUTPUT_COUNT];
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.sram-before",
+                   save_fixture_read_sram(gn_lf_test_native_instance(instance),
+                                          sram_before));
+    memcpy(malformed, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    malformed[0] = (uint8_t)(malformed[0] ^ 0xffu);
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.bad-magic",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_import_baseline_v1(
+                         instance, malformed, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.save.topology.import.bad-magic-reason",
+                  GN_MVS_SAVE_REASON_FORMAT, detail.reason);
+    memcpy(malformed, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    malformed[64] = (uint8_t)(malformed[64] ^ 0xffu);
+    SDK_CHECK_STATUS("libfuturo.save.topology.import.bad-digest",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_import_baseline_v1(
+                         instance, malformed, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         &detail, sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.save.topology.import.bad-digest-reason",
+                  GN_MVS_SAVE_REASON_INTEGRITY, detail.reason);
+    uint8_t sram_after[SAVE_FIXTURE_OUTPUT_COUNT];
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.sram-after",
+                   save_fixture_read_sram(gn_lf_test_native_instance(instance),
+                                          sram_after));
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.malformed-no-copy",
+                   memcmp(sram_before, sram_after, sizeof(sram_before)) == 0);
+    SDK_CHECK_TRUE("libfuturo.save.topology.import.malformed-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.import.malformed-dirty", 1u,
+                  info.dirty);
+
+cleanup:
+    free(malformed);
+    free(envelope);
+    save_buffers_free(&buffers);
+    free(bundle);
+    if (peer != NULL) (void)gn_lf_destroy(&peer);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "snapshot";
     UnityBegin("tests/sdk/test_libfuturo_save.c");
@@ -865,6 +1207,8 @@ int main(int argc, char **argv) {
         RUN_TEST(save_snapshot_fault);
     } else if (strcmp(suite, "topology") == 0) {
         RUN_TEST(save_topology);
+        RUN_TEST(save_topology_rejections);
+        RUN_TEST(save_topology_import);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

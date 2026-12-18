@@ -1734,12 +1734,68 @@ GN_LF_API lf_status gn_lf_save_export_v1(lf_instance *instance,
 GN_LF_API lf_status gn_lf_save_import_baseline_v1(
     lf_instance *instance, const void *source, size_t extent_bytes,
     gn_lf_error_detail *detail, size_t detail_size) {
-    (void)instance;
-    (void)source;
-    (void)extent_bytes;
-    (void)detail;
-    (void)detail_size;
-    return LF_UNSUPPORTED;
+    if ((detail == NULL && detail_size != 0u) ||
+        (detail != NULL &&
+         (detail_size != sizeof(gn_lf_error_detail) ||
+          (uintptr_t)detail % (uintptr_t)_Alignof(gn_lf_error_detail) != 0u))) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SAVE_IMPORT,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (source == NULL) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_IMPORT, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* Reject every caller alias before the native call. A rejected import
+     * copies no SRAM byte and leaves dirty unchanged. */
+    if (gn_lf_overlaps_provider(instance, source, extent_bytes) ||
+        (detail != NULL &&
+         (gn_lf_range_overlaps(source, extent_bytes, detail,
+                               sizeof(*detail)) ||
+          gn_lf_overlaps_provider(instance, detail, sizeof(*detail))))) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_IMPORT, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (instance == NULL) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_IMPORT, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* The native import requires a bound scope; the provider binds its derived
+     * scope and the mirror before the call. */
+    const lf_status topology = gn_lf_ensure_save_topology(instance);
+    if (topology != LF_OK) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_IMPORT, detail,
+                              topology, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+        return topology;
+    }
+
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status native_status = gn_mvs_save_import_baseline_v1(
+        instance->native, source, extent_bytes, &native_detail,
+        sizeof(native_detail));
+    if (native_status != GN_STATUS_OK) {
+        const lf_status status =
+            gn_lf_map_save_failure(native_status, &native_detail, 0u);
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_IMPORT, detail,
+                              status, (uint32_t)native_detail.reason,
+                              native_detail.field, native_detail.offset);
+        return status;
+    }
+    if (extent_bytes >= GN_MVS_SAVE_ENVELOPE_V1_BYTES)
+        gn_lf_observe_media_payload(
+            instance,
+            (const uint8_t *)source + GN_MVS_SAVE_HEADER_V1_BYTES);
+    gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_IMPORT, detail, LF_OK,
+                          GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_save_ack_v1(lf_instance *instance,
