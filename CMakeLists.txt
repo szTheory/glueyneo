@@ -1482,6 +1482,33 @@ if(GLUEYNEO_BUILD_TESTS)
     target_compile_options(sdk_mutation PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_mutation)
+
+  # Compile-only contract test for the installed libfuturo provider header.
+  # It never links the provider: every declaration is checked with an
+  # unevaluated _Generic assertion, so no implementation is required yet.
+  add_executable(libfuturo_header_contract_test
+    tests/sdk/test_libfuturo_header_contract.c
+  )
+  target_include_directories(libfuturo_header_contract_test PRIVATE
+    include tests/support
+  )
+  target_compile_features(libfuturo_header_contract_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_header_contract_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_header_contract_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_header_contract_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME libfuturo_header_contract COMMAND libfuturo_header_contract_test)
+  set_tests_properties(libfuturo_header_contract PROPERTIES
+    LABELS "sdk-contract;libfuturo"
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)
