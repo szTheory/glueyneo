@@ -262,9 +262,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "5c8307b05217a4b9953e34221c8d08e321b120a29293196c4577b31c305ce104",
-        "bytes": 115742,
-        "source_revision": "fd59fcc845350e33f3727f761c13f03fd78364dd",
+        "sha256": "d187af33dc6e3d7598eecb6b432a5bbc64d35a09324ce84c9993404ce7b1ca53",
+        "bytes": 115937,
+        "source_revision": "c28c5750c0ae5a15f4c339c72875a370ca150dd5",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -398,11 +398,11 @@
       },
       {
         "path": "tests/sdk/test_libfuturo_save.c",
-        "sha256": "7afe9862fb5e58d835cd2244afe2bb063b73703a9e080992d0f2a809ad31205e",
-        "bytes": 59212,
-        "source_revision": "2560ec8c48d9a949be8d8c7295dacf77691bd4b4",
+        "sha256": "c8acd6af708b923966cd031203964e9d95901bdce31674d0d0a496c50ebae1c7",
+        "bytes": 77330,
+        "source_revision": "eb7c92cf46d181f213010737b25d046ad956cb86",
         "license": "MIT",
-        "role": "Provider snapshot and save-topology suite: raw GNST size, capture and restore with the native identity and provider progress reset; GNSV export, host stage/readback/commit, explicit ack and every stale, duplicate, reordered, restore-invalidated, foreign and reload-invalidated receipt rejection; baseline import startup gate and malformed no-copy rule; guest-generation payload-change rule."
+        "role": "Provider snapshot, save-topology and checked-lifecycle suite: raw GNST size, capture and restore with the native identity and provider progress reset; GNSV export, host stage/readback/commit, explicit ack and every stale, duplicate, reordered, restore-invalidated, foreign and reload-invalidated receipt rejection; baseline import startup gate and malformed no-copy rule; guest-generation payload-change rule; stock destroy refusal, explicit discard and unload, and replacement refusal with an unchanged image."
       },
       {
         "license": "MIT",
@@ -598,12 +598,12 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 115742,
-        "sha256": "5c8307b05217a4b9953e34221c8d08e321b120a29293196c4577b31c305ce104",
+        "bytes": 115937,
+        "sha256": "d187af33dc6e3d7598eecb6b432a5bbc64d35a09324ce84c9993404ce7b1ca53",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "fd59fcc845350e33f3727f761c13f03fd78364dd"
+        "source_revision": "c28c5750c0ae5a15f4c339c72875a370ca150dd5"
       },
       {
         "path": "README.md",
