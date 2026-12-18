@@ -3,6 +3,7 @@
 #include "test_support.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef GLUEYNEO_SOURCE_REVISION
@@ -43,11 +44,398 @@ static void provider_lifecycle(void) {
                      LF_INVALID_ARGUMENT, gn_lf_destroy(NULL));
     SDK_CHECK_STATUS("libfuturo.lifecycle.destroy-null-handle",
                      LF_INVALID_ARGUMENT, gn_lf_destroy(&first));
+    SDK_CHECK_STATUS("libfuturo.lifecycle.create-null-profile",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_create(NULL, NULL, &first));
+    SDK_CHECK_TRUE("libfuturo.lifecycle.null-profile-cleared", first == NULL);
+    SDK_CHECK_STATUS("libfuturo.lifecycle.create-unknown-profile",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_create("glueyneo-mvs-v2", NULL, &first));
+    SDK_CHECK_STATUS("libfuturo.lifecycle.create-null-out",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_create("glueyneo-mvs-v1", NULL, NULL));
+}
+
+static void provider_profile(void) {
+    SDK_CASE("libfuturo.profile.frozen");
+    lf_profile profile;
+    memset(&profile, 0, sizeof(profile));
+    profile.struct_size = sizeof(profile);
+    SDK_CHECK_STATUS("libfuturo.profile.query", LF_OK,
+                     gn_lf_get_profile(NULL, NULL, &profile));
+    SDK_CHECK_TRUE("libfuturo.profile.profile-id",
+                   strcmp(profile.profile_id, "glueyneo-mvs-v1") == 0);
+    SDK_CHECK_TRUE("libfuturo.profile.core-id",
+                   strcmp(profile.core_id, "glueyneo") == 0);
+    SDK_CHECK_TRUE("libfuturo.profile.build-id",
+                   strcmp(profile.build_id, GLUEYNEO_SOURCE_REVISION) == 0);
+    SDK_CHECK_U64("libfuturo.profile.struct-size", sizeof(lf_profile),
+                  profile.struct_size);
+    SDK_CHECK_U64("libfuturo.profile.api-revision", 1u, profile.api_revision);
+    SDK_CHECK_U64("libfuturo.profile.behavior-revision", 1u,
+                  profile.behavior_revision);
+    SDK_CHECK_U64("libfuturo.profile.input-mask", UINT32_C(0x000FFFFF),
+                  profile.input_mask);
+    SDK_CHECK_U64("libfuturo.profile.max-work-units", 1u,
+                  profile.max_work_units);
+    SDK_CHECK_U64("libfuturo.profile.max-guest-units", 1u,
+                  profile.max_guest_units);
+    SDK_CHECK_U64("libfuturo.profile.atomic-quantum-units", 1u,
+                  profile.atomic_quantum_units);
+    SDK_CHECK_U64("libfuturo.profile.max-overshoot-units", 0u,
+                  profile.max_overshoot_units);
+    SDK_CHECK_U64("libfuturo.profile.time-unit", LF_TIME_FRAME,
+                  profile.time_unit);
+    SDK_CHECK_U64("libfuturo.profile.input-sampling",
+                  LF_INPUT_AT_ADVANCE_START, profile.input_sampling);
+    SDK_CHECK_U64("libfuturo.profile.video-format", GN_LF_VIDEO_XRGB8888,
+                  profile.video_format);
+    SDK_CHECK_U64("libfuturo.profile.audio-encoding",
+                  LF_AUDIO_S16_NATIVE, profile.audio_encoding);
+    SDK_CHECK_U64("libfuturo.profile.audio-layout", LF_AUDIO_INTERLEAVED,
+                  profile.audio_layout);
+    SDK_CHECK_U64("libfuturo.profile.video-width", 320u, profile.video_width);
+    SDK_CHECK_U64("libfuturo.profile.video-height", 224u, profile.video_height);
+    SDK_CHECK_U64("libfuturo.profile.video-bytes-per-pixel", 4u,
+                  profile.video_bytes_per_pixel);
+    SDK_CHECK_U64("libfuturo.profile.audio-rate-numerator", 48000u,
+                  profile.audio_rate_numerator);
+    SDK_CHECK_U64("libfuturo.profile.audio-rate-denominator", 1u,
+                  profile.audio_rate_denominator);
+    SDK_CHECK_U64("libfuturo.profile.audio-channels", 2u,
+                  profile.audio_channels);
+    SDK_CHECK_U64("libfuturo.profile.min-video-stride-bytes", 1280u,
+                  profile.min_video_stride_bytes);
+    SDK_CHECK_U64("libfuturo.profile.max-audio-samples-per-call", 1624u,
+                  profile.max_audio_samples_per_call);
+    SDK_CHECK_U64("libfuturo.profile.media-extent-bytes", 65632u,
+                  profile.media_extent_bytes);
+    SDK_CHECK_U64("libfuturo.profile.max-content-bytes", 73400320u,
+                  profile.max_content_bytes);
+    SDK_CHECK_TRUE("libfuturo.profile.effective-configuration-id",
+                   strcmp(profile.effective_configuration_id,
+                          "glueyneo-mvs-v1") == 0);
+    SDK_CHECK_U64("libfuturo.profile.frame-rate-numerator", 15625u,
+                  profile.frame_rate_numerator);
+    SDK_CHECK_U64("libfuturo.profile.frame-rate-denominator", 264u,
+                  profile.frame_rate_denominator);
+
+    profile.struct_size = sizeof(profile);
+    SDK_CHECK_STATUS("libfuturo.profile.exact-selectors", LF_OK,
+                     gn_lf_get_profile("glueyneo-mvs-v1",
+                                       "glueyneo-mvs-v1", &profile));
+    SDK_CHECK_STATUS("libfuturo.profile.unknown-profile",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_profile("glueyneo-mvs-v2", NULL, &profile));
+    SDK_CHECK_STATUS("libfuturo.profile.unknown-configuration",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_profile(NULL, "glueyneo-mvs-v2", &profile));
+    SDK_CHECK_STATUS("libfuturo.profile.null-out", LF_INVALID_ARGUMENT,
+                     gn_lf_get_profile(NULL, NULL, NULL));
+    profile.struct_size = sizeof(profile) - 1u;
+    SDK_CHECK_STATUS("libfuturo.profile.wrong-struct-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_profile(NULL, NULL, &profile));
+}
+
+static void provider_queries(void) {
+    SDK_CASE("libfuturo.capability.phase17");
+    for (int capability = 1; capability <= 8; ++capability) {
+        uint32_t supported = 1u;
+        SDK_CHECK_STATUS("libfuturo.capability.query", LF_OK,
+                         gn_lf_get_capability(NULL, NULL,
+                                              (lf_capability)capability,
+                                              &supported));
+        SDK_CHECK_U64("libfuturo.capability.supported-zero", 0u, supported);
+    }
+    uint32_t supported = 1u;
+    SDK_CHECK_STATUS("libfuturo.capability.below-range",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_capability(NULL, NULL, (lf_capability)0,
+                                          &supported));
+    SDK_CHECK_STATUS("libfuturo.capability.above-range",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_capability(NULL, NULL, (lf_capability)9,
+                                          &supported));
+    SDK_CHECK_STATUS("libfuturo.capability.null-supported",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_capability(NULL, NULL, LF_CAP_LOGICAL_INPUT,
+                                          NULL));
+    SDK_CHECK_STATUS("libfuturo.capability.unknown-profile",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_capability("glueyneo-mvs-v2", NULL,
+                                          LF_CAP_LOGICAL_INPUT, &supported));
+    SDK_CHECK_STATUS("libfuturo.capability.unknown-configuration",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_capability(NULL, "glueyneo-mvs-v2",
+                                          LF_CAP_LOGICAL_INPUT, &supported));
+
+    SDK_CASE("libfuturo.extension.phase17");
+    for (uint32_t id = 1u; id <= 8u; ++id) {
+        gn_lf_extension_info info;
+        memset(&info, 0, sizeof(info));
+        SDK_CHECK_STATUS("libfuturo.extension.query", LF_OK,
+                         gn_lf_extension_query(id, &info, sizeof(info)));
+        SDK_CHECK_U64("libfuturo.extension.struct-size",
+                      sizeof(gn_lf_extension_info), info.struct_size);
+        SDK_CHECK_U64("libfuturo.extension.id", id, info.extension_id);
+        SDK_CHECK_U64("libfuturo.extension.version",
+                      id == (uint32_t)GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD
+                          ? 1u : 0u,
+                      info.version);
+        SDK_CHECK_U64("libfuturo.extension.supported",
+                      id == (uint32_t)GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD
+                          ? 1u : 0u,
+                      info.supported);
+    }
+    gn_lf_extension_info info;
+    memset(&info, 0, sizeof(info));
+    SDK_CHECK_STATUS("libfuturo.extension.below-range", LF_INVALID_ARGUMENT,
+                     gn_lf_extension_query(0u, &info, sizeof(info)));
+    SDK_CHECK_STATUS("libfuturo.extension.above-range", LF_INVALID_ARGUMENT,
+                     gn_lf_extension_query(9u, &info, sizeof(info)));
+    SDK_CHECK_STATUS("libfuturo.extension.null-out", LF_INVALID_ARGUMENT,
+                     gn_lf_extension_query(1u, NULL, sizeof(info)));
+    SDK_CHECK_STATUS("libfuturo.extension.wrong-size", LF_INVALID_ARGUMENT,
+                     gn_lf_extension_query(1u, &info, sizeof(info) - 1u));
+}
+
+typedef struct {
+    size_t allocations;
+    size_t deallocations;
+    void *last_allocation;
+    int fail;
+    int misalign;
+} provider_allocator;
+
+static void *provider_test_allocate(void *context, size_t bytes) {
+    provider_allocator *allocator = (provider_allocator *)context;
+    ++allocator->allocations;
+    if (allocator->fail != 0) return NULL;
+    unsigned char *base = (unsigned char *)malloc(bytes + 16u);
+    if (base == NULL) return NULL;
+    allocator->last_allocation = base;
+    if (allocator->misalign != 0) return base + 1;
+    return base;
+}
+
+static void provider_test_deallocate(void *context, void *allocation) {
+    provider_allocator *allocator = (provider_allocator *)context;
+    ++allocator->deallocations;
+    if (allocation == NULL) return;
+    if (allocator->misalign != 0) {
+        free(allocator->last_allocation);
+        allocator->last_allocation = NULL;
+        return;
+    }
+    free(allocation);
+}
+
+static void provider_allocator_contract(void) {
+    SDK_CASE("libfuturo.allocator.host-callbacks");
+    provider_allocator counting;
+    memset(&counting, 0, sizeof(counting));
+    lf_create_options options = {
+        sizeof(lf_create_options),
+        provider_test_allocate,
+        provider_test_deallocate,
+        &counting,
+    };
+    lf_instance *instance = NULL;
+    SDK_CHECK_STATUS("libfuturo.allocator.create", LF_OK,
+                     gn_lf_create("glueyneo-mvs-v1", &options, &instance));
+    SDK_CHECK_TRUE("libfuturo.allocator.instance", instance != NULL);
+    SDK_CHECK_U64("libfuturo.allocator.allocate-count", 1u,
+                  counting.allocations);
+    SDK_CHECK_U64("libfuturo.allocator.deallocate-before-destroy", 0u,
+                  counting.deallocations);
+    SDK_CHECK_STATUS("libfuturo.allocator.destroy", LF_OK,
+                     gn_lf_destroy(&instance));
+    SDK_CHECK_U64("libfuturo.allocator.deallocate-count", 1u,
+                  counting.deallocations);
+
+    SDK_CASE("libfuturo.allocator.rejections");
+    lf_create_options half_allocate = {
+        sizeof(lf_create_options), provider_test_allocate, NULL, NULL,
+    };
+    lf_instance *rejected = NULL;
+    SDK_CHECK_STATUS("libfuturo.allocator.half-allocate",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_create("glueyneo-mvs-v1", &half_allocate,
+                                  &rejected));
+    SDK_CHECK_TRUE("libfuturo.allocator.half-allocate-cleared",
+                   rejected == NULL);
+    lf_create_options half_deallocate = {
+        sizeof(lf_create_options), NULL, provider_test_deallocate, NULL,
+    };
+    SDK_CHECK_STATUS("libfuturo.allocator.half-deallocate",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_create("glueyneo-mvs-v1", &half_deallocate,
+                                  &rejected));
+    lf_create_options wrong_size = {
+        sizeof(lf_create_options) - 1u, NULL, NULL, NULL,
+    };
+    SDK_CHECK_STATUS("libfuturo.allocator.wrong-options-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_create("glueyneo-mvs-v1", &wrong_size, &rejected));
+
+    provider_allocator misaligned;
+    memset(&misaligned, 0, sizeof(misaligned));
+    misaligned.misalign = 1;
+    lf_create_options misaligned_options = {
+        sizeof(lf_create_options),
+        provider_test_allocate,
+        provider_test_deallocate,
+        &misaligned,
+    };
+    SDK_CHECK_STATUS("libfuturo.allocator.misaligned", LF_INVALID_ARGUMENT,
+                     gn_lf_create("glueyneo-mvs-v1", &misaligned_options,
+                                  &rejected));
+    SDK_CHECK_TRUE("libfuturo.allocator.misaligned-cleared",
+                   rejected == NULL);
+    SDK_CHECK_U64("libfuturo.allocator.misaligned-allocated", 1u,
+                  misaligned.allocations);
+    SDK_CHECK_U64("libfuturo.allocator.misaligned-released", 1u,
+                  misaligned.deallocations);
+
+    provider_allocator failing;
+    memset(&failing, 0, sizeof(failing));
+    failing.fail = 1;
+    lf_create_options failing_options = {
+        sizeof(lf_create_options),
+        provider_test_allocate,
+        provider_test_deallocate,
+        &failing,
+    };
+    SDK_CHECK_STATUS("libfuturo.allocator.exhausted", LF_RESOURCE_EXHAUSTED,
+                     gn_lf_create("glueyneo-mvs-v1", &failing_options,
+                                  &rejected));
+    SDK_CHECK_TRUE("libfuturo.allocator.exhausted-cleared", rejected == NULL);
+    SDK_CHECK_U64("libfuturo.allocator.exhausted-allocated", 1u,
+                  failing.allocations);
+    SDK_CHECK_U64("libfuturo.allocator.exhausted-released", 0u,
+                  failing.deallocations);
+}
+
+static void provider_stubs(void) {
+    SDK_CASE("libfuturo.stubs.unsupported");
+    lf_instance *instance = NULL;
+    SDK_CHECK_STATUS("libfuturo.stubs.create", LF_OK,
+                     gn_lf_create("glueyneo-mvs-v1", NULL, &instance));
+
+    size_t required_bytes = 0u;
+    uint8_t byte = 0u;
+    lf_input input;
+    memset(&input, 0, sizeof(input));
+    lf_load_request load_request;
+    memset(&load_request, 0, sizeof(load_request));
+    lf_load_result load_result;
+    memset(&load_result, 0, sizeof(load_result));
+    lf_run_request run_request;
+    memset(&run_request, 0, sizeof(run_request));
+    lf_run_result run_result;
+    memset(&run_result, 0, sizeof(run_result));
+    lf_media_info media_info;
+    memset(&media_info, 0, sizeof(media_info));
+    gn_lf_load_request_v2 multi_request;
+    memset(&multi_request, 0, sizeof(multi_request));
+    gn_lf_save_receipt receipt;
+    memset(&receipt, 0, sizeof(receipt));
+    gn_lf_error_detail detail;
+    memset(&detail, 0, sizeof(detail));
+    gn_lf_lifecycle_result lifecycle;
+    memset(&lifecycle, 0, sizeof(lifecycle));
+
+    SDK_CHECK_STATUS("libfuturo.stubs.get-snapshot-size.null",
+                     LF_UNSUPPORTED, gn_lf_get_snapshot_size(NULL, NULL));
+    SDK_CHECK_STATUS("libfuturo.stubs.get-snapshot-size.live",
+                     LF_UNSUPPORTED,
+                     gn_lf_get_snapshot_size(instance, &required_bytes));
+    SDK_CHECK_STATUS("libfuturo.stubs.capture-snapshot.null",
+                     LF_UNSUPPORTED,
+                     gn_lf_capture_snapshot(NULL, NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.capture-snapshot.live",
+                     LF_UNSUPPORTED,
+                     gn_lf_capture_snapshot(instance, &byte, 1u));
+    SDK_CHECK_STATUS("libfuturo.stubs.restore-snapshot.null",
+                     LF_UNSUPPORTED,
+                     gn_lf_restore_snapshot(NULL, NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.restore-snapshot.live",
+                     LF_UNSUPPORTED,
+                     gn_lf_restore_snapshot(instance, &byte, 1u));
+    SDK_CHECK_STATUS("libfuturo.stubs.set-input.null", LF_UNSUPPORTED,
+                     gn_lf_set_input(NULL, NULL));
+    SDK_CHECK_STATUS("libfuturo.stubs.set-input.live", LF_UNSUPPORTED,
+                     gn_lf_set_input(instance, &input));
+    SDK_CHECK_STATUS("libfuturo.stubs.load.null", LF_UNSUPPORTED,
+                     gn_lf_load(NULL, NULL, NULL));
+    SDK_CHECK_STATUS("libfuturo.stubs.load.live", LF_UNSUPPORTED,
+                     gn_lf_load(instance, &load_request, &load_result));
+    SDK_CHECK_STATUS("libfuturo.stubs.advance.null", LF_UNSUPPORTED,
+                     gn_lf_advance(NULL, NULL, NULL));
+    SDK_CHECK_STATUS("libfuturo.stubs.advance.live", LF_UNSUPPORTED,
+                     gn_lf_advance(instance, &run_request, &run_result));
+    SDK_CHECK_STATUS("libfuturo.stubs.copy-media.null", LF_UNSUPPORTED,
+                     gn_lf_copy_media(NULL, NULL, 0u, NULL));
+    SDK_CHECK_STATUS("libfuturo.stubs.copy-media.live", LF_UNSUPPORTED,
+                     gn_lf_copy_media(instance, &byte, 1u, &media_info));
+    SDK_CHECK_STATUS("libfuturo.stubs.import-media.null", LF_UNSUPPORTED,
+                     gn_lf_import_media(NULL, NULL, NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.import-media.live", LF_UNSUPPORTED,
+                     gn_lf_import_media(instance, "media", &byte, 1u));
+    SDK_CHECK_STATUS("libfuturo.stubs.load-multi.null", LF_UNSUPPORTED,
+                     gn_lf_load_multi(NULL, NULL, NULL, NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.load-multi.live", LF_UNSUPPORTED,
+                     gn_lf_load_multi(instance, &multi_request, &load_result,
+                                      &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-export.null", LF_UNSUPPORTED,
+                     gn_lf_save_export_v1(NULL, NULL, 0u, NULL, NULL, 0u,
+                                          NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-export.live", LF_UNSUPPORTED,
+                     gn_lf_save_export_v1(instance, &byte, 1u, &required_bytes,
+                                          &receipt, sizeof(receipt), &detail,
+                                          sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-import-baseline.null",
+                     LF_UNSUPPORTED,
+                     gn_lf_save_import_baseline_v1(NULL, NULL, 0u, NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-import-baseline.live",
+                     LF_UNSUPPORTED,
+                     gn_lf_save_import_baseline_v1(instance, &byte, 1u, &detail,
+                                                   sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.null", LF_UNSUPPORTED,
+                     gn_lf_save_ack_v1(NULL, NULL, 0u, NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.live", LF_UNSUPPORTED,
+                     gn_lf_save_ack_v1(instance, &receipt, sizeof(receipt),
+                                       &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.null", LF_UNSUPPORTED,
+                     gn_lf_destroy_checked_v1(
+                         NULL, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u, NULL, 0u,
+                         NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.live", LF_UNSUPPORTED,
+                     gn_lf_destroy_checked_v1(
+                         &instance, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+                         &lifecycle, sizeof(lifecycle), &detail,
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.unload-checked.null", LF_UNSUPPORTED,
+                     gn_lf_unload_checked_v1(
+                         NULL, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u, NULL, 0u,
+                         NULL, 0u));
+    SDK_CHECK_STATUS("libfuturo.stubs.unload-checked.live", LF_UNSUPPORTED,
+                     gn_lf_unload_checked_v1(
+                         instance, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+                         &lifecycle, sizeof(lifecycle), &detail,
+                         sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.stubs.handle-still-live", instance != NULL);
+    SDK_CHECK_STATUS("libfuturo.stubs.destroy", LF_OK, gn_lf_destroy(&instance));
 }
 
 int main(void) {
     UnityBegin("tests/sdk/test_libfuturo_provider.c");
     RUN_TEST(provider_lifecycle);
+    RUN_TEST(provider_profile);
+    RUN_TEST(provider_queries);
+    RUN_TEST(provider_allocator_contract);
+    RUN_TEST(provider_stubs);
     const int failures = UnityEnd();
     sdk_test_result("sdk-libfuturo-provider", failures, GLUEYNEO_SOURCE_REVISION,
                     GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,

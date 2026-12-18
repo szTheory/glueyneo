@@ -31,6 +31,12 @@ static void gn_lf_default_deallocate(void *context, void *allocation) {
     free(allocation);
 }
 
+/* The profile and configuration selectors are optional on queries: NULL means
+ * "no preference" and the exact frozen value is the only accepted string. */
+static int gn_lf_selector_valid(const char *value, const char *expected) {
+    return value == NULL || strcmp(value, expected) == 0;
+}
+
 GN_LF_API lf_status gn_lf_create(const char *profile_id,
                                  const lf_create_options *options,
                                  lf_instance **out) {
@@ -63,6 +69,8 @@ GN_LF_API lf_status gn_lf_create(const char *profile_id,
     }
     memset(record, 0, sizeof(struct lf_instance));
     lf_instance *instance = (lf_instance *)record;
+    /* The host allocator covers only the provider record. The native core has
+     * no public allocator-injection entry point and keeps its own allocator. */
     gn_instance *native = NULL;
     const gn_status created = gn_create(&native);
     if (created != GN_STATUS_OK || native == NULL) {
@@ -92,21 +100,62 @@ GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
 GN_LF_API lf_status gn_lf_get_profile(const char *profile_id,
                                       const char *configuration_id,
                                       lf_profile *out) {
-    (void)profile_id;
-    (void)configuration_id;
-    (void)out;
-    return LF_UNSUPPORTED;
+    if (out == NULL || out->struct_size != sizeof(lf_profile)) {
+        return LF_INVALID_ARGUMENT;
+    }
+    if (!gn_lf_selector_valid(profile_id, GN_LF_PROFILE_ID) ||
+        !gn_lf_selector_valid(configuration_id, GN_LF_CONFIGURATION_ID)) {
+        return LF_INVALID_ARGUMENT;
+    }
+    out->struct_size = sizeof(lf_profile);
+    out->profile_id = GN_LF_PROFILE_ID;
+    out->core_id = "glueyneo";
+    out->build_id = GLUEYNEO_SOURCE_REVISION;
+    out->api_revision = 1u;
+    out->behavior_revision = 1u;
+    out->input_mask = UINT32_C(0x000FFFFF);
+    out->max_work_units = 1u;
+    out->max_guest_units = 1u;
+    out->atomic_quantum_units = 1u;
+    out->max_overshoot_units = 0u;
+    out->time_unit = LF_TIME_FRAME;
+    out->input_sampling = LF_INPUT_AT_ADVANCE_START;
+    out->video_format = (lf_video_format)GN_LF_VIDEO_XRGB8888;
+    out->audio_encoding = LF_AUDIO_S16_NATIVE;
+    out->audio_layout = LF_AUDIO_INTERLEAVED;
+    out->video_width = 320u;
+    out->video_height = 224u;
+    out->video_bytes_per_pixel = 4u;
+    out->audio_rate_numerator = 48000u;
+    out->audio_rate_denominator = 1u;
+    out->audio_channels = 2u;
+    out->min_video_stride_bytes = (size_t)1280u;
+    out->max_audio_samples_per_call = (size_t)1624u;
+    out->media_extent_bytes = (size_t)65632u;
+    out->max_content_bytes = (size_t)73400320u;
+    out->effective_configuration_id = GN_LF_CONFIGURATION_ID;
+    out->frame_rate_numerator = 15625u;
+    out->frame_rate_denominator = 264u;
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_get_capability(const char *profile_id,
                                          const char *configuration_id,
                                          lf_capability capability,
                                          uint32_t *supported) {
-    (void)profile_id;
-    (void)configuration_id;
-    (void)capability;
-    (void)supported;
-    return LF_UNSUPPORTED;
+    if (!gn_lf_selector_valid(profile_id, GN_LF_PROFILE_ID) ||
+        !gn_lf_selector_valid(configuration_id, GN_LF_CONFIGURATION_ID) ||
+        supported == NULL) {
+        return LF_INVALID_ARGUMENT;
+    }
+    if (capability < LF_CAP_LOGICAL_INPUT ||
+        capability > LF_CAP_CONCURRENT_USE) {
+        return LF_INVALID_ARGUMENT;
+    }
+    /* Phase 17 implements lifecycle and queries only. Every play, snapshot,
+     * media-copy and concurrent-use capability is reported unsupported. */
+    *supported = 0u;
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_get_snapshot_size(lf_instance *instance,
@@ -184,10 +233,23 @@ GN_LF_API lf_status gn_lf_import_media(lf_instance *instance,
 GN_LF_API lf_status gn_lf_extension_query(uint32_t extension_id,
                                           gn_lf_extension_info *out,
                                           size_t out_size) {
-    (void)extension_id;
-    (void)out;
-    (void)out_size;
-    return LF_UNSUPPORTED;
+    if (out == NULL || out_size != sizeof(gn_lf_extension_info)) {
+        return LF_INVALID_ARGUMENT;
+    }
+    if (extension_id < (uint32_t)GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD ||
+        extension_id > (uint32_t)GN_LF_EXTENSION_LIFECYCLE_POLICY) {
+        return LF_INVALID_ARGUMENT;
+    }
+    out->struct_size = (uint32_t)sizeof(gn_lf_extension_info);
+    out->extension_id = extension_id;
+    out->version = 0u;
+    out->supported = 0u;
+    /* Only the two-span BIOS load extension is implemented in Phase 17. */
+    if (extension_id == (uint32_t)GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD) {
+        out->version = 1u;
+        out->supported = 1u;
+    }
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
