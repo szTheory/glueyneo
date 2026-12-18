@@ -788,12 +788,12 @@
       },
       {
         "path": "tests/consumers/test_check_package.py",
-        "bytes": 15375,
-        "sha256": "c374b74e00b1950c82d8b4844095841202ab31c3403c9fd270d032c97db4568f",
+        "bytes": 15503,
+        "sha256": "eb557c2ab6177b16cf7ce4034fb951966ade33793c881fa1ec3bbec5c3c4b678",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "9ff772f79c0bb80afb6d4e2936282472422d48c7"
+        "source_revision": "93268eb56dea3bf7c0622672eae93e2dac89d98a"
       },
       {
         "path": "tests/consumers/test_delivery_contract.py",
