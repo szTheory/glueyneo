@@ -180,11 +180,13 @@ coverage.
 
 The [libfuturo provider handoff](libfuturo-handoff.md) maps the native MVS SDK
 onto the pinned libfuturo `lf_*` interface at revision
-`3986194fecd41c8e45f7cf0e6d9f2b618898d567`. It is docs-only: no libfuturo
-adapter, registration, or paired launch/play/return route is implemented or
-qualified here, and libretro remains the working near-term path. The handoff
-names the required libfuturo-side extensions and keeps the native provider
-contract separate from the Libretro core/info package.
+`3986194fecd41c8e45f7cf0e6d9f2b618898d567`. The Phase 17 adapter foundation
+(opaque create/query/destroy and both load routes) is implemented and tested in
+this tree; registration, the play route and the paired launch/play/return route
+remain unimplemented, and no libfuturo compatibility claim is made beyond the
+frozen profile and extension contract. libretro remains the working near-term
+path. The handoff names the required libfuturo-side extensions and keeps the
+native provider contract separate from the Libretro core/info package.
 
 ## Provider contract freeze
 
@@ -198,6 +200,27 @@ libfuturo checkout. The effective configuration and postcondition table are in
 [`docs/libfuturo-profile.md`](libfuturo-profile.md); the patch-ready
 libfuturo-side changes are in
 [`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md).
+
+## Phase 17 provider lane
+
+The installed `Glueyneo::libfuturo` target provides the Phase 17 adapter
+foundation: an opaque create/query/destroy lifecycle, the shared GNMV parser
+also used by the libretro core, and both load routes (one self-contained GNMV v3
+span through `gn_lf_load`, and a game ZIP plus BIOS ZIP through
+`gn_lf_load_multi`). Play, snapshot and save operations return
+`LF_UNSUPPORTED` until Phases 18 and 19. The tree makes no libfuturo
+compatibility claim beyond the frozen profile and extension contract.
+
+These CTests run on every build with tests enabled: `libfuturo_lifecycle`,
+`libfuturo_load_contract`, `libfuturo_load_multi`,
+`libfuturo_failed_load_preservation`, `libfuturo_parser_shared`,
+`libfuturo_host_closure` and `libfuturo_writable_storage`, plus the shared
+parser contract `mvs_bundle`. `libfuturo_parser_shared` requires the one parser
+definition in `src/mvs/mvs_bundle.c`, both consumer call sites and both target
+link lines. `libfuturo_host_closure` rejects filesystem, clock, device, network
+and environment calls in the provider source and in the linked library;
+`libfuturo_writable_storage` rejects any writable or zero-initialized provider
+global.
 
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
