@@ -262,9 +262,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "e8849468542ba12e81c5a19386b66c47e75d2adca69edd29ed7f270d1e8c72d4",
-        "bytes": 113884,
-        "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0",
+        "sha256": "d50b191c8e51aed4ea991e974eb46b834f14e6dca119cb8407fb9f02cf1d551f",
+        "bytes": 115550,
+        "source_revision": "9e127bb42ac401dedac52bac47b7323806f3eb3f",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -395,6 +395,14 @@
         "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0",
         "license": "MIT",
         "role": "Case denominator, manifest, portable docs and failed-control harness."
+      },
+      {
+        "path": "tests/sdk/test_libfuturo_save.c",
+        "sha256": "74a1a929f8351651fb1d1866af6035f2368e645a675ea65817c9536741409e69",
+        "bytes": 26834,
+        "source_revision": "29747b94044b67b6779f9315a01770d7c5d5aa0a",
+        "license": "MIT",
+        "role": "Provider snapshot size, raw GNST capture and restore suite; asserts the native identity, atomic rejected restores, provider progress reset and post-fault capture rejection."
       },
       {
         "license": "MIT",
@@ -590,12 +598,12 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 113884,
-        "sha256": "e8849468542ba12e81c5a19386b66c47e75d2adca69edd29ed7f270d1e8c72d4",
+        "bytes": 115550,
+        "sha256": "d50b191c8e51aed4ea991e974eb46b834f14e6dca119cb8407fb9f02cf1d551f",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0"
+        "source_revision": "9e127bb42ac401dedac52bac47b7323806f3eb3f"
       },
       {
         "path": "README.md",
