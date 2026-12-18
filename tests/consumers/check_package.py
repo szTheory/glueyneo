@@ -1198,6 +1198,20 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
     if str(layout["config"].parent) not in cache:
         raise CheckError("Consumer did not resolve find_package from the moved Glueyneo_DIR")
 
+    provider_compile = [item for item in compile_commands
+                        if str(item.get("file", "")).endswith("libfuturo_consumer.c")]
+    if len(provider_compile) != 1:
+        raise CheckError("Consumer project did not compile exactly one relocated libfuturo consumer")
+    provider_command = provider_compile[0].get("command", "")
+    if str(relocated_prefix) not in provider_command:
+        raise CheckError("Relocated libfuturo consumer did not compile against the moved prefix")
+    for forbidden in (str(ROOT), str(build_dir), str(old_prefix),
+                      "experiments/owned_cpu", "third_party/unity"):
+        if forbidden in provider_command:
+            raise CheckError(
+                f"Relocated libfuturo consumer retained producer/private path: {forbidden}"
+            )
+
     fixture = work / "moved-prefix-fixture.bin"
     runner_env = clean_environment()
     for name in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "LD_LIBRARY_PATH"):
@@ -1276,6 +1290,41 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
         json.dumps(libfuturo_record),
         (ROOT, work, relocated_prefix, Path.home(), Path(tempfile.gettempdir())),
     )
+
+    provider_base = layout["provider"].name.split(".")[0]
+    provider_needed = [dependency for dependency in core_dependencies(layout["provider"])
+                       if not Path(dependency).name.startswith(provider_base)]
+    for dependency in provider_needed:
+        for forbidden in (str(ROOT), str(build_dir), str(old_prefix)):
+            if forbidden in dependency:
+                raise CheckError(
+                    f"Provider dependency retained a producer path: {dependency}"
+                )
+    package_dependencies = [dependency for dependency in provider_needed
+                            if "glueyneo" in Path(dependency).name.lower()]
+    if variant == "shared":
+        for dependency in package_dependencies:
+            name = Path(dependency).name
+            if not any(path.name == name for path in relocated_prefix.rglob(name)):
+                raise CheckError(
+                    f"Provider dependency does not resolve from the moved prefix: {dependency}"
+                )
+        if sys.platform == "darwin":
+            unexpected = [
+                dependency for dependency in provider_needed
+                if not dependency.startswith(("@rpath/", "@loader_path/",
+                                              "/usr/lib/", "/System/Library/"))
+                and "glueyneo" not in Path(dependency).name.lower()
+            ]
+            if unexpected:
+                raise CheckError(
+                    f"Provider depends on a non-system library: {unexpected}"
+                )
+    elif package_dependencies:
+        raise CheckError(
+            "Static package provider still depends on a Glueyneo library: "
+            f"{package_dependencies}"
+        )
 
     wrong_expected_output = [str(c_executable), str(fixture), "--expect-arithmetic", "11"]
     if variant == "shared" and sys.platform == "win32":
