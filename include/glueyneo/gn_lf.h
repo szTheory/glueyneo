@@ -395,16 +395,19 @@ GN_LF_API lf_status gn_lf_save_ack_v1(lf_instance *instance,
                                       size_t receipt_size,
                                       gn_lf_error_detail *detail,
                                       size_t detail_size);
+/* Checked lifecycle calls. `host_work_resolved` is an attestation, not a
+ * bit-flag set: both policies require 1, and 0 is refused with
+ * GN_MVS_SAVE_REASON_HOST_WORK_PENDING. No other value is defined. */
 GN_LF_API lf_status gn_lf_destroy_checked_v1(lf_instance **owned,
                                              gn_lf_lifecycle_policy policy,
-                                             uint32_t flags,
+                                             uint32_t host_work_resolved,
                                              gn_lf_lifecycle_result *out,
                                              size_t out_size,
                                              gn_lf_error_detail *detail,
                                              size_t detail_size);
 GN_LF_API lf_status gn_lf_unload_checked_v1(lf_instance *instance,
                                             gn_lf_lifecycle_policy policy,
-                                            uint32_t flags,
+                                            uint32_t host_work_resolved,
                                             gn_lf_lifecycle_result *out,
                                             size_t out_size,
                                             gn_lf_error_detail *detail,
