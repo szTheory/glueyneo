@@ -394,6 +394,7 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "glueyneo", "glueyneo-diagnostic", "glueyneo_libretro", "glueyneo_libretro_observed",
     "glueyneo_mvs_zlib", "glueyneo_runtime_static", "glueyneo_test", "glueyneo_unity",
     "glueyneo_ym2610_candidate", "glueyneo_mvs_archive", "glueyneo_mvs_archive_test",
+    "glueyneo_mvs_bundle",
     "libretro_callback_test", "libretro_frontend_observer_test",
     "libretro_frontend_production_test", "libretro_mvs_state_safety_test", "mvs_failure_driver",
     "libretro_zip_adapter_test", "mvs_import_fuzz", "mvs_import_lib", "mvs_importer", "mvs_observations_test",
