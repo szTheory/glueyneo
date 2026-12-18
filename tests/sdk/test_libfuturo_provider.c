@@ -78,7 +78,7 @@ static void provider_profile(void) {
                   profile.input_mask);
     SDK_CHECK_U64("libfuturo.profile.max-work-units", 1u,
                   profile.max_work_units);
-    SDK_CHECK_U64("libfuturo.profile.max-guest-units", 1u,
+    SDK_CHECK_U64("libfuturo.profile.max-guest-units", UINT32_MAX,
                   profile.max_guest_units);
     SDK_CHECK_U64("libfuturo.profile.atomic-quantum-units", 1u,
                   profile.atomic_quantum_units);
@@ -120,6 +120,27 @@ static void provider_profile(void) {
     SDK_CHECK_U64("libfuturo.profile.frame-rate-denominator", 264u,
                   profile.frame_rate_denominator);
 
+    /* The opt-in RGB24 configuration reports its own video format, pixel size
+     * and minimum stride while sharing every other profile value. */
+    lf_profile rgb24;
+    memset(&rgb24, 0, sizeof(rgb24));
+    rgb24.struct_size = sizeof(rgb24);
+    SDK_CHECK_STATUS("libfuturo.profile.rgb24-query", LF_OK,
+                     gn_lf_get_profile(NULL, "glueyneo-mvs-v1-rgb24",
+                                       &rgb24));
+    SDK_CHECK_U64("libfuturo.profile.rgb24-video-format", LF_VIDEO_RGB24,
+                  rgb24.video_format);
+    SDK_CHECK_U64("libfuturo.profile.rgb24-video-bytes-per-pixel", 3u,
+                  rgb24.video_bytes_per_pixel);
+    SDK_CHECK_U64("libfuturo.profile.rgb24-min-video-stride-bytes", 960u,
+                  rgb24.min_video_stride_bytes);
+    SDK_CHECK_U64("libfuturo.profile.rgb24-max-guest-units", UINT32_MAX,
+                  rgb24.max_guest_units);
+    SDK_CHECK_TRUE("libfuturo.profile.rgb24-effective-configuration-id",
+                   rgb24.effective_configuration_id != NULL &&
+                       strcmp(rgb24.effective_configuration_id,
+                              "glueyneo-mvs-v1-rgb24") == 0);
+
     profile.struct_size = sizeof(profile);
     SDK_CHECK_STATUS("libfuturo.profile.exact-selectors", LF_OK,
                      gn_lf_get_profile("glueyneo-mvs-v1",
@@ -149,6 +170,9 @@ static void provider_queries(void) {
         SDK_CHECK_U64("libfuturo.capability.supported-zero", 0u, supported);
     }
     uint32_t supported = 1u;
+    SDK_CHECK_STATUS("libfuturo.capability.rgb24-configuration", LF_OK,
+                     gn_lf_get_capability(NULL, "glueyneo-mvs-v1-rgb24",
+                                          LF_CAP_LOGICAL_INPUT, &supported));
     SDK_CHECK_STATUS("libfuturo.capability.below-range",
                      LF_INVALID_ARGUMENT,
                      gn_lf_get_capability(NULL, NULL, (lf_capability)0,

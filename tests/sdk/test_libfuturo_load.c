@@ -112,6 +112,22 @@ static void load_single_span(void) {
                    strcmp(result.effective_configuration_id,
                           configuration_id) == 0);
 
+    /* The opt-in RGB24 configuration is accepted and returns its own static
+     * effective id rather than echoing the caller's pointer. */
+    lf_load_request rgb24_request = request;
+    rgb24_request.configuration_id = "glueyneo-mvs-v1-rgb24";
+    lf_load_result rgb24_result;
+    memset(&rgb24_result, 0, sizeof(rgb24_result));
+    rgb24_result.struct_size = sizeof(rgb24_result);
+    SDK_CHECK_STATUS("libfuturo.load.single-span-rgb24", LF_OK,
+                     gn_lf_load(instance, &rgb24_request, &rgb24_result));
+    SDK_CHECK_U64("libfuturo.load.single-span-rgb24-loaded", 1u,
+                  rgb24_result.loaded);
+    SDK_CHECK_TRUE("libfuturo.load.single-span-rgb24-configuration",
+                   rgb24_result.effective_configuration_id != NULL &&
+                       strcmp(rgb24_result.effective_configuration_id,
+                              "glueyneo-mvs-v1-rgb24") == 0);
+
     lf_load_result sentinel;
     load_sentinel_result(&sentinel);
     lf_load_result rejected;
@@ -286,6 +302,21 @@ static void load_multi_route(void) {
                    result.effective_configuration_id != NULL &&
                    strcmp(result.effective_configuration_id,
                           configuration_id) == 0);
+
+    /* The same two-span route accepts the opt-in RGB24 configuration and
+     * returns the static rgb24 id. */
+    gn_lf_load_request_v2 rgb24_request = request;
+    rgb24_request.configuration_id = "glueyneo-mvs-v1-rgb24";
+    memset(&result, 0, sizeof(result));
+    result.struct_size = sizeof(result);
+    SDK_CHECK_STATUS("libfuturo.load-multi.rgb24", LF_OK,
+                     gn_lf_load_multi(instance, &rgb24_request, &result,
+                                      &detail, sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.load-multi.rgb24-loaded", 1u, result.loaded);
+    SDK_CHECK_TRUE("libfuturo.load-multi.rgb24-configuration",
+                   result.effective_configuration_id != NULL &&
+                       strcmp(result.effective_configuration_id,
+                              "glueyneo-mvs-v1-rgb24") == 0);
 
     /* The same span set in the opposite order must load identically. */
     spans[0].role = GN_LF_REGION_PROGRAM;

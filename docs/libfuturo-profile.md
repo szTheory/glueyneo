@@ -13,41 +13,50 @@ and as paths in this repository. No repository URL is included.
 
 ## 1. Effective configuration
 
-`profile_id` and `effective_configuration_id` are both exactly
-`glueyneo-mvs-v1`. `core_id` is `glueyneo`. `build_id` is the installed build's
-12-hex `GLUEYNEO_SOURCE_REVISION`, or `unknown` when the build did not resolve
-one.
+`profile_id` is exactly `glueyneo-mvs-v1`. `effective_configuration_id` is the
+configuration selected at load: `glueyneo-mvs-v1` by default, or the opt-in
+`glueyneo-mvs-v1-rgb24` downgrade. `core_id` is `glueyneo`. `build_id` is the
+installed build's 12-hex `GLUEYNEO_SOURCE_REVISION`, or `unknown` when the
+build did not resolve one.
 
 | `lf_profile` field | Value | Notes |
 |---|---|---|
 | `profile_id` | `glueyneo-mvs-v1` | Exact profile selector. |
-| `effective_configuration_id` | `glueyneo-mvs-v1` | Exact effective configuration id. |
+| `effective_configuration_id` | `glueyneo-mvs-v1` or `glueyneo-mvs-v1-rgb24` | Resolved configuration id. |
 | `core_id` | `glueyneo` | Provider identity. |
 | `build_id` | 12-hex `GLUEYNEO_SOURCE_REVISION`, or `unknown` | Installed build identity. |
 | `api_revision` | `1` | Provider ABI starts at `GN_LF_ABI_VERSION 1`. |
 | `behavior_revision` | `1` | First provider behavior revision. |
 | `input_mask` | `0x000FFFFF` | 20-bit MVS input mask. |
 | `max_work_units` | `1` | One native frame per advance. |
-| `max_guest_units` | `1` | One frame unit. |
+| `max_guest_units` | `UINT32_MAX` | Session cap, not a per-call limit. Corrected from the Phase 16 `[ASSUMED]` value `1`: the pinned host refuses to advance once `cumulative_units >= max_guest_units`, so `1` would stop play after one frame. |
 | `atomic_quantum_units` | `1` | One frame is the atomic unit. |
 | `max_overshoot_units` | `0` | Successful advances do not overshoot. |
 | `time_unit` | `LF_TIME_FRAME` (2) | Completed frame-advance intervals. |
 | `input_sampling` | `LF_INPUT_AT_ADVANCE_START` (1) | Sampled once at advance entry. |
-| `video_format` | `LF_VIDEO_XRGB8888` (4) | Native-endian `uint32_t 0x00RRGGBB`. |
+| `video_format` | `LF_VIDEO_XRGB8888` (4) by default; `LF_VIDEO_RGB24` (2) for `glueyneo-mvs-v1-rgb24` | Native-endian `uint32_t 0x00RRGGBB`, or R,G,B bytes. |
 | `audio_encoding` | `LF_AUDIO_S16_NATIVE` (1) | Signed 16-bit native endian. |
 | `audio_layout` | `LF_AUDIO_INTERLEAVED` (1) | Interleaved channels. |
 | `video_width` | `320` | Pixels. |
 | `video_height` | `224` | Pixels. |
-| `video_bytes_per_pixel` | `4` | 32-bit pixels. |
+| `video_bytes_per_pixel` | `4` by default; `3` for `glueyneo-mvs-v1-rgb24` | 32-bit pixels or packed R,G,B bytes. |
 | `audio_rate_numerator` | `48000` | Hz numerator. |
 | `audio_rate_denominator` | `1` | Hz denominator. |
 | `audio_channels` | `2` | Stereo. |
-| `min_video_stride_bytes` | `1280` | 320 pixels times 4 bytes. |
+| `min_video_stride_bytes` | `1280` by default; `960` for `glueyneo-mvs-v1-rgb24` | 320 pixels times 4 or 3 bytes. |
 | `max_audio_samples_per_call` | `1624` | Scalar `int16_t` channel values. |
 | `media_extent_bytes` | `65632` | 96-byte header plus 65,536-byte payload. |
 | `max_content_bytes` | `73400320` | 70 MiB content bound. |
 | `frame_rate_numerator` | `15625` | Exact steady-state cadence numerator. |
 | `frame_rate_denominator` | `264` | Exact steady-state cadence denominator. |
+
+The two configurations share every profile value except `video_format`,
+`video_bytes_per_pixel`, `min_video_stride_bytes` and the reported
+`effective_configuration_id`. The default `glueyneo-mvs-v1` writes native
+XRGB8888 words directly into the caller buffer. The opt-in
+`glueyneo-mvs-v1-rgb24` renders into a per-instance staging buffer and emits
+R,G,B bytes in that order (the low 24 bits of the native word), honoring the
+caller's `video_stride_bytes`; it never byte-copies the XRGB word.
 
 The cadence is exactly `15625/264` Hz (about 59.185606 Hz). The MVS frame budget
 is 202,752 cycles at a 12,000,000 Hz machine clock.

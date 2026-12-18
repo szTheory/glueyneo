@@ -18,6 +18,32 @@
  * literals, not writable storage. */
 #define GN_LF_PROFILE_ID "glueyneo-mvs-v1"
 #define GN_LF_CONFIGURATION_ID "glueyneo-mvs-v1"
+#define GN_LF_CONFIGURATION_RGB24_ID "glueyneo-mvs-v1-rgb24"
+
+/* Private configuration kinds. The public contract selects one through the
+ * frozen configuration_id strings; nothing outside this file names the kind. */
+enum gn_lf_configuration_kind {
+    GN_LF_CONFIGURATION_DEFAULT = 1u,
+    GN_LF_CONFIGURATION_RGB24 = 2u
+};
+
+/* One read-only entry per accepted configuration. The default writes native
+ * XRGB8888 words directly into the caller buffer; RGB24 stages the native
+ * frame and converts it. Both entries are static storage. */
+typedef struct gn_lf_configuration_entry {
+    const char *id;
+    uint32_t kind;
+    uint32_t video_format;
+    uint32_t bytes_per_pixel;
+    size_t min_stride_bytes;
+} gn_lf_configuration_entry;
+
+static const gn_lf_configuration_entry gn_lf_configurations[] = {
+    {GN_LF_CONFIGURATION_ID, GN_LF_CONFIGURATION_DEFAULT,
+     (uint32_t)GN_LF_VIDEO_XRGB8888, 4u, (size_t)1280u},
+    {GN_LF_CONFIGURATION_RGB24_ID, GN_LF_CONFIGURATION_RGB24,
+     (uint32_t)LF_VIDEO_RGB24, 3u, (size_t)960u},
+};
 
 /* Private gn_lf_error_detail.operation values. The installed header reserves
  * the field but does not define values yet. */
@@ -32,13 +58,10 @@ enum {
     GN_LF_DETAIL_REASON_SPAN_SET = 2
 };
 
-/* The single accepted video geometry in this plan. The default configuration
- * writes native-endian XRGB8888 words directly into the caller buffer. */
+/* The fixed video geometry. Bytes per pixel and the minimum stride depend on
+ * the resolved configuration and live in the table above. */
 #define GN_LF_VIDEO_WIDTH UINT32_C(320)
 #define GN_LF_VIDEO_HEIGHT UINT32_C(224)
-#define GN_LF_VIDEO_BYTES_PER_PIXEL ((size_t)4u)
-#define GN_LF_VIDEO_ROW_BYTES \
-    ((size_t)GN_LF_VIDEO_WIDTH * GN_LF_VIDEO_BYTES_PER_PIXEL)
 
 /* The stock callback signatures take an allocator context that libc's
  * malloc/free do not, so the fallback path needs thin adapters. */
@@ -56,6 +79,35 @@ static void gn_lf_default_deallocate(void *context, void *allocation) {
  * "no preference" and the exact frozen value is the only accepted string. */
 static int gn_lf_selector_valid(const char *value, const char *expected) {
     return value == NULL || strcmp(value, expected) == 0;
+}
+
+/* The single configuration resolver. NULL selects the profile default; every
+ * other string must be one of the two frozen public identifiers. */
+static int gn_lf_resolve_configuration(const char *configuration_id,
+                                       uint32_t *out_kind) {
+    const char *const selected = configuration_id == NULL
+                                     ? GN_LF_CONFIGURATION_ID
+                                     : configuration_id;
+    for (size_t index = 0u;
+         index < sizeof(gn_lf_configurations) / sizeof(gn_lf_configurations[0]);
+         ++index) {
+        if (strcmp(selected, gn_lf_configurations[index].id) == 0) {
+            if (out_kind != NULL) *out_kind = gn_lf_configurations[index].kind;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const gn_lf_configuration_entry *gn_lf_configuration_for_kind(
+    uint32_t kind) {
+    for (size_t index = 0u;
+         index < sizeof(gn_lf_configurations) / sizeof(gn_lf_configurations[0]);
+         ++index) {
+        if (gn_lf_configurations[index].kind == kind)
+            return &gn_lf_configurations[index];
+    }
+    return NULL;
 }
 
 /* Overflow-safe overlap test over two caller-supplied byte spans. A range that
@@ -121,6 +173,51 @@ static void gn_lf_reset_loaded_state(lf_instance *instance) {
     instance->audio_capacity_frames = capacity;
 }
 
+/* The RGB24 configuration needs one XRGB8888 scratch buffer per instance.
+ * Allocate it through the host allocator on the first RGB24 load, keep it for
+ * the instance lifetime, and free it in gn_lf_destroy. A failed allocation
+ * changes no image or configuration state. */
+static lf_status gn_lf_ensure_rgb24_staging(lf_instance *instance,
+                                            uint32_t configuration) {
+    if (configuration != GN_LF_CONFIGURATION_RGB24) return LF_OK;
+    if (instance->rgb24_staging != NULL) return LF_OK;
+    const size_t bytes = (size_t)GN_LF_VIDEO_WIDTH *
+                         (size_t)GN_LF_VIDEO_HEIGHT * sizeof(uint32_t);
+    void *staging = instance->allocate(instance->allocator_context, bytes);
+    if (staging == NULL) return LF_RESOURCE_EXHAUSTED;
+    if ((uintptr_t)staging % (uintptr_t)_Alignof(uint32_t) != 0u) {
+        instance->deallocate(instance->allocator_context, staging);
+        return LF_INVALID_ARGUMENT;
+    }
+    instance->rgb24_staging = (uint8_t *)staging;
+    instance->rgb24_staging_bytes = bytes;
+    return LF_OK;
+}
+
+/* Convert native XRGB8888 words to R,G,B bytes. The channel values come from
+ * the uint32_t value, never from a byte copy, so the result is independent of
+ * host endianness. The caller's stride is honored exactly. */
+static void gn_lf_convert_xrgb_to_rgb24(const uint8_t *source,
+                                        size_t source_stride,
+                                        uint8_t *destination,
+                                        size_t destination_stride) {
+    for (uint32_t y = 0u; y < GN_LF_VIDEO_HEIGHT; ++y) {
+        const uint8_t *source_row = source + (size_t)y * source_stride;
+        uint8_t *destination_row = destination + (size_t)y * destination_stride;
+        for (uint32_t x = 0u; x < GN_LF_VIDEO_WIDTH; ++x) {
+            uint32_t pixel = 0u;
+            memcpy(&pixel, source_row + (size_t)x * sizeof(pixel),
+                   sizeof(pixel));
+            destination_row[(size_t)x * 3u] =
+                (uint8_t)((pixel >> 16) & UINT32_C(0xff));
+            destination_row[(size_t)x * 3u + 1u] =
+                (uint8_t)((pixel >> 8) & UINT32_C(0xff));
+            destination_row[(size_t)x * 3u + 2u] =
+                (uint8_t)(pixel & UINT32_C(0xff));
+        }
+    }
+}
+
 GN_LF_API lf_status gn_lf_create(const char *profile_id,
                                  const lf_create_options *options,
                                  lf_instance **out) {
@@ -175,6 +272,11 @@ GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
     gn_instance *native = instance->native;
     lf_deallocate_fn deallocate = instance->deallocate;
     void *allocator_context = instance->allocator_context;
+    if (instance->rgb24_staging != NULL) {
+        deallocate(allocator_context, instance->rgb24_staging);
+        instance->rgb24_staging = NULL;
+        instance->rgb24_staging_bytes = 0u;
+    }
     gn_destroy(native);
     deallocate(allocator_context, instance);
     *owned = NULL;
@@ -187,10 +289,14 @@ GN_LF_API lf_status gn_lf_get_profile(const char *profile_id,
     if (out == NULL || out->struct_size != sizeof(lf_profile)) {
         return LF_INVALID_ARGUMENT;
     }
+    uint32_t configuration = 0u;
     if (!gn_lf_selector_valid(profile_id, GN_LF_PROFILE_ID) ||
-        !gn_lf_selector_valid(configuration_id, GN_LF_CONFIGURATION_ID)) {
+        !gn_lf_resolve_configuration(configuration_id, &configuration)) {
         return LF_INVALID_ARGUMENT;
     }
+    const gn_lf_configuration_entry *config =
+        gn_lf_configuration_for_kind(configuration);
+    if (config == NULL) return LF_INVALID_ARGUMENT;
     out->struct_size = sizeof(lf_profile);
     out->profile_id = GN_LF_PROFILE_ID;
     out->core_id = "glueyneo";
@@ -199,25 +305,25 @@ GN_LF_API lf_status gn_lf_get_profile(const char *profile_id,
     out->behavior_revision = 1u;
     out->input_mask = UINT32_C(0x000FFFFF);
     out->max_work_units = 1u;
-    out->max_guest_units = 1u;
+    out->max_guest_units = UINT32_MAX;
     out->atomic_quantum_units = 1u;
     out->max_overshoot_units = 0u;
     out->time_unit = LF_TIME_FRAME;
     out->input_sampling = LF_INPUT_AT_ADVANCE_START;
-    out->video_format = (lf_video_format)GN_LF_VIDEO_XRGB8888;
+    out->video_format = (lf_video_format)config->video_format;
     out->audio_encoding = LF_AUDIO_S16_NATIVE;
     out->audio_layout = LF_AUDIO_INTERLEAVED;
     out->video_width = 320u;
     out->video_height = 224u;
-    out->video_bytes_per_pixel = 4u;
+    out->video_bytes_per_pixel = config->bytes_per_pixel;
     out->audio_rate_numerator = 48000u;
     out->audio_rate_denominator = 1u;
     out->audio_channels = 2u;
-    out->min_video_stride_bytes = (size_t)1280u;
+    out->min_video_stride_bytes = config->min_stride_bytes;
     out->max_audio_samples_per_call = (size_t)1624u;
     out->media_extent_bytes = (size_t)65632u;
     out->max_content_bytes = (size_t)73400320u;
-    out->effective_configuration_id = GN_LF_CONFIGURATION_ID;
+    out->effective_configuration_id = config->id;
     out->frame_rate_numerator = 15625u;
     out->frame_rate_denominator = 264u;
     return LF_OK;
@@ -228,7 +334,7 @@ GN_LF_API lf_status gn_lf_get_capability(const char *profile_id,
                                          lf_capability capability,
                                          uint32_t *supported) {
     if (!gn_lf_selector_valid(profile_id, GN_LF_PROFILE_ID) ||
-        !gn_lf_selector_valid(configuration_id, GN_LF_CONFIGURATION_ID) ||
+        !gn_lf_resolve_configuration(configuration_id, NULL) ||
         supported == NULL) {
         return LF_INVALID_ARGUMENT;
     }
@@ -360,9 +466,13 @@ GN_LF_API lf_status gn_lf_load(lf_instance *instance,
         return LF_INVALID_ARGUMENT;
     if (request->content_data == NULL || request->content_size_bytes == 0u)
         return LF_INVALID_ARGUMENT;
-    if (!gn_lf_selector_valid(request->configuration_id,
-                              GN_LF_CONFIGURATION_ID))
+    uint32_t configuration = 0u;
+    if (!gn_lf_resolve_configuration(request->configuration_id,
+                                     &configuration))
         return LF_INVALID_ARGUMENT;
+    const gn_lf_configuration_entry *config =
+        gn_lf_configuration_for_kind(configuration);
+    if (config == NULL) return LF_INVALID_ARGUMENT;
 
     /* The shared parser owns every GNMV check, including the media limit plus
      * the fixed header/record overhead. The adapter adds no second size check. */
@@ -373,6 +483,12 @@ GN_LF_API lf_status gn_lf_load(lf_instance *instance,
         &manifest, &reason);
     if (parsed != GN_STATUS_OK) return gn_lf_map_bundle_reason(reason);
     if (manifest.version != GN_MVS_MANIFEST_VERSION_ZOOM) return LF_UNSUPPORTED;
+
+    /* Allocate the RGB24 staging buffer before the native load so an
+     * allocation failure preserves the previous image and configuration. */
+    const lf_status staging_status =
+        gn_lf_ensure_rgb24_staging(instance, configuration);
+    if (staging_status != LF_OK) return staging_status;
 
     /* Local native records keep the caller's result untouched until the
      * checked loader has committed a fully validated candidate image. */
@@ -385,10 +501,11 @@ GN_LF_API lf_status gn_lf_load(lf_instance *instance,
         1u, &lifecycle, sizeof(lifecycle), &detail, sizeof(detail));
     if (loaded != GN_STATUS_OK) return gn_lf_map_native_status(loaded);
 
+    instance->configuration = configuration;
     gn_lf_reset_loaded_state(instance);
     out->loaded = 1u;
     out->content_size_bytes = request->content_size_bytes;
-    out->effective_configuration_id = GN_LF_CONFIGURATION_ID;
+    out->effective_configuration_id = config->id;
     return LF_OK;
 }
 
@@ -488,7 +605,10 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
     }
 
     /* Only after the aliasing pass may instance-derived fields be written. */
-    out->video_format = (lf_video_format)GN_LF_VIDEO_XRGB8888;
+    const gn_lf_configuration_entry *config =
+        gn_lf_configuration_for_kind(instance->configuration);
+    if (config == NULL) config = &gn_lf_configurations[0];
+    out->video_format = (lf_video_format)config->video_format;
     out->cumulative_units = instance->cumulative_units;
     out->cumulative_core_ticks = instance->cumulative_core_ticks;
     out->core_ticks_valid = instance->core_ticks_valid;
@@ -524,7 +644,8 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
                          (uint32_t)offsetof(lf_run_request, video_data));
         return LF_INVALID_ARGUMENT;
     }
-    const size_t row_bytes = GN_LF_VIDEO_ROW_BYTES;
+    const size_t row_bytes =
+        (size_t)GN_LF_VIDEO_WIDTH * (size_t)config->bytes_per_pixel;
     if (request->video_stride_bytes < row_bytes ||
         request->video_stride_bytes >
             (SIZE_MAX - row_bytes) / (size_t)(GN_LF_VIDEO_HEIGHT - 1u)) {
@@ -580,14 +701,36 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         }
     }
 
+    /* The default configuration writes native XRGB8888 straight into the
+     * caller buffer. RGB24 renders into the per-instance staging buffer and
+     * converts after the native call succeeds. */
+    uint8_t *native_pixels = request->video_data;
+    size_t native_pitch_bytes = request->video_stride_bytes;
+    size_t native_capacity_bytes = request->video_capacity_bytes;
+    if (config->kind == GN_LF_CONFIGURATION_RGB24) {
+        const size_t staging_required = (size_t)GN_LF_VIDEO_WIDTH *
+            (size_t)GN_LF_VIDEO_HEIGHT * sizeof(uint32_t);
+        if (instance->rgb24_staging == NULL ||
+            instance->rgb24_staging_bytes < staging_required) {
+            gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                             LF_RESOURCE_EXHAUSTED,
+                             GN_STATE_REASON_INVALID_STATE, 0u, 0u);
+            return LF_RESOURCE_EXHAUSTED;
+        }
+        native_pixels = instance->rgb24_staging;
+        native_pitch_bytes =
+            (size_t)GN_LF_VIDEO_WIDTH * sizeof(uint32_t);
+        native_capacity_bytes = instance->rgb24_staging_bytes;
+    }
+
     native_request.version = GN_MVS_FRAME_REQUEST_V1_VERSION;
     native_request.input_mask = instance->held_input_mask;
     native_request.pixel_format = GN_PIXEL_XRGB8888;
     native_request.width = GN_LF_VIDEO_WIDTH;
     native_request.height = GN_LF_VIDEO_HEIGHT;
-    native_request.pitch_bytes = request->video_stride_bytes;
-    native_request.pixels = request->video_data;
-    native_request.pixel_capacity_bytes = request->video_capacity_bytes;
+    native_request.pitch_bytes = native_pitch_bytes;
+    native_request.pixels = native_pixels;
+    native_request.pixel_capacity_bytes = native_capacity_bytes;
     native_request.audio = request->audio_data;
     native_request.audio_capacity_frames =
         request->audio_data == NULL
@@ -619,15 +762,19 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         return mapped;
     }
 
+    const int frame_complete =
+        native_result.video_pixels_produced ==
+        (size_t)GN_LF_VIDEO_WIDTH * (size_t)GN_LF_VIDEO_HEIGHT;
+    if (config->kind == GN_LF_CONFIGURATION_RGB24 && frame_complete) {
+        gn_lf_convert_xrgb_to_rgb24(instance->rgb24_staging,
+                                    native_pitch_bytes, request->video_data,
+                                    request->video_stride_bytes);
+    }
     out->actual_units = 1u;
     out->overshoot_units = 0u;
     out->sampled_buttons = instance->held_input_mask;
     out->stop_reason = LF_STOP_BUDGET_REACHED;
-    out->video_valid =
-        native_result.video_pixels_produced ==
-                (size_t)GN_LF_VIDEO_WIDTH * (size_t)GN_LF_VIDEO_HEIGHT
-            ? 1u
-            : 0u;
+    out->video_valid = frame_complete ? 1u : 0u;
     out->audio_valid = request->audio_data != NULL &&
                                native_result.audio_frames_delivered > 0u
                            ? 1u
@@ -737,9 +884,17 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         return LF_INVALID_ARGUMENT;
     }
 
+    uint32_t configuration = 0u;
     if (request->spans == NULL ||
-        !gn_lf_selector_valid(request->configuration_id,
-                              GN_LF_CONFIGURATION_ID)) {
+        !gn_lf_resolve_configuration(request->configuration_id,
+                                     &configuration)) {
+        gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+                                    GN_LF_DETAIL_REASON_ARGUMENT);
+        return LF_INVALID_ARGUMENT;
+    }
+    const gn_lf_configuration_entry *config =
+        gn_lf_configuration_for_kind(configuration);
+    if (config == NULL) {
         gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
                                     GN_LF_DETAIL_REASON_ARGUMENT);
         return LF_INVALID_ARGUMENT;
@@ -816,6 +971,16 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         return LF_UNSUPPORTED;
     }
 
+    /* Allocate the RGB24 staging buffer before the native load so an
+     * allocation failure preserves the previous image and configuration. */
+    const lf_status staging_status =
+        gn_lf_ensure_rgb24_staging(instance, configuration);
+    if (staging_status != LF_OK) {
+        gn_mvs_archive_result_dispose(&normalized);
+        gn_lf_set_load_multi_detail(detail, staging_status, 0u);
+        return staging_status;
+    }
+
     gn_mvs_save_lifecycle_result_v1 lifecycle;
     gn_mvs_save_detail_v1 native_detail;
     memset(&lifecycle, 0, sizeof(lifecycle));
@@ -832,10 +997,11 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         return status;
     }
 
+    instance->configuration = configuration;
     gn_lf_reset_loaded_state(instance);
     out->loaded = 1u;
     out->content_size_bytes = normalized.size;
-    out->effective_configuration_id = GN_LF_CONFIGURATION_ID;
+    out->effective_configuration_id = config->id;
     gn_mvs_archive_result_dispose(&normalized);
     return LF_OK;
 }
