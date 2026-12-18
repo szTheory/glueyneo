@@ -142,6 +142,18 @@ def installed_layout(prefix: Path, variant: str) -> dict[str, Path]:
     libraries = [path for path in prefix.rglob("*") if path.is_file() and path.name in names]
     if len(libraries) != 1:
         raise CheckError(f"Expected one installed {variant} runtime; found {libraries}", code="missing-library")
+    provider_names = {
+        "libglueyneo_libfuturo.dylib",
+        "libglueyneo_libfuturo.so",
+        "glueyneo_libfuturo.dll",
+    }
+    providers = [path for path in prefix.rglob("*")
+                 if path.is_file() and path.name in provider_names]
+    if len(providers) != 1:
+        raise CheckError(
+            f"Expected one installed libfuturo provider; found {providers}",
+            code="missing-provider",
+        )
     return {
         "config": configs[0],
         "version": version_file,
@@ -151,6 +163,7 @@ def installed_layout(prefix: Path, variant: str) -> dict[str, Path]:
         "fixture": fixture,
         "runner": runner_candidates[0],
         "library": libraries[0],
+        "provider": providers[0],
     }
 
 
@@ -791,6 +804,8 @@ def stage_consumer_project(destination: Path) -> None:
     shutil.copy2(ROOT / "tests" / "consumers" / "CMakeLists.txt", destination / "CMakeLists.txt")
     shutil.copy2(ROOT / ".release-please-manifest.json", destination / ".release-please-manifest.json")
     shutil.copy2(ROOT / "tests" / "consumers" / "header.cpp", destination / "header.cpp")
+    shutil.copy2(ROOT / "tests" / "consumers" / "libfuturo_consumer.c",
+                 destination / "libfuturo_consumer.c")
     shutil.copy2(ROOT / "examples" / "diagnostic.c", destination / "diagnostic.c")
     shutil.copy2(ROOT / "tests/consumers/sound_consumer.c", destination / "sound_consumer.c")
     shutil.copy2(ROOT / "tests/fixture/public_sound_guest.c", destination / "public_sound_guest.c")
@@ -956,16 +971,18 @@ def run_with_loader_trace(
     layout: dict[str, Path],
     *,
     expected_returncode: int = 0,
+    library: Path | None = None,
 ) -> str:
     env = clean_environment()
     for name in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "LD_LIBRARY_PATH"):
         env.pop(name, None)
-    library = layout["library"].resolve()
+    library_path = layout["library"] if library is None else library
+    resolved_library = library_path.resolve()
     if sys.platform == "win32":
         # Windows searches the executable directory first, then PATH. The
         # consumer build directory does not contain Glueyneo.dll, so put only
         # the relocated package's runtime directory first in the search path.
-        env["PATH"] = str(library.parent) + os.pathsep + env.get("PATH", "")
+        env["PATH"] = str(resolved_library.parent) + os.pathsep + env.get("PATH", "")
         return run(
             [str(executable), *args], env=env,
             expected_returncode=expected_returncode,
@@ -984,9 +1001,18 @@ def run_with_loader_trace(
     # successful initialization, rather than a candidate search, and compare
     # resolved paths so a relocatable $ORIGIN path keeps its actual identity.
     # https://man7.org/linux/man-pages/man8/ld.so.8.html (checked 2026-10-06)
-    loaded = linux_trace_loaded_library(output, library) if sys.platform.startswith("linux") else str(library) in output
+    # macOS may print either the requested versioned name or its resolved
+    # target; both identify the same relocated provider.
+    if sys.platform.startswith("linux"):
+        loaded = linux_trace_loaded_library(output, resolved_library)
+    else:
+        loaded = (str(resolved_library) in output
+                  or str(library_path) in output)
     if not loaded:
-        raise CheckError(f"Loader trace did not resolve the shared runtime from the moved prefix: {library}")
+        raise CheckError(
+            f"Loader trace did not resolve the shared runtime from the moved prefix: "
+            f"{library_path}"
+        )
     return output
 
 
@@ -1131,6 +1157,31 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
         raise CheckError("Installed PCM/video trace differs from current in-tree reference")
     sound_record["native_transfer"] = "exact"
 
+    libfuturo_executable = consumer_build / "glueyneo-installed-libfuturo"
+    if sys.platform == "win32":
+        libfuturo_executable = libfuturo_executable.with_suffix(".exe")
+    if variant == "shared":
+        libfuturo_output = run_with_loader_trace(
+            libfuturo_executable, [], layout, library=layout["provider"]
+        )
+    else:
+        libfuturo_output = run(
+            [str(libfuturo_executable)], env=runner_env
+        ).stdout
+    libfuturo_record = parse_consumer_record(libfuturo_output, "SDK_LIBFUTURO ")
+    if (libfuturo_record.get("profile") != "glueyneo-mvs-v1"
+            or libfuturo_record.get("capability") != 0
+            or libfuturo_record.get("extension") != 1):
+        raise CheckError(
+            f"Installed libfuturo consumer reported unexpected values: {libfuturo_record}"
+        )
+    # Loader tracing intentionally contains paths; only the program's public
+    # record is product output.
+    require_public_cli_output(
+        json.dumps(libfuturo_record),
+        (ROOT, work, relocated_prefix, Path.home(), Path(tempfile.gettempdir())),
+    )
+
     wrong_expected_output = [str(c_executable), str(fixture), "--expect-arithmetic", "11"]
     if variant == "shared" and sys.platform == "win32":
         wrong_expected_env = clean_environment()
@@ -1216,7 +1267,8 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
         "fixture_sha256": sha256(fixture),
         "relocation": "pass; installed runner and C/C++ consumers used moved prefix; no producer include/build paths",
         "loader_resolution": "moved prefix" if variant == "shared" else "static archive",
-        "lanes": {"C": c_record, "C++": cxx_record, "C-sound": sound_record},
+        "lanes": {"C": c_record, "C++": cxx_record, "C-sound": sound_record,
+                  "C-libfuturo": libfuturo_record},
         "native_save_api_consumer": save_api_record,
         "runner_diagnostic": runner_record,
         "negative_controls": {"outcome": "pass", "checks": control_results},
@@ -1226,6 +1278,7 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
             + int(cxx_record["assertions"])
             + int(save_api_record["symbols"])
             + len(control_results)
+            + 1
         ),
         "runner_fixture_output": runner_output.splitlines()[-1] if runner_output.splitlines() else "pass",
     }
