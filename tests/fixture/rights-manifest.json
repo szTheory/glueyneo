@@ -365,6 +365,14 @@
         "role": "Bounded host process, interruption, failed-commit barriers and retry assertions."
       },
       {
+        "path": "tests/sdk/test_libfuturo_save.c",
+        "sha256": "ab3a483074dc83d0c55a2602640d8146d8bdb7fb16515aaf418aa899a2968101",
+        "bytes": 112956,
+        "source_revision": "477ab26ec90e56248d830d9527647fdffd60f8d1",
+        "license": "MIT",
+        "role": "Provider snapshot, save-topology, checked-lifecycle and stock-media suite: raw GNST size, capture and restore with the native identity and provider progress reset; GNSV export, host stage/readback/commit, explicit ack and every stale, duplicate, reordered, restore-invalidated, foreign and reload-invalidated receipt rejection; baseline import startup gate and malformed no-copy rule; guest-generation payload-change rule; stock destroy refusal, explicit discard and unload, and replacement refusal with an unchanged image; the stock media copy/import mappings, identity and extent, short-capacity no-write and copy-as-export stale-receipt lineage."
+      },
+      {
         "path": "tests/sdk/test_save.c",
         "sha256": "71c158a7c0baa83f74cf4f27f8b3ce42b97fbc1b3d4c8e0fee6ac63c4860f5cf",
         "bytes": 57708,
@@ -395,14 +403,6 @@
         "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0",
         "license": "MIT",
         "role": "Case denominator, manifest, portable docs and failed-control harness."
-      },
-      {
-        "path": "tests/sdk/test_libfuturo_save.c",
-        "sha256": "ab3a483074dc83d0c55a2602640d8146d8bdb7fb16515aaf418aa899a2968101",
-        "bytes": 112956,
-        "source_revision": "477ab26ec90e56248d830d9527647fdffd60f8d1",
-        "license": "MIT",
-        "role": "Provider snapshot, save-topology, checked-lifecycle and stock-media suite: raw GNST size, capture and restore with the native identity and provider progress reset; GNSV export, host stage/readback/commit, explicit ack and every stale, duplicate, reordered, restore-invalidated, foreign and reload-invalidated receipt rejection; baseline import startup gate and malformed no-copy rule; guest-generation payload-change rule; stock destroy refusal, explicit discard and unload, and replacement refusal with an unchanged image; the stock media copy/import mappings, identity and extent, short-capacity no-write and copy-as-export stale-receipt lineage."
       },
       {
         "license": "MIT",
