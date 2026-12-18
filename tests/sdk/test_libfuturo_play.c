@@ -30,12 +30,17 @@ void setUp(void) {}
 void tearDown(void) {}
 
 static const char *const configuration_id = "glueyneo-mvs-v1";
+static const char *const rgb24_configuration_id = "glueyneo-mvs-v1-rgb24";
 
 enum {
     PLAY_VIDEO_WIDTH = 320,
     PLAY_VIDEO_HEIGHT = 224,
     PLAY_VIDEO_STRIDE = 1280,
+    PLAY_VIDEO_STRIDE_PADDED = 1344,
+    PLAY_VIDEO_RGB24_STRIDE = 960,
+    PLAY_VIDEO_RGB24_STRIDE_PADDED = 992,
     PLAY_VIDEO_BYTES = 1280 * 224,
+    PLAY_VIDEO_RGB24_BYTES = 960 * 224,
     PLAY_AUDIO_SAMPLES = 1624,
     PLAY_VIDEO_CANARY_BYTES = 16,
     PLAY_AUDIO_CANARY_SAMPLES = 8
@@ -62,18 +67,24 @@ static uint8_t *play_public_bundle(size_t *out_size) {
     return bundle;
 }
 
-static lf_status play_load_public(lf_instance *instance, const uint8_t *bundle,
-                                  size_t bundle_size) {
+static lf_status play_load_config(lf_instance *instance, const uint8_t *bundle,
+                                  size_t bundle_size,
+                                  const char *configuration) {
     lf_load_request request;
     memset(&request, 0, sizeof(request));
     request.struct_size = sizeof(request);
     request.content_data = bundle;
     request.content_size_bytes = bundle_size;
-    request.configuration_id = configuration_id;
+    request.configuration_id = configuration;
     lf_load_result result;
     memset(&result, 0, sizeof(result));
     result.struct_size = sizeof(result);
     return gn_lf_load(instance, &request, &result);
+}
+
+static lf_status play_load_public(lf_instance *instance, const uint8_t *bundle,
+                                  size_t bundle_size) {
+    return play_load_config(instance, bundle, bundle_size, configuration_id);
 }
 
 static int play_buffers_alloc(play_buffers *buffers) {
@@ -163,6 +174,207 @@ static int play_rejected_record_holds(const lf_run_result *result) {
            result->video_valid == 0u && result->audio_valid == 0u &&
            result->video_extent_bytes == 0u &&
            result->audio_produced_samples == 0u;
+}
+
+typedef struct {
+    uint8_t *bytes;
+    size_t capacity;
+    size_t allocation;
+    size_t stride;
+} play_video_buffer;
+
+static int play_video_buffer_alloc(play_video_buffer *buffer, size_t stride,
+                                   size_t bytes_per_pixel) {
+    memset(buffer, 0, sizeof(*buffer));
+    const size_t row_bytes = (size_t)PLAY_VIDEO_WIDTH * bytes_per_pixel;
+    buffer->capacity =
+        stride * (size_t)(PLAY_VIDEO_HEIGHT - 1) + row_bytes;
+    buffer->allocation = buffer->capacity + PLAY_VIDEO_CANARY_BYTES;
+    buffer->stride = stride;
+    buffer->bytes = (uint8_t *)malloc(buffer->allocation);
+    if (buffer->bytes == NULL) {
+        memset(buffer, 0, sizeof(*buffer));
+        return 0;
+    }
+    memset(buffer->bytes, 0xa5, buffer->allocation);
+    return 1;
+}
+
+static void play_video_buffer_free(play_video_buffer *buffer) {
+    free(buffer->bytes);
+    memset(buffer, 0, sizeof(*buffer));
+}
+
+static lf_status play_advance_video(lf_instance *instance,
+                                    const play_video_buffer *buffer,
+                                    lf_run_result *out) {
+    lf_run_request request;
+    memset(&request, 0, sizeof(request));
+    request.struct_size = sizeof(request);
+    request.work_units = 1u;
+    request.video_data = buffer->bytes;
+    request.video_capacity_bytes = buffer->capacity;
+    request.video_stride_bytes = buffer->stride;
+    request.audio_data = NULL;
+    request.audio_capacity_samples = 0u;
+    memset(out, 0, sizeof(*out));
+    out->struct_size = sizeof(*out);
+    return gn_lf_advance(instance, &request, out);
+}
+
+static int play_seed_backdrop(gn_instance *native) {
+    return native != NULL &&
+           gn_test_mvs_write_bus8(native, UINT32_C(0x401ffe), 0x4fu) ==
+               GN_STATUS_OK &&
+           gn_test_mvs_write_bus8(native, UINT32_C(0x401fff), 0x00u) ==
+               GN_STATUS_OK;
+}
+
+static lf_instance *play_video_instance(const uint8_t *bundle,
+                                        size_t bundle_size,
+                                        const char *configuration,
+                                        const lf_create_options *options) {
+    lf_instance *instance = NULL;
+    if (gn_lf_create(configuration_id, options, &instance) != LF_OK)
+        return NULL;
+    if (play_load_config(instance, bundle, bundle_size, configuration) !=
+            LF_OK ||
+        !play_seed_backdrop(gn_lf_test_native_instance(instance))) {
+        (void)gn_lf_destroy(&instance);
+        return NULL;
+    }
+    return instance;
+}
+
+/* Bytes the renderer must never touch: the per-row padding and the tail past
+ * the advertised capacity. The last row's padding is covered by the tail
+ * check because the allocation ends at capacity plus the canary. */
+static int play_video_buffer_intact(const play_video_buffer *buffer,
+                                    size_t bytes_per_pixel) {
+    const size_t row_bytes = (size_t)PLAY_VIDEO_WIDTH * bytes_per_pixel;
+    for (size_t y = 0u; y + 1u < PLAY_VIDEO_HEIGHT; ++y) {
+        const size_t row = y * buffer->stride;
+        for (size_t x = row_bytes; x < buffer->stride; ++x) {
+            if (buffer->bytes[row + x] != 0xa5u) return 0;
+        }
+    }
+    for (size_t index = buffer->capacity; index < buffer->allocation;
+         ++index) {
+        if (buffer->bytes[index] != 0xa5u) return 0;
+    }
+    return 1;
+}
+
+static int play_video_buffer_written(const play_video_buffer *buffer) {
+    for (size_t index = 0u; index < buffer->capacity; ++index) {
+        if (buffer->bytes[index] != 0xa5u) return 1;
+    }
+    return 0;
+}
+
+static int play_video_buffer_pristine(const play_video_buffer *buffer) {
+    for (size_t index = 0u; index < buffer->allocation; ++index) {
+        if (buffer->bytes[index] != 0xa5u) return 0;
+    }
+    return 1;
+}
+
+static int play_video_rows_equal(const play_video_buffer *first,
+                                 const play_video_buffer *second,
+                                 size_t bytes_per_pixel) {
+    const size_t row_bytes = (size_t)PLAY_VIDEO_WIDTH * bytes_per_pixel;
+    for (size_t y = 0u; y < PLAY_VIDEO_HEIGHT; ++y) {
+        if (memcmp(first->bytes + y * first->stride,
+                   second->bytes + y * second->stride, row_bytes) != 0)
+            return 0;
+    }
+    return 1;
+}
+
+static uint32_t play_native_pixel(const uint8_t *pixels, size_t stride,
+                                  size_t x, size_t y) {
+    uint32_t value = 0u;
+    memcpy(&value, pixels + y * stride + x * sizeof(value), sizeof(value));
+    return value;
+}
+
+static int play_rgb24_matches_native(const play_video_buffer *rgb24,
+                                     const play_video_buffer *native) {
+    for (size_t y = 0u; y < PLAY_VIDEO_HEIGHT; ++y) {
+        const uint8_t *rgb_row = rgb24->bytes + y * rgb24->stride;
+        for (size_t x = 0u; x < PLAY_VIDEO_WIDTH; ++x) {
+            const uint32_t pixel =
+                play_native_pixel(native->bytes, native->stride, x, y);
+            if (rgb_row[x * 3u] != (uint8_t)((pixel >> 16) & UINT32_C(0xff)) ||
+                rgb_row[x * 3u + 1u] !=
+                    (uint8_t)((pixel >> 8) & UINT32_C(0xff)) ||
+                rgb_row[x * 3u + 2u] != (uint8_t)(pixel & UINT32_C(0xff)))
+                return 0;
+        }
+    }
+    return 1;
+}
+
+static int play_native_reference(lf_instance *instance, play_video_buffer *out,
+                                 gn_mvs_frame_result_v1 *result) {
+    gn_instance *const native = gn_lf_test_native_instance(instance);
+    if (native == NULL) return 0;
+    gn_mvs_frame_request_v1 request;
+    memset(&request, 0, sizeof(request));
+    request.version = GN_MVS_FRAME_REQUEST_V1_VERSION;
+    request.input_mask = 0u;
+    request.pixel_format = GN_PIXEL_XRGB8888;
+    request.width = PLAY_VIDEO_WIDTH;
+    request.height = PLAY_VIDEO_HEIGHT;
+    request.pitch_bytes = out->stride;
+    request.pixels = out->bytes;
+    request.pixel_capacity_bytes = out->capacity;
+    request.audio = NULL;
+    request.audio_capacity_frames = 0u;
+    memset(result, 0, sizeof(*result));
+    return gn_mvs_advance_frame_v1(native, &request, sizeof(request), result,
+                                   sizeof(*result)) == GN_STATUS_OK &&
+           result->video_pixels_produced ==
+               (size_t)PLAY_VIDEO_WIDTH * (size_t)PLAY_VIDEO_HEIGHT;
+}
+
+static uint32_t play_read_u32_be(const uint8_t *bytes) {
+    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
+           ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
+}
+
+/* A copy of the public bundle whose BIOS entry starts with an unsupported
+ * instruction. Loading succeeds; the first advance faults before rendering. */
+static uint8_t *play_faulting_bundle(size_t *out_size) {
+    uint8_t *bundle = play_public_bundle(out_size);
+    if (bundle == NULL) return NULL;
+    const uint32_t region_count = play_read_u32_be(bundle + 12u);
+    const size_t entry =
+        16u + (size_t)region_count * 12u + (size_t)0x100u;
+    if (entry + 2u > *out_size) {
+        free(bundle);
+        return NULL;
+    }
+    bundle[entry] = 0xffu;
+    bundle[entry + 1u] = 0xffu;
+    return bundle;
+}
+
+typedef struct {
+    size_t allocations;
+    size_t deallocations;
+} play_allocator;
+
+static void *play_test_allocate(void *context, size_t bytes) {
+    play_allocator *const allocator = (play_allocator *)context;
+    ++allocator->allocations;
+    return malloc(bytes);
+}
+
+static void play_test_deallocate(void *context, void *allocation) {
+    play_allocator *const allocator = (play_allocator *)context;
+    ++allocator->deallocations;
+    free(allocation);
 }
 
 static void play_smoke(void) {
@@ -683,6 +895,222 @@ cleanup:
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 
+static void play_video(void) {
+    SDK_CASE("libfuturo.play.video");
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *fault_bundle = NULL;
+    size_t fault_bundle_size = 0u;
+    lf_instance *default_single = NULL;
+    lf_instance *default_padded = NULL;
+    lf_instance *rgb24_single = NULL;
+    lf_instance *rgb24_padded = NULL;
+    lf_instance *native_instance = NULL;
+    lf_instance *faulting = NULL;
+    play_video_buffer default_buffer;
+    play_video_buffer default_padded_buffer;
+    play_video_buffer rgb24_buffer;
+    play_video_buffer rgb24_padded_buffer;
+    play_video_buffer native_buffer;
+    play_video_buffer fault_buffer;
+    play_allocator allocator;
+    memset(&default_buffer, 0, sizeof(default_buffer));
+    memset(&default_padded_buffer, 0, sizeof(default_padded_buffer));
+    memset(&rgb24_buffer, 0, sizeof(rgb24_buffer));
+    memset(&rgb24_padded_buffer, 0, sizeof(rgb24_padded_buffer));
+    memset(&native_buffer, 0, sizeof(native_buffer));
+    memset(&fault_buffer, 0, sizeof(fault_buffer));
+    memset(&allocator, 0, sizeof(allocator));
+
+    bundle = play_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.video.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+
+    /* Default configuration at the minimum stride. */
+    default_single =
+        play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.default-instance",
+                   default_single != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.default-buffer",
+                   play_video_buffer_alloc(&default_buffer, PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    if (default_single == NULL || default_buffer.bytes == NULL) goto cleanup;
+
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.play.video.default-advance", LF_OK,
+                     play_advance_video(default_single, &default_buffer,
+                                        &result));
+    SDK_CHECK_U64("libfuturo.play.video.default-format",
+                  GN_LF_VIDEO_XRGB8888, result.video_format);
+    SDK_CHECK_U64("libfuturo.play.video.default-valid", 1u,
+                  result.video_valid);
+    SDK_CHECK_U64("libfuturo.play.video.default-extent",
+                  (size_t)PLAY_VIDEO_STRIDE * (size_t)PLAY_VIDEO_HEIGHT,
+                  result.video_extent_bytes);
+    SDK_CHECK_TRUE("libfuturo.play.video.default-written",
+                   play_video_buffer_written(&default_buffer));
+    SDK_CHECK_TRUE("libfuturo.play.video.default-canary",
+                   play_video_buffer_intact(&default_buffer,
+                                            sizeof(uint32_t)));
+
+    /* The same configuration honors a padded caller stride. */
+    default_padded =
+        play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.default-padded-instance",
+                   default_padded != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.default-padded-buffer",
+                   play_video_buffer_alloc(&default_padded_buffer,
+                                           PLAY_VIDEO_STRIDE_PADDED,
+                                           sizeof(uint32_t)));
+    if (default_padded == NULL || default_padded_buffer.bytes == NULL)
+        goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.play.video.default-padded-advance", LF_OK,
+                     play_advance_video(default_padded,
+                                        &default_padded_buffer, &result));
+    SDK_CHECK_U64("libfuturo.play.video.default-padded-stride",
+                  PLAY_VIDEO_STRIDE_PADDED, result.video_stride_bytes);
+    SDK_CHECK_U64(
+        "libfuturo.play.video.default-padded-extent",
+        (size_t)PLAY_VIDEO_STRIDE_PADDED * (size_t)(PLAY_VIDEO_HEIGHT - 1) +
+            (size_t)PLAY_VIDEO_STRIDE,
+        result.video_extent_bytes);
+    SDK_CHECK_TRUE("libfuturo.play.video.default-padded-same-pixels",
+                   play_video_rows_equal(&default_buffer,
+                                         &default_padded_buffer,
+                                         sizeof(uint32_t)));
+    SDK_CHECK_TRUE("libfuturo.play.video.default-padded-canary",
+                   play_video_buffer_intact(&default_padded_buffer,
+                                            sizeof(uint32_t)));
+
+    /* RGB24 at the minimum stride, through a counting host allocator. The
+     * record and the staging buffer are the only two allocations, and no
+     * advance allocates. */
+    lf_create_options options = {
+        sizeof(lf_create_options),
+        play_test_allocate,
+        play_test_deallocate,
+        &allocator,
+    };
+    rgb24_single = play_video_instance(bundle, bundle_size,
+                                       rgb24_configuration_id, &options);
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-instance",
+                   rgb24_single != NULL);
+    SDK_CHECK_U64("libfuturo.play.video.rgb24-host-allocations", 2u,
+                  allocator.allocations);
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-buffer",
+                   play_video_buffer_alloc(&rgb24_buffer,
+                                           PLAY_VIDEO_RGB24_STRIDE, 3u));
+    if (rgb24_single == NULL || rgb24_buffer.bytes == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.play.video.rgb24-advance", LF_OK,
+                     play_advance_video(rgb24_single, &rgb24_buffer, &result));
+    SDK_CHECK_U64("libfuturo.play.video.rgb24-format", LF_VIDEO_RGB24,
+                  result.video_format);
+    SDK_CHECK_U64("libfuturo.play.video.rgb24-valid", 1u,
+                  result.video_valid);
+    SDK_CHECK_U64("libfuturo.play.video.rgb24-extent",
+                  (size_t)PLAY_VIDEO_RGB24_STRIDE *
+                      (size_t)PLAY_VIDEO_HEIGHT,
+                  result.video_extent_bytes);
+    SDK_CHECK_U64("libfuturo.play.video.rgb24-no-per-frame-allocation", 2u,
+                  allocator.allocations);
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-written",
+                   play_video_buffer_written(&rgb24_buffer));
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-canary",
+                   play_video_buffer_intact(&rgb24_buffer, 3u));
+
+    /* RGB24 honors a padded caller stride. */
+    rgb24_padded = play_video_instance(bundle, bundle_size,
+                                       rgb24_configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-padded-instance",
+                   rgb24_padded != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-padded-buffer",
+                   play_video_buffer_alloc(&rgb24_padded_buffer,
+                                           PLAY_VIDEO_RGB24_STRIDE_PADDED,
+                                           3u));
+    if (rgb24_padded == NULL || rgb24_padded_buffer.bytes == NULL)
+        goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.play.video.rgb24-padded-advance", LF_OK,
+                     play_advance_video(rgb24_padded, &rgb24_padded_buffer,
+                                        &result));
+    SDK_CHECK_U64(
+        "libfuturo.play.video.rgb24-padded-extent",
+        (size_t)PLAY_VIDEO_RGB24_STRIDE_PADDED *
+                (size_t)(PLAY_VIDEO_HEIGHT - 1) +
+            (size_t)PLAY_VIDEO_RGB24_STRIDE,
+        result.video_extent_bytes);
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-padded-same-pixels",
+                   play_video_rows_equal(&rgb24_buffer,
+                                         &rgb24_padded_buffer, 3u));
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-padded-canary",
+                   play_video_buffer_intact(&rgb24_padded_buffer, 3u));
+
+    /* The oracle: a second default instance advanced through the native API
+     * with the same seeded backdrop and input. */
+    native_instance =
+        play_video_instance(bundle, bundle_size, configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.native-instance",
+                   native_instance != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.native-buffer",
+                   play_video_buffer_alloc(&native_buffer, PLAY_VIDEO_STRIDE,
+                                           sizeof(uint32_t)));
+    if (native_instance == NULL || native_buffer.bytes == NULL) goto cleanup;
+    gn_mvs_frame_result_v1 native_result;
+    SDK_CHECK_TRUE("libfuturo.play.video.native-reference",
+                   play_native_reference(native_instance, &native_buffer,
+                                         &native_result));
+    const uint32_t backdrop =
+        play_native_pixel(native_buffer.bytes, native_buffer.stride,
+                          PLAY_VIDEO_WIDTH - 1u, PLAY_VIDEO_HEIGHT - 1u);
+    SDK_CHECK_TRUE(
+        "libfuturo.play.video.oracle-non-degenerate",
+        ((backdrop >> 16) & UINT32_C(0xff)) !=
+            (backdrop & UINT32_C(0xff)));
+    SDK_CHECK_TRUE("libfuturo.play.video.rgb24-matches-native",
+                   play_rgb24_matches_native(&rgb24_buffer, &native_buffer));
+    SDK_CHECK_TRUE(
+        "libfuturo.play.video.rgb24-padded-matches-native",
+        play_rgb24_matches_native(&rgb24_padded_buffer, &native_buffer));
+
+    /* Destroy the counting instance: both allocations are released. */
+    SDK_CHECK_STATUS("libfuturo.play.video.rgb24-destroy", LF_OK,
+                     gn_lf_destroy(&rgb24_single));
+    SDK_CHECK_U64("libfuturo.play.video.rgb24-host-deallocations", 2u,
+                  allocator.deallocations);
+
+    /* A native guest fault must leave the caller buffer untouched. */
+    fault_bundle = play_faulting_bundle(&fault_bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.video.fault-bundle", fault_bundle != NULL);
+    faulting = play_video_instance(fault_bundle, fault_bundle_size,
+                                   rgb24_configuration_id, NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.fault-instance", faulting != NULL);
+    SDK_CHECK_TRUE("libfuturo.play.video.fault-buffer",
+                   play_video_buffer_alloc(&fault_buffer,
+                                           PLAY_VIDEO_RGB24_STRIDE, 3u));
+    if (faulting != NULL && fault_buffer.bytes != NULL) {
+        (void)play_advance_video(faulting, &fault_buffer, &result);
+        SDK_CHECK_U64("libfuturo.play.video.fault-video-valid", 0u,
+                      result.video_valid);
+        SDK_CHECK_TRUE("libfuturo.play.video.fault-caller-untouched",
+                       play_video_buffer_pristine(&fault_buffer));
+    }
+
+cleanup:
+    play_video_buffer_free(&fault_buffer);
+    play_video_buffer_free(&native_buffer);
+    play_video_buffer_free(&rgb24_padded_buffer);
+    play_video_buffer_free(&rgb24_buffer);
+    play_video_buffer_free(&default_padded_buffer);
+    play_video_buffer_free(&default_buffer);
+    free(fault_bundle);
+    free(bundle);
+    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
+    if (native_instance != NULL) (void)gn_lf_destroy(&native_instance);
+    if (rgb24_padded != NULL) (void)gn_lf_destroy(&rgb24_padded);
+    if (rgb24_single != NULL) (void)gn_lf_destroy(&rgb24_single);
+    if (default_padded != NULL) (void)gn_lf_destroy(&default_padded);
+    if (default_single != NULL) (void)gn_lf_destroy(&default_single);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "smoke";
     UnityBegin("tests/sdk/test_libfuturo_play.c");
@@ -692,6 +1120,8 @@ int main(int argc, char **argv) {
         RUN_TEST(play_input);
     } else if (strcmp(suite, "advance-limits") == 0) {
         RUN_TEST(play_advance_limits);
+    } else if (strcmp(suite, "video") == 0) {
+        RUN_TEST(play_video);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

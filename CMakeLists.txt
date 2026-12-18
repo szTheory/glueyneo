@@ -1813,6 +1813,10 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(libfuturo_play_advance_limits PROPERTIES
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
+  add_test(NAME libfuturo_play_video COMMAND libfuturo_play_test video)
+  set_tests_properties(libfuturo_play_video PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
 
   # Always-on shared-parser audit. It requires the one target-neutral GNMV
   # module in the parser source, a call in libretro and the adapter, no second
