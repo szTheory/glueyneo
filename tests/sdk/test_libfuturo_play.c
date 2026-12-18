@@ -777,7 +777,7 @@ static void play_advance_limits(void) {
                                        &buffers));
     const gn_lf_error_detail zero_detail =
         gn_lf_test_last_detail(instance);
-    SDK_CHECK_U64("libfuturo.play.limits.zero-units-detail-operation", 3u,
+    SDK_CHECK_U64("libfuturo.play.limits.zero-units-detail-operation", 4u,
                   zero_detail.operation);
     SDK_CHECK_U64("libfuturo.play.limits.zero-units-detail-status",
                   LF_INVALID_ARGUMENT, zero_detail.status);
@@ -1499,6 +1499,178 @@ cleanup:
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 
+/* Every native status, state reason and save reason has exactly one coarse
+ * lf_status row. The expected arrays are written in enum order so a new enum
+ * value changes the array length and the loop fails loudly rather than
+ * silently skipping the value. */
+static void play_status(void) {
+    SDK_CASE("libfuturo.play.status");
+
+    static const struct {
+        gn_status native;
+        lf_status expected;
+    } statuses[] = {
+        {GN_STATUS_OK, LF_OK},
+        {GN_STATUS_INVALID_ARGUMENT, LF_INVALID_ARGUMENT},
+        {GN_STATUS_INVALID_STATE, LF_INVALID_ARGUMENT},
+        {GN_STATUS_INVALID_MEDIA, LF_LIMIT_EXCEEDED},
+        {GN_STATUS_UNSUPPORTED_PROFILE, LF_UNSUPPORTED},
+        {GN_STATUS_OUT_OF_MEMORY, LF_RESOURCE_EXHAUSTED},
+        {GN_STATUS_CPU_FAILURE, LF_INVALID_ARGUMENT},
+    };
+    for (size_t index = 0u; index < sizeof(statuses) / sizeof(statuses[0]);
+         ++index) {
+        char label[64];
+        (void)snprintf(label, sizeof(label),
+                       "libfuturo.play.status.native-%u", (unsigned)index);
+        SDK_CHECK_STATUS(label, statuses[index].expected,
+                         gn_lf_test_map_native_status(statuses[index].native));
+    }
+
+    /* GN_STATE_REASON_NONE through GN_STATE_REASON_ALIAS. */
+    static const lf_status state_expected[18] = {
+        LF_OK,               /* NONE */
+        LF_INVALID_ARGUMENT, /* INVALID_ARGUMENT */
+        LF_INVALID_ARGUMENT, /* INVALID_STATE */
+        LF_UNSUPPORTED,      /* UNSUPPORTED_PROFILE */
+        LF_INVALID_ARGUMENT, /* ACTIVE_CALL */
+        LF_OK,               /* GUEST_FAULT: the honest halt */
+        LF_INVALID_ARGUMENT, /* CPU_STATE */
+        LF_BUFFER_TOO_SMALL, /* CAPACITY */
+        LF_INVALID_ARGUMENT, /* TRUNCATED */
+        LF_INVALID_ARGUMENT, /* TRAILING_BYTES */
+        LF_INVALID_ARGUMENT, /* FORMAT */
+        LF_INVALID_ARGUMENT, /* SECTION */
+        LF_INVALID_ARGUMENT, /* RESERVED */
+        LF_INVALID_ARGUMENT, /* REPLAY_IDENTITY */
+        LF_INVALID_ARGUMENT, /* PROFILE_IDENTITY */
+        LF_INVALID_ARGUMENT, /* CONFIGURATION_IDENTITY */
+        LF_INVALID_ARGUMENT, /* MEDIA_IDENTITY */
+        LF_INVALID_ARGUMENT, /* ALIAS */
+    };
+    for (uint32_t reason = 0u; reason < 18u; ++reason) {
+        char label[64];
+        (void)snprintf(label, sizeof(label),
+                       "libfuturo.play.status.state-reason-%u", reason);
+        SDK_CHECK_STATUS(label, state_expected[reason],
+                         gn_lf_test_map_state_reason(reason));
+    }
+
+    /* GN_MVS_SAVE_REASON_NONE through GN_MVS_SAVE_REASON_SCOPE_REUSED, with no
+     * caller capacity so CAPACITY is the profile bound. */
+    static const lf_status save_expected[19] = {
+        LF_OK,               /* NONE */
+        LF_INVALID_ARGUMENT, /* INVALID_ARGUMENT */
+        LF_INVALID_ARGUMENT, /* INVALID_STATE */
+        LF_UNSUPPORTED,      /* UNSUPPORTED_PROFILE */
+        LF_LIMIT_EXCEEDED,   /* CAPACITY: profile bound */
+        LF_INVALID_ARGUMENT, /* FORMAT */
+        LF_INVALID_ARGUMENT, /* VERSION */
+        LF_INVALID_ARGUMENT, /* RESERVED */
+        LF_INVALID_ARGUMENT, /* DURABLE_ID */
+        LF_INVALID_ARGUMENT, /* PROFILE */
+        LF_INVALID_ARGUMENT, /* MEDIA_IDENTITY */
+        LF_INVALID_ARGUMENT, /* INTEGRITY */
+        LF_INVALID_ARGUMENT, /* SCOPE */
+        LF_INVALID_ARGUMENT, /* STALE_RECEIPT */
+        LF_INVALID_ARGUMENT, /* RECEIPT_CONSUMED */
+        LF_INVALID_ARGUMENT, /* STARTUP_CLOSED */
+        LF_INVALID_ARGUMENT, /* HOST_WORK_PENDING */
+        LF_INVALID_ARGUMENT, /* COUNTER_EXHAUSTED */
+        LF_INVALID_ARGUMENT, /* SCOPE_REUSED */
+    };
+    for (uint32_t reason = 0u; reason < 19u; ++reason) {
+        char label[64];
+        (void)snprintf(label, sizeof(label),
+                       "libfuturo.play.status.save-reason-%u", reason);
+        SDK_CHECK_STATUS(label, save_expected[reason],
+                         gn_lf_test_map_save_reason(
+                             (gn_mvs_save_reason)reason, 0u));
+    }
+
+    /* A CAPACITY reason distinguishes a short caller buffer from the profile
+     * bound: the same numeric reason maps to two different statuses. */
+    SDK_CHECK_STATUS("libfuturo.play.status.save-capacity-profile",
+                     LF_LIMIT_EXCEEDED,
+                     gn_lf_test_map_save_reason(GN_MVS_SAVE_REASON_CAPACITY,
+                                                0u));
+    SDK_CHECK_STATUS("libfuturo.play.status.save-capacity-caller",
+                     LF_BUFFER_TOO_SMALL,
+                     gn_lf_test_map_save_reason(GN_MVS_SAVE_REASON_CAPACITY,
+                                                1u));
+
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    lf_instance *instance = NULL;
+    play_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = play_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.status.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.play.status.create", LF_OK,
+                     gn_lf_create(configuration_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.play.status.load", LF_OK,
+                     play_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.play.status.buffers",
+                   play_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+
+    /* An input rejection records the operation, coarse status, exact reason
+     * and the failing field offset. */
+    lf_input input;
+    memset(&input, 0, sizeof(input));
+    input.struct_size = sizeof(input);
+    input.buttons = UINT32_C(0x00100000);
+    SDK_CHECK_STATUS("libfuturo.play.status.input-rejected",
+                     LF_INVALID_ARGUMENT, gn_lf_set_input(instance, &input));
+    const gn_lf_error_detail input_detail = gn_lf_test_last_detail(instance);
+    SDK_CHECK_U64("libfuturo.play.status.input-detail-struct-size",
+                  sizeof(gn_lf_error_detail), input_detail.struct_size);
+    SDK_CHECK_U64("libfuturo.play.status.input-detail-operation", 3u,
+                  input_detail.operation);
+    SDK_CHECK_U64("libfuturo.play.status.input-detail-status",
+                  LF_INVALID_ARGUMENT, input_detail.status);
+    SDK_CHECK_U64("libfuturo.play.status.input-detail-reason",
+                  GN_STATE_REASON_INVALID_ARGUMENT, input_detail.reason);
+    SDK_CHECK_U64("libfuturo.play.status.input-detail-offset",
+                  offsetof(lf_input, buttons), input_detail.offset);
+
+    /* An advance rejection records the same fields for the advance operation. */
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.play.status.advance-rejected",
+                     LF_INVALID_ARGUMENT,
+                     play_advance(instance, &buffers, 0u, &result));
+    const gn_lf_error_detail rejected_detail =
+        gn_lf_test_last_detail(instance);
+    SDK_CHECK_U64("libfuturo.play.status.advance-detail-operation", 4u,
+                  rejected_detail.operation);
+    SDK_CHECK_U64("libfuturo.play.status.advance-detail-status",
+                  LF_INVALID_ARGUMENT, rejected_detail.status);
+    SDK_CHECK_U64("libfuturo.play.status.advance-detail-reason",
+                  GN_STATE_REASON_INVALID_ARGUMENT, rejected_detail.reason);
+    SDK_CHECK_U64("libfuturo.play.status.advance-detail-offset",
+                  offsetof(lf_run_request, work_units),
+                  rejected_detail.offset);
+
+    /* A successful call clears the failure reason. */
+    SDK_CHECK_STATUS("libfuturo.play.status.advance-ok", LF_OK,
+                     play_advance(instance, &buffers, 1u, &result));
+    const gn_lf_error_detail ok_detail = gn_lf_test_last_detail(instance);
+    SDK_CHECK_U64("libfuturo.play.status.ok-detail-operation", 4u,
+                  ok_detail.operation);
+    SDK_CHECK_U64("libfuturo.play.status.ok-detail-status", LF_OK,
+                  ok_detail.status);
+    SDK_CHECK_U64("libfuturo.play.status.ok-detail-reason",
+                  GN_STATE_REASON_NONE, ok_detail.reason);
+
+cleanup:
+    play_buffers_free(&buffers);
+    free(bundle);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "smoke";
     UnityBegin("tests/sdk/test_libfuturo_play.c");
@@ -1514,6 +1686,8 @@ int main(int argc, char **argv) {
         RUN_TEST(play_audio);
     } else if (strcmp(suite, "time") == 0) {
         RUN_TEST(play_time);
+    } else if (strcmp(suite, "status") == 0) {
+        RUN_TEST(play_status);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

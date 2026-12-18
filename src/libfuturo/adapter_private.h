@@ -33,6 +33,10 @@ struct lf_instance {
  * the installed provider never defines it. */
 gn_instance *gn_lf_test_native_instance(const lf_instance *instance);
 gn_lf_error_detail gn_lf_test_last_detail(const lf_instance *instance);
+lf_status gn_lf_test_map_native_status(gn_status status);
+lf_status gn_lf_test_map_state_reason(gn_state_reason reason);
+lf_status gn_lf_test_map_save_reason(gn_mvs_save_reason reason,
+                                     uint32_t caller_capacity);
 #endif
 
 #endif /* GLUEYNEO_LF_ADAPTER_PRIVATE_H */

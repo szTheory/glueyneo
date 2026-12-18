@@ -48,8 +48,9 @@ static const gn_lf_configuration_entry gn_lf_configurations[] = {
 /* Private gn_lf_error_detail.operation values. The installed header reserves
  * the field but does not define values yet. */
 #define GN_LF_OPERATION_LOAD_MULTI UINT32_C(1)
-#define GN_LF_OPERATION_SET_INPUT UINT32_C(2)
-#define GN_LF_OPERATION_ADVANCE UINT32_C(3)
+#define GN_LF_OPERATION_LOAD UINT32_C(2)
+#define GN_LF_OPERATION_INPUT UINT32_C(3)
+#define GN_LF_OPERATION_ADVANCE UINT32_C(4)
 
 /* Private pre-archive rejection reasons reported through
  * gn_lf_error_detail.reason for the two-span load. */
@@ -393,11 +394,22 @@ GN_LF_API lf_status gn_lf_restore_snapshot(lf_instance *instance,
 GN_LF_API lf_status gn_lf_set_input(lf_instance *instance,
                                     const lf_input *input) {
     if (instance == NULL || input == NULL) return LF_INVALID_ARGUMENT;
-    if (input->struct_size != sizeof(lf_input)) return LF_INVALID_ARGUMENT;
-    if ((input->buttons & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u)
+    if (input->struct_size != sizeof(lf_input)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_INPUT,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_input, struct_size));
         return LF_INVALID_ARGUMENT;
+    }
+    if ((input->buttons & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_INPUT,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_input, buttons));
+        return LF_INVALID_ARGUMENT;
+    }
     if (instance->loaded == 0u) {
-        gn_lf_set_detail(instance, GN_LF_OPERATION_SET_INPUT,
+        gn_lf_set_detail(instance, GN_LF_OPERATION_INPUT,
                          LF_INVALID_ARGUMENT, GN_STATE_REASON_INVALID_STATE,
                          0u, 0u);
         return LF_INVALID_ARGUMENT;
@@ -406,7 +418,7 @@ GN_LF_API lf_status gn_lf_set_input(lf_instance *instance,
      * LF_INPUT_AT_ADVANCE_START sampling contract. The native core is not
      * called here. */
     instance->held_input_mask = input->buttons;
-    gn_lf_set_detail(instance, GN_LF_OPERATION_SET_INPUT, LF_OK,
+    gn_lf_set_detail(instance, GN_LF_OPERATION_INPUT, LF_OK,
                      GN_STATE_REASON_NONE, 0u, 0u);
     return LF_OK;
 }
@@ -430,19 +442,94 @@ static lf_status gn_lf_map_bundle_reason(gn_mvs_bundle_reason reason) {
     }
 }
 
+/* Every gn_status value has an explicit coarse row. A guest CPU fault is not
+ * mapped here: the advance result mapper inspects GN_RUN_FAULT first and
+ * reports an honest halt, so a non-fault CPU failure remains the only
+ * GN_STATUS_CPU_FAILURE row and maps to the least-committal error. */
 static lf_status gn_lf_map_native_status(gn_status status) {
     switch (status) {
         case GN_STATUS_OK:
             return LF_OK;
-        case GN_STATUS_OUT_OF_MEMORY:
-            return LF_RESOURCE_EXHAUSTED;
+        case GN_STATUS_INVALID_ARGUMENT:
+            return LF_INVALID_ARGUMENT;
+        case GN_STATUS_INVALID_STATE:
+            return LF_INVALID_ARGUMENT;
         case GN_STATUS_INVALID_MEDIA:
             return LF_LIMIT_EXCEEDED;
         case GN_STATUS_UNSUPPORTED_PROFILE:
             return LF_UNSUPPORTED;
-        case GN_STATUS_INVALID_ARGUMENT:
-        case GN_STATUS_INVALID_STATE:
+        case GN_STATUS_OUT_OF_MEMORY:
+            return LF_RESOURCE_EXHAUSTED;
         case GN_STATUS_CPU_FAILURE:
+            return LF_INVALID_ARGUMENT;
+        default:
+            return LF_INVALID_ARGUMENT;
+    }
+}
+
+/* The pure state-reason table. Every gn_state_reason value has an explicit
+ * row; GN_STATE_REASON_GUEST_FAULT is the honest halt and maps to LF_OK, not
+ * an error. `static inline` keeps the pure table available to the private
+ * test hook without a release-build unused-function diagnostic. */
+static inline lf_status gn_lf_map_state_reason(gn_state_reason reason) {
+    switch (reason) {
+        case GN_STATE_REASON_NONE:
+            return LF_OK;
+        case GN_STATE_REASON_UNSUPPORTED_PROFILE:
+            return LF_UNSUPPORTED;
+        case GN_STATE_REASON_CAPACITY:
+            return LF_BUFFER_TOO_SMALL;
+        case GN_STATE_REASON_GUEST_FAULT:
+            return LF_OK;
+        case GN_STATE_REASON_INVALID_ARGUMENT:
+        case GN_STATE_REASON_INVALID_STATE:
+        case GN_STATE_REASON_ACTIVE_CALL:
+        case GN_STATE_REASON_CPU_STATE:
+        case GN_STATE_REASON_TRUNCATED:
+        case GN_STATE_REASON_TRAILING_BYTES:
+        case GN_STATE_REASON_FORMAT:
+        case GN_STATE_REASON_SECTION:
+        case GN_STATE_REASON_RESERVED:
+        case GN_STATE_REASON_REPLAY_IDENTITY:
+        case GN_STATE_REASON_PROFILE_IDENTITY:
+        case GN_STATE_REASON_CONFIGURATION_IDENTITY:
+        case GN_STATE_REASON_MEDIA_IDENTITY:
+        case GN_STATE_REASON_ALIAS:
+        default:
+            return LF_INVALID_ARGUMENT;
+    }
+}
+
+/* The pure save-reason table. A CAPACITY reason is the one row that depends on
+ * who supplied the bound: a non-zero caller capacity is a short caller buffer,
+ * while zero means the profile bound was exceeded. Every other value has an
+ * explicit row. Phase 19 consumes this table for the save calls. */
+static inline lf_status gn_lf_map_save_reason(gn_mvs_save_reason reason,
+                                              uint32_t caller_capacity) {
+    switch (reason) {
+        case GN_MVS_SAVE_REASON_NONE:
+            return LF_OK;
+        case GN_MVS_SAVE_REASON_UNSUPPORTED_PROFILE:
+            return LF_UNSUPPORTED;
+        case GN_MVS_SAVE_REASON_CAPACITY:
+            return caller_capacity != 0u ? LF_BUFFER_TOO_SMALL
+                                         : LF_LIMIT_EXCEEDED;
+        case GN_MVS_SAVE_REASON_INVALID_ARGUMENT:
+        case GN_MVS_SAVE_REASON_INVALID_STATE:
+        case GN_MVS_SAVE_REASON_FORMAT:
+        case GN_MVS_SAVE_REASON_VERSION:
+        case GN_MVS_SAVE_REASON_RESERVED:
+        case GN_MVS_SAVE_REASON_DURABLE_ID:
+        case GN_MVS_SAVE_REASON_PROFILE:
+        case GN_MVS_SAVE_REASON_MEDIA_IDENTITY:
+        case GN_MVS_SAVE_REASON_INTEGRITY:
+        case GN_MVS_SAVE_REASON_SCOPE:
+        case GN_MVS_SAVE_REASON_STALE_RECEIPT:
+        case GN_MVS_SAVE_REASON_RECEIPT_CONSUMED:
+        case GN_MVS_SAVE_REASON_STARTUP_CLOSED:
+        case GN_MVS_SAVE_REASON_HOST_WORK_PENDING:
+        case GN_MVS_SAVE_REASON_COUNTER_EXHAUSTED:
+        case GN_MVS_SAVE_REASON_SCOPE_REUSED:
         default:
             return LF_INVALID_ARGUMENT;
     }
@@ -476,20 +563,43 @@ static lf_status gn_lf_map_archive_status(gn_mvs_archive_status status) {
 GN_LF_API lf_status gn_lf_load(lf_instance *instance,
                                const lf_load_request *request,
                                lf_load_result *out) {
-    if (instance == NULL || request == NULL || out == NULL)
+    if (instance == NULL || request == NULL || out == NULL) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u);
         return LF_INVALID_ARGUMENT;
+    }
     if (request->struct_size != sizeof(lf_load_request) ||
-        out->struct_size != sizeof(lf_load_result))
+        out->struct_size != sizeof(lf_load_result)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_load_request, struct_size));
         return LF_INVALID_ARGUMENT;
-    if (request->content_data == NULL || request->content_size_bytes == 0u)
+    }
+    if (request->content_data == NULL || request->content_size_bytes == 0u) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_load_request, content_data));
         return LF_INVALID_ARGUMENT;
+    }
     uint32_t configuration = 0u;
     if (!gn_lf_resolve_configuration(request->configuration_id,
-                                     &configuration))
+                                     &configuration)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_CONFIGURATION_IDENTITY, 0u, 0u);
         return LF_INVALID_ARGUMENT;
+    }
     const gn_lf_configuration_entry *config =
         gn_lf_configuration_for_kind(configuration);
-    if (config == NULL) return LF_INVALID_ARGUMENT;
+    if (config == NULL) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_CONFIGURATION_IDENTITY, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
 
     /* The shared parser owns every GNMV check, including the media limit plus
      * the fixed header/record overhead. The adapter adds no second size check. */
@@ -498,14 +608,30 @@ GN_LF_API lf_status gn_lf_load(lf_instance *instance,
     const gn_status parsed = gn_mvs_bundle_parse(
         (const uint8_t *)request->content_data, request->content_size_bytes,
         &manifest, &reason);
-    if (parsed != GN_STATUS_OK) return gn_lf_map_bundle_reason(reason);
-    if (manifest.version != GN_MVS_MANIFEST_VERSION_ZOOM) return LF_UNSUPPORTED;
+    if (parsed != GN_STATUS_OK) {
+        const lf_status status = gn_lf_map_bundle_reason(reason);
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD, status,
+                         status == LF_UNSUPPORTED
+                             ? GN_STATE_REASON_UNSUPPORTED_PROFILE
+                             : GN_STATE_REASON_INVALID_ARGUMENT,
+                         0u, 0u);
+        return status;
+    }
+    if (manifest.version != GN_MVS_MANIFEST_VERSION_ZOOM) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD, LF_UNSUPPORTED,
+                         GN_STATE_REASON_UNSUPPORTED_PROFILE, 0u, 0u);
+        return LF_UNSUPPORTED;
+    }
 
     /* Allocate the RGB24 staging buffer before the native load so an
      * allocation failure preserves the previous image and configuration. */
     const lf_status staging_status =
         gn_lf_ensure_rgb24_staging(instance, configuration);
-    if (staging_status != LF_OK) return staging_status;
+    if (staging_status != LF_OK) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD, staging_status,
+                         GN_STATE_REASON_INVALID_STATE, 0u, 0u);
+        return staging_status;
+    }
 
     /* Local native records keep the caller's result untouched until the
      * checked loader has committed a fully validated candidate image. */
@@ -516,7 +642,16 @@ GN_LF_API lf_status gn_lf_load(lf_instance *instance,
     const gn_status loaded = gn_load_mvs_v3_checked_v1(
         instance->native, &manifest, GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED,
         1u, &lifecycle, sizeof(lifecycle), &detail, sizeof(detail));
-    if (loaded != GN_STATUS_OK) return gn_lf_map_native_status(loaded);
+    if (loaded != GN_STATUS_OK) {
+        const lf_status native_mapped = gn_lf_map_native_status(loaded);
+        const lf_status status =
+            detail.reason == GN_MVS_SAVE_REASON_NONE
+                ? native_mapped
+                : gn_lf_map_save_reason(detail.reason, 0u);
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD, status,
+                         (uint32_t)detail.reason, 0u, 0u);
+        return status;
+    }
 
     instance->configuration = configuration;
     gn_lf_reset_loaded_state(instance);
@@ -667,7 +802,8 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         request->video_stride_bytes >
             (SIZE_MAX - row_bytes) / (size_t)(GN_LF_VIDEO_HEIGHT - 1u)) {
         gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
-                         LF_BUFFER_TOO_SMALL, GN_STATE_REASON_CAPACITY, 0u,
+                         gn_lf_map_state_reason(GN_STATE_REASON_CAPACITY),
+                         GN_STATE_REASON_CAPACITY, 0u,
                          (uint32_t)offsetof(lf_run_request,
                                             video_stride_bytes));
         return LF_BUFFER_TOO_SMALL;
@@ -677,7 +813,8 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         row_bytes;
     if (request->video_capacity_bytes < required_video_bytes) {
         gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
-                         LF_BUFFER_TOO_SMALL, GN_STATE_REASON_CAPACITY, 0u,
+                         gn_lf_map_state_reason(GN_STATE_REASON_CAPACITY),
+                         GN_STATE_REASON_CAPACITY, 0u,
                          (uint32_t)offsetof(lf_run_request,
                                             video_capacity_bytes));
         return LF_BUFFER_TOO_SMALL;
@@ -711,7 +848,8 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
                 : instance->audio_capacity_frames * 2u;
         if (request->audio_capacity_samples < required_audio_samples) {
             gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
-                             LF_BUFFER_TOO_SMALL, GN_STATE_REASON_CAPACITY, 0u,
+                             gn_lf_map_state_reason(GN_STATE_REASON_CAPACITY),
+                             GN_STATE_REASON_CAPACITY, 0u,
                              (uint32_t)offsetof(lf_run_request,
                                                 audio_capacity_samples));
             return LF_BUFFER_TOO_SMALL;
@@ -786,7 +924,7 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         out->cumulative_core_ticks = instance->cumulative_core_ticks;
         out->core_ticks_valid = instance->core_ticks_valid;
         gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, mapped,
-                         (uint32_t)native_result.reason, 0u, 0u);
+                         GN_STATE_REASON_CPU_STATE, 0u, 0u);
         return mapped;
     }
 
@@ -801,8 +939,7 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         out->cumulative_core_ticks = instance->cumulative_core_ticks;
         out->core_ticks_valid = instance->core_ticks_valid;
         gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
-                         LF_INVALID_ARGUMENT, (uint32_t)native_result.reason,
-                         0u,
+                         LF_INVALID_ARGUMENT, GN_STATE_REASON_CPU_STATE, 0u,
                          (uint32_t)offsetof(lf_run_request,
                                             audio_capacity_samples));
         return LF_INVALID_ARGUMENT;
@@ -839,7 +976,7 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
     out->cumulative_core_ticks = instance->cumulative_core_ticks;
     out->core_ticks_valid = instance->core_ticks_valid;
     gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, LF_OK,
-                     (uint32_t)native_result.reason, 0u, 0u);
+                     GN_STATE_REASON_NONE, 0u, 0u);
     return LF_OK;
 }
 
@@ -887,15 +1024,21 @@ GN_LF_API lf_status gn_lf_extension_query(uint32_t extension_id,
     return LF_OK;
 }
 
-static void gn_lf_set_load_multi_detail(gn_lf_error_detail *detail,
+static void gn_lf_set_load_multi_detail(lf_instance *instance,
+                                        gn_lf_error_detail *detail,
                                         lf_status status, uint32_t reason) {
-    if (detail == NULL) return;
-    detail->struct_size = (uint32_t)sizeof(gn_lf_error_detail);
-    detail->operation = GN_LF_OPERATION_LOAD_MULTI;
-    detail->status = status;
-    detail->reason = reason;
-    detail->field = 0u;
-    detail->offset = 0u;
+    if (detail != NULL) {
+        detail->struct_size = (uint32_t)sizeof(gn_lf_error_detail);
+        detail->operation = GN_LF_OPERATION_LOAD_MULTI;
+        detail->status = status;
+        detail->reason = reason;
+        detail->field = 0u;
+        detail->offset = 0u;
+    }
+    /* The per-instance record is the private route Phase 19 consumes; it is
+     * populated even when the caller supplies no detail record. */
+    gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD_MULTI, status, reason, 0u,
+                     0u);
 }
 
 GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
@@ -906,11 +1049,15 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
     /* A supplied detail record must be exactly the pinned ABI size; a null
      * record must carry a zero size. Never write an untrusted extent. */
     if ((detail == NULL && detail_size != 0u) ||
-        (detail != NULL && detail_size != sizeof(gn_lf_error_detail)))
+        (detail != NULL && detail_size != sizeof(gn_lf_error_detail))) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LOAD_MULTI,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u);
         return LF_INVALID_ARGUMENT;
+    }
 
     if (instance == NULL || request == NULL || out == NULL) {
-        gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+        gn_lf_set_load_multi_detail(instance, detail, LF_INVALID_ARGUMENT,
                                     GN_LF_DETAIL_REASON_ARGUMENT);
         return LF_INVALID_ARGUMENT;
     }
@@ -920,7 +1067,7 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
      * rejected by this check, never by dereferencing the truncated record. */
     if (request->struct_size != sizeof(gn_lf_load_request_v2) ||
         out->struct_size != sizeof(lf_load_result)) {
-        gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+        gn_lf_set_load_multi_detail(instance, detail, LF_INVALID_ARGUMENT,
                                     GN_LF_DETAIL_REASON_ARGUMENT);
         return LF_INVALID_ARGUMENT;
     }
@@ -929,14 +1076,14 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
     if (request->spans == NULL ||
         !gn_lf_resolve_configuration(request->configuration_id,
                                      &configuration)) {
-        gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+        gn_lf_set_load_multi_detail(instance, detail, LF_INVALID_ARGUMENT,
                                     GN_LF_DETAIL_REASON_ARGUMENT);
         return LF_INVALID_ARGUMENT;
     }
     const gn_lf_configuration_entry *config =
         gn_lf_configuration_for_kind(configuration);
     if (config == NULL) {
-        gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+        gn_lf_set_load_multi_detail(instance, detail, LF_INVALID_ARGUMENT,
                                     GN_LF_DETAIL_REASON_ARGUMENT);
         return LF_INVALID_ARGUMENT;
     }
@@ -945,7 +1092,7 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
      * count is a structurally valid but unsupported span set, so it is
      * rejected before any span record is read. */
     if (request->span_count != 2u) {
-        gn_lf_set_load_multi_detail(detail, LF_UNSUPPORTED,
+        gn_lf_set_load_multi_detail(instance, detail, LF_UNSUPPORTED,
                                     GN_LF_DETAIL_REASON_SPAN_SET);
         return LF_UNSUPPORTED;
     }
@@ -961,7 +1108,7 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
             role < (uint32_t)GN_LF_REGION_BIOS ||
             role > (uint32_t)GN_LF_REGION_Y_ZOOM ||
             (seen_roles & (UINT32_C(1) << role)) != 0u) {
-            gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+            gn_lf_set_load_multi_detail(instance, detail, LF_INVALID_ARGUMENT,
                                         GN_LF_DETAIL_REASON_ARGUMENT);
             return LF_INVALID_ARGUMENT;
         }
@@ -970,7 +1117,7 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         if (span->role == GN_LF_REGION_PROGRAM) program_span = span;
     }
     if (bios_span == NULL || program_span == NULL) {
-        gn_lf_set_load_multi_detail(detail, LF_UNSUPPORTED,
+        gn_lf_set_load_multi_detail(instance, detail, LF_UNSUPPORTED,
                                     GN_LF_DETAIL_REASON_SPAN_SET);
         return LF_UNSUPPORTED;
     }
@@ -987,7 +1134,8 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         const gn_mvs_archive_status archive_status = normalized.status;
         const lf_status status = gn_lf_map_archive_status(archive_status);
         gn_mvs_archive_result_dispose(&normalized);
-        gn_lf_set_load_multi_detail(detail, status, (uint32_t)archive_status);
+        gn_lf_set_load_multi_detail(instance, detail, status,
+                                    (uint32_t)archive_status);
         return status;
     }
 
@@ -1001,13 +1149,13 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
     if (parsed != GN_STATUS_OK) {
         const lf_status status = gn_lf_map_bundle_reason(reason);
         gn_mvs_archive_result_dispose(&normalized);
-        gn_lf_set_load_multi_detail(detail, status, (uint32_t)reason);
+        gn_lf_set_load_multi_detail(instance, detail, status, (uint32_t)reason);
         return status;
     }
     if (manifest.version != GN_MVS_MANIFEST_VERSION_ZOOM) {
         gn_mvs_archive_result_dispose(&normalized);
         gn_lf_set_load_multi_detail(
-            detail, LF_UNSUPPORTED,
+            instance, detail, LF_UNSUPPORTED,
             (uint32_t)GN_MVS_BUNDLE_REASON_UNSUPPORTED_PROFILE);
         return LF_UNSUPPORTED;
     }
@@ -1018,7 +1166,7 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         gn_lf_ensure_rgb24_staging(instance, configuration);
     if (staging_status != LF_OK) {
         gn_mvs_archive_result_dispose(&normalized);
-        gn_lf_set_load_multi_detail(detail, staging_status, 0u);
+        gn_lf_set_load_multi_detail(instance, detail, staging_status, 0u);
         return staging_status;
     }
 
@@ -1031,10 +1179,14 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         1u, &lifecycle, sizeof(lifecycle), &native_detail,
         sizeof(native_detail));
     if (loaded != GN_STATUS_OK) {
-        const lf_status status = gn_lf_map_native_status(loaded);
+        const lf_status native_mapped = gn_lf_map_native_status(loaded);
         const uint32_t native_reason = (uint32_t)native_detail.reason;
+        const lf_status status =
+            native_detail.reason == GN_MVS_SAVE_REASON_NONE
+                ? native_mapped
+                : gn_lf_map_save_reason(native_detail.reason, 0u);
         gn_mvs_archive_result_dispose(&normalized);
-        gn_lf_set_load_multi_detail(detail, status, native_reason);
+        gn_lf_set_load_multi_detail(instance, detail, status, native_reason);
         return status;
     }
 
@@ -1128,5 +1280,18 @@ gn_lf_error_detail gn_lf_test_last_detail(const lf_instance *instance) {
     memset(&detail, 0, sizeof(detail));
     if (instance != NULL) detail = instance->last_detail;
     return detail;
+}
+
+lf_status gn_lf_test_map_native_status(gn_status status) {
+    return gn_lf_map_native_status(status);
+}
+
+lf_status gn_lf_test_map_state_reason(gn_state_reason reason) {
+    return gn_lf_map_state_reason(reason);
+}
+
+lf_status gn_lf_test_map_save_reason(gn_mvs_save_reason reason,
+                                     uint32_t caller_capacity) {
+    return gn_lf_map_save_reason(reason, caller_capacity);
 }
 #endif
