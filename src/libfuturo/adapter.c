@@ -374,9 +374,25 @@ GN_LF_API lf_status gn_lf_get_capability(const char *profile_id,
         capability > LF_CAP_CONCURRENT_USE) {
         return LF_INVALID_ARGUMENT;
     }
-    /* Phase 17 implements lifecycle and queries only. Every play, snapshot,
-     * media-copy and concurrent-use capability is reported unsupported. */
-    *supported = 0u;
+    /* Phase 18 implements the play path: logical input, bounded frame
+     * execution, software video and audio. In-memory media copy, snapshots,
+     * hardware video and concurrent use remain unsupported. Both
+     * configurations report the same answers. */
+    switch (capability) {
+        case LF_CAP_LOGICAL_INPUT:
+        case LF_CAP_BOUNDED_EXECUTION:
+        case LF_CAP_SOFTWARE_VIDEO:
+        case LF_CAP_AUDIO:
+            *supported = 1u;
+            break;
+        case LF_CAP_IN_MEMORY_MEDIA_COPY:
+        case LF_CAP_SNAPSHOT:
+        case LF_CAP_HARDWARE_VIDEO:
+        case LF_CAP_CONCURRENT_USE:
+        default:
+            *supported = 0u;
+            break;
+    }
     return LF_OK;
 }
 
@@ -1069,12 +1085,21 @@ GN_LF_API lf_status gn_lf_extension_query(uint32_t extension_id,
     }
     out->struct_size = (uint32_t)sizeof(gn_lf_extension_info);
     out->extension_id = extension_id;
-    out->version = 0u;
-    out->supported = 0u;
-    /* Only the two-span BIOS load extension is implemented in Phase 17. */
-    if (extension_id == (uint32_t)GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD) {
-        out->version = 1u;
-        out->supported = 1u;
+    /* Phase 18 implements the multi-span BIOS load, the MVS cadence and the
+     * XRGB8888 video extension. Multi-region media, input ports, save
+     * topology, public error detail and lifecycle policy remain unsupported:
+     * the private detail record has no public query. */
+    switch (extension_id) {
+        case GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD:
+        case GN_LF_EXTENSION_MVS_CADENCE:
+        case GN_LF_EXTENSION_XRGB8888:
+            out->version = 1u;
+            out->supported = 1u;
+            break;
+        default:
+            out->version = 0u;
+            out->supported = 0u;
+            break;
     }
     return LF_OK;
 }

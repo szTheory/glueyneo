@@ -160,19 +160,35 @@ static void provider_profile(void) {
 }
 
 static void provider_queries(void) {
-    SDK_CASE("libfuturo.capability.phase17");
+    /* Phase 18 advertises exactly the implemented play subset. */
+    static const uint32_t expected_capabilities[8] = {
+        1u, 1u, 1u, 1u, /* input, bounded execution, software video, audio */
+        0u, 0u, 0u, 0u  /* media copy, snapshot, hardware video, concurrent */
+    };
+    static const uint32_t expected_extensions[8] = {
+        1u, 0u, 0u, 1u, 1u, 0u, 0u, 0u
+        /* multi-span, multi-region, input ports, cadence, XRGB8888,
+         * save topology, error detail, lifecycle policy */
+    };
+
+    SDK_CASE("libfuturo.capability.phase18");
     for (int capability = 1; capability <= 8; ++capability) {
-        uint32_t supported = 1u;
+        uint32_t supported = 2u;
+        uint32_t rgb24_supported = 2u;
         SDK_CHECK_STATUS("libfuturo.capability.query", LF_OK,
                          gn_lf_get_capability(NULL, NULL,
                                               (lf_capability)capability,
                                               &supported));
-        SDK_CHECK_U64("libfuturo.capability.supported-zero", 0u, supported);
+        SDK_CHECK_U64("libfuturo.capability.supported",
+                      expected_capabilities[capability - 1], supported);
+        SDK_CHECK_STATUS("libfuturo.capability.rgb24-query", LF_OK,
+                         gn_lf_get_capability(NULL, "glueyneo-mvs-v1-rgb24",
+                                              (lf_capability)capability,
+                                              &rgb24_supported));
+        SDK_CHECK_U64("libfuturo.capability.configurations-agree",
+                      supported, rgb24_supported);
     }
     uint32_t supported = 1u;
-    SDK_CHECK_STATUS("libfuturo.capability.rgb24-configuration", LF_OK,
-                     gn_lf_get_capability(NULL, "glueyneo-mvs-v1-rgb24",
-                                          LF_CAP_LOGICAL_INPUT, &supported));
     SDK_CHECK_STATUS("libfuturo.capability.below-range",
                      LF_INVALID_ARGUMENT,
                      gn_lf_get_capability(NULL, NULL, (lf_capability)0,
@@ -194,7 +210,7 @@ static void provider_queries(void) {
                      gn_lf_get_capability(NULL, "glueyneo-mvs-v2",
                                           LF_CAP_LOGICAL_INPUT, &supported));
 
-    SDK_CASE("libfuturo.extension.phase17");
+    SDK_CASE("libfuturo.extension.phase18");
     for (uint32_t id = 1u; id <= 8u; ++id) {
         gn_lf_extension_info info;
         memset(&info, 0, sizeof(info));
@@ -204,13 +220,9 @@ static void provider_queries(void) {
                       sizeof(gn_lf_extension_info), info.struct_size);
         SDK_CHECK_U64("libfuturo.extension.id", id, info.extension_id);
         SDK_CHECK_U64("libfuturo.extension.version",
-                      id == (uint32_t)GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD
-                          ? 1u : 0u,
-                      info.version);
+                      expected_extensions[id - 1u], info.version);
         SDK_CHECK_U64("libfuturo.extension.supported",
-                      id == (uint32_t)GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD
-                          ? 1u : 0u,
-                      info.supported);
+                      expected_extensions[id - 1u], info.supported);
     }
     gn_lf_extension_info info;
     memset(&info, 0, sizeof(info));
