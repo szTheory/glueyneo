@@ -398,6 +398,7 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "libretro_callback_test", "libretro_frontend_observer_test",
     "libretro_frontend_production_test", "libretro_mvs_state_safety_test", "mvs_failure_driver",
     "libretro_zip_adapter_test", "mvs_import_fuzz", "mvs_import_lib", "mvs_importer", "mvs_observations_test",
+    "mvs_bundle_test",
     "mvs_qualify", "mvs_test", "public_guest_test", "public_sound_test", "sdk_diagnostic",
     "sdk_mutation", "sdk_save_lifecycle_test", "sdk_save_process", "sdk_save_test",
     "sdk_state_mutation", "sdk_state_process", "sdk_state_test", "sound_consumer_reference",
