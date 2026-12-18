@@ -151,7 +151,10 @@ The native contract separates two kinds of state:
   API. The v1 envelope is a 96-byte header plus a 65,536-byte payload, exactly
   65,632 bytes.
 
-The provider exposes two SRAM modes:
+The native continuation contract distinguishes two SRAM modes. The frozen
+provider surface exposes the historical mode through the stock restore/import
+path; `gn_lf_save_mode` is reserved for a mode-bearing entry point that is
+deferred to a later provider phase:
 
 - **Historical SRAM** (`lf_save_mode` value `LF_SAVE_HISTORICAL`) restores the
   historical SRAM bytes together with the historical machine state for exact
@@ -159,6 +162,11 @@ The provider exposes two SRAM modes:
 - **Preserve-current SRAM** (`lf_save_mode` value `LF_SAVE_PRESERVE_CURRENT`)
   restores machine state while preserving the current SRAM. It is a hybrid and
   is not an exact historical whole-machine restore.
+
+The stock `gn_lf_restore_snapshot` and `gn_lf_save_import_baseline_v1` calls
+take no mode and use the historical mode. A host cannot request
+preserve-current through the frozen Phase 16 surface; that route requires the
+deferred mode-bearing entry point.
 
 The GNSV v1 lifecycle is:
 

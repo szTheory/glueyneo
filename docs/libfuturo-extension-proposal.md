@@ -260,6 +260,13 @@ early; preserve-current is additive through `gn_state_restore_v2` and never
 patches GNST bytes; historical and preserve-current remain distinct and are
 proven separately.
 
+`lf_save_mode` is reserved for a mode-bearing import or restore entry point. No
+frozen provider call takes a mode: the stock restore and baseline import paths
+are the historical mode. The preserve-current route is additive through
+`gn_state_restore_v2` (a Phase 19 target), and a mode-bearing entry point is
+deferred to a later provider phase. The two modes remain distinct native
+contracts and are proven separately.
+
 ## Gap 7: Error detail
 
 The coarse `lf_status` cannot carry Glueyneo's actionable save and state
