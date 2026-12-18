@@ -115,6 +115,14 @@ static lf_status save_advance(lf_instance *instance,
     return gn_lf_advance(instance, &request, out);
 }
 
+static lf_status save_set_input(lf_instance *instance, uint32_t buttons) {
+    lf_input input;
+    memset(&input, 0, sizeof(input));
+    input.struct_size = sizeof(input);
+    input.buttons = buttons;
+    return gn_lf_set_input(instance, &input);
+}
+
 static uint32_t save_read_u32_be(const uint8_t *bytes) {
     return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
            ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
@@ -129,6 +137,26 @@ static int save_bytes_are(const uint8_t *bytes, size_t size, uint8_t value) {
 
 static uint8_t *save_alloc_bytes(size_t size) {
     return (uint8_t *)malloc(size == 0u ? 1u : size);
+}
+
+/* A copy of the public bundle whose BIOS entry starts with a NOP followed by
+ * an unsupported instruction, so the first advance completes the NOP and then
+ * latches a guest fault. Loading succeeds. */
+static uint8_t *save_faulting_bundle(size_t *out_size) {
+    uint8_t *bundle = save_public_bundle(out_size);
+    if (bundle == NULL) return NULL;
+    const uint32_t region_count = save_read_u32_be(bundle + 12u);
+    const size_t entry =
+        16u + (size_t)region_count * 12u + (size_t)0x100u;
+    if (entry + 4u > *out_size) {
+        free(bundle);
+        return NULL;
+    }
+    bundle[entry] = 0x4eu;
+    bundle[entry + 1u] = 0x71u;
+    bundle[entry + 2u] = 0xffu;
+    bundle[entry + 3u] = 0xffu;
+    return bundle;
 }
 
 static uint8_t *save_capture_exact(lf_instance *instance, size_t size) {
@@ -367,11 +395,205 @@ cleanup:
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 
+/* A successful restore starts a new provider progress baseline; a rejected
+ * restore leaves the held mask and counters untouched. */
+static void save_snapshot_progress(void) {
+    SDK_CASE("libfuturo.save.snapshot.progress");
+    lf_instance *instance = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *capture = NULL;
+    uint8_t *verify = NULL;
+    uint8_t *truncated = NULL;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    const lf_status loaded = save_load_public(instance, bundle, bundle_size);
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.load", LF_OK, loaded);
+    if (loaded != LF_OK) goto cleanup;
+    size_t size = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.size", LF_OK,
+                     gn_lf_get_snapshot_size(instance, &size));
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.buffers",
+                   save_buffers_alloc(&buffers));
+    if (size == 0u || buffers.video == NULL || buffers.audio == NULL)
+        goto cleanup;
+
+    /* Two completed frames with a held mask establish a non-zero baseline. */
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.input-start", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_START));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.advance-one", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.advance-two", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.save.snapshot.progress.units-before", 2u,
+                  result.cumulative_units);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.ticks-before",
+                   result.cumulative_core_ticks > 0u);
+    const lf_run_result before_restore = result;
+
+    capture = save_capture_exact(instance, size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.capture", capture != NULL);
+    if (capture == NULL) goto cleanup;
+
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.input-before-restore",
+                     LF_OK, save_set_input(instance, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.restore", LF_OK,
+                     gn_lf_restore_snapshot(instance, capture, size));
+    verify = save_capture_exact(instance, size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.restore-capture",
+                   verify != NULL);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.restore-equal",
+                   verify != NULL && memcmp(verify, capture, size) == 0);
+    free(verify);
+    verify = NULL;
+
+    /* The first post-restore frame is a fresh baseline: one unit, a one-frame
+     * tick sum and a cleared held mask. */
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.advance-after", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.save.snapshot.progress.units-after-restore", 1u,
+                  result.cumulative_units);
+    SDK_CHECK_U64("libfuturo.save.snapshot.progress.sampled-after-restore", 0u,
+                  result.sampled_buttons);
+    SDK_CHECK_U64("libfuturo.save.snapshot.progress.ticks-valid-after-restore",
+                  1u, result.core_ticks_valid);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.ticks-reset",
+                   result.cumulative_core_ticks <
+                       before_restore.cumulative_core_ticks);
+    const uint64_t units_before_rejection = result.cumulative_units;
+
+    /* A rejected restore changes neither the held mask nor the counters. */
+    const uint32_t held = GN_MVS_INPUT_P1_B;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.input-before-reject",
+                     LF_OK, save_set_input(instance, held));
+    truncated = save_alloc_bytes(size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.progress.truncated-alloc",
+                   truncated != NULL);
+    if (truncated == NULL) goto cleanup;
+    memcpy(truncated, capture, size);
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.truncated-rejected",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_restore_snapshot(instance, truncated, size - 1u));
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.progress.advance-after-reject",
+                     LF_OK, save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.save.snapshot.progress.sampled-preserved", held,
+                  result.sampled_buttons);
+    SDK_CHECK_U64("libfuturo.save.snapshot.progress.units-preserved",
+                  units_before_rejection + 1u, result.cumulative_units);
+
+cleanup:
+    free(truncated);
+    free(verify);
+    free(capture);
+    save_buffers_free(&buffers);
+    free(bundle);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
+/* A latched guest fault blocks capture; a clean restore clears the fault and
+ * makes capture eligible again. */
+static void save_snapshot_fault(void) {
+    SDK_CASE("libfuturo.save.snapshot.fault");
+    lf_instance *faulting = NULL;
+    lf_instance *clean = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *fault_buffer = NULL;
+    uint8_t *clean_capture = NULL;
+    uint8_t *after_capture = NULL;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_faulting_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.fault.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &faulting));
+    if (faulting == NULL) goto cleanup;
+    const lf_status loaded = save_load_public(faulting, bundle, bundle_size);
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.load", LF_OK, loaded);
+    if (loaded != LF_OK) goto cleanup;
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.fault.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.advance", LF_OK,
+                     save_advance(faulting, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.save.snapshot.fault.stop-reason",
+                  LF_STOP_CORE_HALTED, result.stop_reason);
+
+    size_t size = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.size", LF_OK,
+                     gn_lf_get_snapshot_size(faulting, &size));
+    if (size == 0u) goto cleanup;
+    fault_buffer = save_alloc_bytes(size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.fault.capture-alloc",
+                   fault_buffer != NULL);
+    if (fault_buffer == NULL) goto cleanup;
+    memset(fault_buffer, 0xa5, size);
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.capture-rejected",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_capture_snapshot(faulting, fault_buffer, size));
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.fault.capture-no-write",
+                   save_bytes_are(fault_buffer, size, 0xa5u));
+    const gn_lf_error_detail fault_detail =
+        gn_lf_test_last_detail(faulting);
+    SDK_CHECK_U64("libfuturo.save.snapshot.fault.detail-operation", 6u,
+                  fault_detail.operation);
+    SDK_CHECK_U64("libfuturo.save.snapshot.fault.detail-status",
+                  LF_INVALID_ARGUMENT, fault_detail.status);
+    SDK_CHECK_U64("libfuturo.save.snapshot.fault.detail-reason",
+                  GN_STATE_REASON_GUEST_FAULT, fault_detail.reason);
+
+    /* A clean instance loaded with the same bundle supplies a valid state; the
+     * restore clears the fault and capture becomes eligible again. */
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.clean-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &clean));
+    if (clean == NULL) goto cleanup;
+    const lf_status clean_loaded =
+        save_load_public(clean, bundle, bundle_size);
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.clean-load", LF_OK,
+                     clean_loaded);
+    if (clean_loaded != LF_OK) goto cleanup;
+    clean_capture = save_capture_exact(clean, size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.fault.clean-capture",
+                   clean_capture != NULL);
+    if (clean_capture == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.clean-restore", LF_OK,
+                     gn_lf_restore_snapshot(faulting, clean_capture, size));
+    after_capture = save_capture_exact(faulting, size);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.fault.capture-after-restore",
+                   after_capture != NULL);
+    SDK_CHECK_TRUE("libfuturo.save.snapshot.fault.capture-after-equal",
+                   after_capture != NULL &&
+                       memcmp(after_capture, clean_capture, size) == 0);
+
+cleanup:
+    free(after_capture);
+    free(clean_capture);
+    free(fault_buffer);
+    save_buffers_free(&buffers);
+    free(bundle);
+    if (clean != NULL) (void)gn_lf_destroy(&clean);
+    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "snapshot";
     UnityBegin("tests/sdk/test_libfuturo_save.c");
     if (strcmp(suite, "snapshot") == 0) {
         RUN_TEST(save_snapshot);
+        RUN_TEST(save_snapshot_progress);
+        RUN_TEST(save_snapshot_fault);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

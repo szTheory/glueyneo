@@ -10,7 +10,8 @@ the save-topology rules.
 The document remains the frozen integrator contract. The tree implements the
 Phase 18 play subset through the installed provider: `lf_set_input`,
 `lf_advance`, both video configurations, scalar audio, exact guest time and the
-status mapping. Snapshot capture, media copy and durable-save topology remain
+status mapping. It also implements the stock snapshot size, capture and restore
+mappings as raw GNST pass-through. Media copy and durable-save topology remain
 unimplemented. The document does not claim that libfuturo supports Glueyneo,
 that an adapter is registered, or that any libfuturo source change exists.
 
@@ -153,7 +154,7 @@ non-advance calls. The detail names the exact native reason, for example
 | `lf_get_profile` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_PROFILE_IDENTITY`, `GN_STATE_REASON_CONFIGURATION_IDENTITY` | Fills the profile; unknown profile or configuration is rejected; no instance required. |
 | `lf_get_capability` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_PROFILE_IDENTITY`, `GN_STATE_REASON_CONFIGURATION_IDENTITY` | Reports `supported` 0 or 1; does not inspect a live instance. |
 | `lf_get_snapshot_size` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_STATE_REASON_INVALID_STATE`, `GN_STATE_REASON_CAPACITY` | Reports the exact extent; unloaded instance or unsupported profile is rejected; does not advance the guest. |
-| `lf_capture_snapshot` | `LF_OK` | `LF_BUFFER_TOO_SMALL`, `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_STATE_REASON_CAPACITY`, `GN_STATE_REASON_INVALID_STATE`, `GN_STATE_REASON_FORMAT` | A short capacity writes nothing; capture writes exactly the reported extent; does not advance the guest. |
+| `lf_capture_snapshot` | `LF_OK` | `LF_BUFFER_TOO_SMALL`, `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED`, `LF_RESOURCE_EXHAUSTED` | `GN_STATE_REASON_CAPACITY`, `GN_STATE_REASON_INVALID_STATE`, `GN_STATE_REASON_GUEST_FAULT`, `GN_STATE_REASON_FORMAT` | A short capacity writes nothing; a latched guest fault blocks capture with `LF_INVALID_ARGUMENT` and `GN_STATE_REASON_GUEST_FAULT`; a native allocation failure reports `LF_RESOURCE_EXHAUSTED`; capture writes exactly the reported extent and does not advance the guest. |
 | `lf_restore_snapshot` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_STATE_REASON_FORMAT`, `GN_STATE_REASON_TRUNCATED`, `GN_STATE_REASON_REPLAY_IDENTITY`, `GN_STATE_REASON_PROFILE_IDENTITY`, `GN_STATE_REASON_CONFIGURATION_IDENTITY`, `GN_STATE_REASON_MEDIA_IDENTITY` | A rejected restore leaves the active machine and media state unchanged; does not change host save files or acknowledgments. |
 | `lf_create` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_RESOURCE_EXHAUSTED` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATUS_OUT_OF_MEMORY` | Creates one independent instance; invalid profile or options are rejected. |
 | `lf_destroy` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_MVS_SAVE_REASON_HOST_WORK_PENDING`, `GN_MVS_SAVE_REASON_INVALID_STATE` | Both lifecycle policies require `host_work_resolved=1`; a refusal keeps the handle usable. |
@@ -190,6 +191,18 @@ The stock `gn_lf_restore_snapshot` and the save-topology
 `gn_lf_save_import_baseline_v1` calls take no mode and use the historical mode.
 A host cannot request preserve-current through the frozen Phase 16 surface;
 that route requires the deferred mode-bearing entry point.
+
+The stock snapshot calls are raw GNST pass-through. `lf_get_snapshot_size`
+reports the loaded image's native capacity, `lf_capture_snapshot` writes exactly
+those native bytes, and `lf_restore_snapshot` forwards the caller bytes unchanged
+to the native validator. The GNST header carries the native format, replay,
+profile, configuration and media identity, so the provider snapshot is
+media-bound rather than instance- or load-session-bound. The provider's own
+progress state is not part of the snapshot: a successful restore resets
+`cumulative_units`, `cumulative_core_ticks`, `core_ticks_valid` and the held
+input mask, so the continuation starts a new progress baseline. A rejected
+restore leaves the live machine, the held mask and the counters unchanged.
+GNST bytes are never parsed or patched by the provider.
 
 The GNSV v1 lifecycle is:
 
