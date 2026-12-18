@@ -1763,6 +1763,19 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
 
+  # Always-on shared-parser audit. It requires the one target-neutral GNMV
+  # module in the parser source, a call in libretro and the adapter, no second
+  # parser, and the parser target in both link lines.
+  add_test(NAME libfuturo_parser_shared
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_parser_shared.py)
+  set_tests_properties(libfuturo_parser_shared PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "sdk-contract;libfuturo"
+    TIMEOUT 60
+    PROCESSORS 1
+  )
+
   # Opt-in conformance test. The driver reads GLUEYNEO_LIBFUTURO_PIN at run
   # time and exits 77 when it is unset, so CI never needs a libfuturo
   # checkout. When set, the path must be the exact pin and pristine.
