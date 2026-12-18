@@ -379,10 +379,23 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         (detail != NULL && detail_size != sizeof(gn_lf_error_detail)))
         return LF_INVALID_ARGUMENT;
 
-    if (instance == NULL || request == NULL || out == NULL ||
-        request->spans == NULL ||
-        request->struct_size != sizeof(gn_lf_load_request_v2) ||
-        out->struct_size != sizeof(lf_load_result) ||
+    if (instance == NULL || request == NULL || out == NULL) {
+        gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+                                    GN_LF_DETAIL_REASON_ARGUMENT);
+        return LF_INVALID_ARGUMENT;
+    }
+
+    /* Validate the declared extents before reading any field beyond them. A
+     * record whose struct_size stops before the `spans` offset must be
+     * rejected by this check, never by dereferencing the truncated record. */
+    if (request->struct_size != sizeof(gn_lf_load_request_v2) ||
+        out->struct_size != sizeof(lf_load_result)) {
+        gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,
+                                    GN_LF_DETAIL_REASON_ARGUMENT);
+        return LF_INVALID_ARGUMENT;
+    }
+
+    if (request->spans == NULL ||
         !gn_lf_selector_valid(request->configuration_id,
                               GN_LF_CONFIGURATION_ID)) {
         gn_lf_set_load_multi_detail(detail, LF_INVALID_ARGUMENT,

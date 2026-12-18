@@ -394,6 +394,28 @@ static void load_multi_route(void) {
     SDK_CHECK_TRUE("libfuturo.load-multi.request-struct-size-detail",
                    load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
 
+    /* A record truncated before its `spans` field must be rejected by the
+     * declared-size check without reading that field. The four-byte allocation
+     * makes any access past struct_size visible to the ASan lane. */
+    uint32_t *truncated_request =
+        (uint32_t *)malloc(sizeof(*truncated_request));
+    SDK_CHECK_TRUE("libfuturo.load-multi.truncated-request-buffer",
+                   truncated_request != NULL);
+    if (truncated_request != NULL) {
+        *truncated_request = (uint32_t)sizeof(*truncated_request);
+        memset(&detail, 0xcc, sizeof(detail));
+        SDK_CHECK_STATUS("libfuturo.load-multi.truncated-request-struct-size",
+                         LF_INVALID_ARGUMENT,
+                         gn_lf_load_multi(
+                             instance,
+                             (const gn_lf_load_request_v2 *)truncated_request,
+                             &result, &detail, sizeof(detail)));
+        SDK_CHECK_TRUE(
+            "libfuturo.load-multi.truncated-request-struct-size-detail",
+            load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+        free(truncated_request);
+    }
+
     gn_lf_error_detail untouched;
     memset(&untouched, 0xcc, sizeof(untouched));
     gn_lf_error_detail detail_copy = untouched;
