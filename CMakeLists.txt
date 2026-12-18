@@ -1776,6 +1776,64 @@ if(GLUEYNEO_BUILD_TESTS)
     PROCESSORS 1
   )
 
+  # Always-on provider host closure. The source half rejects filesystem, clock,
+  # device, network and environment calls; the symbol half rejects a forbidden
+  # undefined import in the linked provider. Windows or a missing nm skips the
+  # symbol half with code 77.
+  add_test(NAME libfuturo_host_closure
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_host_closure.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --library $<TARGET_FILE:glueyneo_libfuturo>
+            --nm "${CMAKE_NM}")
+  set_tests_properties(libfuturo_host_closure PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    SKIP_RETURN_CODE 77
+    LABELS "sdk-contract;libfuturo"
+    TIMEOUT 60
+    PROCESSORS 1
+  )
+
+  # Writable-global audit on an uninstrumented copy of the provider translation
+  # units, so sanitizer registration metadata cannot mask or fake a result.
+  add_library(glueyneo_libfuturo_storage_audit STATIC
+    src/libfuturo/adapter.c
+    src/mvs/mvs_bundle.c
+  )
+  target_compile_features(glueyneo_libfuturo_storage_audit PRIVATE c_std_17)
+  target_include_directories(glueyneo_libfuturo_storage_audit PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+  )
+  target_compile_definitions(glueyneo_libfuturo_storage_audit PRIVATE
+    GLUEYNEO_LF_SHARED
+    GLUEYNEO_LF_BUILDING
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+  )
+  set_target_properties(glueyneo_libfuturo_storage_audit PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+    POSITION_INDEPENDENT_CODE ON
+    C_VISIBILITY_PRESET hidden
+  )
+  if(MSVC)
+    target_compile_options(glueyneo_libfuturo_storage_audit PRIVATE /W4 /WX)
+  else()
+    target_compile_options(glueyneo_libfuturo_storage_audit PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -fno-sanitize=all)
+  endif()
+  add_test(NAME libfuturo_writable_storage
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_runtime_storage.py
+            --nm "${CMAKE_NM}"
+            "$<TARGET_FILE:glueyneo_libfuturo_storage_audit>")
+  set_tests_properties(libfuturo_writable_storage PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "sdk-contract;libfuturo"
+    TIMEOUT 120
+  )
+
   # Opt-in conformance test. The driver reads GLUEYNEO_LIBFUTURO_PIN at run
   # time and exits 77 when it is unset, so CI never needs a libfuturo
   # checkout. When set, the path must be the exact pin and pristine.
