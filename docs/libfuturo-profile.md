@@ -55,8 +55,9 @@ is 202,752 cycles at a 12,000,000 Hz machine clock.
 `max_audio_samples_per_call=1624` counts scalar `int16_t` channel values, not
 sample frames. It is 812 frames times 2 channels. A host that sizes its buffer
 from the profile must allocate 1624 `int16_t` values (or 3248 bytes) per
-advance call. Treating the value as 812 frames under-allocates the
-buffer and produces `LF_LIMIT_EXCEEDED` or truncated audio.
+advance call. Allocating 812 `int16_t` values instead of 1624 under-allocates
+the buffer: `lf_advance` returns `LF_BUFFER_TOO_SMALL`, writes no sample, and
+does not advance the guest.
 
 `media_extent_bytes=65632` is the fixed GNSV v1 envelope: a 96-byte header plus
 a 65,536-byte battery-SRAM payload. The native core performs no filesystem,
