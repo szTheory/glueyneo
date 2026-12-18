@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 #include "glueyneo/gn_lf.h"
 #include "glueyneo/glueyneo.h"
+#include "host/mvs_archive.h"
 #include "libfuturo/adapter_private.h"
+#include "synthetic_zip.h"
 #include "test_support.h"
 
 #include <stdio.h>
@@ -199,11 +201,234 @@ cleanup:
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 
+typedef struct {
+    uint8_t *game;
+    size_t game_size;
+    uint8_t *bios;
+    size_t bios_size;
+} load_multi_fixture;
+
+static int load_multi_fixture_build(load_multi_fixture *fixture) {
+    memset(fixture, 0, sizeof(*fixture));
+    size_t count = 0u;
+    const synthetic_zip_member *members = synthetic_zip_game_members(&count);
+    fixture->game = synthetic_zip_make(members, count, &fixture->game_size);
+    members = synthetic_zip_bios_members(&count);
+    fixture->bios = synthetic_zip_make(members, count, &fixture->bios_size);
+    return fixture->game != NULL && fixture->bios != NULL;
+}
+
+static void load_multi_fixture_free(load_multi_fixture *fixture) {
+    free(fixture->game);
+    free(fixture->bios);
+    memset(fixture, 0, sizeof(*fixture));
+}
+
+static int load_multi_detail_matches(const gn_lf_error_detail *detail,
+                                     lf_status status) {
+    return detail->struct_size == (uint32_t)sizeof(*detail) &&
+           detail->operation == 1u && detail->status == status &&
+           detail->reason != 0u && detail->field == 0u &&
+           detail->offset == 0u;
+}
+
+static void load_multi_span_pair(gn_lf_load_span spans[3],
+                                 const load_multi_fixture *fixture) {
+    memset(spans, 0, 3u * sizeof(spans[0]));
+    for (size_t index = 0u; index < 3u; ++index)
+        spans[index].struct_size = sizeof(spans[index]);
+    spans[0].role = GN_LF_REGION_BIOS;
+    spans[0].data = fixture->bios;
+    spans[0].size_bytes = fixture->bios_size;
+    spans[1].role = GN_LF_REGION_PROGRAM;
+    spans[1].data = fixture->game;
+    spans[1].size_bytes = fixture->game_size;
+    spans[2].role = GN_LF_REGION_FIXED;
+    spans[2].data = fixture->bios;
+    spans[2].size_bytes = fixture->bios_size;
+}
+
+static void load_multi_route(void) {
+    SDK_CASE("libfuturo.load.multi-span");
+    load_multi_fixture fixture;
+    lf_instance *instance = NULL;
+    SDK_CHECK_TRUE("libfuturo.load-multi.fixture",
+                   load_multi_fixture_build(&fixture));
+    if (fixture.game == NULL || fixture.bios == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.load-multi.create", LF_OK,
+                     gn_lf_create(configuration_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+
+    gn_lf_load_span spans[3];
+    load_multi_span_pair(spans, &fixture);
+    gn_lf_load_request_v2 request;
+    memset(&request, 0, sizeof(request));
+    request.struct_size = sizeof(request);
+    request.spans = spans;
+    request.span_count = 2u;
+    request.configuration_id = configuration_id;
+
+    gn_lf_error_detail detail;
+    lf_load_result result;
+    memset(&result, 0, sizeof(result));
+    result.struct_size = sizeof(result);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.bios-program", LF_OK,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.load-multi.bios-program-loaded", 1u,
+                  result.loaded);
+    SDK_CHECK_TRUE("libfuturo.load-multi.bios-program-positive",
+                   result.content_size_bytes > 0u);
+    SDK_CHECK_TRUE("libfuturo.load-multi.bios-program-configuration",
+                   result.effective_configuration_id != NULL &&
+                   strcmp(result.effective_configuration_id,
+                          configuration_id) == 0);
+
+    /* The same span set in the opposite order must load identically. */
+    spans[0].role = GN_LF_REGION_PROGRAM;
+    spans[0].data = fixture.game;
+    spans[0].size_bytes = fixture.game_size;
+    spans[1].role = GN_LF_REGION_BIOS;
+    spans[1].data = fixture.bios;
+    spans[1].size_bytes = fixture.bios_size;
+    memset(&result, 0, sizeof(result));
+    result.struct_size = sizeof(result);
+    SDK_CHECK_STATUS("libfuturo.load-multi.program-bios", LF_OK,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.load-multi.program-bios-loaded", 1u,
+                  result.loaded);
+    SDK_CHECK_TRUE("libfuturo.load-multi.program-bios-positive",
+                   result.content_size_bytes > 0u);
+
+    load_multi_span_pair(spans, &fixture);
+    memset(&result, 0, sizeof(result));
+    result.struct_size = sizeof(result);
+
+    request.span_count = 1u;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.span-count-one", LF_UNSUPPORTED,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.span-count-one-detail",
+                   load_multi_detail_matches(&detail, LF_UNSUPPORTED));
+
+    request.span_count = 3u;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.span-count-three", LF_UNSUPPORTED,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.span-count-three-detail",
+                   load_multi_detail_matches(&detail, LF_UNSUPPORTED));
+    request.span_count = 2u;
+
+    spans[1].role = GN_LF_REGION_FIXED;
+    spans[1].data = fixture.bios;
+    spans[1].size_bytes = fixture.bios_size;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.missing-program", LF_UNSUPPORTED,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.missing-program-detail",
+                   load_multi_detail_matches(&detail, LF_UNSUPPORTED));
+
+    load_multi_span_pair(spans, &fixture);
+    spans[1].role = GN_LF_REGION_BIOS;
+    spans[1].data = fixture.bios;
+    spans[1].size_bytes = fixture.bios_size;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.duplicate-bios", LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.duplicate-bios-detail",
+                   load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+
+    load_multi_span_pair(spans, &fixture);
+    spans[0].data = NULL;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.null-data", LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.null-data-detail",
+                   load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+
+    load_multi_span_pair(spans, &fixture);
+    spans[0].size_bytes = 0u;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.zero-size", LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.zero-size-detail",
+                   load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+
+    load_multi_span_pair(spans, &fixture);
+    spans[0].role = (gn_lf_region_role)99;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.undefined-role",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.undefined-role-detail",
+                   load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+
+    load_multi_span_pair(spans, &fixture);
+    spans[0].struct_size = sizeof(spans[0]) - 1u;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.span-struct-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.span-struct-size-detail",
+                   load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+
+    load_multi_span_pair(spans, &fixture);
+    gn_lf_load_request_v2 bad_request = request;
+    bad_request.struct_size = sizeof(bad_request) - 1u;
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.request-struct-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &bad_request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.request-struct-size-detail",
+                   load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+
+    gn_lf_error_detail untouched;
+    memset(&untouched, 0xcc, sizeof(untouched));
+    gn_lf_error_detail detail_copy = untouched;
+    SDK_CHECK_STATUS("libfuturo.load-multi.detail-size", LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &request, &result, &detail_copy,
+                                      sizeof(detail_copy) - 1u));
+    SDK_CHECK_TRUE("libfuturo.load-multi.detail-size-untouched",
+                   memcmp(&detail_copy, &untouched, sizeof(untouched)) == 0);
+
+    uint8_t corrupt[32];
+    memset(corrupt, 0, sizeof(corrupt));
+    load_multi_span_pair(spans, &fixture);
+    spans[1].data = corrupt;
+    spans[1].size_bytes = sizeof(corrupt);
+    memset(&detail, 0xcc, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.load-multi.corrupt-game",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &request, &result, &detail,
+                                      sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.load-multi.corrupt-game-detail",
+                   load_multi_detail_matches(&detail, LF_INVALID_ARGUMENT));
+    SDK_CHECK_U64("libfuturo.load-multi.corrupt-game-reason",
+                  GN_MVS_ARCHIVE_MALFORMED, detail.reason);
+
+cleanup:
+    load_multi_fixture_free(&fixture);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "load";
     UnityBegin("tests/sdk/test_libfuturo_load.c");
     if (strcmp(suite, "load") == 0) {
         RUN_TEST(load_single_span);
+    } else if (strcmp(suite, "load-multi") == 0) {
+        RUN_TEST(load_multi_route);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

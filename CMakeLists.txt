@@ -1687,6 +1687,30 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-contract;libfuturo"
   )
 
+  # Synthetic stored-ZIP32 builder for the provider load tests. It is compiled
+  # exactly once, uses the pinned zlib CRC helper, and is never linked into the
+  # installed provider.
+  add_library(glueyneo_synthetic_zip_test STATIC
+    tests/fixture/synthetic_zip.c
+  )
+  target_include_directories(glueyneo_synthetic_zip_test PRIVATE
+    tests/fixture
+  )
+  target_compile_features(glueyneo_synthetic_zip_test PRIVATE c_std_17)
+  set_target_properties(glueyneo_synthetic_zip_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(glueyneo_synthetic_zip_test PRIVATE glueyneo_mvs_zlib)
+  if(MSVC)
+    target_compile_options(glueyneo_synthetic_zip_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(glueyneo_synthetic_zip_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(glueyneo_synthetic_zip_test)
+
   # Provider load routes. The adapter is compiled into the test with the
   # private native hooks so the preservation suite can inspect the live image,
   # and it links the instrumented archive normalizer for the two-span route.
@@ -1715,7 +1739,8 @@ if(GLUEYNEO_BUILD_TESTS)
     GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
   )
   target_link_libraries(libfuturo_load_test PRIVATE
-    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test glueyneo_unity
+    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test
+    glueyneo_synthetic_zip_test glueyneo_unity
   )
   if(MSVC)
     target_compile_options(libfuturo_load_test PRIVATE /W4 /WX)
@@ -1726,6 +1751,10 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(libfuturo_load_test)
   add_test(NAME libfuturo_load_contract COMMAND libfuturo_load_test load)
   set_tests_properties(libfuturo_load_contract PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_load_multi COMMAND libfuturo_load_test load-multi)
+  set_tests_properties(libfuturo_load_multi PROPERTIES
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
 
