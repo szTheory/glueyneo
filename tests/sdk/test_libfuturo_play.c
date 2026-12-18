@@ -321,11 +321,110 @@ cleanup:
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 
+static void play_input(void) {
+    SDK_CASE("libfuturo.play.input");
+    lf_instance *instance = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    play_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = play_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.play.input.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.play.input.create", LF_OK,
+                     gn_lf_create(configuration_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.play.input.load", LF_OK,
+                     play_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.play.input.buffers",
+                   play_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+
+    lf_input input;
+    memset(&input, 0, sizeof(input));
+    input.struct_size = sizeof(input);
+
+    input.buttons = 0u;
+    SDK_CHECK_STATUS("libfuturo.play.input.zero-accepted", LF_OK,
+                     gn_lf_set_input(instance, &input));
+    input.buttons = GN_MVS_INPUT_SUPPORTED_MASK;
+    SDK_CHECK_STATUS("libfuturo.play.input.mask-accepted", LF_OK,
+                     gn_lf_set_input(instance, &input));
+
+    input.buttons = UINT32_C(0x00100000);
+    SDK_CHECK_STATUS("libfuturo.play.input.bit20-rejected",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_set_input(instance, &input));
+    input.buttons = UINT32_C(0x80000000);
+    SDK_CHECK_STATUS("libfuturo.play.input.high-bit-rejected",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_set_input(instance, &input));
+    input.buttons = UINT32_MAX;
+    SDK_CHECK_STATUS("libfuturo.play.input.all-bits-rejected",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_set_input(instance, &input));
+
+    input.buttons = 0u;
+    input.struct_size = sizeof(input) - 1u;
+    SDK_CHECK_STATUS("libfuturo.play.input.struct-size-rejected",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_set_input(instance, &input));
+    SDK_CHECK_STATUS("libfuturo.play.input.null-input-rejected",
+                     LF_INVALID_ARGUMENT, gn_lf_set_input(instance, NULL));
+    SDK_CHECK_STATUS("libfuturo.play.input.null-instance-rejected",
+                     LF_INVALID_ARGUMENT, gn_lf_set_input(NULL, &input));
+
+    /* The rejected masks above leave the last accepted value held: the full
+     * supported mask survives two completed advances. */
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.play.input.held-advance-1", LF_OK,
+                     play_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.play.input.held", GN_MVS_INPUT_SUPPORTED_MASK,
+                  result.sampled_buttons);
+    SDK_CHECK_STATUS("libfuturo.play.input.held-advance-2", LF_OK,
+                     play_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.play.input.held-across-advances",
+                  GN_MVS_INPUT_SUPPORTED_MASK, result.sampled_buttons);
+
+    /* A rejected advance must not disturb the held mask. */
+    memset(&input, 0, sizeof(input));
+    input.struct_size = sizeof(input);
+    input.buttons = GN_MVS_INPUT_P1_B;
+    SDK_CHECK_STATUS("libfuturo.play.input.set-p1-b", LF_OK,
+                     gn_lf_set_input(instance, &input));
+    lf_run_result rejected;
+    SDK_CHECK_STATUS("libfuturo.play.input.rejected-advance",
+                     LF_INVALID_ARGUMENT,
+                     play_advance(instance, &buffers, 0u, &rejected));
+    SDK_CHECK_STATUS("libfuturo.play.input.held-after-rejection", LF_OK,
+                     play_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.play.input.held-survives-rejection",
+                  GN_MVS_INPUT_P1_B, result.sampled_buttons);
+
+    /* A successful load clears the held mask and resets the counters. */
+    SDK_CHECK_STATUS("libfuturo.play.input.reload", LF_OK,
+                     play_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.play.input.cleared-advance", LF_OK,
+                     play_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_U64("libfuturo.play.input.cleared-on-load", 0u,
+                  result.sampled_buttons);
+    SDK_CHECK_U64("libfuturo.play.input.reload-cumulative-units", 1u,
+                  result.cumulative_units);
+
+cleanup:
+    play_buffers_free(&buffers);
+    free(bundle);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "smoke";
     UnityBegin("tests/sdk/test_libfuturo_play.c");
     if (strcmp(suite, "smoke") == 0) {
         RUN_TEST(play_smoke);
+    } else if (strcmp(suite, "input") == 0) {
+        RUN_TEST(play_input);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

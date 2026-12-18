@@ -363,9 +363,11 @@ static void provider_stubs(void) {
     SDK_CHECK_STATUS("libfuturo.stubs.restore-snapshot.live",
                      LF_UNSUPPORTED,
                      gn_lf_restore_snapshot(instance, &byte, 1u));
-    SDK_CHECK_STATUS("libfuturo.stubs.set-input.null", LF_UNSUPPORTED,
+    /* The play path is implemented in Phase 18, so set_input and advance
+     * validate their arguments instead of reporting an unsupported stub. */
+    SDK_CHECK_STATUS("libfuturo.stubs.set-input.null", LF_INVALID_ARGUMENT,
                      gn_lf_set_input(NULL, NULL));
-    SDK_CHECK_STATUS("libfuturo.stubs.set-input.live", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.set-input.live", LF_INVALID_ARGUMENT,
                      gn_lf_set_input(instance, &input));
     /* The two load routes are implemented in Phase 17, so they validate their
      * arguments instead of reporting the later-phase unsupported stub. */
@@ -373,9 +375,9 @@ static void provider_stubs(void) {
                      gn_lf_load(NULL, NULL, NULL));
     SDK_CHECK_STATUS("libfuturo.load-arguments.empty", LF_INVALID_ARGUMENT,
                      gn_lf_load(instance, &load_request, &load_result));
-    SDK_CHECK_STATUS("libfuturo.stubs.advance.null", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.advance.null", LF_INVALID_ARGUMENT,
                      gn_lf_advance(NULL, NULL, NULL));
-    SDK_CHECK_STATUS("libfuturo.stubs.advance.live", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.advance.live", LF_INVALID_ARGUMENT,
                      gn_lf_advance(instance, &run_request, &run_result));
     SDK_CHECK_STATUS("libfuturo.stubs.copy-media.null", LF_UNSUPPORTED,
                      gn_lf_copy_media(NULL, NULL, 0u, NULL));
