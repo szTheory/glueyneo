@@ -262,9 +262,9 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "d187af33dc6e3d7598eecb6b432a5bbc64d35a09324ce84c9993404ce7b1ca53",
-        "bytes": 115937,
-        "source_revision": "c28c5750c0ae5a15f4c339c72875a370ca150dd5",
+        "sha256": "96da86bd81b5596c61908d69c97f4c8ab36bce6a4870d43da0188d9518435716",
+        "bytes": 116120,
+        "source_revision": "477ab26ec90e56248d830d9527647fdffd60f8d1",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -398,11 +398,11 @@
       },
       {
         "path": "tests/sdk/test_libfuturo_save.c",
-        "sha256": "c8acd6af708b923966cd031203964e9d95901bdce31674d0d0a496c50ebae1c7",
-        "bytes": 77330,
-        "source_revision": "eb7c92cf46d181f213010737b25d046ad956cb86",
+        "sha256": "ab3a483074dc83d0c55a2602640d8146d8bdb7fb16515aaf418aa899a2968101",
+        "bytes": 112956,
+        "source_revision": "477ab26ec90e56248d830d9527647fdffd60f8d1",
         "license": "MIT",
-        "role": "Provider snapshot, save-topology and checked-lifecycle suite: raw GNST size, capture and restore with the native identity and provider progress reset; GNSV export, host stage/readback/commit, explicit ack and every stale, duplicate, reordered, restore-invalidated, foreign and reload-invalidated receipt rejection; baseline import startup gate and malformed no-copy rule; guest-generation payload-change rule; stock destroy refusal, explicit discard and unload, and replacement refusal with an unchanged image."
+        "role": "Provider snapshot, save-topology, checked-lifecycle and stock-media suite: raw GNST size, capture and restore with the native identity and provider progress reset; GNSV export, host stage/readback/commit, explicit ack and every stale, duplicate, reordered, restore-invalidated, foreign and reload-invalidated receipt rejection; baseline import startup gate and malformed no-copy rule; guest-generation payload-change rule; stock destroy refusal, explicit discard and unload, and replacement refusal with an unchanged image; the stock media copy/import mappings, identity and extent, short-capacity no-write and copy-as-export stale-receipt lineage."
       },
       {
         "license": "MIT",
@@ -598,12 +598,12 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 115937,
-        "sha256": "d187af33dc6e3d7598eecb6b432a5bbc64d35a09324ce84c9993404ce7b1ca53",
+        "bytes": 116120,
+        "sha256": "96da86bd81b5596c61908d69c97f4c8ab36bce6a4870d43da0188d9518435716",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "c28c5750c0ae5a15f4c339c72875a370ca150dd5"
+        "source_revision": "477ab26ec90e56248d830d9527647fdffd60f8d1"
       },
       {
         "path": "README.md",
@@ -689,11 +689,11 @@
       {
         "path": "docs/native-save.md",
         "bytes": 29089,
-        "sha256": "5fdc955e1cebcc9142cc406ef26070163a994ffd456eb1feab459a64a3f81465",
+        "sha256": "4719ea6b2dfee5ce10bc2f46baf82d783fbd71dbedd8c0b26eb4d7fb911eac88",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "f5b4b3eee5159d94526dab7c900e06eb51b89382"
+        "source_revision": "2778042ebea424a494c7db6fdb97dd4a9c00c34b"
       },
       {
         "path": "docs/native-state.md",
@@ -724,12 +724,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 83735,
-        "sha256": "dc8e43a7024879cd2a06ab6bfcd309cf46c3a3c8cbb1d1c0378f4a6fb7ecb17f",
+        "bytes": 84782,
+        "sha256": "60eab82384912d12b379a456b215d059365a0b9aef7ea65646627508bb39e6be",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "662348d4ee804213fc7e735b085eca24a6b6e776"
+        "source_revision": "66c48e5a067390861c44e56b7ae3a33df6adaa91"
       },
       {
         "path": "src/host/mvs_archive.c",
