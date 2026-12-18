@@ -193,6 +193,18 @@ does not exist in the current native header and is not callable today.
 `gn_state_restore_v1` and the GNST and GNSV identities are unchanged. GNST
 bytes are never patched to emulate preserve-current behavior.
 
+### Declared records without a consuming call
+
+The provider header declares `gn_lf_input_v2`, `gn_lf_save_mode`,
+`gn_lf_snapshot_info` and `gn_lf_save_scope` as extension record types. In the
+Phase 16 freeze no provider call accepts or returns them: the input-port
+consuming call, `gn_lf_get_snapshot_info`, `gn_lf_save_scope_renew` and the
+mode-bearing save/restore entry point are deferred to a later provider phase.
+The current calls are the stock `gn_lf_set_input` 20-bit mask,
+`gn_lf_restore_snapshot` and `gn_lf_save_import_baseline_v1`. The records are
+declared so adapter and host code can name the intended shapes before the
+consuming calls exist; they add no exported symbol by themselves.
+
 ## 5. Out of scope
 
 This profile does not include and does not authorize:

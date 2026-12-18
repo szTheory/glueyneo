@@ -11,6 +11,13 @@ This proposal does not claim that a libfuturo adapter, registration, source
 change, or paired launch/play/return route exists. It is read-only against the
 pinned revision. No repository URL is included.
 
+This freeze names the record types the requested extensions need, but it does
+not invent a provider call for every record. `lf_input_v2`, `lf_save_mode`,
+`lf_snapshot_info` and `lf_save_scope` are declared for adapter and host code;
+their consuming calls (`lf_set_input_v2`, a mode-bearing save or restore entry
+point, `lf_get_snapshot_info` and `lf_save_scope_renew`) are deferred to a later
+provider phase and are not part of the Phase 16 provider symbol surface.
+
 The stock mappings and a subset of the extension calls have matching
 provider-side declarations in `include/glueyneo/gn_lf.h`. The remaining
 upstream calls (`lf_get_snapshot_info`, `lf_save_scope_renew`, and the
