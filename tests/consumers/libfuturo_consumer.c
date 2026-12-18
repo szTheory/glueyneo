@@ -32,7 +32,7 @@ int main(void) {
 
     if (gn_lf_get_capability(CONSUMER_PROFILE_ID, NULL, LF_CAP_LOGICAL_INPUT,
                              &supported) != LF_OK ||
-        supported != 0u) {
+        supported != 1u) {
         code = 3;
         goto done;
     }
