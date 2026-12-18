@@ -3,6 +3,7 @@
 #include "glueyneo/glueyneo.h"
 #include "host/mvs_archive.h"
 #include "libfuturo/adapter_private.h"
+#include "sdk_private.h"
 #include "synthetic_zip.h"
 #include "test_support.h"
 
@@ -422,6 +423,182 @@ cleanup:
     if (instance != NULL) (void)gn_lf_destroy(&instance);
 }
 
+/* A rejected load must leave the caller result payload, the native state
+ * bytes, the save observation (load generation and dirty flags) and the
+ * provider-to-native handle association byte-identical. */
+static int load_preservation_holds(
+    lf_instance *instance, gn_instance *native, const lf_load_result *result,
+    const lf_load_result *sentinel, const uint8_t *state, size_t state_size,
+    const gn_test_save_observation *before) {
+    if (!load_result_payload_is_sentinel(result, sentinel)) return 0;
+    if (gn_lf_test_native_instance(instance) != native) return 0;
+    size_t capacity = 0u;
+    if (gn_state_capacity_v1(native, &capacity) != GN_STATUS_OK ||
+        capacity != state_size)
+        return 0;
+    uint8_t *current = (uint8_t *)malloc(capacity);
+    if (current == NULL) return 0;
+    size_t written = 0u;
+    gn_state_detail_v1 detail;
+    const int captured =
+        gn_state_capture_v1(native, current, capacity, &written, &detail,
+                            sizeof(detail)) == GN_STATUS_OK &&
+        written == state_size && memcmp(current, state, state_size) == 0;
+    free(current);
+    if (!captured) return 0;
+    gn_test_save_observation after;
+    if (gn_test_save_observe(native, &after) != GN_STATUS_OK) return 0;
+    return memcmp(&after, before, sizeof(after)) == 0;
+}
+
+static void load_failed_preservation(void) {
+    SDK_CASE("libfuturo.load.failed-preservation");
+    lf_instance *instance = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *bundle = load_public_bundle(&bundle_size);
+    uint8_t *state = NULL;
+    size_t state_size = 0u;
+    size_t state_capacity = 0u;
+    gn_test_save_observation before;
+    lf_load_result result;
+    lf_load_result sentinel;
+    SDK_CHECK_TRUE("libfuturo.preservation.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.preservation.create", LF_OK,
+                     gn_lf_create(configuration_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+
+    lf_load_request request;
+    memset(&request, 0, sizeof(request));
+    request.struct_size = sizeof(request);
+    request.content_data = bundle;
+    request.content_size_bytes = bundle_size;
+    request.configuration_id = configuration_id;
+    memset(&result, 0, sizeof(result));
+    result.struct_size = sizeof(result);
+    SDK_CHECK_STATUS("libfuturo.preservation.initial-load", LF_OK,
+                     gn_lf_load(instance, &request, &result));
+    if (result.loaded != 1u) goto cleanup;
+
+    gn_instance *const native = gn_lf_test_native_instance(instance);
+    SDK_CHECK_TRUE("libfuturo.preservation.native", native != NULL);
+    if (native == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.preservation.state-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(native, &state_capacity));
+    state = (uint8_t *)malloc(state_capacity);
+    SDK_CHECK_TRUE("libfuturo.preservation.state-buffer", state != NULL);
+    if (state == NULL) goto cleanup;
+    gn_state_detail_v1 state_detail;
+    SDK_CHECK_STATUS("libfuturo.preservation.state-capture", GN_STATUS_OK,
+                     gn_state_capture_v1(native, state, state_capacity,
+                                         &state_size, &state_detail,
+                                         sizeof(state_detail)));
+    SDK_CHECK_STATUS("libfuturo.preservation.state-observe", GN_STATUS_OK,
+                     gn_test_save_observe(native, &before));
+    load_sentinel_result(&sentinel);
+
+    uint8_t malformed[16];
+    memcpy(malformed, "GNMV", 4u);
+    load_write_u32_be(malformed + 4u, GN_MVS_MANIFEST_VERSION_ZOOM);
+    load_write_u32_be(malformed + 8u, GN_MVS_PROFILE_MSX);
+    load_write_u32_be(malformed + 12u, GN_MVS_V3_MAX_REGIONS);
+    lf_load_request bad_request = request;
+    bad_request.content_data = malformed;
+    bad_request.content_size_bytes = sizeof(malformed);
+    result = sentinel;
+    SDK_CHECK_STATUS("libfuturo.preservation.malformed", LF_INVALID_ARGUMENT,
+                     gn_lf_load(instance, &bad_request, &result));
+    SDK_CHECK_TRUE("libfuturo.preservation.malformed-preserved",
+                   load_preservation_holds(instance, native, &result, &sentinel,
+                                           state, state_size, &before));
+
+    uint8_t version_two[16u + 7u * 12u + 7u];
+    load_build_version_two(version_two);
+    bad_request = request;
+    bad_request.content_data = version_two;
+    bad_request.content_size_bytes = sizeof(version_two);
+    result = sentinel;
+    SDK_CHECK_STATUS("libfuturo.preservation.version-two", LF_UNSUPPORTED,
+                     gn_lf_load(instance, &bad_request, &result));
+    SDK_CHECK_TRUE("libfuturo.preservation.version-two-preserved",
+                   load_preservation_holds(instance, native, &result, &sentinel,
+                                           state, state_size, &before));
+
+    bad_request = request;
+    bad_request.configuration_id = "glueyneo-mvs-v2";
+    result = sentinel;
+    SDK_CHECK_STATUS("libfuturo.preservation.unknown-configuration",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_load(instance, &bad_request, &result));
+    SDK_CHECK_TRUE("libfuturo.preservation.unknown-configuration-preserved",
+                   load_preservation_holds(instance, native, &result, &sentinel,
+                                           state, state_size, &before));
+
+    /* The shared parser passes roles through; the native loader rejects the
+     * unsupported role before it commits a candidate image. */
+    uint8_t saved_role[4];
+    memcpy(saved_role, bundle + 16u, sizeof(saved_role));
+    load_write_u32_be(bundle + 16u, 99u);
+    result = sentinel;
+    SDK_CHECK_STATUS("libfuturo.preservation.native-role-rejection",
+                     LF_LIMIT_EXCEEDED,
+                     gn_lf_load(instance, &request, &result));
+    SDK_CHECK_TRUE("libfuturo.preservation.native-role-rejection-preserved",
+                   load_preservation_holds(instance, native, &result, &sentinel,
+                                           state, state_size, &before));
+    memcpy(bundle + 16u, saved_role, sizeof(saved_role));
+
+    /* Two defined roles that are not the BIOS/PROGRAM pair are unsupported
+     * before the archive normalizer is entered. */
+    gn_lf_load_span spans[2];
+    memset(spans, 0, sizeof(spans));
+    for (size_t index = 0u; index < 2u; ++index)
+        spans[index].struct_size = sizeof(spans[index]);
+    spans[0].role = GN_LF_REGION_PROGRAM;
+    spans[0].data = bundle;
+    spans[0].size_bytes = bundle_size;
+    spans[1].role = GN_LF_REGION_FIXED;
+    spans[1].data = bundle;
+    spans[1].size_bytes = bundle_size;
+    gn_lf_load_request_v2 multi_request;
+    memset(&multi_request, 0, sizeof(multi_request));
+    multi_request.struct_size = sizeof(multi_request);
+    multi_request.spans = spans;
+    multi_request.span_count = 2u;
+    multi_request.configuration_id = configuration_id;
+    gn_lf_error_detail detail;
+    memset(&detail, 0, sizeof(detail));
+    result = sentinel;
+    SDK_CHECK_STATUS("libfuturo.preservation.multi-missing-bios",
+                     LF_UNSUPPORTED,
+                     gn_lf_load_multi(instance, &multi_request, &result,
+                                      &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.preservation.multi-missing-bios-preserved",
+                   load_preservation_holds(instance, native, &result, &sentinel,
+                                           state, state_size, &before));
+
+    uint8_t corrupt[32];
+    memset(corrupt, 0, sizeof(corrupt));
+    spans[1].role = GN_LF_REGION_BIOS;
+    spans[0].data = corrupt;
+    spans[0].size_bytes = sizeof(corrupt);
+    spans[1].data = corrupt;
+    spans[1].size_bytes = sizeof(corrupt);
+    result = sentinel;
+    SDK_CHECK_STATUS("libfuturo.preservation.multi-corrupt-game",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &multi_request, &result,
+                                      &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.preservation.multi-corrupt-game-preserved",
+                   load_preservation_holds(instance, native, &result, &sentinel,
+                                           state, state_size, &before));
+
+cleanup:
+    free(state);
+    free(bundle);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 int main(int argc, char **argv) {
     const char *suite = argc > 1 ? argv[1] : "load";
     UnityBegin("tests/sdk/test_libfuturo_load.c");
@@ -429,6 +606,8 @@ int main(int argc, char **argv) {
         RUN_TEST(load_single_span);
     } else if (strcmp(suite, "load-multi") == 0) {
         RUN_TEST(load_multi_route);
+    } else if (strcmp(suite, "preservation") == 0) {
+        RUN_TEST(load_failed_preservation);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

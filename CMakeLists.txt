@@ -1757,6 +1757,11 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(libfuturo_load_multi PROPERTIES
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
+  add_test(NAME libfuturo_failed_load_preservation
+    COMMAND libfuturo_load_test preservation)
+  set_tests_properties(libfuturo_failed_load_preservation PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
 
   # Opt-in conformance test. The driver reads GLUEYNEO_LIBFUTURO_PIN at run
   # time and exits 77 when it is unset, so CI never needs a libfuturo
