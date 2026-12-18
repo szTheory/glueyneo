@@ -1047,6 +1047,34 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_input_observations
     COMMAND mvs_observations_test --input-observations)
   set_tests_properties(mvs_input_observations PROPERTIES LABELS "mvs;libretro" TIMEOUT 180)
+
+  # Zero-copy parser contract: validation order, stable reason enum, borrowed
+  # pointers, role passthrough, and the mandatory no-allocation source scan.
+  add_executable(mvs_bundle_test tests/sdk/test_mvs_bundle.c)
+  target_include_directories(mvs_bundle_test PRIVATE
+    tests/sdk src include)
+  target_compile_features(mvs_bundle_test PRIVATE c_std_17)
+  set_target_properties(mvs_bundle_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(mvs_bundle_test PRIVATE
+    glueyneo_mvs_bundle glueyneo_unity)
+  target_compile_definitions(mvs_bundle_test PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+    GLUEYNEO_MVS_BUNDLE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/src/mvs/mvs_bundle.c")
+  if(MSVC)
+    target_compile_options(mvs_bundle_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(mvs_bundle_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(mvs_bundle_test)
+  add_test(NAME mvs_bundle COMMAND mvs_bundle_test)
+  set_tests_properties(mvs_bundle PROPERTIES LABELS "sdk-contract;mvs" TIMEOUT 60)
+
   add_test(NAME mvs_synthetic_trace COMMAND mvs_test)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
     LABELS "mvs;importer;guest;libretro" TIMEOUT 60)
