@@ -197,21 +197,6 @@ def bounded(text: str) -> str:
     return text[:MAX_DIAGNOSTIC_BYTES] + "\n... (diagnostic truncated)"
 
 
-def execute(argv: list[str], *, timeout: int) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise ProbeError(f"timed out after {timeout}s: {' '.join(argv)}") from error
-    except OSError as error:
-        raise ProbeError(f"could not start {' '.join(argv)}: {error}") from error
-
-
 def execute_bounded(
     argv: list[str], *, timeout: int
 ) -> subprocess.CompletedProcess[str]:
@@ -317,7 +302,7 @@ def validate_pin(pin: Path) -> str | None:
     git_marker = pin / ".git"
     if git_marker.exists():
         try:
-            head = execute(
+            head = execute_bounded(
                 ["git", "-C", str(pin), "rev-parse", "HEAD"],
                 timeout=RUN_TIMEOUT_SECONDS,
             )
@@ -331,7 +316,7 @@ def validate_pin(pin: Path) -> str | None:
                 f"{PIN} (found {head.stdout.strip()})"
             )
         try:
-            status = execute(
+            status = execute_bounded(
                 ["git", "-C", str(pin), "status", "--short"],
                 timeout=RUN_TIMEOUT_SECONDS,
             )
