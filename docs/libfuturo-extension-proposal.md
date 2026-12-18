@@ -136,8 +136,10 @@ exactly.
 Exact change: add `LF_TIME_MVS_MASTER_TICK = 4` to `lf_time_unit`. One tick is
 one 12,000,000 Hz cycle.
 
-Valid range: `cumulative_core_ticks` and `elapsed_cycles` are nonnegative and
-must not overflow `uint64_t`.
+Valid range: `cumulative_core_ticks` is the unsigned 64-bit sum of elapsed
+12 MHz cycles and must not wrap. This gap adds no `elapsed_cycles` field to
+`lf_run_result`; it changes only the `lf_time_unit` value that interprets the
+existing `cumulative_core_ticks`.
 
 Failure behavior: an invalid request returns `LF_INVALID_ARGUMENT` before guest
 mutation; no partial counter is reported as complete.
