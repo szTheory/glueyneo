@@ -891,6 +891,36 @@ static void play_advance_limits(void) {
     free(overlap_copy);
     free(overlap);
 
+    /* An out record that aliases the opaque instance must be rejected before
+     * the deterministic write. The offset case makes out->struct_size read
+     * cumulative_units, so the size gate passes and only the provider-memory
+     * overlap check can reject it; the write it prevents would overflow the
+     * 120-byte instance record. Both halves are set so the gate passes on
+     * either byte order. */
+    struct lf_instance instance_snapshot;
+    memcpy(&instance_snapshot, instance, sizeof(instance_snapshot));
+    lf_run_result *const instance_base_out =
+        (lf_run_result *)(void *)instance;
+    SDK_CHECK_STATUS("libfuturo.play.limits.alias-instance-base",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_advance(instance, &base, instance_base_out));
+    SDK_CHECK_TRUE("libfuturo.play.limits.alias-instance-base-untouched",
+                   memcmp(instance, &instance_snapshot,
+                          sizeof(instance_snapshot)) == 0);
+
+    instance->cumulative_units = UINT64_C(0x0000008000000080);
+    memcpy(&instance_snapshot, instance, sizeof(instance_snapshot));
+    lf_run_result *const instance_offset_out = (lf_run_result *)(void *)(
+        (uint8_t *)instance +
+        offsetof(struct lf_instance, cumulative_units));
+    SDK_CHECK_STATUS("libfuturo.play.limits.alias-instance-offset",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_advance(instance, &base, instance_offset_out));
+    SDK_CHECK_TRUE("libfuturo.play.limits.alias-instance-offset-untouched",
+                   memcmp(instance, &instance_snapshot,
+                          sizeof(instance_snapshot)) == 0);
+    instance->cumulative_units = 0u;
+
     /* The rejections did not mutate the machine: a valid advance still runs
      * and writes both outputs. */
     lf_run_result result;

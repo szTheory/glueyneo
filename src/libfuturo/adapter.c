@@ -702,6 +702,35 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         gn_lf_range_overlaps(out, sizeof(*out), request, sizeof(*request)))
         return LF_INVALID_ARGUMENT;
 
+    /* Local native records are distinct storage. They are declared here so the
+     * pre-write overlap pass can prove the caller's out record is disjoint from
+     * them before the deterministic write. */
+    gn_mvs_frame_request_v1 native_request;
+    gn_mvs_frame_result_v1 native_result;
+    memset(&native_request, 0, sizeof(native_request));
+    memset(&native_result, 0, sizeof(native_result));
+
+    const void *const instance_record = (const void *)instance;
+    const size_t instance_bytes = sizeof(struct lf_instance);
+    const void *const staging =
+        instance == NULL ? NULL : (const void *)instance->rgb24_staging;
+    const size_t staging_bytes =
+        instance == NULL ? 0u : instance->rgb24_staging_bytes;
+
+    /* Provider-owned storage is rejected before the deterministic write so an
+     * out pointer into the instance, the staging buffer or a local native
+     * record is never written, not even once. The out/request overlap above is
+     * the same class of rejection and must also leave the out record untouched. */
+    if (instance != NULL &&
+        (gn_lf_range_overlaps(out, sizeof(*out), instance_record,
+                              instance_bytes) ||
+         gn_lf_range_overlaps(out, sizeof(*out), staging, staging_bytes) ||
+         gn_lf_range_overlaps(out, sizeof(*out), &native_request,
+                              sizeof(native_request)) ||
+         gn_lf_range_overlaps(out, sizeof(*out), &native_result,
+                              sizeof(native_result))))
+        return LF_INVALID_ARGUMENT;
+
     gn_lf_init_rejected_result(out);
 
     if (instance == NULL || request == NULL ||
@@ -721,18 +750,6 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         audio_span_bytes = request->audio_capacity_samples * sizeof(int16_t);
     }
 
-    /* Local native records are distinct storage. Checking them here keeps the
-     * caller's records and buffers disjoint from everything the adapter owns. */
-    gn_mvs_frame_request_v1 native_request;
-    gn_mvs_frame_result_v1 native_result;
-    memset(&native_request, 0, sizeof(native_request));
-    memset(&native_result, 0, sizeof(native_result));
-
-    const void *const instance_record = (const void *)instance;
-    const size_t instance_bytes = sizeof(struct lf_instance);
-    const void *const staging = (const void *)instance->rgb24_staging;
-    const size_t staging_bytes = instance->rgb24_staging_bytes;
-
     const int aliasing =
         gn_lf_range_overlaps(out, sizeof(*out), request->video_data,
                              request->video_capacity_bytes) ||
@@ -745,8 +762,6 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
         gn_lf_range_overlaps(request->video_data,
                              request->video_capacity_bytes,
                              request->audio_data, audio_span_bytes) ||
-        gn_lf_range_overlaps(out, sizeof(*out), instance_record,
-                             instance_bytes) ||
         gn_lf_range_overlaps(request, sizeof(*request), instance_record,
                              instance_bytes) ||
         gn_lf_range_overlaps(request->video_data,
@@ -754,7 +769,6 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
                              instance_bytes) ||
         gn_lf_range_overlaps(request->audio_data, audio_span_bytes,
                              instance_record, instance_bytes) ||
-        gn_lf_range_overlaps(out, sizeof(*out), staging, staging_bytes) ||
         gn_lf_range_overlaps(request, sizeof(*request), staging,
                              staging_bytes) ||
         gn_lf_range_overlaps(request->video_data,
@@ -762,10 +776,6 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
                              staging_bytes) ||
         gn_lf_range_overlaps(request->audio_data, audio_span_bytes, staging,
                              staging_bytes) ||
-        gn_lf_range_overlaps(out, sizeof(*out), &native_request,
-                             sizeof(native_request)) ||
-        gn_lf_range_overlaps(out, sizeof(*out), &native_result,
-                             sizeof(native_result)) ||
         gn_lf_range_overlaps(request, sizeof(*request), &native_request,
                              sizeof(native_request)) ||
         gn_lf_range_overlaps(request, sizeof(*request), &native_result,
