@@ -54,6 +54,43 @@ static const gn_lf_configuration_entry gn_lf_configurations[] = {
 #define GN_LF_OPERATION_SNAPSHOT_SIZE UINT32_C(5)
 #define GN_LF_OPERATION_SNAPSHOT_CAPTURE UINT32_C(6)
 #define GN_LF_OPERATION_SNAPSHOT_RESTORE UINT32_C(7)
+#define GN_LF_OPERATION_SAVE_EXPORT UINT32_C(8)
+#define GN_LF_OPERATION_SAVE_IMPORT UINT32_C(9)
+#define GN_LF_OPERATION_SAVE_ACK UINT32_C(10)
+
+/* The provider receipt must be a field-for-field native receipt: the adapter
+ * copies it without reinterpretation and delegates every equality check to the
+ * native ack. A layout drift is a compile error, never a silent mismatch. */
+_Static_assert(sizeof(gn_lf_save_receipt) == sizeof(gn_mvs_save_receipt_v1),
+               "provider save receipt size must match the native receipt");
+_Static_assert(offsetof(gn_lf_save_receipt, scope) ==
+                   offsetof(gn_mvs_save_receipt_v1, scope),
+               "provider save receipt scope offset must match native");
+_Static_assert(offsetof(gn_lf_save_receipt, load_generation) ==
+                   offsetof(gn_mvs_save_receipt_v1, load_generation),
+               "provider save receipt load_generation offset must match native");
+_Static_assert(offsetof(gn_lf_save_receipt, restore_branch) ==
+                   offsetof(gn_mvs_save_receipt_v1, restore_branch),
+               "provider save receipt restore_branch offset must match native");
+_Static_assert(offsetof(gn_lf_save_receipt, mutation_sequence) ==
+                   offsetof(gn_mvs_save_receipt_v1, mutation_sequence),
+               "provider save receipt mutation_sequence offset must match native");
+_Static_assert(offsetof(gn_lf_save_receipt, export_sequence) ==
+                   offsetof(gn_mvs_save_receipt_v1, export_sequence),
+               "provider save receipt export_sequence offset must match native");
+
+/* The derived per-instance save scope. Two FNV-1a passes over a fixed tag and
+ * the explicitly little-endian bytes of the provider record address and the
+ * load epoch produce sixteen nonzero bytes. The scope is bound once per load
+ * through the native scope-renew call; no static counter participates, so the
+ * writable-global audit sees no new mutable storage. The second pass uses the
+ * byte-reversed tag and the byte-reversed FNV-1a offset basis. */
+#define GN_LF_SCOPE_TAG "glueyneo-lf-save-scope-v1"
+#define GN_LF_SCOPE_FNV_BASIS UINT64_C(14695981039346656037)
+#define GN_LF_SCOPE_FNV_BASIS_REVERSED UINT64_C(0x84222325cbf29ce4)
+#define GN_LF_SCOPE_FNV_PRIME UINT64_C(1099511628211)
+#define GN_LF_SCOPE_BYTES ((size_t)16u)
+#define GN_LF_MEDIA_MIRROR_BYTES GN_MVS_SAVE_PAYLOAD_V1_BYTES
 
 /* Private pre-archive rejection reasons reported through
  * gn_lf_error_detail.reason for the two-span load. */
@@ -133,18 +170,168 @@ static int gn_lf_range_overlaps(const void *first, size_t first_size,
 }
 
 /* Provider-owned storage that a caller pointer must never alias: the opaque
- * instance record and the per-instance RGB24 staging span. The native codec
- * separately rejects its own owned ranges; these two are provider-owned and
- * invisible to it. */
+ * instance record, the per-instance RGB24 staging span and the per-instance
+ * media mirror. The native codec separately rejects its own owned ranges; these
+ * are provider-owned and invisible to it. */
 static int gn_lf_overlaps_provider(const lf_instance *instance,
                                    const void *range, size_t range_bytes) {
     if (instance == NULL || range == NULL || range_bytes == 0u) return 0;
     if (gn_lf_range_overlaps(range, range_bytes, (const void *)instance,
                              sizeof(struct lf_instance)))
         return 1;
+    if (gn_lf_range_overlaps(range, range_bytes,
+                             (const void *)instance->rgb24_staging,
+                             instance->rgb24_staging_bytes))
+        return 1;
     return gn_lf_range_overlaps(range, range_bytes,
-                                (const void *)instance->rgb24_staging,
-                                instance->rgb24_staging_bytes);
+                                (const void *)instance->media_mirror,
+                                instance->media_mirror_bytes);
+}
+
+/* Forward declarations: the save-topology helpers below map native failures
+ * through the shared tables defined later in this file. */
+static void gn_lf_set_detail(lf_instance *instance, uint32_t operation,
+                             lf_status status, uint32_t reason, uint32_t field,
+                             uint32_t offset);
+static lf_status gn_lf_map_native_status(gn_status status);
+static inline lf_status gn_lf_map_save_reason(gn_mvs_save_reason reason,
+                                              uint32_t caller_capacity);
+
+/* One FNV-1a byte step. The prime and basis are the published 64-bit FNV
+ * constants; the tag, address and epoch are hashed as explicit byte sequences
+ * so the result is independent of host byte order. */
+static uint64_t gn_lf_scope_hash_byte(uint64_t hash, uint8_t byte) {
+    hash ^= (uint64_t)byte;
+    hash *= GN_LF_SCOPE_FNV_PRIME;
+    return hash;
+}
+
+/* Hash a 64-bit value least-significant byte first, matching the explicit byte
+ * order the scope uses. */
+static uint64_t gn_lf_scope_hash_u64(uint64_t hash, uint64_t value) {
+    for (uint32_t index = 0u; index < 8u; ++index) {
+        hash = gn_lf_scope_hash_byte(hash, (uint8_t)(value & UINT64_C(0xff)));
+        value >>= 8;
+    }
+    return hash;
+}
+
+/* Derive the sixteen scope bytes from the provider record address, the load
+ * epoch and a fixed tag. The address and epoch bytes are written explicitly
+ * least-significant first, so the derivation is deterministic on every host.
+ * An all-zero result (practically impossible) is corrected to a nonzero scope
+ * because the native contract rejects an all-zero scope. */
+static void gn_lf_derive_scope(const lf_instance *instance,
+                               uint8_t scope[GN_LF_SCOPE_BYTES]) {
+    const char *const tag = GN_LF_SCOPE_TAG;
+    const size_t tag_bytes = sizeof(GN_LF_SCOPE_TAG) - 1u;
+    uint64_t first = GN_LF_SCOPE_FNV_BASIS;
+    for (size_t index = 0u; index < tag_bytes; ++index)
+        first = gn_lf_scope_hash_byte(first, (uint8_t)tag[index]);
+    first = gn_lf_scope_hash_u64(first, (uint64_t)(uintptr_t)instance);
+    first = gn_lf_scope_hash_u64(first, instance->load_epoch);
+
+    uint64_t second = GN_LF_SCOPE_FNV_BASIS_REVERSED;
+    for (size_t index = tag_bytes; index > 0u; --index)
+        second = gn_lf_scope_hash_byte(second, (uint8_t)tag[index - 1u]);
+    second = gn_lf_scope_hash_u64(second, (uint64_t)(uintptr_t)instance);
+    second = gn_lf_scope_hash_u64(second, instance->load_epoch);
+
+    for (uint32_t index = 0u; index < 8u; ++index) {
+        scope[index] = (uint8_t)(first & UINT64_C(0xff));
+        first >>= 8;
+        scope[8u + index] = (uint8_t)(second & UINT64_C(0xff));
+        second >>= 8;
+    }
+    uint8_t combined = 0u;
+    for (size_t index = 0u; index < GN_LF_SCOPE_BYTES; ++index)
+        combined |= scope[index];
+    if (combined == 0u) scope[GN_LF_SCOPE_BYTES - 1u] = 1u;
+}
+
+/* Bind the derived scope through the native scope-renew call. The native
+ * requires a bound nonzero scope before any export or import. `save_scope_valid`
+ * flips only after the native call succeeds. */
+static lf_status gn_lf_ensure_save_scope(lf_instance *instance) {
+    if (instance->save_scope_valid != 0u) return LF_OK;
+    gn_mvs_save_scope_v1 scope;
+    memset(&scope, 0, sizeof(scope));
+    scope.size = (uint32_t)sizeof(scope);
+    gn_lf_derive_scope(instance, scope.scope);
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status status = gn_mvs_save_scope_renew_v1(
+        instance->native, &scope, sizeof(scope), &native_detail,
+        sizeof(native_detail));
+    if (status != GN_STATUS_OK) {
+        return native_detail.reason == GN_MVS_SAVE_REASON_NONE
+                   ? gn_lf_map_native_status(status)
+                   : gn_lf_map_save_reason(native_detail.reason, 0u);
+    }
+    instance->save_scope_valid = 1u;
+    return LF_OK;
+}
+
+/* Allocate the per-instance media mirror on first use. The allocation is
+ * independent of the native instance; a failure changes no image, scope or
+ * generation state and the caller reports LF_RESOURCE_EXHAUSTED. */
+static lf_status gn_lf_ensure_media_mirror(lf_instance *instance) {
+    if (instance->media_mirror != NULL) return LF_OK;
+    void *mirror =
+        instance->allocate(instance->allocator_context, GN_LF_MEDIA_MIRROR_BYTES);
+    if (mirror == NULL) return LF_RESOURCE_EXHAUSTED;
+    if ((uintptr_t)mirror % (uintptr_t)_Alignof(uint64_t) != 0u) {
+        instance->deallocate(instance->allocator_context, mirror);
+        return LF_INVALID_ARGUMENT;
+    }
+    instance->media_mirror = (uint8_t *)mirror;
+    instance->media_mirror_bytes = GN_LF_MEDIA_MIRROR_BYTES;
+    instance->media_mirror_valid = 0u;
+    return LF_OK;
+}
+
+/* Bind the scope and then the mirror. The first failure is reported and no
+ * later step runs. */
+static lf_status gn_lf_ensure_save_topology(lf_instance *instance) {
+    const lf_status scope_status = gn_lf_ensure_save_scope(instance);
+    if (scope_status != LF_OK) return scope_status;
+    return gn_lf_ensure_media_mirror(instance);
+}
+
+/* Observe the exported or imported 65,536-byte SRAM payload. The first
+ * observation establishes the mirror without changing the generation; every
+ * later difference increments the generation by exactly one (saturating at
+ * UINT64_MAX) and identical bytes leave it unchanged. */
+static void gn_lf_observe_media_payload(lf_instance *instance,
+                                        const uint8_t *payload) {
+    if (instance->media_mirror == NULL || payload == NULL) return;
+    if (instance->media_mirror_valid == 0u) {
+        memcpy(instance->media_mirror, payload, GN_LF_MEDIA_MIRROR_BYTES);
+        instance->media_mirror_valid = 1u;
+        return;
+    }
+    if (memcmp(instance->media_mirror, payload, GN_LF_MEDIA_MIRROR_BYTES) ==
+        0)
+        return;
+    if (instance->guest_generation != UINT64_MAX) ++instance->guest_generation;
+    memcpy(instance->media_mirror, payload, GN_LF_MEDIA_MIRROR_BYTES);
+}
+
+/* Write the provider-private detail and, when supplied, the caller detail in
+ * one place. The provider record always carries the exact numeric reason; the
+ * caller record is optional and must have been preflighted. */
+static void gn_lf_set_save_detail(lf_instance *instance, uint32_t operation,
+                                  gn_lf_error_detail *detail, lf_status status,
+                                  uint32_t reason, uint32_t field,
+                                  uint32_t offset) {
+    gn_lf_set_detail(instance, operation, status, reason, field, offset);
+    if (detail == NULL) return;
+    detail->struct_size = (uint32_t)sizeof(gn_lf_error_detail);
+    detail->operation = operation;
+    detail->status = status;
+    detail->reason = reason;
+    detail->field = field;
+    detail->offset = offset;
 }
 
 static void gn_lf_set_detail(lf_instance *instance, uint32_t operation,
@@ -186,6 +373,15 @@ static void gn_lf_reset_loaded_state(lf_instance *instance) {
     instance->cumulative_core_ticks = 0u;
     instance->core_ticks_valid = 0u;
     memset(&instance->last_detail, 0, sizeof(instance->last_detail));
+    /* A successful load starts a new save-topology epoch. The derived scope
+     * changes with the epoch, so a pre-reload receipt cannot match; the media
+     * generation restarts at 1 and the retained mirror is marked stale so the
+     * next observation re-establishes it without an increment. The mirror
+     * allocation itself stays for the instance lifetime. */
+    if (instance->load_epoch != UINT64_MAX) ++instance->load_epoch;
+    instance->save_scope_valid = 0u;
+    instance->guest_generation = 1u;
+    instance->media_mirror_valid = 0u;
     size_t capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
     if (gn_mvs_audio_capacity_v1(instance->native, &capacity) != GN_STATUS_OK)
         capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
@@ -325,6 +521,12 @@ GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
         deallocate(allocator_context, instance->rgb24_staging);
         instance->rgb24_staging = NULL;
         instance->rgb24_staging_bytes = 0u;
+    }
+    if (instance->media_mirror != NULL) {
+        deallocate(allocator_context, instance->media_mirror);
+        instance->media_mirror = NULL;
+        instance->media_mirror_bytes = 0u;
+        instance->media_mirror_valid = 0u;
     }
     gn_destroy(native);
     deallocate(allocator_context, instance);
@@ -700,6 +902,16 @@ static inline lf_status gn_lf_map_save_reason(gn_mvs_save_reason reason,
         default:
             return LF_INVALID_ARGUMENT;
     }
+}
+
+/* A save failure carries its exact native reason in the detail record; only a
+ * failure that populated no reason falls back to the coarse native status. */
+static lf_status gn_lf_map_save_failure(
+    gn_status status, const gn_mvs_save_detail_v1 *native_detail,
+    uint32_t caller_capacity) {
+    if (native_detail->reason != GN_MVS_SAVE_REASON_NONE)
+        return gn_lf_map_save_reason(native_detail->reason, caller_capacity);
+    return gn_lf_map_native_status(status);
 }
 
 static lf_status gn_lf_map_archive_status(gn_mvs_archive_status status) {
@@ -1412,15 +1624,111 @@ GN_LF_API lf_status gn_lf_save_export_v1(lf_instance *instance,
                                          size_t receipt_size,
                                          gn_lf_error_detail *detail,
                                          size_t detail_size) {
-    (void)instance;
-    (void)destination;
-    (void)capacity_bytes;
-    (void)extent_bytes;
-    (void)receipt;
-    (void)receipt_size;
-    (void)detail;
-    (void)detail_size;
-    return LF_UNSUPPORTED;
+    /* A supplied caller detail must be exactly the pinned record; a null
+     * record must carry a zero size. A rejected detail cannot be written. */
+    if ((detail == NULL && detail_size != 0u) ||
+        (detail != NULL &&
+         (detail_size != sizeof(gn_lf_error_detail) ||
+          (uintptr_t)detail % (uintptr_t)_Alignof(gn_lf_error_detail) != 0u))) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SAVE_EXPORT,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (extent_bytes == NULL ||
+        (uintptr_t)extent_bytes % (uintptr_t)_Alignof(size_t) != 0u ||
+        receipt == NULL || receipt_size != sizeof(gn_lf_save_receipt) ||
+        (uintptr_t)receipt % (uintptr_t)_Alignof(gn_lf_save_receipt) != 0u) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_EXPORT, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* Reject every caller alias before any write, including the zero extent
+     * write. The provider record, the RGB24 staging span and the media mirror
+     * are provider-owned; the native codec rejects its own owned ranges. */
+    const int aliasing =
+        gn_lf_range_overlaps(extent_bytes, sizeof(*extent_bytes), receipt,
+                             sizeof(*receipt)) ||
+        (detail != NULL &&
+         (gn_lf_range_overlaps(extent_bytes, sizeof(*extent_bytes), detail,
+                               sizeof(*detail)) ||
+          gn_lf_range_overlaps(receipt, sizeof(*receipt), detail,
+                               sizeof(*detail)))) ||
+        gn_lf_overlaps_provider(instance, extent_bytes, sizeof(*extent_bytes)) ||
+        gn_lf_overlaps_provider(instance, receipt, sizeof(*receipt)) ||
+        (detail != NULL &&
+         gn_lf_overlaps_provider(instance, detail, sizeof(*detail))) ||
+        (destination != NULL && capacity_bytes != 0u &&
+         (gn_lf_overlaps_provider(instance, destination, capacity_bytes) ||
+          gn_lf_range_overlaps(destination, capacity_bytes, extent_bytes,
+                               sizeof(*extent_bytes)) ||
+          gn_lf_range_overlaps(destination, capacity_bytes, receipt,
+                               sizeof(*receipt)) ||
+          (detail != NULL &&
+           gn_lf_range_overlaps(destination, capacity_bytes, detail,
+                                sizeof(*detail)))));
+    if (aliasing) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_EXPORT, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    *extent_bytes = 0u;
+    if (instance == NULL) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_EXPORT, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* The provider binds its derived scope and the media mirror before the
+     * native call. A failure here changes no receipt and writes no envelope. */
+    const lf_status topology = gn_lf_ensure_save_topology(instance);
+    if (topology != LF_OK) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_EXPORT, detail,
+                              topology, GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+        return topology;
+    }
+
+    gn_mvs_save_receipt_v1 native_receipt;
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_receipt, 0, sizeof(native_receipt));
+    memset(&native_detail, 0, sizeof(native_detail));
+    size_t native_written = 0u;
+    const gn_status native_status = gn_mvs_save_export_v1(
+        instance->native, destination, capacity_bytes, &native_written,
+        &native_receipt, sizeof(native_receipt), &native_detail,
+        sizeof(native_detail));
+    if (native_status != GN_STATUS_OK) {
+        /* Only a nonzero caller capacity marks a short destination; zero means
+         * the profile bound was exceeded. The native receipt is untouched. */
+        const lf_status status = gn_lf_map_save_failure(
+            native_status, &native_detail,
+            capacity_bytes != 0u ? UINT32_C(1) : UINT32_C(0));
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_EXPORT, detail,
+                              status, (uint32_t)native_detail.reason,
+                              native_detail.field, native_detail.offset);
+        return status;
+    }
+    /* Copy the native receipt field by field; the compile-time layout
+     * assertions above make the copy exact. The native call already issued the
+     * receipt, so a later export supersedes it. */
+    receipt->size = native_receipt.size;
+    receipt->reserved = native_receipt.reserved;
+    memcpy(receipt->scope, native_receipt.scope, sizeof(receipt->scope));
+    receipt->load_generation = native_receipt.load_generation;
+    receipt->restore_branch = native_receipt.restore_branch;
+    receipt->mutation_sequence = native_receipt.mutation_sequence;
+    receipt->export_sequence = native_receipt.export_sequence;
+    *extent_bytes = native_written;
+    if (destination != NULL &&
+        native_written >= GN_MVS_SAVE_ENVELOPE_V1_BYTES)
+        gn_lf_observe_media_payload(
+            instance,
+            (const uint8_t *)destination + GN_MVS_SAVE_HEADER_V1_BYTES);
+    gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_EXPORT, detail, LF_OK,
+                          GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_save_import_baseline_v1(
@@ -1439,12 +1747,71 @@ GN_LF_API lf_status gn_lf_save_ack_v1(lf_instance *instance,
                                       size_t receipt_size,
                                       gn_lf_error_detail *detail,
                                       size_t detail_size) {
-    (void)instance;
-    (void)receipt;
-    (void)receipt_size;
-    (void)detail;
-    (void)detail_size;
-    return LF_UNSUPPORTED;
+    if ((detail == NULL && detail_size != 0u) ||
+        (detail != NULL &&
+         (detail_size != sizeof(gn_lf_error_detail) ||
+          (uintptr_t)detail % (uintptr_t)_Alignof(gn_lf_error_detail) != 0u))) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SAVE_ACK,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (receipt == NULL || receipt_size != sizeof(gn_lf_save_receipt) ||
+        (uintptr_t)receipt % (uintptr_t)_Alignof(gn_lf_save_receipt) != 0u) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_ACK, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    const int aliasing =
+        (detail != NULL &&
+         gn_lf_range_overlaps(receipt, sizeof(*receipt), detail,
+                              sizeof(*detail))) ||
+        gn_lf_overlaps_provider(instance, receipt, sizeof(*receipt)) ||
+        (detail != NULL &&
+         gn_lf_overlaps_provider(instance, detail, sizeof(*detail)));
+    if (aliasing) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_ACK, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (instance == NULL) {
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_ACK, detail,
+                              LF_INVALID_ARGUMENT,
+                              GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* The ack delegates every equality check to the native lineage: the exact
+     * latest unconsumed receipt is the only accepted value, and only that
+     * success clears dirty. The adapter copies the caller receipt field by
+     * field and never invents or repairs a sequence. */
+    gn_mvs_save_receipt_v1 native_receipt;
+    memset(&native_receipt, 0, sizeof(native_receipt));
+    native_receipt.size = receipt->size;
+    native_receipt.reserved = receipt->reserved;
+    memcpy(native_receipt.scope, receipt->scope,
+           sizeof(native_receipt.scope));
+    native_receipt.load_generation = receipt->load_generation;
+    native_receipt.restore_branch = receipt->restore_branch;
+    native_receipt.mutation_sequence = receipt->mutation_sequence;
+    native_receipt.export_sequence = receipt->export_sequence;
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status native_status = gn_mvs_save_ack_v1(
+        instance->native, &native_receipt, sizeof(native_receipt),
+        &native_detail, sizeof(native_detail));
+    if (native_status != GN_STATUS_OK) {
+        const lf_status status =
+            gn_lf_map_save_failure(native_status, &native_detail, 0u);
+        gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_ACK, detail,
+                              status, (uint32_t)native_detail.reason,
+                              native_detail.field, native_detail.offset);
+        return status;
+    }
+    gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_ACK, detail, LF_OK,
+                          GN_MVS_SAVE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_destroy_checked_v1(

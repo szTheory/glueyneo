@@ -26,6 +26,18 @@ struct lf_instance {
     gn_lf_error_detail last_detail;
     uint8_t *rgb24_staging;
     size_t rgb24_staging_bytes;
+    /* Phase 19 save-topology state. The media mirror is the 65,536-byte SRAM
+     * payload retained for the guest-generation comparison; it is allocated
+     * lazily through the host allocator and kept for the instance lifetime.
+     * `load_epoch` participates in the derived save scope, so a reload derives
+     * a different scope and invalidates every pre-reload receipt. All fields
+     * are per-instance; no mutable global stores any of them. */
+    uint8_t *media_mirror;
+    size_t media_mirror_bytes;
+    uint8_t media_mirror_valid;
+    uint64_t guest_generation;
+    uint8_t save_scope_valid;
+    uint64_t load_epoch;
 };
 
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)

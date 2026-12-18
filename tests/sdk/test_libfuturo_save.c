@@ -169,6 +169,275 @@ static uint8_t *save_capture_exact(lf_instance *instance, size_t size) {
     return bytes;
 }
 
+/* The native save query is the independent observer for dirty, the startup
+ * gate and the scope binding. It adds no provider call. */
+static int save_native_query(lf_instance *instance,
+                             gn_mvs_save_info_v1 *out_info) {
+    gn_mvs_save_detail_v1 detail;
+    memset(&detail, 0, sizeof(detail));
+    memset(out_info, 0, sizeof(*out_info));
+    return gn_mvs_save_query_v1(gn_lf_test_native_instance(instance), out_info,
+                                sizeof(*out_info), &detail,
+                                sizeof(detail)) == GN_STATUS_OK;
+}
+
+static int save_native_dirty(lf_instance *instance, uint8_t *out_dirty) {
+    gn_mvs_save_info_v1 info;
+    if (!save_native_query(instance, &info)) return 0;
+    *out_dirty = info.dirty;
+    return 1;
+}
+
+static lf_status save_export(lf_instance *instance, void *destination,
+                             size_t capacity_bytes, size_t *extent_bytes,
+                             gn_lf_save_receipt *receipt,
+                             gn_lf_error_detail *detail) {
+    memset(receipt, 0, sizeof(*receipt));
+    memset(detail, 0, sizeof(*detail));
+    return gn_lf_save_export_v1(instance, destination, capacity_bytes,
+                                extent_bytes, receipt, sizeof(*receipt),
+                                detail, sizeof(*detail));
+}
+
+static lf_status save_ack(lf_instance *instance,
+                          const gn_lf_save_receipt *receipt,
+                          gn_lf_error_detail *detail) {
+    memset(detail, 0, sizeof(*detail));
+    return gn_lf_save_ack_v1(instance, receipt, sizeof(*receipt), detail,
+                             sizeof(*detail));
+}
+
+static int save_scope_is_nonzero(const uint8_t scope[16]) {
+    uint8_t combined = 0u;
+    for (size_t index = 0u; index < 16u; ++index) combined |= scope[index];
+    return combined != 0u;
+}
+
+/* The host commit model: export one envelope, copy it to separate staging,
+ * read it back byte-for-byte and only then mark the commit complete. Dirty is
+ * queried after every step and must remain 1 until the explicit ack. */
+static void save_topology(void) {
+    SDK_CASE("libfuturo.save.topology");
+    lf_instance *instance = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    uint8_t *envelope = NULL;
+    uint8_t *staging = NULL;
+    uint8_t *envelope_b = NULL;
+    uint8_t *envelope_c = NULL;
+    uint8_t *sentinel = NULL;
+    size_t sentinel_bytes = 0u;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.topology.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.topology.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    const lf_status loaded = save_load_public(instance, bundle, bundle_size);
+    SDK_CHECK_STATUS("libfuturo.save.topology.load", LF_OK, loaded);
+    if (loaded != LF_OK) goto cleanup;
+    SDK_CHECK_TRUE("libfuturo.save.topology.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+
+    /* A fresh load has no bound scope, no pending save and a generation of 1. */
+    gn_mvs_save_info_v1 info;
+    SDK_CHECK_TRUE("libfuturo.save.topology.query-loaded",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.load-clean", 0u, info.dirty);
+    SDK_CHECK_U64("libfuturo.save.topology.load-scope-unbound", 0u,
+                  info.scope_valid);
+    SDK_CHECK_U64("libfuturo.save.topology.load-startup-open", 1u,
+                  info.startup_import_allowed);
+    SDK_CHECK_U64("libfuturo.save.topology.load-envelope", 65632u,
+                  info.envelope_bytes);
+    SDK_CHECK_U64("libfuturo.save.topology.generation-baseline", 1u,
+                  instance->guest_generation);
+
+    /* Input A makes the guest write its A SRAM bytes; the native query then
+     * reports the pending durable save. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.input-a", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.topology.advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_TRUE("libfuturo.save.topology.guest-dirty",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.guest-dirty-value", 1u, info.dirty);
+    SDK_CHECK_U64("libfuturo.save.topology.guest-closes-startup", 0u,
+                  info.startup_import_allowed);
+
+    envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    staging = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    envelope_b = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    envelope_c = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.topology.envelope-alloc",
+                   envelope != NULL && staging != NULL &&
+                       envelope_b != NULL && envelope_c != NULL);
+    if (envelope == NULL || staging == NULL || envelope_b == NULL ||
+        envelope_c == NULL)
+        goto cleanup;
+
+    /* First export: one canonical 65,632-byte GNSV envelope and a receipt
+     * with export_sequence 1. */
+    size_t extent = 0u;
+    gn_lf_save_receipt receipt_a;
+    gn_lf_error_detail detail;
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-a", LF_OK,
+                     save_export(instance, envelope,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt_a, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.export-a-extent", 65632u, extent);
+    SDK_CHECK_TRUE("libfuturo.save.topology.export-a-magic",
+                   memcmp(envelope, "GNSV", 4u) == 0);
+    SDK_CHECK_U64("libfuturo.save.topology.export-a-header", 96u,
+                  save_read_u32_be(envelope + 8u));
+    SDK_CHECK_U64("libfuturo.save.topology.export-a-envelope", 65632u,
+                  save_read_u32_be(envelope + 12u));
+    SDK_CHECK_U64("libfuturo.save.topology.export-a-payload", 65536u,
+                  save_read_u32_be(envelope + 16u));
+    SDK_CHECK_U64("libfuturo.save.topology.export-a-save-id", 1u,
+                  save_read_u32_be(envelope + 20u));
+    SDK_CHECK_U64("libfuturo.save.topology.export-a-receipt-size",
+                  sizeof(gn_lf_save_receipt), receipt_a.size);
+    SDK_CHECK_U64("libfuturo.save.topology.export-a-sequence", 1u,
+                  receipt_a.export_sequence);
+    SDK_CHECK_TRUE("libfuturo.save.topology.export-a-scope",
+                   save_scope_is_nonzero(receipt_a.scope));
+    SDK_CHECK_U64("libfuturo.save.topology.generation-after-export", 1u,
+                  instance->guest_generation);
+
+    /* Host stage: copy the exact envelope, read it back, then mark the commit
+     * complete. Dirty stays 1 through all three steps. */
+    memcpy(staging, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    SDK_CHECK_TRUE("libfuturo.save.topology.stage-equal",
+                   memcmp(staging, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES) ==
+                       0);
+    SDK_CHECK_TRUE("libfuturo.save.topology.stage-dirty",
+                   save_native_dirty(instance, &info.dirty));
+    SDK_CHECK_U64("libfuturo.save.topology.stage-dirty-value", 1u, info.dirty);
+    const int commit_complete = 1;
+    SDK_CHECK_U64("libfuturo.save.topology.commit-flag", 1, commit_complete);
+    SDK_CHECK_TRUE("libfuturo.save.topology.commit-dirty",
+                   save_native_dirty(instance, &info.dirty));
+    SDK_CHECK_U64("libfuturo.save.topology.commit-dirty-value", 1u, info.dirty);
+
+    /* A second export before ack supersedes the first receipt. */
+    gn_lf_save_receipt receipt_b;
+    size_t extent_b = 0u;
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-b", LF_OK,
+                     save_export(instance, envelope_b,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent_b,
+                                 &receipt_b, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.export-b-extent", 65632u, extent_b);
+    SDK_CHECK_U64("libfuturo.save.topology.export-b-sequence", 2u,
+                  receipt_b.export_sequence);
+    SDK_CHECK_TRUE("libfuturo.save.topology.export-b-same-scope",
+                   memcmp(receipt_a.scope, receipt_b.scope, 16u) == 0);
+    SDK_CHECK_TRUE("libfuturo.save.topology.export-b-dirty",
+                   save_native_dirty(instance, &info.dirty));
+    SDK_CHECK_U64("libfuturo.save.topology.export-b-dirty-value", 1u,
+                  info.dirty);
+
+    /* Only the explicit ack of the exact latest receipt clears dirty. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.ack-b", LF_OK,
+                     save_ack(instance, &receipt_b, &detail));
+    SDK_CHECK_TRUE("libfuturo.save.topology.ack-dirty",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.topology.ack-dirty-value", 0u, info.dirty);
+    SDK_CHECK_U64("libfuturo.save.topology.ack-baseline", 1u,
+                  info.baseline_known);
+
+    /* A duplicate ack is the consumed-receipt rejection and changes nothing. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.ack-duplicate",
+                     LF_INVALID_ARGUMENT,
+                     save_ack(instance, &receipt_b, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.ack-duplicate-reason",
+                  GN_MVS_SAVE_REASON_RECEIPT_CONSUMED, detail.reason);
+    SDK_CHECK_U64("libfuturo.save.topology.ack-duplicate-operation", 10u,
+                  detail.operation);
+
+    /* A short destination writes nothing and preserves the prior receipt. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-c", LF_OK,
+                     save_export(instance, envelope_c,
+                                 GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                 &receipt_a, &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.export-c-sequence", 3u,
+                  receipt_a.export_sequence);
+    sentinel_bytes = 64u;
+    sentinel = save_alloc_bytes(sentinel_bytes);
+    SDK_CHECK_TRUE("libfuturo.save.topology.sentinel-alloc",
+                   sentinel != NULL);
+    if (sentinel == NULL) goto cleanup;
+    memset(sentinel, 0xa5, sentinel_bytes);
+    extent = (size_t)1234u;
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-short",
+                     LF_BUFFER_TOO_SMALL,
+                     save_export(instance, sentinel, 1u, &extent, &receipt_b,
+                                 &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.export-short-extent", 0u, extent);
+    SDK_CHECK_TRUE("libfuturo.save.topology.export-short-no-write",
+                   save_bytes_are(sentinel, sentinel_bytes, 0xa5u));
+    SDK_CHECK_U64("libfuturo.save.topology.export-short-reason",
+                  GN_MVS_SAVE_REASON_CAPACITY, detail.reason);
+    /* The ack above already cleared dirty; a failed export neither dirties nor
+     * clears it. The prior receipt remains the latest unconsumed receipt. */
+    SDK_CHECK_TRUE("libfuturo.save.topology.export-short-dirty",
+                   save_native_dirty(instance, &info.dirty));
+    SDK_CHECK_U64("libfuturo.save.topology.export-short-dirty-value", 0u,
+                  info.dirty);
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-c-still-acks", LF_OK,
+                     save_ack(instance, &receipt_a, &detail));
+
+    /* Caller record rejections leave the provider unchanged. */
+    SDK_CHECK_STATUS("libfuturo.save.topology.ack-wrong-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_ack_v1(instance, &receipt_a,
+                                       sizeof(receipt_a) - 1u, &detail,
+                                       sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.save.topology.ack-null",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_ack_v1(instance, NULL, sizeof(receipt_a),
+                                       &detail, sizeof(detail)));
+    SDK_CHECK_STATUS(
+        "libfuturo.save.topology.ack-record-alias", LF_INVALID_ARGUMENT,
+        gn_lf_save_ack_v1(instance,
+                          (const gn_lf_save_receipt *)(void *)instance,
+                          sizeof(gn_lf_save_receipt), &detail,
+                          sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-wrong-receipt-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_export_v1(
+                         instance, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         &extent, &receipt_a, sizeof(receipt_a) - 1u, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-null-receipt",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_export_v1(
+                         instance, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         &extent, NULL, sizeof(gn_lf_save_receipt), &detail,
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-extent-alias",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_export_v1(
+                         instance, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES,
+                         (size_t *)(void *)instance, &receipt_a,
+                         sizeof(receipt_a), &detail, sizeof(detail)));
+
+cleanup:
+    free(sentinel);
+    free(envelope_c);
+    free(envelope_b);
+    free(staging);
+    free(envelope);
+    save_buffers_free(&buffers);
+    free(bundle);
+    if (instance != NULL) (void)gn_lf_destroy(&instance);
+}
+
 static void save_snapshot(void) {
     SDK_CASE("libfuturo.save.snapshot");
     lf_instance *instance = NULL;
@@ -594,6 +863,8 @@ int main(int argc, char **argv) {
         RUN_TEST(save_snapshot);
         RUN_TEST(save_snapshot_progress);
         RUN_TEST(save_snapshot_fault);
+    } else if (strcmp(suite, "topology") == 0) {
+        RUN_TEST(save_topology);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;
