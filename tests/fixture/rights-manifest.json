@@ -382,9 +382,9 @@
       },
       {
         "path": "tests/sdk/test_save_process.py",
-        "sha256": "9220c7803ac10ac6d6be764057501a71ddca35758e80625fa08892f1acbfc45f",
-        "bytes": 163924,
-        "source_revision": "662348d4ee804213fc7e735b085eca24a6b6e776",
+        "sha256": "36644c5c4b0c8ae43115d5c8458fa15fb3ef8a667b2cd00b2bc75f8036959a75",
+        "bytes": 164224,
+        "source_revision": "989eb9be40a855870d859e00ef29ba7d0d366cfb",
         "license": "MIT",
         "role": "Process, fault, interruption and direct documentation assertion harness."
       },
@@ -681,11 +681,11 @@
       {
         "path": "docs/native-save.md",
         "bytes": 29089,
-        "sha256": "948f1f61b8b622d85c13422df8af763f39e90f57ca1d4ad8f592e55a326a38d5",
+        "sha256": "6c579bcb775bca2db4095c208b3c1c2d8103056730a0a7c649bb0b2028f19964",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "662348d4ee804213fc7e735b085eca24a6b6e776"
+        "source_revision": "989eb9be40a855870d859e00ef29ba7d0d366cfb"
       },
       {
         "path": "docs/native-state.md",
