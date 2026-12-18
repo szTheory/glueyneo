@@ -1536,6 +1536,21 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-contract;libfuturo"
   )
 
+  # Opt-in conformance test. The driver reads GLUEYNEO_LIBFUTURO_PIN at run
+  # time and exits 77 when it is unset, so CI never needs a libfuturo
+  # checkout. When set, the path must be the exact pin and pristine.
+  add_test(NAME libfuturo_pin_conformance
+    COMMAND ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_pin_conformance.py"
+            --compiler "${CMAKE_C_COMPILER}"
+            --mirror "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/libfuturo_abi_mirror.h"
+            --work-dir "${CMAKE_CURRENT_BINARY_DIR}/libfuturo-pin-conformance")
+  set_tests_properties(libfuturo_pin_conformance PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo;opt-in"
+    TIMEOUT 120
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)
