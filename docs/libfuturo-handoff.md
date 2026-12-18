@@ -192,6 +192,12 @@ acknowledgments.
 | `lf_destroy` | `gn_destroy_checked_v1` with a host work-resolution policy. | **Lifecycle policy**. |
 | `lf_status` | `gn_status`, `gn_mvs_save_reason`, `gn_state_reason`. | **Error detail**. |
 
+The frozen effective configuration, the `(operation, status, reason)`
+postcondition table and the save-topology rules are in
+[`docs/libfuturo-profile.md`](libfuturo-profile.md). The exact header, struct
+and constant changes for the eight extensions are in
+[`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md).
+
 ## 10. Required libfuturo-side extensions
 
 Name these explicitly in any libfuturo plan:
@@ -211,6 +217,12 @@ Name these explicitly in any libfuturo plan:
 7. **Error detail**: the coarse `lf_status` cannot carry save and state reasons.
 8. **Lifecycle policy**: checked unload/destroy host-work resolution has no
    `lf_*` equivalent.
+
+The patch-ready form of all eight changes, including valid ranges, failure
+behavior and postconditions, is in
+[`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md). The
+provider profile and postcondition table are in
+[`docs/libfuturo-profile.md`](libfuturo-profile.md).
 
 ## 11. Out of scope
 

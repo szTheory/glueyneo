@@ -186,6 +186,19 @@ qualified here, and libretro remains the working near-term path. The handoff
 names the required libfuturo-side extensions and keeps the native provider
 contract separate from the Libretro core/info package.
 
+## Provider contract freeze
+
+The frozen provider contract is enforced by `libfuturo_header_contract`,
+`libfuturo_abi_drift` and `libfuturo_contract`, which run on every build with
+tests enabled. `libfuturo_pin_conformance` is opt-in: set
+`GLUEYNEO_LIBFUTURO_PIN` to a pristine checkout or `git archive` extraction of
+the pinned libfuturo revision, and it compiles probes against the actual pin.
+When the variable is unset the lane is reported as skipped, so CI never needs a
+libfuturo checkout. The effective configuration and postcondition table are in
+[`docs/libfuturo-profile.md`](libfuturo-profile.md); the patch-ready
+libfuturo-side changes are in
+[`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md).
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:

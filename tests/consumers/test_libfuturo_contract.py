@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Contract regression for the frozen libfuturo provider profile and proposal."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import private_paths  # noqa: E402
+
+HEADER = ROOT / "include/glueyneo/gn_lf.h"
+PROFILE = ROOT / "docs/libfuturo-profile.md"
+PROPOSAL = ROOT / "docs/libfuturo-extension-proposal.md"
+HANDOFF = ROOT / "docs/libfuturo-handoff.md"
+TESTING = ROOT / "docs/testing.md"
+PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
+
+STOCK_DECLARATIONS = (
+    "gn_lf_get_profile",
+    "gn_lf_get_capability",
+    "gn_lf_get_snapshot_size",
+    "gn_lf_capture_snapshot",
+    "gn_lf_restore_snapshot",
+    "gn_lf_create",
+    "gn_lf_destroy",
+    "gn_lf_set_input",
+    "gn_lf_load",
+    "gn_lf_advance",
+    "gn_lf_copy_media",
+    "gn_lf_import_media",
+)
+
+EXTENSION_VALUES = (
+    ("GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD", "1"),
+    ("GN_LF_EXTENSION_MULTI_REGION_MEDIA", "2"),
+    ("GN_LF_EXTENSION_INPUT_PORTS", "3"),
+    ("GN_LF_EXTENSION_MVS_CADENCE", "4"),
+    ("GN_LF_EXTENSION_XRGB8888", "5"),
+    ("GN_LF_EXTENSION_SAVE_TOPOLOGY", "6"),
+    ("GN_LF_EXTENSION_ERROR_DETAIL", "7"),
+    ("GN_LF_EXTENSION_LIFECYCLE_POLICY", "8"),
+)
+
+EXPLICIT_CALLS = (
+    "gn_lf_load_multi",
+    "gn_lf_save_export_v1",
+    "gn_lf_save_import_baseline_v1",
+    "gn_lf_save_ack_v1",
+    "gn_lf_destroy_checked_v1",
+    "gn_lf_unload_checked_v1",
+    "gn_lf_extension_query",
+)
+
+LF_STATUSES = (
+    "LF_OK",
+    "LF_INVALID_ARGUMENT",
+    "LF_UNSUPPORTED",
+    "LF_LIMIT_EXCEEDED",
+    "LF_BUFFER_TOO_SMALL",
+    "LF_RESOURCE_EXHAUSTED",
+)
+
+PROFILE_OPERATIONS = (
+    "lf_get_profile",
+    "lf_get_capability",
+    "lf_get_snapshot_size",
+    "lf_capture_snapshot",
+    "lf_restore_snapshot",
+    "lf_create",
+    "lf_destroy",
+    "lf_set_input",
+    "lf_load",
+    "lf_advance",
+    "lf_copy_media",
+    "lf_import_media",
+)
+
+PROPOSAL_SYMBOLS = (
+    "lf_region_role",
+    "lf_load_span",
+    "lf_load_request_v2",
+    "lf_load_v2",
+    "lf_input_port_id",
+    "lf_input_port_state",
+    "lf_input_v2",
+    "LF_TIME_MVS_MASTER_TICK",
+    "LF_VIDEO_XRGB8888",
+    "lf_save_mode",
+    "lf_snapshot_info",
+    "lf_save_scope",
+    "lf_save_receipt",
+    "lf_save_export",
+    "lf_save_import",
+    "lf_save_ack",
+    "lf_save_scope_renew",
+    "lf_get_snapshot_info",
+    "lf_error_detail",
+    "lf_get_error_detail",
+    "lf_lifecycle_policy",
+    "lf_lifecycle_result",
+    "lf_destroy_v2",
+    "lf_unload_v2",
+)
+
+GAP_LABELS = (
+    "BIOS and multi-span load",
+    "Multi-region media",
+    "Input ports",
+    "MVS 12 MHz cadence",
+    "XRGB8888 video",
+    "Save topology",
+    "Error detail",
+    "Lifecycle policy",
+)
+
+FORBIDDEN_URL_FORMS = ("http://", "https://", "git@", "ssh://", "git://")
+GN_LF_API_DECLARATION = re.compile(
+    r"^\s*GN_LF_API\s+lf_status\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(",
+    re.MULTILINE,
+)
+
+
+class LibfuturoContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.header = HEADER.read_text(encoding="utf-8")
+        self.profile = PROFILE.read_text(encoding="utf-8")
+        self.proposal = PROPOSAL.read_text(encoding="utf-8")
+        self.handoff = HANDOFF.read_text(encoding="utf-8")
+        self.testing = TESTING.read_text(encoding="utf-8")
+
+    def test_header_declares_provider_abi_version(self) -> None:
+        self.assertIn("GN_LF_ABI_VERSION", self.header)
+        self.assertIn("GN_LF_ABI_VERSION UINT32_C(1)", self.header)
+
+    def test_header_declares_every_extension_value(self) -> None:
+        for name, value in EXTENSION_VALUES:
+            with self.subTest(name=name):
+                pattern = re.compile(rf"\b{name}\s*=\s*{value}\b")
+                self.assertRegex(self.header, pattern)
+
+    def test_header_declares_every_stock_mapping(self) -> None:
+        for name in STOCK_DECLARATIONS:
+            with self.subTest(name=name):
+                self.assertIn(name, self.header)
+
+    def test_header_declares_every_explicit_extension_call(self) -> None:
+        for name in EXPLICIT_CALLS:
+            with self.subTest(name=name):
+                self.assertIn(name, self.header)
+
+    def test_header_exports_no_bare_lf_function(self) -> None:
+        declared = GN_LF_API_DECLARATION.findall(self.header)
+        self.assertEqual(len(declared), 19)
+        for name in declared:
+            with self.subTest(name=name):
+                self.assertTrue(
+                    name.startswith("gn_lf_"),
+                    f"{name} is exported without the gn_lf_ namespace",
+                )
+
+    def test_profile_names_effective_configuration(self) -> None:
+        self.assertIn("glueyneo-mvs-v1", self.profile)
+        self.assertIn("effective_configuration_id", self.profile)
+
+    def test_profile_records_frozen_values(self) -> None:
+        for value in ("15625/264", "0x000FFFFF", "1624", "65632", "73400320"):
+            with self.subTest(value=value):
+                self.assertIn(value, self.profile)
+        self.assertIn("812", self.profile)
+        self.assertIn("2 channels", self.profile.lower())
+
+    def test_profile_names_all_six_statuses(self) -> None:
+        for status in LF_STATUSES:
+            with self.subTest(status=status):
+                self.assertIn(status, self.profile)
+
+    def test_profile_names_all_twelve_operations(self) -> None:
+        for operation in PROFILE_OPERATIONS:
+            with self.subTest(operation=operation):
+                self.assertIn(operation, self.profile)
+
+    def test_profile_names_native_reason_families(self) -> None:
+        self.assertIn("GN_STATE_REASON_INVALID_STATE", self.profile)
+        self.assertIn("GN_STATE_REASON_GUEST_FAULT", self.profile)
+        self.assertIn("GN_STATE_REASON_CAPACITY", self.profile)
+        self.assertIn("GN_STATE_REASON_MEDIA_IDENTITY", self.profile)
+        self.assertIn("GN_MVS_SAVE_REASON_HOST_WORK_PENDING", self.profile)
+        self.assertIn("GN_MVS_SAVE_REASON_STALE_RECEIPT", self.profile)
+        self.assertIn("GN_MVS_SAVE_REASON_RECEIPT_CONSUMED", self.profile)
+        self.assertIn("GN_MVS_SAVE_REASON_STARTUP_CLOSED", self.profile)
+        self.assertIn("GN_MVS_SAVE_REASON_CAPACITY", self.profile)
+
+    def test_profile_records_save_topology(self) -> None:
+        for term in ("GNST", "GNSV", "historical", "preserve-current", "receipt", "ack", "dirty"):
+            with self.subTest(term=term):
+                self.assertIn(term.lower(), self.profile.lower())
+
+    def test_profile_keeps_restore_v2_as_a_target(self) -> None:
+        self.assertIn("gn_state_restore_v2", self.profile)
+        self.assertIn("Phase 19 target", self.profile)
+        self.assertIn("does not exist in the current native header", self.profile)
+        self.assertIn("gn_state_restore_v1", self.profile)
+        self.assertIn("never patched", self.profile)
+
+    def test_profile_records_include_order(self) -> None:
+        lowered = self.profile.lower()
+        self.assertIn("include `libfuturo.h` first", lowered)
+        self.assertIn("then `gn_lf.h`", lowered)
+        self.assertIn("reverse order is unsupported", lowered)
+
+    def test_proposal_names_every_symbol(self) -> None:
+        for symbol in PROPOSAL_SYMBOLS:
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, self.proposal)
+
+    def test_proposal_names_every_gap(self) -> None:
+        for label in GAP_LABELS:
+            with self.subTest(label=label):
+                self.assertIn(label, self.proposal)
+
+    def test_proposal_pins_the_same_revision(self) -> None:
+        self.assertIn(PIN, self.proposal)
+        self.assertIn("include/libfuturo/libfuturo.h", self.proposal)
+
+    def test_documents_state_their_non_claims(self) -> None:
+        for name, text in (("profile", self.profile), ("proposal", self.proposal)):
+            with self.subTest(document=name):
+                self.assertIn("does not claim", text)
+                self.assertIn("adapter", text)
+
+    def test_handoff_and_testing_link_both_documents(self) -> None:
+        for text in (self.handoff, self.testing):
+            self.assertIn("libfuturo-profile.md", text)
+            self.assertIn("libfuturo-extension-proposal.md", text)
+
+    def test_documents_have_no_private_repository_url(self) -> None:
+        for name, text in (
+            ("header", self.header),
+            ("profile", self.profile),
+            ("proposal", self.proposal),
+        ):
+            for form in FORBIDDEN_URL_FORMS:
+                with self.subTest(document=name, form=form):
+                    self.assertNotIn(form, text)
+
+    def test_documents_have_no_private_paths(self) -> None:
+        for name, text in (
+            ("header", self.header),
+            ("profile", self.profile),
+            ("proposal", self.proposal),
+        ):
+            with self.subTest(document=name):
+                private_paths.scan_public(text, (ROOT,))
+        with self.assertRaises(private_paths.PrivatePathError):
+            private_paths.scan_public("owner path " + str(ROOT) + "/private.zip")
+
+
+if __name__ == "__main__":
+    unittest.main()

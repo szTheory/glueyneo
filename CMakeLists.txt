@@ -1551,6 +1551,17 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 120
   )
 
+  # Documentation and header contract for the frozen provider profile and the
+  # patch-ready eight-gap extension proposal.
+  add_test(NAME libfuturo_contract
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_libfuturo_contract.py)
+  set_tests_properties(libfuturo_contract PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "sdk-contract;libfuturo"
+    TIMEOUT 60
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)

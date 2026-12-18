@@ -1,0 +1,168 @@
+# glueyneo-mvs-v1 provider profile
+
+This document is the frozen integrator-facing profile for the libfuturo
+provider that Glueyneo will ship. It is pinned to libfuturo revision
+`3986194fecd41c8e45f7cf0e6d9f2b618898d567` and to the Glueyneo native SDK in
+this source tree. It states the effective configuration `glueyneo-mvs-v1`, the
+`(operation, status, reason)` postconditions and the save-topology rules. It
+does not claim that a provider implementation, a libfuturo adapter, a
+registration, or any libfuturo source change exists.
+
+Sources are cited as `libfuturo@3986194fecd41c8e45f7cf0e6d9f2b618898d567:<path>`
+and as paths in this repository. No repository URL is included.
+
+## 1. Effective configuration
+
+`profile_id` and `effective_configuration_id` are both exactly
+`glueyneo-mvs-v1`. `core_id` is `glueyneo`. `build_id` is the installed build's
+12-hex `GLUEYNEO_SOURCE_REVISION`, or `unknown` when the build did not resolve
+one.
+
+| `lf_profile` field | Value | Notes |
+|---|---|---|
+| `profile_id` | `glueyneo-mvs-v1` | Exact profile selector. |
+| `effective_configuration_id` | `glueyneo-mvs-v1` | Exact effective configuration id. |
+| `core_id` | `glueyneo` | Provider identity. |
+| `build_id` | 12-hex `GLUEYNEO_SOURCE_REVISION`, or `unknown` | Installed build identity. |
+| `api_revision` | `1` | Provider ABI starts at `GN_LF_ABI_VERSION 1`. |
+| `behavior_revision` | `1` | First provider behavior revision. |
+| `input_mask` | `0x000FFFFF` | 20-bit MVS input mask. |
+| `max_work_units` | `1` | One native frame per advance. |
+| `max_guest_units` | `1` | One frame unit. |
+| `atomic_quantum_units` | `1` | One frame is the atomic unit. |
+| `max_overshoot_units` | `0` | Successful advances do not overshoot. |
+| `time_unit` | `LF_TIME_FRAME` (2) | Completed frame-advance intervals. |
+| `input_sampling` | `LF_INPUT_AT_ADVANCE_START` (1) | Sampled once at advance entry. |
+| `video_format` | `LF_VIDEO_XRGB8888` (4) | Native-endian `uint32_t 0x00RRGGBB`. |
+| `audio_encoding` | `LF_AUDIO_S16_NATIVE` (1) | Signed 16-bit native endian. |
+| `audio_layout` | `LF_AUDIO_INTERLEAVED` (1) | Interleaved channels. |
+| `video_width` | `320` | Pixels. |
+| `video_height` | `224` | Pixels. |
+| `video_bytes_per_pixel` | `4` | 32-bit pixels. |
+| `audio_rate_numerator` | `48000` | Hz numerator. |
+| `audio_rate_denominator` | `1` | Hz denominator. |
+| `audio_channels` | `2` | Stereo. |
+| `min_video_stride_bytes` | `1280` | 320 pixels times 4 bytes. |
+| `max_audio_samples_per_call` | `1624` | Scalar `int16_t` channel values. |
+| `media_extent_bytes` | `65632` | 96-byte header plus 65,536-byte payload. |
+| `max_content_bytes` | `73400320` | 70 MiB content bound. |
+| `frame_rate_numerator` | `15625` | Exact steady-state cadence numerator. |
+| `frame_rate_denominator` | `264` | Exact steady-state cadence denominator. |
+
+The cadence is exactly `15625/264` Hz (about 59.185606 Hz). The MVS frame budget
+is 202,752 cycles at a 12,000,000 Hz machine clock.
+
+`max_audio_samples_per_call=1624` counts scalar `int16_t` channel values, not
+sample frames. It is 812 frames times 2 channels. A host that sizes its buffer
+from the profile must allocate 1624 `int16_t` values (or 3248 bytes) per
+advance call. Treating the value as 812 frames under-allocates the
+buffer and produces `LF_LIMIT_EXCEEDED` or truncated audio.
+
+`media_extent_bytes=65632` is the fixed GNSV v1 envelope: a 96-byte header plus
+a 65,536-byte battery-SRAM payload. The native core performs no filesystem,
+device, network or clock I/O; the host owns all durable I/O.
+
+### Include order
+
+Include `libfuturo.h` first, then `gn_lf.h`. The provider header guards its
+stock `lf_*` declarations on the pin's `LIBFUTURO_LIBFUTURO_H` include guard, so
+a translation unit that includes both headers sees one set of declarations. The
+reverse order is unsupported: including `gn_lf.h` first defines the stock
+records without the pin's guard, and a later `libfuturo.h` redefines them.
+
+## 2. Coarse status mapping
+
+| `lf_status` | Native result | Rule |
+|---|---|---|
+| `LF_OK` | `GN_STATUS_OK` | The operation completed. |
+| `LF_INVALID_ARGUMENT` | `GN_STATUS_INVALID_ARGUMENT`, or `GN_STATUS_INVALID_STATE` on a non-advance call | Numeric detail carries the exact `GN_STATE_REASON_*` or `GN_MVS_SAVE_REASON_*` value. |
+| `LF_UNSUPPORTED` | `GN_STATUS_UNSUPPORTED_PROFILE` | Reserved for an operation that is itself unsupported; not a generic failure. |
+| `LF_LIMIT_EXCEEDED` | `GN_STATUS_INVALID_MEDIA`, or `GN_MVS_SAVE_REASON_CAPACITY` | Media or capacity bound exceeded, depending on the call. |
+| `LF_BUFFER_TOO_SMALL` | `GN_STATE_REASON_CAPACITY` or `GN_MVS_SAVE_REASON_CAPACITY` | The call changed no state. |
+| `LF_RESOURCE_EXHAUSTED` | `GN_STATUS_OUT_OF_MEMORY` | Allocation or resource failure. |
+
+A guest CPU fault is not a coarse provider error. It is reported as
+`LF_STOP_CORE_HALTED` in `lf_run_result.stop_reason`, with
+`GN_STATE_REASON_GUEST_FAULT` available as numeric detail. `LF_UNSUPPORTED` is
+never used for a guest fault.
+
+`GN_STATUS_INVALID_STATE` maps to `LF_INVALID_ARGUMENT` with numeric detail on
+non-advance calls. The detail names the exact native reason, for example
+`GN_STATE_REASON_INVALID_STATE`, `GN_STATE_REASON_ACTIVE_CALL` or
+`GN_MVS_SAVE_REASON_HOST_WORK_PENDING`.
+
+## 3. `(operation, status, reason)` postconditions
+
+| Operation | Success | Failure status | Native reason detail | Postconditions |
+|---|---|---|---|---|
+| `lf_get_profile` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_PROFILE_IDENTITY`, `GN_STATE_REASON_CONFIGURATION_IDENTITY` | Fills the profile; unknown profile or configuration is rejected; no instance required. |
+| `lf_get_capability` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_PROFILE_IDENTITY`, `GN_STATE_REASON_CONFIGURATION_IDENTITY` | Reports `supported` 0 or 1; does not inspect a live instance. |
+| `lf_get_snapshot_size` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_STATE_REASON_INVALID_STATE`, `GN_STATE_REASON_CAPACITY` | Reports the exact extent; unloaded instance or unsupported profile is rejected; does not advance the guest. |
+| `lf_capture_snapshot` | `LF_OK` | `LF_BUFFER_TOO_SMALL`, `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_STATE_REASON_CAPACITY`, `GN_STATE_REASON_INVALID_STATE`, `GN_STATE_REASON_FORMAT` | A short capacity writes nothing; capture writes exactly the reported extent; does not advance the guest. |
+| `lf_restore_snapshot` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_STATE_REASON_FORMAT`, `GN_STATE_REASON_TRUNCATED`, `GN_STATE_REASON_REPLAY_IDENTITY`, `GN_STATE_REASON_PROFILE_IDENTITY`, `GN_STATE_REASON_CONFIGURATION_IDENTITY`, `GN_STATE_REASON_MEDIA_IDENTITY` | A rejected restore leaves the active machine and media state unchanged; does not change host save files or acknowledgments. |
+| `lf_create` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_RESOURCE_EXHAUSTED` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATUS_OUT_OF_MEMORY` | Creates one independent instance; invalid profile or options are rejected. |
+| `lf_destroy` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_MVS_SAVE_REASON_HOST_WORK_PENDING`, `GN_MVS_SAVE_REASON_INVALID_STATE` | Both lifecycle policies require `host_work_resolved=1`; a refusal keeps the handle usable. |
+| `lf_set_input` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_INVALID_STATE` | Inputs remain held until changed and clear on a successful load or reset. |
+| `lf_load` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_LIMIT_EXCEEDED`, `LF_UNSUPPORTED` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY`, `GN_MVS_SAVE_REASON_CAPACITY` | A failed or rejected load leaves the live image unchanged and does not advance the guest; the stock single-span request cannot carry a BIOS set, so the extension is required. |
+| `lf_advance` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_ACTIVE_CALL` | Invalid requests fail before guest mutation; a guest CPU fault is `LF_STOP_CORE_HALTED` in `stop_reason`; progress counters are exact. |
+| `lf_copy_media` | `LF_OK` | `LF_BUFFER_TOO_SMALL`, `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_MVS_SAVE_REASON_CAPACITY`, `GN_MVS_SAVE_REASON_INVALID_STATE`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY` | Copies the exact loaded span; a short capacity writes nothing; the copy is independent of later calls. |
+| `lf_import_media` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_LIMIT_EXCEEDED` | `GN_MVS_SAVE_REASON_STARTUP_CLOSED`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY`, `GN_MVS_SAVE_REASON_INTEGRITY` | Allowed after a successful load and before the first positive guest advance; a rejected import copies no bytes. |
+
+## 4. Save topology
+
+The native contract separates two kinds of state:
+
+- **GNST** machine snapshots from `gn_state_capture_v1` and
+  `gn_state_restore_v1`. These are continuation state for the supported
+  source-derived profiles. Their identity is unchanged by this profile.
+- **GNSV** durable battery-SRAM saves from the `gn_mvs_save_*` receipt and ack
+  API. The v1 envelope is a 96-byte header plus a 65,536-byte payload, exactly
+  65,632 bytes.
+
+The provider exposes two SRAM modes:
+
+- **Historical SRAM** (`lf_save_mode` value `LF_SAVE_HISTORICAL`) restores the
+  historical SRAM bytes together with the historical machine state for exact
+  continuation.
+- **Preserve-current SRAM** (`lf_save_mode` value `LF_SAVE_PRESERVE_CURRENT`)
+  restores machine state while preserving the current SRAM. It is a hybrid and
+  is not an exact historical whole-machine restore.
+
+The GNSV v1 lifecycle is:
+
+1. `lf_save_export` (mapped to `gn_mvs_save_export_v1`) writes one canonical
+   GNSV v1 envelope and issues the latest receipt only after all validation
+   succeeds.
+2. The host publishes the exact exported bytes through its own commit protocol.
+3. `lf_save_ack` (mapped to `gn_mvs_save_ack_v1`) consumes only that exact
+   latest unconsumed receipt, after the host commit completes.
+4. A rejected import, restore or ack does not copy SRAM and does not clear the
+   dirty state. Dirty state is cleared only by a successful ack of the exact
+   committed receipt.
+
+A restore dirties the SRAM and invalidates the prior receipt. The native reason
+names are `GN_MVS_SAVE_REASON_STALE_RECEIPT`,
+`GN_MVS_SAVE_REASON_RECEIPT_CONSUMED`, `GN_MVS_SAVE_REASON_INTEGRITY`,
+`GN_MVS_SAVE_REASON_SCOPE`, `GN_MVS_SAVE_REASON_SCOPE_REUSED`,
+`GN_MVS_SAVE_REASON_STARTUP_CLOSED`, `GN_MVS_SAVE_REASON_HOST_WORK_PENDING` and
+`GN_MVS_SAVE_REASON_CAPACITY`. The host owns serialization, staging, commit
+decisions, exact reopen and readback, and acknowledgments.
+
+`gn_state_restore_v2` is the Phase 19 target for the preserve-current route. It
+does not exist in the current native header and is not callable today.
+`gn_state_restore_v1` and the GNST and GNSV identities are unchanged. GNST
+bytes are never patched to emulate preserve-current behavior.
+
+## 5. Out of scope
+
+This profile does not include and does not authorize:
+
+- provider implementation, adapter code, registration, or a paired
+  launch/play/return route in libfuturo;
+- BIOS, multi-region load, input-port, cadence, video-format, save-topology,
+  error-detail or lifecycle implementation in libfuturo;
+- commercial-media qualification through libfuturo;
+- a stable snapshot format, crash or power-loss durability, fsync behavior,
+  authentication, or cross-build portability beyond the stated evidence;
+- any libfuturo source change. The pinned revision is read-only for this
+  contract freeze.
