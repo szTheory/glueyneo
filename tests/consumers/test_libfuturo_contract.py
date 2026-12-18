@@ -14,11 +14,16 @@ sys.path.insert(0, str(ROOT / "tools"))
 import private_paths  # noqa: E402
 
 HEADER = ROOT / "include/glueyneo/gn_lf.h"
+MIRROR = ROOT / "tests/support/libfuturo_abi_mirror.h"
+EXPECTATIONS = ROOT / "tests/support/libfuturo_abi_expectations.h"
 PROFILE = ROOT / "docs/libfuturo-profile.md"
 PROPOSAL = ROOT / "docs/libfuturo-extension-proposal.md"
 HANDOFF = ROOT / "docs/libfuturo-handoff.md"
 TESTING = ROOT / "docs/testing.md"
 PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
+INCLUDE_DIRECTIVE = re.compile(
+    r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE
+)
 
 STOCK_DECLARATIONS = (
     "gn_lf_get_profile",
@@ -125,9 +130,15 @@ GN_LF_API_DECLARATION = re.compile(
 )
 
 
+def includes(text: str) -> set[str]:
+    return set(INCLUDE_DIRECTIVE.findall(text))
+
+
 class LibfuturoContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.header = HEADER.read_text(encoding="utf-8")
+        self.mirror = MIRROR.read_text(encoding="utf-8")
+        self.expectations = EXPECTATIONS.read_text(encoding="utf-8")
         self.profile = PROFILE.read_text(encoding="utf-8")
         self.proposal = PROPOSAL.read_text(encoding="utf-8")
         self.handoff = HANDOFF.read_text(encoding="utf-8")
@@ -162,6 +173,45 @@ class LibfuturoContractTests(unittest.TestCase):
                     name.startswith("gn_lf_"),
                     f"{name} is exported without the gn_lf_ namespace",
                 )
+
+    def test_header_includes_only_standard_headers(self) -> None:
+        self.assertEqual(includes(self.header), {"stddef.h", "stdint.h"})
+
+    def test_header_does_not_include_mirror_native_or_pin_header(self) -> None:
+        included = includes(self.header)
+        for forbidden in (
+            "glueyneo.h",
+            "glueyneo/glueyneo.h",
+            "libfuturo_abi_mirror.h",
+            "libfuturo.h",
+            "libfuturo/libfuturo.h",
+        ):
+            with self.subTest(include=forbidden):
+                self.assertNotIn(forbidden, included)
+
+    def test_mirror_and_expectations_include_only_standard_headers(self) -> None:
+        for name, text in (
+            ("mirror", self.mirror),
+            ("expectations", self.expectations),
+        ):
+            with self.subTest(artifact=name):
+                self.assertEqual(includes(text), {"stddef.h", "stdint.h"})
+
+    def test_mirror_and_expectations_do_not_include_provider_or_pin_header(
+        self,
+    ) -> None:
+        for name, text in (
+            ("mirror", self.mirror),
+            ("expectations", self.expectations),
+        ):
+            included = includes(text)
+            for forbidden in (
+                "glueyneo/gn_lf.h",
+                "libfuturo.h",
+                "libfuturo/libfuturo.h",
+            ):
+                with self.subTest(artifact=name, include=forbidden):
+                    self.assertNotIn(forbidden, included)
 
     def test_profile_names_effective_configuration(self) -> None:
         self.assertIn("glueyneo-mvs-v1", self.profile)
