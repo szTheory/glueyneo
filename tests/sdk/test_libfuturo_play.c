@@ -892,11 +892,14 @@ static void play_advance_limits(void) {
     free(overlap);
 
     /* An out record that aliases the opaque instance must be rejected before
-     * the deterministic write. The offset case makes out->struct_size read
-     * cumulative_units, so the size gate passes and only the provider-memory
-     * overlap check can reject it; the write it prevents would overflow the
-     * 120-byte instance record. Both halves are set so the gate passes on
-     * either byte order. */
+     * the deterministic write. The base case below is a size-gate case: it
+     * makes out->struct_size read instance->native, which is never the record
+     * size, so it exercises the untouched-out rejection, not the
+     * provider-memory overlap check (IN-05). The offset case is the
+     * load-bearing regression: it makes out->struct_size read cumulative_units,
+     * which is set to sizeof(lf_run_result) so the size gate passes and only
+     * the overlap predicate can reject it; the write it prevents would
+     * overflow the 120-byte instance record. */
     struct lf_instance instance_snapshot;
     memcpy(&instance_snapshot, instance, sizeof(instance_snapshot));
     lf_run_result *const instance_base_out =
@@ -908,7 +911,7 @@ static void play_advance_limits(void) {
                    memcmp(instance, &instance_snapshot,
                           sizeof(instance_snapshot)) == 0);
 
-    instance->cumulative_units = UINT64_C(0x0000008000000080);
+    instance->cumulative_units = (uint64_t)sizeof(lf_run_result);
     memcpy(&instance_snapshot, instance, sizeof(instance_snapshot));
     lf_run_result *const instance_offset_out = (lf_run_result *)(void *)(
         (uint8_t *)instance +
