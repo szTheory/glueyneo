@@ -181,8 +181,9 @@ coverage.
 The [libfuturo provider handoff](libfuturo-handoff.md) maps the native MVS SDK
 onto the pinned libfuturo `lf_*` interface at revision
 `3986194fecd41c8e45f7cf0e6d9f2b618898d567`. The Phase 17 adapter foundation
-(opaque create/query/destroy and both load routes) is implemented and tested in
-this tree; registration, the play route and the paired launch/play/return route
+(opaque create/query/destroy and both load routes) and the Phase 18 provider
+play operations (`lf_set_input` and `lf_advance`) are implemented and tested in
+this tree; libfuturo registration and the paired launch/play/return route
 remain unimplemented, and no libfuturo compatibility claim is made beyond the
 frozen profile and extension contract. libretro remains the working near-term
 path. The handoff names the required libfuturo-side extensions and keeps the
@@ -207,9 +208,8 @@ The installed `Glueyneo::libfuturo` target provides the Phase 17 adapter
 foundation: an opaque create/query/destroy lifecycle, the shared GNMV parser
 also used by the libretro core, and both load routes (one self-contained GNMV v3
 span through `gn_lf_load`, and a game ZIP plus BIOS ZIP through
-`gn_lf_load_multi`). Play, snapshot and save operations return
-`LF_UNSUPPORTED` until Phases 18 and 19. The tree makes no libfuturo
-compatibility claim beyond the frozen profile and extension contract.
+`gn_lf_load_multi`). The tree makes no libfuturo compatibility claim beyond the
+frozen profile and extension contract.
 
 These CTests run on every build with tests enabled: `libfuturo_lifecycle`,
 `libfuturo_load_contract`, `libfuturo_load_multi`,
@@ -221,6 +221,27 @@ link lines. `libfuturo_host_closure` rejects filesystem, clock, device, network
 and environment calls in the provider source and in the linked library;
 `libfuturo_writable_storage` rejects any writable or zero-initialized provider
 global.
+
+## Phase 18 play lane
+
+The installed provider implements the Phase 18 play path: `lf_set_input` holds
+the exact 20-bit mask, and `lf_advance` produces one frame for the default
+`glueyneo-mvs-v1` XRGB8888 configuration and the opt-in
+`glueyneo-mvs-v1-rgb24` configuration, with scalar `int16_t` audio and guest
+time summed from the native elapsed cycles. Snapshot capture, media copy and
+durable-save operations remain unsupported until Phase 19. The profile and its
+both configurations are documented in
+[`docs/libfuturo-profile.md`](libfuturo-profile.md).
+
+The play CTests are `libfuturo_play_smoke`, `libfuturo_play_input`,
+`libfuturo_play_advance_limits`, `libfuturo_play_video`,
+`libfuturo_play_audio`, `libfuturo_play_time` and `libfuturo_play_status`.
+They cover the completed-frame record, the held-mask lifecycle, every advance
+preflight rejection, the RGB24 conversion against a native XRGB reference, the
+scalar audio and discard paths, exact guest time including a partial fault
+frame, and the exhaustive status/reason mapping with the guest-halt result.
+`libfuturo_contract` additionally enforces that the profile names both
+configurations and the corrected `max_guest_units` value.
 
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 

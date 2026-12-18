@@ -3,10 +3,16 @@
 This document is the frozen integrator-facing profile for the libfuturo
 provider that Glueyneo will ship. It is pinned to libfuturo revision
 `3986194fecd41c8e45f7cf0e6d9f2b618898d567` and to the Glueyneo native SDK in
-this source tree. It states the effective configuration `glueyneo-mvs-v1`, the
-`(operation, status, reason)` postconditions and the save-topology rules. It
-does not claim that a provider implementation, a libfuturo adapter, a
-registration, or any libfuturo source change exists.
+this source tree. It states the effective configurations `glueyneo-mvs-v1` and
+`glueyneo-mvs-v1-rgb24`, the `(operation, status, reason)` postconditions and
+the save-topology rules.
+
+The document remains the frozen integrator contract. The tree implements the
+Phase 18 play subset through the installed provider: `lf_set_input`,
+`lf_advance`, both video configurations, scalar audio, exact guest time and the
+status mapping. Snapshot capture, media copy and durable-save topology remain
+unimplemented. The document does not claim that libfuturo supports Glueyneo,
+that an adapter is registered, or that any libfuturo source change exists.
 
 Sources are cited as `libfuturo@3986194fecd41c8e45f7cf0e6d9f2b618898d567:<path>`
 and as paths in this repository. No repository URL is included.
@@ -52,11 +58,15 @@ build did not resolve one.
 
 The two configurations share every profile value except `video_format`,
 `video_bytes_per_pixel`, `min_video_stride_bytes` and the reported
-`effective_configuration_id`. The default `glueyneo-mvs-v1` writes native
+`effective_configuration_id`. `lf_get_profile`, `lf_get_capability`, `lf_load`
+and `lf_load_multi` all accept `glueyneo-mvs-v1-rgb24`; `lf_load` returns the
+static `effective_configuration_id` for the resolved configuration rather than
+echoing the caller's pointer. The default `glueyneo-mvs-v1` writes native
 XRGB8888 words directly into the caller buffer. The opt-in
 `glueyneo-mvs-v1-rgb24` renders into a per-instance staging buffer and emits
 R,G,B bytes in that order (the low 24 bits of the native word), honoring the
-caller's `video_stride_bytes`; it never byte-copies the XRGB word.
+caller's `video_stride_bytes`; it never byte-copies the XRGB word. Its minimum
+stride is 960 bytes (320 pixels times 3 bytes).
 
 The cadence is exactly `15625/264` Hz (about 59.185606 Hz). The MVS frame budget
 is 202,752 cycles at a 12,000,000 Hz machine clock.
@@ -122,11 +132,14 @@ the stock call is the current integration route.
 | `LF_LIMIT_EXCEEDED` | `GN_STATUS_INVALID_MEDIA`, or `GN_MVS_SAVE_REASON_CAPACITY` | Media or capacity bound exceeded, depending on the call. |
 | `LF_BUFFER_TOO_SMALL` | `GN_STATE_REASON_CAPACITY` or `GN_MVS_SAVE_REASON_CAPACITY` | The call changed no state. |
 | `LF_RESOURCE_EXHAUSTED` | `GN_STATUS_OUT_OF_MEMORY` | Allocation or resource failure. |
+| `LF_OK` (fault) or `LF_INVALID_ARGUMENT` (other failure) | `GN_STATUS_CPU_FAILURE` | `GN_RUN_FAULT` reports `LF_OK` with `LF_STOP_CORE_HALTED`; any other execution failure maps to `LF_INVALID_ARGUMENT`. |
 
 A guest CPU fault is not a coarse provider error. It is reported as
 `LF_STOP_CORE_HALTED` in `lf_run_result.stop_reason`, with
 `GN_STATE_REASON_GUEST_FAULT` available as numeric detail. `LF_UNSUPPORTED` is
-never used for a guest fault.
+never used for a guest fault. A non-fault execution failure is a genuine
+`LF_INVALID_ARGUMENT` with `LF_STOP_REJECTED`; it is never reported as a halt or
+as `LF_UNSUPPORTED`, and it preserves the partial elapsed and audio prefix.
 
 `GN_STATUS_INVALID_STATE` maps to `LF_INVALID_ARGUMENT` with numeric detail on
 non-advance calls. The detail names the exact native reason, for example
@@ -146,7 +159,7 @@ non-advance calls. The detail names the exact native reason, for example
 | `lf_destroy` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_MVS_SAVE_REASON_HOST_WORK_PENDING`, `GN_MVS_SAVE_REASON_INVALID_STATE` | Both lifecycle policies require `host_work_resolved=1`; a refusal keeps the handle usable. |
 | `lf_set_input` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_INVALID_STATE` | Inputs remain held until changed and clear on a successful load or reset. |
 | `lf_load` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_LIMIT_EXCEEDED`, `LF_UNSUPPORTED`, `LF_RESOURCE_EXHAUSTED` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY`, `GN_MVS_SAVE_REASON_CAPACITY` | A failed or rejected load leaves the live image unchanged and does not advance the guest; the stock single-span request cannot carry a BIOS set, so the extension is required. |
-| `lf_advance` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_BUFFER_TOO_SMALL` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_ACTIVE_CALL`, `GN_STATE_REASON_CAPACITY` | Invalid requests fail before guest mutation; a short video or audio buffer returns `LF_BUFFER_TOO_SMALL` and writes no pixel or sample; a guest CPU fault is `LF_STOP_CORE_HALTED` in `stop_reason`; progress counters are exact. |
+| `lf_advance` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_BUFFER_TOO_SMALL`, `LF_UNSUPPORTED` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_ACTIVE_CALL`, `GN_STATE_REASON_CAPACITY` | Invalid requests fail before guest mutation; an unsupported render profile returns `LF_UNSUPPORTED`; a short video or audio buffer returns `LF_BUFFER_TOO_SMALL` and writes no pixel or sample; a guest CPU fault is `LF_STOP_CORE_HALTED` in `stop_reason`; progress counters are exact. |
 | `lf_copy_media` | `LF_OK` | `LF_BUFFER_TOO_SMALL`, `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_MVS_SAVE_REASON_CAPACITY`, `GN_MVS_SAVE_REASON_INVALID_STATE`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY` | Copies the exact loaded span; a short capacity writes nothing; the copy is independent of later calls. |
 | `lf_import_media` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_LIMIT_EXCEEDED`, `LF_UNSUPPORTED` | `GN_MVS_SAVE_REASON_STARTUP_CLOSED`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY`, `GN_MVS_SAVE_REASON_INTEGRITY`, `GN_MVS_SAVE_REASON_CAPACITY` | Allowed after a successful load and before the first positive guest advance; a rejected import copies no bytes. |
 

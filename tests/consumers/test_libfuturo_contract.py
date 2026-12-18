@@ -215,6 +215,7 @@ class LibfuturoContractTests(unittest.TestCase):
 
     def test_profile_names_effective_configuration(self) -> None:
         self.assertIn("glueyneo-mvs-v1", self.profile)
+        self.assertIn("glueyneo-mvs-v1-rgb24", self.profile)
         self.assertIn("effective_configuration_id", self.profile)
 
     def test_profile_records_frozen_values(self) -> None:
@@ -223,6 +224,8 @@ class LibfuturoContractTests(unittest.TestCase):
                 self.assertIn(value, self.profile)
         self.assertIn("812", self.profile)
         self.assertIn("2 channels", self.profile.lower())
+        self.assertIn("UINT32_MAX", self.profile)
+        self.assertNotIn("| max_guest_units | 1 |", self.profile)
 
     def test_profile_names_all_six_statuses(self) -> None:
         for status in LF_STATUSES:
