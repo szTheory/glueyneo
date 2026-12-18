@@ -171,15 +171,21 @@ deferred mode-bearing entry point.
 
 The GNSV v1 lifecycle is:
 
-1. `lf_save_export` (mapped to `gn_mvs_save_export_v1`) writes one canonical
-   GNSV v1 envelope and issues the latest receipt only after all validation
-   succeeds.
+1. `lf_save_export` (provider call `gn_lf_save_export_v1`, wrapping the native
+   `gn_mvs_save_export_v1`) writes one canonical GNSV v1 envelope and issues
+   the latest receipt only after all validation succeeds.
 2. The host publishes the exact exported bytes through its own commit protocol.
-3. `lf_save_ack` (mapped to `gn_mvs_save_ack_v1`) consumes only that exact
-   latest unconsumed receipt, after the host commit completes.
+3. `lf_save_ack` (provider call `gn_lf_save_ack_v1`, wrapping the native
+   `gn_mvs_save_ack_v1`) consumes only that exact latest unconsumed receipt,
+   after the host commit completes.
 4. A rejected import, restore or ack does not copy SRAM and does not clear the
    dirty state. Dirty state is cleared only by a successful ack of the exact
    committed receipt.
+
+`lf_import_media` has the stock provider call `gn_lf_import_media`; the
+save-topology baseline is `gn_lf_save_import_baseline_v1`, which wraps the
+native `gn_mvs_save_import_baseline_v1`. These are the same provider names the
+extension proposal's mapping table uses.
 
 A restore dirties the SRAM and invalidates the prior receipt. The native reason
 names are `GN_MVS_SAVE_REASON_STALE_RECEIPT`,

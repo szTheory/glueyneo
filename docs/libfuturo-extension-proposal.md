@@ -18,13 +18,44 @@ their consuming calls (`lf_set_input_v2`, a mode-bearing save or restore entry
 point, `lf_get_snapshot_info` and `lf_save_scope_renew`) are deferred to a later
 provider phase and are not part of the Phase 16 provider symbol surface.
 
-The stock mappings and a subset of the extension calls have matching
-provider-side declarations in `include/glueyneo/gn_lf.h`. The remaining
-upstream calls (`lf_get_snapshot_info`, `lf_save_scope_renew`, and the
-scope-bearing `lf_save_import` form) have no provider-side counterpart in the
-Phase 16 freeze and are deferred to a later provider phase; Gap 6 states the
-mapping. The effective configuration and `(operation, status, reason)`
-postconditions are in `docs/libfuturo-profile.md`.
+The stock mappings and the extension calls with a provider counterpart have
+matching provider-side declarations in `include/glueyneo/gn_lf.h`. The
+provider-side mapping section below names every upstream call and its
+counterpart, or marks it deferred. The effective configuration and
+`(operation, status, reason)` postconditions are in `docs/libfuturo-profile.md`.
+
+## Provider-side mapping
+
+`include/glueyneo/gn_lf.h` declares the provider counterparts. Every upstream
+call this proposal names maps as follows. "Deferred" means the Phase 16
+provider surface declares no call; the operation belongs to a later provider
+phase.
+
+| Upstream call | Provider counterpart | Status |
+|---|---|---|
+| `lf_get_profile` | `gn_lf_get_profile` | Stock mapping. |
+| `lf_get_capability` | `gn_lf_get_capability` | Stock mapping. |
+| `lf_get_snapshot_size` | `gn_lf_get_snapshot_size` | Stock mapping. |
+| `lf_capture_snapshot` | `gn_lf_capture_snapshot` | Stock mapping. |
+| `lf_restore_snapshot` | `gn_lf_restore_snapshot` | Stock mapping. |
+| `lf_create` | `gn_lf_create` | Stock mapping. |
+| `lf_destroy` | `gn_lf_destroy` | Stock mapping. |
+| `lf_set_input` | `gn_lf_set_input` | Stock mapping. |
+| `lf_load` | `gn_lf_load` | Stock mapping. |
+| `lf_advance` | `gn_lf_advance` | Stock mapping. |
+| `lf_copy_media` | `gn_lf_copy_media` | Stock mapping. |
+| `lf_import_media` | `gn_lf_import_media`; the save-topology baseline is `gn_lf_save_import_baseline_v1` | Stock mapping; the baseline save import takes no scope and uses the current scope. |
+| `lf_load_v2` | `gn_lf_load_multi` | Declared extension call. |
+| `lf_save_export` | `gn_lf_save_export_v1` | Declared extension call. |
+| `lf_save_ack` | `gn_lf_save_ack_v1` | Declared extension call. |
+| `lf_destroy_v2` | `gn_lf_destroy_checked_v1` | Declared extension call. |
+| `lf_unload_v2` | `gn_lf_unload_checked_v1` | Declared extension call. |
+| `lf_save_import` (scope-bearing form) | none | Deferred. |
+| `lf_save_scope_renew` | none | Deferred. |
+| `lf_get_snapshot_info` | none | Deferred. |
+| `lf_get_error_detail` | none | Deferred; the provider declares `gn_lf_error_detail` as a record only. |
+| `lf_set_input_v2` | none | Deferred; the provider declares `gn_lf_input_v2` as a record only. |
+| mode-bearing save/restore entry point | none | Deferred; `gn_lf_save_mode` is a record only. |
 
 ## Gap 1: BIOS and multi-span load
 
@@ -278,13 +309,15 @@ are the historical mode. The preserve-current route is additive through
 deferred to a later provider phase. The two modes remain distinct native
 contracts and are proven separately.
 
-Provider-side mapping: `lf_save_export` maps to `gn_lf_save_export_v1`,
-`lf_save_ack` maps to `gn_lf_save_ack_v1`, and the baseline `lf_save_import`
-maps to `gn_lf_save_import_baseline_v1`, which takes no scope parameter and
-uses the current scope. `lf_get_snapshot_info`, `lf_save_scope_renew`, and the
-scope-bearing `lf_save_import` form have no provider-side counterpart in the
-Phase 16 freeze and are deferred; the provider header declares the record
-types for naming but not those calls.
+Provider-side mapping: `lf_save_export` maps to `gn_lf_save_export_v1` and
+`lf_save_ack` maps to `gn_lf_save_ack_v1`. The baseline save import is the
+stock `lf_import_media` route, whose provider call is
+`gn_lf_save_import_baseline_v1`; it takes no scope parameter and uses the
+current scope. The scope-bearing `lf_save_import` form declared above,
+`lf_get_snapshot_info` and `lf_save_scope_renew` have no provider-side
+counterpart in the Phase 16 freeze and are deferred; the provider header
+declares the record types for naming but not those calls. The call-by-call
+table is in "Provider-side mapping" above.
 
 ## Gap 7: Error detail
 
