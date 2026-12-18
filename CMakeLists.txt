@@ -1763,6 +1763,48 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
 
+  # Provider play path. The adapter and the public fixture are compiled into
+  # the test; the native core is the instrumented glueyneo_test library so the
+  # play suites can capture native state and prove no guest advance on a
+  # rejected call.
+  add_executable(libfuturo_play_test
+    tests/sdk/test_libfuturo_play.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libfuturo/adapter.c
+  )
+  target_include_directories(libfuturo_play_test PRIVATE
+    src tests/sdk tests/fixture include
+  )
+  target_compile_features(libfuturo_play_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_play_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(libfuturo_play_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  target_link_libraries(libfuturo_play_test PRIVATE
+    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_play_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_play_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_play_test)
+  add_test(NAME libfuturo_play_smoke COMMAND libfuturo_play_test smoke)
+  set_tests_properties(libfuturo_play_smoke PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
+
   # Always-on shared-parser audit. It requires the one target-neutral GNMV
   # module in the parser source, a call in libretro and the adapter, no second
   # parser, and the parser target in both link lines.

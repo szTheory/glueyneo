@@ -19,9 +19,11 @@
 #define GN_LF_PROFILE_ID "glueyneo-mvs-v1"
 #define GN_LF_CONFIGURATION_ID "glueyneo-mvs-v1"
 
-/* Private gn_lf_error_detail.operation value for the two-span load. The
- * installed header reserves the field but does not define values yet. */
+/* Private gn_lf_error_detail.operation values. The installed header reserves
+ * the field but does not define values yet. */
 #define GN_LF_OPERATION_LOAD_MULTI UINT32_C(1)
+#define GN_LF_OPERATION_SET_INPUT UINT32_C(2)
+#define GN_LF_OPERATION_ADVANCE UINT32_C(3)
 
 /* Private pre-archive rejection reasons reported through
  * gn_lf_error_detail.reason for the two-span load. */
@@ -29,6 +31,14 @@ enum {
     GN_LF_DETAIL_REASON_ARGUMENT = 1,
     GN_LF_DETAIL_REASON_SPAN_SET = 2
 };
+
+/* The single accepted video geometry in this plan. The default configuration
+ * writes native-endian XRGB8888 words directly into the caller buffer. */
+#define GN_LF_VIDEO_WIDTH UINT32_C(320)
+#define GN_LF_VIDEO_HEIGHT UINT32_C(224)
+#define GN_LF_VIDEO_BYTES_PER_PIXEL ((size_t)4u)
+#define GN_LF_VIDEO_ROW_BYTES \
+    ((size_t)GN_LF_VIDEO_WIDTH * GN_LF_VIDEO_BYTES_PER_PIXEL)
 
 /* The stock callback signatures take an allocator context that libc's
  * malloc/free do not, so the fallback path needs thin adapters. */
@@ -46,6 +56,69 @@ static void gn_lf_default_deallocate(void *context, void *allocation) {
  * "no preference" and the exact frozen value is the only accepted string. */
 static int gn_lf_selector_valid(const char *value, const char *expected) {
     return value == NULL || strcmp(value, expected) == 0;
+}
+
+/* Overflow-safe overlap test over two caller-supplied byte spans. A range that
+ * cannot be represented in uintptr_t is treated as overlapping so the caller
+ * is rejected rather than trusted. */
+static int gn_lf_range_overlaps(const void *first, size_t first_size,
+                                const void *second, size_t second_size) {
+    if (first == NULL || second == NULL || first_size == 0u ||
+        second_size == 0u)
+        return 0;
+    const uintptr_t first_begin = (uintptr_t)first;
+    const uintptr_t second_begin = (uintptr_t)second;
+    if (first_size > UINTPTR_MAX - first_begin ||
+        second_size > UINTPTR_MAX - second_begin)
+        return 1;
+    const uintptr_t first_end = first_begin + first_size;
+    const uintptr_t second_end = second_begin + second_size;
+    return first_begin < second_end && second_begin < first_end;
+}
+
+static void gn_lf_set_detail(lf_instance *instance, uint32_t operation,
+                             lf_status status, uint32_t reason,
+                             uint32_t field, uint32_t offset) {
+    if (instance == NULL) return;
+    instance->last_detail.struct_size = (uint32_t)sizeof(gn_lf_error_detail);
+    instance->last_detail.operation = operation;
+    instance->last_detail.status = status;
+    instance->last_detail.reason = reason;
+    instance->last_detail.field = field;
+    instance->last_detail.offset = offset;
+}
+
+/* The pin's deterministic rejected record: well-formed metadata, zero actual
+ * work, unchanged cumulative state and no caller buffer writes. */
+static void gn_lf_init_rejected_result(lf_run_result *out) {
+    memset(out, 0, sizeof(*out));
+    out->struct_size = sizeof(*out);
+    out->stop_reason = LF_STOP_REJECTED;
+    out->time_unit = LF_TIME_FRAME;
+    out->core_tick_time_unit = (lf_time_unit)GN_LF_TIME_MVS_MASTER_TICK;
+    out->video_width = GN_LF_VIDEO_WIDTH;
+    out->video_height = GN_LF_VIDEO_HEIGHT;
+    out->audio_encoding = LF_AUDIO_S16_NATIVE;
+    out->audio_layout = LF_AUDIO_INTERLEAVED;
+    out->audio_rate_numerator = UINT32_C(48000);
+    out->audio_rate_denominator = 1u;
+    out->audio_channels = 2u;
+}
+
+/* A successful load starts a fresh provider progress record. The held input
+ * mask clears with the native mask, and the audio capacity is re-queried so a
+ * later advance preflights the native value rather than a stale constant. */
+static void gn_lf_reset_loaded_state(lf_instance *instance) {
+    instance->loaded = 1u;
+    instance->held_input_mask = 0u;
+    instance->cumulative_units = 0u;
+    instance->cumulative_core_ticks = 0u;
+    instance->core_ticks_valid = 0u;
+    memset(&instance->last_detail, 0, sizeof(instance->last_detail));
+    size_t capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
+    if (gn_mvs_audio_capacity_v1(instance->native, &capacity) != GN_STATUS_OK)
+        capacity = GN_MVS_AUDIO_CAPACITY_FRAMES_V1;
+    instance->audio_capacity_frames = capacity;
 }
 
 GN_LF_API lf_status gn_lf_create(const char *profile_id,
@@ -196,9 +269,23 @@ GN_LF_API lf_status gn_lf_restore_snapshot(lf_instance *instance,
 
 GN_LF_API lf_status gn_lf_set_input(lf_instance *instance,
                                     const lf_input *input) {
-    (void)instance;
-    (void)input;
-    return LF_UNSUPPORTED;
+    if (instance == NULL || input == NULL) return LF_INVALID_ARGUMENT;
+    if (input->struct_size != sizeof(lf_input)) return LF_INVALID_ARGUMENT;
+    if ((input->buttons & ~GN_MVS_INPUT_SUPPORTED_MASK) != 0u)
+        return LF_INVALID_ARGUMENT;
+    if (instance->loaded == 0u) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SET_INPUT,
+                         LF_INVALID_ARGUMENT, GN_STATE_REASON_INVALID_STATE,
+                         0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* The mask is held and applied at advance entry, matching the frozen
+     * LF_INPUT_AT_ADVANCE_START sampling contract. The native core is not
+     * called here. */
+    instance->held_input_mask = input->buttons;
+    gn_lf_set_detail(instance, GN_LF_OPERATION_SET_INPUT, LF_OK,
+                     GN_STATE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 /* Coarse provider status mapping for the shared parser, the buffer-only
@@ -298,6 +385,7 @@ GN_LF_API lf_status gn_lf_load(lf_instance *instance,
         1u, &lifecycle, sizeof(lifecycle), &detail, sizeof(detail));
     if (loaded != GN_STATUS_OK) return gn_lf_map_native_status(loaded);
 
+    gn_lf_reset_loaded_state(instance);
     out->loaded = 1u;
     out->content_size_bytes = request->content_size_bytes;
     out->effective_configuration_id = GN_LF_CONFIGURATION_ID;
@@ -307,10 +395,264 @@ GN_LF_API lf_status gn_lf_load(lf_instance *instance,
 GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
                                   const lf_run_request *request,
                                   lf_run_result *out) {
-    (void)instance;
-    (void)request;
-    (void)out;
-    return LF_UNSUPPORTED;
+    if (out == NULL || out->struct_size != sizeof(lf_run_result))
+        return LF_INVALID_ARGUMENT;
+    /* An out/request overlap is the one rejection that must leave the out
+     * record untouched, so it is checked before the deterministic write. */
+    if (request != NULL &&
+        gn_lf_range_overlaps(out, sizeof(*out), request, sizeof(*request)))
+        return LF_INVALID_ARGUMENT;
+
+    gn_lf_init_rejected_result(out);
+
+    if (instance == NULL || request == NULL ||
+        request->struct_size != sizeof(lf_run_request)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+
+    /* The audio span is expressed in scalar int16_t values. An unrepresentable
+     * byte extent is not a usable span; the audio preflight below rejects it,
+     * so the aliasing pass simply skips the audio comparisons in that case. */
+    size_t audio_span_bytes = 0u;
+    if (request->audio_data != NULL &&
+        request->audio_capacity_samples <= SIZE_MAX / sizeof(int16_t)) {
+        audio_span_bytes = request->audio_capacity_samples * sizeof(int16_t);
+    }
+
+    /* Local native records are distinct storage. Checking them here keeps the
+     * caller's records and buffers disjoint from everything the adapter owns. */
+    gn_mvs_frame_request_v1 native_request;
+    gn_mvs_frame_result_v1 native_result;
+    memset(&native_request, 0, sizeof(native_request));
+    memset(&native_result, 0, sizeof(native_result));
+
+    const void *const instance_record = (const void *)instance;
+    const size_t instance_bytes = sizeof(struct lf_instance);
+    const void *const staging = (const void *)instance->rgb24_staging;
+    const size_t staging_bytes = instance->rgb24_staging_bytes;
+
+    const int aliasing =
+        gn_lf_range_overlaps(out, sizeof(*out), request->video_data,
+                             request->video_capacity_bytes) ||
+        gn_lf_range_overlaps(out, sizeof(*out), request->audio_data,
+                             audio_span_bytes) ||
+        gn_lf_range_overlaps(request, sizeof(*request), request->video_data,
+                             request->video_capacity_bytes) ||
+        gn_lf_range_overlaps(request, sizeof(*request), request->audio_data,
+                             audio_span_bytes) ||
+        gn_lf_range_overlaps(request->video_data,
+                             request->video_capacity_bytes,
+                             request->audio_data, audio_span_bytes) ||
+        gn_lf_range_overlaps(out, sizeof(*out), instance_record,
+                             instance_bytes) ||
+        gn_lf_range_overlaps(request, sizeof(*request), instance_record,
+                             instance_bytes) ||
+        gn_lf_range_overlaps(request->video_data,
+                             request->video_capacity_bytes, instance_record,
+                             instance_bytes) ||
+        gn_lf_range_overlaps(request->audio_data, audio_span_bytes,
+                             instance_record, instance_bytes) ||
+        gn_lf_range_overlaps(out, sizeof(*out), staging, staging_bytes) ||
+        gn_lf_range_overlaps(request, sizeof(*request), staging,
+                             staging_bytes) ||
+        gn_lf_range_overlaps(request->video_data,
+                             request->video_capacity_bytes, staging,
+                             staging_bytes) ||
+        gn_lf_range_overlaps(request->audio_data, audio_span_bytes, staging,
+                             staging_bytes) ||
+        gn_lf_range_overlaps(out, sizeof(*out), &native_request,
+                             sizeof(native_request)) ||
+        gn_lf_range_overlaps(out, sizeof(*out), &native_result,
+                             sizeof(native_result)) ||
+        gn_lf_range_overlaps(request, sizeof(*request), &native_request,
+                             sizeof(native_request)) ||
+        gn_lf_range_overlaps(request, sizeof(*request), &native_result,
+                             sizeof(native_result)) ||
+        gn_lf_range_overlaps(request->video_data,
+                             request->video_capacity_bytes, &native_request,
+                             sizeof(native_request)) ||
+        gn_lf_range_overlaps(request->video_data,
+                             request->video_capacity_bytes, &native_result,
+                             sizeof(native_result)) ||
+        gn_lf_range_overlaps(request->audio_data, audio_span_bytes,
+                             &native_request, sizeof(native_request)) ||
+        gn_lf_range_overlaps(request->audio_data, audio_span_bytes,
+                             &native_result, sizeof(native_result));
+    if (aliasing) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_INVALID_ARGUMENT, GN_STATE_REASON_ALIAS, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+
+    /* Only after the aliasing pass may instance-derived fields be written. */
+    out->video_format = (lf_video_format)GN_LF_VIDEO_XRGB8888;
+    out->cumulative_units = instance->cumulative_units;
+    out->cumulative_core_ticks = instance->cumulative_core_ticks;
+    out->core_ticks_valid = instance->core_ticks_valid;
+    out->requested_units = request->work_units;
+    out->video_stride_bytes = request->video_stride_bytes;
+
+    if (instance->loaded == 0u) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_STATE, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (request->work_units == 0u) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_run_request, work_units));
+        return LF_INVALID_ARGUMENT;
+    }
+    if (request->work_units > 1u) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, LF_LIMIT_EXCEEDED,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_run_request, work_units));
+        return LF_LIMIT_EXCEEDED;
+    }
+
+    /* Video preflight: the native returns INVALID_ARGUMENT for a short span,
+     * while libfuturo distinguishes caller capacity as BUFFER_TOO_SMALL. */
+    if (request->video_data == NULL) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                         (uint32_t)offsetof(lf_run_request, video_data));
+        return LF_INVALID_ARGUMENT;
+    }
+    const size_t row_bytes = GN_LF_VIDEO_ROW_BYTES;
+    if (request->video_stride_bytes < row_bytes ||
+        request->video_stride_bytes >
+            (SIZE_MAX - row_bytes) / (size_t)(GN_LF_VIDEO_HEIGHT - 1u)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_BUFFER_TOO_SMALL, GN_STATE_REASON_CAPACITY, 0u,
+                         (uint32_t)offsetof(lf_run_request,
+                                            video_stride_bytes));
+        return LF_BUFFER_TOO_SMALL;
+    }
+    const size_t required_video_bytes =
+        request->video_stride_bytes * (size_t)(GN_LF_VIDEO_HEIGHT - 1u) +
+        row_bytes;
+    if (request->video_capacity_bytes < required_video_bytes) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                         LF_BUFFER_TOO_SMALL, GN_STATE_REASON_CAPACITY, 0u,
+                         (uint32_t)offsetof(lf_run_request,
+                                            video_capacity_bytes));
+        return LF_BUFFER_TOO_SMALL;
+    }
+
+    /* Audio preflight: scalar int16_t channel values, an even count, natural
+     * alignment and a capacity of at least the native frame count times two. */
+    if (request->audio_data == NULL) {
+        if (request->audio_capacity_samples != 0u) {
+            gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                             LF_INVALID_ARGUMENT,
+                             GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                             (uint32_t)offsetof(lf_run_request,
+                                                audio_capacity_samples));
+            return LF_INVALID_ARGUMENT;
+        }
+    } else {
+        if ((uintptr_t)request->audio_data % (uintptr_t)_Alignof(int16_t) != 0u ||
+            (request->audio_capacity_samples % 2u) != 0u ||
+            request->audio_capacity_samples > SIZE_MAX / sizeof(int16_t)) {
+            gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                             LF_INVALID_ARGUMENT,
+                             GN_STATE_REASON_INVALID_ARGUMENT, 0u,
+                             (uint32_t)offsetof(lf_run_request,
+                                                audio_capacity_samples));
+            return LF_INVALID_ARGUMENT;
+        }
+        const size_t required_audio_samples =
+            instance->audio_capacity_frames > SIZE_MAX / 2u
+                ? SIZE_MAX
+                : instance->audio_capacity_frames * 2u;
+        if (request->audio_capacity_samples < required_audio_samples) {
+            gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
+                             LF_BUFFER_TOO_SMALL, GN_STATE_REASON_CAPACITY, 0u,
+                             (uint32_t)offsetof(lf_run_request,
+                                                audio_capacity_samples));
+            return LF_BUFFER_TOO_SMALL;
+        }
+    }
+
+    native_request.version = GN_MVS_FRAME_REQUEST_V1_VERSION;
+    native_request.input_mask = instance->held_input_mask;
+    native_request.pixel_format = GN_PIXEL_XRGB8888;
+    native_request.width = GN_LF_VIDEO_WIDTH;
+    native_request.height = GN_LF_VIDEO_HEIGHT;
+    native_request.pitch_bytes = request->video_stride_bytes;
+    native_request.pixels = request->video_data;
+    native_request.pixel_capacity_bytes = request->video_capacity_bytes;
+    native_request.audio = request->audio_data;
+    native_request.audio_capacity_frames =
+        request->audio_data == NULL
+            ? 0u
+            : request->audio_capacity_samples / 2u;
+
+    /* The held mask is applied only after every preflight passes and before
+     * the one native frame call. */
+    const gn_status input_status =
+        gn_set_mvs_inputs(instance->native, instance->held_input_mask);
+    if (input_status != GN_STATUS_OK) {
+        const lf_status mapped = gn_lf_map_native_status(input_status);
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, mapped,
+                         GN_STATE_REASON_INVALID_STATE, 0u, 0u);
+        return mapped;
+    }
+
+    const gn_status native_status = gn_mvs_advance_frame_v1(
+        instance->native, &native_request, sizeof(native_request),
+        &native_result, sizeof(native_result));
+    if (native_status != GN_STATUS_OK ||
+        (native_result.reason != GN_RUN_BUDGET &&
+         native_result.reason != GN_RUN_STOPPED)) {
+        const lf_status mapped = native_status == GN_STATUS_OK
+                                     ? LF_INVALID_ARGUMENT
+                                     : gn_lf_map_native_status(native_status);
+        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, mapped,
+                         (uint32_t)native_result.reason, 0u, 0u);
+        return mapped;
+    }
+
+    out->actual_units = 1u;
+    out->overshoot_units = 0u;
+    out->sampled_buttons = instance->held_input_mask;
+    out->stop_reason = LF_STOP_BUDGET_REACHED;
+    out->video_valid =
+        native_result.video_pixels_produced ==
+                (size_t)GN_LF_VIDEO_WIDTH * (size_t)GN_LF_VIDEO_HEIGHT
+            ? 1u
+            : 0u;
+    out->audio_valid = request->audio_data != NULL &&
+                               native_result.audio_frames_delivered > 0u
+                           ? 1u
+                           : 0u;
+    out->audio_produced_samples = native_result.audio_frames_delivered * 2u;
+    out->video_extent_bytes = required_video_bytes;
+
+    if (instance->cumulative_units != UINT64_MAX)
+        instance->cumulative_units += 1u;
+    if (native_result.version == GN_MVS_FRAME_RESULT_V1_VERSION &&
+        native_result.elapsed_cycles != 0u) {
+        if (UINT64_MAX - instance->cumulative_core_ticks <
+            native_result.elapsed_cycles) {
+            instance->cumulative_core_ticks = UINT64_MAX;
+        } else {
+            instance->cumulative_core_ticks += native_result.elapsed_cycles;
+        }
+        instance->core_ticks_valid = 1u;
+    }
+    out->cumulative_units = instance->cumulative_units;
+    out->cumulative_core_ticks = instance->cumulative_core_ticks;
+    out->core_ticks_valid = instance->core_ticks_valid;
+    gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, LF_OK,
+                     (uint32_t)native_result.reason, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_copy_media(lf_instance *instance,
@@ -490,6 +832,7 @@ GN_LF_API lf_status gn_lf_load_multi(lf_instance *instance,
         return status;
     }
 
+    gn_lf_reset_loaded_state(instance);
     out->loaded = 1u;
     out->content_size_bytes = normalized.size;
     out->effective_configuration_id = GN_LF_CONFIGURATION_ID;
@@ -571,5 +914,12 @@ GN_LF_API lf_status gn_lf_unload_checked_v1(
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
 gn_instance *gn_lf_test_native_instance(const lf_instance *instance) {
     return instance == NULL ? NULL : instance->native;
+}
+
+gn_lf_error_detail gn_lf_test_last_detail(const lf_instance *instance) {
+    gn_lf_error_detail detail;
+    memset(&detail, 0, sizeof(detail));
+    if (instance != NULL) detail = instance->last_detail;
+    return detail;
 }
 #endif

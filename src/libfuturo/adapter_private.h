@@ -14,12 +14,25 @@ struct lf_instance {
     lf_allocate_fn allocate;
     lf_deallocate_fn deallocate;
     void *allocator_context;
+    /* Phase 18 play-path state. All of it is per-instance and zeroed by the
+     * create-time memset; a successful load resets the progress counters. */
+    uint32_t loaded;
+    uint32_t configuration;
+    uint32_t held_input_mask;
+    uint64_t cumulative_units;
+    uint64_t cumulative_core_ticks;
+    uint32_t core_ticks_valid;
+    size_t audio_capacity_frames;
+    gn_lf_error_detail last_detail;
+    uint8_t *rgb24_staging;
+    size_t rgb24_staging_bytes;
 };
 
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)
 /* Adapter-local test access. Compiled only into test-hook translation units;
  * the installed provider never defines it. */
 gn_instance *gn_lf_test_native_instance(const lf_instance *instance);
+gn_lf_error_detail gn_lf_test_last_detail(const lf_instance *instance);
 #endif
 
 #endif /* GLUEYNEO_LF_ADAPTER_PRIVATE_H */
