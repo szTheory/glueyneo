@@ -62,6 +62,16 @@ section of `tests/fixture/rights-manifest.json`. Phase 04/05 historical results,
 pinned frontend identity, public fixture ancestry, and third-party source
 records retain their original entries.
 
+The additive `libfuturo_abi_transcription` section of
+`tests/fixture/rights-manifest.json` records the provenance of the private,
+never-installed ABI mirror `tests/support/libfuturo_abi_mirror.h` at pin
+`3986194fecd41c8e45f7cf0e6d9f2b618898d567`. Only the public type, constant and
+signature facts published in the pin's installed header
+`include/libfuturo/libfuturo.h` are transcribed; the mirror's prose is original
+Glueyneo text. No libfuturo source file, test, build system or repository URL
+is copied into this tree. The record is an interface-fact provenance statement,
+not a Glueyneo license claim over libfuturo's interface.
+
 The two `sample_owned_helper.origin_sources` records are immutable derivation
 identities for `tests/sdk/save_host.c` and `.h`, as documented in the fixture
 oracle. Their digest and size bind the cited historical blobs; repairing the
