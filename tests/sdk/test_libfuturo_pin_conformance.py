@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
 PIN_HEADER_RELATIVE = Path("include/libfuturo/libfuturo.h")
@@ -206,6 +207,73 @@ def execute(argv: list[str], *, timeout: int) -> subprocess.CompletedProcess[str
         raise ProbeError(f"timed out after {timeout}s: {' '.join(argv)}") from error
     except OSError as error:
         raise ProbeError(f"could not start {' '.join(argv)}: {error}") from error
+
+
+def execute_bounded(
+    argv: list[str], *, timeout: int
+) -> subprocess.CompletedProcess[str]:
+    """Run a command with a hard cap on captured output.
+
+    The child's stdout is read incrementally and the process is killed once it
+    exceeds MAX_OUTPUT_BYTES. stderr is capped at MAX_DIAGNOSTIC_BYTES and the
+    excess is discarded. Both caps bound memory while the child runs; a
+    capture_output call would buffer the whole stream before any check.
+    """
+    try:
+        process = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    except OSError as error:
+        raise ProbeError(f"could not start {' '.join(argv)}: {error}") from error
+
+    captured = {"stdout": bytearray(), "stderr": bytearray()}
+    limits = {"stdout": MAX_OUTPUT_BYTES, "stderr": MAX_DIAGNOSTIC_BYTES}
+    stdout_overflow = threading.Event()
+    lock = threading.Lock()
+
+    def drain(stream, key: str) -> None:
+        limit = limits[key]
+        while True:
+            chunk = stream.read(4096)
+            if not chunk:
+                break
+            with lock:
+                remaining = limit - len(captured[key])
+                if remaining > 0:
+                    captured[key].extend(chunk[:remaining])
+                exceeded = len(chunk) > remaining
+            if exceeded and key == "stdout":
+                stdout_overflow.set()
+                process.kill()
+        stream.close()
+
+    threads = [
+        threading.Thread(target=drain, args=(process.stdout, "stdout")),
+        threading.Thread(target=drain, args=(process.stderr, "stderr")),
+    ]
+    for thread in threads:
+        thread.start()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        process.kill()
+        process.wait()
+        raise ProbeError(f"timed out after {timeout}s: {' '.join(argv)}") from error
+    finally:
+        for thread in threads:
+            thread.join()
+    if stdout_overflow.is_set():
+        raise ProbeError(
+            f"command output exceeded {MAX_OUTPUT_BYTES} bytes: {' '.join(argv)}"
+        )
+    return subprocess.CompletedProcess(
+        argv,
+        process.returncode,
+        captured["stdout"].decode("utf-8", "replace"),
+        captured["stderr"].decode("utf-8", "replace"),
+    )
 
 
 def validate_pin(pin: Path) -> str | None:
@@ -413,7 +481,7 @@ def compile_probe(
             args += ["-I", str(directory)]
         args += ["-o", str(executable), str(source)]
     try:
-        result = execute(args, timeout=COMPILE_TIMEOUT_SECONDS)
+        result = execute_bounded(args, timeout=COMPILE_TIMEOUT_SECONDS)
     except ProbeError as error:
         raise ProbeError(str(error)) from error
     if result.returncode != 0:
@@ -425,17 +493,13 @@ def compile_probe(
 
 def run_probe(executable: Path) -> str:
     try:
-        result = execute([str(executable)], timeout=RUN_TIMEOUT_SECONDS)
+        result = execute_bounded([str(executable)], timeout=RUN_TIMEOUT_SECONDS)
     except ProbeError as error:
         raise ProbeError(str(error)) from error
     if result.returncode != 0:
         raise ProbeError(
             f"probe execution failed (exit {result.returncode}):\n"
             f"{bounded(result.stderr or result.stdout)}"
-        )
-    if len(result.stdout) > MAX_OUTPUT_BYTES:
-        raise ProbeError(
-            f"probe output exceeded {MAX_OUTPUT_BYTES} bytes"
         )
     return result.stdout
 
