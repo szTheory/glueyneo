@@ -1687,6 +1687,48 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-contract;libfuturo"
   )
 
+  # Provider load routes. The adapter is compiled into the test with the
+  # private native hooks so the preservation suite can inspect the live image,
+  # and it links the instrumented archive normalizer for the two-span route.
+  add_executable(libfuturo_load_test
+    tests/sdk/test_libfuturo_load.c
+    tests/sdk/save_fixture.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libfuturo/adapter.c
+  )
+  target_include_directories(libfuturo_load_test PRIVATE
+    src tests/sdk tests/fixture include
+  )
+  target_compile_features(libfuturo_load_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_load_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(libfuturo_load_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  target_link_libraries(libfuturo_load_test PRIVATE
+    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_load_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_load_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_load_test)
+  add_test(NAME libfuturo_load_contract COMMAND libfuturo_load_test load)
+  set_tests_properties(libfuturo_load_contract PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
+
   # Opt-in conformance test. The driver reads GLUEYNEO_LIBFUTURO_PIN at run
   # time and exits 77 when it is unset, so CI never needs a libfuturo
   # checkout. When set, the path must be the exact pin and pristine.

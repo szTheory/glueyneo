@@ -367,9 +367,11 @@ static void provider_stubs(void) {
                      gn_lf_set_input(NULL, NULL));
     SDK_CHECK_STATUS("libfuturo.stubs.set-input.live", LF_UNSUPPORTED,
                      gn_lf_set_input(instance, &input));
-    SDK_CHECK_STATUS("libfuturo.stubs.load.null", LF_UNSUPPORTED,
+    /* The two load routes are implemented in Phase 17, so they validate their
+     * arguments instead of reporting the later-phase unsupported stub. */
+    SDK_CHECK_STATUS("libfuturo.load-arguments.null", LF_INVALID_ARGUMENT,
                      gn_lf_load(NULL, NULL, NULL));
-    SDK_CHECK_STATUS("libfuturo.stubs.load.live", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.load-arguments.empty", LF_INVALID_ARGUMENT,
                      gn_lf_load(instance, &load_request, &load_result));
     SDK_CHECK_STATUS("libfuturo.stubs.advance.null", LF_UNSUPPORTED,
                      gn_lf_advance(NULL, NULL, NULL));
@@ -383,9 +385,11 @@ static void provider_stubs(void) {
                      gn_lf_import_media(NULL, NULL, NULL, 0u));
     SDK_CHECK_STATUS("libfuturo.stubs.import-media.live", LF_UNSUPPORTED,
                      gn_lf_import_media(instance, "media", &byte, 1u));
-    SDK_CHECK_STATUS("libfuturo.stubs.load-multi.null", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.load-arguments.multi-null",
+                     LF_INVALID_ARGUMENT,
                      gn_lf_load_multi(NULL, NULL, NULL, NULL, 0u));
-    SDK_CHECK_STATUS("libfuturo.stubs.load-multi.live", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.load-arguments.multi-empty",
+                     LF_INVALID_ARGUMENT,
                      gn_lf_load_multi(instance, &multi_request, &load_result,
                                       &detail, sizeof(detail)));
     SDK_CHECK_STATUS("libfuturo.stubs.save-export.null", LF_UNSUPPORTED,
