@@ -11,7 +11,9 @@ supplied path.
 Two disposable probes are compiled into the build work directory:
 
 * the pin probe includes libfuturo/libfuturo.h first and glueyneo/gn_lf.h
-  second, which exercises the documented include order;
+  second, which exercises the documented include order; the repository
+  include directory is searched first so the supplied pin supplies only
+  libfuturo/ and cannot shadow the provider header under test;
 * the mirror probe includes the private namespaced mirror.
 
 Each probe emits canonical TYPE, FIELD, ENUM, MACRO and SIG fact lines. The
@@ -501,9 +503,13 @@ def main(argv: list[str] | None = None) -> int:
 
         pin_executable = temp_dir / "pin_probe"
         mirror_executable = temp_dir / "mirror_probe"
+        # The repository include directory is searched first so the provider
+        # header is always this tree's include/glueyneo/gn_lf.h. The pin
+        # directory supplies only libfuturo/libfuturo.h; a supplied extraction
+        # cannot shadow or redefine the provider header under test.
         compile_probe(
             args.compiler,
-            [pin / "include", ROOT / "include"],
+            [ROOT / "include", pin / "include"],
             pin_source,
             pin_executable,
         )
