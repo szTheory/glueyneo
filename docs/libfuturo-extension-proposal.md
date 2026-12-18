@@ -310,8 +310,8 @@ deferred to a later provider phase. The two modes remain distinct native
 contracts and are proven separately.
 
 Provider-side mapping: `lf_save_export` maps to `gn_lf_save_export_v1` and
-`lf_save_ack` maps to `gn_lf_save_ack_v1`. The baseline save import is the
-stock `lf_import_media` route, whose provider call is
+`lf_save_ack` maps to `gn_lf_save_ack_v1`. The stock `lf_import_media` call maps
+to `gn_lf_import_media`. The save-topology baseline import maps to
 `gn_lf_save_import_baseline_v1`; it takes no scope parameter and uses the
 current scope. The scope-bearing `lf_save_import` form declared above,
 `lf_get_snapshot_info` and `lf_save_scope_renew` have no provider-side

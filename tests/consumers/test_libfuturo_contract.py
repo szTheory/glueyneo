@@ -309,6 +309,58 @@ class LibfuturoContractTests(unittest.TestCase):
         with self.assertRaises(private_paths.PrivatePathError):
             private_paths.scan_public("owner path " + str(ROOT) + "/private.zip")
 
+    def test_documents_agree_on_the_import_media_provider_mapping(self) -> None:
+        """Stock `lf_import_media` maps to `gn_lf_import_media` everywhere.
+
+        The save-topology baseline import is a separate call,
+        `gn_lf_save_import_baseline_v1`, and is not the provider call for the
+        stock `lf_import_media` route. The proposal's mapping table, its Gap 6
+        paragraph and the profile must state the same assignment so a future
+        edit cannot reintroduce the split.
+        """
+        proposal = re.sub(r"\s+", " ", self.proposal)
+        profile = re.sub(r"\s+", " ", self.profile)
+
+        table_row = next(
+            (
+                line
+                for line in self.proposal.splitlines()
+                if line.startswith("| `lf_import_media` |")
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            table_row, "proposal mapping table has no lf_import_media row"
+        )
+        self.assertIn("`gn_lf_import_media`", table_row)
+        self.assertIn("`gn_lf_save_import_baseline_v1`", table_row)
+
+        self.assertIn(
+            "The stock `lf_import_media` call maps to `gn_lf_import_media`.",
+            proposal,
+        )
+        self.assertIn(
+            "The save-topology baseline import maps to "
+            "`gn_lf_save_import_baseline_v1`",
+            proposal,
+        )
+        self.assertNotIn(
+            "The baseline save import is the stock `lf_import_media` route",
+            proposal,
+        )
+
+        self.assertIn(
+            "`lf_import_media` has the stock provider call "
+            "`gn_lf_import_media`",
+            profile,
+        )
+        self.assertIn("save-topology `gn_lf_save_import_baseline_v1`", profile)
+        self.assertNotIn(
+            "stock `gn_lf_restore_snapshot` and "
+            "`gn_lf_save_import_baseline_v1`",
+            profile,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

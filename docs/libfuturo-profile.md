@@ -164,10 +164,10 @@ deferred to a later provider phase:
   restores machine state while preserving the current SRAM. It is a hybrid and
   is not an exact historical whole-machine restore.
 
-The stock `gn_lf_restore_snapshot` and `gn_lf_save_import_baseline_v1` calls
-take no mode and use the historical mode. A host cannot request
-preserve-current through the frozen Phase 16 surface; that route requires the
-deferred mode-bearing entry point.
+The stock `gn_lf_restore_snapshot` and the save-topology
+`gn_lf_save_import_baseline_v1` calls take no mode and use the historical mode.
+A host cannot request preserve-current through the frozen Phase 16 surface;
+that route requires the deferred mode-bearing entry point.
 
 The GNSV v1 lifecycle is:
 
