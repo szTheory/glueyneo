@@ -193,14 +193,13 @@ static void gn_lf_accumulate_elapsed(lf_instance *instance,
 
 /* A failed frame may already have delivered an audio prefix. The caller
  * capacity is expressed in scalar int16_t channel values, so the count is
- * delivered native frames times two; an odd count is never reported. */
+ * delivered native frames times two. */
 static void gn_lf_report_partial_audio(const lf_run_request *request,
                                        const gn_mvs_frame_result_v1 *native,
                                        lf_run_result *out) {
     const size_t produced_samples = native->audio_frames_delivered * 2u;
-    const int produced = request->audio_data != NULL &&
-                         native->audio_frames_delivered > 0u &&
-                         (produced_samples % 2u) == 0u;
+    const int produced =
+        request->audio_data != NULL && native->audio_frames_delivered > 0u;
     out->audio_valid = produced ? 1u : 0u;
     out->audio_produced_samples = produced ? produced_samples : 0u;
 }
@@ -1010,22 +1009,9 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
     }
 
     /* A caller capacity at or above the queried native capacity must deliver
-     * every generated frame. A partial block is an internal accounting
-     * violation: report no audio rather than a silently truncated prefix. */
-    if (request->audio_data != NULL &&
-        native_result.audio_frames_generated !=
-            native_result.audio_frames_delivered) {
-        out->audio_valid = 0u;
-        out->audio_produced_samples = 0u;
-        out->cumulative_core_ticks = instance->cumulative_core_ticks;
-        out->core_ticks_valid = instance->core_ticks_valid;
-        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
-                         LF_INVALID_ARGUMENT, GN_STATE_REASON_CPU_STATE, 0u,
-                         (uint32_t)offsetof(lf_run_request,
-                                            audio_capacity_samples));
-        return LF_INVALID_ARGUMENT;
-    }
-
+     * every generated frame, so the audio preflight above already guarantees
+     * audio_frames_generated == audio_frames_delivered. There is no separate
+     * partial-block branch to defend here. */
     const int frame_complete =
         native_result.video_pixels_produced ==
         (size_t)GN_LF_VIDEO_WIDTH * (size_t)GN_LF_VIDEO_HEIGHT;
@@ -1040,13 +1026,11 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
     out->stop_reason = LF_STOP_BUDGET_REACHED;
     out->video_valid = frame_complete ? 1u : 0u;
     /* The caller capacity is expressed in scalar int16_t channel values, so
-     * the produced count is delivered native frames times two. The guard
-     * keeps an odd count from ever being reported. */
+     * the produced count is delivered native frames times two. */
     const size_t produced_samples = native_result.audio_frames_delivered * 2u;
     const int audio_produced =
         request->audio_data != NULL &&
-        native_result.audio_frames_delivered > 0u &&
-        (produced_samples % 2u) == 0u;
+        native_result.audio_frames_delivered > 0u;
     out->audio_valid = audio_produced ? 1u : 0u;
     out->audio_produced_samples = audio_produced ? produced_samples : 0u;
     out->video_extent_bytes = required_video_bytes;
