@@ -931,17 +931,10 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
             ? 0u
             : request->audio_capacity_samples / 2u;
 
-    /* The held mask is applied only after every preflight passes and before
-     * the one native frame call. */
-    const gn_status input_status =
-        gn_set_mvs_inputs(instance->native, instance->held_input_mask);
-    if (input_status != GN_STATUS_OK) {
-        const lf_status mapped = gn_lf_map_native_status(input_status);
-        gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE, mapped,
-                         GN_STATE_REASON_INVALID_STATE, 0u, 0u);
-        return mapped;
-    }
-
+    /* The native frame applies native_request.input_mask itself, and
+     * gn_lf_set_input already validated the held mask, so no separate input
+     * call is needed. Applying it here would mutate input state before the
+     * native preflight has a chance to reject the frame. */
     const gn_status native_status = gn_mvs_advance_frame_v1(
         instance->native, &native_request, sizeof(native_request),
         &native_result, sizeof(native_result));
