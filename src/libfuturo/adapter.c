@@ -51,6 +51,9 @@ static const gn_lf_configuration_entry gn_lf_configurations[] = {
 #define GN_LF_OPERATION_LOAD UINT32_C(2)
 #define GN_LF_OPERATION_INPUT UINT32_C(3)
 #define GN_LF_OPERATION_ADVANCE UINT32_C(4)
+#define GN_LF_OPERATION_SNAPSHOT_SIZE UINT32_C(5)
+#define GN_LF_OPERATION_SNAPSHOT_CAPTURE UINT32_C(6)
+#define GN_LF_OPERATION_SNAPSHOT_RESTORE UINT32_C(7)
 
 /* Private pre-archive rejection reasons reported through
  * gn_lf_error_detail.reason for the two-span load. */
@@ -127,6 +130,21 @@ static int gn_lf_range_overlaps(const void *first, size_t first_size,
     const uintptr_t first_end = first_begin + first_size;
     const uintptr_t second_end = second_begin + second_size;
     return first_begin < second_end && second_begin < first_end;
+}
+
+/* Provider-owned storage that a caller pointer must never alias: the opaque
+ * instance record and the per-instance RGB24 staging span. The native codec
+ * separately rejects its own owned ranges; these two are provider-owned and
+ * invisible to it. */
+static int gn_lf_overlaps_provider(const lf_instance *instance,
+                                   const void *range, size_t range_bytes) {
+    if (instance == NULL || range == NULL || range_bytes == 0u) return 0;
+    if (gn_lf_range_overlaps(range, range_bytes, (const void *)instance,
+                             sizeof(struct lf_instance)))
+        return 1;
+    return gn_lf_range_overlaps(range, range_bytes,
+                                (const void *)instance->rgb24_staging,
+                                instance->rgb24_staging_bytes);
 }
 
 static void gn_lf_set_detail(lf_instance *instance, uint32_t operation,
@@ -395,29 +413,149 @@ GN_LF_API lf_status gn_lf_get_capability(const char *profile_id,
     return LF_OK;
 }
 
+/* The three stock snapshot mappings forward the native GNST bytes unchanged.
+ * The adapter never parses or patches the envelope: the native codec owns
+ * capacity, identity validation and atomic staging. The provider adds only
+ * pointer/alias preflight, reason-first status mapping and the restore-time
+ * reset of provider-only progress state. The two pure mapping tables are
+ * defined below; their forward declarations keep the status derivation local
+ * to the snapshot calls. */
+static lf_status gn_lf_map_native_status(gn_status status);
+static inline lf_status gn_lf_map_state_reason(gn_state_reason reason);
+
 GN_LF_API lf_status gn_lf_get_snapshot_size(lf_instance *instance,
                                             size_t *required_bytes) {
-    (void)instance;
-    (void)required_bytes;
-    return LF_UNSUPPORTED;
+    if (instance == NULL || required_bytes == NULL ||
+        (uintptr_t)required_bytes % (uintptr_t)_Alignof(size_t) != 0u ||
+        gn_lf_overlaps_provider(instance, required_bytes,
+                                sizeof(*required_bytes))) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_SIZE,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    size_t capacity = 0u;
+    const gn_status status = gn_state_capacity_v1(instance->native, &capacity);
+    if (status != GN_STATUS_OK) {
+        const lf_status mapped = gn_lf_map_native_status(status);
+        gn_lf_set_detail(
+            instance, GN_LF_OPERATION_SNAPSHOT_SIZE, mapped,
+            status == GN_STATUS_UNSUPPORTED_PROFILE
+                ? GN_STATE_REASON_UNSUPPORTED_PROFILE
+                : GN_STATE_REASON_INVALID_STATE,
+            0u, 0u);
+        return mapped;
+    }
+    *required_bytes = capacity;
+    gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_SIZE, LF_OK,
+                     GN_STATE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_capture_snapshot(lf_instance *instance,
                                            uint8_t *destination,
                                            size_t capacity_bytes) {
-    (void)instance;
-    (void)destination;
-    (void)capacity_bytes;
-    return LF_UNSUPPORTED;
+    if (instance == NULL || destination == NULL) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_CAPTURE,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (gn_lf_overlaps_provider(instance, destination, capacity_bytes)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_CAPTURE,
+                         LF_INVALID_ARGUMENT, GN_STATE_REASON_ALIAS, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* The capacity query is side-effect free and also rejects an unloaded or
+     * unsupported instance before the native capture runs. */
+    size_t expected = 0u;
+    const gn_status capacity_status =
+        gn_state_capacity_v1(instance->native, &expected);
+    if (capacity_status != GN_STATUS_OK) {
+        const lf_status mapped = gn_lf_map_native_status(capacity_status);
+        gn_lf_set_detail(
+            instance, GN_LF_OPERATION_SNAPSHOT_CAPTURE, mapped,
+            capacity_status == GN_STATUS_UNSUPPORTED_PROFILE
+                ? GN_STATE_REASON_UNSUPPORTED_PROFILE
+                : GN_STATE_REASON_INVALID_STATE,
+            0u, 0u);
+        return mapped;
+    }
+
+    size_t written = 0u;
+    gn_state_detail_v1 native_detail;
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status native_status = gn_state_capture_v1(
+        instance->native, destination, capacity_bytes, &written,
+        &native_detail, sizeof(native_detail));
+    if (native_status != GN_STATUS_OK) {
+        /* The native distinguishes a short caller buffer only by the CAPACITY
+         * reason; every other failure maps from the native status, and a
+         * failed capture is never allowed to report LF_OK. */
+        lf_status status =
+            native_detail.reason == GN_STATE_REASON_CAPACITY
+                ? LF_BUFFER_TOO_SMALL
+                : gn_lf_map_native_status(native_status);
+        if (status == LF_OK) status = LF_INVALID_ARGUMENT;
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_CAPTURE, status,
+                         (uint32_t)native_detail.reason, native_detail.field,
+                         native_detail.offset);
+        return status;
+    }
+    if (written != expected) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_CAPTURE,
+                         LF_INVALID_ARGUMENT, GN_STATE_REASON_INVALID_STATE,
+                         0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_CAPTURE, LF_OK,
+                     GN_STATE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_restore_snapshot(lf_instance *instance,
                                            const uint8_t *source,
                                            size_t extent_bytes) {
-    (void)instance;
-    (void)source;
-    (void)extent_bytes;
-    return LF_UNSUPPORTED;
+    if (instance == NULL || source == NULL) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_RESTORE,
+                         LF_INVALID_ARGUMENT,
+                         GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    if (gn_lf_overlaps_provider(instance, source, extent_bytes)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_RESTORE,
+                         LF_INVALID_ARGUMENT, GN_STATE_REASON_ALIAS, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    gn_state_detail_v1 native_detail;
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status native_status = gn_state_restore_v1(
+        instance->native, source, extent_bytes, &native_detail,
+        sizeof(native_detail));
+    if (native_status != GN_STATUS_OK) {
+        /* Allocation failure is the one status that is not a caller error;
+         * every other rejection keeps the native reason for the detail. A
+         * failed restore never reports LF_OK and changes no provider state. */
+        lf_status status =
+            native_status == GN_STATUS_OUT_OF_MEMORY
+                ? LF_RESOURCE_EXHAUSTED
+                : gn_lf_map_state_reason(native_detail.reason);
+        if (status == LF_OK) status = LF_INVALID_ARGUMENT;
+        gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_RESTORE, status,
+                         (uint32_t)native_detail.reason, native_detail.field,
+                         native_detail.offset);
+        return status;
+    }
+    /* The snapshot carries guest state only. A successful restore starts a new
+     * provider progress baseline: the cumulative counters, the tick claim and
+     * the held input mask are provider-owned and do not round-trip. */
+    instance->cumulative_units = 0u;
+    instance->cumulative_core_ticks = 0u;
+    instance->core_ticks_valid = 0u;
+    instance->held_input_mask = 0u;
+    gn_lf_set_detail(instance, GN_LF_OPERATION_SNAPSHOT_RESTORE, LF_OK,
+                     GN_STATE_REASON_NONE, 0u, 0u);
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_set_input(lf_instance *instance,

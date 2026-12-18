@@ -1830,6 +1830,49 @@ if(GLUEYNEO_BUILD_TESTS)
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
 
+  # Provider save topology. The adapter, the public save fixture and the shared
+  # fixture helpers are compiled into the test with the private native hooks so
+  # the snapshot suites can compare against the native capacity and identity.
+  add_executable(libfuturo_save_test
+    tests/sdk/test_libfuturo_save.c
+    tests/sdk/save_fixture.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libfuturo/adapter.c
+  )
+  target_include_directories(libfuturo_save_test PRIVATE
+    src tests/sdk tests/fixture include
+  )
+  target_compile_features(libfuturo_save_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_save_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(libfuturo_save_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  target_link_libraries(libfuturo_save_test PRIVATE
+    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_save_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_save_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_save_test)
+  add_test(NAME libfuturo_save_snapshot
+    COMMAND libfuturo_save_test snapshot)
+  set_tests_properties(libfuturo_save_snapshot PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
+
   # Always-on shared-parser audit. It requires the one target-neutral GNMV
   # module in the parser source, a call in libretro and the adapter, no second
   # parser, and the parser target in both link lines.
