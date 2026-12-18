@@ -44,45 +44,135 @@ MAX_OUTPUT_BYTES = 1 << 20
 MAX_DIAGNOSTIC_BYTES = 4000
 ROOT = Path(__file__).resolve().parents[2]
 
-STATUS_VALUES = (
+RECORDS = (
+    (
+        "lf_create_options",
+        ("struct_size", "allocate", "deallocate", "allocator_context"),
+    ),
+    ("lf_input", ("struct_size", "buttons")),
+    (
+        "lf_load_request",
+        ("struct_size", "content_data", "content_size_bytes", "configuration_id"),
+    ),
+    (
+        "lf_load_result",
+        ("struct_size", "loaded", "content_size_bytes", "effective_configuration_id"),
+    ),
+    (
+        "lf_run_request",
+        (
+            "struct_size",
+            "work_units",
+            "video_data",
+            "video_capacity_bytes",
+            "video_stride_bytes",
+            "audio_data",
+            "audio_capacity_samples",
+        ),
+    ),
+    (
+        "lf_run_result",
+        (
+            "struct_size",
+            "requested_units",
+            "actual_units",
+            "overshoot_units",
+            "sampled_buttons",
+            "video_valid",
+            "audio_valid",
+            "cumulative_units",
+            "core_ticks_valid",
+            "cumulative_core_ticks",
+            "time_unit",
+            "core_tick_time_unit",
+            "stop_reason",
+            "video_format",
+            "audio_encoding",
+            "audio_layout",
+            "video_width",
+            "video_height",
+            "audio_rate_numerator",
+            "audio_rate_denominator",
+            "audio_channels",
+            "video_stride_bytes",
+            "video_extent_bytes",
+            "audio_produced_samples",
+        ),
+    ),
+    (
+        "lf_media_info",
+        ("struct_size", "identity", "extent_bytes", "guest_generation"),
+    ),
+    (
+        "lf_profile",
+        (
+            "struct_size",
+            "profile_id",
+            "core_id",
+            "build_id",
+            "api_revision",
+            "behavior_revision",
+            "input_mask",
+            "max_work_units",
+            "max_guest_units",
+            "atomic_quantum_units",
+            "max_overshoot_units",
+            "time_unit",
+            "input_sampling",
+            "video_format",
+            "audio_encoding",
+            "audio_layout",
+            "video_width",
+            "video_height",
+            "video_bytes_per_pixel",
+            "audio_rate_numerator",
+            "audio_rate_denominator",
+            "audio_channels",
+            "min_video_stride_bytes",
+            "max_audio_samples_per_call",
+            "media_extent_bytes",
+            "max_content_bytes",
+            "effective_configuration_id",
+            "frame_rate_numerator",
+            "frame_rate_denominator",
+        ),
+    ),
+)
+
+ENUM_VALUES = (
     "LF_OK",
     "LF_INVALID_ARGUMENT",
     "LF_UNSUPPORTED",
     "LF_LIMIT_EXCEEDED",
     "LF_BUFFER_TOO_SMALL",
     "LF_RESOURCE_EXHAUSTED",
+    "LF_CAP_LOGICAL_INPUT",
+    "LF_CAP_BOUNDED_EXECUTION",
+    "LF_CAP_SOFTWARE_VIDEO",
+    "LF_CAP_AUDIO",
+    "LF_CAP_IN_MEMORY_MEDIA_COPY",
+    "LF_CAP_SNAPSHOT",
+    "LF_CAP_HARDWARE_VIDEO",
+    "LF_CAP_CONCURRENT_USE",
+    "LF_TIME_SYNTHETIC_STEP",
+    "LF_TIME_FRAME",
+    "LF_TIME_NES_HALF_MASTER_TICK",
+    "LF_INPUT_AT_ADVANCE_START",
+    "LF_VIDEO_GRAY8",
+    "LF_VIDEO_RGB24",
+    "LF_VIDEO_INDEX8",
+    "LF_AUDIO_S16_NATIVE",
+    "LF_AUDIO_INTERLEAVED",
+    "LF_STOP_BUDGET_REACHED",
+    "LF_STOP_REJECTED",
+    "LF_STOP_CORE_HALTED",
 )
 
-PROFILE_FIELDS = (
-    "struct_size",
-    "profile_id",
-    "core_id",
-    "build_id",
-    "api_revision",
-    "behavior_revision",
-    "input_mask",
-    "max_work_units",
-    "max_guest_units",
-    "atomic_quantum_units",
-    "max_overshoot_units",
-    "time_unit",
-    "input_sampling",
-    "video_format",
-    "audio_encoding",
-    "audio_layout",
-    "video_width",
-    "video_height",
-    "video_bytes_per_pixel",
-    "audio_rate_numerator",
-    "audio_rate_denominator",
-    "audio_channels",
-    "min_video_stride_bytes",
-    "max_audio_samples_per_call",
-    "media_extent_bytes",
-    "max_content_bytes",
-    "effective_configuration_id",
-    "frame_rate_numerator",
-    "frame_rate_denominator",
+ENUM_STORAGE = ("lf_status", "lf_capability", "lf_time_unit", "lf_stop_reason")
+
+MACRO_VALUES = (
+    "LF_MUHTARI_NTSC_V1_INPUT_CONSOLE_RESET",
+    "LF_MUHTARI_NTSC_V1_INPUT_CONSOLE_SELECT",
 )
 
 
@@ -173,15 +263,66 @@ def validate_pin(pin: Path) -> str | None:
     return None
 
 
+def signature_shapes(record) -> tuple[tuple[str, str], ...]:
+    status = record("lf_status")
+    instance = record("lf_instance")
+    profile = record("lf_profile")
+    capability = record("lf_capability")
+    create_options = record("lf_create_options")
+    input_record = record("lf_input")
+    load_request = record("lf_load_request")
+    load_result = record("lf_load_result")
+    run_request = record("lf_run_request")
+    run_result = record("lf_run_result")
+    media_info = record("lf_media_info")
+    return (
+        ("lf_get_profile", f"{status} (*)(const char *, const char *, {profile} *)"),
+        (
+            "lf_get_capability",
+            f"{status} (*)(const char *, const char *, {capability}, uint32_t *)",
+        ),
+        ("lf_get_snapshot_size", f"{status} (*)({instance} *, size_t *)"),
+        ("lf_capture_snapshot", f"{status} (*)({instance} *, uint8_t *, size_t)"),
+        (
+            "lf_restore_snapshot",
+            f"{status} (*)({instance} *, const uint8_t *, size_t)",
+        ),
+        (
+            "lf_create",
+            f"{status} (*)(const char *, const {create_options} *, {instance} **)",
+        ),
+        ("lf_destroy", f"{status} (*)({instance} **)"),
+        ("lf_set_input", f"{status} (*)({instance} *, const {input_record} *)"),
+        (
+            "lf_load",
+            f"{status} (*)({instance} *, const {load_request} *, {load_result} *)",
+        ),
+        (
+            "lf_advance",
+            f"{status} (*)({instance} *, const {run_request} *, {run_result} *)",
+        ),
+        (
+            "lf_copy_media",
+            f"{status} (*)({instance} *, uint8_t *, size_t, {media_info} *)",
+        ),
+        (
+            "lf_import_media",
+            f"{status} (*)({instance} *, const char *, const uint8_t *, size_t)",
+        ),
+    )
+
+
 def probe_source(namespace: str) -> str:
     if namespace == "pin":
         preamble = "#include <libfuturo/libfuturo.h>\n#include <glueyneo/gn_lf.h>"
         type_prefix = ""
         enum_prefix = ""
+        function_prefix = ""
     else:
         preamble = '#include "libfuturo_abi_mirror.h"'
         type_prefix = "gn_lf_mirror_"
         enum_prefix = "GN_LF_MIRROR_"
+        function_prefix = "gn_lf_mirror_"
 
     def record(name: str) -> str:
         return type_prefix + name
@@ -189,7 +330,9 @@ def probe_source(namespace: str) -> str:
     def constant(name: str) -> str:
         return enum_prefix + name
 
-    profile = record("lf_profile")
+    def function(name: str) -> str:
+        return function_prefix + name
+
     lines = [
         "/* Generated by test_libfuturo_pin_conformance.py. Disposable. */",
         "#include <stddef.h>",
@@ -198,22 +341,51 @@ def probe_source(namespace: str) -> str:
         preamble,
         "",
         "int main(void) {",
-        (
-            f'  printf("TYPE %s %zu %zu\\n", "{profile}", '
-            f"sizeof({profile}), _Alignof({profile}));"
-        ),
     ]
-    for field in PROFILE_FIELDS:
+    for record_name, fields in RECORDS:
+        identifier = record(record_name)
         lines.append(
-            f'  printf("FIELD %s %s %zu %zu\\n", "{profile}", "{field}", '
-            f"offsetof({profile}, {field}), "
-            f"sizeof((({profile} *)0)->{field}));"
+            f'  printf("TYPE %s %zu %zu\\n", "{identifier}", '
+            f"sizeof({identifier}), _Alignof({identifier}));"
         )
-    for status in STATUS_VALUES:
-        identifier = constant(status)
+        for field in fields:
+            lines.append(
+                f'  printf("FIELD %s %s %zu %zu\\n", "{identifier}", "{field}", '
+                f"offsetof({identifier}, {field}), "
+                f"sizeof((({identifier} *)0)->{field}));"
+            )
+    for enum_name in ENUM_VALUES:
+        identifier = constant(enum_name)
         lines.append(
             f'  printf("ENUM %s %lld\\n", "{identifier}", '
             f"(long long){identifier});"
+        )
+    for record_name in ENUM_STORAGE:
+        identifier = record(record_name)
+        lines.append(
+            f'  printf("SIZEOF_ENUM %s %zu\\n", "{identifier}", '
+            f"sizeof({identifier}));"
+        )
+    for macro_name in MACRO_VALUES:
+        identifier = constant(macro_name)
+        lines.append(
+            f'  printf("MACRO %s %llu\\n", "{identifier}", '
+            f"(unsigned long long){identifier});"
+        )
+    for name, shape in signature_shapes(record):
+        identifier = function(name)
+        lines.append(
+            f'  printf("SIG %s %d\\n", "{identifier}", '
+            f"_Generic(&{identifier}, {shape}: 1, default: 0));"
+        )
+    for name, shape in (
+        ("lf_allocate_fn", "void *(*)(void *, size_t)"),
+        ("lf_deallocate_fn", "void (*)(void *, void *)"),
+    ):
+        identifier = record(name)
+        lines.append(
+            f'  printf("SIG %s %d\\n", "{identifier}", '
+            f"_Generic(({identifier})0, {shape}: 1, default: 0));"
         )
     lines.append("  return 0;")
     lines.append("}")
