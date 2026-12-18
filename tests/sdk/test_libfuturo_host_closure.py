@@ -86,6 +86,53 @@ def scan_sources(root: Path) -> int:
     return len(SOURCES)
 
 
+def _forbidden_symbol(token: str, forbidden: set[str]) -> str | None:
+    """Normalize one ``nm`` token and return the forbidden name it denotes.
+
+    GNU ``nm -u`` prints versioned undefined imports as ``fopen@GLIBC_2.2.5``,
+    so the version suffix must be stripped before the membership test.
+    """
+    symbol = token[1:] if token.startswith("_") else token
+    symbol = symbol.split("@", 1)[0]
+    return symbol if symbol in forbidden else None
+
+
+def scan_symbols(stdout: str, library_name: str,
+                 forbidden: set[str]) -> int:
+    """Reject a forbidden undefined symbol in ``nm -u`` output; return a count."""
+    parsed = 0
+    for line in stdout.splitlines():
+        tokens = line.split()
+        if not tokens:
+            continue
+        token = tokens[-1]
+        if token in {"U", "w", "v"}:
+            continue
+        parsed += 1
+        symbol = _forbidden_symbol(token, forbidden)
+        if symbol is not None:
+            raise AuditError(
+                f"forbidden host symbol linked into {library_name}: {symbol}")
+    return parsed
+
+
+def negative_control() -> int:
+    """Prove the symbol parser rejects the versioned and underscored forms."""
+    forbidden = set(FORBIDDEN)
+    checked = 0
+    for token in ("fopen@GLIBC_2.2.5", "fopen@@GLIBC_2.34", "_fopen"):
+        try:
+            scan_symbols(f"         U {token}\n", "negative control",
+                         forbidden)
+        except AuditError:
+            checked += 1
+        else:
+            raise AuditError(
+                "negative control missed a forbidden linked symbol: "
+                f"{token}")
+    return checked
+
+
 def scan_library(library: Path, nm: str) -> str | None:
     """Return a skip reason, or None after a successful symbol inspection."""
     if _platform() == "windows":
@@ -105,20 +152,7 @@ def scan_library(library: Path, nm: str) -> str | None:
     if result.returncode != 0:
         raise AuditError(
             f"{nm} failed with status {result.returncode} on {library.name}")
-    parsed = 0
-    forbidden = set(FORBIDDEN)
-    for line in result.stdout.splitlines():
-        tokens = line.split()
-        if not tokens:
-            continue
-        token = tokens[-1]
-        if token in {"U", "w", "v"}:
-            continue
-        parsed += 1
-        symbol = token[1:] if token.startswith("_") else token
-        if symbol in forbidden:
-            raise AuditError(
-                f"forbidden host symbol linked into {library.name}: {symbol}")
+    parsed = scan_symbols(result.stdout, library.name, set(FORBIDDEN))
     if parsed == 0:
         raise AuditError(f"no undefined symbols parsed from {library.name}")
     return None
@@ -133,8 +167,10 @@ def main(arguments: list[str] | None = None) -> int:
     root = options.root.resolve()
     try:
         scanned = scan_sources(root)
+        controls = negative_control()
         if options.library is None:
             print(f"PASS: {scanned} provider sources are free of host calls; "
+                  f"{controls} symbol-parser negative controls rejected; "
                   "no linked library supplied")
             return 0
         skip = scan_library(options.library.resolve(), options.nm)
@@ -145,6 +181,7 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"SKIP: {skip}")
         return SKIP
     print(f"PASS: {scanned} provider sources are free of host calls; "
+          f"{controls} symbol-parser negative controls rejected; "
           f"{options.library.name} links no forbidden host symbol")
     return 0
 
