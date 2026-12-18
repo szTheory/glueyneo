@@ -252,10 +252,10 @@ python3 tools/verify_sdk.py --suite save
 ```
 
 The route selects exactly `sdk_save_api`, `sdk_save_receipts`,
-`sdk_save_lifecycle`, and `sdk_save_registration` on every supported native
-build. Darwin additionally runs `sdk_save_process`, `sdk_save_host_faults`,
-and `sdk_save_recovery`. A missing, extra, duplicate, skipped-on-Darwin, or
-zero-assertion case fails. The route binds its result to the source/build
+`sdk_save_lifecycle`, `sdk_save_restore_modes`, and `sdk_save_registration`
+on every supported native build. Darwin additionally runs `sdk_save_process`,
+`sdk_save_host_faults`, and `sdk_save_recovery`. A missing, extra, duplicate,
+skipped-on-Darwin, or zero-assertion case fails. The route binds its result to the source/build
 identity, records the observed host qualification, and runs the existing
 four-document checker with measured values plus omission/contradiction
 controls. The shared portable and Darwin contract checks cover 13 table

@@ -253,10 +253,12 @@ class LibfuturoContractTests(unittest.TestCase):
             with self.subTest(term=term):
                 self.assertIn(term.lower(), self.profile.lower())
 
-    def test_profile_keeps_restore_v2_as_a_target(self) -> None:
+    def test_profile_records_restore_v2_as_implemented(self) -> None:
         self.assertIn("gn_state_restore_v2", self.profile)
-        self.assertIn("Phase 19 target", self.profile)
-        self.assertIn("does not exist in the current native header", self.profile)
+        self.assertIn("GN_STATE_RESTORE_HISTORICAL_SRAM", self.profile)
+        self.assertIn("GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM", self.profile)
+        self.assertNotIn("Phase 19 target", self.profile)
+        self.assertNotIn("does not exist in the current native header", self.profile)
         self.assertIn("gn_state_restore_v1", self.profile)
         self.assertIn("never patched", self.profile)
 

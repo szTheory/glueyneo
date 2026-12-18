@@ -217,9 +217,13 @@ names are `GN_MVS_SAVE_REASON_STALE_RECEIPT`,
 `GN_MVS_SAVE_REASON_CAPACITY`. The host owns serialization, staging, commit
 decisions, exact reopen and readback, and acknowledgments.
 
-`gn_state_restore_v2` is the Phase 19 target for the preserve-current route. It
-does not exist in the current native header and is not callable today.
-`gn_state_restore_v1` and the GNST and GNSV identities are unchanged. GNST
+`gn_state_restore_v2` is implemented in the current native header with
+`GN_STATE_RESTORE_HISTORICAL_SRAM` (1) and
+`GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM` (2). It shares the entire v1
+validation and staging path and differs only in whether the historical
+backup-RAM slice is copied. The stock provider restore and import calls keep
+using the historical mode, and a mode-bearing provider call remains deferred.
+`gn_state_restore_v1`, the GNST and GNSV identities are unchanged, and GNST
 bytes are never patched to emulate preserve-current behavior.
 
 ### Declared records without a consuming call

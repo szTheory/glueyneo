@@ -147,6 +147,7 @@ and blocks further commits, scope changes, and lifecycle transitions.
 | Valid startup baseline import | Copies SRAM only after full envelope validation; sets baseline known, clears dirty, and branches lineage | May repeat before first guest execution while no guest, export, receipt, or unresolved host work is pending |
 | First guest execution | Permanently closes startup import for that loaded image | Later clean state or reset cannot reopen the gate |
 | Successful full continuation restore | Restores historical SRAM, sets dirty, advances `restore_branch`, and invalidates the prior receipt | Snapshot restore is not a disk commit and may replace newer SRAM history |
+| Successful preserve-current restore (`gn_state_restore_v2`, `GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM`) | Restores machine state without copying the historical SRAM; sets dirty, advances `restore_branch`, and invalidates the prior receipt even when the bytes are unchanged | The hybrid is not an exact historical restore; the stock provider surface uses the historical mode only |
 | Successful export | Advances `export_sequence`, returns an exact receipt, and leaves dirty set | Keep immutable exported bytes until host commit outcome is resolved |
 | Successful ACK | Consumes only the exact latest current receipt; clears dirty and establishes baseline | Call only after complete host publication and namespace synchronization |
 | Rejected import, restore, or ACK | Does not copy SRAM or clean pending state | Stale, foreign, reordered, and duplicate receipts cannot clear dirty state |
@@ -158,7 +159,9 @@ files. The image-to-owner pointer is non-owned and bound only when a candidate
 image is committed. `state-inventory.md` lists the exact owner fields and
 snapshot exclusions. A successful restore triggers the core's restore-branch
 hook only after state validation and commit; rejected restores leave lineage
-unchanged.
+unchanged. Preserve-current is a native capability only: the frozen provider
+surface has no mode-bearing restore call, so the stock provider restore and
+import routes always use the historical mode.
 
 ## Startup authoritative-slot outcomes
 
@@ -309,7 +312,7 @@ for the original guest and its emulator-only assertion ancestry.
 | `child_timeout_bound_seconds` | bound | 15 |
 | `child_output_bound_bytes` | bound | 1,048,576 |
 | `tested_host_identity` | measured | macOS 26.6.2 / Darwin 25.6.0 / APFS |
-| `save_source_identity_sha256` | measured | `d7586d09d8b2e927d575f80754cc1d897328ad97bf45eda872a27c02e3cc8d45` |
+| `save_source_identity_sha256` | measured | `f3dc65d4a846493d1d668ac3c38b5d04d648b234dcdf0211697293d33b102ec9` |
 | `guest_fixture_source_sha256` | measured | `af74e58521d294c324c9510a2fba7432cbfcf57f2489f26c7d7045db5868734d` |
 | `build_identity` | measured | AppleClang 21.0.0.21000101; Debug; SDK sanitizer NONE |
 | `supported_sync_operations` | measured | F_FULLFSYNC, checked file close, atomic rename, directory fsync, and directory close |
