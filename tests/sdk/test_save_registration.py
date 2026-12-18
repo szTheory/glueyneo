@@ -135,6 +135,7 @@ class SaveRegistrationTests(unittest.TestCase):
             ("sdk_save_api", 'SDK_RESULT {"outcome":"pass","cases":3,"assertions":12,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
             ("sdk_save_receipts", "save receipts passed: positive cases=3 assertions=25; negative control=save.pending-newer"),
             ("sdk_save_lifecycle", 'SDK_RESULT {"outcome":"pass","cases":6,"assertions":36,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
+            ("sdk_save_restore_modes", 'SDK_RESULT {"outcome":"pass","cases":2,"assertions":24,"identity":{"source_revision":"abcdef012345","configuration":"Debug","sanitizer":"NONE"}}'),
             ("sdk_save_registration", SaveRegistrationTests.python_output(
                 PYTHON_TEST_FIXTURES["sdk_save_registration"], 25)),
         ]
@@ -524,10 +525,10 @@ class SaveRegistrationTests(unittest.TestCase):
         blocks = output.split("Start ")[1:]
         valid_blocks = ["Start " + block for block in blocks]
         mutations = {
-            "omitted": "".join(valid_blocks[:-1]) + "100% tests passed out of 6\n",
-            "duplicate": "".join(valid_blocks + [valid_blocks[0]]) + "100% tests passed out of 8\n",
+            "omitted": "".join(valid_blocks[:-1]) + "100% tests passed out of 7\n",
+            "duplicate": "".join(valid_blocks + [valid_blocks[0]]) + "100% tests passed out of 9\n",
             "extra": "".join(valid_blocks).replace(
-                "100% tests passed out of 7", "Start 8: foreign\n8: SDK_RESULT {\"outcome\":\"pass\",\"cases\":1,\"assertions\":1}\n8/8 Test #8: foreign Passed 0.01 sec\n100% tests passed out of 8"),
+                "100% tests passed out of 8", "Start 9: foreign\n9: SDK_RESULT {\"outcome\":\"pass\",\"cases\":1,\"assertions\":1}\n9/9 Test #9: foreign Passed 0.01 sec\n100% tests passed out of 9"),
             "zero assertions": output.replace('"assertions":12', '"assertions":0'),
             "zero Python assertions": output.replace(
                 '"assertions":25}', '"assertions":0}'),

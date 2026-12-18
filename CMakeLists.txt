@@ -2095,6 +2095,14 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT ${SDK_SAVE_CONTROL_TEST_TIMEOUT_SECONDS}
     PROCESSORS 1
   )
+  add_test(NAME sdk_save_restore_modes
+    COMMAND sdk_save_lifecycle_test restore-modes
+  )
+  set_tests_properties(sdk_save_restore_modes PROPERTIES
+    LABELS "sdk-save"
+    TIMEOUT ${SDK_SAVE_CONTROL_TEST_TIMEOUT_SECONDS}
+    PROCESSORS 1
+  )
   add_test(NAME sdk_save_registration
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_save_registration.py

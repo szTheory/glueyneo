@@ -68,7 +68,8 @@ STATE_REQUIRED_CASES = {
 }
 STATE_OPTIONAL_CASES = {"sdk_state_exchange"}
 SAVE_NATIVE_REQUIRED_CASES = {
-    "sdk_save_api", "sdk_save_receipts", "sdk_save_lifecycle", "sdk_save_registration",
+    "sdk_save_api", "sdk_save_receipts", "sdk_save_lifecycle",
+    "sdk_save_restore_modes", "sdk_save_registration",
 }
 SAVE_DARWIN_REQUIRED_CASES = {
     "sdk_save_process", "sdk_save_host_faults", "sdk_save_recovery",
@@ -2036,7 +2037,7 @@ def validate_save_ctest_output(
         if host_case and skipped:
             raise VerificationError(f"{name} was skipped on a host that must qualify the protocol")
 
-        if name in {"sdk_save_api", "sdk_save_lifecycle"}:
+        if name in {"sdk_save_api", "sdk_save_lifecycle", "sdk_save_restore_modes"}:
             records = marker_records(block, "SDK_RESULT")
             if len(records) != 1:
                 raise VerificationError(f"{name} omitted or duplicated its SDK_RESULT assertion record")

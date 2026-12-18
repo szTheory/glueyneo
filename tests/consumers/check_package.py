@@ -278,6 +278,7 @@ EXPECTED_SHARED_EXPORTS = {
     "gn_state_capacity_v1",
     "gn_state_capture_v1",
     "gn_state_restore_v1",
+    "gn_state_restore_v2",
     "gn_state_compatibility_v1",
     "gn_state_reason_string",
     *SAVE_API_EXPORTS,

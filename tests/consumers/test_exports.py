@@ -58,6 +58,7 @@ File Type: DLL
          29   28 000011c0 gn_load_mvs_v3_checked_v1
          30   29 000011d0 gn_unload_checked_v1
          31   30 000011e0 gn_destroy_checked_v1
+         32   31 000011f0 gn_state_restore_v2
 """
 
 WINDOWS_SYMBOLS = """
