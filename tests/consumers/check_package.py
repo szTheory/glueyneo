@@ -1279,7 +1279,7 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
         ).stdout
     libfuturo_record = parse_consumer_record(libfuturo_output, "SDK_LIBFUTURO ")
     if (libfuturo_record.get("profile") != "glueyneo-mvs-v1"
-            or libfuturo_record.get("capability") != 0
+            or libfuturo_record.get("capability") != 1
             or libfuturo_record.get("extension") != 1):
         raise CheckError(
             f"Installed libfuturo consumer reported unexpected values: {libfuturo_record}"
