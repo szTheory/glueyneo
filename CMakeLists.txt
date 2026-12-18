@@ -401,6 +401,75 @@ else()
   set(GLUEYNEO_SOURCE_REVISION "unknown")
 endif()
 
+# The libfuturo provider is versioned separately from the native ABI. It is
+# always SHARED, exports only the gn_lf_* declarations, and installs through the
+# existing GlueyneoTargets export as Glueyneo::libfuturo. Keep the target and
+# its install rules outside GLUEYNEO_BUILD_TESTS so the package build installs
+# the provider.
+add_library(glueyneo_libfuturo SHARED src/libfuturo/adapter.c)
+add_library(Glueyneo::libfuturo ALIAS glueyneo_libfuturo)
+target_compile_features(glueyneo_libfuturo PRIVATE c_std_17)
+set_target_properties(glueyneo_libfuturo PROPERTIES
+  C_STANDARD 17
+  C_STANDARD_REQUIRED YES
+  C_EXTENSIONS NO
+  POSITION_INDEPENDENT_CODE ON
+  C_VISIBILITY_PRESET hidden
+  EXPORT_NAME libfuturo
+  OUTPUT_NAME glueyneo_libfuturo
+  VERSION 1.0.0
+  SOVERSION 1
+)
+target_compile_definitions(glueyneo_libfuturo
+  PUBLIC GLUEYNEO_LF_SHARED
+  PRIVATE GLUEYNEO_LF_BUILDING
+          GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+)
+target_include_directories(glueyneo_libfuturo
+  PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+  PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+target_link_libraries(glueyneo_libfuturo PRIVATE
+  glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive)
+if(MSVC)
+  target_compile_options(glueyneo_libfuturo PRIVATE /W4 /WX)
+else()
+  target_compile_options(glueyneo_libfuturo PRIVATE
+    -Wall -Wextra -Wpedantic -Werror)
+endif()
+glueyneo_apply_sdk_sanitizer(glueyneo_libfuturo)
+# Hidden visibility does not hide GN_API-marked native symbols from a statically
+# linked core, nor the archive/zlib objects. Restrict the dynamic export surface
+# at the link step on every platform.
+if(APPLE)
+  set(GLUEYNEO_LF_EXPORT_LIST
+    "${CMAKE_CURRENT_BINARY_DIR}/libfuturo.exports")
+  file(GENERATE OUTPUT "${GLUEYNEO_LF_EXPORT_LIST}" CONTENT "_gn_lf_*\n")
+  target_link_options(glueyneo_libfuturo PRIVATE
+    "LINKER:-exported_symbols_list,${GLUEYNEO_LF_EXPORT_LIST}")
+  set_target_properties(glueyneo_libfuturo PROPERTIES
+    INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+  set(GLUEYNEO_LF_EXPORT_LIST
+    "${CMAKE_CURRENT_BINARY_DIR}/libfuturo.map")
+  file(GENERATE OUTPUT "${GLUEYNEO_LF_EXPORT_LIST}" CONTENT
+    "{ global: gn_lf_*; local: *; };\n")
+  target_link_options(glueyneo_libfuturo PRIVATE
+    "LINKER:--version-script=${GLUEYNEO_LF_EXPORT_LIST}")
+  set_target_properties(glueyneo_libfuturo PROPERTIES
+    INSTALL_RPATH "$ORIGIN")
+endif()
+install(TARGETS glueyneo_libfuturo
+  EXPORT GlueyneoTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+  LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+  RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+  INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+)
+
 add_executable(glueyneo-diagnostic tools/diagnostic/main.c tests/sdk/guest_fixture.c)
 target_include_directories(glueyneo-diagnostic PRIVATE tests/sdk)
 target_compile_features(glueyneo-diagnostic PRIVATE c_std_17)
@@ -1579,6 +1648,42 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   add_test(NAME libfuturo_abi_drift COMMAND libfuturo_abi_drift_test)
   set_tests_properties(libfuturo_abi_drift PROPERTIES
+    LABELS "sdk-contract;libfuturo"
+  )
+
+  # The provider lifecycle test links the real shared library and calls only
+  # the installed gn_lf_* surface.
+  add_executable(libfuturo_provider_test
+    tests/sdk/test_libfuturo_provider.c
+  )
+  target_include_directories(libfuturo_provider_test PRIVATE
+    include tests/sdk
+  )
+  target_compile_features(libfuturo_provider_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_provider_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(libfuturo_provider_test PRIVATE
+    glueyneo_libfuturo glueyneo_unity
+  )
+  target_compile_definitions(libfuturo_provider_test PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_provider_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_provider_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_provider_test)
+  add_test(NAME libfuturo_lifecycle COMMAND libfuturo_provider_test)
+  set_tests_properties(libfuturo_lifecycle PROPERTIES
     LABELS "sdk-contract;libfuturo"
   )
 
