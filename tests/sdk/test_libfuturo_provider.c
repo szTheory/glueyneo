@@ -383,21 +383,22 @@ static void provider_stubs(void) {
     memset(&lifecycle, 0, sizeof(lifecycle));
 
     SDK_CHECK_STATUS("libfuturo.stubs.get-snapshot-size.null",
-                     LF_UNSUPPORTED, gn_lf_get_snapshot_size(NULL, NULL));
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_get_snapshot_size(NULL, NULL));
     SDK_CHECK_STATUS("libfuturo.stubs.get-snapshot-size.live",
-                     LF_UNSUPPORTED,
+                     LF_INVALID_ARGUMENT,
                      gn_lf_get_snapshot_size(instance, &required_bytes));
     SDK_CHECK_STATUS("libfuturo.stubs.capture-snapshot.null",
-                     LF_UNSUPPORTED,
+                     LF_INVALID_ARGUMENT,
                      gn_lf_capture_snapshot(NULL, NULL, 0u));
     SDK_CHECK_STATUS("libfuturo.stubs.capture-snapshot.live",
-                     LF_UNSUPPORTED,
+                     LF_INVALID_ARGUMENT,
                      gn_lf_capture_snapshot(instance, &byte, 1u));
     SDK_CHECK_STATUS("libfuturo.stubs.restore-snapshot.null",
-                     LF_UNSUPPORTED,
+                     LF_INVALID_ARGUMENT,
                      gn_lf_restore_snapshot(NULL, NULL, 0u));
     SDK_CHECK_STATUS("libfuturo.stubs.restore-snapshot.live",
-                     LF_UNSUPPORTED,
+                     LF_INVALID_ARGUMENT,
                      gn_lf_restore_snapshot(instance, &byte, 1u));
     /* The play path is implemented in Phase 18, so set_input and advance
      * validate their arguments instead of reporting an unsupported stub. */
@@ -430,43 +431,70 @@ static void provider_stubs(void) {
                      LF_INVALID_ARGUMENT,
                      gn_lf_load_multi(instance, &multi_request, &load_result,
                                       &detail, sizeof(detail)));
-    SDK_CHECK_STATUS("libfuturo.stubs.save-export.null", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.save-export.null", LF_INVALID_ARGUMENT,
                      gn_lf_save_export_v1(NULL, NULL, 0u, NULL, NULL, 0u,
                                           NULL, 0u));
-    SDK_CHECK_STATUS("libfuturo.stubs.save-export.live", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.save-export.live", LF_INVALID_ARGUMENT,
                      gn_lf_save_export_v1(instance, &byte, 1u, &required_bytes,
                                           &receipt, sizeof(receipt), &detail,
                                           sizeof(detail)));
     SDK_CHECK_STATUS("libfuturo.stubs.save-import-baseline.null",
-                     LF_UNSUPPORTED,
+                     LF_INVALID_ARGUMENT,
                      gn_lf_save_import_baseline_v1(NULL, NULL, 0u, NULL, 0u));
     SDK_CHECK_STATUS("libfuturo.stubs.save-import-baseline.live",
-                     LF_UNSUPPORTED,
+                     LF_INVALID_ARGUMENT,
                      gn_lf_save_import_baseline_v1(instance, &byte, 1u, &detail,
                                                    sizeof(detail)));
-    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.null", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.null", LF_INVALID_ARGUMENT,
                      gn_lf_save_ack_v1(NULL, NULL, 0u, NULL, 0u));
-    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.live", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.live", LF_INVALID_ARGUMENT,
                      gn_lf_save_ack_v1(instance, &receipt, sizeof(receipt),
                                        &detail, sizeof(detail)));
-    SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.null", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.null", LF_INVALID_ARGUMENT,
                      gn_lf_destroy_checked_v1(
                          NULL, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u, NULL, 0u,
                          NULL, 0u));
-    SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.live", LF_UNSUPPORTED,
-                     gn_lf_destroy_checked_v1(
-                         &instance, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
-                         &lifecycle, sizeof(lifecycle), &detail,
-                         sizeof(detail)));
-    SDK_CHECK_STATUS("libfuturo.stubs.unload-checked.null", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.unload-checked.null", LF_INVALID_ARGUMENT,
                      gn_lf_unload_checked_v1(
                          NULL, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u, NULL, 0u,
                          NULL, 0u));
-    SDK_CHECK_STATUS("libfuturo.stubs.unload-checked.live", LF_UNSUPPORTED,
+    /* The never-loaded instance has nothing to discard: a clean checked
+     * unload succeeds with discarded_pending 0 and keeps the handle. */
+    lifecycle.struct_size = sizeof(lifecycle);
+    lifecycle.discarded_pending = UINT32_C(0xffffffff);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.stubs.unload-checked.live", LF_OK,
                      gn_lf_unload_checked_v1(
                          instance, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
                          &lifecycle, sizeof(lifecycle), &detail,
                          sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.stubs.unload-checked.size",
+                  sizeof(lifecycle), lifecycle.struct_size);
+    SDK_CHECK_U64("libfuturo.stubs.unload-checked.pending", 0u,
+                  lifecycle.discarded_pending);
+    SDK_CHECK_TRUE("libfuturo.stubs.unload-checked.handle-still-live",
+                   instance != NULL);
+
+    /* A separate clean instance proves the checked-destroy success route. */
+    lf_instance *checked = NULL;
+    SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.create", LF_OK,
+                     gn_lf_create("glueyneo-mvs-v1", NULL, &checked));
+    SDK_CHECK_TRUE("libfuturo.stubs.destroy-checked.instance",
+                   checked != NULL);
+    gn_lf_lifecycle_result checked_result;
+    memset(&checked_result, 0, sizeof(checked_result));
+    checked_result.struct_size = sizeof(checked_result);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.live", LF_OK,
+                     gn_lf_destroy_checked_v1(
+                         &checked, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+                         &checked_result, sizeof(checked_result), &detail,
+                         sizeof(detail)));
+    SDK_CHECK_TRUE("libfuturo.stubs.destroy-checked.cleared", checked == NULL);
+    SDK_CHECK_U64("libfuturo.stubs.destroy-checked.size",
+                  sizeof(checked_result), checked_result.struct_size);
+    SDK_CHECK_U64("libfuturo.stubs.destroy-checked.pending", 0u,
+                  checked_result.discarded_pending);
     SDK_CHECK_TRUE("libfuturo.stubs.handle-still-live", instance != NULL);
     SDK_CHECK_STATUS("libfuturo.stubs.destroy", LF_OK, gn_lf_destroy(&instance));
 }

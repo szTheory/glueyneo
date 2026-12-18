@@ -57,6 +57,7 @@ static const gn_lf_configuration_entry gn_lf_configurations[] = {
 #define GN_LF_OPERATION_SAVE_EXPORT UINT32_C(8)
 #define GN_LF_OPERATION_SAVE_IMPORT UINT32_C(9)
 #define GN_LF_OPERATION_SAVE_ACK UINT32_C(10)
+#define GN_LF_OPERATION_LIFECYCLE UINT32_C(11)
 
 /* The provider receipt must be a field-for-field native receipt: the adapter
  * copies it without reinterpretation and delegates every equality check to the
@@ -78,6 +79,19 @@ _Static_assert(offsetof(gn_lf_save_receipt, mutation_sequence) ==
 _Static_assert(offsetof(gn_lf_save_receipt, export_sequence) ==
                    offsetof(gn_mvs_save_receipt_v1, export_sequence),
                "provider save receipt export_sequence offset must match native");
+
+/* The provider lifecycle result is the native result record unchanged: the
+ * adapter copies it only after a successful native transition and performs no
+ * policy check of its own. A layout or policy drift is a compile error. */
+_Static_assert(sizeof(gn_lf_lifecycle_result) ==
+                   sizeof(gn_mvs_save_lifecycle_result_v1),
+               "provider lifecycle result size must match native");
+_Static_assert((uint32_t)GN_LF_LIFECYCLE_REQUIRE_RESOLVED ==
+                   (uint32_t)GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED,
+               "provider require-resolved policy must match native");
+_Static_assert((uint32_t)GN_LF_LIFECYCLE_ALLOW_DISCARD ==
+                   (uint32_t)GN_MVS_SAVE_LIFECYCLE_ALLOW_DISCARD,
+               "provider allow-discard policy must match native");
 
 /* The derived per-instance save scope. Two FNV-1a passes over a fixed tag and
  * the explicitly little-endian bytes of the provider record address and the
@@ -511,10 +525,10 @@ GN_LF_API lf_status gn_lf_create(const char *profile_id,
     return LF_OK;
 }
 
-GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
-    if (owned == NULL || *owned == NULL) return LF_INVALID_ARGUMENT;
-    lf_instance *instance = *owned;
-    gn_instance *native = instance->native;
+/* Release the provider record and its per-instance allocations. Only called
+ * after a native checked transition succeeded: on a refusal the native handle,
+ * the record, the RGB24 staging span and the media mirror all stay intact. */
+static void gn_lf_release_instance(lf_instance *instance) {
     lf_deallocate_fn deallocate = instance->deallocate;
     void *allocator_context = instance->allocator_context;
     if (instance->rgb24_staging != NULL) {
@@ -528,8 +542,37 @@ GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
         instance->media_mirror_bytes = 0u;
         instance->media_mirror_valid = 0u;
     }
-    gn_destroy(native);
     deallocate(allocator_context, instance);
+}
+
+GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
+    if (owned == NULL || *owned == NULL) return LF_INVALID_ARGUMENT;
+    lf_instance *instance = *owned;
+    /* The stock destroy carries the frozen profile's implicit
+     * host-work-resolved attestation. Pending core SRAM is refused, never
+     * silently discarded; ALLOW_DISCARD is reachable only through the checked
+     * extension calls. A refusal frees nothing and leaves *owned set. */
+    gn_instance *native = instance->native;
+    gn_mvs_save_lifecycle_result_v1 native_result;
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_result, 0, sizeof(native_result));
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status status = gn_destroy_checked_v1(
+        &native, GN_MVS_SAVE_LIFECYCLE_REQUIRE_RESOLVED, 1u, &native_result,
+        sizeof(native_result), &native_detail, sizeof(native_detail));
+    if (status != GN_STATUS_OK) {
+        const lf_status mapped =
+            native_detail.reason == GN_MVS_SAVE_REASON_NONE
+                ? gn_lf_map_native_status(status)
+                : gn_lf_map_save_reason(native_detail.reason, 0u);
+        /* The record is still live on a refusal, so the provider detail is
+         * safe to write. The released record is never touched after the
+         * successful release below. */
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LIFECYCLE, mapped,
+                         (uint32_t)native_detail.reason, 0u, 0u);
+        return mapped;
+    }
+    gn_lf_release_instance(instance);
     *owned = NULL;
     return LF_OK;
 }
@@ -1870,32 +1913,142 @@ GN_LF_API lf_status gn_lf_save_ack_v1(lf_instance *instance,
     return LF_OK;
 }
 
+/* A caller detail record is optional: null must carry a zero size, and a
+ * non-null record must be exactly the pinned type and naturally aligned. */
+static int gn_lf_detail_args_valid(const gn_lf_error_detail *detail,
+                                   size_t detail_size) {
+    return (detail == NULL && detail_size == 0u) ||
+           (detail != NULL && detail_size == sizeof(gn_lf_error_detail) &&
+            (uintptr_t)detail % (uintptr_t)_Alignof(gn_lf_error_detail) == 0u);
+}
+
+/* Reject every alias among the caller's lifecycle records and the
+ * provider-owned storage before the native transition. `owned` is the caller's
+ * handle slot and is NULL for the unload route. */
+static int gn_lf_lifecycle_overlaps(const lf_instance *instance,
+                                    const void *owned,
+                                    const gn_lf_lifecycle_result *out,
+                                    const gn_lf_error_detail *detail) {
+    if (gn_lf_overlaps_provider(instance, out, sizeof(*out))) return 1;
+    if (detail != NULL &&
+        gn_lf_overlaps_provider(instance, detail, sizeof(*detail)))
+        return 1;
+    if (owned != NULL) {
+        if (gn_lf_range_overlaps(owned, sizeof(lf_instance *), out,
+                                 sizeof(*out)))
+            return 1;
+        if (detail != NULL &&
+            gn_lf_range_overlaps(owned, sizeof(lf_instance *), detail,
+                                 sizeof(*detail)))
+            return 1;
+    }
+    if (detail != NULL &&
+        gn_lf_range_overlaps(out, sizeof(*out), detail, sizeof(*detail)))
+        return 1;
+    return 0;
+}
+
+/* Map a native lifecycle failure through the save-reason table and write both
+ * the provider and the optional caller detail. The caller's result record is
+ * never written on a failure. */
+static lf_status gn_lf_lifecycle_failure(lf_instance *instance,
+                                         gn_lf_error_detail *detail,
+                                         gn_status status,
+                                         const gn_mvs_save_detail_v1 *native) {
+    const lf_status mapped =
+        native->reason == GN_MVS_SAVE_REASON_NONE
+            ? gn_lf_map_native_status(status)
+            : gn_lf_map_save_reason(native->reason, 0u);
+    gn_lf_set_save_detail(instance, GN_LF_OPERATION_LIFECYCLE, detail, mapped,
+                          (uint32_t)native->reason, native->field,
+                          native->offset);
+    return mapped;
+}
+
 GN_LF_API lf_status gn_lf_destroy_checked_v1(
     lf_instance **owned, gn_lf_lifecycle_policy policy,
     uint32_t host_work_resolved, gn_lf_lifecycle_result *out, size_t out_size,
     gn_lf_error_detail *detail, size_t detail_size) {
-    (void)owned;
-    (void)policy;
-    (void)host_work_resolved;
-    (void)out;
-    (void)out_size;
-    (void)detail;
-    (void)detail_size;
-    return LF_UNSUPPORTED;
+    if (owned == NULL || *owned == NULL) return LF_INVALID_ARGUMENT;
+    lf_instance *instance = *owned;
+    if (!gn_lf_detail_args_valid(detail, detail_size) || out == NULL ||
+        out_size != sizeof(gn_lf_lifecycle_result) ||
+        out->struct_size != sizeof(gn_lf_lifecycle_result) ||
+        (uintptr_t)out % (uintptr_t)_Alignof(gn_lf_lifecycle_result) != 0u ||
+        gn_lf_lifecycle_overlaps(instance, owned, out, detail)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LIFECYCLE,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    /* Local native records: a refusal leaves the caller result record and
+     * every provider allocation untouched. */
+    gn_instance *native = instance->native;
+    gn_mvs_save_lifecycle_result_v1 native_result;
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_result, 0, sizeof(native_result));
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status status = gn_destroy_checked_v1(
+        &native, (gn_mvs_save_lifecycle_policy_v1)policy, host_work_resolved,
+        &native_result, sizeof(native_result), &native_detail,
+        sizeof(native_detail));
+    if (status != GN_STATUS_OK)
+        return gn_lf_lifecycle_failure(instance, detail, status,
+                                       &native_detail);
+    const uint32_t discarded_pending = native_result.discarded_pending;
+    gn_lf_release_instance(instance);
+    *owned = NULL;
+    /* The caller record is written only after the native destroy and the
+     * provider release both succeeded. */
+    out->struct_size = (uint32_t)sizeof(gn_lf_lifecycle_result);
+    out->discarded_pending = discarded_pending;
+    return LF_OK;
 }
 
 GN_LF_API lf_status gn_lf_unload_checked_v1(
     lf_instance *instance, gn_lf_lifecycle_policy policy,
     uint32_t host_work_resolved, gn_lf_lifecycle_result *out, size_t out_size,
     gn_lf_error_detail *detail, size_t detail_size) {
-    (void)instance;
-    (void)policy;
-    (void)host_work_resolved;
-    (void)out;
-    (void)out_size;
-    (void)detail;
-    (void)detail_size;
-    return LF_UNSUPPORTED;
+    if (instance == NULL) return LF_INVALID_ARGUMENT;
+    if (!gn_lf_detail_args_valid(detail, detail_size) || out == NULL ||
+        out_size != sizeof(gn_lf_lifecycle_result) ||
+        out->struct_size != sizeof(gn_lf_lifecycle_result) ||
+        (uintptr_t)out % (uintptr_t)_Alignof(gn_lf_lifecycle_result) != 0u ||
+        gn_lf_lifecycle_overlaps(instance, NULL, out, detail)) {
+        gn_lf_set_detail(instance, GN_LF_OPERATION_LIFECYCLE,
+                         LF_INVALID_ARGUMENT,
+                         GN_MVS_SAVE_REASON_INVALID_ARGUMENT, 0u, 0u);
+        return LF_INVALID_ARGUMENT;
+    }
+    gn_mvs_save_lifecycle_result_v1 native_result;
+    gn_mvs_save_detail_v1 native_detail;
+    memset(&native_result, 0, sizeof(native_result));
+    memset(&native_detail, 0, sizeof(native_detail));
+    const gn_status status = gn_unload_checked_v1(
+        instance->native, (gn_mvs_save_lifecycle_policy_v1)policy,
+        host_work_resolved, &native_result, sizeof(native_result),
+        &native_detail, sizeof(native_detail));
+    if (status != GN_STATUS_OK)
+        return gn_lf_lifecycle_failure(instance, detail, status,
+                                       &native_detail);
+    const uint32_t discarded_pending = native_result.discarded_pending;
+    /* A successful unload clears every provider field that describes the
+     * loaded image and starts a fresh guest generation. The RGB24 staging span
+     * and the media mirror stay allocated for the instance lifetime. */
+    instance->loaded = 0u;
+    instance->configuration = 0u;
+    instance->held_input_mask = 0u;
+    instance->cumulative_units = 0u;
+    instance->cumulative_core_ticks = 0u;
+    instance->core_ticks_valid = 0u;
+    instance->audio_capacity_frames = 0u;
+    instance->save_scope_valid = 0u;
+    instance->guest_generation = 1u;
+    instance->media_mirror_valid = 0u;
+    memset(&instance->last_detail, 0, sizeof(instance->last_detail));
+    out->struct_size = (uint32_t)sizeof(gn_lf_lifecycle_result);
+    out->discarded_pending = discarded_pending;
+    return LF_OK;
 }
 
 #if defined(GLUEYNEO_SDK_TEST_HOOKS)

@@ -11,8 +11,12 @@ The document remains the frozen integrator contract. The tree implements the
 Phase 18 play subset through the installed provider: `lf_set_input`,
 `lf_advance`, both video configurations, scalar audio, exact guest time and the
 status mapping. It also implements the stock snapshot size, capture and restore
-mappings as raw GNST pass-through, and the save-topology export, ack and
-baseline import calls over the native receipt lineage. The stock media copy and
+mappings as raw GNST pass-through, the save-topology export, ack and
+baseline import calls over the native receipt lineage, and the checked
+`gn_lf_destroy_checked_v1` and `gn_lf_unload_checked_v1` lifecycle calls over
+the native checked transitions. The stock `lf_destroy` uses
+`REQUIRE_RESOLVED` with the implicit host-work-resolved attestation, so it
+refuses pending core SRAM and keeps the handle usable. The stock media copy and
 import mappings remain unimplemented. The document does not claim that libfuturo
 supports Glueyneo, that an adapter is registered, or that any libfuturo source
 change exists.

@@ -214,6 +214,92 @@ static int save_scope_is_nonzero(const uint8_t scope[16]) {
     return combined != 0u;
 }
 
+/* A counting allocator around libc's malloc/free. The provider record, the
+ * RGB24 staging span and the media mirror all come from these callbacks, so a
+ * balanced pair of counts proves no provider allocation leaked across a
+ * refusal or a successful lifecycle transition. */
+typedef struct {
+    size_t allocations;
+    size_t deallocations;
+} save_allocator;
+
+static void *save_test_allocate(void *context, size_t bytes) {
+    save_allocator *allocator = (save_allocator *)context;
+    void *allocation = malloc(bytes);
+    if (allocation != NULL) ++allocator->allocations;
+    return allocation;
+}
+
+static void save_test_deallocate(void *context, void *allocation) {
+    save_allocator *allocator = (save_allocator *)context;
+    if (allocation != NULL) ++allocator->deallocations;
+    free(allocation);
+}
+
+static lf_status save_create_counted(save_allocator *allocator,
+                                     lf_instance **out) {
+    lf_create_options options;
+    memset(&options, 0, sizeof(options));
+    options.struct_size = sizeof(options);
+    options.allocate = save_test_allocate;
+    options.deallocate = save_test_deallocate;
+    options.allocator_context = allocator;
+    return gn_lf_create(profile_id, &options, out);
+}
+
+/* A caller result record must be pre-initialized with its exact struct size;
+ * the sentinel pending value proves a refusal never writes the record. */
+static void save_lifecycle_result_sentinel(gn_lf_lifecycle_result *result) {
+    result->struct_size = (uint32_t)sizeof(*result);
+    result->discarded_pending = UINT32_C(0xffffffff);
+}
+
+static lf_status save_destroy_checked(lf_instance **instance,
+                                      gn_lf_lifecycle_policy policy,
+                                      uint32_t host_work_resolved,
+                                      gn_lf_lifecycle_result *out,
+                                      gn_lf_error_detail *detail) {
+    return gn_lf_destroy_checked_v1(instance, policy, host_work_resolved, out,
+                                    sizeof(*out), detail, sizeof(*detail));
+}
+
+static lf_status save_unload_checked(lf_instance *instance,
+                                     gn_lf_lifecycle_policy policy,
+                                     uint32_t host_work_resolved,
+                                     gn_lf_lifecycle_result *out,
+                                     gn_lf_error_detail *detail) {
+    return gn_lf_unload_checked_v1(instance, policy, host_work_resolved, out,
+                                   sizeof(*out), detail, sizeof(*detail));
+}
+
+/* Resolve pending core SRAM through the documented host protocol: export the
+ * canonical envelope and ack the exact latest receipt. */
+static lf_status save_resolve_pending(lf_instance *instance) {
+    uint8_t *envelope = save_alloc_bytes(GN_MVS_SAVE_ENVELOPE_V1_BYTES);
+    if (envelope == NULL) return LF_RESOURCE_EXHAUSTED;
+    size_t extent = 0u;
+    gn_lf_save_receipt receipt;
+    gn_lf_error_detail detail;
+    lf_status status = save_export(instance, envelope,
+                                   GN_MVS_SAVE_ENVELOPE_V1_BYTES, &extent,
+                                   &receipt, &detail);
+    if (status == LF_OK) status = save_ack(instance, &receipt, &detail);
+    free(envelope);
+    return status;
+}
+
+/* The only cleanup that cannot leak a dirty instance: an explicit discard with
+ * the host-work-resolved attestation. Used by every audited cleanup below. */
+static void save_discard_instance(lf_instance **instance) {
+    if (instance == NULL || *instance == NULL) return;
+    gn_lf_lifecycle_result result;
+    gn_lf_error_detail detail;
+    save_lifecycle_result_sentinel(&result);
+    memset(&detail, 0, sizeof(detail));
+    (void)save_destroy_checked(instance, GN_LF_LIFECYCLE_ALLOW_DISCARD, 1u,
+                               &result, &detail);
+}
+
 /* The host commit model: export one envelope, copy it to separate staging,
  * read it back byte-for-byte and only then mark the commit complete. Dirty is
  * queried after every step and must remain 1 until the explicit ack. */
@@ -436,7 +522,11 @@ cleanup:
     free(envelope);
     save_buffers_free(&buffers);
     free(bundle);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The final ack above cleared dirty, so the stock destroy is safe; the
+     * asserted status keeps a future refusal from passing silently. */
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.save.topology.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 static void save_snapshot(void) {
@@ -661,8 +751,12 @@ cleanup:
     free(sentinel);
     save_buffers_free(&buffers);
     free(bundle);
-    if (rgb24 != NULL) (void)gn_lf_destroy(&rgb24);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The RGB24 instance never restored, so it stays clean; the round-trip
+     * restore dirtied the default instance and needs the explicit discard. */
+    if (rgb24 != NULL)
+        SDK_CHECK_STATUS("libfuturo.save.snapshot.rgb24-destroy", LF_OK,
+                         gn_lf_destroy(&rgb24));
+    save_discard_instance(&instance);
 }
 
 /* A successful restore starts a new provider progress baseline; a rejected
@@ -765,7 +859,8 @@ cleanup:
     free(capture);
     save_buffers_free(&buffers);
     free(bundle);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The successful restore dirtied the save lineage. */
+    save_discard_instance(&instance);
 }
 
 /* A latched guest fault blocks capture; a clean restore clears the fault and
@@ -853,8 +948,12 @@ cleanup:
     free(fault_buffer);
     save_buffers_free(&buffers);
     free(bundle);
-    if (clean != NULL) (void)gn_lf_destroy(&clean);
-    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
+    /* The clean instance never restored; the faulting instance restored a
+     * clean capture, which dirties the save lineage. */
+    if (clean != NULL)
+        SDK_CHECK_STATUS("libfuturo.save.snapshot.fault.clean-destroy", LF_OK,
+                         gn_lf_destroy(&clean));
+    save_discard_instance(&faulting);
 }
 
 /* Every receipt that is not the exact latest unconsumed receipt of this
@@ -1040,8 +1139,12 @@ cleanup:
     free(envelope);
     save_buffers_free(&buffers);
     free(bundle);
-    if (peer != NULL) (void)gn_lf_destroy(&peer);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The peer wrote A SRAM and exported without acking, so it is dirty; the
+     * primary instance acked after its final reload and is clean. */
+    save_discard_instance(&peer);
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.save.topology.rejections.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 /* Baseline import is a startup operation: it is accepted before the first
@@ -1194,8 +1297,179 @@ cleanup:
     free(envelope);
     save_buffers_free(&buffers);
     free(bundle);
-    if (peer != NULL) (void)gn_lf_destroy(&peer);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* Both instances advanced after a guest SRAM write and never acked. */
+    save_discard_instance(&peer);
+    save_discard_instance(&instance);
+}
+
+/* The checked lifecycle: stock destroy refuses pending core SRAM through the
+ * implicit REQUIRE_RESOLVED policy, the extension calls expose the explicit
+ * policy, and ALLOW_DISCARD is the only route that reports the loss. A refusal
+ * keeps the handle and every provider allocation usable. */
+static void save_lifecycle(void) {
+    SDK_CASE("libfuturo.save.lifecycle");
+    lf_instance *instance = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    save_buffers buffers;
+    memset(&buffers, 0, sizeof(buffers));
+
+    bundle = save_public_bundle(&bundle_size);
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.bundle", bundle != NULL);
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.buffers",
+                   save_buffers_alloc(&buffers));
+    if (buffers.video == NULL || buffers.audio == NULL) goto cleanup;
+
+    /* Input A makes the guest write SRAM on its one execution; the stock
+     * destroy must refuse and keep the handle usable. */
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.input-a", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    lf_run_result result;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    gn_mvs_save_info_v1 info;
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.dirty-query",
+                   save_native_query(instance, &info));
+    SDK_CHECK_U64("libfuturo.save.lifecycle.dirty", 1u, info.dirty);
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.stock-refused",
+                     LF_INVALID_ARGUMENT, gn_lf_destroy(&instance));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.stock-kept", instance != NULL);
+    if (instance == NULL) goto cleanup;
+    const gn_lf_error_detail stock_detail = gn_lf_test_last_detail(instance);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.stock-reason",
+                  GN_MVS_SAVE_REASON_HOST_WORK_PENDING, stock_detail.reason);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.stock-operation", 11u,
+                  stock_detail.operation);
+    /* The refused handle is still usable: resolving the pending work through
+     * the host protocol and destroying again succeeds. */
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.stock-resolve", LF_OK,
+                     save_resolve_pending(instance));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.stock-destroy", LF_OK,
+                     gn_lf_destroy(&instance));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.stock-cleared", instance == NULL);
+
+    /* Checked destroy on a second dirty instance: REQUIRE_RESOLVED and a
+     * missing attestation both refuse without touching the caller result
+     * record or freeing anything; ALLOW_DISCARD with the attestation succeeds
+     * and reports the discarded work. */
+    save_allocator destroy_allocator;
+    memset(&destroy_allocator, 0, sizeof(destroy_allocator));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-create", LF_OK,
+                     save_create_counted(&destroy_allocator, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-input-a", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    gn_lf_lifecycle_result lifecycle;
+    gn_lf_error_detail detail;
+    save_lifecycle_result_sentinel(&lifecycle);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-require-refused",
+                     LF_INVALID_ARGUMENT,
+                     save_destroy_checked(&instance,
+                                          GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+                                          &lifecycle, &detail));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.checked-require-kept",
+                   instance != NULL);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-require-reason",
+                  GN_MVS_SAVE_REASON_HOST_WORK_PENDING, detail.reason);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-require-untouched",
+                  UINT32_C(0xffffffff), lifecycle.discarded_pending);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-require-no-free", 0u,
+                  destroy_allocator.deallocations);
+
+    save_lifecycle_result_sentinel(&lifecycle);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-attestation-refused",
+                     LF_INVALID_ARGUMENT,
+                     save_destroy_checked(&instance,
+                                          GN_LF_LIFECYCLE_ALLOW_DISCARD, 0u,
+                                          &lifecycle, &detail));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.checked-attestation-kept",
+                   instance != NULL);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-attestation-reason",
+                  GN_MVS_SAVE_REASON_HOST_WORK_PENDING, detail.reason);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-attestation-untouched",
+                  UINT32_C(0xffffffff), lifecycle.discarded_pending);
+
+    save_lifecycle_result_sentinel(&lifecycle);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-discard", LF_OK,
+                     save_destroy_checked(&instance,
+                                          GN_LF_LIFECYCLE_ALLOW_DISCARD, 1u,
+                                          &lifecycle, &detail));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.checked-discard-cleared",
+                   instance == NULL);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-discard-size",
+                  sizeof(gn_lf_lifecycle_result), lifecycle.struct_size);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-discard-pending", 1u,
+                  lifecycle.discarded_pending);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.checked-discard-balanced",
+                  (uint64_t)destroy_allocator.allocations,
+                  destroy_allocator.deallocations);
+
+    /* Checked unload: REQUIRE_RESOLVED refuses and the instance keeps
+     * advancing; ALLOW_DISCARD unloads, reports the loss and leaves a handle
+     * that a stock destroy can still release. */
+    save_allocator unload_allocator;
+    memset(&unload_allocator, 0, sizeof(unload_allocator));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-create", LF_OK,
+                     save_create_counted(&unload_allocator, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-input-a", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    save_lifecycle_result_sentinel(&lifecycle);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-refused",
+                     LF_INVALID_ARGUMENT,
+                     save_unload_checked(instance,
+                                         GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+                                         &lifecycle, &detail));
+    SDK_CHECK_U64("libfuturo.save.lifecycle.unload-refused-reason",
+                  GN_MVS_SAVE_REASON_HOST_WORK_PENDING, detail.reason);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.unload-refused-untouched",
+                  UINT32_C(0xffffffff), lifecycle.discarded_pending);
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-advance-after-refusal",
+                     LF_OK, save_advance(instance, &buffers, 1u, &result));
+
+    save_lifecycle_result_sentinel(&lifecycle);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-discard", LF_OK,
+                     save_unload_checked(instance,
+                                         GN_LF_LIFECYCLE_ALLOW_DISCARD, 1u,
+                                         &lifecycle, &detail));
+    SDK_CHECK_U64("libfuturo.save.lifecycle.unload-discard-size",
+                  sizeof(gn_lf_lifecycle_result), lifecycle.struct_size);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.unload-discard-pending", 1u,
+                  lifecycle.discarded_pending);
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-advance-rejected",
+                     LF_INVALID_ARGUMENT,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.unload-destroy", LF_OK,
+                     gn_lf_destroy(&instance));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.unload-cleared",
+                   instance == NULL);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.unload-balanced",
+                  (uint64_t)unload_allocator.allocations,
+                  unload_allocator.deallocations);
+
+cleanup:
+    save_buffers_free(&buffers);
+    free(bundle);
+    if (instance != NULL) save_discard_instance(&instance);
 }
 
 int main(int argc, char **argv) {
@@ -1209,6 +1483,8 @@ int main(int argc, char **argv) {
         RUN_TEST(save_topology);
         RUN_TEST(save_topology_rejections);
         RUN_TEST(save_topology_import);
+    } else if (strcmp(suite, "lifecycle") == 0) {
+        RUN_TEST(save_lifecycle);
     } else {
         (void)fprintf(stderr, "unknown suite: %s\n", suite);
         return 2;

@@ -1877,6 +1877,11 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(libfuturo_save_topology PROPERTIES
     LABELS "sdk-contract;libfuturo" TIMEOUT 300
   )
+  add_test(NAME libfuturo_save_lifecycle
+    COMMAND libfuturo_save_test lifecycle)
+  set_tests_properties(libfuturo_save_lifecycle PROPERTIES
+    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+  )
 
   # Always-on shared-parser audit. It requires the one target-neutral GNMV
   # module in the parser source, a call in libretro and the adapter, no second
