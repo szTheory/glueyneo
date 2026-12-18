@@ -3,10 +3,10 @@
 
 The driver reads GLUEYNEO_LIBFUTURO_PIN at run time. When the variable is
 unset it exits 77, which CTest maps to a skipped test through
-SKIP_RETURN_CODE. When it is set, the path must name the exact pin (a clean Git
-checkout at the pin, or a pristine git-archive extraction whose installed
-header matches the recorded size and digest). The driver never writes into the
-supplied path.
+SKIP_RETURN_CODE. When it is set, the path must name the exact pin: a Git
+checkout at the pin with a clean status and the recorded header size and
+digest, or a pristine git-archive extraction whose installed header matches
+the recorded size and digest. The driver never writes into the supplied path.
 
 Two disposable probes are compiled into the build work directory:
 
@@ -279,6 +279,33 @@ def execute_bounded(
     )
 
 
+def validate_pin_header(pin: Path) -> str | None:
+    """Check the pinned header's size and digest.
+
+    Both the Git-checkout and archive paths use this check. On a checkout the
+    HEAD and clean-status checks alone are bypassable: `git update-index
+    --assume-unchanged` or `--skip-worktree` hides a modified header from
+    `git status --short`. The digest is the authoritative check for the one
+    pin file the probe reads.
+    """
+    header = pin / PIN_HEADER_RELATIVE
+    if header.is_symlink() or not header.is_file():
+        return (
+            "GLUEYNEO_LIBFUTURO_PIN: "
+            f"{PIN_HEADER_RELATIVE} is not a regular file"
+        )
+    size = header.stat().st_size
+    if size != PIN_HEADER_BYTES:
+        return f"{PIN_HEADER_RELATIVE} is {size} bytes, expected {PIN_HEADER_BYTES}"
+    digest = hashlib.sha256(header.read_bytes()).hexdigest()
+    if digest != PIN_HEADER_SHA256:
+        return (
+            f"{PIN_HEADER_RELATIVE} has SHA-256 {digest}, expected "
+            f"{PIN_HEADER_SHA256}"
+        )
+    return None
+
+
 def validate_pin(pin: Path) -> str | None:
     if pin.is_symlink():
         return f"GLUEYNEO_LIBFUTURO_PIN must not be a symlink: {pin}"
@@ -314,26 +341,9 @@ def validate_pin(pin: Path) -> str | None:
             return f"could not read the pin checkout status: {bounded(status.stderr)}"
         if status.stdout.strip():
             return "GLUEYNEO_LIBFUTURO_PIN checkout is not clean"
-        return None
+        return validate_pin_header(pin)
 
-    header = pin / PIN_HEADER_RELATIVE
-    if header.is_symlink() or not header.is_file():
-        return (
-            "GLUEYNEO_LIBFUTURO_PIN is neither a Git checkout nor a pristine "
-            f"extraction: {PIN_HEADER_RELATIVE} is not a regular file"
-        )
-    if header.stat().st_size != PIN_HEADER_BYTES:
-        return (
-            f"{PIN_HEADER_RELATIVE} is {header.stat().st_size} bytes, expected "
-            f"{PIN_HEADER_BYTES}"
-        )
-    digest = hashlib.sha256(header.read_bytes()).hexdigest()
-    if digest != PIN_HEADER_SHA256:
-        return (
-            f"{PIN_HEADER_RELATIVE} has SHA-256 {digest}, expected "
-            f"{PIN_HEADER_SHA256}"
-        )
-    return None
+    return validate_pin_header(pin)
 
 
 def signature_shapes(record) -> tuple[tuple[str, str], ...]:
