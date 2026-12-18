@@ -128,6 +128,10 @@ Postconditions: inputs remain held until changed and clear on a successful load
 or reset; the 20-bit MVS mask maps to the two port records; the profile's
 `input_mask` remains `0x000FFFFF`.
 
+The stock `lf_set_input` call carries the same 20-bit mask, and
+`docs/libfuturo-profile.md` documents that mask's exact bit layout as the
+current integration route. The per-port records above are declarative.
+
 ## Gap 4: MVS 12 MHz cadence
 
 `lf_time_unit` lacks an MVS 12 MHz tick, so `core_ticks` cannot be expressed

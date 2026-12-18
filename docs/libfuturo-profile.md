@@ -70,6 +70,38 @@ a translation unit that includes both headers sees one set of declarations. The
 reverse order is unsupported: including `gn_lf.h` first defines the stock
 records without the pin's guard, and a later `libfuturo.h` redefines them.
 
+### Input mask layout
+
+`input_mask=0x000FFFFF` is the complete 20-bit MVS input mask. Bits 0-9 are
+P1 and coin 1; bits 10-19 are P2 and coin 2:
+
+| Bit | Mask | Input |
+|---|---|---|
+| 0 | `0x00000001` | Coin 1 |
+| 1 | `0x00000002` | P1 Start |
+| 2 | `0x00000004` | P1 Up |
+| 3 | `0x00000008` | P1 Down |
+| 4 | `0x00000010` | P1 Left |
+| 5 | `0x00000020` | P1 Right |
+| 6 | `0x00000040` | P1 A |
+| 7 | `0x00000080` | P1 B |
+| 8 | `0x00000100` | P1 C |
+| 9 | `0x00000200` | P1 D |
+| 10 | `0x00000400` | Coin 2 |
+| 11 | `0x00000800` | P2 Start |
+| 12 | `0x00001000` | P2 Up |
+| 13 | `0x00002000` | P2 Down |
+| 14 | `0x00004000` | P2 Left |
+| 15 | `0x00008000` | P2 Right |
+| 16 | `0x00010000` | P2 A |
+| 17 | `0x00020000` | P2 B |
+| 18 | `0x00040000` | P2 C |
+| 19 | `0x00080000` | P2 D |
+
+The stock `lf_set_input` call carries this mask. The provider header's
+`gn_lf_input_v2` per-port records restate the same mask as two port records;
+the stock call is the current integration route.
+
 ## 2. Coarse status mapping
 
 | `lf_status` | Native result | Rule |
