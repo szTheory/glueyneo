@@ -11,9 +11,13 @@ This proposal does not claim that a libfuturo adapter, registration, source
 change, or paired launch/play/return route exists. It is read-only against the
 pinned revision. No repository URL is included.
 
-The matching provider-side declarations live in `include/glueyneo/gn_lf.h`;
-the effective configuration and `(operation, status, reason)` postconditions are
-in `docs/libfuturo-profile.md`.
+The stock mappings and a subset of the extension calls have matching
+provider-side declarations in `include/glueyneo/gn_lf.h`. The remaining
+upstream calls (`lf_get_snapshot_info`, `lf_save_scope_renew`, and the
+scope-bearing `lf_save_import` form) have no provider-side counterpart in the
+Phase 16 freeze and are deferred to a later provider phase; Gap 6 states the
+mapping. The effective configuration and `(operation, status, reason)`
+postconditions are in `docs/libfuturo-profile.md`.
 
 ## Gap 1: BIOS and multi-span load
 
@@ -266,6 +270,14 @@ are the historical mode. The preserve-current route is additive through
 `gn_state_restore_v2` (a Phase 19 target), and a mode-bearing entry point is
 deferred to a later provider phase. The two modes remain distinct native
 contracts and are proven separately.
+
+Provider-side mapping: `lf_save_export` maps to `gn_lf_save_export_v1`,
+`lf_save_ack` maps to `gn_lf_save_ack_v1`, and the baseline `lf_save_import`
+maps to `gn_lf_save_import_baseline_v1`, which takes no scope parameter and
+uses the current scope. `lf_get_snapshot_info`, `lf_save_scope_renew`, and the
+scope-bearing `lf_save_import` form have no provider-side counterpart in the
+Phase 16 freeze and are deferred; the provider header declares the record
+types for naming but not those calls.
 
 ## Gap 7: Error detail
 
