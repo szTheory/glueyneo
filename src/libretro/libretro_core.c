@@ -4,6 +4,7 @@
 #include "glueyneo_build_identity.h"
 #include "../sdk_private.h"
 #include "../host/mvs_archive.h"
+#include "../mvs/mvs_bundle.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -519,6 +520,25 @@ static bool reject_mvs(const char *message) {
     return false;
 }
 
+/* Map the shared parser's stable reason back to the exact strings this
+ * frontend has always emitted. NOT_BUNDLE is not rejected here; libretro
+ * falls through to its diagnostic GNFX path instead. */
+static const char *mvs_bundle_reject_message(gn_mvs_bundle_reason reason) {
+    switch (reason) {
+    case GN_MVS_BUNDLE_REASON_LIMIT:
+    case GN_MVS_BUNDLE_REASON_UNSUPPORTED_PROFILE:
+        return "glueyneo: MVS bundle rejected: unsupported profile";
+    case GN_MVS_BUNDLE_REASON_MISSING_AUDIO_BIOS:
+        return "glueyneo: MVS bundle rejected: missing audio BIOS";
+    case GN_MVS_BUNDLE_REASON_MALFORMED:
+    case GN_MVS_BUNDLE_REASON_INVALID_ARGUMENT:
+    case GN_MVS_BUNDLE_REASON_NOT_BUNDLE:
+    case GN_MVS_BUNDLE_REASON_NONE:
+    default:
+        return "glueyneo: MVS bundle rejected: malformed";
+    }
+}
+
 static void unload_instance(void) {
 #ifdef GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS
     continuation_incomplete();
@@ -954,63 +974,15 @@ static const char *content_file_path(const struct retro_game_info *game,
 static bool load_content_buffer(const uint8_t *content, size_t content_size) {
     if (instance != NULL || content == NULL || environment_cb == NULL)
         return false;
-    if (content_size >= 16u && memcmp(content, "GNMV", 4u) == 0) {
-        const uint32_t version = read_u32_be(content + 4u);
-        const uint32_t profile = read_u32_be(content + 8u);
-        const uint32_t count = read_u32_be(content + 12u);
-        const int is_v3 = version == GN_MVS_MANIFEST_VERSION_ZOOM;
-        const int is_lb2 = profile == GN_MVS_PROFILE_LB2;
-        const int is_generic = profile == GN_MVS_PROFILE_GENERIC;
-        const size_t media_limit = is_lb2 ? GN_MVS_LB2_MAX_MEDIA_BYTES
-                                         : GN_MVS_MAX_MEDIA_BYTES;
-        if ((profile != GN_MVS_PROFILE_MSX && !is_lb2 && !is_generic) ||
-            !((version == GN_MVS_MANIFEST_VERSION_LEGACY &&
-               count == GN_MVS_LEGACY_REGIONS) ||
-              (version == GN_MVS_MANIFEST_VERSION &&
-               count == GN_MVS_MAX_REGIONS) ||
-              (is_v3 && (count == GN_MVS_V3_MAX_REGIONS - 1u ||
-                         count == GN_MVS_V3_MAX_REGIONS))) ||
-            ((is_lb2 || is_generic) &&
-             (!is_v3 || count != GN_MVS_V3_MAX_REGIONS)) ||
-            content_size > media_limit + 16u +
-                         GN_MVS_V3_MAX_REGIONS * 12u)
-            return reject_mvs("glueyneo: MVS bundle rejected: unsupported profile");
-        gn_mvs_manifest manifest;
-        gn_mvs_manifest_v3 manifest_v3;
-        memset(&manifest, 0, sizeof(manifest));
-        memset(&manifest_v3, 0, sizeof(manifest_v3));
-        gn_mvs_region *regions = is_v3 ? manifest_v3.regions : manifest.regions;
-        if (is_v3) {
-            manifest_v3.version = version;
-            manifest_v3.profile = profile;
-            manifest_v3.region_count = count;
-        } else {
-            manifest.version = version;
-            manifest.profile = profile;
-            manifest.region_count = count;
-        }
-        size_t cursor = 16u;
-        for (size_t index = 0u; index < count; ++index) {
-            if (cursor > content_size || content_size - cursor < 12u)
-                return reject_mvs("glueyneo: MVS bundle rejected: malformed");
-            const uint32_t role = read_u32_be(content + cursor);
-            const uint32_t high = read_u32_be(content + cursor + 4u);
-            const uint32_t low = read_u32_be(content + cursor + 8u);
-            if (high != 0u)
-                return reject_mvs("glueyneo: MVS bundle rejected: malformed");
-            const size_t region_size = (size_t)low;
-            cursor += 12u;
-            if (region_size == 0u || region_size > content_size - cursor)
-                return reject_mvs("glueyneo: MVS bundle rejected: malformed");
-            regions[index] = (gn_mvs_region){
-                (gn_mvs_region_role)role, content + cursor, region_size,
-                region_size, GN_MVS_LAYOUT_LINEAR};
-            cursor += region_size;
-        }
-        if (cursor != content_size)
-            return reject_mvs("glueyneo: MVS bundle rejected: malformed");
-        if (version == GN_MVS_MANIFEST_VERSION_LEGACY)
-            return reject_mvs("glueyneo: MVS bundle rejected: missing audio BIOS");
+    gn_mvs_manifest_v3 manifest_v3;
+    gn_mvs_bundle_reason reason = GN_MVS_BUNDLE_REASON_NONE;
+    const gn_status parsed =
+        gn_mvs_bundle_parse(content, content_size, &manifest_v3, &reason);
+    if (parsed != GN_STATUS_OK && reason != GN_MVS_BUNDLE_REASON_NOT_BUNDLE)
+        return reject_mvs(mvs_bundle_reject_message(reason));
+    if (parsed == GN_STATUS_OK) {
+        const bool is_v3 =
+            manifest_v3.version == GN_MVS_MANIFEST_VERSION_ZOOM;
         enum retro_pixel_format pixel_format = RETRO_PIXEL_FORMAT_XRGB8888;
         /* A frontend that cannot supply XRGB8888 rejects the load before the
          * native core is touched. */
@@ -1020,9 +992,19 @@ static bool load_content_buffer(const uint8_t *content, size_t content_size) {
             instance = NULL;
             return reject_mvs("glueyneo: MVS bundle rejected: allocation failed");
         }
-        const gn_status loaded = is_v3
-            ? gn_load_mvs_v3(instance, &manifest_v3)
-            : gn_load_mvs(instance, &manifest);
+        gn_status loaded;
+        if (is_v3) {
+            loaded = gn_load_mvs_v3(instance, &manifest_v3);
+        } else {
+            gn_mvs_manifest manifest;
+            memset(&manifest, 0, sizeof(manifest));
+            manifest.version = manifest_v3.version;
+            manifest.profile = manifest_v3.profile;
+            manifest.region_count = manifest_v3.region_count;
+            memcpy(manifest.regions, manifest_v3.regions,
+                   manifest_v3.region_count * sizeof(manifest.regions[0]));
+            loaded = gn_load_mvs(instance, &manifest);
+        }
         if (loaded != GN_STATUS_OK) {
             unload_instance();
             return reject_mvs(loaded == GN_STATUS_OUT_OF_MEMORY
@@ -1067,6 +1049,7 @@ static bool load_content_buffer(const uint8_t *content, size_t content_size) {
         log_mvs_outcome(RETRO_LOG_INFO, "glueyneo: MVS bundle loaded");
         return true;
     }
+    /* Not a GNMV bundle: the diagnostic GNFX content below still loads. */
     if (content_size != (size_t)GNFX_CONTENT_SIZE)
         return reject_mvs(
             "glueyneo: Diagnostic content has an unsupported size. Check the file and retry.");

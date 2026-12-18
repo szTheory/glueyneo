@@ -193,6 +193,23 @@ else()
 endif()
 glueyneo_apply_sdk_sanitizer(glueyneo_mvs_archive)
 
+# Target-neutral zero-copy GNMV parser shared by the libretro frontend and the
+# provider adapter. It has no zlib, filesystem or native-runtime dependency.
+add_library(glueyneo_mvs_bundle STATIC src/mvs/mvs_bundle.c)
+target_compile_features(glueyneo_mvs_bundle PRIVATE c_std_17)
+target_include_directories(glueyneo_mvs_bundle PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set_target_properties(glueyneo_mvs_bundle PROPERTIES C_STANDARD 17
+  C_STANDARD_REQUIRED YES C_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON
+  C_VISIBILITY_PRESET hidden)
+if(MSVC)
+  target_compile_options(glueyneo_mvs_bundle PRIVATE /W4 /WX)
+else()
+  target_compile_options(glueyneo_mvs_bundle PRIVATE
+    -Wall -Wextra -Wpedantic -Werror)
+endif()
+glueyneo_apply_sdk_sanitizer(glueyneo_mvs_bundle)
+
 if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
@@ -330,7 +347,7 @@ target_include_directories(glueyneo_libretro PRIVATE
 )
 glueyneo_use_build_identity(glueyneo_libretro)
 target_link_libraries(glueyneo_libretro PRIVATE
-  glueyneo_runtime_static glueyneo_mvs_archive)
+  glueyneo_runtime_static glueyneo_mvs_archive glueyneo_mvs_bundle)
 install(TARGETS glueyneo_libretro
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
   RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
