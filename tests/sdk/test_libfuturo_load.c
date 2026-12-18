@@ -216,7 +216,11 @@ static void load_single_span(void) {
 
 cleanup:
     free(bundle);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The single-span suite never advances the guest, so the stock destroy is
+     * safe; the asserted status keeps a refusal from passing silently. */
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.load.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 typedef struct {
@@ -475,7 +479,11 @@ static void load_multi_route(void) {
 
 cleanup:
     load_multi_fixture_free(&fixture);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The multi-span suite loads but never advances, so the stock destroy is
+     * safe; the asserted status keeps a refusal from passing silently. */
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.load-multi.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 /* A rejected load must leave the caller result payload, the native state
@@ -514,6 +522,11 @@ static void load_failed_preservation(void) {
     uint8_t *state = NULL;
     size_t state_size = 0u;
     size_t state_capacity = 0u;
+    uint8_t *snapshot = NULL;
+    uint8_t *before_image = NULL;
+    uint8_t *after_image = NULL;
+    load_multi_fixture replacement;
+    memset(&replacement, 0, sizeof(replacement));
     gn_test_save_observation before;
     lf_load_result result;
     lf_load_result sentinel;
@@ -648,10 +661,88 @@ static void load_failed_preservation(void) {
                    load_preservation_holds(instance, native, &result, &sentinel,
                                            state, state_size, &before));
 
+    /* A dirty save lineage refuses replacement through the multi-span route
+     * with the exact host-work-pending reason. A successful restore of the
+     * instance's own captured state is the documented way to dirty the
+     * lineage without executing the guest. */
+    size_t snapshot_size = 0u;
+    SDK_CHECK_STATUS("libfuturo.preservation.snapshot-size", LF_OK,
+                     gn_lf_get_snapshot_size(instance, &snapshot_size));
+    snapshot = (uint8_t *)malloc(snapshot_size);
+    SDK_CHECK_TRUE("libfuturo.preservation.snapshot-buffer",
+                   snapshot != NULL);
+    if (snapshot == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.preservation.snapshot-capture", LF_OK,
+                     gn_lf_capture_snapshot(instance, snapshot,
+                                            snapshot_size));
+    SDK_CHECK_STATUS("libfuturo.preservation.snapshot-restore", LF_OK,
+                     gn_lf_restore_snapshot(instance, snapshot,
+                                            snapshot_size));
+
+    SDK_CHECK_TRUE("libfuturo.preservation.replacement-fixture",
+                   load_multi_fixture_build(&replacement));
+    if (replacement.game == NULL || replacement.bios == NULL) goto cleanup;
+    gn_lf_load_span replacement_spans[3];
+    load_multi_span_pair(replacement_spans, &replacement);
+    gn_lf_load_request_v2 replacement_request;
+    memset(&replacement_request, 0, sizeof(replacement_request));
+    replacement_request.struct_size = sizeof(replacement_request);
+    replacement_request.spans = replacement_spans;
+    replacement_request.span_count = 2u;
+    replacement_request.configuration_id = configuration_id;
+
+    before_image = (uint8_t *)malloc(snapshot_size);
+    after_image = (uint8_t *)malloc(snapshot_size);
+    SDK_CHECK_TRUE("libfuturo.preservation.replacement-image-buffers",
+                   before_image != NULL && after_image != NULL);
+    if (before_image == NULL || after_image == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.preservation.replacement-image-before", LF_OK,
+                     gn_lf_capture_snapshot(instance, before_image,
+                                            snapshot_size));
+    result = sentinel;
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.preservation.multi-host-work-pending",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_load_multi(instance, &replacement_request, &result,
+                                      &detail, sizeof(detail)));
+    SDK_CHECK_U64("libfuturo.preservation.multi-host-work-pending-reason",
+                  GN_MVS_SAVE_REASON_HOST_WORK_PENDING, detail.reason);
+    SDK_CHECK_TRUE("libfuturo.preservation.multi-host-work-pending-preserved",
+                   load_result_payload_is_sentinel(&result, &sentinel));
+    SDK_CHECK_STATUS("libfuturo.preservation.replacement-image-after", LF_OK,
+                     gn_lf_capture_snapshot(instance, after_image,
+                                            snapshot_size));
+    SDK_CHECK_TRUE("libfuturo.preservation.replacement-image-identical",
+                   memcmp(before_image, after_image, snapshot_size) == 0);
+    size_t still_required = 0u;
+    SDK_CHECK_STATUS("libfuturo.preservation.replacement-handle-usable", LF_OK,
+                     gn_lf_get_snapshot_size(instance, &still_required));
+    SDK_CHECK_U64("libfuturo.preservation.replacement-handle-size",
+                  snapshot_size, still_required);
+
 cleanup:
+    free(after_image);
+    free(before_image);
+    free(snapshot);
+    load_multi_fixture_free(&replacement);
     free(state);
     free(bundle);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The successful self-restore in the replacement case dirtied the save
+     * lineage; only the explicit discard can release this instance. A clean
+     * early exit still succeeds through the same call. */
+    if (instance != NULL) {
+        gn_lf_lifecycle_result lifecycle;
+        gn_lf_error_detail lifecycle_detail;
+        memset(&lifecycle, 0, sizeof(lifecycle));
+        lifecycle.struct_size = sizeof(lifecycle);
+        memset(&lifecycle_detail, 0, sizeof(lifecycle_detail));
+        SDK_CHECK_STATUS(
+            "libfuturo.preservation.discard", LF_OK,
+            gn_lf_destroy_checked_v1(&instance, GN_LF_LIFECYCLE_ALLOW_DISCARD,
+                                     1u, &lifecycle, sizeof(lifecycle),
+                                     &lifecycle_detail,
+                                     sizeof(lifecycle_detail)));
+    }
 }
 
 int main(int argc, char **argv) {

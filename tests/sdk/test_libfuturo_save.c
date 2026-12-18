@@ -1311,6 +1311,9 @@ static void save_lifecycle(void) {
     lf_instance *instance = NULL;
     uint8_t *bundle = NULL;
     size_t bundle_size = 0u;
+    uint8_t *before_state = NULL;
+    uint8_t *after_state = NULL;
+    size_t state_capacity = 0u;
     save_buffers buffers;
     memset(&buffers, 0, sizeof(buffers));
 
@@ -1466,7 +1469,66 @@ static void save_lifecycle(void) {
                   (uint64_t)unload_allocator.allocations,
                   unload_allocator.deallocations);
 
+    /* Replacement refuses pending core SRAM: the refused load leaves a
+     * byte-identical native capture and a handle that still advances. */
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-create", LF_OK,
+                     gn_lf_create(profile_id, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-load", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-input-a", LF_OK,
+                     save_set_input(instance, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-advance", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    gn_instance *const native = gn_lf_test_native_instance(instance);
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.replace-native", native != NULL);
+    if (native == NULL) goto cleanup;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(native, &state_capacity));
+    before_state = (uint8_t *)save_alloc_bytes(state_capacity);
+    after_state = (uint8_t *)save_alloc_bytes(state_capacity);
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.replace-state-buffers",
+                   before_state != NULL && after_state != NULL);
+    if (before_state == NULL || after_state == NULL) goto cleanup;
+    size_t before_written = 0u;
+    gn_state_detail_v1 state_detail;
+    memset(&state_detail, 0, sizeof(state_detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-capture",
+                     GN_STATUS_OK,
+                     gn_state_capture_v1(native, before_state, state_capacity,
+                                         &before_written, &state_detail,
+                                         sizeof(state_detail)));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-refused",
+                     LF_INVALID_ARGUMENT,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.replace-kept", instance != NULL);
+    if (instance == NULL) goto cleanup;
+    const gn_lf_error_detail replace_detail = gn_lf_test_last_detail(instance);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.replace-reason",
+                  GN_MVS_SAVE_REASON_HOST_WORK_PENDING, replace_detail.reason);
+    size_t after_written = 0u;
+    memset(&state_detail, 0, sizeof(state_detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-recapture",
+                     GN_STATUS_OK,
+                     gn_state_capture_v1(native, after_state, state_capacity,
+                                         &after_written, &state_detail,
+                                         sizeof(state_detail)));
+    SDK_CHECK_U64("libfuturo.save.lifecycle.replace-extent", before_written,
+                  after_written);
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.replace-identical",
+                   memcmp(before_state, after_state, state_capacity) == 0);
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-usable", LF_OK,
+                     save_advance(instance, &buffers, 1u, &result));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-resolve", LF_OK,
+                     save_resolve_pending(instance));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-reload", LF_OK,
+                     save_load_public(instance, bundle, bundle_size));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.replace-destroy", LF_OK,
+                     gn_lf_destroy(&instance));
+
 cleanup:
+    free(after_state);
+    free(before_state);
     save_buffers_free(&buffers);
     free(bundle);
     if (instance != NULL) save_discard_instance(&instance);

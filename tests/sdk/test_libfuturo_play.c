@@ -247,7 +247,10 @@ static lf_instance *play_video_instance(const uint8_t *bundle,
     if (play_load_config(instance, bundle, bundle_size, configuration) !=
             LF_OK ||
         !play_seed_backdrop(gn_lf_test_native_instance(instance))) {
-        (void)gn_lf_destroy(&instance);
+        /* The helper never advances, so a refusal here would be a bug; the
+         * asserted status makes that visible instead of leaking. */
+        SDK_CHECK_STATUS("libfuturo.play.video-instance.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
         return NULL;
     }
     return instance;
@@ -547,7 +550,11 @@ static void play_smoke(void) {
 cleanup:
     play_buffers_free(&buffers);
     free(bundle);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The fixture's first execution ran with P1 Start only, which does not
+     * match the A or B write branch, so the instance is clean. */
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.smoke.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 static void play_input(void) {
@@ -644,7 +651,11 @@ static void play_input(void) {
 cleanup:
     play_buffers_free(&buffers);
     free(bundle);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* The first guest execution ran with the full supported mask, which does
+     * not match the fixture's A or B write branch, so the instance is clean. */
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.input.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 typedef struct {
@@ -942,7 +953,10 @@ cleanup:
     play_state_free(&baseline);
     play_buffers_free(&buffers);
     free(bundle);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* No input is held, so the guest takes its no-write branch. */
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.limits.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 static void play_video(void) {
@@ -1153,12 +1167,26 @@ cleanup:
     play_video_buffer_free(&default_buffer);
     free(fault_bundle);
     free(bundle);
-    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
-    if (native_instance != NULL) (void)gn_lf_destroy(&native_instance);
-    if (rgb24_padded != NULL) (void)gn_lf_destroy(&rgb24_padded);
-    if (rgb24_single != NULL) (void)gn_lf_destroy(&rgb24_single);
-    if (default_padded != NULL) (void)gn_lf_destroy(&default_padded);
-    if (default_single != NULL) (void)gn_lf_destroy(&default_single);
+    /* Every instance below either never advanced or advanced without a guest
+     * SRAM write, so the stock destroy must succeed. */
+    if (faulting != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.video.faulting-destroy", LF_OK,
+                         gn_lf_destroy(&faulting));
+    if (native_instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.video.native-destroy", LF_OK,
+                         gn_lf_destroy(&native_instance));
+    if (rgb24_padded != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.video.rgb24-padded-destroy", LF_OK,
+                         gn_lf_destroy(&rgb24_padded));
+    if (rgb24_single != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.video.rgb24-single-destroy", LF_OK,
+                         gn_lf_destroy(&rgb24_single));
+    if (default_padded != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.video.default-padded-destroy", LF_OK,
+                         gn_lf_destroy(&default_padded));
+    if (default_single != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.video.default-single-destroy", LF_OK,
+                         gn_lf_destroy(&default_single));
 }
 
 static void play_audio(void) {
@@ -1346,9 +1374,16 @@ cleanup:
     play_buffers_free(&discard_buffers);
     play_buffers_free(&buffers);
     free(bundle);
-    if (discard != NULL) (void)gn_lf_destroy(&discard);
-    if (reference != NULL) (void)gn_lf_destroy(&reference);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* No input is held in this suite, so no guest SRAM write occurred. */
+    if (discard != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.audio.discard-destroy", LF_OK,
+                         gn_lf_destroy(&discard));
+    if (reference != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.audio.reference-destroy", LF_OK,
+                         gn_lf_destroy(&reference));
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.audio.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 static void play_time(void) {
@@ -1526,10 +1561,19 @@ cleanup:
     play_video_buffer_free(&buffer);
     free(fault_bundle);
     free(bundle);
-    if (fault_reference != NULL) (void)gn_lf_destroy(&fault_reference);
-    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
-    if (reference != NULL) (void)gn_lf_destroy(&reference);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* No input is held in this suite, so no guest SRAM write occurred. */
+    if (fault_reference != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.time.fault-reference-destroy", LF_OK,
+                         gn_lf_destroy(&fault_reference));
+    if (faulting != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.time.faulting-destroy", LF_OK,
+                         gn_lf_destroy(&faulting));
+    if (reference != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.time.reference-destroy", LF_OK,
+                         gn_lf_destroy(&reference));
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.time.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 /* Every native status, state reason and save reason has exactly one coarse
@@ -1843,10 +1887,19 @@ cleanup:
     play_buffers_free(&buffers);
     free(fault_bundle);
     free(bundle);
-    if (erroring != NULL) (void)gn_lf_destroy(&erroring);
-    if (fault_reference != NULL) (void)gn_lf_destroy(&fault_reference);
-    if (faulting != NULL) (void)gn_lf_destroy(&faulting);
-    if (instance != NULL) (void)gn_lf_destroy(&instance);
+    /* No input is held in this suite, so no guest SRAM write occurred. */
+    if (erroring != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.status.erroring-destroy", LF_OK,
+                         gn_lf_destroy(&erroring));
+    if (fault_reference != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.status.fault-reference-destroy",
+                         LF_OK, gn_lf_destroy(&fault_reference));
+    if (faulting != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.status.faulting-destroy", LF_OK,
+                         gn_lf_destroy(&faulting));
+    if (instance != NULL)
+        SDK_CHECK_STATUS("libfuturo.play.status.destroy", LF_OK,
+                         gn_lf_destroy(&instance));
 }
 
 int main(int argc, char **argv) {
