@@ -3323,7 +3323,7 @@ def suite_save() -> dict[str, Any]:
     result = run([
         "ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
         "--no-tests=error", "--parallel", str(SAVE_CTEST_WORKERS),
-        "-R", "^sdk_save_(api|receipts|lifecycle|registration|process|host_faults|recovery)$",
+        "-R", "^sdk_save_(api|receipts|lifecycle|restore_modes|registration|process|host_faults|recovery)$",
     ], timeout=900)
     observed = validate_save_ctest_output(
         result.stdout, host_supported=host_supported, identity=identity)
