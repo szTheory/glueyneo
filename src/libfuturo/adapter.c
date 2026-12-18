@@ -643,19 +643,20 @@ GN_LF_API lf_status gn_lf_get_capability(const char *profile_id,
         capability > LF_CAP_CONCURRENT_USE) {
         return LF_INVALID_ARGUMENT;
     }
-    /* Phase 18 implements the play path: logical input, bounded frame
-     * execution, software video and audio. In-memory media copy, snapshots,
-     * hardware video and concurrent use remain unsupported. Both
-     * configurations report the same answers. */
+    /* Phase 19 implements the play path plus snapshots and in-memory media
+     * copy: logical input, bounded frame execution, software video, audio, the
+     * stock snapshot size/capture/restore mappings and the stock media
+     * copy/import mappings. Hardware video and concurrent use remain
+     * unsupported. Both configurations report the same answers. */
     switch (capability) {
         case LF_CAP_LOGICAL_INPUT:
         case LF_CAP_BOUNDED_EXECUTION:
         case LF_CAP_SOFTWARE_VIDEO:
         case LF_CAP_AUDIO:
-            *supported = 1u;
-            break;
         case LF_CAP_IN_MEMORY_MEDIA_COPY:
         case LF_CAP_SNAPSHOT:
+            *supported = 1u;
+            break;
         case LF_CAP_HARDWARE_VIDEO:
         case LF_CAP_CONCURRENT_USE:
         default:
@@ -1600,14 +1601,17 @@ GN_LF_API lf_status gn_lf_extension_query(uint32_t extension_id,
     }
     out->struct_size = (uint32_t)sizeof(gn_lf_extension_info);
     out->extension_id = extension_id;
-    /* Phase 18 implements the multi-span BIOS load, the MVS cadence and the
-     * XRGB8888 video extension. Multi-region media, input ports, save
-     * topology, public error detail and lifecycle policy remain unsupported:
-     * the private detail record has no public query. */
+    /* Phase 19 implements the multi-span BIOS load, the MVS cadence, the
+     * XRGB8888 video extension, the save topology and the checked lifecycle
+     * policy. Multi-region media, input ports and the public error-detail
+     * query remain unsupported. `behavior_revision` stays 1: these queries
+     * signal the implemented surface. */
     switch (extension_id) {
         case GN_LF_EXTENSION_BIOS_MULTI_SPAN_LOAD:
         case GN_LF_EXTENSION_MVS_CADENCE:
         case GN_LF_EXTENSION_XRGB8888:
+        case GN_LF_EXTENSION_SAVE_TOPOLOGY:
+        case GN_LF_EXTENSION_LIFECYCLE_POLICY:
             out->version = 1u;
             out->supported = 1u;
             break;

@@ -160,18 +160,18 @@ static void provider_profile(void) {
 }
 
 static void provider_queries(void) {
-    /* Phase 18 advertises exactly the implemented play subset. */
+    /* Phase 19 advertises the play path plus snapshots and media copy. */
     static const uint32_t expected_capabilities[8] = {
         1u, 1u, 1u, 1u, /* input, bounded execution, software video, audio */
-        0u, 0u, 0u, 0u  /* media copy, snapshot, hardware video, concurrent */
+        1u, 1u, 0u, 0u  /* media copy, snapshot, hardware video, concurrent */
     };
     static const uint32_t expected_extensions[8] = {
-        1u, 0u, 0u, 1u, 1u, 0u, 0u, 0u
+        1u, 0u, 0u, 1u, 1u, 1u, 0u, 1u
         /* multi-span, multi-region, input ports, cadence, XRGB8888,
          * save topology, error detail, lifecycle policy */
     };
 
-    SDK_CASE("libfuturo.capability.phase18");
+    SDK_CASE("libfuturo.capability.phase19");
     for (int capability = 1; capability <= 8; ++capability) {
         uint32_t supported = 2u;
         uint32_t rgb24_supported = 2u;
@@ -210,7 +210,7 @@ static void provider_queries(void) {
                      gn_lf_get_capability(NULL, "glueyneo-mvs-v2",
                                           LF_CAP_LOGICAL_INPUT, &supported));
 
-    SDK_CASE("libfuturo.extension.phase18");
+    SDK_CASE("libfuturo.extension.phase19");
     for (uint32_t id = 1u; id <= 8u; ++id) {
         gn_lf_extension_info info;
         memset(&info, 0, sizeof(info));
@@ -416,14 +416,26 @@ static void provider_stubs(void) {
                      gn_lf_advance(NULL, NULL, NULL));
     SDK_CHECK_STATUS("libfuturo.stubs.advance.live", LF_INVALID_ARGUMENT,
                      gn_lf_advance(instance, &run_request, &run_result));
-    SDK_CHECK_STATUS("libfuturo.stubs.copy-media.null", LF_UNSUPPORTED,
+    /* Media copy and import are implemented in Phase 19, so they validate
+     * their arguments and the live image state instead of reporting an
+     * unsupported stub. */
+    SDK_CHECK_STATUS("libfuturo.stubs.copy-media.null", LF_INVALID_ARGUMENT,
                      gn_lf_copy_media(NULL, NULL, 0u, NULL));
-    SDK_CHECK_STATUS("libfuturo.stubs.copy-media.live", LF_UNSUPPORTED,
+    media_info.struct_size = sizeof(media_info) - 1u;
+    SDK_CHECK_STATUS("libfuturo.stubs.copy-media.wrong-size",
+                     LF_INVALID_ARGUMENT,
                      gn_lf_copy_media(instance, &byte, 1u, &media_info));
-    SDK_CHECK_STATUS("libfuturo.stubs.import-media.null", LF_UNSUPPORTED,
+    media_info.struct_size = sizeof(media_info);
+    SDK_CHECK_STATUS("libfuturo.stubs.copy-media.live", LF_INVALID_ARGUMENT,
+                     gn_lf_copy_media(instance, &byte, 1u, &media_info));
+    SDK_CHECK_STATUS("libfuturo.stubs.import-media.null", LF_INVALID_ARGUMENT,
                      gn_lf_import_media(NULL, NULL, NULL, 0u));
-    SDK_CHECK_STATUS("libfuturo.stubs.import-media.live", LF_UNSUPPORTED,
+    SDK_CHECK_STATUS("libfuturo.stubs.import-media.wrong-identity",
+                     LF_INVALID_ARGUMENT,
                      gn_lf_import_media(instance, "media", &byte, 1u));
+    SDK_CHECK_STATUS("libfuturo.stubs.import-media.live", LF_INVALID_ARGUMENT,
+                     gn_lf_import_media(instance, "glueyneo-mvs-sram-v1",
+                                        &byte, 1u));
     SDK_CHECK_STATUS("libfuturo.load-arguments.multi-null",
                      LF_INVALID_ARGUMENT,
                      gn_lf_load_multi(NULL, NULL, NULL, NULL, 0u));
@@ -445,11 +457,31 @@ static void provider_stubs(void) {
                      LF_INVALID_ARGUMENT,
                      gn_lf_save_import_baseline_v1(instance, &byte, 1u, &detail,
                                                    sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-export.null-receipt",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_export_v1(instance, &byte, 1u,
+                                          &required_bytes, NULL, 0u, &detail,
+                                          sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-export.wrong-receipt-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_export_v1(instance, &byte, 1u,
+                                          &required_bytes, &receipt,
+                                          sizeof(receipt) - 1u, &detail,
+                                          sizeof(detail)));
     SDK_CHECK_STATUS("libfuturo.stubs.save-ack.null", LF_INVALID_ARGUMENT,
                      gn_lf_save_ack_v1(NULL, NULL, 0u, NULL, 0u));
     SDK_CHECK_STATUS("libfuturo.stubs.save-ack.live", LF_INVALID_ARGUMENT,
                      gn_lf_save_ack_v1(instance, &receipt, sizeof(receipt),
                                        &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.null-receipt",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_ack_v1(instance, NULL, sizeof(receipt),
+                                       &detail, sizeof(detail)));
+    SDK_CHECK_STATUS("libfuturo.stubs.save-ack.wrong-receipt-size",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_save_ack_v1(instance, &receipt,
+                                       sizeof(receipt) - 1u, &detail,
+                                       sizeof(detail)));
     SDK_CHECK_STATUS("libfuturo.stubs.destroy-checked.null", LF_INVALID_ARGUMENT,
                      gn_lf_destroy_checked_v1(
                          NULL, GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u, NULL, 0u,

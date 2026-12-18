@@ -10,16 +10,16 @@ the save-topology rules.
 The document remains the frozen integrator contract. The tree implements the
 Phase 18 play subset through the installed provider: `lf_set_input`,
 `lf_advance`, both video configurations, scalar audio, exact guest time and the
-status mapping. It also implements the stock snapshot size, capture and restore
-mappings as raw GNST pass-through, the save-topology export, ack and
-baseline import calls over the native receipt lineage, and the checked
-`gn_lf_destroy_checked_v1` and `gn_lf_unload_checked_v1` lifecycle calls over
-the native checked transitions. The stock `lf_destroy` uses
-`REQUIRE_RESOLVED` with the implicit host-work-resolved attestation, so it
-refuses pending core SRAM and keeps the handle usable. The stock media copy and
-import mappings remain unimplemented. The document does not claim that libfuturo
-supports Glueyneo, that an adapter is registered, or that any libfuturo source
-change exists.
+status mapping. Phase 19 implements the stock snapshot size, capture and
+restore mappings as raw GNST pass-through, the stock media copy and import
+mappings, the save-topology export, ack and baseline import calls over the
+native receipt lineage, and the checked `gn_lf_destroy_checked_v1` and
+`gn_lf_unload_checked_v1` lifecycle calls over the native checked transitions.
+All twelve stock mappings are functional on the opaque handle. The stock
+`lf_destroy` uses `REQUIRE_RESOLVED` with the implicit host-work-resolved
+attestation, so it refuses pending core SRAM and keeps the handle usable. The
+document does not claim that libfuturo supports Glueyneo, that an adapter is
+registered, or that any libfuturo source change exists.
 
 Sources are cited as `libfuturo@3986194fecd41c8e45f7cf0e6d9f2b618898d567:<path>`
 and as paths in this repository. No repository URL is included.
@@ -167,8 +167,8 @@ non-advance calls. The detail names the exact native reason, for example
 | `lf_set_input` | `LF_OK` | `LF_INVALID_ARGUMENT` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_INVALID_STATE` | Inputs remain held until changed and clear on a successful load or reset. |
 | `lf_load` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_LIMIT_EXCEEDED`, `LF_UNSUPPORTED`, `LF_RESOURCE_EXHAUSTED` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY`, `GN_MVS_SAVE_REASON_CAPACITY` | A failed or rejected load leaves the live image unchanged and does not advance the guest; the stock single-span request cannot carry a BIOS set, so the extension is required. |
 | `lf_advance` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_BUFFER_TOO_SMALL`, `LF_UNSUPPORTED` | `GN_STATE_REASON_INVALID_ARGUMENT`, `GN_STATE_REASON_ACTIVE_CALL`, `GN_STATE_REASON_CAPACITY` | Invalid requests fail before guest mutation; an unsupported render profile returns `LF_UNSUPPORTED`; a short video or audio buffer returns `LF_BUFFER_TOO_SMALL` and writes no pixel or sample; a guest CPU fault is `LF_STOP_CORE_HALTED` in `stop_reason`; progress counters are exact. |
-| `lf_copy_media` | `LF_OK` | `LF_BUFFER_TOO_SMALL`, `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_MVS_SAVE_REASON_CAPACITY`, `GN_MVS_SAVE_REASON_INVALID_STATE`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY` | Copies the exact loaded span; a short capacity writes nothing; the copy is independent of later calls. |
-| `lf_import_media` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_LIMIT_EXCEEDED`, `LF_UNSUPPORTED` | `GN_MVS_SAVE_REASON_STARTUP_CLOSED`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY`, `GN_MVS_SAVE_REASON_INTEGRITY`, `GN_MVS_SAVE_REASON_CAPACITY` | Allowed after a successful load and before the first positive guest advance; a rejected import copies no bytes. |
+| `lf_copy_media` | `LF_OK` | `LF_BUFFER_TOO_SMALL`, `LF_INVALID_ARGUMENT`, `LF_UNSUPPORTED` | `GN_MVS_SAVE_REASON_CAPACITY`, `GN_MVS_SAVE_REASON_INVALID_STATE`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY` | Writes the exact 65,632-byte GNSV v1 envelope and reports the `glueyneo-mvs-sram-v1` identity, the 65,632-byte extent and the current `guest_generation`; a short capacity writes nothing and leaves the caller record untouched. The copy is a native export, so it advances export lineage and supersedes an unconsumed extension receipt. |
+| `lf_import_media` | `LF_OK` | `LF_INVALID_ARGUMENT`, `LF_LIMIT_EXCEEDED`, `LF_UNSUPPORTED` | `GN_MVS_SAVE_REASON_STARTUP_CLOSED`, `GN_MVS_SAVE_REASON_MEDIA_IDENTITY`, `GN_MVS_SAVE_REASON_INTEGRITY`, `GN_MVS_SAVE_REASON_CAPACITY` | Requires the exact `glueyneo-mvs-sram-v1` identity. Allowed after a successful load and before the first positive guest advance; a rejected import copies no bytes and changes no generation. |
 
 ## 4. Save topology
 
@@ -235,6 +235,36 @@ names are `GN_MVS_SAVE_REASON_STALE_RECEIPT`,
 `GN_MVS_SAVE_REASON_STARTUP_CLOSED`, `GN_MVS_SAVE_REASON_HOST_WORK_PENDING` and
 `GN_MVS_SAVE_REASON_CAPACITY`. The host owns serialization, staging, commit
 decisions, exact reopen and readback, and acknowledgments.
+
+### Stock media copy, identity and `guest_generation`
+
+The provider save scope is derived per instance from the provider record
+address, the load epoch and a fixed tag, and is bound once per load. It is not a
+durable identity: a reload derives a different scope, so a pre-reload receipt
+cannot match. The scope lives only for the provider instance lifetime; a host
+that recreates the instance must re-export.
+
+Stock `lf_copy_media` maps to the native `gn_mvs_save_export_v1`, not to a
+separate read-only copy. It therefore advances `export_sequence` and supersedes
+an unconsumed extension receipt. A host must not interleave stock copy with the
+extension export/ack flow: a receipt captured before a stock copy acks as
+`GN_MVS_SAVE_REASON_STALE_RECEIPT`, and the dirty state is retained. The copied
+span is the canonical 65,632-byte GNSV v1 envelope with the provider-defined
+identity `glueyneo-mvs-sram-v1` and extent 65,632 bytes.
+
+`guest_generation` is a per-load payload-change counter, not a native identity.
+It is 1 immediately after a successful load. The first observation after load
+establishes the per-instance 65,536-byte SRAM mirror without incrementing; every
+later observation increments it by exactly one when the observed payload differs
+from the mirror, stays unchanged when the bytes are identical, and saturates at
+`UINT64_MAX`. It is independent of the native `save_id` and the receipt's
+`load_generation`.
+
+Stock `lf_import_media` maps to the native baseline import and requires the same
+`glueyneo-mvs-sram-v1` identity. It is a startup operation: it is accepted
+before the first positive advance and refused afterwards with
+`GN_MVS_SAVE_REASON_STARTUP_CLOSED`. A rejected import copies no SRAM and
+changes no generation.
 
 `gn_state_restore_v2` is implemented in the current native header with
 `GN_STATE_RESTORE_HISTORICAL_SRAM` (1) and

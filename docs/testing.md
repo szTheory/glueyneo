@@ -229,8 +229,8 @@ the exact 20-bit mask, and `lf_advance` produces one frame for the default
 `glueyneo-mvs-v1` XRGB8888 configuration and the opt-in
 `glueyneo-mvs-v1-rgb24` configuration, with scalar `int16_t` audio and guest
 time summed from the native elapsed cycles. Snapshot capture, media copy and
-durable-save operations remain unsupported until Phase 19. The profile and its
-both configurations are documented in
+durable-save operations are implemented by Phase 19 and documented in the
+profile. The profile and its both configurations are documented in
 [`docs/libfuturo-profile.md`](libfuturo-profile.md).
 
 The play CTests are `libfuturo_play_smoke`, `libfuturo_play_input`,
@@ -242,6 +242,25 @@ scalar audio and discard paths, exact guest time including a partial fault
 frame, and the exhaustive status/reason mapping with the guest-halt result.
 `libfuturo_contract` additionally enforces that the profile names both
 configurations and the corrected `max_guest_units` value.
+
+## Phase 19 provider save lane
+
+The installed provider implements the Phase 19 snapshot and save topology:
+stock snapshot size/capture/restore as raw GNST pass-through, stock media
+copy/import with the `glueyneo-mvs-sram-v1` identity, the save-topology
+export/ack/baseline-import calls over the native receipt lineage, and the
+checked destroy/unload lifecycle. All twelve stock mappings are functional, and
+the capability and extension queries advertise exactly that surface with
+`behavior_revision` still 1.
+
+The provider save CTests are `libfuturo_save_snapshot`,
+`libfuturo_save_topology`, `libfuturo_save_lifecycle` and
+`libfuturo_save_stock`. `libfuturo_save_stock` calls every stock mapping with a
+valid request, proves the media identity, the 65,632-byte extent and the
+payload-change `guest_generation` rule including its saturation, and proves that
+a stock copy supersedes a pre-copy receipt. `libfuturo_lifecycle` asserts the
+Phase 19 capability and extension tables and the implemented-call argument
+contracts.
 
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 

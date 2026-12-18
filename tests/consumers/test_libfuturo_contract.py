@@ -262,6 +262,30 @@ class LibfuturoContractTests(unittest.TestCase):
         self.assertIn("gn_state_restore_v1", self.profile)
         self.assertIn("never patched", self.profile)
 
+    def test_profile_records_stock_media_copy_and_generation(self) -> None:
+        """Phase 19 implements the stock copy/import mappings and their rules.
+
+        The identity, the payload-change generation rule and the
+        non-interleaving rule are host-visible contracts, so the profile must
+        state them together with the implemented status.
+        """
+        self.assertIn("Phase 19 implements", self.profile)
+        self.assertIn(
+            "All twelve stock mappings are functional", self.profile
+        )
+        self.assertNotIn("remain unimplemented", self.profile)
+        self.assertIn("glueyneo-mvs-sram-v1", self.profile)
+        self.assertIn("guest_generation", self.profile)
+        self.assertIn("payload-change counter", self.profile)
+        self.assertIn("first observation after load", self.profile)
+        self.assertIn("saturates at", self.profile)
+        self.assertIn("must not interleave", self.profile)
+        self.assertIn("GN_MVS_SAVE_REASON_STALE_RECEIPT", self.profile)
+        # The v1 native contract stays unchanged and GNST bytes are never
+        # patched to emulate a provider behavior.
+        self.assertIn("gn_state_restore_v1", self.profile)
+        self.assertIn("never patched", self.profile)
+
     def test_profile_records_include_order(self) -> None:
         lowered = self.profile.lower()
         self.assertIn("include `libfuturo.h` first", lowered)

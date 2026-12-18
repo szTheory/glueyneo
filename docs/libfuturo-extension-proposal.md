@@ -305,9 +305,10 @@ proven separately.
 `lf_save_mode` is reserved for a mode-bearing import or restore entry point. No
 frozen provider call takes a mode: the stock restore and baseline import paths
 are the historical mode. The preserve-current route is additive through
-`gn_state_restore_v2` (a Phase 19 target), and a mode-bearing entry point is
-deferred to a later provider phase. The two modes remain distinct native
-contracts and are proven separately.
+`gn_state_restore_v2`, which is implemented natively in this tree. The provider
+still exposes only the historical mode, so a mode-bearing provider entry point
+remains deferred to a later provider phase. The two modes remain distinct
+native contracts and are proven separately.
 
 Provider-side mapping: `lf_save_export` maps to `gn_lf_save_export_v1` and
 `lf_save_ack` maps to `gn_lf_save_ack_v1`. The stock `lf_import_media` call maps
