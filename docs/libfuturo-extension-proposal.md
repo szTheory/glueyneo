@@ -209,6 +209,17 @@ typedef struct lf_save_receipt {
   uint64_t export_sequence;
 } lf_save_receipt;
 
+/* Defined here, before its first use in document order. Gap 7 adds only the
+ * lf_get_error_detail query, so applying the blocks in order compiles. */
+typedef struct lf_error_detail {
+  uint32_t struct_size;
+  uint32_t operation;
+  lf_status status;
+  uint32_t reason;
+  uint32_t field;
+  uint32_t offset;
+} lf_error_detail;
+
 lf_status lf_save_export(lf_instance *instance, void *destination,
                          size_t capacity_bytes, size_t *extent_bytes,
                          lf_save_receipt *receipt, size_t receipt_size,
@@ -253,15 +264,8 @@ reasons.
 Exact change:
 
 ```c
-typedef struct lf_error_detail {
-  uint32_t struct_size;
-  uint32_t operation;
-  lf_status status;
-  uint32_t reason;
-  uint32_t field;
-  uint32_t offset;
-} lf_error_detail;
-
+/* lf_error_detail is defined in Gap 6 so the proposal applies in document
+ * order. This gap adds only the query that returns it. */
 lf_status lf_get_error_detail(lf_instance *instance, lf_error_detail *out,
                               size_t out_size);
 ```
