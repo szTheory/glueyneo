@@ -495,6 +495,33 @@ def stage_sdk_guide_documents(source_root: Path, destination: Path) -> None:
         shutil.copy2(source_root / "docs" / guide, destination / guide)
 
 
+def materialize_sdk_links(root: Path) -> None:
+    """Replace installed version symlinks with regular copies so archives stay link-free.
+
+    CMake installs a versioned shared library as one real file plus SOVERSION and
+    linker-name symlinks. The release archive contract rejects links, so the SDK
+    tree copies each link's resolved bytes in place before the tree is scanned or
+    archived. Links that escape the tree or do not resolve to a regular file fail
+    closed.
+    """
+    resolved_root = root.resolve(strict=True)
+    links = [path for path in root.rglob("*") if path.is_symlink()]
+    for path in sorted(links):
+        try:
+            target = path.resolve(strict=True)
+        except OSError as error:
+            raise ReleaseError(
+                f"release tree link does not resolve: {path.relative_to(root).as_posix()}") from error
+        if not target.is_relative_to(resolved_root) or not target.is_file():
+            raise ReleaseError(
+                f"release tree link escapes or is not a regular file: {path.relative_to(root).as_posix()}")
+        data = target.read_bytes()
+        executable = bool(target.stat().st_mode & 0o111)
+        path.unlink()
+        path.write_bytes(data)
+        path.chmod(0o755 if executable else 0o644)
+
+
 def build_archives(repo: Path, commit: str, output_dir: Path,
                    workspace_dir: Path | None = None,
                    source_archive: Path | None = None) -> dict[str, object]:
@@ -548,6 +575,7 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
                 install_command.extend(["--config", "Release"])
             run(build_command, cwd=source_root)
             run(install_command, cwd=source_root)
+        materialize_sdk_links(sdk_root)
         shutil.copy2(source_root / "README.md", sdk_root / "README.md")
         shutil.copy2(source_root / "LICENSE", sdk_root / "LICENSE")
         stage_sdk_guide_documents(source_root, sdk_root / "docs")
