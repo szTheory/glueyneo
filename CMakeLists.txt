@@ -2266,6 +2266,21 @@ if(GLUEYNEO_BUILD_TESTS)
     FIXTURES_REQUIRED "lf_harness_results"
   )
 
+  # Always-on controls for the opt-in private wrapper. These run without any
+  # private media and prove refusal, permission, redaction and path-free
+  # console behavior. The wrapper itself is never a CI dependency.
+  add_test(NAME libfuturo_harness_private
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_private.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(libfuturo_harness_private PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)

@@ -467,6 +467,45 @@ runs and the symbol half is recorded as unsupported; the CTest then exits 77.
 ctest --preset sdk-debug -R '^libfuturo_link_audit$' --output-on-failure
 ```
 
+### Opt-in private Last Blade 2 wrapper
+
+`tests/sdk/run_lf_harness_private.py` is the only route for private Last Blade 2
+evidence. It is never a CI dependency and no CI job supplies private media. Both
+input ZIP spans must resolve inside the ignored `<root>/local` tree; a symlink,
+non-regular file, missing file or file above 64 MiB is refused. The wrapper
+creates `<root>/local/qualification/20-lf-harness-<run-id>/` at `0o700` and every
+file at `0o600` with exclusive creation and `O_NOFOLLOW` where the platform
+provides it. Child output is redacted with `tools/private_paths.py` and scanned
+before any write; a surviving private path refuses the write.
+
+The wrapper runs the built `lf_harness` `private-zip` mode, which loads a BIOS
+span and a PROGRAM span through the proposed `lf_load_v2` dispatcher (the
+installed `gn_lf_load_multi` route), runs a deterministic eight-frame
+Coin1/P1 Start/P1 A schedule, captures and restores a snapshot, exports and acks
+a save through the host model, and destroys through the checked lifecycle. The
+console prints only `lf-harness-private` and `pass`, `fail` or
+`blocked_or_unknown`.
+
+The local receipt records the outcome, case inventory, assertion count, source
+revision, provider and harness SHA-256, trace SHA-256 and the unadmitted booleans
+from `git check-ignore` (must succeed), `git ls-files --error-unmatch` (must
+fail) and `python3 tools/public_content.py --root .` (must pass). No private
+path, media hash or media byte enters a tracked file.
+
+```sh
+python3 tests/sdk/run_lf_harness_private.py \
+  --root . --run-id local-check \
+  --game local/lastblad.zip --bios local/neogeo.zip
+```
+
+`libfuturo_harness_private` is the always-on control. It runs without any
+private media and proves the refusal, permission, redaction and path-free
+console behavior:
+
+```sh
+ctest --preset sdk-debug -R '^libfuturo_harness_private$' --output-on-failure
+```
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:

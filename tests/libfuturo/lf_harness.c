@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #ifndef GLUEYNEO_SOURCE_REVISION
 #define GLUEYNEO_SOURCE_REVISION "unknown"
@@ -53,6 +54,13 @@ static const uint8_t lf_harness_expected_sram[LF_HOST_SRAM_COUNT] = {
 static char lf_harness_output_dir[1024];
 static char lf_harness_channel[16] = "gnst";
 static char lf_harness_witness_path[1100];
+static char lf_harness_game_path[1100];
+static char lf_harness_bios_path[1100];
+
+/* The opt-in private route accepts two caller-supplied ZIP spans. Both inputs
+ * are bounded to 64 MiB, must be regular files and are never printed. */
+#define LF_PRIVATE_MAX_BYTES ((uintmax_t)64u * 1024u * 1024u)
+#define LF_PRIVATE_FRAME_BUDGET 8u
 
 #define LF_HARNESS_XRGB_EXTENT \
     ((uint64_t)LF_HOST_VIDEO_WIDTH * (uint64_t)LF_HOST_VIDEO_HEIGHT * \
@@ -1240,6 +1248,293 @@ static void lf_harness_two_instance(void) {
     lf_host_bundle_free(bundle);
 }
 
+/* Opt-in private route. This mode never prints a path: it reads two
+ * caller-supplied ZIP spans, loads them through the proposed lf_load_v2
+ * dispatcher (the installed gn_lf_load_multi route), runs a deterministic
+ * eight-frame Coin1/P1 Start/P1 A schedule, exercises the snapshot/save/checked
+ * lifecycle topology and writes only path-free evidence into the caller's
+ * output directory. */
+static int lf_harness_private_regular(const char *path, uintmax_t *out_size) {
+    if (path == NULL || path[0] == '\0') return 0;
+#if defined(_WIN32)
+    struct _stat64 info;
+    memset(&info, 0, sizeof(info));
+    if (_stat64(path, &info) != 0 || (info.st_mode & _S_IFREG) == 0) return 0;
+#else
+    struct stat info;
+    memset(&info, 0, sizeof(info));
+    if (lstat(path, &info) != 0 || !S_ISREG(info.st_mode)) return 0;
+#endif
+    if (info.st_size <= 0 || (uintmax_t)info.st_size > LF_PRIVATE_MAX_BYTES)
+        return 0;
+    if (out_size != NULL) *out_size = (uintmax_t)info.st_size;
+    return 1;
+}
+
+static uint32_t lf_harness_private_schedule(uint32_t frame) {
+    switch (frame) {
+        case 0u:
+            return GN_MVS_INPUT_COIN1;
+        case 1u:
+            return GN_MVS_INPUT_P1_START;
+        case 2u:
+        case 3u:
+            return GN_MVS_INPUT_P1_A;
+        default:
+            return 0u;
+    }
+}
+
+static int lf_harness_write_private_meta(const char *path, int outcome,
+                                         uint64_t frames,
+                                         uint64_t snapshot_bytes,
+                                         uint64_t save_bytes, int destroyed) {
+    char text[512];
+    const int length = snprintf(
+        text, sizeof(text),
+        "{\"schema_version\":1,\"mode\":\"private-zip\","
+        "\"outcome\":\"%s\",\"cases\":%llu,\"assertions\":%llu,"
+        "\"frames\":%llu,\"snapshot_bytes\":%llu,\"save_bytes\":%llu,"
+        "\"destroyed\":%s}\n",
+        outcome != 0 ? "pass" : "fail", (unsigned long long)sdk_cases,
+        (unsigned long long)sdk_assertions, (unsigned long long)frames,
+        (unsigned long long)snapshot_bytes, (unsigned long long)save_bytes,
+        destroyed != 0 ? "true" : "false");
+    if (length < 0 || (size_t)length >= sizeof(text)) return 0;
+    return lf_host_write_file(path, text, (size_t)length);
+}
+
+static void lf_harness_private_zip(void) {
+    uint8_t *game = NULL;
+    uint8_t *bios = NULL;
+    size_t game_size = 0u;
+    size_t bios_size = 0u;
+    size_t game_read = 0u;
+    size_t bios_read = 0u;
+    lf_instance *instance = NULL;
+    lf_host_buffers buffers;
+    lf_trace trace;
+    int trace_open = 0;
+    uint8_t *snapshot = NULL;
+    size_t snapshot_size = 0u;
+    size_t save_extent = 0u;
+    uint8_t sram[LF_HOST_SRAM_COUNT];
+    char path_trace[1100];
+    char path_meta[1100];
+    uintmax_t game_declared = 0u;
+    uintmax_t bios_declared = 0u;
+    uint64_t previous_ticks = 0u;
+    int destroyed = 0;
+    memset(&buffers, 0, sizeof(buffers));
+    memset(&trace, 0, sizeof(trace));
+    memset(sram, 0, sizeof(sram));
+    (void)snprintf(path_trace, sizeof(path_trace), "%s/private.trace",
+                   lf_harness_output_dir);
+    (void)snprintf(path_meta, sizeof(path_meta), "%s/private.json",
+                   lf_harness_output_dir);
+
+    SDK_CASE("lf.harness.private-zip");
+
+    SDK_CHECK_TRUE("lf.harness.private-zip.game-regular",
+                   lf_harness_private_regular(lf_harness_game_path,
+                                              &game_declared));
+    SDK_CHECK_TRUE("lf.harness.private-zip.bios-regular",
+                   lf_harness_private_regular(lf_harness_bios_path,
+                                              &bios_declared));
+    if (game_declared == 0u || bios_declared == 0u) goto cleanup;
+    game_size = (size_t)game_declared;
+    bios_size = (size_t)bios_declared;
+    game = (uint8_t *)malloc(game_size);
+    bios = (uint8_t *)malloc(bios_size);
+    SDK_CHECK_TRUE("lf.harness.private-zip.allocated",
+                   game != NULL && bios != NULL);
+    if (game == NULL || bios == NULL) goto cleanup;
+    SDK_CHECK_TRUE("lf.harness.private-zip.game-read",
+                   lf_host_read_file(lf_harness_game_path, game, game_size,
+                                     game_size, &game_read) &&
+                       game_read == game_size);
+    SDK_CHECK_TRUE("lf.harness.private-zip.bios-read",
+                   lf_host_read_file(lf_harness_bios_path, bios, bios_size,
+                                     bios_size, &bios_read) &&
+                       bios_read == bios_size);
+    if (game_read != game_size || bios_read != bios_size) goto cleanup;
+
+    SDK_CHECK_STATUS("lf.harness.private-zip.create", LF_OK,
+                     lf_create(LF_HARNESS_PROFILE_ID, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+
+    gn_lf_load_span spans[2];
+    memset(spans, 0, sizeof(spans));
+    spans[0].struct_size = sizeof(spans[0]);
+    spans[0].role = GN_LF_REGION_BIOS;
+    spans[0].data = bios;
+    spans[0].size_bytes = bios_size;
+    spans[1].struct_size = sizeof(spans[1]);
+    spans[1].role = GN_LF_REGION_PROGRAM;
+    spans[1].data = game;
+    spans[1].size_bytes = game_size;
+
+    gn_lf_load_request_v2 load;
+    memset(&load, 0, sizeof(load));
+    load.struct_size = sizeof(load);
+    load.spans = spans;
+    load.span_count = 2u;
+    load.configuration_id = LF_HARNESS_XRGB_ID;
+    lf_load_result loaded;
+    gn_lf_error_detail detail;
+    memset(&loaded, 0, sizeof(loaded));
+    loaded.struct_size = sizeof(loaded);
+    memset(&detail, 0, sizeof(detail));
+    detail.struct_size = sizeof(detail);
+    SDK_CHECK_STATUS("lf.harness.private-zip.load", LF_OK,
+                     lf_load_v2(instance, &load, &loaded, &detail,
+                                sizeof(detail)));
+    SDK_CHECK_U64("lf.harness.private-zip.load.loaded", 1u, loaded.loaded);
+    SDK_CHECK_TRUE(
+        "lf.harness.private-zip.load.effective-configuration",
+        loaded.effective_configuration_id != NULL &&
+            strcmp(loaded.effective_configuration_id, LF_HARNESS_XRGB_ID) == 0);
+    if (loaded.loaded != 1u) goto cleanup;
+
+    SDK_CHECK_TRUE("lf.harness.private-zip.buffers",
+                   lf_host_buffers_init(&buffers, LF_HOST_XRGB_STRIDE,
+                                        LF_HOST_XRGB_STRIDE,
+                                        LF_HOST_AUDIO_SAMPLES));
+    if (buffers.video == NULL) goto cleanup;
+    SDK_CHECK_TRUE("lf.harness.private-zip.trace.open",
+                   lf_trace_open(&trace, path_trace));
+    trace_open = trace.file != NULL;
+    if (trace_open == 0) goto cleanup;
+    SDK_CHECK_TRUE("lf.harness.private-zip.trace.config",
+                   lf_trace_config(&trace, LF_HARNESS_XRGB_ID));
+
+    for (uint32_t frame = 0u; frame < LF_PRIVATE_FRAME_BUDGET; ++frame) {
+        const uint32_t buttons = lf_harness_private_schedule(frame);
+        lf_input input;
+        memset(&input, 0, sizeof(input));
+        input.struct_size = sizeof(input);
+        input.buttons = buttons;
+        SDK_CHECK_STATUS("lf.harness.private-zip.input", LF_OK,
+                         lf_set_input(instance, &input));
+
+        lf_run_request request;
+        lf_host_frame_request(&buffers, 1u, &request);
+        lf_run_result result;
+        memset(&result, 0, sizeof(result));
+        result.struct_size = sizeof(result);
+        SDK_CHECK_STATUS("lf.harness.private-zip.advance", LF_OK,
+                         lf_advance(instance, &request, &result));
+        SDK_CHECK_U64("lf.harness.private-zip.advance.requested", 1u,
+                      result.requested_units);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.actual", 1u,
+                      result.actual_units);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.overshoot", 0u,
+                      result.overshoot_units);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.sampled", buttons,
+                      result.sampled_buttons);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.video-valid", 1u,
+                      result.video_valid);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.audio-valid", 1u,
+                      result.audio_valid);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.video-extent",
+                      LF_HARNESS_XRGB_EXTENT, result.video_extent_bytes);
+        SDK_CHECK_TRUE("lf.harness.private-zip.advance.audio-positive",
+                       result.audio_produced_samples > 0u);
+        SDK_CHECK_TRUE("lf.harness.private-zip.advance.audio-bounded",
+                       result.audio_produced_samples <= LF_HOST_AUDIO_SAMPLES);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.cumulative-units",
+                      frame + 1u, result.cumulative_units);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.core-ticks-valid", 1u,
+                      result.core_ticks_valid);
+        SDK_CHECK_U64("lf.harness.private-zip.advance.stop",
+                      LF_STOP_BUDGET_REACHED, result.stop_reason);
+        SDK_CHECK_TRUE("lf.harness.private-zip.advance.ticks-increment",
+                       result.cumulative_core_ticks > previous_ticks);
+        previous_ticks = result.cumulative_core_ticks;
+
+        lf_trace_record record;
+        memset(&record, 0, sizeof(record));
+        record.phase = LF_TRACE_PHASE_ADVANCE;
+        record.status = (uint32_t)LF_OK;
+        record.requested = 1u;
+        record.actual = 1u;
+        record.sampled = buttons;
+        record.video_valid = 1u;
+        record.audio_valid = 1u;
+        record.video_extent = LF_HARNESS_XRGB_EXTENT;
+        record.audio_samples = result.audio_produced_samples;
+        record.units = result.cumulative_units;
+        record.core_ticks = result.cumulative_core_ticks;
+        record.core_ticks_valid = result.core_ticks_valid;
+        record.stop = (uint64_t)result.stop_reason;
+        record.has_video_xrgb = 1;
+        record.video_xrgb = lf_trace_video_digest(
+            buffers.video, LF_HOST_XRGB_STRIDE, LF_HOST_XRGB_STRIDE,
+            LF_HOST_VIDEO_HEIGHT);
+        record.has_audio = 1;
+        record.audio = lf_trace_audio_digest(
+            buffers.audio, result.audio_produced_samples);
+        SDK_CHECK_TRUE("lf.harness.private-zip.trace.advance",
+                       lf_trace_write(&trace, &record));
+    }
+
+    SDK_CHECK_TRUE("lf.harness.private-zip.snapshot.capture",
+                   lf_host_snapshot_capture(instance, &snapshot,
+                                            &snapshot_size));
+    if (snapshot == NULL) goto cleanup;
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_SNAPSHOT, LF_OK);
+    SDK_CHECK_STATUS("lf.harness.private-zip.snapshot.restore", LF_OK,
+                     lf_restore_snapshot(instance, snapshot, snapshot_size));
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_RESTORE, LF_OK);
+
+    gn_lf_save_receipt receipt;
+    SDK_CHECK_TRUE("lf.harness.private-zip.save.export",
+                   lf_host_save_export(instance, &buffers, &receipt,
+                                       &save_extent));
+    SDK_CHECK_U64("lf.harness.private-zip.save.extent", LF_HOST_SAVE_CAPACITY,
+                  save_extent);
+    SDK_CHECK_TRUE("lf.harness.private-zip.save.sram-read",
+                   lf_host_save_read_sram(buffers.save_envelope, save_extent,
+                                          sram));
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_SAVE, LF_OK);
+    SDK_CHECK_TRUE("lf.harness.private-zip.save.ack",
+                   lf_host_save_ack(instance, &receipt));
+
+    gn_lf_lifecycle_result lifecycle;
+    memset(&lifecycle, 0, sizeof(lifecycle));
+    lifecycle.struct_size = (uint32_t)sizeof(lifecycle);
+    memset(&detail, 0, sizeof(detail));
+    detail.struct_size = sizeof(detail);
+    SDK_CHECK_STATUS("lf.harness.private-zip.destroy", LF_OK,
+                     lf_destroy_v2(&instance, GN_LF_LIFECYCLE_ALLOW_DISCARD,
+                                   1u, &lifecycle, sizeof(lifecycle),
+                                   &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("lf.harness.private-zip.destroyed", instance == NULL);
+    destroyed = instance == NULL;
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_DESTROY, LF_OK);
+
+    SDK_CHECK_TRUE("lf.harness.private-zip.trace.sram",
+                   lf_trace_sram(&trace, sram));
+
+cleanup:
+    if (instance != NULL)
+        SDK_CHECK_STATUS("lf.harness.private-zip.destroy.cleanup", LF_OK,
+                         lf_destroy(&instance));
+    if (trace_open != 0)
+        SDK_CHECK_TRUE("lf.harness.private-zip.trace.close",
+                       lf_trace_close(&trace));
+    SDK_CHECK_TRUE("lf.harness.private-zip.meta",
+                   lf_harness_write_private_meta(path_meta,
+                                                 sdk_assertions > 0u,
+                                                 LF_PRIVATE_FRAME_BUDGET,
+                                                 snapshot_size, save_extent,
+                                                 destroyed));
+    lf_host_snapshot_free(snapshot);
+    lf_host_buffers_free(&buffers);
+    free(game);
+    free(bios);
+}
+
 int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "sequence";
     const char *output = NULL;
@@ -1256,13 +1551,24 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[index], "--witness") == 0) {
             witness = argv[index + 1];
             ++index;
+        } else if (strcmp(argv[index], "--game") == 0) {
+            (void)snprintf(lf_harness_game_path,
+                           sizeof(lf_harness_game_path), "%s",
+                           argv[index + 1]);
+            ++index;
+        } else if (strcmp(argv[index], "--bios") == 0) {
+            (void)snprintf(lf_harness_bios_path,
+                           sizeof(lf_harness_bios_path), "%s",
+                           argv[index + 1]);
+            ++index;
         }
     }
     if (output == NULL) {
         (void)fprintf(stderr,
-                      "usage: lf_harness <sequence|two-instance|process-export|"
-                      "process-control|process-import> --output-dir <directory>"
-                      " [--channel gnst|gnsv] [--witness <path>]\n");
+                      "usage: lf_harness <sequence|two-instance|private-zip|"
+                      "process-export|process-control|process-import> "
+                      "--output-dir <directory> [--channel gnst|gnsv] "
+                      "[--witness <path>] [--game <path> --bios <path>]\n");
         return 2;
     }
     (void)snprintf(lf_harness_output_dir, sizeof(lf_harness_output_dir), "%s",
@@ -1276,6 +1582,8 @@ int main(int argc, char **argv) {
         RUN_TEST(lf_harness_sequence);
     } else if (strcmp(mode, "two-instance") == 0) {
         RUN_TEST(lf_harness_two_instance);
+    } else if (strcmp(mode, "private-zip") == 0) {
+        RUN_TEST(lf_harness_private_zip);
     } else if (strcmp(mode, "process-export") == 0) {
         RUN_TEST(lf_harness_process_export);
     } else if (strcmp(mode, "process-control") == 0) {
