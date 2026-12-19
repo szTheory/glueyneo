@@ -7,6 +7,10 @@
  * six-frame public-fixture schedule for the default XRGB8888 configuration and
  * the RGB24 configuration, exercises the snapshot/save/checked-lifecycle
  * topology, and writes one canonical trace per configuration. */
+/* Strict C17 hides the POSIX lstat/S_ISREG declarations on glibc. */
+#if !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "glueyneo/gn_lf.h"
 #include "glueyneo/glueyneo.h"
 
