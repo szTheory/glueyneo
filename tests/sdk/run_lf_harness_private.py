@@ -65,7 +65,10 @@ def _within(path: Path, root: Path) -> bool:
 
 def resolve_local_input(root: Path, supplied: str | Path) -> Path:
     """Resolve one private input strictly inside ``<root>/local``."""
-    local = (root / "local").resolve()
+    local_path = root / "local"
+    if local_path.is_symlink():
+        raise WrapperError("fail", "local/ must not be a symlink")
+    local = local_path.resolve()
     candidate = Path(supplied)
     try:
         info = candidate.lstat()
@@ -90,7 +93,10 @@ def create_private_dir(root: Path, run_id: str) -> Path:
     """Create the ignored per-run directory at mode 0o700."""
     if RUN_ID.fullmatch(run_id) is None:
         raise WrapperError("fail", "run id is not a bounded path-safe token")
-    qualification = root / "local" / "qualification"
+    local = root / "local"
+    qualification = local / "qualification"
+    if local.is_symlink() or qualification.is_symlink():
+        raise WrapperError("fail", "private output directory must not be a symlink")
     qualification.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory = qualification / f"20-lf-harness-{run_id}"
     if directory.is_symlink():

@@ -56,6 +56,23 @@ class PrivateWrapperControls(unittest.TestCase):
             with self.assertRaises(wrapper.WrapperError):
                 wrapper.resolve_local_input(root, link)
 
+    def test_symlinked_local_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            real = root / "real-local"
+            real.mkdir()
+            game = real / "game.zip"
+            game.write_bytes(b"synthetic")
+            try:
+                (root / "local").symlink_to(real, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(
+                    f"symlinks are unavailable on this host: {error.__class__.__name__}")
+            with self.assertRaises(wrapper.WrapperError):
+                wrapper.resolve_local_input(root, game)
+            with self.assertRaises(wrapper.WrapperError):
+                wrapper.create_private_dir(root, "unit")
+
     def test_non_regular_input_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
