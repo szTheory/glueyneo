@@ -390,9 +390,9 @@
       },
       {
         "path": "tests/sdk/test_save_registration.py",
-        "sha256": "3a34be01d37e5b0cc93ebdd9c7feeab537fa605dfc6ea15f92c3ab2924ab6b35",
-        "bytes": 42935,
-        "source_revision": "6d9bc6ab1c90ebdb240adfc07c941a24598f96c0",
+        "sha256": "528325a31a82614d9714dc19a7f6dff7d6b5843ae9811ca3250e200d848c93b4",
+        "bytes": 43020,
+        "source_revision": "d35df8940452060f408033b08185e6d559738804",
         "license": "MIT",
         "role": "Case denominator, manifest, portable docs and failed-control harness."
       },
@@ -681,11 +681,11 @@
       {
         "path": "docs/native-save.md",
         "bytes": 29089,
-        "sha256": "7c5f5187297fd50ed4401136d0eb96b0f3dca3cae8bd8b055e94613ec9922951",
+        "sha256": "4ef311e2070ebf7b627eba875b85fa6657133515600367e6e9ab8be2840e1d6b",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "d36fc20acd29a66be248a4c1837e78d8aa3ef266"
+        "source_revision": "e094fcca824741b7427e63925f5942968dab91eb"
       },
       {
         "path": "docs/native-state.md",
@@ -716,12 +716,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 84782,
-        "sha256": "60eab82384912d12b379a456b215d059365a0b9aef7ea65646627508bb39e6be",
+        "bytes": 84732,
+        "sha256": "4f4fbd65ed8ea35d5c29466e8761c7b566faf8713cfe7abd4237e06f78260d3e",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "66c48e5a067390861c44e56b7ae3a33df6adaa91"
+        "source_revision": "01ad75785a8664a778f288ab6dc13e5aea2aba14"
       },
       {
         "path": "src/host/mvs_archive.c",
