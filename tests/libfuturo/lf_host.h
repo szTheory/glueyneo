@@ -30,6 +30,9 @@ extern "C" {
 #define LF_HOST_SRAM_COUNT ((size_t)6u)
 #define LF_HOST_SAVE_CAPACITY \
     (GN_MVS_SAVE_HEADER_V1_BYTES + GN_MVS_SAVE_PAYLOAD_V1_BYTES)
+#define LF_HOST_SNAPSHOT_MAX_BYTES ((size_t)64u * 1024u * 1024u)
+#define LF_HOST_META_MAX_BYTES ((size_t)8192u)
+#define LF_HOST_TRACE_MAX_BYTES ((size_t)1u * 1024u * 1024u)
 
 typedef struct lf_host_buffers {
     uint8_t *video;
@@ -87,6 +90,19 @@ int lf_host_media_copy(lf_instance *instance, lf_host_buffers *buffers,
                        lf_media_info *info);
 int lf_host_media_read_sram(const uint8_t *envelope, size_t extent,
                             uint8_t out[LF_HOST_SRAM_COUNT]);
+
+/* Bounded file I/O for process evidence. Writes use exclusive create with
+ * POSIX O_CREAT|O_EXCL|O_NOFOLLOW and mode 0o600 (the Windows equivalent uses
+ * exclusive sharing). Reads reject a non-regular file, a symlink, an oversized
+ * file and any file that grows during the read. */
+int lf_host_write_file(const char *path, const void *bytes, size_t size);
+int lf_host_read_file(const char *path, void *buffer, size_t capacity,
+                      size_t max_size, size_t *out_size);
+
+/* Host wall-clock nanoseconds since the Unix epoch and the process id, used
+ * only to bind process evidence, never for emulated time. */
+uint64_t lf_host_now_ns(void);
+uint32_t lf_host_process_id(void);
 
 #ifdef __cplusplus
 }

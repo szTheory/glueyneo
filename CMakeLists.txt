@@ -2143,6 +2143,21 @@ if(GLUEYNEO_BUILD_TESTS)
     FIXTURES_SETUP "lf_harness_results"
   )
 
+  add_test(NAME lf_harness_process
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_process.py
+            --harness $<TARGET_FILE:lf_harness>
+            --channels gnst
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/process.json")
+  set_tests_properties(lf_harness_process PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
   add_test(NAME lf_harness_mutants
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_controls.py

@@ -51,6 +51,36 @@ static const uint8_t lf_harness_expected_sram[LF_HOST_SRAM_COUNT] = {
 };
 
 static char lf_harness_output_dir[1024];
+static char lf_harness_channel[16] = "gnst";
+static char lf_harness_witness_path[1100];
+
+#define LF_HARNESS_XRGB_EXTENT \
+    ((uint64_t)LF_HOST_VIDEO_WIDTH * (uint64_t)LF_HOST_VIDEO_HEIGHT * \
+     UINT64_C(4))
+#define LF_HARNESS_GNST_PREFIX_FRAMES 2u
+#define LF_HARNESS_CONTINUATION_FRAMES 4u
+#define LF_HARNESS_GNSV_PREFIX_FRAMES 1u
+
+typedef struct lf_harness_fixture {
+    lf_instance *instance;
+    uint8_t *bundle;
+    size_t bundle_size;
+    lf_host_buffers buffers;
+} lf_harness_fixture;
+
+typedef struct lf_harness_process_meta {
+    const char *mode;
+    const char *channel;
+    uint64_t started_ns;
+    uint64_t finished_ns;
+    size_t prefix_frames;
+    size_t continuation_frames;
+    size_t advance_records;
+    size_t snapshot_bytes;
+    size_t save_bytes;
+    uint32_t discarded_pending;
+    int baseline_import_before_execution;
+} lf_harness_process_meta;
 
 extern size_t public_save_guest_size(void);
 
@@ -99,6 +129,166 @@ static void lf_harness_record_empty(lf_trace *trace, lf_trace_phase phase,
     record.phase = phase;
     record.status = (uint32_t)status;
     SDK_CHECK_TRUE("lf.harness.trace.phase", lf_trace_write(trace, &record));
+}
+
+static int lf_harness_open_instance(lf_instance **instance,
+                                    const uint8_t *bundle, size_t bundle_size,
+                                    lf_host_buffers *buffers, size_t stride,
+                                    size_t row_bytes) {
+    *instance = NULL;
+    if (lf_create(LF_HARNESS_PROFILE_ID, NULL, instance) != LF_OK) return 0;
+    lf_load_request load;
+    memset(&load, 0, sizeof(load));
+    load.struct_size = sizeof(load);
+    load.content_data = bundle;
+    load.content_size_bytes = bundle_size;
+    load.configuration_id = LF_HARNESS_XRGB_ID;
+    lf_load_result loaded;
+    memset(&loaded, 0, sizeof(loaded));
+    loaded.struct_size = sizeof(loaded);
+    if (lf_load(*instance, &load, &loaded) != LF_OK || loaded.loaded != 1u)
+        return 0;
+    return lf_host_buffers_init(buffers, stride, row_bytes,
+                                LF_HOST_AUDIO_SAMPLES);
+}
+
+static int lf_harness_fixture_open(lf_harness_fixture *fixture) {
+    memset(fixture, 0, sizeof(*fixture));
+    if (!lf_host_bundle_build(&fixture->bundle, &fixture->bundle_size))
+        return 0;
+    return lf_harness_open_instance(&fixture->instance, fixture->bundle,
+                                    fixture->bundle_size, &fixture->buffers,
+                                    LF_HOST_XRGB_STRIDE, LF_HOST_XRGB_STRIDE);
+}
+
+static void lf_harness_fixture_free(lf_harness_fixture *fixture) {
+    lf_host_buffers_free(&fixture->buffers);
+    lf_host_bundle_free(fixture->bundle);
+    fixture->bundle = NULL;
+    fixture->bundle_size = 0u;
+}
+
+/* One XRGB8888 frame through the provider. The record carries the canonical
+ * visible extent and the FNV digests over the visible row bytes and delivered
+ * audio prefix. */
+static int lf_harness_advance(lf_instance *instance, lf_host_buffers *buffers,
+                              uint32_t buttons, lf_trace_record *record) {
+    lf_input input;
+    memset(&input, 0, sizeof(input));
+    input.struct_size = sizeof(input);
+    input.buttons = buttons;
+    if (lf_set_input(instance, &input) != LF_OK) return 0;
+    lf_run_request request;
+    lf_host_frame_request(buffers, 1u, &request);
+    lf_run_result result;
+    memset(&result, 0, sizeof(result));
+    result.struct_size = sizeof(result);
+    if (lf_advance(instance, &request, &result) != LF_OK) return 0;
+    if (result.struct_size != sizeof(result) ||
+        result.stop_reason != LF_STOP_BUDGET_REACHED ||
+        result.requested_units != 1u || result.actual_units != 1u ||
+        result.overshoot_units != 0u || result.sampled_buttons != buttons ||
+        result.video_valid != 1u || result.audio_valid != 1u ||
+        result.video_extent_bytes != LF_HARNESS_XRGB_EXTENT ||
+        result.audio_produced_samples == 0u ||
+        result.audio_produced_samples % 2u != 0u ||
+        result.audio_produced_samples > LF_HOST_AUDIO_SAMPLES ||
+        result.core_ticks_valid != 1u)
+        return 0;
+    memset(record, 0, sizeof(*record));
+    record->phase = LF_TRACE_PHASE_ADVANCE;
+    record->status = (uint32_t)LF_OK;
+    record->requested = 1u;
+    record->actual = 1u;
+    record->overshoot = 0u;
+    record->sampled = buttons;
+    record->video_valid = 1u;
+    record->audio_valid = 1u;
+    record->video_extent = LF_HARNESS_XRGB_EXTENT;
+    record->audio_samples = result.audio_produced_samples;
+    record->units = result.cumulative_units;
+    record->core_ticks = result.cumulative_core_ticks;
+    record->core_ticks_valid = result.core_ticks_valid;
+    record->stop = (uint64_t)result.stop_reason;
+    record->has_video_xrgb = 1;
+    record->video_xrgb = lf_trace_video_digest(
+        buffers->video, LF_HOST_XRGB_STRIDE, LF_HOST_XRGB_STRIDE,
+        LF_HOST_VIDEO_HEIGHT);
+    record->has_audio = 1;
+    record->audio = lf_trace_audio_digest(buffers->audio,
+                                          result.audio_produced_samples);
+    return 1;
+}
+
+/* Export the current save state without acknowledging it. The envelope stays
+ * dirty, so a checked ALLOW_DISCARD destroy reports the pending loss. */
+static int lf_harness_export_sram(lf_instance *instance,
+                                  lf_host_buffers *buffers,
+                                  uint8_t sram[LF_HOST_SRAM_COUNT]) {
+    gn_lf_save_receipt receipt;
+    size_t extent = 0u;
+    if (!lf_host_save_export(instance, buffers, &receipt, &extent)) return 0;
+    return lf_host_save_read_sram(buffers->save_envelope, extent, sram);
+}
+
+static int lf_harness_checked_destroy(lf_instance **instance,
+                                      uint32_t expected_pending,
+                                      uint32_t *out_pending) {
+    gn_lf_lifecycle_result lifecycle;
+    gn_lf_error_detail detail;
+    memset(&lifecycle, 0, sizeof(lifecycle));
+    lifecycle.struct_size = (uint32_t)sizeof(lifecycle);
+    lifecycle.discarded_pending = UINT32_C(0xffffffff);
+    memset(&detail, 0, sizeof(detail));
+    if (lf_destroy_v2(instance, GN_LF_LIFECYCLE_ALLOW_DISCARD, 1u, &lifecycle,
+                      sizeof(lifecycle), &detail, sizeof(detail)) != LF_OK)
+        return 0;
+    if (*instance != NULL) return 0;
+    *out_pending = lifecycle.discarded_pending;
+    return lifecycle.discarded_pending == expected_pending;
+}
+
+static int lf_harness_write_process_meta(const char *path,
+                                         const lf_harness_process_meta *meta) {
+    char text[1024];
+    const int length = snprintf(
+        text, sizeof(text),
+        "{\"schema_version\":1,\"suite\":\"lf_harness_process\","
+        "\"mode\":\"%s\",\"channel\":\"%s\",\"pid\":%u,"
+        "\"started_ns\":%llu,\"finished_ns\":%llu,"
+        "\"source_revision\":\"%s\",\"configuration\":\"%s\","
+        "\"prefix_frames\":%llu,\"continuation_frames\":%llu,"
+        "\"advance_records\":%llu,\"snapshot_bytes\":%llu,"
+        "\"save_bytes\":%llu,\"assertions\":%llu,"
+        "\"discarded_pending\":%u,\"destroy_status\":0,"
+        "\"baseline_import_before_execution\":%s}\n",
+        meta->mode, meta->channel, (unsigned)lf_host_process_id(),
+        (unsigned long long)meta->started_ns,
+        (unsigned long long)meta->finished_ns, GLUEYNEO_SOURCE_REVISION,
+        GLUEYNEO_CONFIGURATION, (unsigned long long)meta->prefix_frames,
+        (unsigned long long)meta->continuation_frames,
+        (unsigned long long)meta->advance_records,
+        (unsigned long long)meta->snapshot_bytes,
+        (unsigned long long)meta->save_bytes,
+        (unsigned long long)sdk_assertions, meta->discarded_pending,
+        meta->baseline_import_before_execution != 0 ? "true" : "false");
+    if (length < 0 || (size_t)length >= sizeof(text)) return 0;
+    return lf_host_write_file(path, text, (size_t)length);
+}
+
+static int lf_harness_parse_witness(const char *path,
+                                    lf_trace_record *records,
+                                    size_t *out_count) {
+    char *bytes = (char *)malloc(LF_HOST_TRACE_MAX_BYTES);
+    if (bytes == NULL) return 0;
+    size_t size = 0u;
+    int ok = lf_host_read_file(path, bytes, LF_HOST_TRACE_MAX_BYTES,
+                               LF_HOST_TRACE_MAX_BYTES, &size);
+    if (ok != 0)
+        ok = lf_trace_parse_bytes(bytes, size, records, LF_TRACE_MAX_RECORDS,
+                                  out_count);
+    free(bytes);
+    return ok;
 }
 
 static void lf_harness_profile(const char *configuration_id,
@@ -521,25 +711,581 @@ static void lf_harness_sequence(void) {
                                                             bundle_bytes));
 }
 
+static void lf_harness_process_export(void) {
+    const int gnsv = strcmp(lf_harness_channel, "gnsv") == 0;
+    const uint64_t started_ns = lf_host_now_ns();
+    lf_harness_fixture fixture;
+    uint8_t *snapshot = NULL;
+    size_t snapshot_size = 0u;
+    size_t snapshot_bytes = 0u;
+    size_t save_bytes = 0u;
+    size_t prefix_frames = 0u;
+    uint32_t pending = UINT32_C(0xffffffff);
+    char snapshot_path[1100];
+    char save_path[1100];
+    char meta_path[1100];
+    memset(&fixture, 0, sizeof(fixture));
+    (void)snprintf(snapshot_path, sizeof(snapshot_path), "%s/snapshot.bin",
+                   lf_harness_output_dir);
+    (void)snprintf(save_path, sizeof(save_path), "%s/save.bin",
+                   lf_harness_output_dir);
+    (void)snprintf(meta_path, sizeof(meta_path), "%s/meta.json",
+                   lf_harness_output_dir);
+
+    SDK_CASE(gnsv != 0 ? "lf.harness.process.export.gnsv"
+                       : "lf.harness.process.export.gnst");
+    SDK_CHECK_TRUE("lf.harness.process.export.fixture",
+                   lf_harness_fixture_open(&fixture));
+
+    if (gnsv == 0) {
+        lf_trace_record record;
+        for (uint32_t frame = 0u; frame < LF_HARNESS_GNST_PREFIX_FRAMES;
+             ++frame) {
+            char id[96];
+            (void)snprintf(id, sizeof(id),
+                           "lf.harness.process.export.gnst.prefix-%u", frame);
+            SDK_CHECK_TRUE(id, lf_harness_advance(fixture.instance,
+                                                  &fixture.buffers,
+                                                  GN_MVS_INPUT_P1_A, &record));
+        }
+        prefix_frames = LF_HARNESS_GNST_PREFIX_FRAMES;
+        SDK_CHECK_TRUE("lf.harness.process.export.gnst.snapshot-capture",
+                       lf_host_snapshot_capture(fixture.instance, &snapshot,
+                                                &snapshot_size));
+        if (snapshot != NULL && snapshot_size != 0u) {
+            SDK_CHECK_TRUE("lf.harness.process.export.gnst.snapshot-write",
+                           lf_host_write_file(snapshot_path, snapshot,
+                                              snapshot_size));
+            snapshot_bytes = snapshot_size;
+        }
+        SDK_CHECK_TRUE("lf.harness.process.export.gnst.destroy",
+                       lf_harness_checked_destroy(&fixture.instance, 1u,
+                                                  &pending));
+    } else {
+        lf_trace_record record;
+        SDK_CHECK_TRUE("lf.harness.process.export.gnsv.prefix",
+                       lf_harness_advance(fixture.instance, &fixture.buffers,
+                                          GN_MVS_INPUT_P1_A, &record));
+        prefix_frames = LF_HARNESS_GNSV_PREFIX_FRAMES;
+        gn_lf_save_receipt receipt;
+        size_t extent = 0u;
+        memset(&receipt, 0, sizeof(receipt));
+        SDK_CHECK_TRUE("lf.harness.process.export.gnsv.export",
+                       lf_host_save_export(fixture.instance, &fixture.buffers,
+                                           &receipt, &extent));
+        if (extent == LF_HOST_SAVE_CAPACITY) {
+            SDK_CHECK_TRUE("lf.harness.process.export.gnsv.save-write",
+                           lf_host_write_file(save_path,
+                                              fixture.buffers.save_envelope,
+                                              extent));
+            save_bytes = extent;
+        }
+        SDK_CHECK_TRUE("lf.harness.process.export.gnsv.ack",
+                       lf_host_save_ack(fixture.instance, &receipt));
+        SDK_CHECK_TRUE("lf.harness.process.export.gnsv.destroy",
+                       lf_harness_checked_destroy(&fixture.instance, 0u,
+                                                  &pending));
+    }
+
+    lf_host_snapshot_free(snapshot);
+    lf_harness_fixture_free(&fixture);
+    lf_harness_process_meta meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.mode = "process-export";
+    meta.channel = lf_harness_channel;
+    meta.started_ns = started_ns;
+    meta.finished_ns = lf_host_now_ns();
+    meta.prefix_frames = prefix_frames;
+    meta.snapshot_bytes = snapshot_bytes;
+    meta.save_bytes = save_bytes;
+    meta.discarded_pending = pending;
+    SDK_CHECK_TRUE("lf.harness.process.export.meta",
+                   lf_harness_write_process_meta(meta_path, &meta));
+}
+
+static void lf_harness_process_control(void) {
+    const int gnsv = strcmp(lf_harness_channel, "gnsv") == 0;
+    const uint64_t started_ns = lf_host_now_ns();
+    lf_harness_fixture fixture;
+    lf_trace trace;
+    int trace_open = 0;
+    uint8_t sram[LF_HOST_SRAM_COUNT];
+    uint32_t pending = UINT32_C(0xffffffff);
+    size_t advance_records = 0u;
+    char trace_path[1100];
+    char meta_path[1100];
+    memset(&fixture, 0, sizeof(fixture));
+    memset(&trace, 0, sizeof(trace));
+    memset(sram, 0, sizeof(sram));
+    (void)snprintf(trace_path, sizeof(trace_path), "%s/witness.trace",
+                   lf_harness_output_dir);
+    (void)snprintf(meta_path, sizeof(meta_path), "%s/meta.json",
+                   lf_harness_output_dir);
+
+    SDK_CASE(gnsv != 0 ? "lf.harness.process.control.gnsv"
+                       : "lf.harness.process.control.gnst");
+    SDK_CHECK_TRUE("lf.harness.process.control.fixture",
+                   lf_harness_fixture_open(&fixture));
+    SDK_CHECK_TRUE("lf.harness.process.control.trace-open",
+                   lf_trace_open(&trace, trace_path));
+    trace_open = trace.file != NULL;
+    if (trace_open != 0)
+        SDK_CHECK_TRUE("lf.harness.process.control.trace-config",
+                       lf_trace_config(&trace, LF_HARNESS_XRGB_ID));
+
+    if (gnsv == 0) {
+        for (uint32_t frame = 0u; frame < LF_HOST_FRAME_BUDGET; ++frame) {
+            lf_trace_record record;
+            char id[96];
+            (void)snprintf(id, sizeof(id),
+                           "lf.harness.process.control.gnst.frame-%u", frame);
+            SDK_CHECK_TRUE(id, lf_harness_advance(
+                                   fixture.instance, &fixture.buffers,
+                                   lf_host_schedule_input(frame), &record));
+            SDK_CHECK_TRUE("lf.harness.process.control.trace-advance",
+                           lf_trace_write(&trace, &record));
+            ++advance_records;
+        }
+    } else {
+        lf_trace_record prefix;
+        SDK_CHECK_TRUE("lf.harness.process.control.gnsv.prefix",
+                       lf_harness_advance(fixture.instance, &fixture.buffers,
+                                          GN_MVS_INPUT_P1_A, &prefix));
+        for (uint32_t frame = 0u; frame < LF_HARNESS_CONTINUATION_FRAMES;
+             ++frame) {
+            lf_trace_record record;
+            char id[96];
+            (void)snprintf(id, sizeof(id),
+                           "lf.harness.process.control.gnsv.frame-%u", frame);
+            SDK_CHECK_TRUE(id, lf_harness_advance(fixture.instance,
+                                                  &fixture.buffers, 0u,
+                                                  &record));
+            SDK_CHECK_TRUE("lf.harness.process.control.trace-advance",
+                           lf_trace_write(&trace, &record));
+            ++advance_records;
+        }
+    }
+
+    SDK_CHECK_TRUE("lf.harness.process.control.sram-export",
+                   lf_harness_export_sram(fixture.instance, &fixture.buffers,
+                                          sram));
+    if (trace_open != 0) {
+        SDK_CHECK_TRUE("lf.harness.process.control.trace-sram",
+                       lf_trace_sram(&trace, sram));
+        SDK_CHECK_TRUE("lf.harness.process.control.trace-close",
+                       lf_trace_close(&trace));
+        trace_open = 0;
+    }
+    SDK_CHECK_TRUE("lf.harness.process.control.destroy",
+                   lf_harness_checked_destroy(&fixture.instance, 1u, &pending));
+
+    lf_harness_fixture_free(&fixture);
+    lf_harness_process_meta meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.mode = "process-control";
+    meta.channel = lf_harness_channel;
+    meta.started_ns = started_ns;
+    meta.finished_ns = lf_host_now_ns();
+    meta.prefix_frames = gnsv != 0 ? LF_HARNESS_GNSV_PREFIX_FRAMES : 0u;
+    meta.continuation_frames = advance_records;
+    meta.advance_records = advance_records;
+    meta.discarded_pending = pending;
+    SDK_CHECK_TRUE("lf.harness.process.control.meta",
+                   lf_harness_write_process_meta(meta_path, &meta));
+}
+
+static void lf_harness_process_import(void) {
+    const int gnsv = strcmp(lf_harness_channel, "gnsv") == 0;
+    const uint64_t started_ns = lf_host_now_ns();
+    lf_harness_fixture fixture;
+    lf_trace trace;
+    int trace_open = 0;
+    uint8_t sram[LF_HOST_SRAM_COUNT];
+    uint32_t pending = UINT32_C(0xffffffff);
+    lf_trace_record records[LF_HARNESS_CONTINUATION_FRAMES];
+    size_t advance_records = 0u;
+    uint8_t *payload = NULL;
+    size_t payload_size = 0u;
+    size_t snapshot_bytes = 0u;
+    size_t save_bytes = 0u;
+    int baseline_import = 0;
+    char payload_path[1100];
+    char trace_path[1100];
+    char meta_path[1100];
+    memset(&fixture, 0, sizeof(fixture));
+    memset(&trace, 0, sizeof(trace));
+    memset(sram, 0, sizeof(sram));
+    memset(records, 0, sizeof(records));
+    (void)snprintf(payload_path, sizeof(payload_path), "%s/%s",
+                   lf_harness_output_dir,
+                   gnsv != 0 ? "save.bin" : "snapshot.bin");
+    (void)snprintf(trace_path, sizeof(trace_path), "%s/resumed.trace",
+                   lf_harness_output_dir);
+    (void)snprintf(meta_path, sizeof(meta_path), "%s/meta.json",
+                   lf_harness_output_dir);
+
+    SDK_CASE(gnsv != 0 ? "lf.harness.process.import.gnsv"
+                       : "lf.harness.process.import.gnst");
+    SDK_CHECK_TRUE("lf.harness.process.import.fixture",
+                   lf_harness_fixture_open(&fixture));
+
+    if (gnsv == 0) {
+        payload = (uint8_t *)malloc(LF_HOST_SNAPSHOT_MAX_BYTES);
+        SDK_CHECK_TRUE("lf.harness.process.import.snapshot-alloc",
+                       payload != NULL);
+        SDK_CHECK_TRUE("lf.harness.process.import.snapshot-read",
+                       lf_host_read_file(payload_path, payload,
+                                         LF_HOST_SNAPSHOT_MAX_BYTES,
+                                         LF_HOST_SNAPSHOT_MAX_BYTES,
+                                         &payload_size));
+        SDK_CHECK_TRUE("lf.harness.process.import.snapshot-nonempty",
+                       payload_size != 0u);
+        snapshot_bytes = payload_size;
+        SDK_CHECK_STATUS("lf.harness.process.import.restore", LF_OK,
+                         lf_restore_snapshot(fixture.instance, payload,
+                                             payload_size));
+    } else {
+        payload = (uint8_t *)malloc(LF_HOST_SAVE_CAPACITY);
+        SDK_CHECK_TRUE("lf.harness.process.import.save-alloc", payload != NULL);
+        SDK_CHECK_TRUE("lf.harness.process.import.save-read",
+                       lf_host_read_file(payload_path, payload,
+                                         LF_HOST_SAVE_CAPACITY,
+                                         LF_HOST_SAVE_CAPACITY, &payload_size));
+        SDK_CHECK_U64("lf.harness.process.import.save-size",
+                      LF_HOST_SAVE_CAPACITY, payload_size);
+        save_bytes = payload_size;
+        gn_lf_error_detail detail;
+        memset(&detail, 0, sizeof(detail));
+        SDK_CHECK_STATUS("lf.harness.process.import.baseline-import", LF_OK,
+                         lf_save_import(fixture.instance, payload, payload_size,
+                                        &detail, sizeof(detail)));
+        baseline_import = 1;
+    }
+
+    SDK_CHECK_TRUE("lf.harness.process.import.trace-open",
+                   lf_trace_open(&trace, trace_path));
+    trace_open = trace.file != NULL;
+    if (trace_open != 0)
+        SDK_CHECK_TRUE("lf.harness.process.import.trace-config",
+                       lf_trace_config(&trace, LF_HARNESS_XRGB_ID));
+
+    for (uint32_t index = 0u; index < LF_HARNESS_CONTINUATION_FRAMES; ++index) {
+        const uint32_t frame =
+            gnsv != 0 ? index : (LF_HARNESS_GNST_PREFIX_FRAMES + index);
+        const uint32_t buttons = gnsv != 0 ? 0u : lf_host_schedule_input(frame);
+        char id[96];
+        (void)snprintf(id, sizeof(id),
+                       "lf.harness.process.import.frame-%u", index);
+        SDK_CHECK_TRUE(id, lf_harness_advance(fixture.instance,
+                                              &fixture.buffers, buttons,
+                                              &records[index]));
+        SDK_CHECK_TRUE("lf.harness.process.import.trace-advance",
+                       lf_trace_write(&trace, &records[index]));
+        ++advance_records;
+    }
+
+    SDK_CHECK_TRUE("lf.harness.process.import.sram-export",
+                   lf_harness_export_sram(fixture.instance, &fixture.buffers,
+                                          sram));
+    if (trace_open != 0) {
+        SDK_CHECK_TRUE("lf.harness.process.import.trace-sram",
+                       lf_trace_sram(&trace, sram));
+        SDK_CHECK_TRUE("lf.harness.process.import.trace-close",
+                       lf_trace_close(&trace));
+        trace_open = 0;
+    }
+
+    if (lf_harness_witness_path[0] != '\0') {
+        lf_trace_record *witness =
+            (lf_trace_record *)malloc(LF_TRACE_MAX_RECORDS *
+                                      sizeof(lf_trace_record));
+        size_t witness_count = 0u;
+        SDK_CHECK_TRUE("lf.harness.process.import.witness-alloc",
+                       witness != NULL);
+        SDK_CHECK_TRUE("lf.harness.process.import.witness-parse",
+                       lf_harness_parse_witness(lf_harness_witness_path,
+                                                witness, &witness_count));
+        SDK_CHECK_U64("lf.harness.process.import.witness-count",
+                      gnsv != 0 ? LF_HARNESS_CONTINUATION_FRAMES
+                                : LF_HOST_FRAME_BUDGET,
+                      witness_count);
+        SDK_CHECK_U64("lf.harness.process.import.resumed-count",
+                      LF_HARNESS_CONTINUATION_FRAMES, advance_records);
+        const size_t offset =
+            witness_count >= advance_records ? witness_count - advance_records
+                                             : 0u;
+        for (size_t index = 0u; index < advance_records; ++index) {
+            char id[96];
+            (void)snprintf(id, sizeof(id),
+                           "lf.harness.process.import.projection-%zu", index);
+            SDK_CHECK_TRUE(
+                id, lf_trace_projection_equal(
+                        &records[index], &witness[offset + index],
+                        gnsv != 0 ? LF_TRACE_PROJECTION_GNSV
+                                  : LF_TRACE_PROJECTION_GNST));
+        }
+        free(witness);
+    }
+
+    free(payload);
+    payload = NULL;
+    SDK_CHECK_TRUE("lf.harness.process.import.destroy",
+                   lf_harness_checked_destroy(
+                       &fixture.instance, gnsv != 0 ? 0u : 1u, &pending));
+
+    lf_harness_fixture_free(&fixture);
+    lf_harness_process_meta meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.mode = "process-import";
+    meta.channel = lf_harness_channel;
+    meta.started_ns = started_ns;
+    meta.finished_ns = lf_host_now_ns();
+    meta.continuation_frames = advance_records;
+    meta.advance_records = advance_records;
+    meta.snapshot_bytes = snapshot_bytes;
+    meta.save_bytes = save_bytes;
+    meta.discarded_pending = pending;
+    meta.baseline_import_before_execution = baseline_import;
+    SDK_CHECK_TRUE("lf.harness.process.import.meta",
+                   lf_harness_write_process_meta(meta_path, &meta));
+}
+
+/* Two instances are proven isolated in one process: each solo run is three
+ * zero-input frames, the interleaved run repeats the first two frames on two
+ * fresh instances, and the survivor still advances after the other instance is
+ * destroyed. Zero input keeps the guest from dirtying SRAM, so the stock
+ * destroy is the correct lifecycle call. */
+static void lf_harness_two_instance(void) {
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    lf_instance *first = NULL;
+    lf_instance *second = NULL;
+    lf_host_buffers first_buffers;
+    lf_host_buffers second_buffers;
+    lf_trace_record solo_first[3];
+    lf_trace_record solo_second[3];
+    lf_trace_record interleaved_first[2];
+    lf_trace_record interleaved_second[3];
+    lf_trace trace_first;
+    lf_trace trace_second;
+    uint8_t sram[LF_HOST_SRAM_COUNT];
+    char path_first[1100];
+    char path_second[1100];
+    memset(&first_buffers, 0, sizeof(first_buffers));
+    memset(&second_buffers, 0, sizeof(second_buffers));
+    memset(solo_first, 0, sizeof(solo_first));
+    memset(solo_second, 0, sizeof(solo_second));
+    memset(interleaved_first, 0, sizeof(interleaved_first));
+    memset(interleaved_second, 0, sizeof(interleaved_second));
+    memset(&trace_first, 0, sizeof(trace_first));
+    memset(&trace_second, 0, sizeof(trace_second));
+    memset(sram, 0, sizeof(sram));
+
+    SDK_CASE("lf.harness.two-instance");
+    SDK_CHECK_TRUE("lf.harness.two-instance.bundle",
+                   lf_host_bundle_build(&bundle, &bundle_size));
+
+    /* Solo first. */
+    (void)snprintf(path_first, sizeof(path_first), "%s/a-solo.trace",
+                   lf_harness_output_dir);
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-first.open",
+                   lf_harness_open_instance(&first, bundle, bundle_size,
+                                            &first_buffers, LF_HOST_XRGB_STRIDE,
+                                            LF_HOST_XRGB_STRIDE));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-first.trace-open",
+                   lf_trace_open(&trace_first, path_first));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-first.trace-config",
+                   lf_trace_config(&trace_first, LF_HARNESS_XRGB_ID));
+    for (uint32_t frame = 0u; frame < 3u; ++frame) {
+        char id[96];
+        (void)snprintf(id, sizeof(id),
+                       "lf.harness.two-instance.solo-first.frame-%u", frame);
+        SDK_CHECK_TRUE(id, lf_harness_advance(first, &first_buffers, 0u,
+                                              &solo_first[frame]));
+        SDK_CHECK_TRUE("lf.harness.two-instance.solo-first.trace-advance",
+                       lf_trace_write(&trace_first, &solo_first[frame]));
+    }
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-first.sram",
+                   lf_harness_export_sram(first, &first_buffers, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-first.trace-sram",
+                   lf_trace_sram(&trace_first, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-first.trace-close",
+                   lf_trace_close(&trace_first));
+    SDK_CHECK_STATUS("lf.harness.two-instance.solo-first.destroy", LF_OK,
+                     lf_destroy(&first));
+    lf_host_buffers_free(&first_buffers);
+
+    /* Solo second. */
+    (void)snprintf(path_second, sizeof(path_second), "%s/b-solo.trace",
+                   lf_harness_output_dir);
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-second.open",
+                   lf_harness_open_instance(&second, bundle, bundle_size,
+                                            &second_buffers,
+                                            LF_HOST_XRGB_STRIDE,
+                                            LF_HOST_XRGB_STRIDE));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-second.trace-open",
+                   lf_trace_open(&trace_second, path_second));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-second.trace-config",
+                   lf_trace_config(&trace_second, LF_HARNESS_XRGB_ID));
+    for (uint32_t frame = 0u; frame < 3u; ++frame) {
+        char id[96];
+        (void)snprintf(id, sizeof(id),
+                       "lf.harness.two-instance.solo-second.frame-%u", frame);
+        SDK_CHECK_TRUE(id, lf_harness_advance(second, &second_buffers, 0u,
+                                              &solo_second[frame]));
+        SDK_CHECK_TRUE("lf.harness.two-instance.solo-second.trace-advance",
+                       lf_trace_write(&trace_second, &solo_second[frame]));
+    }
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-second.sram",
+                   lf_harness_export_sram(second, &second_buffers, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-second.trace-sram",
+                   lf_trace_sram(&trace_second, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.solo-second.trace-close",
+                   lf_trace_close(&trace_second));
+    SDK_CHECK_STATUS("lf.harness.two-instance.solo-second.destroy", LF_OK,
+                     lf_destroy(&second));
+    lf_host_buffers_free(&second_buffers);
+
+    /* Fresh instances, interleaved first two frames. */
+    (void)snprintf(path_first, sizeof(path_first), "%s/a-interleaved.trace",
+                   lf_harness_output_dir);
+    (void)snprintf(path_second, sizeof(path_second), "%s/b-interleaved.trace",
+                   lf_harness_output_dir);
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-first.open",
+                   lf_harness_open_instance(&first, bundle, bundle_size,
+                                            &first_buffers, LF_HOST_XRGB_STRIDE,
+                                            LF_HOST_XRGB_STRIDE));
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-second.open",
+                   lf_harness_open_instance(&second, bundle, bundle_size,
+                                            &second_buffers,
+                                            LF_HOST_XRGB_STRIDE,
+                                            LF_HOST_XRGB_STRIDE));
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-first.trace-open",
+                   lf_trace_open(&trace_first, path_first));
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-first.trace-config",
+                   lf_trace_config(&trace_first, LF_HARNESS_XRGB_ID));
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-second.trace-open",
+                   lf_trace_open(&trace_second, path_second));
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-second.trace-config",
+                   lf_trace_config(&trace_second, LF_HARNESS_XRGB_ID));
+    for (uint32_t frame = 0u; frame < 2u; ++frame) {
+        char id_first[96];
+        char id_second[96];
+        (void)snprintf(id_first, sizeof(id_first),
+                       "lf.harness.two-instance.interleaved-first.frame-%u",
+                       frame);
+        (void)snprintf(id_second, sizeof(id_second),
+                       "lf.harness.two-instance.interleaved-second.frame-%u",
+                       frame);
+        SDK_CHECK_TRUE(id_first, lf_harness_advance(
+                                     first, &first_buffers, 0u,
+                                     &interleaved_first[frame]));
+        SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-first.trace-advance",
+                       lf_trace_write(&trace_first,
+                                      &interleaved_first[frame]));
+        SDK_CHECK_TRUE(id_second, lf_harness_advance(
+                                      second, &second_buffers, 0u,
+                                      &interleaved_second[frame]));
+        SDK_CHECK_TRUE(
+            "lf.harness.two-instance.interleaved-second.trace-advance",
+            lf_trace_write(&trace_second, &interleaved_second[frame]));
+    }
+    for (uint32_t frame = 0u; frame < 2u; ++frame) {
+        char id_first[96];
+        char id_second[96];
+        (void)snprintf(id_first, sizeof(id_first),
+                       "lf.harness.two-instance.interleaved-first.equals-%u",
+                       frame);
+        (void)snprintf(id_second, sizeof(id_second),
+                       "lf.harness.two-instance.interleaved-second.equals-%u",
+                       frame);
+        SDK_CHECK_TRUE(id_first, lf_trace_record_equal(
+                                     &interleaved_first[frame],
+                                     &solo_first[frame]));
+        SDK_CHECK_TRUE(id_second, lf_trace_record_equal(
+                                      &interleaved_second[frame],
+                                      &solo_second[frame]));
+    }
+
+    /* Destroy the first instance after the shared prefix, then prove the
+     * second still advances and matches its solo third frame. */
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-first.sram",
+                   lf_harness_export_sram(first, &first_buffers, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-first.trace-sram",
+                   lf_trace_sram(&trace_first, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.interleaved-first.trace-close",
+                   lf_trace_close(&trace_first));
+    SDK_CHECK_STATUS("lf.harness.two-instance.destroy-first", LF_OK,
+                     lf_destroy(&first));
+    lf_host_buffers_free(&first_buffers);
+
+    SDK_CHECK_TRUE("lf.harness.two-instance.survivor-advance",
+                   lf_harness_advance(second, &second_buffers, 0u,
+                                     &interleaved_second[2]));
+    SDK_CHECK_TRUE("lf.harness.two-instance.survivor-trace-advance",
+                   lf_trace_write(&trace_second, &interleaved_second[2]));
+    SDK_CHECK_TRUE("lf.harness.two-instance.survivor-equals-solo",
+                   lf_trace_record_equal(&interleaved_second[2],
+                                         &solo_second[2]));
+    SDK_CHECK_TRUE("lf.harness.two-instance.survivor.sram",
+                   lf_harness_export_sram(second, &second_buffers, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.survivor.trace-sram",
+                   lf_trace_sram(&trace_second, sram));
+    SDK_CHECK_TRUE("lf.harness.two-instance.survivor.trace-close",
+                   lf_trace_close(&trace_second));
+    SDK_CHECK_STATUS("lf.harness.two-instance.destroy-second", LF_OK,
+                     lf_destroy(&second));
+    lf_host_buffers_free(&second_buffers);
+
+    lf_host_bundle_free(bundle);
+}
+
 int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "sequence";
     const char *output = NULL;
+    const char *witness = NULL;
     for (int index = 2; index + 1 < argc; ++index) {
-        if (strcmp(argv[index], "--output") == 0) {
+        if (strcmp(argv[index], "--output") == 0 ||
+            strcmp(argv[index], "--output-dir") == 0) {
             output = argv[index + 1];
+            ++index;
+        } else if (strcmp(argv[index], "--channel") == 0) {
+            (void)snprintf(lf_harness_channel, sizeof(lf_harness_channel),
+                           "%s", argv[index + 1]);
+            ++index;
+        } else if (strcmp(argv[index], "--witness") == 0) {
+            witness = argv[index + 1];
             ++index;
         }
     }
-    if (strcmp(mode, "sequence") != 0 || output == NULL) {
+    if (output == NULL) {
         (void)fprintf(stderr,
-                      "usage: lf_harness sequence --output <directory>\n");
+                      "usage: lf_harness <sequence|two-instance|process-export|"
+                      "process-control|process-import> --output-dir <directory>"
+                      " [--channel gnst|gnsv] [--witness <path>]\n");
         return 2;
     }
     (void)snprintf(lf_harness_output_dir, sizeof(lf_harness_output_dir), "%s",
                    output);
+    if (witness != NULL)
+        (void)snprintf(lf_harness_witness_path,
+                       sizeof(lf_harness_witness_path), "%s", witness);
 
     UnityBegin("tests/libfuturo/lf_harness.c");
-    RUN_TEST(lf_harness_sequence);
+    if (strcmp(mode, "sequence") == 0) {
+        RUN_TEST(lf_harness_sequence);
+    } else if (strcmp(mode, "two-instance") == 0) {
+        RUN_TEST(lf_harness_two_instance);
+    } else if (strcmp(mode, "process-export") == 0) {
+        RUN_TEST(lf_harness_process_export);
+    } else if (strcmp(mode, "process-control") == 0) {
+        RUN_TEST(lf_harness_process_control);
+    } else if (strcmp(mode, "process-import") == 0) {
+        RUN_TEST(lf_harness_process_import);
+    } else {
+        (void)fprintf(stderr, "unknown mode: %s\n", mode);
+        return 2;
+    }
     const int failures = UnityEnd();
     sdk_test_result(mode, failures, GLUEYNEO_SOURCE_REVISION,
                     GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,

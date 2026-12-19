@@ -191,3 +191,263 @@ int lf_trace_close(lf_trace *trace) {
     }
     return ok;
 }
+
+static int lf_trace_parse_digits(const char **cursor, uint64_t *out) {
+    const char *p = *cursor;
+    if (*p < '0' || *p > '9') return 0;
+    uint64_t value = 0u;
+    while (*p >= '0' && *p <= '9') {
+        const uint64_t digit = (uint64_t)(*p - '0');
+        if (value > (UINT64_MAX - digit) / UINT64_C(10)) return 0;
+        value = value * UINT64_C(10) + digit;
+        ++p;
+    }
+    *out = value;
+    *cursor = p;
+    return 1;
+}
+
+static int lf_trace_parse_u64(const char *text, uint64_t *out) {
+    const char *cursor = text;
+    uint64_t value = 0u;
+    if (!lf_trace_parse_digits(&cursor, &value) || *cursor != '\0') return 0;
+    *out = value;
+    return 1;
+}
+
+static int lf_trace_parse_field(const char **cursor, const char *key,
+                                char *value, size_t capacity) {
+    const char *p = *cursor;
+    if (*p != ' ') return 0;
+    ++p;
+    const size_t key_length = strlen(key);
+    if (strncmp(p, key, key_length) != 0 || p[key_length] != '=') return 0;
+    p += key_length + 1u;
+    const char *end = p;
+    while (*end != '\0' && *end != ' ') ++end;
+    const size_t length = (size_t)(end - p);
+    if (length == 0u || length >= capacity) return 0;
+    memcpy(value, p, length);
+    value[length] = '\0';
+    *cursor = end;
+    return 1;
+}
+
+static int lf_trace_parse_phase(const char *text, lf_trace_phase *out) {
+    for (uint32_t phase = (uint32_t)LF_TRACE_PHASE_ADVANCE;
+         phase <= (uint32_t)LF_TRACE_PHASE_DESTROY; ++phase) {
+        const char *name = lf_trace_phase_name((lf_trace_phase)phase);
+        if (name != NULL && strcmp(text, name) == 0) {
+            *out = (lf_trace_phase)phase;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int lf_trace_parse_digest(const char *text, int *present, uint64_t *out) {
+    if (strcmp(text, "-") == 0) {
+        *present = 0;
+        *out = 0u;
+        return 1;
+    }
+    if (strlen(text) != 16u) return 0;
+    uint64_t value = 0u;
+    for (size_t index = 0u; index < 16u; ++index) {
+        const char digit = text[index];
+        uint64_t nibble = 0u;
+        if (digit >= '0' && digit <= '9')
+            nibble = (uint64_t)(digit - '0');
+        else if (digit >= 'a' && digit <= 'f')
+            nibble = (uint64_t)(digit - 'a' + 10);
+        else
+            return 0;
+        value = (value << 4) | nibble;
+    }
+    *present = 1;
+    *out = value;
+    return 1;
+}
+
+static int lf_trace_parse_number_field(const char **cursor, const char *key,
+                                       uint64_t *out) {
+    char value[32];
+    uint64_t number = 0u;
+    if (!lf_trace_parse_field(cursor, key, value, sizeof(value)) ||
+        !lf_trace_parse_u64(value, &number))
+        return 0;
+    *out = number;
+    return 1;
+}
+
+static int lf_trace_parse_record(const char *line, lf_trace_record *record) {
+    memset(record, 0, sizeof(*record));
+    const char *cursor = line;
+    uint64_t number = 0u;
+    if (!lf_trace_parse_digits(&cursor, &number)) return 0;
+    record->index = number;
+
+    char value[32];
+    if (!lf_trace_parse_field(&cursor, "phase", value, sizeof(value)) ||
+        !lf_trace_parse_phase(value, &record->phase))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "status", &number)) return 0;
+    record->status = (uint32_t)number;
+    if (!lf_trace_parse_number_field(&cursor, "requested", &record->requested))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "actual", &record->actual))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "overshoot", &record->overshoot))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "sampled", &record->sampled))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "video_valid",
+                                     &record->video_valid))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "audio_valid",
+                                     &record->audio_valid))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "video_extent",
+                                     &record->video_extent))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "audio_samples",
+                                     &record->audio_samples))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "units", &record->units))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "core_ticks",
+                                     &record->core_ticks))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "core_ticks_valid",
+                                     &record->core_ticks_valid))
+        return 0;
+    if (!lf_trace_parse_number_field(&cursor, "stop", &record->stop))
+        return 0;
+    if (!lf_trace_parse_field(&cursor, "video_xrgb", value, sizeof(value)) ||
+        !lf_trace_parse_digest(value, &record->has_video_xrgb,
+                               &record->video_xrgb))
+        return 0;
+    if (!lf_trace_parse_field(&cursor, "video_rgb24", value, sizeof(value)) ||
+        !lf_trace_parse_digest(value, &record->has_video_rgb24,
+                               &record->video_rgb24))
+        return 0;
+    if (!lf_trace_parse_field(&cursor, "audio", value, sizeof(value)) ||
+        !lf_trace_parse_digest(value, &record->has_audio, &record->audio))
+        return 0;
+    return *cursor == '\0';
+}
+
+static int lf_trace_next_line(const char **cursor, const char **line,
+                              size_t *length, const char *end) {
+    const char *start = *cursor;
+    if (start >= end) return 0;
+    const char *newline = (const char *)memchr(start, '\n',
+                                               (size_t)(end - start));
+    const char *line_end = newline != NULL ? newline : end;
+    *line = start;
+    *length = (size_t)(line_end - start);
+    *cursor = newline != NULL ? newline + 1 : end;
+    return 1;
+}
+
+int lf_trace_parse_bytes(const char *data, size_t size,
+                         lf_trace_record *records, size_t capacity,
+                         size_t *out_count) {
+    if (data == NULL || records == NULL || out_count == NULL || size == 0u ||
+        size > LF_TRACE_MAX_BYTES)
+        return 0;
+    const char *cursor = data;
+    const char *end = data + size;
+    const char *line = NULL;
+    size_t length = 0u;
+    int header = 0;
+    int config = 0;
+    int sram = 0;
+    size_t count = 0u;
+    while (lf_trace_next_line(&cursor, &line, &length, end)) {
+        if (length == 0u) continue;
+        if (length >= 512u) return 0;
+        char buffer[512];
+        memcpy(buffer, line, length);
+        buffer[length] = '\0';
+        if (header == 0) {
+            if (strcmp(buffer, "LFTRACE 1") != 0) return 0;
+            header = 1;
+        } else if (strncmp(buffer, "CONFIG ", 7u) == 0) {
+            if (config != 0 || count != 0u) return 0;
+            config = 1;
+        } else if (strncmp(buffer, "SRAM ", 5u) == 0) {
+            if (sram != 0) return 0;
+            const char *hex = buffer + 5;
+            if (strlen(hex) != 12u) return 0;
+            for (size_t index = 0u; index < 12u; ++index) {
+                if (!((hex[index] >= '0' && hex[index] <= '9') ||
+                      (hex[index] >= 'a' && hex[index] <= 'f')))
+                    return 0;
+            }
+            sram = 1;
+        } else if (strncmp(buffer, "REC ", 4u) == 0) {
+            if (sram != 0 || count >= capacity ||
+                count >= LF_TRACE_MAX_RECORDS)
+                return 0;
+            if (!lf_trace_parse_record(buffer + 4, &records[count])) return 0;
+            if (records[count].index != count) return 0;
+            ++count;
+        } else {
+            return 0;
+        }
+    }
+    if (header == 0 || config == 0 || sram == 0 || count == 0u) return 0;
+    *out_count = count;
+    return 1;
+}
+
+int lf_trace_record_equal(const lf_trace_record *left,
+                          const lf_trace_record *right) {
+    if (left == NULL || right == NULL) return 0;
+    return left->index == right->index && left->phase == right->phase &&
+           left->status == right->status &&
+           left->requested == right->requested &&
+           left->actual == right->actual &&
+           left->overshoot == right->overshoot &&
+           left->sampled == right->sampled &&
+           left->video_valid == right->video_valid &&
+           left->audio_valid == right->audio_valid &&
+           left->video_extent == right->video_extent &&
+           left->audio_samples == right->audio_samples &&
+           left->units == right->units &&
+           left->core_ticks == right->core_ticks &&
+           left->core_ticks_valid == right->core_ticks_valid &&
+           left->stop == right->stop &&
+           left->has_video_xrgb == right->has_video_xrgb &&
+           left->video_xrgb == right->video_xrgb &&
+           left->has_video_rgb24 == right->has_video_rgb24 &&
+           left->video_rgb24 == right->video_rgb24 &&
+           left->has_audio == right->has_audio && left->audio == right->audio;
+}
+
+int lf_trace_projection_equal(const lf_trace_record *restored,
+                              const lf_trace_record *control,
+                              lf_trace_projection projection) {
+    if (restored == NULL || control == NULL) return 0;
+    if (restored->phase != control->phase ||
+        restored->status != control->status ||
+        restored->requested != control->requested ||
+        restored->actual != control->actual ||
+        restored->overshoot != control->overshoot ||
+        restored->sampled != control->sampled || restored->stop != control->stop)
+        return 0;
+    if (projection == LF_TRACE_PROJECTION_GNSV) return 1;
+    if (restored->video_valid != control->video_valid ||
+        restored->audio_valid != control->audio_valid ||
+        restored->video_extent != control->video_extent ||
+        restored->audio_samples != control->audio_samples ||
+        restored->has_video_xrgb != control->has_video_xrgb ||
+        restored->video_xrgb != control->video_xrgb ||
+        restored->has_video_rgb24 != control->has_video_rgb24 ||
+        restored->video_rgb24 != control->video_rgb24 ||
+        restored->has_audio != control->has_audio ||
+        restored->audio != control->audio)
+        return 0;
+    return 1;
+}

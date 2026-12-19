@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: MIT */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "lf_host.h"
 
 #include "lf_dispatch.h"
@@ -6,6 +9,19 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#include <process.h>
+#include <share.h>
+#include <sys/stat.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 /* The public fixture builder. It is linked from tests/fixture and builds the
  * same in-memory GNMV v3 bundle the native reference consumes. */
@@ -243,4 +259,135 @@ int lf_host_media_copy(lf_instance *instance, lf_host_buffers *buffers,
 int lf_host_media_read_sram(const uint8_t *envelope, size_t extent,
                             uint8_t out[LF_HOST_SRAM_COUNT]) {
     return lf_host_save_read_sram(envelope, extent, out);
+}
+
+#if defined(_WIN32)
+typedef struct _stat64 lf_host_stat;
+#define LF_HOST_FSTAT(descriptor, info) _fstat64((descriptor), (info))
+#define LF_HOST_ISREG(info) (((info).st_mode & _S_IFREG) != 0)
+#define LF_HOST_CLOSE _close
+#else
+typedef struct stat lf_host_stat;
+#define LF_HOST_FSTAT(descriptor, info) fstat((descriptor), (info))
+#define LF_HOST_ISREG(info) S_ISREG((info).st_mode)
+#define LF_HOST_CLOSE close
+#endif
+
+static long long lf_host_read_fd(int descriptor, void *buffer, size_t count) {
+#if defined(_WIN32)
+    return (long long)_read(descriptor, buffer, (unsigned)count);
+#else
+    return (long long)read(descriptor, buffer, count);
+#endif
+}
+
+static long long lf_host_write_fd(int descriptor, const void *buffer,
+                                  size_t count) {
+#if defined(_WIN32)
+    return (long long)_write(descriptor, buffer, (unsigned)count);
+#else
+    return (long long)write(descriptor, buffer, count);
+#endif
+}
+
+static int lf_host_open_exclusive(const char *path) {
+#if defined(_WIN32)
+    int descriptor = -1;
+    const errno_t status =
+        _sopen_s(&descriptor, path,
+                 _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _SH_DENYWR,
+                 _S_IREAD | _S_IWRITE);
+    return status == 0 ? descriptor : -1;
+#else
+    int flags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    return open(path, flags, S_IRUSR | S_IWUSR);
+#endif
+}
+
+static int lf_host_open_readonly(const char *path) {
+#if defined(_WIN32)
+    int descriptor = -1;
+    const errno_t status =
+        _sopen_s(&descriptor, path, _O_RDONLY | _O_BINARY, _SH_DENYWR, 0);
+    return status == 0 ? descriptor : -1;
+#else
+    int flags = O_RDONLY;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    return open(path, flags);
+#endif
+}
+
+int lf_host_write_file(const char *path, const void *bytes, size_t size) {
+    if (path == NULL || (bytes == NULL && size != 0u)) return 0;
+    const int descriptor = lf_host_open_exclusive(path);
+    if (descriptor < 0) return 0;
+    const uint8_t *cursor = (const uint8_t *)bytes;
+    size_t written = 0u;
+    while (written < size) {
+        const long long count =
+            lf_host_write_fd(descriptor, cursor + written, size - written);
+        if (count <= 0) {
+            (void)LF_HOST_CLOSE(descriptor);
+            return 0;
+        }
+        written += (size_t)count;
+    }
+    return LF_HOST_CLOSE(descriptor) == 0;
+}
+
+int lf_host_read_file(const char *path, void *buffer, size_t capacity,
+                      size_t max_size, size_t *out_size) {
+    if (path == NULL || buffer == NULL || out_size == NULL ||
+        max_size > capacity)
+        return 0;
+    const int descriptor = lf_host_open_readonly(path);
+    if (descriptor < 0) return 0;
+    lf_host_stat info;
+    memset(&info, 0, sizeof(info));
+    if (LF_HOST_FSTAT(descriptor, &info) != 0 || !LF_HOST_ISREG(info) ||
+        info.st_size < 0 || (uintmax_t)info.st_size > max_size) {
+        (void)LF_HOST_CLOSE(descriptor);
+        return 0;
+    }
+    const size_t size = (size_t)info.st_size;
+    size_t read_bytes = 0u;
+    while (read_bytes < size) {
+        const long long count =
+            lf_host_read_fd(descriptor, (uint8_t *)buffer + read_bytes,
+                            size - read_bytes);
+        if (count <= 0) {
+            (void)LF_HOST_CLOSE(descriptor);
+            return 0;
+        }
+        read_bytes += (size_t)count;
+    }
+    uint8_t extra = 0u;
+    if (lf_host_read_fd(descriptor, &extra, 1u) != 0) {
+        (void)LF_HOST_CLOSE(descriptor);
+        return 0;
+    }
+    if (LF_HOST_CLOSE(descriptor) != 0) return 0;
+    *out_size = size;
+    return 1;
+}
+
+uint64_t lf_host_now_ns(void) {
+    struct timespec now;
+    memset(&now, 0, sizeof(now));
+    if (timespec_get(&now, TIME_UTC) != TIME_UTC) return 0u;
+    return (uint64_t)now.tv_sec * UINT64_C(1000000000) +
+           (uint64_t)now.tv_nsec;
+}
+
+uint32_t lf_host_process_id(void) {
+#if defined(_WIN32)
+    return (uint32_t)_getpid();
+#else
+    return (uint32_t)getpid();
+#endif
 }

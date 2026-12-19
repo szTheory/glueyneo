@@ -462,7 +462,8 @@ CTEST_CASES = {
         "libfuturo_save_lifecycle", "libfuturo_save_snapshot",
         "libfuturo_save_stock", "libfuturo_save_topology",
         "libfuturo_writable_storage",
-        "lf_harness_mutants", "lf_harness_native_reference", "lf_harness_sequence",
+        "lf_harness_mutants", "lf_harness_native_reference", "lf_harness_process",
+        "lf_harness_sequence",
     },
     "examples": set(EXAMPLE_CTEST_CASES),
 }

@@ -313,6 +313,40 @@ guest-visible output; it is not a second emulator and it is not a hardware
 oracle. It shares the native core by design, so it does not establish hardware
 truth.
 
+### Fresh-process continuation
+
+`lf_harness_process` runs a bounded Python supervisor over three distinct child
+processes and never treats a same-process comparison as continuation evidence.
+
+For the GNST snapshot channel the exporter loads the public fixture, holds
+`P1 A` for two prefix frames and writes `snapshot.bin`; the control runs the
+full six-frame schedule into `witness.trace`; the importer loads the fixture,
+restores the snapshot before any continuation frame and writes `resumed.trace`.
+The supervisor requires distinct PIDs, an importer start at or after the
+exporter finish, the exact snapshot size from `meta.json`, and exact equality
+of the four resumed advance records against witness records 2-5 on status,
+requested/actual/overshoot work units, sampled buttons, video and audio
+validity, video extent, audio samples, stop reason and both digests. The
+provider resets `units`, `core_ticks` and `core_ticks_valid` on restore, so
+those three progress counters are excluded from the projection. The GNST
+comparison includes audio continuation.
+
+Every process mode destroys through `gn_lf_destroy_checked_v1` with
+`GN_LF_LIFECYCLE_ALLOW_DISCARD` and `host_work_resolved=1`, asserts `LF_OK` and
+records `discarded_pending` in `meta.json`. The GNST exporter, control and
+importer each write guest SRAM and never ack, so all three report
+`discarded_pending == 1`.
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_process$' --output-on-failure
+```
+
+The child processes run without a shell under wall, CPU and output limits with
+`start_new_session` and process-group kill on timeout. The supervisor owns a
+`0o700` temporary directory; snapshot, save and trace files are created
+exclusively with `O_CREAT|O_EXCL|O_NOFOLLOW` and mode `0o600`, and a non-regular
+or symlinked file is rejected before it is read.
+
 ### Exact-failure mutants
 
 `lf_harness_mutants` runs the unmutated harness and four test-only mutant

@@ -78,6 +78,18 @@ typedef struct lf_trace {
     int failed;
 } lf_trace;
 
+/* The two continuation projections. A GNST snapshot restore reproduces the
+ * guest-visible stream including video and audio, but resets the provider's
+ * progress counters. A GNSV durable-save import restores only the SRAM
+ * payload, so the narrower projection compares the work/stop fields and never
+ * claims video or audio continuation. */
+typedef enum lf_trace_projection {
+    LF_TRACE_PROJECTION_GNST = 1,
+    LF_TRACE_PROJECTION_GNSV = 2
+} lf_trace_projection;
+
+#define LF_TRACE_MAX_RECORDS ((size_t)64u)
+
 uint64_t lf_trace_fnv1a64_update(uint64_t state, const void *bytes,
                                  size_t count);
 uint64_t lf_trace_fnv1a64(const void *bytes, size_t count);
@@ -90,6 +102,23 @@ int lf_trace_config(lf_trace *trace, const char *configuration_id);
 int lf_trace_write(lf_trace *trace, const lf_trace_record *record);
 int lf_trace_sram(lf_trace *trace, const uint8_t bytes[6]);
 int lf_trace_close(lf_trace *trace);
+
+/* Strict reader for canonical trace bytes this project produced. It requires
+ * the header, one CONFIG, contiguous records from zero and one SRAM record,
+ * and rejects a malformed or oversized buffer. */
+int lf_trace_parse_bytes(const char *data, size_t size,
+                         lf_trace_record *records, size_t capacity,
+                         size_t *out_count);
+
+/* Exact record equality includes the provider progress counters. The
+ * projection equality ignores `units`, `core_ticks` and `core_ticks_valid`,
+ * which a snapshot restore resets, and compares the fields each channel can
+ * legitimately continue. */
+int lf_trace_record_equal(const lf_trace_record *left,
+                          const lf_trace_record *right);
+int lf_trace_projection_equal(const lf_trace_record *restored,
+                              const lf_trace_record *control,
+                              lf_trace_projection projection);
 
 #ifdef __cplusplus
 }
