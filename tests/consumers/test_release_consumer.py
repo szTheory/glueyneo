@@ -203,6 +203,63 @@ class ReleaseManifestExampleSourcesTests(unittest.TestCase):
                     )
 
 
+class ReleaseManifestLinkMaterializationTests(unittest.TestCase):
+    """Containment guard for the link-free SDK archive boundary."""
+
+    def _symlink(self, link: Path, target: Path, *,
+                 target_is_directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=target_is_directory)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"symlinks are unavailable: {error}")
+
+    def _sdk_root(self, temporary: str) -> Path:
+        root = Path(temporary) / "sdk"
+        root.mkdir()
+        return root
+
+    def test_rejects_link_that_escapes_the_tree(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            outside = Path(temporary) / "outside.bin"
+            outside.write_bytes(b"outside")
+            self._symlink(root / "escape", outside)
+            with self.assertRaisesRegex(release_manifest.ReleaseError, "escapes"):
+                release_manifest.materialize_sdk_links(root)
+            self.assertTrue((root / "escape").is_symlink())
+
+    def test_rejects_link_to_a_non_regular_target(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            (root / "target").mkdir()
+            self._symlink(root / "directory", root / "target",
+                          target_is_directory=True)
+            with self.assertRaisesRegex(release_manifest.ReleaseError,
+                                        "regular file"):
+                release_manifest.materialize_sdk_links(root)
+
+    def test_rejects_dangling_link(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            self._symlink(root / "dangling", root / "missing")
+            with self.assertRaisesRegex(release_manifest.ReleaseError,
+                                        "does not resolve"):
+                release_manifest.materialize_sdk_links(root)
+
+    def test_materializes_in_tree_link_to_regular_bytes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            target = root / "libglueyneo.so.1.2.3"
+            target.write_bytes(b"library bytes")
+            target.chmod(0o755)
+            link = root / "libglueyneo.so"
+            self._symlink(link, Path(target.name))
+            release_manifest.materialize_sdk_links(root)
+            self.assertFalse(link.is_symlink())
+            self.assertEqual(link.read_bytes(), b"library bytes")
+            self.assertTrue(link.stat().st_mode & 0o111)
+
+
 class ReleaseWorkspaceTests(unittest.TestCase):
     def test_explicit_parent_precedes_runner_temp_and_runner_precedes_default(self):
         with tempfile.TemporaryDirectory(prefix="glueyneo-workspace-test-") as temp:
