@@ -292,14 +292,26 @@ instance uses a 992-byte caller stride with 960-byte visible rows and proves
 every padding and tail canary byte is untouched; its visible digest is compared
 with a harness-local conversion of the XRGB frame, not the adapter's converter.
 
+`lf_native_reference` is a separate executable that links only the native
+`Glueyneo::glueyneo` surface. It runs the same six-frame schedule through
+`gn_load_mvs_v3`, `gn_set_mvs_inputs` and `gn_mvs_advance_frame_v1` and writes
+the same trace schema. `lf_compare.py` parses both files strictly, requires
+contiguous records and a positive advance count, and compares the shared guest
+visible fields, the XRGB and RGB24 visible digests, the delivered audio digest,
+the cumulative elapsed cycles and the SRAM record exactly.
+
 Run the lane with:
 
 ```sh
 ctest --preset sdk-debug -R '^lf_harness_sequence$' --output-on-failure
+ctest --preset sdk-debug -R '^lf_harness_native_reference$' --output-on-failure
 ```
 
-The CTest carries the `libfuturo` label and serializes on the
-`lf_harness_exec` resource lock.
+Both CTests carry the `libfuturo` label and serialize on the `lf_harness_exec`
+resource lock. The native reference proves the adapter does not distort native
+guest-visible output; it is not a second emulator and it is not a hardware
+oracle. It shares the native core by design, so it does not establish hardware
+truth.
 
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 

@@ -407,6 +407,7 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "libfuturo_play_test",
     "libfuturo_save_test",
     "lf_harness",
+    "lf_native_reference",
     "glueyneo_synthetic_zip_test",
     "mvs_qualify", "mvs_test", "public_guest_test", "public_sound_test", "sdk_diagnostic",
     "sdk_mutation", "sdk_save_lifecycle_test", "sdk_save_process", "sdk_save_test",
@@ -456,7 +457,7 @@ CTEST_CASES = {
         "libfuturo_save_lifecycle", "libfuturo_save_snapshot",
         "libfuturo_save_stock", "libfuturo_save_topology",
         "libfuturo_writable_storage",
-        "lf_harness_sequence",
+        "lf_harness_native_reference", "lf_harness_sequence",
     },
     "examples": set(EXAMPLE_CTEST_CASES),
 }

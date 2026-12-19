@@ -2027,6 +2027,34 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(lf_harness)
 
+  add_executable(lf_native_reference
+    tests/libfuturo/lf_native_reference.c
+    tests/libfuturo/lf_bundle.c
+    tests/libfuturo/lf_trace.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(lf_native_reference PRIVATE
+    include tests/libfuturo
+  )
+  target_compile_features(lf_native_reference PRIVATE c_std_17)
+  set_target_properties(lf_native_reference PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(lf_native_reference PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+  )
+  target_link_libraries(lf_native_reference PRIVATE Glueyneo::glueyneo)
+  if(MSVC)
+    target_compile_options(lf_native_reference PRIVATE /W4 /WX)
+  else()
+    target_compile_options(lf_native_reference PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(lf_native_reference)
+
   add_test(NAME lf_harness_sequence
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness.py
@@ -2034,6 +2062,23 @@ if(GLUEYNEO_BUILD_TESTS)
             --harness $<TARGET_FILE:lf_harness>
             --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/sequence.json")
   set_tests_properties(lf_harness_sequence PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  add_test(NAME lf_harness_native_reference
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness.py
+            native-reference
+            --harness $<TARGET_FILE:lf_harness>
+            --native $<TARGET_FILE:lf_native_reference>
+            --comparator ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/lf_compare.py
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/native-reference.json")
+  set_tests_properties(lf_harness_native_reference PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     LABELS "libfuturo"
     TIMEOUT 300
