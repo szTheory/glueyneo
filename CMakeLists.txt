@@ -1142,7 +1142,7 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(mvs_bundle_test)
   add_test(NAME mvs_bundle COMMAND mvs_bundle_test)
-  set_tests_properties(mvs_bundle PROPERTIES LABELS "sdk-contract;mvs" TIMEOUT 60)
+  set_tests_properties(mvs_bundle PROPERTIES LABELS "mvs" TIMEOUT 60)
 
   add_test(NAME mvs_synthetic_trace COMMAND mvs_test)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
@@ -1621,7 +1621,7 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   add_test(NAME libfuturo_header_contract COMMAND libfuturo_header_contract_test)
   set_tests_properties(libfuturo_header_contract PROPERTIES
-    LABELS "sdk-contract;libfuturo"
+    LABELS "libfuturo"
   )
 
   # Always-on ABI drift test. The installed provider header, the private
@@ -1648,7 +1648,7 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   add_test(NAME libfuturo_abi_drift COMMAND libfuturo_abi_drift_test)
   set_tests_properties(libfuturo_abi_drift PROPERTIES
-    LABELS "sdk-contract;libfuturo"
+    LABELS "libfuturo"
   )
 
   # The provider lifecycle test links the real shared library and calls only
@@ -1684,7 +1684,7 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(libfuturo_provider_test)
   add_test(NAME libfuturo_lifecycle COMMAND libfuturo_provider_test)
   set_tests_properties(libfuturo_lifecycle PROPERTIES
-    LABELS "sdk-contract;libfuturo"
+    LABELS "libfuturo"
   )
 
   # Synthetic stored-ZIP32 builder for the provider load tests. It is compiled
@@ -1751,16 +1751,16 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(libfuturo_load_test)
   add_test(NAME libfuturo_load_contract COMMAND libfuturo_load_test load)
   set_tests_properties(libfuturo_load_contract PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_load_multi COMMAND libfuturo_load_test load-multi)
   set_tests_properties(libfuturo_load_multi PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_failed_load_preservation
     COMMAND libfuturo_load_test preservation)
   set_tests_properties(libfuturo_failed_load_preservation PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
 
   # Provider play path. The adapter and the public fixture are compiled into
@@ -1802,32 +1802,32 @@ if(GLUEYNEO_BUILD_TESTS)
   glueyneo_apply_sdk_sanitizer(libfuturo_play_test)
   add_test(NAME libfuturo_play_smoke COMMAND libfuturo_play_test smoke)
   set_tests_properties(libfuturo_play_smoke PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_play_input COMMAND libfuturo_play_test input)
   set_tests_properties(libfuturo_play_input PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_play_advance_limits
     COMMAND libfuturo_play_test advance-limits)
   set_tests_properties(libfuturo_play_advance_limits PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_play_video COMMAND libfuturo_play_test video)
   set_tests_properties(libfuturo_play_video PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_play_audio COMMAND libfuturo_play_test audio)
   set_tests_properties(libfuturo_play_audio PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_play_time COMMAND libfuturo_play_test time)
   set_tests_properties(libfuturo_play_time PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_play_status COMMAND libfuturo_play_test status)
   set_tests_properties(libfuturo_play_status PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
 
   # Provider save topology. The adapter, the public save fixture and the shared
@@ -1870,22 +1870,22 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME libfuturo_save_snapshot
     COMMAND libfuturo_save_test snapshot)
   set_tests_properties(libfuturo_save_snapshot PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_save_topology
     COMMAND libfuturo_save_test topology)
   set_tests_properties(libfuturo_save_topology PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_save_lifecycle
     COMMAND libfuturo_save_test lifecycle)
   set_tests_properties(libfuturo_save_lifecycle PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
   add_test(NAME libfuturo_save_stock
     COMMAND libfuturo_save_test stock)
   set_tests_properties(libfuturo_save_stock PROPERTIES
-    LABELS "sdk-contract;libfuturo" TIMEOUT 300
+    LABELS "libfuturo" TIMEOUT 300
   )
 
   # Always-on shared-parser audit. It requires the one target-neutral GNMV
@@ -1896,7 +1896,7 @@ if(GLUEYNEO_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_parser_shared.py)
   set_tests_properties(libfuturo_parser_shared PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    LABELS "sdk-contract;libfuturo"
+    LABELS "libfuturo"
     TIMEOUT 60
     PROCESSORS 1
   )
@@ -1914,7 +1914,7 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(libfuturo_host_closure PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     SKIP_RETURN_CODE 77
-    LABELS "sdk-contract;libfuturo"
+    LABELS "libfuturo"
     TIMEOUT 60
     PROCESSORS 1
   )
@@ -1955,7 +1955,7 @@ if(GLUEYNEO_BUILD_TESTS)
             "$<TARGET_FILE:glueyneo_libfuturo_storage_audit>")
   set_tests_properties(libfuturo_writable_storage PROPERTIES
     SKIP_RETURN_CODE 77
-    LABELS "sdk-contract;libfuturo"
+    LABELS "libfuturo"
     TIMEOUT 120
   )
 
@@ -1981,7 +1981,7 @@ if(GLUEYNEO_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_libfuturo_contract.py)
   set_tests_properties(libfuturo_contract PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    LABELS "sdk-contract;libfuturo"
+    LABELS "libfuturo"
     TIMEOUT 60
   )
 

@@ -55,6 +55,7 @@ SUITE_LABELS = {
     "package-docs": "sdk-package-docs",
     "package-capabilities": "sdk-package-capabilities",
     "mvs": "mvs",
+    "libfuturo": "libfuturo",
     "state": "sdk-state",
     "save": "sdk-save",
     "examples": "sdk-example-continuation|sdk-example-persistence",
@@ -434,7 +435,7 @@ CTEST_CASES = {
             "libretro_mvs_state_rejection", "mvs_attract_predicate",
             "mvs_audio_call_corpus", "mvs_board_behavior", "mvs_board_calendar",
             "mvs_board_cartridge", "mvs_board_io", "mvs_board_sound",
-            "mvs_board_video", "mvs_boot_checkpoint", "mvs_callback_contract",
+            "mvs_board_video", "mvs_boot_checkpoint", "mvs_bundle", "mvs_callback_contract",
             "mvs_failure_diagnostics", "mvs_generic_profile_contract",
             "mvs_import_contract", "mvs_import_fuzz_corpus", "mvs_import_max_horizon",
             "mvs_import_mutation", "mvs_input_observations", "mvs_lb2_import_contract",
@@ -443,6 +444,18 @@ CTEST_CASES = {
             "mvs_qualify_local_lastblad", "mvs_qualify_local_lastresort",
             "mvs_qualify_local_neobomberman", "mvs_replay_route",
             "mvs_synthetic_trace", "public_sound_fixture", "sdk_sound_reference"},
+    "libfuturo": {
+        "libfuturo_abi_drift", "libfuturo_contract",
+        "libfuturo_failed_load_preservation", "libfuturo_header_contract",
+        "libfuturo_host_closure", "libfuturo_lifecycle",
+        "libfuturo_load_contract", "libfuturo_load_multi",
+        "libfuturo_parser_shared", "libfuturo_play_advance_limits",
+        "libfuturo_play_audio", "libfuturo_play_input", "libfuturo_play_smoke",
+        "libfuturo_play_status", "libfuturo_play_time", "libfuturo_play_video",
+        "libfuturo_save_lifecycle", "libfuturo_save_snapshot",
+        "libfuturo_save_stock", "libfuturo_save_topology",
+        "libfuturo_writable_storage",
+    },
     "examples": set(EXAMPLE_CTEST_CASES),
 }
 
@@ -2101,9 +2114,13 @@ def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
     # CTest timeout (including the corpus's 180-second normal bound) stays
     # unchanged. Other lanes keep the 600-second bound.
     lane_timeout = 900 if lane == "mvs" else 600
-    result = run(["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
-                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label],
-                 timeout=lane_timeout)
+    arguments = ["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
+                 "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label]
+    if lane == "libfuturo":
+        # The pin conformance test shares the libfuturo label but is opt-in:
+        # it needs an external checkout and must never join the always-on lane.
+        arguments.extend(["-LE", "opt-in"])
+    result = run(arguments, timeout=lane_timeout)
     output = result.stdout
     total = ctest_denominator(output)
     if total is None:
@@ -3136,7 +3153,7 @@ def suite_matrix() -> dict[str, Any]:
     identity = evidence.current_identity(ROOT)
     focused = {}
     for name in ("contract", "diagnostic", "run", "controls", "isolation", "provenance",
-                 "capabilities", "mvs", "examples"):
+                 "capabilities", "mvs", "libfuturo", "examples"):
         focused[name], _ = collect_ctest_lane(name, identity)
     consumers, _ = suite_package("consumers")
     final_identity = evidence.current_identity(ROOT)
