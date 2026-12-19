@@ -176,6 +176,15 @@ def trace_digest(result: dict, name: str, label: str) -> str:
     return digest
 
 
+def expected_harness_paths(root: Path) -> list[str]:
+    """The exact harness source inventory, including the private wrapper rows
+    that exist in this checkout."""
+    paths = list(HARNESS_SOURCE_FILES)
+    paths.extend(relative for relative in PRIVATE_WRAPPER_SOURCES
+                 if (root / relative).is_file())
+    return sorted(paths)
+
+
 def file_identity(path: Path, relative: str) -> dict:
     require(path.is_file(), "missing-source",
             f"required harness source is missing: {relative}")
@@ -321,6 +330,12 @@ def validate_schema(receipt: dict) -> None:
     require(sdk_evidence.sha256_bytes(canonical(harness.get("files")))
             == harness.get("digest"),
             "identity-mismatch", "harness source digest does not match its rows")
+    harness_paths = {row.get("path") for row in harness.get("files") or []
+                     if isinstance(row, dict)}
+    require(set(HARNESS_SOURCE_FILES) <= harness_paths
+            <= set(HARNESS_SOURCE_FILES) | set(PRIVATE_WRAPPER_SOURCES),
+            "identity-inventory",
+            "harness source rows do not bind the complete expected inventory")
 
     cases = receipt["cases"]
     require(isinstance(cases, list) and cases, "case-inventory",
@@ -415,6 +430,16 @@ def check_receipt(root: Path, receipt_path: Path) -> dict:
 
     identity = receipt["identity"]
     harness = receipt["harness_source"]
+    # Enforce the exact recorded inventories before verifying any bytes. A
+    # receipt edited to drop a row and recompute its digest must not validate.
+    require({row["path"] for row in harness["files"]}
+            == set(expected_harness_paths(root)),
+            "identity-inventory",
+            "harness source rows differ from the expected inventory")
+    require({row["path"] for row in identity["relevant_source_files"]}
+            == set(sdk_evidence.RELEVANT_FILES),
+            "identity-inventory",
+            "identity relevant source rows differ from the expected inventory")
     revision = identity["source_revision"]
     status, head_text = git_text(root, "rev-parse", "HEAD")
     require(status == 0 and HEX40.fullmatch(head_text.strip()) is not None,
@@ -541,15 +566,14 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
             "link audit source audit is missing")
     positive_int(source_audit.get("files_scanned"), "link audit sources")
 
+    # A missing required harness source fails closed: every row is bound, not
+    # filtered out, so a deleted or renamed source cannot silently disappear
+    # from the receipt.
     harness_rows = [file_identity(root / relative, relative)
-                    for relative in HARNESS_SOURCE_FILES
-                    if (root / relative).is_file()]
-    for relative in PRIVATE_WRAPPER_SOURCES:
-        if (root / relative).is_file():
-            harness_rows.append(file_identity(root / relative, relative))
+                    for relative in expected_harness_paths(root)]
     harness_rows.sort(key=lambda row: row["path"])
     require([row["path"] for row in harness_rows]
-            == sorted({row["path"] for row in harness_rows}),
+            == expected_harness_paths(root),
             "identity-order", "harness source rows must be unique and sorted")
     dirty_status, dirty_output = git_text(
         root, "status", "--porcelain", "--untracked-files=all", "--",
