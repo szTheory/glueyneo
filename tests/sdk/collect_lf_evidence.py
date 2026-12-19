@@ -402,6 +402,11 @@ def validate_schema(receipt: dict) -> None:
                 and isinstance(row.get("sha256"), str)
                 and HEX64.fullmatch(row["sha256"]) is not None,
                 "receipt-schema", f"receipt artifact is malformed: {name}")
+    for name in ("harness", "native_reference"):
+        require(artifacts[name].get("source_revision")
+                == identity["source_revision"][:12],
+                "receipt-schema",
+                f"receipt artifact revision differs from identity: {name}")
     traces = artifacts["traces"]
     require(isinstance(traces, dict), "receipt-schema",
             "receipt trace identities must be an object")
@@ -596,6 +601,18 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
     }
 
     identity = sdk_evidence.public_source_identity(root, BUILD_RELATIVE)
+    compiled_revision = sequence.get("source_revision")
+    require(isinstance(compiled_revision, str)
+            and re.fullmatch(r"[0-9a-f]{12}", compiled_revision) is not None,
+            "result-identity",
+            "sequence result does not bind the compiled revision")
+    require(compiled_revision == identity["source_revision"][:12],
+            "result-identity",
+            "the compiled harness revision differs from the checked head")
+    require(native.get("source_revision") == compiled_revision
+            and native.get("native_source_revision") == compiled_revision,
+            "result-identity",
+            "native-reference artifacts do not bind the compiled revision")
     fixture_manifest = json.loads(
         (root / "tests/fixture/rights-manifest.json").read_text(encoding="utf-8"))
     save_fixture = fixture_manifest["mvs_save_fixture"]
@@ -687,9 +704,11 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
                 "soversion": int(soversion_match.group(1)),
             },
             "harness": {"basename": harness_path.name,
-                        "sha256": sdk_evidence.sha256_file(harness_path)},
+                        "sha256": sdk_evidence.sha256_file(harness_path),
+                        "source_revision": compiled_revision},
             "native_reference": {"basename": native_path.name,
-                                 "sha256": sdk_evidence.sha256_file(native_path)},
+                                 "sha256": sdk_evidence.sha256_file(native_path),
+                                 "source_revision": compiled_revision},
             "fixture": {
                 "generator": {"path": generator["path"],
                               "sha256": generator["sha256"],

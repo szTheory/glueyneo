@@ -28,6 +28,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -195,6 +196,21 @@ def parse_assertion_inventory(output: str) -> set[str]:
     }
 
 
+def head_revision() -> str:
+    """Resolve the checked head the compiled artifacts must bind."""
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                capture_output=True, text=True, timeout=60,
+                                check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise DriverError("could not resolve the checked head") from error
+    revision = result.stdout.strip()
+    if (result.returncode != 0
+            or re.fullmatch(r"[0-9a-f]{40}", revision) is None):
+        raise DriverError("could not resolve the checked head")
+    return revision
+
+
 def require_sdk_result(sdk: dict) -> None:
     if sdk.get("outcome") != "pass":
         raise DriverError(f"SDK_RESULT outcome is {sdk.get('outcome')!r}")
@@ -202,6 +218,12 @@ def require_sdk_result(sdk: dict) -> None:
         raise DriverError("SDK_RESULT cases is not positive")
     if not isinstance(sdk.get("assertions"), int) or sdk["assertions"] <= 0:
         raise DriverError("SDK_RESULT assertions is not positive")
+    identity = sdk.get("identity")
+    if not isinstance(identity, dict):
+        raise DriverError("SDK_RESULT identity is missing")
+    if identity.get("source_revision") != head_revision()[:12]:
+        raise DriverError(
+            "SDK_RESULT source revision differs from the checked head")
 
 
 def require_clean_child(child: dict, label: str) -> None:
@@ -299,6 +321,7 @@ def sequence_mode(args: argparse.Namespace) -> int:
             "suite": "lf_harness_sequence",
             "mode": "sequence",
             "outcome": "pass",
+            "source_revision": sdk["identity"]["source_revision"],
             "cases": sdk["cases"],
             "assertions": sdk["assertions"],
             "case_inventory": sorted(cases),
@@ -356,6 +379,9 @@ def native_reference_mode(args: argparse.Namespace) -> int:
         if not isinstance(native_result.get("assertions"), int) or \
                 native_result["assertions"] <= 0:
             raise DriverError("native reference assertions are not positive")
+        if native_result.get("source_revision") != head_revision()[:12]:
+            raise DriverError(
+                "native reference source revision differs from the checked head")
 
         xrgb_path = output_dir / "provider-xrgb.trace"
         rgb24_path = output_dir / "provider-rgb24.trace"
@@ -399,6 +425,8 @@ def native_reference_mode(args: argparse.Namespace) -> int:
             "suite": "lf_harness_native_reference",
             "mode": "native-reference",
             "outcome": "pass",
+            "source_revision": sdk["identity"]["source_revision"],
+            "native_source_revision": native_result["source_revision"],
             "cases": sdk["cases"],
             "assertions": sdk["assertions"],
             "native_assertions": native_result["assertions"],
@@ -485,6 +513,7 @@ def two_instance_mode(args: argparse.Namespace) -> int:
             "suite": "lf_harness_two_instance",
             "mode": "two-instance",
             "outcome": "pass",
+            "source_revision": sdk["identity"]["source_revision"],
             "cases": sdk["cases"],
             "assertions": sdk["assertions"],
             "record_counts": expected_counts,

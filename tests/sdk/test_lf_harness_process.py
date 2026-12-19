@@ -27,6 +27,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -172,6 +173,21 @@ def require(condition: bool, message: str) -> None:
         raise DriverError(message)
 
 
+def head_revision() -> str:
+    """Resolve the checked head the compiled artifacts must bind."""
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                capture_output=True, text=True, timeout=60,
+                                check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise DriverError("could not resolve the checked head") from error
+    revision = result.stdout.strip()
+    if (result.returncode != 0
+            or re.fullmatch(r"[0-9a-f]{40}", revision) is None):
+        raise DriverError("could not resolve the checked head")
+    return revision
+
+
 def parse_sdk_result(child: dict, label: str) -> dict:
     lines = [line for line in child["output"].splitlines()
              if line.startswith("SDK_RESULT ")]
@@ -187,6 +203,10 @@ def parse_sdk_result(child: dict, label: str) -> dict:
     require(isinstance(result.get("assertions"), int) and
             result["assertions"] > 0,
             f"{label} assertion count is not positive")
+    identity = result.get("identity")
+    require(isinstance(identity, dict), f"{label} identity is missing")
+    require(identity.get("source_revision") == head_revision()[:12],
+            f"{label} source revision differs from the checked head")
     return result
 
 
@@ -218,6 +238,8 @@ def require_meta(meta: dict, child: dict, mode: str, channel: str,
     require(isinstance(meta.get("source_revision"), str) and
             meta["source_revision"] not in ("", "unknown"),
             f"{label} source revision is missing")
+    require(meta["source_revision"] == head_revision()[:12],
+            f"{label} source revision differs from the checked head")
 
 
 def require_regular_file(path: Path, label: str) -> os.stat_result:
