@@ -186,9 +186,8 @@ handoff](libfuturo-handoff.md) and the [installed integration
 guide](libfuturo-integration.md). The repository ships the installed
 `Glueyneo::libfuturo` provider target and the `gn_lf.h` provider header; the
 guide covers linking the target, applying `tests/libfuturo/glueyneo-contract.diff`
-and building the packaged consumer example. It still ships no libfuturo-side
-adapter or registration: this repository does not ship a libfuturo adapter or
-registration, and the examples above do not establish libfuturo support.
+and building the packaged consumer example. It ships no libfuturo-side adapter
+or registration, and the examples above do not establish libfuturo support.
 
 For support rows, exact source/build identities and sanitizer package
 limitations, see [testing and support](testing.md). A successful return is
