@@ -214,13 +214,29 @@ frozen profile and extension contract.
 These CTests run on every build with tests enabled: `libfuturo_lifecycle`,
 `libfuturo_load_contract`, `libfuturo_load_multi`,
 `libfuturo_failed_load_preservation`, `libfuturo_parser_shared`,
-`libfuturo_host_closure` and `libfuturo_writable_storage`, plus the shared
-parser contract `mvs_bundle`. `libfuturo_parser_shared` requires the one parser
+`libfuturo_host_closure` and `libfuturo_writable_storage`. The shared parser
+contract `mvs_bundle` belongs to the `mvs` lane, not the provider lane.
+`libfuturo_parser_shared` requires the one parser
 definition in `src/mvs/mvs_bundle.c`, both consumer call sites and both target
 link lines. `libfuturo_host_closure` rejects filesystem, clock, device, network
 and environment calls in the provider source and in the linked library;
 `libfuturo_writable_storage` rejects any writable or zero-initialized provider
 global.
+
+### Provider CTest lane
+
+Every always-on provider test carries the dedicated `libfuturo` label and no
+longer carries `sdk-contract`. The `sdk-contract` label is exactly the five SDK
+contract tests: `sdk_diagnostic`, `sdk_lifecycle`, `sdk_media`, `sdk_faults` and
+`sdk_run`. Select the always-on provider lane with:
+
+```sh
+ctest --preset sdk-debug -L libfuturo -LE opt-in
+```
+
+`libfuturo_pin_conformance`, and any later opt-in conformance run, carries the
+`opt-in` label and is excluded by `-LE opt-in`, so the always-on lane never
+needs an external checkout. `mvs_bundle` runs in the `mvs` lane.
 
 ## Phase 18 play lane
 
