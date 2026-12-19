@@ -7,6 +7,11 @@ refuses inputs outside ``local/`` and every symlink or non-regular input,
 creates private directories and files with the required permissions and
 exclusive creation, redacts a synthetic private path, refuses a survivor in a
 public sink, and prints only a fixed label and outcome.
+
+Platform limit: Windows does not model POSIX group/other permission bits, so the
+exact 0o700/0o600 mode assertions and the POSIX symlink control are gated to
+hosts where the kernel enforces them. Exclusive creation is still asserted
+everywhere, and the private wrapper records ``posix_mode_bits`` in its receipt.
 """
 
 from __future__ import annotations
@@ -43,7 +48,11 @@ class PrivateWrapperControls(unittest.TestCase):
             target = local / "target.zip"
             target.write_bytes(b"synthetic")
             link = local / "link.zip"
-            os.symlink(target, link)
+            try:
+                os.symlink(target, link)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(
+                    f"symlinks are unavailable on this host: {error.__class__.__name__}")
             with self.assertRaises(wrapper.WrapperError):
                 wrapper.resolve_local_input(root, link)
 
@@ -78,6 +87,8 @@ class PrivateWrapperControls(unittest.TestCase):
             self.assertEqual(wrapper.resolve_local_input(root, game),
                              game.resolve())
 
+    @unittest.skipUnless(os.name == "posix",
+                         "POSIX mode bits are not modelled on Windows")
     def test_private_directory_is_owner_only(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -85,13 +96,17 @@ class PrivateWrapperControls(unittest.TestCase):
             self.assertTrue(directory.is_dir())
             self.assertEqual(stat.S_IMODE(directory.lstat().st_mode), 0o700)
 
-    def test_private_file_is_0600_and_exclusive(self) -> None:
+    def test_private_file_is_exclusive_and_0600_on_posix(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             directory = wrapper.create_private_dir(root, "unit")
             path = directory / "receipt.json"
             wrapper.create_private_file(path, b"{}\n")
-            self.assertEqual(stat.S_IMODE(path.lstat().st_mode), 0o600)
+            # Windows models only the read-only attribute, not POSIX group and
+            # other bits, so the exact 0o600 check is limited to POSIX hosts.
+            # The exclusive-create refusal is platform independent.
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(path.lstat().st_mode), 0o600)
             self.assertEqual(path.read_bytes(), b"{}\n")
             with self.assertRaises(wrapper.WrapperError):
                 wrapper.create_private_file(path, b"again\n")

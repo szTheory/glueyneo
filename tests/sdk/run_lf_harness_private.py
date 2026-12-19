@@ -318,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
             "trace_bytes": trace.stat().st_size,
             "private_meta_sha256": sha256_file(meta),
             "no_follow_available": NOFOLLOW_AVAILABLE,
+            "posix_mode_bits": os.name == "posix",
             "unadmitted": proofs,
             "child_output": redacted,
         }
