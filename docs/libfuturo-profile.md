@@ -252,6 +252,13 @@ extension export/ack flow: a receipt captured before a stock copy acks as
 span is the canonical 65,632-byte GNSV v1 envelope with the provider-defined
 identity `glueyneo-mvs-sram-v1` and extent 65,632 bytes.
 
+A destination bound shorter than the envelope is a short caller buffer on both
+`lf_copy_media` and `lf_save_export`, because in both routes the bound is the
+caller's. Both report the same host-visible status, `LF_BUFFER_TOO_SMALL`, for
+the same condition — including a zero-capacity probe. The stock route does not
+have a separate profile-capacity concept, so it never maps a short destination
+to `LF_LIMIT_EXCEEDED`.
+
 `guest_generation` is a per-load payload-change counter, not a native identity.
 It is 1 immediately after a successful load. The first observation after load
 establishes the per-instance 65,536-byte SRAM mirror without incrementing; every

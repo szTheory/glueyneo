@@ -507,6 +507,16 @@ static void save_topology(void) {
                    save_bytes_are(sentinel, sentinel_bytes, 0xa5u));
     SDK_CHECK_U64("libfuturo.save.topology.export-short-reason",
                   GN_MVS_SAVE_REASON_CAPACITY, detail.reason);
+    /* A zero-capacity probe is the same short-destination condition and reports
+     * the same host-visible status as a capacity of one. */
+    extent = (size_t)1234u;
+    SDK_CHECK_STATUS("libfuturo.save.topology.export-zero",
+                     LF_BUFFER_TOO_SMALL,
+                     save_export(instance, NULL, 0u, &extent, &receipt_b,
+                                 &detail));
+    SDK_CHECK_U64("libfuturo.save.topology.export-zero-extent", 0u, extent);
+    SDK_CHECK_U64("libfuturo.save.topology.export-zero-reason",
+                  GN_MVS_SAVE_REASON_CAPACITY, detail.reason);
     /* The ack above already cleared dirty; a failed export neither dirties nor
      * clears it. The prior receipt remains the latest unconsumed receipt. */
     SDK_CHECK_TRUE("libfuturo.save.topology.export-short-dirty",
@@ -1749,6 +1759,15 @@ static void save_stock_rejections(void) {
     SDK_CHECK_TRUE("libfuturo.save.stock.rejections.short-no-write",
                    save_bytes_are(destination, sizeof(destination), 0xa5u));
     SDK_CHECK_TRUE("libfuturo.save.stock.rejections.short-out-untouched",
+                   memcmp(&out, &before, sizeof(out)) == 0);
+    /* A zero-capacity destination is the same short-buffer condition and reports
+     * the same host-visible status as a capacity of one. */
+    SDK_CHECK_STATUS("libfuturo.save.stock.rejections.zero-capacity",
+                     LF_BUFFER_TOO_SMALL,
+                     gn_lf_copy_media(instance, destination, 0u, &out));
+    SDK_CHECK_TRUE("libfuturo.save.stock.rejections.zero-no-write",
+                   save_bytes_are(destination, sizeof(destination), 0xa5u));
+    SDK_CHECK_TRUE("libfuturo.save.stock.rejections.zero-out-untouched",
                    memcmp(&out, &before, sizeof(out)) == 0);
     const gn_lf_error_detail short_detail = gn_lf_test_last_detail(instance);
     SDK_CHECK_U64("libfuturo.save.stock.rejections.short-operation", 12u,

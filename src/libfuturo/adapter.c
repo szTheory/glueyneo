@@ -1903,11 +1903,15 @@ GN_LF_API lf_status gn_lf_save_export_v1(lf_instance *instance,
         &native_receipt, sizeof(native_receipt), &native_detail,
         sizeof(native_detail));
     if (native_status != GN_STATUS_OK) {
-        /* Only a nonzero caller capacity marks a short destination; zero means
-         * the profile bound was exceeded. The native receipt is untouched. */
-        const lf_status status = gn_lf_map_save_failure(
-            native_status, &native_detail,
-            capacity_bytes != 0u ? UINT32_C(1) : UINT32_C(0));
+        /* The destination bound is always the caller's, so a CAPACITY reason is
+         * a short caller buffer here too, including a zero capacity. This is the
+         * same host-visible status the stock gn_lf_copy_media route reports for
+         * the same condition; every other reason maps through the shared table.
+         * The native receipt is untouched. */
+        const lf_status status =
+            native_detail.reason == GN_MVS_SAVE_REASON_CAPACITY
+                ? LF_BUFFER_TOO_SMALL
+                : gn_lf_map_save_failure(native_status, &native_detail, 0u);
         gn_lf_set_save_detail(instance, GN_LF_OPERATION_SAVE_EXPORT, detail,
                               status, (uint32_t)native_detail.reason,
                               native_detail.field, native_detail.offset);
