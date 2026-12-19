@@ -29,9 +29,14 @@ enum gn_lf_configuration_kind {
 
 /* One read-only entry per accepted configuration. The default writes native
  * XRGB8888 words directly into the caller buffer; RGB24 stages the native
- * frame and converts it. Both entries are static storage. */
+ * frame and converts it. Both entries are static storage. The id is stored
+ * inline rather than as a pointer so the table stays in .rodata on ELF hosts:
+ * relocatable const data lands in .data.rel.ro, which the writable-storage
+ * audit reports as mutable global state. */
+#define GN_LF_CONFIGURATION_ID_CAPACITY 24u
+
 typedef struct gn_lf_configuration_entry {
-    const char *id;
+    char id[GN_LF_CONFIGURATION_ID_CAPACITY];
     uint32_t kind;
     uint32_t video_format;
     uint32_t bytes_per_pixel;

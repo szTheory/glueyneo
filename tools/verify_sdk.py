@@ -2883,7 +2883,7 @@ def sanitizer_summary(identity: dict[str, Any], *,
             if wall:
                 row["ctest_wall_seconds"] = float(wall.group(1))
             test_walls = re.findall(
-                r"(?m)^\s*\d+/\d+\s+Test #\d+:\s+\S+.*?\bPassed\s+([\d.]+)\s+sec$",
+                r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:\s+\S+.*?\bPassed\s+([\d.]+)\s+sec$",
                 log_text)
             if test_walls:
                 row["per_test_wall_seconds"] = [float(value) for value in test_walls]
@@ -2940,8 +2940,8 @@ def sanitizer_summary(identity: dict[str, Any], *,
                 failures = sorted(set(failures) | set(re.findall(
                     r"(?m)^\s*\d+\s+-\s+(sdk_\w+)\s+\([^\n]+\)\s*$", log_text)))
                 completed = re.findall(
-                    r"(?m)^\s*\d+/\d+\s+Test #\d+:\s+(sdk_\w+)\s+([^\n]*?)\s+([\d.]+)\s+sec\s*$", log_text)
-                started = set(re.findall(r"(?m)^\s*Start \d+:\s+(sdk_\w+)\s*$", log_text))
+                    r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:\s+(sdk_\w+)\s+([^\n]*?)\s+([\d.]+)\s+sec\s*$", log_text)
+                started = set(re.findall(r"(?m)^\s*Start\s+\d+:\s+(sdk_\w+)\s*$", log_text))
                 observed_attempts = len(started | {test_name for test_name, _, _ in completed})
                 attempts = row.get("tests_attempted", observed_attempts)
                 if not isinstance(attempts, int) or isinstance(attempts, bool) or not 0 <= attempts <= expected[name]:

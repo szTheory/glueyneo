@@ -77,6 +77,16 @@ def sanitizer_failure_controls() -> None:
     colored_failure = ("The following tests FAILED:\r\n"
                        "\t\x1b[0;31m  1 - sdk_save_receipts (Failed)\x1b[0;0m\r\n")
     assert controls.sanitizer_failed_test_names(colored_failure, "") == ["sdk_save_receipts"]
+    aligned = ("Test project build\r\n"
+               "      Start  81: sdk_diagnostic\r\n"
+               " 1/13 Test  #81: sdk_diagnostic ...   Passed    0.02 sec\r\n"
+               "13/13 Test #101: sdk_save_lifecycle ...   Passed    0.03 sec\r\n")
+    assert controls.ctest_started_tests(aligned) == {"sdk_diagnostic", "sdk_save_lifecycle"}
+    assert [name for name, _ in controls.ctest_completed_tests(aligned)] == [
+        "sdk_diagnostic", "sdk_save_lifecycle"]
+    two_digit_failure = ("Test project build\r\n"
+                         " 1/13 Test  #81: sdk_diagnostic ... ***Failed 0.02 sec\r\n")
+    assert controls.sanitizer_failed_test_names(two_digit_failure, "") == ["sdk_diagnostic"]
     ansi_split_path = "/ho\x1b[31mme/synthetic-review-account/file.c\x1b[0m"
     assert verify_sdk.redacted_failure_diagnostic(ansi_split_path) == "[private-path-redacted]"
     assert controls._redacted_ctest_excerpt(ansi_split_path) == "[private-path-redacted]"

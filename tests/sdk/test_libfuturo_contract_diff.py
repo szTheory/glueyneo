@@ -157,7 +157,8 @@ def emit(result: dict, json_path: Path | None) -> None:
     text = json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n"
     if json_path is not None:
         json_path.parent.mkdir(parents=True, exist_ok=True)
-        json_path.write_text(text, encoding="utf-8")
+        with open(json_path, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
     print(text, end="")
 
 
