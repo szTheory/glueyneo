@@ -408,7 +408,7 @@
         "path": "tools/verify_sdk.py",
         "sha256": "188be2de58dab463a2e1f6352b814877aaee06f278273921d78c4bc5d63362d3",
         "bytes": 221198,
-        "source_revision": "e0aa67f29fe22222da6113d877ae2d6b72ad738e",
+        "source_revision": "338d0d436976ce4c3aa26d34b4e167d49ba5c594",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
       }
@@ -685,7 +685,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "7285d03df530ece6a42bbc5cdc8d617cb3e2b90b"
+        "source_revision": "338d0d436976ce4c3aa26d34b4e167d49ba5c594"
       },
       {
         "path": "docs/native-state.md",
@@ -955,7 +955,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "58da733bf0fa42fe0f4bec715649c651fa9d5ec7"
+        "source_revision": "338d0d436976ce4c3aa26d34b4e167d49ba5c594"
       },
       {
         "path": "tests/support/portable_stdio.h",
@@ -1180,7 +1180,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",
-        "source_revision": "e0aa67f29fe22222da6113d877ae2d6b72ad738e"
+        "source_revision": "338d0d436976ce4c3aa26d34b4e167d49ba5c594"
       },
       {
         "path": "tools/workflow/ci_policy.py",
