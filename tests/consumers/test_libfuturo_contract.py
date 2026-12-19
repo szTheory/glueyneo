@@ -20,6 +20,7 @@ PROFILE = ROOT / "docs/libfuturo-profile.md"
 PROPOSAL = ROOT / "docs/libfuturo-extension-proposal.md"
 HANDOFF = ROOT / "docs/libfuturo-handoff.md"
 TESTING = ROOT / "docs/testing.md"
+INTEGRATION = ROOT / "docs/libfuturo-integration.md"
 PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
 INCLUDE_DIRECTIVE = re.compile(
     r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE
@@ -143,6 +144,7 @@ class LibfuturoContractTests(unittest.TestCase):
         self.proposal = PROPOSAL.read_text(encoding="utf-8")
         self.handoff = HANDOFF.read_text(encoding="utf-8")
         self.testing = TESTING.read_text(encoding="utf-8")
+        self.integration = INTEGRATION.read_text(encoding="utf-8")
 
     def test_header_declares_provider_abi_version(self) -> None:
         self.assertIn("GN_LF_ABI_VERSION", self.header)
@@ -317,11 +319,91 @@ class LibfuturoContractTests(unittest.TestCase):
             self.assertIn("libfuturo-profile.md", text)
             self.assertIn("libfuturo-extension-proposal.md", text)
 
+    def test_integration_guide_covers_installed_adoption(self) -> None:
+        for value in (
+            "Glueyneo::libfuturo",
+            "GN_LF_ABI_VERSION",
+            "SOVERSION",
+            "glueyneo-mvs-v1",
+            "glueyneo-mvs-v1-rgb24",
+            "tests/libfuturo/glueyneo-contract.diff",
+            "tests/consumers/libfuturo_consumer.c",
+            "libfuturo.h` first",
+            "then `gn_lf.h`",
+        ):
+            with self.subTest(value=value):
+                self.assertIn(value, self.integration)
+        self.assertIn("does not claim that libfuturo supports Glueyneo", self.integration)
+
+    def test_integration_guide_names_the_unqualified_remainder(self) -> None:
+        lowered = self.integration.lower()
+        for token in (
+            "registration",
+            "paired",
+            "broad",
+            "hardware",
+            "performance",
+            "concurrency",
+            "durability",
+            "portability",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, lowered)
+
+    def test_integration_guide_links_the_sibling_documents(self) -> None:
+        for link in (
+            "libfuturo-profile.md",
+            "libfuturo-handoff.md",
+            "libfuturo-extension-proposal.md",
+        ):
+            with self.subTest(link=link):
+                self.assertIn(link, self.integration)
+
+    def test_handoff_and_testing_point_to_the_integration_guide(self) -> None:
+        for name, text in (("handoff", self.handoff), ("testing", self.testing)):
+            with self.subTest(document=name):
+                self.assertIn("libfuturo-integration.md", text)
+
+    def test_profile_states_the_claims_matrix(self) -> None:
+        self.assertIn("## Claims matrix", self.profile)
+        for token in ("Supported", "Tested", "Unimplemented", "Unqualified"):
+            with self.subTest(token=token):
+                self.assertIn(token, self.profile)
+        for label in (
+            "Provider library",
+            "Installed",
+            "libfuturo registration",
+            "Broad",
+            "Hardware",
+            "Performance",
+            "Concurrency",
+            "durability",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(label, self.profile)
+        self.assertIn(
+            "This matrix does not claim that libfuturo supports Glueyneo.",
+            self.profile,
+        )
+
+    def test_documents_do_not_make_a_positive_support_claim(self) -> None:
+        negation = "does not claim that libfuturo supports Glueyneo"
+        for name, text in (
+            ("integration", self.integration),
+            ("profile", self.profile),
+            ("handoff", self.handoff),
+        ):
+            with self.subTest(document=name):
+                self.assertIn(negation, text)
+                residual = text.replace(negation, "")
+                self.assertNotIn("libfuturo supports Glueyneo.", residual)
+
     def test_documents_have_no_private_repository_url(self) -> None:
         for name, text in (
             ("header", self.header),
             ("profile", self.profile),
             ("proposal", self.proposal),
+            ("integration", self.integration),
         ):
             for form in FORBIDDEN_URL_FORMS:
                 with self.subTest(document=name, form=form):
@@ -332,6 +414,7 @@ class LibfuturoContractTests(unittest.TestCase):
             ("header", self.header),
             ("profile", self.profile),
             ("proposal", self.proposal),
+            ("integration", self.integration),
         ):
             with self.subTest(document=name):
                 private_paths.scan_public(text, (ROOT,))
