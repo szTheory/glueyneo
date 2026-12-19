@@ -1772,6 +1772,9 @@ def suite(suite_name: str) -> None:
         ]
     )
     run([cmake, "--build", str(build_dir), "--parallel", str(MAX_WORKERS)])
+    # The per-case CTest bounds (360 s for the consumer cases) are the
+    # acceptance limits. The suite wrapper must outlast them; 300 s cut off a
+    # Windows consumer case that was still inside its own bound.
     result = run(
         [
             ctest,
@@ -1784,7 +1787,8 @@ def suite(suite_name: str) -> None:
             str(MAX_WORKERS),
             "-L",
             labels[suite_name],
-        ]
+        ],
+        timeout=900,
     )
     print(result.stdout, end="")
     print(

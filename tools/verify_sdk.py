@@ -2683,7 +2683,9 @@ def suite_baseline() -> dict[str, Any]:
 
 
 def suite_package(name: str) -> tuple[dict[str, Any], str]:
-    result = run([sys.executable, "tests/consumers/check_package.py", "--suite", name], timeout=900)
+    # check_package's suite wrapper now outlasts the 360 s per-case consumer
+    # bounds; the outer bound covers its configure, build and suite run.
+    result = run([sys.executable, "tests/consumers/check_package.py", "--suite", name], timeout=1800)
     output = result.stdout
     expected_tests = PACKAGE_CASES[name]
     total = ctest_denominator(output)
