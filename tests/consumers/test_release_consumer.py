@@ -158,6 +158,10 @@ class ReleaseManifestExampleSourcesTests(unittest.TestCase):
         )
         for packaged, original in mapping.items():
             source = ROOT / original
+            self.assertFalse(
+                source.is_symlink(),
+                f"packaged example source is a symlink: {original}",
+            )
             self.assertTrue(source.is_file(), f"missing packaged example source: {original}")
             self.assertTrue(
                 source.resolve().is_relative_to(ROOT),
@@ -191,7 +195,9 @@ class ReleaseManifestExampleSourcesTests(unittest.TestCase):
         ):
             with self.subTest(guide=guide):
                 self.assertIn(guide, guides)
-                self.assertTrue((ROOT / "docs" / guide).is_file(), guide)
+                source = ROOT / "docs" / guide
+                self.assertFalse(source.is_symlink(), f"{guide} is a symlink")
+                self.assertTrue(source.is_file(), guide)
         with tempfile.TemporaryDirectory(prefix="glueyneo-sdk-guide-docs-") as temporary:
             destination = Path(temporary) / "docs"
             release_manifest.stage_sdk_guide_documents(ROOT, destination)
