@@ -5,8 +5,9 @@ The diff at tests/libfuturo/glueyneo-contract.diff is the machine-applicable
 form of the eight extensions in docs/libfuturo-extension-proposal.md. This
 check never needs a libfuturo checkout: it proves the committed artifact is a
 non-empty unified diff with a trailing newline, names only the pinned header on
-both sides, contains no absolute or parent-relative path, has at least one
-hunk, and carries every extension marker the proposal names.
+both sides, contains no absolute or parent-relative path, has at least one hunk
+whose declared line counts match its body, and carries every extension marker on
+an added, non-comment line.
 
 The --json result is the evidence record: the diff path, SHA-256, byte count,
 marker set, hunk count and outcome.
@@ -34,6 +35,7 @@ MARKERS = (
     "lf_lifecycle_policy",
 )
 HEADER_LINE = re.compile(r"^(?:--- |\+\+\+ |diff --git )")
+HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 PATH_TOKEN = re.compile(r"[^\s]+")
 
 
@@ -65,7 +67,41 @@ def check_diff(path: Path) -> dict:
         raise DiffError(f"diff is not UTF-8: {error}") from error
 
     lines = text.splitlines()
-    hunks = sum(1 for line in lines if line.startswith("@@ "))
+    hunks = 0
+    added_lines: list[str] = []
+    in_hunk = False
+    old_remaining = 0
+    new_remaining = 0
+    for line in lines:
+        header = HUNK_HEADER.match(line)
+        if header:
+            if in_hunk and (old_remaining != 0 or new_remaining != 0):
+                raise DiffError(
+                    f"hunk {hunks} line counts do not match its header")
+            hunks += 1
+            in_hunk = True
+            old_remaining = int(header.group(2) or "1")
+            new_remaining = int(header.group(4) or "1")
+            continue
+        if not in_hunk:
+            continue
+        if line.startswith("\\ No newline at end of file"):
+            continue
+        if line.startswith("+"):
+            added_lines.append(line[1:])
+            new_remaining -= 1
+        elif line.startswith("-"):
+            old_remaining -= 1
+        elif line.startswith(" "):
+            old_remaining -= 1
+            new_remaining -= 1
+        else:
+            raise DiffError(f"unexpected line inside a hunk: {line!r}")
+        if old_remaining < 0 or new_remaining < 0:
+            raise DiffError(
+                f"hunk {hunks} carries more lines than its header declares")
+    if in_hunk and (old_remaining != 0 or new_remaining != 0):
+        raise DiffError(f"hunk {hunks} line counts do not match its header")
     if hunks < 1:
         raise DiffError("diff contains no hunk")
 
@@ -92,9 +128,17 @@ def check_diff(path: Path) -> dict:
             f"{sorted(set(seen))}"
         )
 
-    missing = [marker for marker in MARKERS if marker not in text]
+    # Every extension marker must appear on an added, non-comment line. A
+    # context line, a removed line or an added comment cannot satisfy the
+    # structural claim.
+    declaration_lines = [
+        line for line in added_lines
+        if not line.lstrip().startswith(("/*", "*", "//", "#"))
+    ]
+    missing = [marker for marker in MARKERS
+               if not any(marker in line for line in declaration_lines)]
     if missing:
-        raise DiffError(f"diff is missing extension markers: {missing}")
+        raise DiffError(f"diff is missing extension markers on added lines: {missing}")
 
     return {
         "diff": {
