@@ -445,7 +445,8 @@ class LibfuturoContractTests(unittest.TestCase):
             with self.subTest(document=name):
                 private_paths.scan_public(text, (ROOT,))
         with self.assertRaises(private_paths.PrivatePathError):
-            private_paths.scan_public("owner path " + str(ROOT) + "/private.zip")
+            private_paths.scan_public("owner path " + str(ROOT) + "/private.zip",
+                                      (ROOT,))
 
     def test_documents_agree_on_the_import_media_provider_mapping(self) -> None:
         """Stock `lf_import_media` maps to `gn_lf_import_media` everywhere.

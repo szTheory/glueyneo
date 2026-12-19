@@ -120,7 +120,10 @@ def run_child(command: list[str], *, timeout: float = MAX_CHILD_SECONDS) -> dict
     return {
         "command": command,
         "returncode": returncode,
-        "output": output.decode("utf-8", errors="replace"),
+        # Windows children emit CRLF; normalize so line-anchored assertion
+        # regexes match the same text on every platform.
+        "output": output.decode("utf-8", errors="replace")
+        .replace("\r\n", "\n").replace("\r", "\n"),
         "timed_out": timed_out,
         "overflow": overflow.is_set(),
         "seconds": time.monotonic() - started,

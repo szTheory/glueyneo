@@ -263,7 +263,7 @@ def copy_private(source: Path, destination: Path) -> None:
     data = source.read_bytes()
     require(0 < len(data) <= MAX_FILE_BYTES,
             f"{source.name} is empty or oversized")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     flags |= getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(destination, flags, 0o600)
     try:

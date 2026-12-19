@@ -81,7 +81,8 @@ class LibfuturoHandoffTests(unittest.TestCase):
     def test_handoff_has_no_private_paths(self) -> None:
         private_paths.scan_public(self.text, (ROOT,))
         with self.assertRaises(private_paths.PrivatePathError):
-            private_paths.scan_public("owner path " + str(ROOT) + "/private.zip")
+            private_paths.scan_public("owner path " + str(ROOT) + "/private.zip",
+                                      (ROOT,))
 
     def test_readme_and_testing_link_handoff(self) -> None:
         self.assertIn("libfuturo-handoff", README.read_text(encoding="utf-8"))
