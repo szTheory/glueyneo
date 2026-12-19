@@ -189,6 +189,14 @@ frozen profile and extension contract. libretro remains the working near-term
 path. The handoff names the required libfuturo-side extensions and keeps the
 native provider contract separate from the Libretro core/info package.
 
+For installed adoption, start from the
+[libfuturo integration guide](libfuturo-integration.md). It covers linking
+`Glueyneo::libfuturo`, applying `tests/libfuturo/glueyneo-contract.diff`,
+choosing `glueyneo-mvs-v1` or `glueyneo-mvs-v1-rgb24`, and building the
+packaged provider consumer shipped from `tests/consumers/libfuturo_consumer.c`.
+The guide and the linked libfuturo documents ship in the SDK archive `docs/`
+directory alongside the consumer under `consumer-example/source/`.
+
 ## Provider contract freeze
 
 The frozen provider contract is enforced by `libfuturo_header_contract`,

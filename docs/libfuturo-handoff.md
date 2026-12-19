@@ -15,6 +15,14 @@ playing Glueyneo. This handoff is provider-facing documentation for the native C
 API; it is not a replacement for the Libretro adapter and does not qualify
 libfuturo gameplay.
 
+**Supersession:** this handoff remains the pinned contract description of the
+libfuturo interface and the provider mapping. For the installed-adoption path,
+read [libfuturo-integration.md](libfuturo-integration.md); it covers linking
+`Glueyneo::libfuturo`, applying `tests/libfuturo/glueyneo-contract.diff`,
+choosing a configuration and starting from the shipped consumer example. For
+the explicit supported, tested, unimplemented and unqualified capabilities,
+read the claims matrix in [libfuturo-profile.md](libfuturo-profile.md). This handoff does not claim that libfuturo supports Glueyneo.
+
 ## 1. Pinned libfuturo interface
 
 `libfuturo@3986194fecd41c8e45f7cf0e6d9f2b618898d567:include/libfuturo/libfuturo.h`

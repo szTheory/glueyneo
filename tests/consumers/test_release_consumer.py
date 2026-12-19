@@ -181,6 +181,27 @@ class ReleaseManifestExampleSourcesTests(unittest.TestCase):
         ).stdout.splitlines()
         self.assertEqual(tracked, ["tests/consumers/libfuturo_consumer.c"])
 
+    def test_libfuturo_docs_are_packaged(self) -> None:
+        guides = release_manifest.SDK_GUIDE_DOCUMENTS
+        for guide in (
+            "libfuturo-integration.md",
+            "libfuturo-handoff.md",
+            "libfuturo-profile.md",
+            "libfuturo-extension-proposal.md",
+        ):
+            with self.subTest(guide=guide):
+                self.assertIn(guide, guides)
+                self.assertTrue((ROOT / "docs" / guide).is_file(), guide)
+        with tempfile.TemporaryDirectory(prefix="glueyneo-sdk-guide-docs-") as temporary:
+            destination = Path(temporary) / "docs"
+            release_manifest.stage_sdk_guide_documents(ROOT, destination)
+            for guide in guides:
+                with self.subTest(staged=guide):
+                    self.assertEqual(
+                        (destination / guide).read_bytes(),
+                        (ROOT / "docs" / guide).read_bytes(),
+                    )
+
 
 class ReleaseWorkspaceTests(unittest.TestCase):
     def test_explicit_parent_precedes_runner_temp_and_runner_precedes_default(self):
@@ -933,6 +954,10 @@ class ReleaseConsumerTests(unittest.TestCase):
             "docs/native-save.md": "docs/native-save.md",
             "docs/testing.md": "docs/testing.md",
             "docs/frontend-continuation.md": "docs/frontend-continuation.md",
+            "docs/libfuturo-integration.md": "docs/libfuturo-integration.md",
+            "docs/libfuturo-handoff.md": "docs/libfuturo-handoff.md",
+            "docs/libfuturo-profile.md": "docs/libfuturo-profile.md",
+            "docs/libfuturo-extension-proposal.md": "docs/libfuturo-extension-proposal.md",
         }
         for packaged, original in example_closure.items():
             self.assertEqual((sdk_root / packaged).read_bytes(), (source_root / original).read_bytes(), packaged)

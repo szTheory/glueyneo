@@ -315,6 +315,28 @@ The current calls are the stock `gn_lf_set_input` 20-bit mask,
 declared so adapter and host code can name the intended shapes before the
 consuming calls exist; they add no exported symbol by themselves.
 
+## Claims matrix
+
+The provider's delivered status is separated from the capabilities that remain
+outside this delivery. `Supported` means implemented and covered by an
+always-on test; `Tested` means exercised by a delivered consumer test;
+`Unimplemented` means no provider or libfuturo-side code exists; `Unqualified`
+means no claim is made beyond the stated evidence.
+
+| Capability | Status | Evidence | Limit |
+|---|---|---|---|
+| Provider library and `gn_lf_*` surface | Supported | `libfuturo_lifecycle`, `libfuturo_load_contract`, `libfuturo_header_contract` and the installed package consumers | The provider ABI is `GN_LF_ABI_VERSION 1`; no broader ABI compatibility is claimed. |
+| Installed relocated consumers | Tested | `static-libfuturo-consumer` and `shared-libfuturo-consumer` against the relocated SDK prefix | Tested on the build hosts in the support rows, not on every platform. |
+| The twelve stock `lf_*` mappings | Supported | `libfuturo_contract` and the profile postcondition table | Functional on the opaque handle; the stock single-span `lf_load` cannot carry a BIOS set. |
+| libfuturo registration and paired play | Unimplemented | none | No libfuturo-side adapter, registration or paired launch/play/return route exists. |
+| Broad commercial titles | Unqualified | none | No broad title qualification exists. |
+| Hardware fidelity | Unqualified | none | The core is a bounded emulation, not a hardware-fidelity claim. |
+| Performance | Unqualified | none | No performance claim is made. |
+| Concurrency / multi-thread use | Unqualified | none | Instances are independent; concurrent host use is not qualified. |
+| Stable snapshot format, crash durability and cross-build portability | Unqualified | none | The GNST snapshot is continuation state, not a durable format; the host owns durable I/O; portability beyond the stated evidence is not claimed. |
+
+This matrix does not claim that libfuturo supports Glueyneo.
+
 ## 5. Out of scope
 
 This profile does not include and does not authorize:

@@ -64,6 +64,17 @@ SDK_EXAMPLE_SOURCES = {
     "libfuturo_consumer.c": "tests/consumers/libfuturo_consumer.c",
 }
 
+# The single packaged-guide mapping. Each entry is a repository-relative path
+# under docs/; the archive stages the same basename into its docs/ directory.
+# The libfuturo documents are included so the pointers from testing.md and
+# sdk-examples.md resolve inside the SDK archive.
+SDK_GUIDE_DOCUMENTS = (
+    "sdk-examples.md", "native-state.md", "native-save.md",
+    "frontend-continuation.md", "testing.md", "ownership-and-errors.md",
+    "libfuturo-integration.md", "libfuturo-handoff.md",
+    "libfuturo-profile.md", "libfuturo-extension-proposal.md",
+)
+
 
 class ReleaseError(RuntimeError):
     """A release artifact failed a named integrity or build check."""
@@ -477,6 +488,13 @@ def stage_sdk_example_sources(source_root: Path, destination: Path) -> None:
         shutil.copy2(source_root / original, destination / packaged)
 
 
+def stage_sdk_guide_documents(source_root: Path, destination: Path) -> None:
+    """Copy the packaged guide documents into an SDK archive tree."""
+    destination.mkdir(parents=True, exist_ok=True)
+    for guide in SDK_GUIDE_DOCUMENTS:
+        shutil.copy2(source_root / "docs" / guide, destination / guide)
+
+
 def build_archives(repo: Path, commit: str, output_dir: Path,
                    workspace_dir: Path | None = None,
                    source_archive: Path | None = None) -> dict[str, object]:
@@ -532,14 +550,7 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
             run(install_command, cwd=source_root)
         shutil.copy2(source_root / "README.md", sdk_root / "README.md")
         shutil.copy2(source_root / "LICENSE", sdk_root / "LICENSE")
-        guides = (
-            "sdk-examples.md", "native-state.md", "native-save.md",
-            "frontend-continuation.md", "testing.md", "ownership-and-errors.md",
-        )
-        docs = sdk_root / "docs"
-        docs.mkdir()
-        for guide in guides:
-            shutil.copy2(source_root / "docs" / guide, docs / guide)
+        stage_sdk_guide_documents(source_root, sdk_root / "docs")
         (sdk_root / "licenses").mkdir()
         shutil.copy2(source_root / "third_party/unity/LICENSE.txt", sdk_root / "licenses/Unity-LICENSE.txt")
         example = sdk_root / "consumer-example"
