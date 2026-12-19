@@ -265,14 +265,17 @@ def sequence_mode(args: argparse.Namespace) -> int:
 
         xrgb_path = output_dir / "provider-xrgb.trace"
         rgb24_path = output_dir / "provider-rgb24.trace"
-        xrgb = comparator.parse_trace(xrgb_path)
-        rgb24 = comparator.parse_trace(rgb24_path)
-        if xrgb["configuration"] != XRGB_CONFIGURATION:
-            raise DriverError("XRGB trace configuration is wrong")
-        if rgb24["configuration"] != RGB24_CONFIGURATION:
-            raise DriverError("RGB24 trace configuration is wrong")
-        comparator.validate_provider_structure(xrgb)
-        comparator.validate_provider_structure(rgb24)
+        try:
+            xrgb = comparator.parse_trace(xrgb_path)
+            rgb24 = comparator.parse_trace(rgb24_path)
+            if xrgb["configuration"] != XRGB_CONFIGURATION:
+                raise DriverError("XRGB trace configuration is wrong")
+            if rgb24["configuration"] != RGB24_CONFIGURATION:
+                raise DriverError("RGB24 trace configuration is wrong")
+            comparator.validate_provider_structure(xrgb)
+            comparator.validate_provider_structure(rgb24)
+        except (OSError, comparator.TraceError) as error:
+            raise DriverError(f"provider trace is invalid: {error}") from error
         if xrgb["sram"] != rgb24["sram"]:
             raise DriverError("the two configurations wrote different SRAM")
 
@@ -381,12 +384,15 @@ def native_reference_mode(args: argparse.Namespace) -> int:
 
         # Re-run the strict parser in this process so a malformed file cannot
         # slip through a child that exited zero.
-        xrgb = comparator.parse_trace(xrgb_path)
-        rgb24 = comparator.parse_trace(rgb24_path)
-        reference = comparator.parse_trace(native_path)
-        comparator.validate_provider_structure(xrgb)
-        comparator.validate_provider_structure(rgb24)
-        comparator.validate_native_structure(reference)
+        try:
+            xrgb = comparator.parse_trace(xrgb_path)
+            rgb24 = comparator.parse_trace(rgb24_path)
+            reference = comparator.parse_trace(native_path)
+            comparator.validate_provider_structure(xrgb)
+            comparator.validate_provider_structure(rgb24)
+            comparator.validate_native_structure(reference)
+        except (OSError, comparator.TraceError) as error:
+            raise DriverError(f"trace is invalid: {error}") from error
 
         payload = {
             "schema_version": 1,
