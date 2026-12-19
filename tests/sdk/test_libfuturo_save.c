@@ -284,6 +284,38 @@ static lf_status save_create_counted(save_allocator *allocator,
     return gn_lf_create(profile_id, &options, out);
 }
 
+/* An exactly 8-byte allocator context. The provider record tag lives at offset
+ * 8 of `struct lf_instance`, so an `owned` slot aimed at `allocator_context`
+ * makes the tag read run one past this object: that interior-pointer case is
+ * genuinely out of bounds. The destroy contract makes such a slot invalid
+ * caller use with unspecified behavior, so the case is documented below and
+ * deliberately not exercised. */
+typedef struct {
+    size_t deallocations;
+} save_tiny_allocator;
+
+static void *save_tiny_allocate(void *context, size_t bytes) {
+    (void)context;
+    return malloc(bytes);
+}
+
+static void save_tiny_deallocate(void *context, void *allocation) {
+    save_tiny_allocator *allocator = (save_tiny_allocator *)context;
+    if (allocation != NULL) ++allocator->deallocations;
+    free(allocation);
+}
+
+static lf_status save_create_tiny(save_tiny_allocator *allocator,
+                                  lf_instance **out) {
+    lf_create_options options;
+    memset(&options, 0, sizeof(options));
+    options.struct_size = sizeof(options);
+    options.allocate = save_tiny_allocate;
+    options.deallocate = save_tiny_deallocate;
+    options.allocator_context = allocator;
+    return gn_lf_create(profile_id, &options, out);
+}
+
 /* A caller result record must be pre-initialized with its exact struct size;
  * the sentinel pending value proves a refusal never writes the record. */
 static void save_lifecycle_result_sentinel(gn_lf_lifecycle_result *result) {
@@ -1452,35 +1484,64 @@ static void save_lifecycle(void) {
     SDK_CHECK_U64("libfuturo.save.lifecycle.checked-attestation-untouched",
                   UINT32_C(0xffffffff), lifecycle.discarded_pending);
 
-    /* A caller handle slot that points into the provider record must be rejected
-     * before it is read as a record pointer (type confusion). Both the record
-     * base and an offset into the record are rejected, and the live record, its
-     * native handle and the allocation counts are unchanged. */
-    lf_instance *const live_record = instance;
-    gn_instance *const live_native = live_record->native;
-    const size_t deallocations_before = destroy_allocator.deallocations;
+    /* Destroy contract: `owned` must point at the host's own handle slot. An
+     * interior pointer into provider memory is invalid caller use with
+     * unspecified behavior (the pinned libfuturo contract: aliasing is invalid
+     * caller use and runtime detection is not promised; the native
+     * gn_destroy_checked_v1 has the same contract). Only the deterministic
+     * in-contract rejections are exercised here: the record base, and an offset
+     * onto a field that holds a readable pointer. Two interior offsets are out
+     * of contract and deliberately not covered, so no gate claims to detect
+     * them: `allocator_context` (the context below is exactly 8 bytes, so the
+     * tag read at +8 is out of bounds) and `last_detail` (the candidate pointer
+     * becomes an interior integer and the tag read is arbitrary). */
+    save_tiny_allocator tiny_allocator;
+    memset(&tiny_allocator, 0, sizeof(tiny_allocator));
+    lf_instance *alias_instance = NULL;
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.alias-create", LF_OK,
+                     save_create_tiny(&tiny_allocator, &alias_instance));
+    if (alias_instance == NULL) goto cleanup;
+    lf_instance *const alias_record = alias_instance;
+    gn_instance *const alias_native = alias_record->native;
     save_lifecycle_result_sentinel(&lifecycle);
     memset(&detail, 0, sizeof(detail));
+    /* Base: the slot holds the record address itself, so the candidate pointer
+     * is the real native handle and the tag read is in bounds. */
     SDK_CHECK_STATUS("libfuturo.save.lifecycle.alias-base-rejected",
                      LF_INVALID_ARGUMENT,
-                     save_destroy_checked((lf_instance **)(void *)live_record,
+                     save_destroy_checked((lf_instance **)(void *)alias_record,
                                           GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
                                           &lifecycle, &detail));
+    /* Safe offset: `allocate` holds a function pointer, so the candidate
+     * pointer is a readable code address (or is rejected by the alignment
+     * guard) and no out-of-bounds read occurs. */
     SDK_CHECK_STATUS(
-        "libfuturo.save.lifecycle.alias-offset-rejected", LF_INVALID_ARGUMENT,
+        "libfuturo.save.lifecycle.alias-safe-offset-rejected",
+        LF_INVALID_ARGUMENT,
         save_destroy_checked(
-            (lf_instance **)(void *)((uint8_t *)live_record +
-                                     offsetof(lf_instance, allocator_context)),
+            (lf_instance **)(void *)((uint8_t *)alias_record +
+                                     offsetof(lf_instance, allocate)),
             GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u, &lifecycle, &detail));
     SDK_CHECK_STATUS("libfuturo.save.lifecycle.alias-stock-base-rejected",
                      LF_INVALID_ARGUMENT,
-                     gn_lf_destroy((lf_instance **)(void *)live_record));
+                     gn_lf_destroy((lf_instance **)(void *)alias_record));
+    SDK_CHECK_STATUS(
+        "libfuturo.save.lifecycle.alias-stock-offset-rejected",
+        LF_INVALID_ARGUMENT,
+        gn_lf_destroy(
+            (lf_instance **)(void *)((uint8_t *)alias_record +
+                                     offsetof(lf_instance, allocate))));
     SDK_CHECK_TRUE("libfuturo.save.lifecycle.alias-kept",
-                   instance == live_record &&
-                       live_record->native == live_native);
-    SDK_CHECK_U64("libfuturo.save.lifecycle.alias-no-free",
-                  (uint64_t)deallocations_before,
-                  destroy_allocator.deallocations);
+                   alias_instance == alias_record &&
+                       alias_record->native == alias_native);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.alias-no-free", 0u,
+                  tiny_allocator.deallocations);
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.alias-destroy", LF_OK,
+                     gn_lf_destroy(&alias_instance));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.alias-cleared",
+                   alias_instance == NULL);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.alias-destroy-balanced", 1u,
+                  tiny_allocator.deallocations);
 
     save_lifecycle_result_sentinel(&lifecycle);
     memset(&detail, 0, sizeof(detail));

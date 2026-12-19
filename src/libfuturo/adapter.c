@@ -115,12 +115,17 @@ _Static_assert((uint32_t)GN_LF_LIFECYCLE_ALLOW_DISCARD ==
 #define GN_LF_MEDIA_MIRROR_BYTES GN_MVS_SAVE_PAYLOAD_V1_BYTES
 
 /* Every live provider record carries this tag. `gn_lf_destroy` and
- * `gn_lf_destroy_checked_v1` receive a caller `lf_instance **` slot, so a slot
- * that points into the provider record would otherwise be dereferenced as a
- * record pointer (type confusion). The tag lets the adapter reject such a slot
- * before it reads any other field. The value is deliberately not 8-byte aligned
- * so an `owned` slot aimed at this field itself is rejected by the alignment
- * guard before any dereference. */
+ * `gn_lf_destroy_checked_v1` take a caller `lf_instance **owned` slot and read
+ * the candidate record pointer from `*owned`. The contract requires `owned` to
+ * point at the host's own handle slot; an interior pointer into provider memory
+ * is invalid caller use with unspecified behavior (the pinned libfuturo
+ * contract: aliasing is invalid caller use and runtime detection is not
+ * promised; the native `gn_destroy_checked_v1` has the same contract for its
+ * `gn_instance **`). The tag rejects the common in-contract mistake
+ * deterministically once a candidate pointer is read. The alignment guard runs
+ * on that candidate value, not on the slot, so it only rejects a slot aimed at
+ * a field whose stored value happens to be misaligned; it is not a general
+ * interior-pointer detector. */
 #define GN_LF_RECORD_TAG UINT64_C(0x4c465245434f5244)
 
 /* Private pre-archive rejection reasons reported through
@@ -564,11 +569,10 @@ static void gn_lf_release_instance(lf_instance *instance) {
 }
 
 GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
-    /* Validate the caller's handle slot before dereferencing it, then confirm
-     * the slot holds a live provider record. A slot that points into the
-     * provider record would otherwise be read as a record pointer (type
-     * confusion); the tag rejects it before any field is trusted. A refusal
-     * changes no provider byte and frees nothing. */
+    /* `owned` must be the host's own handle slot (see the record-tag note
+     * above). Validate the candidate pointer read from it and confirm it is a
+     * live record before trusting any field. A refusal changes no provider byte
+     * and frees nothing. */
     if (owned == NULL ||
         (uintptr_t)owned % (uintptr_t)_Alignof(lf_instance *) != 0u)
         return LF_INVALID_ARGUMENT;
@@ -2136,10 +2140,9 @@ GN_LF_API lf_status gn_lf_destroy_checked_v1(
     lf_instance **owned, gn_lf_lifecycle_policy policy,
     uint32_t host_work_resolved, gn_lf_lifecycle_result *out, size_t out_size,
     gn_lf_error_detail *detail, size_t detail_size) {
-    /* Validate the caller's handle slot before dereferencing it, then confirm
-     * the slot holds a live provider record. A slot that points into the
-     * provider record would otherwise be read as a record pointer (type
-     * confusion); the tag rejects it before any field is trusted or written. */
+    /* `owned` must be the host's own handle slot (see the record-tag note
+     * above). Validate the candidate pointer read from it and confirm it is a
+     * live record before trusting or writing any field. */
     if (owned == NULL ||
         (uintptr_t)owned % (uintptr_t)_Alignof(lf_instance *) != 0u)
         return LF_INVALID_ARGUMENT;

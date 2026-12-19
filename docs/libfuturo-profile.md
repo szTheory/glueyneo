@@ -17,8 +17,20 @@ native receipt lineage, and the checked `gn_lf_destroy_checked_v1` and
 `gn_lf_unload_checked_v1` lifecycle calls over the native checked transitions.
 All twelve stock mappings are functional on the opaque handle. The stock
 `lf_destroy` uses `REQUIRE_RESOLVED` with the implicit host-work-resolved
-attestation, so it refuses pending core SRAM and keeps the handle usable. The
-document does not claim that libfuturo supports Glueyneo, that an adapter is
+attestation, so it refuses pending core SRAM and keeps the handle usable.
+
+`gn_lf_destroy` and `gn_lf_destroy_checked_v1` take an `lf_instance **owned`
+slot. `owned` must point at the host's own handle variable: the provider reads
+the candidate record pointer from `*owned`. Passing an interior pointer into
+provider memory (for example the address of a record field) is invalid caller
+use with unspecified behavior. The provider rejects the in-contract mistake
+where the slot holds a value that is not a live record, but it does not promise
+to detect every interior pointer. This is the same rule the pinned libfuturo
+contract applies to aliased caller spans ("Aliasing those spans is invalid
+caller use; runtime detection is not promised"), and the native
+`gn_destroy_checked_v1` has the same contract for its `gn_instance **`.
+
+The document does not claim that libfuturo supports Glueyneo, that an adapter is
 registered, or that any libfuturo source change exists.
 
 Sources are cited as `libfuturo@3986194fecd41c8e45f7cf0e6d9f2b618898d567:<path>`
