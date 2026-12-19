@@ -108,7 +108,8 @@ guide under `docs/`. The linked libfuturo documents also ship in the archive
 ## 6. What remains unqualified
 
 The provider library and the twelve stock `lf_*` mappings are implemented and
-tested on the opaque handle. Everything else is not qualified by this delivery:
+tested on the opaque handle. The following capabilities outside the delivered
+provider surface are not qualified by this delivery:
 
 - libfuturo registration and dispatch: unimplemented; the pinned revision does
   not register Glueyneo as a provider.
