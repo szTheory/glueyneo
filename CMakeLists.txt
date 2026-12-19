@@ -1974,6 +1974,25 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 120
   )
 
+  # Opt-in contract conformance run. The driver reads
+  # GLUEYNEO_LIBFUTURO_PIN at run time and exits 77 when it is unset, so the
+  # CMake configure step never bakes a local path into the generated command
+  # and CI never needs a libfuturo checkout. When set, the driver copies the
+  # pristine pin, applies the committed contract diff, configures the default
+  # profile, builds and runs the pin's full CTest suite within the time boxes.
+  add_test(NAME libfuturo_contract_conformance
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_contract_conformance.py
+            --diff ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/glueyneo-contract.diff
+            --work-dir ${CMAKE_CURRENT_BINARY_DIR}/libfuturo-contract-conformance
+            --receipt ${CMAKE_CURRENT_BINARY_DIR}/libfuturo-contract-conformance/receipt.json)
+  set_tests_properties(libfuturo_contract_conformance PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo;opt-in"
+    TIMEOUT 3000
+    PROCESSORS 1
+  )
+
   # Documentation and header contract for the frozen provider profile and the
   # patch-ready eight-gap extension proposal.
   add_test(NAME libfuturo_contract

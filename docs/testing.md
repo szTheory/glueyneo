@@ -202,6 +202,48 @@ libfuturo checkout. The effective configuration and postcondition table are in
 libfuturo-side changes are in
 [`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md).
 
+`libfuturo_contract_diff` runs on every build with tests enabled and checks the
+committed machine-applicable diff at
+`tests/libfuturo/glueyneo-contract.diff`: it must be a non-empty unified diff
+against `include/libfuturo/libfuturo.h` at the pin, with no absolute or
+parent-relative path, at least one hunk and all eight extension markers.
+
+### Opt-in contract conformance run
+
+`libfuturo_contract_conformance` is opt-in and carries the `opt-in` label, so
+`ctest -L libfuturo -LE opt-in` never selects it and CI never depends on a
+libfuturo checkout. Set `GLUEYNEO_LIBFUTURO_PIN` to a pristine checkout or
+`git archive` extraction of the pinned revision and run:
+
+```sh
+GLUEYNEO_LIBFUTURO_PIN=/path/to/pristine/pin \
+  ctest --preset sdk-debug -R '^libfuturo_contract_conformance$' --output-on-failure
+```
+
+The driver copies the pin into a per-run 0o700 temporary directory (a Git
+checkout is exported with `git archive`; an extraction is copied with
+`symlinks=False`), applies `tests/libfuturo/glueyneo-contract.diff` with
+`git apply --check` before `git apply`, configures the default profile with
+`-DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug -DLIBFUTURO_ENABLE_MUHTARI=OFF
+-DLIBFUTURO_ENABLE_GABBABOY=OFF`, builds with two jobs and runs the pin's full
+CTest suite. The time boxes are 600 seconds for configure, 1200 seconds for
+build and 900 seconds for CTest (CTest timeout 3000). Bounded network is
+permitted only for the pin's own `FetchContent`; the driver never runs
+`scripts/check.sh`.
+
+The run never writes into the supplied pin: it verifies the pin header size and
+SHA-256 before and after, refuses symlinks anywhere in the pin tree, and refuses
+a work directory inside the pin. It writes a canonical receipt to
+`build/sdk-debug/libfuturo-contract-conformance/receipt.json` with the pin
+revision, diff SHA-256, copied-tree digest, stage durations and outcomes, the
+observed test inventory, the exact failed test names and a redacted excerpt.
+
+The outcome vocabulary is exact: `pass` only when configure, build and CTest all
+succeed with a positive test inventory; every other result is
+`blocked_or_unknown` with the exact stage, reason and preserved output. A
+missing or invalid pin exits 77 and is a skip, never a pass. Without the
+variable the CTest reports skipped.
+
 ## Phase 17 provider lane
 
 The installed `Glueyneo::libfuturo` target provides the Phase 17 adapter
