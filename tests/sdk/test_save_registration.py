@@ -256,6 +256,13 @@ class SaveRegistrationTests(unittest.TestCase):
                          VERIFY.SAVE_DARWIN_REQUIRED_CASES)
         self.assertTrue(all(observed["per_case_assertions"][name] == 0
                             for name in VERIFY.SAVE_DARWIN_REQUIRED_CASES))
+        # CTest right-aligns the test number, so a two-digit id prints
+        # `Test  #96:`; the skip detection must survive that alignment.
+        aligned = output.replace("Test #", "Test  #")
+        self.assertEqual(
+            VERIFY.validate_save_ctest_output(
+                aligned, host_supported=False, identity=identity)["host_qualification"],
+            "unsupported")
 
     def test_portable_host_preserves_measured_darwin_rows_and_loss_limits(self) -> None:
         path = "docs/native-save.md"

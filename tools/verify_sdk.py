@@ -2066,7 +2066,7 @@ def validate_save_ctest_output(
             rf"(?m)^\s*{re.escape(test_id)}:\s?(.*)$", output))
         host_case = name in SAVE_DARWIN_REQUIRED_CASES
         summary = re.search(
-            rf"(?m)^\s*\d+/\d+\s+Test #{re.escape(test_id)}:\s*{re.escape(name)}\b([^\n]*)$",
+            rf"(?m)^\s*\d+/\d+\s+Test\s+#{re.escape(test_id)}:\s*{re.escape(name)}\b([^\n]*)$",
             output)
         skipped = bool(summary and re.search(r"(?i)(?:\*\*\*Skipped|Test not available|exit code 77)", summary.group(1)))
         if host_case and not host_supported:
