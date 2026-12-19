@@ -262,8 +262,8 @@
     "assertion_sources": [
       {
         "path": "CMakeLists.txt",
-        "sha256": "96da86bd81b5596c61908d69c97f4c8ab36bce6a4870d43da0188d9518435716",
-        "bytes": 116120,
+        "sha256": "101317b51932a95ab10996f9db581e2fd33aaf5f735b867da22043e3e8316836",
+        "bytes": 119581,
         "source_revision": "477ab26ec90e56248d830d9527647fdffd60f8d1",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
@@ -406,8 +406,8 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "sha256": "e5a215b72b131238bfbb4cf3901b038fc23b6babdeb844c055a15ae62ca447bf",
-        "bytes": 219690,
+        "sha256": "b70de60062725b8307ed95dcbf3ba7721a3ff13fa8333648687a31c617b74927",
+        "bytes": 220749,
         "source_revision": "0f1c16214156bb983c0db194f0474196a669a79d",
         "license": "MIT",
         "role": "SDK route selection, measurement validation and source identity harness."
@@ -590,8 +590,8 @@
       },
       {
         "path": "CMakeLists.txt",
-        "bytes": 116120,
-        "sha256": "96da86bd81b5596c61908d69c97f4c8ab36bce6a4870d43da0188d9518435716",
+        "bytes": 119581,
+        "sha256": "101317b51932a95ab10996f9db581e2fd33aaf5f735b867da22043e3e8316836",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
@@ -716,8 +716,8 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 84732,
-        "sha256": "4f4fbd65ed8ea35d5c29466e8761c7b566faf8713cfe7abd4237e06f78260d3e",
+        "bytes": 87353,
+        "sha256": "1b8ead399d2c5e03f06cb0d75ba6de690f2ccca9f79f39847a7cd0cbd8cb4728",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
@@ -950,8 +950,8 @@
       },
       {
         "path": "tests/sdk/test_matrix_evidence.py",
-        "bytes": 86399,
-        "sha256": "53df515a754a82912ef9fe41eee8a2fa2f6e2da45a54975a2438d39f55127c45",
+        "bytes": 86413,
+        "sha256": "c0c8fee15aeecf2f1c8fa12f863ca37f75f46ac8a868f0c54ec7f94eb96a68c2",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
@@ -1175,8 +1175,8 @@
       },
       {
         "path": "tools/verify_sdk.py",
-        "bytes": 219690,
-        "sha256": "e5a215b72b131238bfbb4cf3901b038fc23b6babdeb844c055a15ae62ca447bf",
+        "bytes": 220749,
+        "sha256": "b70de60062725b8307ed95dcbf3ba7721a3ff13fa8333648687a31c617b74927",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; exact SDK, state-isolation, and hostile CTest inventories are bound in the evidence selector.",

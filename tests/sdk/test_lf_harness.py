@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Bounded CTest driver for the public libfuturo harness.
+
+Modes:
+
+  sequence         Run the provider harness for both configurations, validate
+                   the canonical SDK_RESULT and both traces, and emit a
+                   canonical JSON result.
+  native-reference Run the provider harness and the independent native
+                   reference in one bounded temporary directory, compare the
+                   traces with lf_compare.py, and emit a canonical JSON result.
+
+The driver owns a 0o700 temporary directory, runs children without a shell
+under wall/CPU/output limits with process-group kill, and removes its scratch
+files before returning. It never treats a zero-case or zero-assertion run as a
+pass.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_COMPARATOR = ROOT / "tests" / "libfuturo" / "lf_compare.py"
+FIXTURE_MANIFEST = ROOT / "tests" / "fixture" / "rights-manifest.json"
+
+MAX_CHILD_SECONDS = 240.0
+MAX_CHILD_CPU_SECONDS = 120
+MAX_CHILD_OUTPUT_BYTES = 1_048_576
+
+XRGB_CONFIGURATION = "glueyneo-mvs-v1"
+RGB24_CONFIGURATION = "glueyneo-mvs-v1-rgb24"
+FRAME_COUNT = 6
+EXPECTED_CASES = {"lf.harness.xrgb", "lf.harness.rgb24"}
+
+REQUIRED_ASSERTIONS = {
+    "lf.harness.profile.input-mask",
+    "lf.harness.profile.max-guest-units",
+    "lf.harness.profile.max-work-units",
+    "lf.harness.short-audio.status",
+    "lf.harness.short-audio.rejected-record",
+    "lf.harness.zero-units.status",
+    "lf.harness.zero-units.rejected-record",
+    "lf.harness.export-a.sram",
+    "lf.harness.export-b.advances-sequence",
+    "lf.harness.media-copy.identity",
+    "lf.harness.media-copy.sram",
+    "lf.harness.checked-destroy.require-refused",
+    "lf.harness.checked-destroy.require-kept",
+    "lf.harness.checked-destroy.require-untouched",
+    "lf.harness.checked-destroy.discard",
+    "lf.harness.checked-destroy.discard-cleared",
+    "lf.harness.checked-destroy.discard-pending",
+    "lf.harness.trace.sram",
+    "lf.harness.xrgb.expected-rgb24-positive",
+}
+for _tag in ("xrgb", "rgb24"):
+    for _frame in range(FRAME_COUNT):
+        REQUIRED_ASSERTIONS.add(f"lf.harness.{_tag}.frame-{_frame}.padding")
+        REQUIRED_ASSERTIONS.add(f"lf.harness.{_tag}.frame-{_frame}.tail")
+        REQUIRED_ASSERTIONS.add(f"lf.harness.{_tag}.frame-{_frame}.audio-canary")
+for _frame in range(FRAME_COUNT):
+    REQUIRED_ASSERTIONS.add(f"lf.harness.rgb24.frame-{_frame}.rgb24-expectation")
+
+
+class DriverError(Exception):
+    """The harness run or its evidence is invalid."""
+
+
+def _load_comparator(path: Path):
+    spec = importlib.util.spec_from_file_location("lf_compare", path)
+    if spec is None or spec.loader is None:
+        raise DriverError(f"could not load comparator from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _child_limits(cpu_seconds: int) -> None:
+    try:
+        import resource
+    except ImportError:  # pragma: no cover - non-POSIX
+        return
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_CHILD_OUTPUT_BYTES,
+                                               MAX_CHILD_OUTPUT_BYTES))
+
+
+def run_child(command: list[str], *, timeout: float = MAX_CHILD_SECONDS) -> dict:
+    """Run one child without a shell, bounded in time, CPU and output."""
+    started = time.monotonic()
+    try:
+        child = subprocess.Popen(
+            command,
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=(os.name == "posix"),
+            preexec_fn=(
+                (lambda: _child_limits(MAX_CHILD_CPU_SECONDS))
+                if os.name == "posix"
+                else None
+            ),
+        )
+    except OSError as error:
+        raise DriverError(
+            f"could not start {command[0]}: {error.__class__.__name__}"
+        ) from error
+    output = bytearray()
+    overflow = threading.Event()
+
+    def read_output() -> None:
+        assert child.stdout is not None
+        while True:
+            chunk = child.stdout.read(4096)
+            if not chunk:
+                return
+            if len(output) + len(chunk) > MAX_CHILD_OUTPUT_BYTES:
+                overflow.set()
+                return
+            output.extend(chunk)
+
+    reader = threading.Thread(target=read_output, daemon=True)
+    reader.start()
+    deadline = time.monotonic() + timeout
+    timed_out = False
+    while child.poll() is None:
+        if overflow.is_set() or time.monotonic() >= deadline:
+            timed_out = not overflow.is_set()
+            if os.name == "posix":
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:  # pragma: no cover - non-POSIX
+                child.kill()
+            break
+        time.sleep(0.02)
+    returncode = child.wait()
+    reader.join(timeout=2.0)
+    if child.stdout is not None:
+        child.stdout.close()
+    return {
+        "command": command,
+        "returncode": returncode,
+        "output": output.decode("utf-8", errors="replace"),
+        "timed_out": timed_out,
+        "overflow": overflow.is_set(),
+        "seconds": time.monotonic() - started,
+    }
+
+
+def parse_sdk_result(output: str) -> dict:
+    lines = [line for line in output.splitlines()
+             if line.startswith("SDK_RESULT ")]
+    if len(lines) != 1:
+        raise DriverError(
+            f"expected exactly one SDK_RESULT line, observed {len(lines)}")
+    try:
+        return json.loads(lines[0][len("SDK_RESULT "):])
+    except json.JSONDecodeError as error:
+        raise DriverError("SDK_RESULT is not valid JSON") from error
+
+
+def parse_case_inventory(output: str) -> set[str]:
+    return {
+        line.split()[2]
+        for line in output.splitlines()
+        if line.startswith("# CASE ") and len(line.split()) >= 3
+    }
+
+
+def parse_assertion_inventory(output: str) -> set[str]:
+    return {
+        line.split()[2]
+        for line in output.splitlines()
+        if line.startswith("# ASSERT ") and len(line.split()) >= 3
+    }
+
+
+def require_sdk_result(sdk: dict) -> None:
+    if sdk.get("outcome") != "pass":
+        raise DriverError(f"SDK_RESULT outcome is {sdk.get('outcome')!r}")
+    if not isinstance(sdk.get("cases"), int) or sdk["cases"] <= 0:
+        raise DriverError("SDK_RESULT cases is not positive")
+    if not isinstance(sdk.get("assertions"), int) or sdk["assertions"] <= 0:
+        raise DriverError("SDK_RESULT assertions is not positive")
+
+
+def require_clean_child(child: dict, label: str) -> None:
+    if child["timed_out"]:
+        raise DriverError(f"{label} exceeded its time bound")
+    if child["overflow"]:
+        raise DriverError(f"{label} exceeded its output bound")
+    if child["returncode"] != 0:
+        raise DriverError(
+            f"{label} exited {child['returncode']}:\n{child['output'][-4000:]}")
+
+
+def fixture_identity() -> dict:
+    try:
+        manifest = json.loads(FIXTURE_MANIFEST.read_text(encoding="utf-8"))
+        artifact = manifest["mvs_save_fixture"]["artifact"]
+        return {
+            "path": FIXTURE_MANIFEST.relative_to(ROOT).as_posix(),
+            "bundle_sha256": artifact["sha256"],
+            "bundle_bytes": int(artifact["bytes"]),
+        }
+    except (OSError, KeyError, ValueError) as error:
+        raise DriverError("could not read the public fixture identity") from error
+
+
+def file_identity(path: Path) -> dict:
+    data = path.read_bytes()
+    return {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+
+
+def write_canonical(path: Path | None, payload: dict) -> None:
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n"
+    with open(path, "w", encoding="utf-8", newline="\n") as stream:
+        stream.write(text)
+
+
+def sequence_mode(args: argparse.Namespace) -> int:
+    comparator = _load_comparator(Path(args.comparator))
+    fixture = fixture_identity()
+    temp_root = Path(tempfile.mkdtemp(prefix="lf-harness-"))
+    os.chmod(temp_root, 0o700)
+    try:
+        output_dir = temp_root / "out"
+        output_dir.mkdir(mode=0o700)
+        child = run_child([args.harness, "sequence", "--output", str(output_dir)])
+        require_clean_child(child, "lf_harness sequence")
+        sdk = parse_sdk_result(child["output"])
+        require_sdk_result(sdk)
+
+        cases = parse_case_inventory(child["output"])
+        if cases != EXPECTED_CASES:
+            raise DriverError(
+                f"case inventory differs: {sorted(cases)!r}")
+        assertions = parse_assertion_inventory(child["output"])
+        missing = sorted(REQUIRED_ASSERTIONS - assertions)
+        if missing:
+            raise DriverError(f"missing required assertions: {missing!r}")
+
+        xrgb_path = output_dir / "provider-xrgb.trace"
+        rgb24_path = output_dir / "provider-rgb24.trace"
+        xrgb = comparator.parse_trace(xrgb_path)
+        rgb24 = comparator.parse_trace(rgb24_path)
+        if xrgb["configuration"] != XRGB_CONFIGURATION:
+            raise DriverError("XRGB trace configuration is wrong")
+        if rgb24["configuration"] != RGB24_CONFIGURATION:
+            raise DriverError("RGB24 trace configuration is wrong")
+        comparator.validate_provider_structure(xrgb)
+        comparator.validate_provider_structure(rgb24)
+        if xrgb["sram"] != rgb24["sram"]:
+            raise DriverError("the two configurations wrote different SRAM")
+
+        meta_path = output_dir / "sequence-meta.json"
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise DriverError("sequence-meta.json is missing or invalid") from error
+        if meta.get("configurations") != [XRGB_CONFIGURATION,
+                                           RGB24_CONFIGURATION]:
+            raise DriverError("sequence-meta configurations differ")
+        if meta.get("instances") != 2:
+            raise DriverError("sequence-meta instance count is not two")
+        if meta.get("bundle_bytes") != fixture["bundle_bytes"]:
+            raise DriverError("the harness built a different fixture byte count")
+
+        payload = {
+            "schema_version": 1,
+            "suite": "lf_harness_sequence",
+            "mode": "sequence",
+            "outcome": "pass",
+            "cases": sdk["cases"],
+            "assertions": sdk["assertions"],
+            "case_inventory": sorted(cases),
+            "assertion_inventory": sorted(assertions),
+            "configurations": [XRGB_CONFIGURATION, RGB24_CONFIGURATION],
+            "traces": {
+                xrgb_path.name: file_identity(xrgb_path),
+                rgb24_path.name: file_identity(rgb24_path),
+            },
+            "fixture": {
+                **fixture,
+                "bundle_bytes_observed": meta["bundle_bytes"],
+            },
+            "seconds": round(child["seconds"], 3),
+        }
+        write_canonical(Path(args.json) if args.json else None, payload)
+        print(f"LF_HARNESS_RESULT {json.dumps(payload, sort_keys=True, separators=(',', ':'))}")
+        return 0
+    finally:
+        shutil.rmtree(temp_root, ignore_errors=True)
+
+
+def native_reference_mode(args: argparse.Namespace) -> int:
+    comparator_path = Path(args.comparator)
+    comparator = _load_comparator(comparator_path)
+    fixture = fixture_identity()
+    temp_root = Path(tempfile.mkdtemp(prefix="lf-native-"))
+    os.chmod(temp_root, 0o700)
+    try:
+        output_dir = temp_root / "out"
+        output_dir.mkdir(mode=0o700)
+        native_dir = temp_root / "native"
+        native_dir.mkdir(mode=0o700)
+
+        harness = run_child(
+            [args.harness, "sequence", "--output", str(output_dir)])
+        require_clean_child(harness, "lf_harness sequence")
+        sdk = parse_sdk_result(harness["output"])
+        require_sdk_result(sdk)
+
+        native = run_child([args.native, "--output", str(native_dir)])
+        require_clean_child(native, "lf_native_reference")
+        native_lines = [line for line in native["output"].splitlines()
+                        if line.startswith("NATIVE_RESULT ")]
+        if len(native_lines) != 1:
+            raise DriverError("expected exactly one NATIVE_RESULT line")
+        try:
+            native_result = json.loads(native_lines[0][len("NATIVE_RESULT "):])
+        except json.JSONDecodeError as error:
+            raise DriverError("NATIVE_RESULT is not valid JSON") from error
+        if native_result.get("outcome") != "pass":
+            raise DriverError("native reference outcome is not pass")
+        if native_result.get("frames") != FRAME_COUNT:
+            raise DriverError("native reference frame count differs")
+        if not isinstance(native_result.get("assertions"), int) or \
+                native_result["assertions"] <= 0:
+            raise DriverError("native reference assertions are not positive")
+
+        xrgb_path = output_dir / "provider-xrgb.trace"
+        rgb24_path = output_dir / "provider-rgb24.trace"
+        native_path = native_dir / "native.trace"
+        compare = run_child([
+            sys.executable,
+            str(comparator_path),
+            "--provider", str(xrgb_path),
+            "--provider-rgb24", str(rgb24_path),
+            "--native", str(native_path),
+        ])
+        require_clean_child(compare, "lf_compare")
+        compare_lines = [line for line in compare["output"].splitlines()
+                         if line.startswith("COMPARE_RESULT ")]
+        if len(compare_lines) != 1:
+            raise DriverError("expected exactly one COMPARE_RESULT line")
+        try:
+            compare_result = json.loads(
+                compare_lines[0][len("COMPARE_RESULT "):])
+        except json.JSONDecodeError as error:
+            raise DriverError("COMPARE_RESULT is not valid JSON") from error
+        if compare_result.get("outcome") != "pass":
+            raise DriverError("comparator outcome is not pass")
+        if compare_result.get("compared_records") != FRAME_COUNT:
+            raise DriverError("comparator compared-record count differs")
+
+        # Re-run the strict parser in this process so a malformed file cannot
+        # slip through a child that exited zero.
+        xrgb = comparator.parse_trace(xrgb_path)
+        rgb24 = comparator.parse_trace(rgb24_path)
+        reference = comparator.parse_trace(native_path)
+        comparator.validate_provider_structure(xrgb)
+        comparator.validate_provider_structure(rgb24)
+        comparator.validate_native_structure(reference)
+
+        payload = {
+            "schema_version": 1,
+            "suite": "lf_harness_native_reference",
+            "mode": "native-reference",
+            "outcome": "pass",
+            "cases": sdk["cases"],
+            "assertions": sdk["assertions"],
+            "native_assertions": native_result["assertions"],
+            "compared_records": compare_result["compared_records"],
+            "configurations": compare_result["configurations"],
+            "compared_fields": compare_result["compared_fields"],
+            "traces": {
+                xrgb_path.name: file_identity(xrgb_path),
+                rgb24_path.name: file_identity(rgb24_path),
+                native_path.name: file_identity(native_path),
+            },
+            "fixture": fixture,
+            "seconds": round(harness["seconds"] + native["seconds"] +
+                             compare["seconds"], 3),
+        }
+        write_canonical(Path(args.json) if args.json else None, payload)
+        print(f"LF_HARNESS_RESULT {json.dumps(payload, sort_keys=True, separators=(',', ':'))}")
+        return 0
+    finally:
+        shutil.rmtree(temp_root, ignore_errors=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["sequence", "native-reference"])
+    parser.add_argument("--harness", required=True)
+    parser.add_argument("--native", help="native reference executable")
+    parser.add_argument("--comparator", default=str(DEFAULT_COMPARATOR))
+    parser.add_argument("--json", help="write the canonical result here")
+    args = parser.parse_args(argv)
+    try:
+        if args.mode == "sequence":
+            return sequence_mode(args)
+        if args.native is None:
+            raise DriverError("native-reference mode requires --native")
+        return native_reference_mode(args)
+    except DriverError as error:
+        failure = {
+            "schema_version": 1,
+            "mode": args.mode,
+            "outcome": "fail",
+            "error": str(error),
+        }
+        write_canonical(Path(args.json) if args.json else None, failure)
+        print(f"LF_HARNESS_RESULT {json.dumps(failure, sort_keys=True, separators=(',', ':'))}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -277,6 +277,30 @@ a stock copy supersedes a pre-copy receipt. `libfuturo_lifecycle` asserts the
 Phase 19 capability and extension tables and the implemented-call argument
 contracts.
 
+## Phase 20 harness lane
+
+The Phase 20 public harness is a headless C17 executable, `lf_harness`, linked
+against the installed `Glueyneo::libfuturo` provider. It owns a test-only
+proposed `lf_*` dispatcher over the installed `gn_lf_*` surface, a deterministic
+host model and a canonical `LFTRACE 1` trace. It compiles no adapter source,
+includes no provider-private header and calls no provider test hook. One
+`lf_harness_sequence` run covers the default `glueyneo-mvs-v1` XRGB8888
+configuration and the `glueyneo-mvs-v1-rgb24` configuration: profile and load,
+held inputs, six bounded frames, video/audio checks, snapshot capture/restore,
+save export/stage/ack and the checked-destroy refusal and discard. The RGB24
+instance uses a 992-byte caller stride with 960-byte visible rows and proves
+every padding and tail canary byte is untouched; its visible digest is compared
+with a harness-local conversion of the XRGB frame, not the adapter's converter.
+
+Run the lane with:
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_sequence$' --output-on-failure
+```
+
+The CTest carries the `libfuturo` label and serializes on the
+`lf_harness_exec` resource lock.
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:

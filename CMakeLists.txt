@@ -1985,6 +1985,63 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 60
   )
 
+  # Phase 20 public harness. The harness links the installed provider and calls
+  # only its own test-only lf_* dispatcher; it compiles no adapter source and
+  # includes no provider-private directory. The native reference links only the
+  # native Glueyneo::glueyneo surface and never the provider. A Python driver
+  # owns the bounded temporary directory and compares the trace files.
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lf-results")
+  add_executable(lf_harness
+    tests/libfuturo/lf_harness.c
+    tests/libfuturo/lf_dispatch.c
+    tests/libfuturo/lf_host.c
+    tests/libfuturo/lf_trace.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(lf_harness PRIVATE
+    include tests/libfuturo tests/sdk
+  )
+  target_compile_features(lf_harness PRIVATE c_std_17)
+  set_target_properties(lf_harness PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(lf_harness PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+    GLUEYNEO_LF_SHARED
+  )
+  target_link_libraries(lf_harness PRIVATE
+    glueyneo_libfuturo glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(lf_harness PRIVATE /W4 /WX)
+  else()
+    target_compile_options(lf_harness PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(lf_harness)
+
+  add_test(NAME lf_harness_sequence
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness.py
+            sequence
+            --harness $<TARGET_FILE:lf_harness>
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/sequence.json")
+  set_tests_properties(lf_harness_sequence PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)

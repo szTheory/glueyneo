@@ -1,0 +1,536 @@
+/* SPDX-License-Identifier: MIT */
+/* Headless public-fixture harness.
+ *
+ * This executable links the installed glueyneo_libfuturo provider and calls
+ * only its own proposed lf_* dispatcher. It never compiles adapter.c, includes
+ * no provider-private header and calls no provider test hook. It runs the same
+ * six-frame public-fixture schedule for the default XRGB8888 configuration and
+ * the RGB24 configuration, exercises the snapshot/save/checked-lifecycle
+ * topology, and writes one canonical trace per configuration. */
+#include "glueyneo/gn_lf.h"
+#include "glueyneo/glueyneo.h"
+
+#include "lf_dispatch.h"
+#include "lf_host.h"
+#include "lf_trace.h"
+#include "test_support.h"
+#include "unity.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef GLUEYNEO_SOURCE_REVISION
+#define GLUEYNEO_SOURCE_REVISION "unknown"
+#endif
+#ifndef GLUEYNEO_CONFIGURATION
+#define GLUEYNEO_CONFIGURATION "unspecified"
+#endif
+#ifndef GLUEYNEO_COMPILER_ID
+#define GLUEYNEO_COMPILER_ID "unknown"
+#endif
+#ifndef GLUEYNEO_COMPILER_VERSION
+#define GLUEYNEO_COMPILER_VERSION "unknown"
+#endif
+
+#define LF_HARNESS_PROFILE_ID "glueyneo-mvs-v1"
+#define LF_HARNESS_XRGB_ID "glueyneo-mvs-v1"
+#define LF_HARNESS_RGB24_ID "glueyneo-mvs-v1-rgb24"
+#define LF_HARNESS_MEDIA_IDENTITY "glueyneo-mvs-sram-v1"
+#define LF_HARNESS_INPUT_MASK UINT32_C(0x000FFFFF)
+
+/* The public save guest polls P1 once, on its first execution, and then spins
+ * in its terminal self-branch. The six-frame schedule therefore holds P1 A on
+ * frames 0-1 and P1 B on frame 3, but only the first poll reaches a writer:
+ * the observed SRAM is the documented A pattern. The trace still records the
+ * B mask on frame 3, so the held-input schedule is exercised even though the
+ * one-shot guest cannot re-enter its B branch. */
+static const uint8_t lf_harness_expected_sram[LF_HOST_SRAM_COUNT] = {
+    0x12u, 0x34u, 0x56u, 0x78u, 0x9au, 0xbcu
+};
+
+static char lf_harness_output_dir[1024];
+
+extern size_t public_save_guest_size(void);
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void lf_harness_make_id(char *buffer, size_t capacity, const char *tag,
+                               uint32_t frame, const char *suffix) {
+    (void)snprintf(buffer, capacity, "lf.harness.%s.frame-%u.%s", tag, frame,
+                   suffix);
+}
+
+static int lf_harness_sram_matches(const uint8_t bytes[LF_HOST_SRAM_COUNT]) {
+    return memcmp(bytes, lf_harness_expected_sram, LF_HOST_SRAM_COUNT) == 0;
+}
+
+static int lf_harness_rejected_record(const lf_run_result *result,
+                                      uint32_t requested) {
+    return result->struct_size == sizeof(*result) &&
+           result->stop_reason == LF_STOP_REJECTED &&
+           result->requested_units == requested &&
+           result->actual_units == 0u && result->overshoot_units == 0u &&
+           result->sampled_buttons == 0u && result->video_valid == 0u &&
+           result->audio_valid == 0u && result->video_extent_bytes == 0u &&
+           result->audio_produced_samples == 0u &&
+           result->cumulative_units == 0u &&
+           result->cumulative_core_ticks == 0u &&
+           result->core_ticks_valid == 0u;
+}
+
+static void lf_harness_record_reject(lf_trace *trace, lf_status status,
+                                     uint32_t requested) {
+    lf_trace_record record;
+    memset(&record, 0, sizeof(record));
+    record.phase = LF_TRACE_PHASE_REJECT;
+    record.status = (uint32_t)status;
+    record.requested = requested;
+    record.stop = (uint64_t)LF_STOP_REJECTED;
+    SDK_CHECK_TRUE("lf.harness.trace.reject", lf_trace_write(trace, &record));
+}
+
+static void lf_harness_record_empty(lf_trace *trace, lf_trace_phase phase,
+                                    lf_status status) {
+    lf_trace_record record;
+    memset(&record, 0, sizeof(record));
+    record.phase = phase;
+    record.status = (uint32_t)status;
+    SDK_CHECK_TRUE("lf.harness.trace.phase", lf_trace_write(trace, &record));
+}
+
+static void lf_harness_profile(const char *configuration_id,
+                               uint32_t bytes_per_pixel, size_t min_stride) {
+    lf_profile profile;
+    memset(&profile, 0, sizeof(profile));
+    profile.struct_size = sizeof(profile);
+    SDK_CHECK_STATUS("lf.harness.profile.call", LF_OK,
+                     lf_get_profile(LF_HARNESS_PROFILE_ID, configuration_id,
+                                    &profile));
+    SDK_CHECK_TRUE("lf.harness.profile.id",
+                   profile.profile_id != NULL &&
+                       strcmp(profile.profile_id, LF_HARNESS_PROFILE_ID) == 0);
+    SDK_CHECK_TRUE(
+        "lf.harness.profile.configuration",
+        profile.effective_configuration_id != NULL &&
+            strcmp(profile.effective_configuration_id, configuration_id) == 0);
+    SDK_CHECK_U64("lf.harness.profile.input-mask", LF_HARNESS_INPUT_MASK,
+                  profile.input_mask);
+    SDK_CHECK_U64("lf.harness.profile.max-work-units", 1u,
+                  profile.max_work_units);
+    SDK_CHECK_U64("lf.harness.profile.max-guest-units", UINT32_MAX,
+                  profile.max_guest_units);
+    SDK_CHECK_U64("lf.harness.profile.max-overshoot-units", 0u,
+                  profile.max_overshoot_units);
+    SDK_CHECK_U64("lf.harness.profile.time-unit", LF_TIME_FRAME,
+                  profile.time_unit);
+    SDK_CHECK_U64("lf.harness.profile.video-width", LF_HOST_VIDEO_WIDTH,
+                  profile.video_width);
+    SDK_CHECK_U64("lf.harness.profile.video-height", LF_HOST_VIDEO_HEIGHT,
+                  profile.video_height);
+    SDK_CHECK_U64("lf.harness.profile.video-bpp", bytes_per_pixel,
+                  profile.video_bytes_per_pixel);
+    SDK_CHECK_U64("lf.harness.profile.min-stride", min_stride,
+                  profile.min_video_stride_bytes);
+    SDK_CHECK_U64("lf.harness.profile.audio-rate-numerator", 48000u,
+                  profile.audio_rate_numerator);
+    SDK_CHECK_U64("lf.harness.profile.audio-rate-denominator", 1u,
+                  profile.audio_rate_denominator);
+    SDK_CHECK_U64("lf.harness.profile.audio-channels", 2u,
+                  profile.audio_channels);
+    SDK_CHECK_U64("lf.harness.profile.audio-capacity", LF_HOST_AUDIO_SAMPLES,
+                  profile.max_audio_samples_per_call);
+    SDK_CHECK_U64("lf.harness.profile.media-extent", 65632u,
+                  profile.media_extent_bytes);
+}
+
+static void lf_harness_run_configuration(
+    const char *configuration_id, size_t stride, size_t row_bytes,
+    uint32_t bytes_per_pixel, uint64_t *expected_rgb24,
+    const char *trace_path, const char *tag) {
+    char case_id[64];
+    (void)snprintf(case_id, sizeof(case_id), "lf.harness.%s", tag);
+    SDK_CASE(case_id);
+    lf_instance *instance = NULL;
+    uint8_t *bundle = NULL;
+    size_t bundle_size = 0u;
+    lf_host_buffers buffers;
+    uint8_t *snapshot = NULL;
+    size_t snapshot_size = 0u;
+    lf_trace trace;
+    int trace_open = 0;
+    uint8_t sram[LF_HOST_SRAM_COUNT];
+    const uint64_t canonical_extent =
+        (uint64_t)LF_HOST_VIDEO_WIDTH * LF_HOST_VIDEO_HEIGHT * bytes_per_pixel;
+    const size_t required_extent =
+        stride * (size_t)(LF_HOST_VIDEO_HEIGHT - 1u) + row_bytes;
+    uint64_t last_video_digest = 0u;
+    size_t last_audio_samples = 0u;
+    memset(&buffers, 0, sizeof(buffers));
+    memset(&trace, 0, sizeof(trace));
+    memset(sram, 0, sizeof(sram));
+
+    lf_harness_profile(configuration_id, bytes_per_pixel, row_bytes);
+
+    SDK_CHECK_TRUE("lf.harness.bundle", lf_host_bundle_build(&bundle,
+                                                             &bundle_size));
+    if (bundle == NULL) goto cleanup;
+    SDK_CHECK_STATUS("lf.harness.create", LF_OK,
+                     lf_create(LF_HARNESS_PROFILE_ID, NULL, &instance));
+    if (instance == NULL) goto cleanup;
+
+    lf_load_request load;
+    memset(&load, 0, sizeof(load));
+    load.struct_size = sizeof(load);
+    load.content_data = bundle;
+    load.content_size_bytes = bundle_size;
+    load.configuration_id = configuration_id;
+    lf_load_result loaded;
+    memset(&loaded, 0, sizeof(loaded));
+    loaded.struct_size = sizeof(loaded);
+    SDK_CHECK_STATUS("lf.harness.load", LF_OK,
+                     lf_load(instance, &load, &loaded));
+    SDK_CHECK_U64("lf.harness.load.loaded", 1u, loaded.loaded);
+    SDK_CHECK_U64("lf.harness.load.content-size", bundle_size,
+                  loaded.content_size_bytes);
+    SDK_CHECK_TRUE(
+        "lf.harness.load.effective-configuration",
+        loaded.effective_configuration_id != NULL &&
+            strcmp(loaded.effective_configuration_id, configuration_id) == 0);
+
+    SDK_CHECK_TRUE("lf.harness.buffers",
+                   lf_host_buffers_init(&buffers, stride, row_bytes,
+                                        LF_HOST_AUDIO_SAMPLES));
+    if (buffers.video == NULL) goto cleanup;
+
+    SDK_CHECK_TRUE("lf.harness.trace.open", lf_trace_open(&trace, trace_path));
+    trace_open = trace.file != NULL;
+    if (trace_open == 0) goto cleanup;
+    SDK_CHECK_TRUE("lf.harness.trace.config",
+                   lf_trace_config(&trace, configuration_id));
+
+    /* A short audio capacity is rejected before any guest advance. */
+    lf_run_request short_request;
+    lf_host_frame_request(&buffers, 1u, &short_request);
+    short_request.audio_capacity_samples = LF_HOST_AUDIO_SAMPLES - 2u;
+    lf_run_result rejected;
+    memset(&rejected, 0xcc, sizeof(rejected));
+    rejected.struct_size = sizeof(rejected);
+    SDK_CHECK_STATUS("lf.harness.short-audio.status", LF_BUFFER_TOO_SMALL,
+                     lf_advance(instance, &short_request, &rejected));
+    SDK_CHECK_TRUE("lf.harness.short-audio.rejected-record",
+                   lf_harness_rejected_record(&rejected,
+                                              short_request.work_units));
+    lf_harness_record_reject(&trace, LF_BUFFER_TOO_SMALL,
+                             short_request.work_units);
+
+    uint64_t previous_ticks = 0u;
+    uint64_t summed_ticks = 0u;
+    for (uint32_t frame = 0u; frame < LF_HOST_FRAME_BUDGET; ++frame) {
+        const uint32_t buttons = lf_host_schedule_input(frame);
+        lf_input input;
+        memset(&input, 0, sizeof(input));
+        input.struct_size = sizeof(input);
+        input.buttons = buttons;
+        SDK_CHECK_STATUS("lf.harness.input", LF_OK,
+                         lf_set_input(instance, &input));
+
+        if (stride != row_bytes) lf_host_refill_video(&buffers);
+        lf_run_request request;
+        lf_host_frame_request(&buffers, 1u, &request);
+        lf_run_result result;
+        memset(&result, 0, sizeof(result));
+        result.struct_size = sizeof(result);
+        SDK_CHECK_STATUS("lf.harness.advance", LF_OK,
+                         lf_advance(instance, &request, &result));
+
+        SDK_CHECK_U64("lf.harness.result.struct-size", sizeof(result),
+                      result.struct_size);
+        SDK_CHECK_U64("lf.harness.result.requested", 1u, result.requested_units);
+        SDK_CHECK_U64("lf.harness.result.actual", 1u, result.actual_units);
+        SDK_CHECK_U64("lf.harness.result.overshoot", 0u,
+                      result.overshoot_units);
+        SDK_CHECK_U64("lf.harness.result.sampled", buttons,
+                      result.sampled_buttons);
+        SDK_CHECK_U64("lf.harness.result.video-valid", 1u, result.video_valid);
+        SDK_CHECK_U64("lf.harness.result.audio-valid", 1u, result.audio_valid);
+        SDK_CHECK_U64("lf.harness.result.video-extent", required_extent,
+                      result.video_extent_bytes);
+        SDK_CHECK_TRUE("lf.harness.result.audio-even",
+                       result.audio_produced_samples % 2u == 0u);
+        SDK_CHECK_TRUE("lf.harness.result.audio-positive",
+                       result.audio_produced_samples > 0u);
+        SDK_CHECK_TRUE("lf.harness.result.audio-bounded",
+                       result.audio_produced_samples <= LF_HOST_AUDIO_SAMPLES);
+        SDK_CHECK_U64("lf.harness.result.cumulative-units", frame + 1u,
+                      result.cumulative_units);
+        SDK_CHECK_U64("lf.harness.result.core-ticks-valid", 1u,
+                      result.core_ticks_valid);
+        SDK_CHECK_U64("lf.harness.result.stop", LF_STOP_BUDGET_REACHED,
+                      result.stop_reason);
+        SDK_CHECK_TRUE("lf.harness.result.ticks-increment",
+                       result.cumulative_core_ticks > previous_ticks);
+        summed_ticks += result.cumulative_core_ticks - previous_ticks;
+        SDK_CHECK_U64("lf.harness.result.ticks-accumulate",
+                      result.cumulative_core_ticks, summed_ticks);
+        previous_ticks = result.cumulative_core_ticks;
+
+        /* Canary checks run before the visible-byte digest assertion. */
+        char padding_id[96];
+        char tail_id[96];
+        char audio_id[96];
+        lf_harness_make_id(padding_id, sizeof(padding_id), tag, frame,
+                           "padding");
+        lf_harness_make_id(tail_id, sizeof(tail_id), tag, frame, "tail");
+        lf_harness_make_id(audio_id, sizeof(audio_id), tag, frame,
+                           "audio-canary");
+        SDK_CHECK_TRUE(padding_id, lf_host_padding_intact(&buffers));
+        SDK_CHECK_TRUE(tail_id, lf_host_tail_intact(&buffers));
+        SDK_CHECK_TRUE(audio_id, lf_host_audio_canary_intact(
+                                     &buffers, result.audio_produced_samples));
+
+        const uint64_t video_digest =
+            lf_trace_video_digest(buffers.video, stride, row_bytes,
+                                  LF_HOST_VIDEO_HEIGHT);
+        const uint64_t audio_digest =
+            lf_trace_audio_digest(buffers.audio,
+                                  result.audio_produced_samples);
+
+        if (bytes_per_pixel == 4u) {
+            expected_rgb24[frame] =
+                lf_host_rgb24_digest_from_xrgb(buffers.video, stride);
+            SDK_CHECK_TRUE("lf.harness.xrgb.expected-rgb24-positive",
+                           expected_rgb24[frame] != 0u);
+        } else {
+            char id[96];
+            lf_harness_make_id(id, sizeof(id), tag, frame,
+                               "rgb24-expectation");
+            SDK_CHECK_U64(id, expected_rgb24[frame], video_digest);
+        }
+
+        lf_trace_record record;
+        memset(&record, 0, sizeof(record));
+        record.phase = LF_TRACE_PHASE_ADVANCE;
+        record.status = (uint32_t)LF_OK;
+        record.requested = 1u;
+        record.actual = 1u;
+        record.overshoot = 0u;
+        record.sampled = buttons;
+        record.video_valid = 1u;
+        record.audio_valid = 1u;
+        record.video_extent = canonical_extent;
+        record.audio_samples = result.audio_produced_samples;
+        record.units = result.cumulative_units;
+        record.core_ticks = result.cumulative_core_ticks;
+        record.core_ticks_valid = result.core_ticks_valid;
+        record.stop = (uint64_t)result.stop_reason;
+        if (bytes_per_pixel == 4u) {
+            record.has_video_xrgb = 1;
+            record.video_xrgb = video_digest;
+        } else {
+            record.has_video_rgb24 = 1;
+            record.video_rgb24 = video_digest;
+        }
+        record.has_audio = 1;
+        record.audio = audio_digest;
+        SDK_CHECK_TRUE("lf.harness.trace.advance",
+                       lf_trace_write(&trace, &record));
+        last_video_digest = video_digest;
+        last_audio_samples = result.audio_produced_samples;
+    }
+
+    /* Snapshot capture and restore start a fresh provider progress baseline.
+     * The zero-work-unit advance is rejected before guest mutation and returns
+     * the reset counters, so the trace keeps exactly six native-comparable
+     * advance records. */
+    SDK_CHECK_TRUE("lf.harness.snapshot.capture",
+                   lf_host_snapshot_capture(instance, &snapshot,
+                                            &snapshot_size));
+    if (snapshot == NULL) goto cleanup;
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_SNAPSHOT, LF_OK);
+    SDK_CHECK_STATUS("lf.harness.snapshot.restore", LF_OK,
+                     lf_restore_snapshot(instance, snapshot, snapshot_size));
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_RESTORE, LF_OK);
+    SDK_CHECK_U64("lf.harness.restore.video-unchanged", last_video_digest,
+                  lf_trace_video_digest(buffers.video, stride, row_bytes,
+                                        LF_HOST_VIDEO_HEIGHT));
+    SDK_CHECK_TRUE(
+        "lf.harness.restore.audio-canary",
+        lf_host_audio_canary_intact(&buffers, last_audio_samples));
+
+    lf_run_request zero_request;
+    lf_host_frame_request(&buffers, 0u, &zero_request);
+    memset(&rejected, 0xcc, sizeof(rejected));
+    rejected.struct_size = sizeof(rejected);
+    SDK_CHECK_STATUS("lf.harness.zero-units.status", LF_INVALID_ARGUMENT,
+                     lf_advance(instance, &zero_request, &rejected));
+    SDK_CHECK_TRUE("lf.harness.zero-units.rejected-record",
+                   lf_harness_rejected_record(&rejected,
+                                              zero_request.work_units));
+    lf_harness_record_reject(&trace, LF_INVALID_ARGUMENT,
+                             zero_request.work_units);
+    SDK_CHECK_U64("lf.harness.zero-units.video-unchanged", last_video_digest,
+                  lf_trace_video_digest(buffers.video, stride, row_bytes,
+                                        LF_HOST_VIDEO_HEIGHT));
+
+    /* Durable save export, host stage/readback and ack. */
+    gn_lf_save_receipt receipt_a;
+    size_t export_extent = 0u;
+    SDK_CHECK_TRUE("lf.harness.export-a",
+                   lf_host_save_export(instance, &buffers, &receipt_a,
+                                       &export_extent));
+    SDK_CHECK_U64("lf.harness.export-a.extent", LF_HOST_SAVE_CAPACITY,
+                  export_extent);
+    SDK_CHECK_U64("lf.harness.export-a.sequence", 1u,
+                  receipt_a.export_sequence);
+    const int export_read_ok =
+        lf_host_save_read_sram(buffers.save_envelope, export_extent, sram);
+    SDK_CHECK_TRUE("lf.harness.export-a.sram",
+                   export_read_ok && lf_harness_sram_matches(sram));
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_SAVE, LF_OK);
+    SDK_CHECK_TRUE("lf.harness.export-a.ack",
+                   lf_host_save_ack(instance, &receipt_a));
+
+    gn_lf_save_receipt receipt_b;
+    SDK_CHECK_TRUE("lf.harness.export-b",
+                   lf_host_save_export(instance, &buffers, &receipt_b,
+                                       &export_extent));
+    SDK_CHECK_TRUE("lf.harness.export-b.advances-sequence",
+                   receipt_b.export_sequence > receipt_a.export_sequence);
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_SAVE, LF_OK);
+
+    /* Re-dirty the save lineage through the documented restore path. The
+     * restore writes no advance record. */
+    SDK_CHECK_STATUS("lf.harness.restore.redirty", LF_OK,
+                     lf_restore_snapshot(instance, snapshot, snapshot_size));
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_RESTORE, LF_OK);
+
+    /* A stock media copy supersedes the pending extension receipt but must not
+     * clear the dirty SRAM the checked destroy refuses to discard silently. */
+    lf_media_info media;
+    SDK_CHECK_TRUE("lf.harness.media-copy",
+                   lf_host_media_copy(instance, &buffers, &media));
+    SDK_CHECK_U64("lf.harness.media-copy.extent", LF_HOST_SAVE_CAPACITY,
+                  media.extent_bytes);
+    SDK_CHECK_TRUE("lf.harness.media-copy.identity",
+                   media.identity != NULL &&
+                       strcmp(media.identity, LF_HARNESS_MEDIA_IDENTITY) == 0);
+    SDK_CHECK_TRUE("lf.harness.media-copy.sram",
+                   lf_host_media_read_sram(buffers.save_envelope,
+                                           media.extent_bytes, sram) &&
+                       lf_harness_sram_matches(sram));
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_SAVE, LF_OK);
+
+    gn_lf_lifecycle_result lifecycle;
+    gn_lf_error_detail detail;
+    memset(&lifecycle, 0, sizeof(lifecycle));
+    lifecycle.struct_size = (uint32_t)sizeof(lifecycle);
+    lifecycle.discarded_pending = UINT32_C(0xffffffff);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("lf.harness.checked-destroy.require-refused",
+                     LF_INVALID_ARGUMENT,
+                     lf_destroy_v2(&instance,
+                                   GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+                                   &lifecycle, sizeof(lifecycle), &detail,
+                                   sizeof(detail)));
+    SDK_CHECK_TRUE("lf.harness.checked-destroy.require-kept",
+                   instance != NULL);
+    SDK_CHECK_U64("lf.harness.checked-destroy.require-untouched",
+                  UINT32_C(0xffffffff), lifecycle.discarded_pending);
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_DESTROY,
+                            LF_INVALID_ARGUMENT);
+
+    memset(&lifecycle, 0, sizeof(lifecycle));
+    lifecycle.struct_size = (uint32_t)sizeof(lifecycle);
+    lifecycle.discarded_pending = UINT32_C(0xffffffff);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("lf.harness.checked-destroy.discard", LF_OK,
+                     lf_destroy_v2(&instance, GN_LF_LIFECYCLE_ALLOW_DISCARD,
+                                   1u, &lifecycle, sizeof(lifecycle), &detail,
+                                   sizeof(detail)));
+    SDK_CHECK_TRUE("lf.harness.checked-destroy.discard-cleared",
+                   instance == NULL);
+    SDK_CHECK_U64("lf.harness.checked-destroy.discard-pending", 1u,
+                  lifecycle.discarded_pending);
+    lf_harness_record_empty(&trace, LF_TRACE_PHASE_DESTROY, LF_OK);
+
+    SDK_CHECK_TRUE("lf.harness.trace.sram", lf_trace_sram(&trace, sram));
+
+cleanup:
+    if (instance != NULL)
+        SDK_CHECK_STATUS("lf.harness.destroy", LF_OK, lf_destroy(&instance));
+    if (trace_open != 0)
+        SDK_CHECK_TRUE("lf.harness.trace.close", lf_trace_close(&trace));
+    lf_host_snapshot_free(snapshot);
+    lf_host_buffers_free(&buffers);
+    lf_host_bundle_free(bundle);
+}
+
+static int lf_harness_write_meta(const char *path, size_t bundle_bytes) {
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) return 0;
+    const int length = fprintf(
+        file,
+        "{\"schema_version\":1,\"mode\":\"sequence\","
+        "\"configurations\":[\"" LF_HARNESS_XRGB_ID "\",\"" LF_HARNESS_RGB24_ID
+        "\"],\"instances\":2,\"cases\":%llu,\"assertions\":%llu,"
+        "\"bundle_bytes\":%llu,\"traces\":[\"provider-xrgb.trace\","
+        "\"provider-rgb24.trace\"]}\n",
+        (unsigned long long)sdk_cases, (unsigned long long)sdk_assertions,
+        (unsigned long long)bundle_bytes);
+    const int close_status = fclose(file);
+    return length >= 0 && close_status == 0;
+}
+
+static void lf_harness_sequence(void) {
+    uint64_t expected_rgb24[LF_HOST_FRAME_BUDGET];
+    memset(expected_rgb24, 0, sizeof(expected_rgb24));
+    char path_xrgb[1100];
+    char path_rgb24[1100];
+    char path_meta[1100];
+    (void)snprintf(path_xrgb, sizeof(path_xrgb), "%s/provider-xrgb.trace",
+                   lf_harness_output_dir);
+    (void)snprintf(path_rgb24, sizeof(path_rgb24), "%s/provider-rgb24.trace",
+                   lf_harness_output_dir);
+    (void)snprintf(path_meta, sizeof(path_meta), "%s/sequence-meta.json",
+                   lf_harness_output_dir);
+
+    lf_harness_run_configuration(LF_HARNESS_XRGB_ID, LF_HOST_XRGB_STRIDE,
+                                 LF_HOST_XRGB_STRIDE, 4u, expected_rgb24,
+                                 path_xrgb, "xrgb");
+    lf_harness_run_configuration(LF_HARNESS_RGB24_ID, LF_HOST_RGB24_STRIDE,
+                                 LF_HOST_RGB24_ROW_BYTES, 3u, expected_rgb24,
+                                 path_rgb24, "rgb24");
+
+    const size_t bundle_bytes = public_save_guest_size();
+    SDK_CHECK_TRUE("lf.harness.meta", lf_harness_write_meta(path_meta,
+                                                            bundle_bytes));
+}
+
+int main(int argc, char **argv) {
+    const char *mode = argc > 1 ? argv[1] : "sequence";
+    const char *output = NULL;
+    for (int index = 2; index + 1 < argc; ++index) {
+        if (strcmp(argv[index], "--output") == 0) {
+            output = argv[index + 1];
+            ++index;
+        }
+    }
+    if (strcmp(mode, "sequence") != 0 || output == NULL) {
+        (void)fprintf(stderr,
+                      "usage: lf_harness sequence --output <directory>\n");
+        return 2;
+    }
+    (void)snprintf(lf_harness_output_dir, sizeof(lf_harness_output_dir), "%s",
+                   output);
+
+    UnityBegin("tests/libfuturo/lf_harness.c");
+    RUN_TEST(lf_harness_sequence);
+    const int failures = UnityEnd();
+    sdk_test_result(mode, failures, GLUEYNEO_SOURCE_REVISION,
+                    GLUEYNEO_CONFIGURATION, GLUEYNEO_COMPILER_ID,
+                    GLUEYNEO_COMPILER_VERSION);
+    return failures == 0 ? 0 : 1;
+}
