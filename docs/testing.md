@@ -331,11 +331,26 @@ provider resets `units`, `core_ticks` and `core_ticks_valid` on restore, so
 those three progress counters are excluded from the projection. The GNST
 comparison includes audio continuation.
 
+For the GNSV durable-save channel the exporter holds `P1 A` for one frame,
+exports the exact 65,632-byte `GNSV v1` envelope to `save.bin`, stages and reads
+it back, acks it and destroys; the control holds `P1 A` for one frame and writes
+the four continuation records; the importer calls `lf_save_import` (the native
+baseline import) before any guest execution, releases the input and writes the
+four continuation records. The supervisor compares only status,
+requested/actual/overshoot work units, sampled buttons, stop reason and the six
+SRAM bytes observed from the imported payload, the control's export and the
+resumed instance. The video digest is recorded as a static-fixture invariant,
+not a continuation claim, and audio is never compared for this channel. The
+durable save restores the SRAM payload; it does not restore converter history or
+a full continuation state.
+
 Every process mode destroys through `gn_lf_destroy_checked_v1` with
 `GN_LF_LIFECYCLE_ALLOW_DISCARD` and `host_work_resolved=1`, asserts `LF_OK` and
 records `discarded_pending` in `meta.json`. The GNST exporter, control and
 importer each write guest SRAM and never ack, so all three report
-`discarded_pending == 1`.
+`discarded_pending == 1`. For GNSV the exporter acks before destroy and reports
+`0`, the control writes guest SRAM and reports `1`, and the importer's baseline
+import plus zero-input continuation frames report `0`.
 
 ```sh
 ctest --preset sdk-debug -R '^lf_harness_process$' --output-on-failure
@@ -346,6 +361,24 @@ The child processes run without a shell under wall, CPU and output limits with
 `0o700` temporary directory; snapshot, save and trace files are created
 exclusively with `O_CREAT|O_EXCL|O_NOFOLLOW` and mode `0o600`, and a non-regular
 or symlinked file is rejected before it is read.
+
+### Two-instance isolation
+
+`lf_harness_two_instance` creates two provider instances in one process. Each
+runs three zero-input solo frames; then two fresh instances repeat the first two
+frames interleaved, and the driver requires each interleaved trace to equal the
+corresponding solo records exactly, including the progress counters, video and
+audio digests. The first interleaved instance is destroyed after the shared
+prefix, and the surviving instance must still advance and match its solo third
+record. Zero input keeps the guest from dirtying SRAM, so the stock destroy is
+the correct lifecycle call.
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_two_instance$' --output-on-failure
+```
+
+Both CTests carry the `libfuturo` label and serialize on the `lf_harness_exec`
+resource lock.
 
 ### Exact-failure mutants
 

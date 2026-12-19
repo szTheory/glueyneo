@@ -10,6 +10,10 @@ Modes:
   native-reference Run the provider harness and the independent native
                    reference in one bounded temporary directory, compare the
                    traces with lf_compare.py, and emit a canonical JSON result.
+  two-instance     Run two instances solo and interleaved in one process,
+                   require the interleaved prefixes to equal the solo records
+                   exactly, and prove the survivor still advances after the
+                   other instance is destroyed.
 
 The driver owns a 0o700 temporary directory, runs children without a shell
 under wall/CPU/output limits with process-group kill, and removes its scratch
@@ -411,9 +415,95 @@ def native_reference_mode(args: argparse.Namespace) -> int:
         shutil.rmtree(temp_root, ignore_errors=True)
 
 
+def two_instance_mode(args: argparse.Namespace) -> int:
+    """Prove two instances in one process stay isolated and the survivor runs."""
+    comparator = _load_comparator(Path(args.comparator))
+    temp_root = Path(tempfile.mkdtemp(prefix="lf-two-instance-"))
+    os.chmod(temp_root, 0o700)
+    try:
+        output_dir = temp_root / "out"
+        output_dir.mkdir(mode=0o700)
+        child = run_child([args.harness, "two-instance", "--output-dir",
+                           str(output_dir)])
+        require_clean_child(child, "lf_harness two-instance")
+        sdk = parse_sdk_result(child["output"])
+        require_sdk_result(sdk)
+        cases = parse_case_inventory(child["output"])
+        if cases != {"lf.harness.two-instance"}:
+            raise DriverError(f"case inventory differs: {sorted(cases)!r}")
+
+        expected_counts = {
+            "a-solo": 3,
+            "b-solo": 3,
+            "a-interleaved": 2,
+            "b-interleaved": 3,
+        }
+        traces: dict[str, dict] = {}
+        identities: dict[str, dict] = {}
+        for name, expected in expected_counts.items():
+            path = output_dir / f"{name}.trace"
+            try:
+                trace = comparator.parse_trace(path)
+            except Exception as error:  # comparator raises its own TraceError
+                raise DriverError(f"{name}.trace is invalid: {error}") from error
+            if trace["configuration"] != XRGB_CONFIGURATION:
+                raise DriverError(f"{name}.trace configuration differs")
+            phases = [record["phase"] for record in trace["records"]]
+            if phases != ["advance"] * expected:
+                raise DriverError(
+                    f"{name}.trace does not carry exactly {expected} advance "
+                    f"records: {phases!r}")
+            traces[name] = trace
+            identities[f"{name}.trace"] = file_identity(path)
+
+        solo_a = traces["a-solo"]["records"]
+        solo_b = traces["b-solo"]["records"]
+        interleaved_a = traces["a-interleaved"]["records"]
+        interleaved_b = traces["b-interleaved"]["records"]
+        for index in range(2):
+            if interleaved_a[index] != solo_a[index]:
+                raise DriverError(
+                    f"a-interleaved record {index} differs from its solo run")
+            if interleaved_b[index] != solo_b[index]:
+                raise DriverError(
+                    f"b-interleaved record {index} differs from its solo run")
+        if interleaved_b[2] != solo_b[2]:
+            raise DriverError(
+                "the surviving instance's third record differs from its solo run")
+        sram = {name: trace["sram"] for name, trace in traces.items()}
+        if len(set(sram.values())) != 1:
+            raise DriverError("the two-instance SRAM records differ")
+
+        payload = {
+            "schema_version": 1,
+            "suite": "lf_harness_two_instance",
+            "mode": "two-instance",
+            "outcome": "pass",
+            "cases": sdk["cases"],
+            "assertions": sdk["assertions"],
+            "record_counts": expected_counts,
+            "exact_equality": {
+                "a_interleaved_prefix": True,
+                "b_interleaved_prefix": True,
+                "survivor_third_record": True,
+            },
+            "destroyed_instance": "a",
+            "survivor_instance": "b",
+            "sram": sram,
+            "traces": identities,
+            "seconds": round(child["seconds"], 3),
+        }
+        write_canonical(Path(args.json) if args.json else None, payload)
+        print(f"LF_HARNESS_RESULT {json.dumps(payload, sort_keys=True, separators=(',', ':'))}")
+        return 0
+    finally:
+        shutil.rmtree(temp_root, ignore_errors=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["sequence", "native-reference"])
+    parser.add_argument("mode", choices=["sequence", "native-reference",
+                                         "two-instance"])
     parser.add_argument("--harness", required=True)
     parser.add_argument("--native", help="native reference executable")
     parser.add_argument("--comparator", default=str(DEFAULT_COMPARATOR))
@@ -422,6 +512,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.mode == "sequence":
             return sequence_mode(args)
+        if args.mode == "two-instance":
+            return two_instance_mode(args)
         if args.native is None:
             raise DriverError("native-reference mode requires --native")
         return native_reference_mode(args)
