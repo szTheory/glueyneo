@@ -263,7 +263,9 @@ class ReleaseManifestLinkMaterializationTests(unittest.TestCase):
             release_manifest.materialize_sdk_links(root)
             self.assertFalse(link.is_symlink())
             self.assertEqual(link.read_bytes(), b"library bytes")
-            self.assertTrue(link.stat().st_mode & 0o111)
+            if os.name == "posix":
+                # Windows has no executable mode bit to preserve.
+                self.assertTrue(link.stat().st_mode & 0o111)
 
 
 class ReleaseWorkspaceTests(unittest.TestCase):
