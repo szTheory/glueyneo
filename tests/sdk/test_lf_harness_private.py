@@ -106,7 +106,7 @@ class PrivateWrapperControls(unittest.TestCase):
 
     def test_public_scan_rejects_a_survivor(self) -> None:
         with self.assertRaises(Exception):
-            wrapper.ensure_public("see /Users/example/private/file",
+            wrapper.ensure_public("see /Users/private-person/private/file",
                                   Path("/tmp"), Path("/tmp"))
 
     def test_outcome_printer_emits_no_path(self) -> None:
