@@ -325,9 +325,9 @@ means no claim is made beyond the stated evidence.
 
 | Capability | Status | Evidence | Limit |
 |---|---|---|---|
-| Provider library and `gn_lf_*` surface | Supported | `libfuturo_lifecycle`, `libfuturo_load_contract`, `libfuturo_header_contract` and the installed package consumers | The provider ABI is `GN_LF_ABI_VERSION 1`; no broader ABI compatibility is claimed. |
+| Provider library and `gn_lf_*` surface | Supported | `libfuturo_lifecycle`, `libfuturo_load_contract`, `libfuturo_header_contract`, `libfuturo_load_multi`, `libfuturo_play_*`, `libfuturo_save_snapshot`, `libfuturo_save_topology`, `libfuturo_save_lifecycle`, `libfuturo_save_stock` and the installed package consumers | The provider ABI is `GN_LF_ABI_VERSION 1`; no broader ABI compatibility is claimed. |
 | Installed relocated consumers | Tested | `static-libfuturo-consumer` and `shared-libfuturo-consumer` against the relocated SDK prefix | Tested on the build hosts in the support rows, not on every platform. |
-| The twelve stock `lf_*` mappings | Supported | `libfuturo_contract` and the profile postcondition table | Functional on the opaque handle; the stock single-span `lf_load` cannot carry a BIOS set. |
+| The twelve stock `lf_*` mappings | Supported | `libfuturo_save_stock` and the profile postcondition table | Functional on the opaque handle; the stock single-span `lf_load` cannot carry a BIOS set. |
 | libfuturo registration and paired play | Unimplemented | none | No libfuturo-side adapter, registration or paired launch/play/return route exists. |
 | Broad commercial titles | Unqualified | none | No broad title qualification exists. |
 | Hardware fidelity | Unqualified | none | The core is a bounded emulation, not a hardware-fidelity claim. |
