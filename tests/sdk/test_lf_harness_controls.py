@@ -46,7 +46,7 @@ KNOWN_MUTANTS = {
     "ack_inside_copy": "lf_harness.save.pending-after-copy",
     "ignored_stride": "lf_harness.rgb24.stride-padding",
 }
-EXPECTED_MUTANT_COUNT = 1
+EXPECTED_MUTANT_COUNT = 4
 
 
 class SupervisorError(Exception):

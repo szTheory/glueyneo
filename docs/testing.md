@@ -313,6 +313,32 @@ guest-visible output; it is not a second emulator and it is not a hardware
 oracle. It shares the native core by design, so it does not establish hardware
 truth.
 
+### Exact-failure mutants
+
+`lf_harness_mutants` runs the unmutated harness and four test-only mutant
+executables. Each mutant compiles the same harness sources with `adapter.c` and
+one `GN_LF_MUTANT_*` macro; the installed provider compiles none of them and is
+behaviorally unchanged. The supervisor requires exit 1, exactly one failed
+assertion at the named ID, an expected/observed pair that differs, exactly one
+`1 Tests 1 Failures 0 Ignored` summary and a positive assertion denominator. A
+nonzero exit or `WILL_FAIL` alone is not accepted.
+
+| Mutant | Macro | Required failing assertion |
+|--------|-------|----------------------------|
+| `swap_rb` | `GN_LF_MUTANT_SWAP_RB` | `lf_harness.rgb24.video-digest` |
+| `capacity_samples` | `GN_LF_MUTANT_CAPACITY_SAMPLES` | `lf_harness.advance.short-audio-capacity` |
+| `ack_inside_copy` | `GN_LF_MUTANT_ACK_INSIDE_COPY` | `lf_harness.save.pending-after-copy` |
+| `ignored_stride` | `GN_LF_MUTANT_IGNORED_STRIDE` | `lf_harness.rgb24.stride-padding` |
+
+The public save fixture renders an all-black frame, so a pure red/blue channel
+swap would be unobservable. The `swap_rb` mutant target therefore compiles the
+fixture with a mutant-only red palette landmark; the unmutated public bundle
+bytes and their recorded identity are unchanged. Run the mutant supervisor with:
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_mutants$' --output-on-failure
+```
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:

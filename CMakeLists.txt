@@ -2098,6 +2098,18 @@ if(GLUEYNEO_BUILD_TESTS)
                                  GN_LF_MUTANT_SWAP_RB)
   target_link_libraries(lf_harness_mutant_swap_rb PRIVATE
     glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_capacity_samples
+                                 GN_LF_MUTANT_CAPACITY_SAMPLES)
+  target_link_libraries(lf_harness_mutant_capacity_samples PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_ack_inside_copy
+                                 GN_LF_MUTANT_ACK_INSIDE_COPY)
+  target_link_libraries(lf_harness_mutant_ack_inside_copy PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_ignored_stride
+                                 GN_LF_MUTANT_IGNORED_STRIDE)
+  target_link_libraries(lf_harness_mutant_ignored_stride PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
 
   add_test(NAME lf_harness_sequence
     COMMAND ${Python3_EXECUTABLE}
@@ -2136,6 +2148,9 @@ if(GLUEYNEO_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_controls.py
             --harness $<TARGET_FILE:lf_harness>
             --mutant swap_rb=$<TARGET_FILE:lf_harness_mutant_swap_rb>
+            --mutant capacity_samples=$<TARGET_FILE:lf_harness_mutant_capacity_samples>
+            --mutant ack_inside_copy=$<TARGET_FILE:lf_harness_mutant_ack_inside_copy>
+            --mutant ignored_stride=$<TARGET_FILE:lf_harness_mutant_ignored_stride>
             --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/mutants.json")
   set_tests_properties(lf_harness_mutants PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
