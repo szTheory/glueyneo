@@ -1441,6 +1441,36 @@ static void save_lifecycle(void) {
     SDK_CHECK_U64("libfuturo.save.lifecycle.checked-attestation-untouched",
                   UINT32_C(0xffffffff), lifecycle.discarded_pending);
 
+    /* A caller handle slot that points into the provider record must be rejected
+     * before it is read as a record pointer (type confusion). Both the record
+     * base and an offset into the record are rejected, and the live record, its
+     * native handle and the allocation counts are unchanged. */
+    lf_instance *const live_record = instance;
+    gn_instance *const live_native = live_record->native;
+    const size_t deallocations_before = destroy_allocator.deallocations;
+    save_lifecycle_result_sentinel(&lifecycle);
+    memset(&detail, 0, sizeof(detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.alias-base-rejected",
+                     LF_INVALID_ARGUMENT,
+                     save_destroy_checked((lf_instance **)(void *)live_record,
+                                          GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
+                                          &lifecycle, &detail));
+    SDK_CHECK_STATUS(
+        "libfuturo.save.lifecycle.alias-offset-rejected", LF_INVALID_ARGUMENT,
+        save_destroy_checked(
+            (lf_instance **)(void *)((uint8_t *)live_record +
+                                     offsetof(lf_instance, allocator_context)),
+            GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u, &lifecycle, &detail));
+    SDK_CHECK_STATUS("libfuturo.save.lifecycle.alias-stock-base-rejected",
+                     LF_INVALID_ARGUMENT,
+                     gn_lf_destroy((lf_instance **)(void *)live_record));
+    SDK_CHECK_TRUE("libfuturo.save.lifecycle.alias-kept",
+                   instance == live_record &&
+                       live_record->native == live_native);
+    SDK_CHECK_U64("libfuturo.save.lifecycle.alias-no-free",
+                  (uint64_t)deallocations_before,
+                  destroy_allocator.deallocations);
+
     save_lifecycle_result_sentinel(&lifecycle);
     memset(&detail, 0, sizeof(detail));
     SDK_CHECK_STATUS("libfuturo.save.lifecycle.checked-discard", LF_OK,

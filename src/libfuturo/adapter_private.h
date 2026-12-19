@@ -11,6 +11,12 @@
  * released through the matching deallocator in gn_lf_destroy. */
 struct lf_instance {
     gn_instance *native;
+    /* A live-record tag checked before the caller's handle slot is trusted.
+     * `gn_lf_destroy*` receive `lf_instance **`, so a slot that points into the
+     * provider record would otherwise be read as a record pointer (type
+     * confusion). The tag lets the adapter reject such a slot before it reads
+     * any other field. It is private state, not part of the public ABI. */
+    uint64_t record_tag;
     lf_allocate_fn allocate;
     lf_deallocate_fn deallocate;
     void *allocator_context;

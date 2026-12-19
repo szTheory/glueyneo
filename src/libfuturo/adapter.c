@@ -113,6 +113,15 @@ _Static_assert((uint32_t)GN_LF_LIFECYCLE_ALLOW_DISCARD ==
 #define GN_LF_SCOPE_BYTES ((size_t)16u)
 #define GN_LF_MEDIA_MIRROR_BYTES GN_MVS_SAVE_PAYLOAD_V1_BYTES
 
+/* Every live provider record carries this tag. `gn_lf_destroy` and
+ * `gn_lf_destroy_checked_v1` receive a caller `lf_instance **` slot, so a slot
+ * that points into the provider record would otherwise be dereferenced as a
+ * record pointer (type confusion). The tag lets the adapter reject such a slot
+ * before it reads any other field. The value is deliberately not 8-byte aligned
+ * so an `owned` slot aimed at this field itself is rejected by the alignment
+ * guard before any dereference. */
+#define GN_LF_RECORD_TAG UINT64_C(0x4c465245434f5244)
+
 /* Private pre-archive rejection reasons reported through
  * gn_lf_error_detail.reason for the two-span load. */
 enum {
@@ -525,6 +534,7 @@ GN_LF_API lf_status gn_lf_create(const char *profile_id,
         return LF_RESOURCE_EXHAUSTED;
     }
     instance->native = native;
+    instance->record_tag = GN_LF_RECORD_TAG;
     instance->allocate = allocate;
     instance->deallocate = deallocate;
     instance->allocator_context = allocator_context;
@@ -553,8 +563,19 @@ static void gn_lf_release_instance(lf_instance *instance) {
 }
 
 GN_LF_API lf_status gn_lf_destroy(lf_instance **owned) {
-    if (owned == NULL || *owned == NULL) return LF_INVALID_ARGUMENT;
+    /* Validate the caller's handle slot before dereferencing it, then confirm
+     * the slot holds a live provider record. A slot that points into the
+     * provider record would otherwise be read as a record pointer (type
+     * confusion); the tag rejects it before any field is trusted. A refusal
+     * changes no provider byte and frees nothing. */
+    if (owned == NULL ||
+        (uintptr_t)owned % (uintptr_t)_Alignof(lf_instance *) != 0u)
+        return LF_INVALID_ARGUMENT;
     lf_instance *instance = *owned;
+    if (instance == NULL ||
+        (uintptr_t)instance % (uintptr_t)_Alignof(struct lf_instance) != 0u ||
+        instance->record_tag != GN_LF_RECORD_TAG)
+        return LF_INVALID_ARGUMENT;
     /* The stock destroy carries the frozen profile's implicit
      * host-work-resolved attestation. Pending core SRAM is refused, never
      * silently discarded; ALLOW_DISCARD is reachable only through the checked
@@ -2073,6 +2094,8 @@ static int gn_lf_lifecycle_overlaps(const lf_instance *instance,
         gn_lf_overlaps_provider(instance, detail, sizeof(*detail)))
         return 1;
     if (owned != NULL) {
+        if (gn_lf_overlaps_provider(instance, owned, sizeof(lf_instance *)))
+            return 1;
         if (gn_lf_range_overlaps(owned, sizeof(lf_instance *), out,
                                  sizeof(*out)))
             return 1;
@@ -2108,12 +2131,25 @@ GN_LF_API lf_status gn_lf_destroy_checked_v1(
     lf_instance **owned, gn_lf_lifecycle_policy policy,
     uint32_t host_work_resolved, gn_lf_lifecycle_result *out, size_t out_size,
     gn_lf_error_detail *detail, size_t detail_size) {
-    if (owned == NULL || *owned == NULL) return LF_INVALID_ARGUMENT;
+    /* Validate the caller's handle slot before dereferencing it, then confirm
+     * the slot holds a live provider record. A slot that points into the
+     * provider record would otherwise be read as a record pointer (type
+     * confusion); the tag rejects it before any field is trusted or written. */
+    if (owned == NULL ||
+        (uintptr_t)owned % (uintptr_t)_Alignof(lf_instance *) != 0u)
+        return LF_INVALID_ARGUMENT;
     lf_instance *instance = *owned;
+    if (instance == NULL ||
+        (uintptr_t)instance % (uintptr_t)_Alignof(struct lf_instance) != 0u ||
+        instance->record_tag != GN_LF_RECORD_TAG)
+        return LF_INVALID_ARGUMENT;
+    /* Validate the result record before reading its struct_size: the natural
+     * alignment guard must precede the dereference so a misaligned `out` is
+     * rejected without an unaligned load. */
     if (!gn_lf_detail_args_valid(detail, detail_size) || out == NULL ||
+        (uintptr_t)out % (uintptr_t)_Alignof(gn_lf_lifecycle_result) != 0u ||
         out_size != sizeof(gn_lf_lifecycle_result) ||
         out->struct_size != sizeof(gn_lf_lifecycle_result) ||
-        (uintptr_t)out % (uintptr_t)_Alignof(gn_lf_lifecycle_result) != 0u ||
         gn_lf_lifecycle_overlaps(instance, owned, out, detail)) {
         gn_lf_set_detail(instance, GN_LF_OPERATION_LIFECYCLE,
                          LF_INVALID_ARGUMENT,
@@ -2150,9 +2186,9 @@ GN_LF_API lf_status gn_lf_unload_checked_v1(
     gn_lf_error_detail *detail, size_t detail_size) {
     if (instance == NULL) return LF_INVALID_ARGUMENT;
     if (!gn_lf_detail_args_valid(detail, detail_size) || out == NULL ||
+        (uintptr_t)out % (uintptr_t)_Alignof(gn_lf_lifecycle_result) != 0u ||
         out_size != sizeof(gn_lf_lifecycle_result) ||
         out->struct_size != sizeof(gn_lf_lifecycle_result) ||
-        (uintptr_t)out % (uintptr_t)_Alignof(gn_lf_lifecycle_result) != 0u ||
         gn_lf_lifecycle_overlaps(instance, NULL, out, detail)) {
         gn_lf_set_detail(instance, GN_LF_OPERATION_LIFECYCLE,
                          LF_INVALID_ARGUMENT,
