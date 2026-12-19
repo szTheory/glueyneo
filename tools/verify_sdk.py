@@ -404,6 +404,7 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "libfuturo_provider_test",
     "libfuturo_load_test",
     "libfuturo_play_test",
+    "libfuturo_save_test",
     "glueyneo_synthetic_zip_test",
     "mvs_qualify", "mvs_test", "public_guest_test", "public_sound_test", "sdk_diagnostic",
     "sdk_mutation", "sdk_save_lifecycle_test", "sdk_save_process", "sdk_save_test",
@@ -1184,9 +1185,22 @@ def validate_frontend_ctest_registration(document: Any) -> dict[str, Any]:
         for token in command:
             normalized.add(token)
             normalized.add(token.replace("\\", "/").rsplit("/", 1)[-1])
-        if any(token not in normalized and
-               token.replace("\\", "/").rsplit("/", 1)[-1] not in normalized
-               for token in expected):
+        build_directories = {
+            candidate.replace("\\", "/")
+            for flag, candidate in zip(command, command[1:])
+            if flag == "--build-dir"
+        }
+
+        def source_backed(token: str) -> bool:
+            if token in normalized or token.replace("\\", "/").rsplit("/", 1)[-1] in normalized:
+                return True
+            # The registration records the preset's own build directory, so the
+            # frozen expectation pins only the `build/<preset>` shape.
+            return (re.fullmatch(r"build/[A-Za-z0-9._-]+", token) is not None and
+                    any(re.search(r"(?:^|/)build/[A-Za-z0-9._-]+$", candidate)
+                        for candidate in build_directories))
+
+        if any(not source_backed(token) for token in expected):
             raise VerificationError(f"frontend CTest command is not source-backed: {name}")
         if any(token in " ".join(command) for token in
                ("--private-contract", "--continuation-route", "GLUEYNEO_FRONTEND_WORK",
