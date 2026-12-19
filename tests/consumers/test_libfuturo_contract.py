@@ -333,6 +333,16 @@ class LibfuturoContractTests(unittest.TestCase):
         ):
             with self.subTest(value=value):
                 self.assertIn(value, self.integration)
+        # The diff lives in the Glueyneo source tree and applies to the pinned
+        # libfuturo checkout, so the guide must name the `git -C` form and the
+        # source-archive origin rather than a command that cannot run from
+        # either tree.
+        self.assertIn("git -C", self.integration)
+        self.assertIn("Glueyneo source archive", self.integration)
+        self.assertIn("not in the installed SDK archive", self.integration)
+        self.assertNotIn(
+            "\ngit apply tests/libfuturo/glueyneo-contract.diff", self.integration
+        )
         self.assertIn("does not claim that libfuturo supports Glueyneo", self.integration)
 
     def test_integration_guide_names_the_unqualified_remainder(self) -> None:

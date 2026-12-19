@@ -34,11 +34,15 @@ core, and the Libretro `.dylib`/`.info` pair is not this surface.
 ## 2. Apply the contract diff
 
 The stock libfuturo interface at the pin lacks the eight extensions the
-provider needs. Apply the committed machine-applicable diff to the pinned
-header:
+provider needs. The committed machine-applicable diff is
+`tests/libfuturo/glueyneo-contract.diff` in the Glueyneo source archive or
+checkout; it is not in the installed SDK archive. Apply it against the pinned
+libfuturo checkout:
 
 ```sh
-git apply tests/libfuturo/glueyneo-contract.diff
+# <glueyneo-source> is the extracted Glueyneo source archive or a checkout.
+git -C /path/to/libfuturo apply --check <glueyneo-source>/tests/libfuturo/glueyneo-contract.diff
+git -C /path/to/libfuturo apply         <glueyneo-source>/tests/libfuturo/glueyneo-contract.diff
 ```
 
 The diff applies to `include/libfuturo/libfuturo.h` at the pin. It adds the
