@@ -87,6 +87,7 @@ typedef struct lf_harness_process_meta {
     size_t snapshot_bytes;
     size_t save_bytes;
     uint32_t discarded_pending;
+    int destroy_status;
     int baseline_import_before_execution;
 } lf_harness_process_meta;
 
@@ -241,16 +242,19 @@ static int lf_harness_export_sram(lf_instance *instance,
 
 static int lf_harness_checked_destroy(lf_instance **instance,
                                       uint32_t expected_pending,
-                                      uint32_t *out_pending) {
+                                      uint32_t *out_pending,
+                                      int *out_status) {
     gn_lf_lifecycle_result lifecycle;
     gn_lf_error_detail detail;
     memset(&lifecycle, 0, sizeof(lifecycle));
     lifecycle.struct_size = (uint32_t)sizeof(lifecycle);
     lifecycle.discarded_pending = UINT32_C(0xffffffff);
     memset(&detail, 0, sizeof(detail));
-    if (lf_destroy_v2(instance, GN_LF_LIFECYCLE_ALLOW_DISCARD, 1u, &lifecycle,
-                      sizeof(lifecycle), &detail, sizeof(detail)) != LF_OK)
-        return 0;
+    const lf_status status =
+        lf_destroy_v2(instance, GN_LF_LIFECYCLE_ALLOW_DISCARD, 1u, &lifecycle,
+                      sizeof(lifecycle), &detail, sizeof(detail));
+    if (out_status != NULL) *out_status = (int)status;
+    if (status != LF_OK) return 0;
     if (*instance != NULL) return 0;
     *out_pending = lifecycle.discarded_pending;
     return lifecycle.discarded_pending == expected_pending;
@@ -268,7 +272,7 @@ static int lf_harness_write_process_meta(const char *path,
         "\"prefix_frames\":%llu,\"continuation_frames\":%llu,"
         "\"advance_records\":%llu,\"snapshot_bytes\":%llu,"
         "\"save_bytes\":%llu,\"assertions\":%llu,"
-        "\"discarded_pending\":%u,\"destroy_status\":0,"
+        "\"discarded_pending\":%u,\"destroy_status\":%d,"
         "\"baseline_import_before_execution\":%s}\n",
         meta->mode, meta->channel, (unsigned)lf_host_process_id(),
         (unsigned long long)meta->started_ns,
@@ -279,6 +283,7 @@ static int lf_harness_write_process_meta(const char *path,
         (unsigned long long)meta->snapshot_bytes,
         (unsigned long long)meta->save_bytes,
         (unsigned long long)sdk_assertions, meta->discarded_pending,
+        meta->destroy_status,
         meta->baseline_import_before_execution != 0 ? "true" : "false");
     if (length < 0 || (size_t)length >= sizeof(text)) return 0;
     return lf_host_write_file(path, text, (size_t)length);
@@ -729,6 +734,7 @@ static void lf_harness_process_export(void) {
     size_t save_bytes = 0u;
     size_t prefix_frames = 0u;
     uint32_t pending = UINT32_C(0xffffffff);
+    int destroy_status = 0;
     char snapshot_path[1100];
     char save_path[1100];
     char meta_path[1100];
@@ -768,7 +774,7 @@ static void lf_harness_process_export(void) {
         }
         SDK_CHECK_TRUE("lf.harness.process.export.gnst.destroy",
                        lf_harness_checked_destroy(&fixture.instance, 1u,
-                                                  &pending));
+                                                  &pending, &destroy_status));
     } else {
         lf_trace_record record;
         SDK_CHECK_TRUE("lf.harness.process.export.gnsv.prefix",
@@ -792,7 +798,7 @@ static void lf_harness_process_export(void) {
                        lf_host_save_ack(fixture.instance, &receipt));
         SDK_CHECK_TRUE("lf.harness.process.export.gnsv.destroy",
                        lf_harness_checked_destroy(&fixture.instance, 0u,
-                                                  &pending));
+                                                  &pending, &destroy_status));
     }
 
     lf_host_snapshot_free(snapshot);
@@ -807,6 +813,7 @@ static void lf_harness_process_export(void) {
     meta.snapshot_bytes = snapshot_bytes;
     meta.save_bytes = save_bytes;
     meta.discarded_pending = pending;
+    meta.destroy_status = destroy_status;
     SDK_CHECK_TRUE("lf.harness.process.export.meta",
                    lf_harness_write_process_meta(meta_path, &meta));
 }
@@ -819,6 +826,7 @@ static void lf_harness_process_control(void) {
     int trace_open = 0;
     uint8_t sram[LF_HOST_SRAM_COUNT];
     uint32_t pending = UINT32_C(0xffffffff);
+    int destroy_status = 0;
     size_t advance_records = 0u;
     char trace_path[1100];
     char meta_path[1100];
@@ -885,7 +893,8 @@ static void lf_harness_process_control(void) {
         trace_open = 0;
     }
     SDK_CHECK_TRUE("lf.harness.process.control.destroy",
-                   lf_harness_checked_destroy(&fixture.instance, 1u, &pending));
+                   lf_harness_checked_destroy(&fixture.instance, 1u, &pending,
+                                              &destroy_status));
 
     lf_harness_fixture_free(&fixture);
     lf_harness_process_meta meta;
@@ -898,6 +907,7 @@ static void lf_harness_process_control(void) {
     meta.continuation_frames = advance_records;
     meta.advance_records = advance_records;
     meta.discarded_pending = pending;
+    meta.destroy_status = destroy_status;
     SDK_CHECK_TRUE("lf.harness.process.control.meta",
                    lf_harness_write_process_meta(meta_path, &meta));
 }
@@ -917,6 +927,7 @@ static void lf_harness_process_import(void) {
     size_t snapshot_bytes = 0u;
     size_t save_bytes = 0u;
     int baseline_import = 0;
+    int destroy_status = 0;
     char payload_path[1100];
     char trace_path[1100];
     char meta_path[1100];
@@ -1039,7 +1050,8 @@ static void lf_harness_process_import(void) {
     payload = NULL;
     SDK_CHECK_TRUE("lf.harness.process.import.destroy",
                    lf_harness_checked_destroy(
-                       &fixture.instance, gnsv != 0 ? 0u : 1u, &pending));
+                       &fixture.instance, gnsv != 0 ? 0u : 1u, &pending,
+                       &destroy_status));
 
     lf_harness_fixture_free(&fixture);
     lf_harness_process_meta meta;
@@ -1053,6 +1065,7 @@ static void lf_harness_process_import(void) {
     meta.snapshot_bytes = snapshot_bytes;
     meta.save_bytes = save_bytes;
     meta.discarded_pending = pending;
+    meta.destroy_status = destroy_status;
     meta.baseline_import_before_execution = baseline_import;
     SDK_CHECK_TRUE("lf.harness.process.import.meta",
                    lf_harness_write_process_meta(meta_path, &meta));
