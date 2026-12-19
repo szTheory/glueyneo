@@ -23,6 +23,10 @@ Both in-tree lanes compiled and linked with lane-private flags. Instrumented
 static package exports carry only the selected sanitizer runtime link option;
 compile instrumentation and warning, frame-pointer, and recovery policy remain
 private. Ordinary `NONE` static and shared exports carry no sanitizer usage.
+The C++ ymfm objects compile with `-fno-sanitize=vptr`: the combined ASan
+runtime linked by C consumers does not export the C++ vptr cache, so vptr
+checks would leave the sanitizer-built shared provider unresolved from a C
+linker on ELF platforms. All other ASan and UBSan checks remain enabled.
 
 | Lane | Startup probe | Runtime suite | SDK cases / assertions | Runtime wall time |
 | --- | --- | --- | ---: | ---: |

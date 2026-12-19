@@ -165,6 +165,12 @@ endif()
 function(glueyneo_apply_sdk_sanitizer target)
   if(GLUEYNEO_SDK_SANITIZER_FLAGS)
     target_compile_options(${target} PRIVATE ${GLUEYNEO_SDK_SANITIZER_FLAGS})
+    # ASan's combined runtime does not export the C++-only vptr cache. A C
+    # consumer linking the sanitizer-built shared provider would otherwise fail
+    # to resolve __ubsan_vptr_type_cache, so keep the remaining checks and
+    # drop vptr for the C++ ymfm objects that the provider closure carries.
+    target_compile_options(${target} PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:-fno-sanitize=vptr>")
     get_target_property(target_type ${target} TYPE)
     if(target_type STREQUAL "STATIC_LIBRARY")
       target_link_options(${target} INTERFACE ${GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG})
