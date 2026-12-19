@@ -416,6 +416,7 @@ _PACKAGED_CONSUMER_TARGETS = frozenset({
     "glueyneo-installed-sound",
     "glueyneo-installed-continuation",
     "glueyneo-installed-persistence",
+    "glueyneo-installed-libfuturo",
 })
 
 
@@ -689,8 +690,17 @@ def run_packaged_examples(
         host_outcome = "committed-and-reopened"
     else:
         raise release_manifest.ReleaseError("packaged host persistence result did not match its platform contract")
+
+    provider = packaged_record(invoke("glueyneo-installed-libfuturo", []), "SDK_LIBFUTURO ")
+    if (provider.get("outcome") != "pass"
+            or provider.get("case_id") != "sdk.libfuturo.consumer"
+            or provider.get("profile") != "glueyneo-mvs-v1"
+            or provider.get("capability") != 1
+            or provider.get("extension") != 1):
+        raise release_manifest.ReleaseError(
+            "packaged libfuturo consumer did not report the installed provider profile")
     return {"continuation": "guest/time/video/PCM pass", "portable_persistence": "guest-consumed",
-            "host_persistence": host_outcome}
+            "host_persistence": host_outcome, "provider": "pass"}
 
 
 class ReleaseManifestCompilerIdentityTests(unittest.TestCase):
@@ -912,6 +922,7 @@ class ReleaseConsumerTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(asset_path.read_bytes()).hexdigest(), asset["sha256"])
             self.assertEqual(asset_path.stat().st_size, asset["size"])
         example_closure = {
+            "consumer-example/source/libfuturo_consumer.c": "tests/consumers/libfuturo_consumer.c",
             "consumer-example/source/continuation.c": "examples/continuation.c",
             "consumer-example/source/persistence.c": "examples/persistence.c",
             "consumer-example/source/persistence_host.c": "examples/persistence_host.c",
@@ -1025,6 +1036,7 @@ class ReleaseConsumerTests(unittest.TestCase):
             self.assertEqual(examples["continuation"], "guest/time/video/PCM pass")
             self.assertEqual(examples["portable_persistence"], "guest-consumed")
             self.assertIn(examples["host_persistence"], {"unsupported", "committed-and-reopened"})
+            self.assertEqual(examples["provider"], "pass")
         self.assertFalse(repo.exists())
         self.assertFalse(source_root.exists())
         self.assertFalse(source_build.exists())
@@ -1729,6 +1741,10 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
                 consumer_build, prefix, work / f"examples-{variant}",
                 environment=process_env,
             )
+            if examples.get("provider") != "pass":
+                raise RuntimeError(f"relocated {variant} libfuturo consumer failed")
+            cases.append({"id": f"{variant}-libfuturo-consumer", "status": "pass",
+                          "detail": "installed provider consumer reported the profile, capability and extension"})
             cases.append({"id": f"{variant}-continuation", "status": "pass",
                           "detail": str(examples["continuation"])})
             cases.append({"id": f"{variant}-portable-persistence", "status": "pass",

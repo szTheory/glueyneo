@@ -42,11 +42,13 @@ CASE_IDS = (
     "guide-command-closure",
     "static-diagnostic",
     "static-c-consumer",
+    "static-libfuturo-consumer",
     "static-continuation",
     "static-portable-persistence",
     "static-host-persistence",
     "shared-diagnostic",
     "shared-c-consumer",
+    "shared-libfuturo-consumer",
     "shared-continuation",
     "shared-portable-persistence",
     "shared-host-persistence",
@@ -1526,6 +1528,14 @@ def _valid_live_observations(receipt: dict[str, object]) -> dict[str, object]:
 class DeliveryReceiptTests(unittest.TestCase):
     def test_valid_source_bound_delivery_receipt_passes(self) -> None:
         self.assertEqual(validate_receipt(_valid_receipt())["status"], "pass")
+
+    def test_variant_prefixed_provider_consumer_cases_are_required(self) -> None:
+        provider_cases = ("static-libfuturo-consumer", "shared-libfuturo-consumer")
+        for case_id in provider_cases:
+            self.assertIn(case_id, CASE_IDS)
+        by_id = {row["id"]: row for row in _valid_platform_result()["cases"]}
+        for case_id in provider_cases:
+            self.assertEqual(by_id[case_id]["status"], "pass")
 
 
     def test_actual_platform_matrix_names_bind_all_profiles_and_runners(self) -> None:
