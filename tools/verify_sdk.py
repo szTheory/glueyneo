@@ -452,6 +452,7 @@ CTEST_CASES = {
             "mvs_synthetic_trace", "public_sound_fixture", "sdk_sound_reference"},
     "libfuturo": {
         "libfuturo_abi_drift", "libfuturo_contract",
+        "libfuturo_contract_diff",
         "libfuturo_failed_load_preservation", "libfuturo_header_contract",
         "libfuturo_host_closure", "libfuturo_lifecycle",
         "libfuturo_link_audit",

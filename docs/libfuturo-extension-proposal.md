@@ -7,6 +7,11 @@ behavior and postconditions for the eight gaps the `glueyneo-mvs-v1` provider
 requires. Every proposal is self-contained against that pin and depends on no
 unstated libfuturo behavior.
 
+The machine-applicable form of all eight changes is the committed unified diff
+at `tests/libfuturo/glueyneo-contract.diff`; it applies to
+`include/libfuturo/libfuturo.h` at the pin and is structurally checked by the
+always-on `libfuturo_contract_diff` CTest.
+
 This proposal does not claim that a libfuturo adapter, registration, source
 change, or paired launch/play/return route exists. It is read-only against the
 pinned revision. No repository URL is included.

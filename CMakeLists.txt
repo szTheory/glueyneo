@@ -1985,6 +1985,22 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 60
   )
 
+  # Always-on structural check of the committed contract diff. This test never
+  # needs a libfuturo checkout: it proves the patch is a non-empty unified diff
+  # against the pinned header and carries all eight extension markers.
+  add_test(NAME libfuturo_contract_diff
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_contract_diff.py
+            --diff ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/glueyneo-contract.diff
+            --json ${CMAKE_CURRENT_BINARY_DIR}/lf-results/contract-diff.json)
+  set_tests_properties(libfuturo_contract_diff PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 60
+    PROCESSORS 1
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
   # Phase 20 public harness. The harness links the installed provider and calls
   # only its own test-only lf_* dispatcher; it compiles no adapter source and
   # includes no provider-private directory. The native reference links only the
