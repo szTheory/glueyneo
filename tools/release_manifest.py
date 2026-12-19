@@ -45,6 +45,35 @@ SOURCE_PATHS = (
 MAX_MEMBERS = 50_000
 MAX_MEMBER_BYTES = 128 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+# The single packaged-example mapping. Each key is the archive filename and
+# each value is the repository-relative source. Adding a second copy of a
+# shipped example would make the archive drift from its tested source.
+SDK_EXAMPLE_SOURCES = {
+    ".release-please-manifest.json": ".release-please-manifest.json",
+    "CMakeLists.txt": "tests/consumers/CMakeLists.txt",
+    "header.cpp": "tests/consumers/header.cpp",
+    "diagnostic.c": "examples/diagnostic.c",
+    "continuation.c": "examples/continuation.c",
+    "persistence.c": "examples/persistence.c",
+    "persistence_host.c": "examples/persistence_host.c",
+    "persistence_host.h": "examples/persistence_host.h",
+    "sound_consumer.c": "tests/consumers/sound_consumer.c",
+    "public_sound_guest.c": "tests/fixture/public_sound_guest.c",
+    "public_persistence_guest.c": "tests/fixture/public_persistence_guest.c",
+    "public_save_guest.c": "tests/fixture/public_save_guest.c",
+    "libfuturo_consumer.c": "tests/consumers/libfuturo_consumer.c",
+}
+
+# The single packaged-guide mapping. Each entry is a repository-relative path
+# under docs/; the archive stages the same basename into its docs/ directory.
+# The libfuturo documents are included so the pointers from testing.md and
+# sdk-examples.md resolve inside the SDK archive.
+SDK_GUIDE_DOCUMENTS = (
+    "sdk-examples.md", "native-state.md", "native-save.md",
+    "frontend-continuation.md", "testing.md", "ownership-and-errors.md",
+    "libfuturo-integration.md", "libfuturo-handoff.md",
+    "libfuturo-profile.md", "libfuturo-extension-proposal.md",
+)
 
 
 class ReleaseError(RuntimeError):
@@ -452,6 +481,47 @@ def build_source_archive(repo: Path, commit: str, output_dir: Path,
     return source_archive
 
 
+def stage_sdk_example_sources(source_root: Path, destination: Path) -> None:
+    """Copy the single tracked example mapping into an SDK archive tree."""
+    destination.mkdir(parents=True, exist_ok=True)
+    for packaged, original in SDK_EXAMPLE_SOURCES.items():
+        shutil.copy2(source_root / original, destination / packaged)
+
+
+def stage_sdk_guide_documents(source_root: Path, destination: Path) -> None:
+    """Copy the packaged guide documents into an SDK archive tree."""
+    destination.mkdir(parents=True, exist_ok=True)
+    for guide in SDK_GUIDE_DOCUMENTS:
+        shutil.copy2(source_root / "docs" / guide, destination / guide)
+
+
+def materialize_sdk_links(root: Path) -> None:
+    """Replace installed version symlinks with regular copies so archives stay link-free.
+
+    CMake installs a versioned shared library as one real file plus SOVERSION and
+    linker-name symlinks. The release archive contract rejects links, so the SDK
+    tree copies each link's resolved bytes in place before the tree is scanned or
+    archived. Links that escape the tree or do not resolve to a regular file fail
+    closed.
+    """
+    resolved_root = root.resolve(strict=True)
+    links = [path for path in root.rglob("*") if path.is_symlink()]
+    for path in sorted(links):
+        try:
+            target = path.resolve(strict=True)
+        except OSError as error:
+            raise ReleaseError(
+                f"release tree link does not resolve: {path.relative_to(root).as_posix()}") from error
+        if not target.is_relative_to(resolved_root) or not target.is_file():
+            raise ReleaseError(
+                f"release tree link escapes or is not a regular file: {path.relative_to(root).as_posix()}")
+        data = target.read_bytes()
+        executable = bool(target.stat().st_mode & 0o111)
+        path.unlink()
+        path.write_bytes(data)
+        path.chmod(0o755 if executable else 0o644)
+
+
 def build_archives(repo: Path, commit: str, output_dir: Path,
                    workspace_dir: Path | None = None,
                    source_archive: Path | None = None) -> dict[str, object]:
@@ -505,36 +575,14 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
                 install_command.extend(["--config", "Release"])
             run(build_command, cwd=source_root)
             run(install_command, cwd=source_root)
+        materialize_sdk_links(sdk_root)
         shutil.copy2(source_root / "README.md", sdk_root / "README.md")
         shutil.copy2(source_root / "LICENSE", sdk_root / "LICENSE")
-        guides = (
-            "sdk-examples.md", "native-state.md", "native-save.md",
-            "frontend-continuation.md", "testing.md", "ownership-and-errors.md",
-        )
-        docs = sdk_root / "docs"
-        docs.mkdir()
-        for guide in guides:
-            shutil.copy2(source_root / "docs" / guide, docs / guide)
+        stage_sdk_guide_documents(source_root, sdk_root / "docs")
         (sdk_root / "licenses").mkdir()
         shutil.copy2(source_root / "third_party/unity/LICENSE.txt", sdk_root / "licenses/Unity-LICENSE.txt")
         example = sdk_root / "consumer-example"
-        (example / "source").mkdir(parents=True)
-        example_sources = {
-            ".release-please-manifest.json": ".release-please-manifest.json",
-            "CMakeLists.txt": "tests/consumers/CMakeLists.txt",
-            "header.cpp": "tests/consumers/header.cpp",
-            "diagnostic.c": "examples/diagnostic.c",
-            "continuation.c": "examples/continuation.c",
-            "persistence.c": "examples/persistence.c",
-            "persistence_host.c": "examples/persistence_host.c",
-            "persistence_host.h": "examples/persistence_host.h",
-            "sound_consumer.c": "tests/consumers/sound_consumer.c",
-            "public_sound_guest.c": "tests/fixture/public_sound_guest.c",
-            "public_persistence_guest.c": "tests/fixture/public_persistence_guest.c",
-            "public_save_guest.c": "tests/fixture/public_save_guest.c",
-        }
-        for packaged, original in example_sources.items():
-            shutil.copy2(source_root / original, example / "source" / packaged)
+        stage_sdk_example_sources(source_root, example / "source")
         player_name, player_sha256 = build_player_archive(
             repo, sdk_root / "static", output_dir, work / "player-tree", commit=commit,
             version=version, source_archive=shared_source,

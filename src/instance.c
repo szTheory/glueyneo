@@ -4156,6 +4156,7 @@ GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
 
 static gn_status gn_state_restore_mvs(gn_instance *instance,
                                       const uint8_t *input, size_t length,
+                                      int preserve_current_sram,
                                       gn_state_detail_v1 *detail,
                                       int bypass_ym_irq_relation) {
     gn_image *image = instance->image;
@@ -4370,7 +4371,9 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     GN_STATE_CHARGE(instance, 8u, memory_bytes);
     memcpy(image->mvs_work_ram, memory, image->mvs_work_ram_size);
     memory += image->mvs_work_ram_size;
-    memcpy(image->mvs_save_ram, memory, image->mvs_save_ram_size);
+    if (!preserve_current_sram) {
+        memcpy(image->mvs_save_ram, memory, image->mvs_save_ram_size);
+    }
     memory += image->mvs_save_ram_size;
     memcpy(image->mvs_palette_ram, memory, image->mvs_palette_ram_size);
     memory += image->mvs_palette_ram_size;
@@ -4458,19 +4461,12 @@ static gn_status gn_state_restore_mvs(gn_instance *instance,
     return GN_STATUS_OK;
 }
 
-GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
-                                     size_t length,
-                                     gn_state_detail_v1 *detail,
-                                     size_t detail_size) {
-    int bypass_ym_irq_relation = 0;
-#if defined(GLUEYNEO_SDK_TEST_HOOKS)
-    if (instance != NULL) {
-        memset(&instance->state_resources, 0, sizeof(instance->state_resources));
-        bypass_ym_irq_relation =
-            instance->state_bypass_ym_irq_relation != 0u;
-        instance->state_bypass_ym_irq_relation = 0u;
-    }
-#endif
+static gn_status gn_state_restore_common(gn_instance *instance,
+                                         const void *bytes, size_t length,
+                                         int preserve_current_sram,
+                                         gn_state_detail_v1 *detail,
+                                         size_t detail_size,
+                                         int bypass_ym_irq_relation) {
     if (!gn_state_detail_args_valid(detail, detail_size) ||
         (detail != NULL && (!gn_state_range_valid(detail, sizeof(*detail)) ||
             gn_state_overlaps_owned(instance, detail, sizeof(*detail)))))
@@ -4492,7 +4488,8 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
     gn_image *image = instance->image;
     if (image->mvs_region_count != 0u)
         return gn_state_restore_mvs(instance, (const uint8_t *)bytes, length,
-                                    detail, bypass_ym_irq_relation);
+                                    preserve_current_sram, detail,
+                                    bypass_ym_irq_relation);
     if (owned_cpu_is_active(image->cpu))
         return gn_state_fail(detail, GN_STATE_REASON_ACTIVE_CALL, 0u, 0u,
                              0u, GN_STATUS_INVALID_STATE);
@@ -4568,6 +4565,47 @@ GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
     image->diagnostic_guest_faulted = 0u;
     gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
     return GN_STATUS_OK;
+}
+
+GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
+                                     size_t length,
+                                     gn_state_detail_v1 *detail,
+                                     size_t detail_size) {
+    int bypass_ym_irq_relation = 0;
+#if defined(GLUEYNEO_SDK_TEST_HOOKS)
+    if (instance != NULL) {
+        memset(&instance->state_resources, 0, sizeof(instance->state_resources));
+        bypass_ym_irq_relation =
+            instance->state_bypass_ym_irq_relation != 0u;
+        instance->state_bypass_ym_irq_relation = 0u;
+    }
+#endif
+    return gn_state_restore_common(instance, bytes, length, 0, detail,
+                                   detail_size, bypass_ym_irq_relation);
+}
+
+GN_API gn_status gn_state_restore_v2(gn_instance *instance, const void *bytes,
+                                     size_t length,
+                                     gn_state_restore_mode_v1 mode,
+                                     gn_state_detail_v1 *detail,
+                                     size_t detail_size) {
+    if (!gn_state_detail_args_valid(detail, detail_size) ||
+        (detail != NULL && (!gn_state_range_valid(detail, sizeof(*detail)) ||
+            gn_state_overlaps_owned(instance, detail, sizeof(*detail)))))
+        return GN_STATUS_INVALID_ARGUMENT;
+    /* Input/detail aliasing must be rejected before the first detail write. */
+    if (bytes != NULL && gn_state_range_valid(bytes, length) &&
+        gn_state_ranges_overlap(bytes, length, detail,
+                                detail == NULL ? 0u : sizeof(*detail)))
+        return GN_STATUS_INVALID_ARGUMENT;
+    gn_state_set_detail(detail, GN_STATE_REASON_NONE, 0u, 0u, 0u);
+    if (mode != GN_STATE_RESTORE_HISTORICAL_SRAM &&
+        mode != GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM)
+        return gn_state_fail(detail, GN_STATE_REASON_INVALID_ARGUMENT, 0u, 0u,
+                             0u, GN_STATUS_INVALID_ARGUMENT);
+    return gn_state_restore_common(instance, bytes, length,
+                                   mode == GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM,
+                                   detail, detail_size, 0);
 }
 
 GN_API gn_status gn_state_compatibility_v1(

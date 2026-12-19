@@ -66,6 +66,24 @@ static uint8_t *emit_write_word(uint8_t *at, uint16_t value, uint32_t offset) {
     return emit32(at, UINT32_C(0xd00000) + offset);
 }
 
+#if defined(GN_LF_MUTANT_SWAP_RB)
+/* Test-only: the public save guest renders an all-black frame, so a pure
+ * red/blue channel swap would be unobservable. This mutant-only palette setup
+ * gives the frame a red landmark. The installed provider and the unmutated
+ * public fixture build never define GN_LF_MUTANT_SWAP_RB, so the recorded
+ * public bundle bytes and identity are unchanged. */
+static uint8_t *emit_move_w_immediate(uint8_t *at, uint16_t value,
+                                      uint32_t address) {
+    return emit32(emit16(emit16(at, UINT16_C(0x33fc)), value), address);
+}
+
+static uint8_t *emit_video_ram_word(uint8_t *at, uint16_t offset,
+                                    uint16_t value) {
+    at = emit_move_w_immediate(at, offset, UINT32_C(0x3c0000));
+    return emit_move_w_immediate(at, value, UINT32_C(0x3c0002));
+}
+#endif
+
 static void patch_short_branch(uint8_t *branch, const uint8_t *target) {
     branch[1] = (uint8_t)(int8_t)(target - (branch + 2));
 }
@@ -102,6 +120,15 @@ static int build_save_guest(uint8_t *bios, size_t size) {
     write_u32_be(bios, UINT32_C(0x0010fffe));
     write_u32_be(bios + 4u, UINT32_C(0x00c00100));
     uint8_t *code = bios + SAVE_GUEST_ENTRY_OFFSET;
+#if defined(GN_LF_MUTANT_SWAP_RB)
+    /* Give the mutant an observable red landmark before the save logic. */
+    for (uint16_t pen = 1u; pen <= 8u; ++pen) {
+        const uint32_t palette = UINT32_C(0x400000) +
+            (UINT32_C(0x10) + (uint32_t)pen) * UINT32_C(2);
+        code = emit_move_w_immediate(code, UINT16_C(0x4f00), palette);
+    }
+    code = emit_video_ram_word(code, UINT16_C(0x7002), UINT16_C(0x1001));
+#endif
     for (size_t index = 0u; index < SAVE_OUTPUT_COUNT; ++index)
         code = emit_read_sram(code, save_offsets[index], (uint32_t)index);
     code = emit32(emit16(code, UINT16_C(0x1039)), UINT32_C(0x00300000));

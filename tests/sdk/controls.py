@@ -40,6 +40,21 @@ ASSERTION = re.compile(
 SUMMARY = re.compile(r"(?m)^(?P<cases>\d+) Tests (?P<failures>\d+) Failures 0 Ignored\s*$")
 FAILURE = re.compile(r"(?m)^.*:FAIL:.*$")
 RESULT = re.compile(r"(?m)^SDK_RESULT (\{.*\})$")
+# CTest aligns the test number, so a two-digit ordinal prints ``Test  #81``
+# with two spaces. Accept any run of whitespace before ``#``.
+CTEST_COMPLETED = re.compile(
+    r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:\s+(sdk_\w+)\s+([^\n]*?)\s+[\d.]+\s+sec\s*$")
+CTEST_STARTED = re.compile(r"(?m)^\s*Start\s+\d+:\s+(sdk_\w+)\s*$")
+
+
+def ctest_completed_tests(output: str) -> list[tuple[str, str]]:
+    """Return (name, status) for every completed SDK row CTest printed."""
+    return CTEST_COMPLETED.findall(output)
+
+
+def ctest_started_tests(output: str) -> set[str]:
+    """Return every SDK test name CTest announced as started."""
+    return set(CTEST_STARTED.findall(output))
 
 
 def fail(message: str, output: str = "") -> int:
@@ -409,7 +424,7 @@ def sanitizer_failed_test_names(ctest_output: str, test_details: str) -> list[st
     names = set(re.findall(
         r"(?m)^\s*\d+\s+-\s+(sdk_\w+)\s+\([^\n]+\)\s*$", output))
     for match in re.finditer(
-            r"(?m)^\s*\d+/\d+\s+Test #\d+:\s+(sdk_\w+)\s+([^\n]*)$", output):
+            r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:\s+(sdk_\w+)\s+([^\n]*)$", output):
         if re.search(r"\*\*\*(?:Failed|Timeout|Not Run)\b", match.group(2)):
             names.add(match.group(1))
 
@@ -461,7 +476,7 @@ def sanitizer_runtime_diagnostic_tail(ctest_output: str, test_details: str,
             if re.match(r"^\s*\d+\s+-\s+sdk_\w+\s+\([^\n]+\)\s*$", line))
     failure_summary.extend(
         line for line in ctest_lines
-        if re.match(r"^\s*\d+/\d+\s+Test #\d+:\s+sdk_\w+\s+.*\*\*\*(?:Failed|Timeout|Not Run)\b", line)
+        if re.match(r"^\s*\d+/\d+\s+Test\s+#\d+:\s+sdk_\w+\s+.*\*\*\*(?:Failed|Timeout|Not Run)\b", line)
         and line not in failure_summary)
     for name in failure_names:
         if not any(re.search(rf"\b{re.escape(name)}\b", line) for line in failure_summary):
@@ -683,7 +698,7 @@ def run_installed_sanitizers(mode: str) -> int:
                 f"none-{linkage}-producer-build", [
                     shutil.which("cmake") or "cmake", "--build", str(producer_build_none),
                     "--target", "glueyneo", "glueyneo-diagnostic", "glueyneo_libretro",
-                    "glueyneo-original-fixture",
+                    "glueyneo_libfuturo", "glueyneo-original-fixture",
                     "--parallel", "2",
                 ], timeout=900.0)
             if build_status_none != 0:
@@ -853,7 +868,8 @@ def run_installed_sanitizers(mode: str) -> int:
 
         build_argv = [shutil.which("cmake") or "cmake", "--build", str(producer),
                       "--target", "glueyneo", "glueyneo-diagnostic",
-                      "glueyneo_libretro", "glueyneo-original-fixture", "--parallel", "2"]
+                      "glueyneo_libretro", "glueyneo_libfuturo",
+                      "glueyneo-original-fixture", "--parallel", "2"]
         build_status, build_output = command("producer-build", build_argv, timeout=900.0)
         if build_status != 0:
             return finish("failed", "instrumented static SDK build failed: " +
@@ -1194,11 +1210,8 @@ def sanitizer_lane(preset: str, probe_name: str, cache_mode: str,
     # Completed test rows retain partial progress on a failed CTest run. The
     # failure-list status may be Failed, Timeout, SEGFAULT, or another native
     # outcome; none of those is interchangeable with the old timeout receipt.
-    completed = re.findall(
-        r"(?m)^\s*\d+/\d+\s+Test #\d+:\s+(sdk_\w+)\s+([^\n]*?)\s+[\d.]+\s+sec\s*$",
-        normalized_ctest_output)
-    started = set(re.findall(r"(?m)^\s*Start \d+:\s+(sdk_\w+)\s*$",
-                             normalized_ctest_output))
+    completed = ctest_completed_tests(normalized_ctest_output)
+    started = ctest_started_tests(normalized_ctest_output)
     report["tests_attempted"] = len(started | {name for name, _ in completed})
     report["tests_passed"] = len({name for name, status in completed
                                   if re.search(r"\bPassed\b", status)})

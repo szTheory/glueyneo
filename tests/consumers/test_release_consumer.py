@@ -149,6 +149,123 @@ class ReleaseFixtureTests(unittest.TestCase):
             self.assertEqual((copied / "src/owned.c").read_text(), "int current;\n")
 
 
+class ReleaseManifestExampleSourcesTests(unittest.TestCase):
+    def test_provider_consumer_is_the_single_packaged_example(self) -> None:
+        mapping = release_manifest.SDK_EXAMPLE_SOURCES
+        self.assertEqual(
+            mapping["libfuturo_consumer.c"],
+            "tests/consumers/libfuturo_consumer.c",
+        )
+        for packaged, original in mapping.items():
+            source = ROOT / original
+            self.assertFalse(
+                source.is_symlink(),
+                f"packaged example source is a symlink: {original}",
+            )
+            self.assertTrue(source.is_file(), f"missing packaged example source: {original}")
+            self.assertTrue(
+                source.resolve().is_relative_to(ROOT),
+                f"packaged example source escapes the repository: {original}",
+            )
+        self.assertEqual(
+            [original for original in mapping.values() if original.endswith("libfuturo_consumer.c")],
+            ["tests/consumers/libfuturo_consumer.c"],
+            "the provider consumer example must have exactly one tracked source",
+        )
+        with tempfile.TemporaryDirectory(prefix="glueyneo-sdk-example-sources-") as temporary:
+            destination = Path(temporary) / "source"
+            release_manifest.stage_sdk_example_sources(ROOT, destination)
+            self.assertEqual(
+                (destination / "libfuturo_consumer.c").read_bytes(),
+                (ROOT / "tests/consumers/libfuturo_consumer.c").read_bytes(),
+            )
+        tracked = subprocess.run(
+            ["git", "ls-files", "--", "*libfuturo_consumer.c"], cwd=ROOT,
+            check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        ).stdout.splitlines()
+        self.assertEqual(tracked, ["tests/consumers/libfuturo_consumer.c"])
+
+    def test_libfuturo_docs_are_packaged(self) -> None:
+        guides = release_manifest.SDK_GUIDE_DOCUMENTS
+        for guide in (
+            "libfuturo-integration.md",
+            "libfuturo-handoff.md",
+            "libfuturo-profile.md",
+            "libfuturo-extension-proposal.md",
+        ):
+            with self.subTest(guide=guide):
+                self.assertIn(guide, guides)
+                source = ROOT / "docs" / guide
+                self.assertFalse(source.is_symlink(), f"{guide} is a symlink")
+                self.assertTrue(source.is_file(), guide)
+        with tempfile.TemporaryDirectory(prefix="glueyneo-sdk-guide-docs-") as temporary:
+            destination = Path(temporary) / "docs"
+            release_manifest.stage_sdk_guide_documents(ROOT, destination)
+            for guide in guides:
+                with self.subTest(staged=guide):
+                    self.assertEqual(
+                        (destination / guide).read_bytes(),
+                        (ROOT / "docs" / guide).read_bytes(),
+                    )
+
+
+class ReleaseManifestLinkMaterializationTests(unittest.TestCase):
+    """Containment guard for the link-free SDK archive boundary."""
+
+    def _symlink(self, link: Path, target: Path, *,
+                 target_is_directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=target_is_directory)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"symlinks are unavailable: {error}")
+
+    def _sdk_root(self, temporary: str) -> Path:
+        root = Path(temporary) / "sdk"
+        root.mkdir()
+        return root
+
+    def test_rejects_link_that_escapes_the_tree(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            outside = Path(temporary) / "outside.bin"
+            outside.write_bytes(b"outside")
+            self._symlink(root / "escape", outside)
+            with self.assertRaisesRegex(release_manifest.ReleaseError, "escapes"):
+                release_manifest.materialize_sdk_links(root)
+            self.assertTrue((root / "escape").is_symlink())
+
+    def test_rejects_link_to_a_non_regular_target(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            (root / "target").mkdir()
+            self._symlink(root / "directory", root / "target",
+                          target_is_directory=True)
+            with self.assertRaisesRegex(release_manifest.ReleaseError,
+                                        "regular file"):
+                release_manifest.materialize_sdk_links(root)
+
+    def test_rejects_dangling_link(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            self._symlink(root / "dangling", root / "missing")
+            with self.assertRaisesRegex(release_manifest.ReleaseError,
+                                        "does not resolve"):
+                release_manifest.materialize_sdk_links(root)
+
+    def test_materializes_in_tree_link_to_regular_bytes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="glueyneo-links-") as temporary:
+            root = self._sdk_root(temporary)
+            target = root / "libglueyneo.so.1.2.3"
+            target.write_bytes(b"library bytes")
+            target.chmod(0o755)
+            link = root / "libglueyneo.so"
+            self._symlink(link, Path(target.name))
+            release_manifest.materialize_sdk_links(root)
+            self.assertFalse(link.is_symlink())
+            self.assertEqual(link.read_bytes(), b"library bytes")
+            self.assertTrue(link.stat().st_mode & 0o111)
+
+
 class ReleaseWorkspaceTests(unittest.TestCase):
     def test_explicit_parent_precedes_runner_temp_and_runner_precedes_default(self):
         with tempfile.TemporaryDirectory(prefix="glueyneo-workspace-test-") as temp:
@@ -383,6 +500,7 @@ _PACKAGED_CONSUMER_TARGETS = frozenset({
     "glueyneo-installed-sound",
     "glueyneo-installed-continuation",
     "glueyneo-installed-persistence",
+    "glueyneo-installed-libfuturo",
 })
 
 
@@ -656,8 +774,17 @@ def run_packaged_examples(
         host_outcome = "committed-and-reopened"
     else:
         raise release_manifest.ReleaseError("packaged host persistence result did not match its platform contract")
+
+    provider = packaged_record(invoke("glueyneo-installed-libfuturo", []), "SDK_LIBFUTURO ")
+    if (provider.get("outcome") != "pass"
+            or provider.get("case_id") != "sdk.libfuturo.consumer"
+            or provider.get("profile") != "glueyneo-mvs-v1"
+            or provider.get("capability") != 1
+            or provider.get("extension") != 1):
+        raise release_manifest.ReleaseError(
+            "packaged libfuturo consumer did not report the installed provider profile")
     return {"continuation": "guest/time/video/PCM pass", "portable_persistence": "guest-consumed",
-            "host_persistence": host_outcome}
+            "host_persistence": host_outcome, "provider": "pass"}
 
 
 class ReleaseManifestCompilerIdentityTests(unittest.TestCase):
@@ -879,6 +1006,7 @@ class ReleaseConsumerTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(asset_path.read_bytes()).hexdigest(), asset["sha256"])
             self.assertEqual(asset_path.stat().st_size, asset["size"])
         example_closure = {
+            "consumer-example/source/libfuturo_consumer.c": "tests/consumers/libfuturo_consumer.c",
             "consumer-example/source/continuation.c": "examples/continuation.c",
             "consumer-example/source/persistence.c": "examples/persistence.c",
             "consumer-example/source/persistence_host.c": "examples/persistence_host.c",
@@ -889,6 +1017,10 @@ class ReleaseConsumerTests(unittest.TestCase):
             "docs/native-save.md": "docs/native-save.md",
             "docs/testing.md": "docs/testing.md",
             "docs/frontend-continuation.md": "docs/frontend-continuation.md",
+            "docs/libfuturo-integration.md": "docs/libfuturo-integration.md",
+            "docs/libfuturo-handoff.md": "docs/libfuturo-handoff.md",
+            "docs/libfuturo-profile.md": "docs/libfuturo-profile.md",
+            "docs/libfuturo-extension-proposal.md": "docs/libfuturo-extension-proposal.md",
         }
         for packaged, original in example_closure.items():
             self.assertEqual((sdk_root / packaged).read_bytes(), (source_root / original).read_bytes(), packaged)
@@ -992,6 +1124,7 @@ class ReleaseConsumerTests(unittest.TestCase):
             self.assertEqual(examples["continuation"], "guest/time/video/PCM pass")
             self.assertEqual(examples["portable_persistence"], "guest-consumed")
             self.assertIn(examples["host_persistence"], {"unsupported", "committed-and-reopened"})
+            self.assertEqual(examples["provider"], "pass")
         self.assertFalse(repo.exists())
         self.assertFalse(source_root.exists())
         self.assertFalse(source_build.exists())
@@ -1696,6 +1829,10 @@ def verify_downloaded_release(download: Path, staged_manifest: Path, *, commit: 
                 consumer_build, prefix, work / f"examples-{variant}",
                 environment=process_env,
             )
+            if examples.get("provider") != "pass":
+                raise RuntimeError(f"relocated {variant} libfuturo consumer failed")
+            cases.append({"id": f"{variant}-libfuturo-consumer", "status": "pass",
+                          "detail": "installed provider consumer reported the profile, capability and extension"})
             cases.append({"id": f"{variant}-continuation", "status": "pass",
                           "detail": str(examples["continuation"])})
             cases.append({"id": f"{variant}-portable-persistence", "status": "pass",

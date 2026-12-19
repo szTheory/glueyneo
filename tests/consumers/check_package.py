@@ -120,17 +120,21 @@ def installed_layout(prefix: Path, variant: str) -> dict[str, Path]:
     version_file = config_dir / "GlueyneoConfigVersion.cmake"
     targets_file = config_dir / "GlueyneoTargets.cmake"
     header = prefix / "include" / "glueyneo" / "glueyneo.h"
+    provider_header = prefix / "include" / "glueyneo" / "gn_lf.h"
     license_file = prefix / "share" / "licenses" / "Glueyneo" / "LICENSE"
     fixture = prefix / "share" / "glueyneo" / "diagnostic-original-a.bin"
     runner_candidates = list((prefix / "bin").glob("glueyneo-diagnostic*"))
     ymfm_notices = prefix / "share" / "licenses" / "Glueyneo" / "ymfm"
     notices = prefix / "share" / "licenses" / "Glueyneo"
-    for path in (version_file, targets_file, header, license_file, fixture,
+    for path in (version_file, targets_file, header, provider_header, license_file, fixture,
                  ymfm_notices / "LICENSE", ymfm_notices / "NOTICE.md",
                  notices / "libretro/libretro.h", notices / "libretro/NOTICE.md",
                  notices / "chips/NOTICE.md", notices / "zlib/LICENSE"):
         if not path.is_file():
-            code = "missing-header" if path == header else "missing-fixture" if path == fixture else "missing-package-metadata"
+            code = ("missing-header" if path == header
+                    else "missing-provider-header" if path == provider_header
+                    else "missing-fixture" if path == fixture
+                    else "missing-package-metadata")
             raise CheckError(f"Missing installed package artifact: {path.relative_to(prefix)}", code=code)
     if len(runner_candidates) != 1:
         raise CheckError(f"Expected one installed diagnostic runner; found {runner_candidates}")
@@ -142,15 +146,46 @@ def installed_layout(prefix: Path, variant: str) -> dict[str, Path]:
     libraries = [path for path in prefix.rglob("*") if path.is_file() and path.name in names]
     if len(libraries) != 1:
         raise CheckError(f"Expected one installed {variant} runtime; found {libraries}", code="missing-library")
+    provider_names = {
+        "libglueyneo_libfuturo.dylib",
+        "libglueyneo_libfuturo.so",
+        "glueyneo_libfuturo.dll",
+    }
+    providers = [path for path in prefix.rglob("*")
+                 if path.is_file() and path.name in provider_names]
+    if len(providers) != 1:
+        raise CheckError(
+            f"Expected one installed libfuturo provider; found {providers}",
+            code="missing-provider",
+        )
+    versioned_provider_names = {
+        "libglueyneo_libfuturo.1.dylib",
+        "libglueyneo_libfuturo.1.0.0.dylib",
+        "libglueyneo_libfuturo.so.1",
+        "libglueyneo_libfuturo.so.1.0.0",
+        "glueyneo_libfuturo.dll",
+    }
+    versioned_providers = sorted(
+        path for path in prefix.rglob("*")
+        if path.is_file() and path.name in versioned_provider_names
+    )
+    if not versioned_providers:
+        raise CheckError(
+            "Installed libfuturo provider has no SOVERSION artifact",
+            code="missing-provider-soversion",
+        )
     return {
         "config": configs[0],
         "version": version_file,
         "targets": targets_file,
         "header": header,
+        "provider_header": provider_header,
         "license": license_file,
         "fixture": fixture,
         "runner": runner_candidates[0],
         "library": libraries[0],
+        "provider": providers[0],
+        "provider_versioned": versioned_providers[0],
     }
 
 
@@ -190,6 +225,10 @@ def inspect_exports(
     targets = layout["targets"].read_text(encoding="utf-8")
     if "Glueyneo::glueyneo" not in targets and "glueyneo" not in targets:
         raise CheckError("Installed target export does not define Glueyneo::glueyneo")
+    if "Glueyneo::libfuturo" not in targets:
+        raise CheckError("Installed target export does not define Glueyneo::libfuturo")
+    if "GLUEYNEO_LF_SHARED" not in targets:
+        raise CheckError("Installed provider does not export the public LF shared definition")
     if "INTERFACE_INCLUDE_DIRECTORIES" not in targets or "_IMPORT_PREFIX" not in targets:
         raise CheckError("Installed include path is not expressed relative to the moved prefix")
     for forbidden in ("INTERFACE_COMPILE_OPTIONS", "third_party/unity", "experiments/owned_cpu"):
@@ -201,6 +240,9 @@ def inspect_exports(
     verify_fixture_digest(layout["fixture"])
     if sha256(layout["header"]) != sha256(ROOT / "include" / "glueyneo" / "glueyneo.h"):
         raise CheckError("Installed public header differs from the producer header")
+    if (sha256(layout["provider_header"])
+            != sha256(ROOT / "include" / "glueyneo" / "gn_lf.h")):
+        raise CheckError("Installed provider header differs from the producer header")
 
 
 SAVE_API_EXPORTS = {
@@ -236,9 +278,32 @@ EXPECTED_SHARED_EXPORTS = {
     "gn_state_capacity_v1",
     "gn_state_capture_v1",
     "gn_state_restore_v1",
+    "gn_state_restore_v2",
     "gn_state_compatibility_v1",
     "gn_state_reason_string",
     *SAVE_API_EXPORTS,
+}
+
+EXPECTED_PROVIDER_EXPORTS = {
+    "gn_lf_advance",
+    "gn_lf_capture_snapshot",
+    "gn_lf_copy_media",
+    "gn_lf_create",
+    "gn_lf_destroy",
+    "gn_lf_destroy_checked_v1",
+    "gn_lf_extension_query",
+    "gn_lf_get_capability",
+    "gn_lf_get_profile",
+    "gn_lf_get_snapshot_size",
+    "gn_lf_import_media",
+    "gn_lf_load",
+    "gn_lf_load_multi",
+    "gn_lf_restore_snapshot",
+    "gn_lf_save_ack_v1",
+    "gn_lf_save_export_v1",
+    "gn_lf_save_import_baseline_v1",
+    "gn_lf_set_input",
+    "gn_lf_unload_checked_v1",
 }
 
 SAVE_API_CONSUMER_SOURCE = r"""#include <glueyneo/glueyneo.h>
@@ -654,6 +719,51 @@ def shared_exports(library: Path) -> list[str]:
     return check_export_contract(names)
 
 
+def check_provider_names(names: set[str] | list[str]) -> list[str]:
+    """Require exactly the frozen gn_lf_* surface and reject every other export.
+
+    ``names`` is the symbol set already normalized by the platform export
+    inspector (no leading underscore). The same helper backs the installed
+    provider audit and the link-audit negative controls.
+    """
+    observed = {entry[1:] if entry.startswith("_") else entry for entry in names}
+    provider = {entry for entry in observed if entry.startswith("gn_lf_")}
+    if provider != EXPECTED_PROVIDER_EXPORTS:
+        raise CheckError(
+            f"Provider export contract differs: missing={sorted(EXPECTED_PROVIDER_EXPORTS - provider)}, "
+            f"extra={sorted(provider - EXPECTED_PROVIDER_EXPORTS)}"
+        )
+    leaked = sorted(
+        entry for entry in observed
+        if (entry.startswith("lf_") and not entry.startswith("gn_lf_"))
+        or (entry.startswith("gn_") and not entry.startswith("gn_lf_"))
+        or entry in {"inflate", "crc32", "deflate"}
+        or entry.startswith(("gn_mvs_archive_", "gn_test_", "owned_cpu_"))
+    )
+    if leaked:
+        raise CheckError(f"Provider exports private or native symbols: {leaked}")
+    return sorted(provider)
+
+
+def provider_exports(library: Path) -> list[str]:
+    """Require exactly the frozen gn_lf_* surface and reject every other export."""
+    name, executable = export_inspector()
+    if name == "dumpbin":
+        observed = parse_windows_exports(run([executable, "/EXPORTS", str(library)]).stdout)
+    else:
+        argv = [executable, "-gU"] if sys.platform == "darwin" else [
+            executable, "-D", "--defined-only"]
+        output = run([*argv, str(library)]).stdout
+        observed = set()
+        for line in output.splitlines():
+            fields = line.split()
+            if (len(fields) >= 3
+                    and re.fullmatch(r"[0-9A-Fa-f]+", fields[0]) is not None
+                    and re.fullmatch(r"[A-Za-z]", fields[1]) is not None):
+                observed.add(fields[2])
+    return check_provider_names(observed)
+
+
 def compiler_identity(build_dir: Path) -> dict[str, str]:
     cache = (build_dir / "CMakeCache.txt").read_text(encoding="utf-8")
     compiler_files = sorted((build_dir / "CMakeFiles").glob("*/CMakeCCompiler.cmake"))
@@ -740,6 +850,8 @@ def build_package(variant: str, work: Path) -> dict[str, object]:
     check_core_self_contained(prefix)
     exports = shared_exports(layout["library"]) if variant == "shared" else []
     export_tool = export_inspector_identity(layout["library"]) if variant == "shared" else None
+    provider_export_names = provider_exports(layout["provider"])
+    provider_export_tool = export_inspector_identity(layout["provider"])
 
     generated = work / "installed-runner-fixture.bin"
     clean = clean_environment(inherited)
@@ -757,6 +869,8 @@ def build_package(variant: str, work: Path) -> dict[str, object]:
         "identity": identity,
         "exports": exports,
         "export_inspector": export_tool,
+        "provider_exports": provider_export_names,
+        "provider_export_inspector": provider_export_tool,
     }
 
 
@@ -767,7 +881,7 @@ def case_build(variant: str) -> None:
         "schema_version": 1,
         "case_id": f"sdk.package.build-{variant}",
         "outcome": "pass",
-        "assertions": 8 if variant == "shared" else 7,
+        "assertions": 12 if variant == "shared" else 11,
         "variant": variant,
         "host": f"{platform.system()} {platform.machine()}",
         "compiler": package["identity"],
@@ -776,6 +890,11 @@ def case_build(variant: str) -> None:
         "configuration": "Release",
         "library_sha256": sha256(layout["library"]),
         "header_sha256": sha256(layout["header"]),
+        "provider_library_sha256": sha256(layout["provider"]),
+        "provider_header_sha256": sha256(layout["provider_header"]),
+        "provider_public_exports": package["provider_exports"],
+        "provider_export_inspector": package["provider_export_inspector"],
+        "provider_soversion_artifact": layout["provider_versioned"].name,
         "fixture_sha256": sha256(layout["fixture"]),
         "shared_public_exports": package["exports"],
         "shared_export_inspector": package["export_inspector"],
@@ -791,6 +910,8 @@ def stage_consumer_project(destination: Path) -> None:
     shutil.copy2(ROOT / "tests" / "consumers" / "CMakeLists.txt", destination / "CMakeLists.txt")
     shutil.copy2(ROOT / ".release-please-manifest.json", destination / ".release-please-manifest.json")
     shutil.copy2(ROOT / "tests" / "consumers" / "header.cpp", destination / "header.cpp")
+    shutil.copy2(ROOT / "tests" / "consumers" / "libfuturo_consumer.c",
+                 destination / "libfuturo_consumer.c")
     shutil.copy2(ROOT / "examples" / "diagnostic.c", destination / "diagnostic.c")
     shutil.copy2(ROOT / "tests/consumers/sound_consumer.c", destination / "sound_consumer.c")
     shutil.copy2(ROOT / "tests/fixture/public_sound_guest.c", destination / "public_sound_guest.c")
@@ -956,16 +1077,18 @@ def run_with_loader_trace(
     layout: dict[str, Path],
     *,
     expected_returncode: int = 0,
+    library: Path | None = None,
 ) -> str:
     env = clean_environment()
     for name in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "LD_LIBRARY_PATH"):
         env.pop(name, None)
-    library = layout["library"].resolve()
+    library_path = layout["library"] if library is None else library
+    resolved_library = library_path.resolve()
     if sys.platform == "win32":
         # Windows searches the executable directory first, then PATH. The
         # consumer build directory does not contain Glueyneo.dll, so put only
         # the relocated package's runtime directory first in the search path.
-        env["PATH"] = str(library.parent) + os.pathsep + env.get("PATH", "")
+        env["PATH"] = str(resolved_library.parent) + os.pathsep + env.get("PATH", "")
         return run(
             [str(executable), *args], env=env,
             expected_returncode=expected_returncode,
@@ -984,9 +1107,18 @@ def run_with_loader_trace(
     # successful initialization, rather than a candidate search, and compare
     # resolved paths so a relocatable $ORIGIN path keeps its actual identity.
     # https://man7.org/linux/man-pages/man8/ld.so.8.html (checked 2026-10-06)
-    loaded = linux_trace_loaded_library(output, library) if sys.platform.startswith("linux") else str(library) in output
+    # macOS may print either the requested versioned name or its resolved
+    # target; both identify the same relocated provider.
+    if sys.platform.startswith("linux"):
+        loaded = linux_trace_loaded_library(output, resolved_library)
+    else:
+        loaded = (str(resolved_library) in output
+                  or str(library_path) in output)
     if not loaded:
-        raise CheckError(f"Loader trace did not resolve the shared runtime from the moved prefix: {library}")
+        raise CheckError(
+            f"Loader trace did not resolve the shared runtime from the moved prefix: "
+            f"{library_path}"
+        )
     return output
 
 
@@ -1077,6 +1209,20 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
     if str(layout["config"].parent) not in cache:
         raise CheckError("Consumer did not resolve find_package from the moved Glueyneo_DIR")
 
+    provider_compile = [item for item in compile_commands
+                        if str(item.get("file", "")).endswith("libfuturo_consumer.c")]
+    if len(provider_compile) != 1:
+        raise CheckError("Consumer project did not compile exactly one relocated libfuturo consumer")
+    provider_command = provider_compile[0].get("command", "")
+    if str(relocated_prefix) not in provider_command:
+        raise CheckError("Relocated libfuturo consumer did not compile against the moved prefix")
+    for forbidden in (str(ROOT), str(build_dir), str(old_prefix),
+                      "experiments/owned_cpu", "third_party/unity"):
+        if forbidden in provider_command:
+            raise CheckError(
+                f"Relocated libfuturo consumer retained producer/private path: {forbidden}"
+            )
+
     fixture = work / "moved-prefix-fixture.bin"
     runner_env = clean_environment()
     for name in ("DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "LD_LIBRARY_PATH"):
@@ -1130,6 +1276,66 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
             sound_reference.read_bytes() != sound_trace.read_bytes()):
         raise CheckError("Installed PCM/video trace differs from current in-tree reference")
     sound_record["native_transfer"] = "exact"
+
+    libfuturo_executable = consumer_build / "glueyneo-installed-libfuturo"
+    if sys.platform == "win32":
+        libfuturo_executable = libfuturo_executable.with_suffix(".exe")
+    if variant == "shared":
+        libfuturo_output = run_with_loader_trace(
+            libfuturo_executable, [], layout, library=layout["provider"]
+        )
+    else:
+        libfuturo_output = run(
+            [str(libfuturo_executable)], env=runner_env
+        ).stdout
+    libfuturo_record = parse_consumer_record(libfuturo_output, "SDK_LIBFUTURO ")
+    if (libfuturo_record.get("profile") != "glueyneo-mvs-v1"
+            or libfuturo_record.get("capability") != 1
+            or libfuturo_record.get("extension") != 1):
+        raise CheckError(
+            f"Installed libfuturo consumer reported unexpected values: {libfuturo_record}"
+        )
+    # Loader tracing intentionally contains paths; only the program's public
+    # record is product output.
+    require_public_cli_output(
+        json.dumps(libfuturo_record),
+        (ROOT, work, relocated_prefix, Path.home(), Path(tempfile.gettempdir())),
+    )
+
+    provider_base = layout["provider"].name.split(".")[0]
+    provider_needed = [dependency for dependency in core_dependencies(layout["provider"])
+                       if not Path(dependency).name.startswith(provider_base)]
+    for dependency in provider_needed:
+        for forbidden in (str(ROOT), str(build_dir), str(old_prefix)):
+            if forbidden in dependency:
+                raise CheckError(
+                    f"Provider dependency retained a producer path: {dependency}"
+                )
+    package_dependencies = [dependency for dependency in provider_needed
+                            if "glueyneo" in Path(dependency).name.lower()]
+    if variant == "shared":
+        for dependency in package_dependencies:
+            name = Path(dependency).name
+            if not any(path.name == name for path in relocated_prefix.rglob(name)):
+                raise CheckError(
+                    f"Provider dependency does not resolve from the moved prefix: {dependency}"
+                )
+        if sys.platform == "darwin":
+            unexpected = [
+                dependency for dependency in provider_needed
+                if not dependency.startswith(("@rpath/", "@loader_path/",
+                                              "/usr/lib/", "/System/Library/"))
+                and "glueyneo" not in Path(dependency).name.lower()
+            ]
+            if unexpected:
+                raise CheckError(
+                    f"Provider depends on a non-system library: {unexpected}"
+                )
+    elif package_dependencies:
+        raise CheckError(
+            "Static package provider still depends on a Glueyneo library: "
+            f"{package_dependencies}"
+        )
 
     wrong_expected_output = [str(c_executable), str(fixture), "--expect-arithmetic", "11"]
     if variant == "shared" and sys.platform == "win32":
@@ -1216,7 +1422,8 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
         "fixture_sha256": sha256(fixture),
         "relocation": "pass; installed runner and C/C++ consumers used moved prefix; no producer include/build paths",
         "loader_resolution": "moved prefix" if variant == "shared" else "static archive",
-        "lanes": {"C": c_record, "C++": cxx_record, "C-sound": sound_record},
+        "lanes": {"C": c_record, "C++": cxx_record, "C-sound": sound_record,
+                  "C-libfuturo": libfuturo_record},
         "native_save_api_consumer": save_api_record,
         "runner_diagnostic": runner_record,
         "negative_controls": {"outcome": "pass", "checks": control_results},
@@ -1226,6 +1433,7 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
             + int(cxx_record["assertions"])
             + int(save_api_record["symbols"])
             + len(control_results)
+            + 1
         ),
         "runner_fixture_output": runner_output.splitlines()[-1] if runner_output.splitlines() else "pass",
     }

@@ -918,6 +918,76 @@ static void diagnostic_identity_exposes_ids_and_rejects_mismatch(void) {
     gn_destroy(role_order_peer);
 }
 
+static void diagnostic_restore_v2_modes_are_equivalent(void) {
+    SDK_CASE("sdk.state-identity.restore-v2-mode-equivalence");
+    size_t capacity = 0u;
+    SDK_CHECK_STATUS("sdk.state-identity.v2-capacity", GN_STATUS_OK,
+                     gn_state_capacity_v1(instance, &capacity));
+    SDK_CHECK_TRUE("sdk.state-identity.v2-capacity-nonzero", capacity > 1u);
+    uint8_t *state = (uint8_t *)malloc(capacity);
+    uint8_t *historical_state = (uint8_t *)malloc(capacity);
+    uint8_t *preserve_state = (uint8_t *)malloc(capacity);
+    SDK_CHECK_TRUE("sdk.state-identity.v2-allocate",
+                   state != NULL && historical_state != NULL &&
+                   preserve_state != NULL);
+    if (state == NULL || historical_state == NULL || preserve_state == NULL) {
+        free(state);
+        free(historical_state);
+        free(preserve_state);
+        return;
+    }
+    size_t written = 0u;
+    size_t historical_written = 0u;
+    size_t preserve_written = 0u;
+    gn_state_detail_v1 detail;
+    SDK_CHECK_STATUS("sdk.state-identity.v2-capture", GN_STATUS_OK,
+                     gn_state_capture_v1(instance, state, capacity, &written,
+                                         &detail, sizeof(detail)));
+    gn_instance *historical_peer = NULL;
+    gn_instance *preserve_peer = NULL;
+    SDK_CHECK_STATUS("sdk.state-identity.v2-historical-create", GN_STATUS_OK,
+                     gn_create(&historical_peer));
+    SDK_CHECK_STATUS("sdk.state-identity.v2-preserve-create", GN_STATUS_OK,
+                     gn_create(&preserve_peer));
+    if (historical_peer == NULL || preserve_peer == NULL) goto cleanup;
+    SDK_CHECK_STATUS("sdk.state-identity.v2-historical-load", GN_STATUS_OK,
+                     load_scenario(historical_peer, 0u));
+    SDK_CHECK_STATUS("sdk.state-identity.v2-preserve-load", GN_STATUS_OK,
+                     load_scenario(preserve_peer, 0u));
+    SDK_CHECK_STATUS("sdk.state-identity.v2-historical-restore", GN_STATUS_OK,
+                     gn_state_restore_v2(historical_peer, state, written,
+                         GN_STATE_RESTORE_HISTORICAL_SRAM, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-identity.v2-preserve-restore", GN_STATUS_OK,
+                     gn_state_restore_v2(preserve_peer, state, written,
+                         GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-identity.v2-historical-capture", GN_STATUS_OK,
+                     gn_state_capture_v1(historical_peer, historical_state,
+                         capacity, &historical_written, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_STATUS("sdk.state-identity.v2-preserve-capture", GN_STATUS_OK,
+                     gn_state_capture_v1(preserve_peer, preserve_state,
+                         capacity, &preserve_written, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_TRUE("sdk.state-identity.v2-historical-equals-source",
+                   historical_written == written &&
+                   memcmp(historical_state, state, written) == 0);
+    SDK_CHECK_TRUE("sdk.state-identity.v2-preserve-equals-source",
+                   preserve_written == written &&
+                   memcmp(preserve_state, state, written) == 0);
+    SDK_CHECK_TRUE("sdk.state-identity.v2-modes-identical",
+                   historical_written == preserve_written &&
+                   memcmp(historical_state, preserve_state,
+                          historical_written) == 0);
+cleanup:
+    gn_destroy(historical_peer);
+    gn_destroy(preserve_peer);
+    free(state);
+    free(historical_state);
+    free(preserve_state);
+}
+
 enum { SDK_YM_SAMPLE_BYTES = 4096u, SDK_YM_FUTURE_CLOCKS = 512u };
 
 typedef struct sdk_ym_owner {
@@ -4622,6 +4692,7 @@ static void sdk_state_tracer_suite(void) {
 
 static void sdk_state_identity_suite(void) {
     RUN_TEST(diagnostic_identity_exposes_ids_and_rejects_mismatch);
+    RUN_TEST(diagnostic_restore_v2_modes_are_equivalent);
     RUN_TEST(mvs_native_state_identity_is_normalized_and_fail_closed);
     RUN_TEST(mvs_status_ok_raw_guest_fault_rejects_capture_and_recovers);
 }

@@ -450,6 +450,18 @@ GN_API gn_status gn_load_mvs_v3(gn_instance *instance,
 GN_API gn_status gn_reset(gn_instance *instance);
 GN_API gn_status gn_run(gn_instance *instance, uint64_t cycle_budget,
                         gn_run_result *out_result);
+/* Additive restore mode for gn_state_restore_v2. The values match the frozen
+ * provider's GN_LF_SAVE_HISTORICAL and GN_LF_SAVE_PRESERVE_CURRENT selectors.
+ * Both modes require the identical GNST envelope and identity validation and
+ * differ only in whether the historical backup-RAM slice is copied. Both
+ * modes dirty the save lineage, advance restore_branch and invalidate the
+ * prior receipt. The diagnostic profile has no backup-RAM section, so both
+ * modes behave identically there. The caller's input bytes are never
+ * modified. */
+typedef enum {
+    GN_STATE_RESTORE_HISTORICAL_SRAM = 1,
+    GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM = 2
+} gn_state_restore_mode_v1;
 /* Native continuation state v1 for the supported diagnostic and source-bound
  * MVS profiles. Capacity stays stable for the loaded image lifetime and does
  * not depend on guest progress. Diagnostic capacity is GN_STATE_MAX_SIZE_V1;
@@ -479,6 +491,11 @@ GN_API gn_status gn_state_capture_v1(gn_instance *instance, void *buffer,
                                      size_t detail_size);
 GN_API gn_status gn_state_restore_v1(gn_instance *instance, const void *bytes,
                                      size_t length,
+                                     gn_state_detail_v1 *detail,
+                                     size_t detail_size);
+GN_API gn_status gn_state_restore_v2(gn_instance *instance, const void *bytes,
+                                     size_t length,
+                                     gn_state_restore_mode_v1 mode,
                                      gn_state_detail_v1 *detail,
                                      size_t detail_size);
 GN_API gn_status gn_state_compatibility_v1(

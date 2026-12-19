@@ -165,6 +165,12 @@ endif()
 function(glueyneo_apply_sdk_sanitizer target)
   if(GLUEYNEO_SDK_SANITIZER_FLAGS)
     target_compile_options(${target} PRIVATE ${GLUEYNEO_SDK_SANITIZER_FLAGS})
+    # ASan's combined runtime does not export the C++-only vptr cache. A C
+    # consumer linking the sanitizer-built shared provider would otherwise fail
+    # to resolve __ubsan_vptr_type_cache, so keep the remaining checks and
+    # drop vptr for the C++ ymfm objects that the provider closure carries.
+    target_compile_options(${target} PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:-fno-sanitize=vptr>")
     get_target_property(target_type ${target} TYPE)
     if(target_type STREQUAL "STATIC_LIBRARY")
       target_link_options(${target} INTERFACE ${GLUEYNEO_SDK_SANITIZER_RUNTIME_LINK_FLAG})
@@ -192,6 +198,23 @@ else()
   target_compile_options(glueyneo_mvs_archive PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 glueyneo_apply_sdk_sanitizer(glueyneo_mvs_archive)
+
+# Target-neutral zero-copy GNMV parser shared by the libretro frontend and the
+# provider adapter. It has no zlib, filesystem or native-runtime dependency.
+add_library(glueyneo_mvs_bundle STATIC src/mvs/mvs_bundle.c)
+target_compile_features(glueyneo_mvs_bundle PRIVATE c_std_17)
+target_include_directories(glueyneo_mvs_bundle PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set_target_properties(glueyneo_mvs_bundle PROPERTIES C_STANDARD 17
+  C_STANDARD_REQUIRED YES C_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON
+  C_VISIBILITY_PRESET hidden)
+if(MSVC)
+  target_compile_options(glueyneo_mvs_bundle PRIVATE /W4 /WX)
+else()
+  target_compile_options(glueyneo_mvs_bundle PRIVATE
+    -Wall -Wextra -Wpedantic -Werror)
+endif()
+glueyneo_apply_sdk_sanitizer(glueyneo_mvs_bundle)
 
 if(NOT GLUEYNEO_SDK_SANITIZER STREQUAL "NONE")
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -330,7 +353,7 @@ target_include_directories(glueyneo_libretro PRIVATE
 )
 glueyneo_use_build_identity(glueyneo_libretro)
 target_link_libraries(glueyneo_libretro PRIVATE
-  glueyneo_runtime_static glueyneo_mvs_archive)
+  glueyneo_runtime_static glueyneo_mvs_archive glueyneo_mvs_bundle)
 install(TARGETS glueyneo_libretro
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
   RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/libretro"
@@ -368,7 +391,7 @@ if(GLUEYNEO_LIBRETRO_CONTINUATION_OBSERVATIONS)
   )
   glueyneo_use_build_identity(glueyneo_libretro_observed)
   target_link_libraries(glueyneo_libretro_observed PRIVATE
-    glueyneo_runtime_static glueyneo_mvs_archive)
+    glueyneo_runtime_static glueyneo_mvs_archive glueyneo_mvs_bundle)
   if(MSVC)
     target_compile_options(glueyneo_libretro_observed PRIVATE /W4 /WX)
   else()
@@ -383,6 +406,75 @@ if(GLUEYNEO_SOURCE_COMMIT MATCHES "^[0-9a-f]+$")
 else()
   set(GLUEYNEO_SOURCE_REVISION "unknown")
 endif()
+
+# The libfuturo provider is versioned separately from the native ABI. It is
+# always SHARED, exports only the gn_lf_* declarations, and installs through the
+# existing GlueyneoTargets export as Glueyneo::libfuturo. Keep the target and
+# its install rules outside GLUEYNEO_BUILD_TESTS so the package build installs
+# the provider.
+add_library(glueyneo_libfuturo SHARED src/libfuturo/adapter.c)
+add_library(Glueyneo::libfuturo ALIAS glueyneo_libfuturo)
+target_compile_features(glueyneo_libfuturo PRIVATE c_std_17)
+set_target_properties(glueyneo_libfuturo PROPERTIES
+  C_STANDARD 17
+  C_STANDARD_REQUIRED YES
+  C_EXTENSIONS NO
+  POSITION_INDEPENDENT_CODE ON
+  C_VISIBILITY_PRESET hidden
+  EXPORT_NAME libfuturo
+  OUTPUT_NAME glueyneo_libfuturo
+  VERSION 1.0.0
+  SOVERSION 1
+)
+target_compile_definitions(glueyneo_libfuturo
+  PUBLIC GLUEYNEO_LF_SHARED
+  PRIVATE GLUEYNEO_LF_BUILDING
+          GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+)
+target_include_directories(glueyneo_libfuturo
+  PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+  PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+target_link_libraries(glueyneo_libfuturo PRIVATE
+  glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive)
+if(MSVC)
+  target_compile_options(glueyneo_libfuturo PRIVATE /W4 /WX)
+else()
+  target_compile_options(glueyneo_libfuturo PRIVATE
+    -Wall -Wextra -Wpedantic -Werror)
+endif()
+glueyneo_apply_sdk_sanitizer(glueyneo_libfuturo)
+# Hidden visibility does not hide GN_API-marked native symbols from a statically
+# linked core, nor the archive/zlib objects. Restrict the dynamic export surface
+# at the link step on every platform.
+if(APPLE)
+  set(GLUEYNEO_LF_EXPORT_LIST
+    "${CMAKE_CURRENT_BINARY_DIR}/libfuturo.exports")
+  file(GENERATE OUTPUT "${GLUEYNEO_LF_EXPORT_LIST}" CONTENT "_gn_lf_*\n")
+  target_link_options(glueyneo_libfuturo PRIVATE
+    "LINKER:-exported_symbols_list,${GLUEYNEO_LF_EXPORT_LIST}")
+  set_target_properties(glueyneo_libfuturo PROPERTIES
+    INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+  set(GLUEYNEO_LF_EXPORT_LIST
+    "${CMAKE_CURRENT_BINARY_DIR}/libfuturo.map")
+  file(GENERATE OUTPUT "${GLUEYNEO_LF_EXPORT_LIST}" CONTENT
+    "{ global: gn_lf_*; local: *; };\n")
+  target_link_options(glueyneo_libfuturo PRIVATE
+    "LINKER:--version-script=${GLUEYNEO_LF_EXPORT_LIST}")
+  set_target_properties(glueyneo_libfuturo PROPERTIES
+    INSTALL_RPATH "$ORIGIN")
+endif()
+install(TARGETS glueyneo_libfuturo
+  EXPORT GlueyneoTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+  LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+  RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+  INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+)
 
 add_executable(glueyneo-diagnostic tools/diagnostic/main.c tests/sdk/guest_fixture.c)
 target_include_directories(glueyneo-diagnostic PRIVATE tests/sdk)
@@ -816,7 +908,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_zip_adapter_test PRIVATE
     glueyneo_test glueyneo_mvs_archive_test glueyneo_mvs_zlib
-    ${CMAKE_DL_LIBS})
+    glueyneo_mvs_bundle ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_zip_adapter_test PRIVATE /W4 /WX)
   else()
@@ -856,7 +948,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_observer_test PRIVATE
     glueyneo_test glueyneo_unity glueyneo_mvs_archive glueyneo_mvs_zlib
-    ${CMAKE_DL_LIBS})
+    glueyneo_mvs_bundle ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_observer_test PRIVATE /W4 /WX)
   else()
@@ -883,7 +975,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(libretro_frontend_production_test PRIVATE
     glueyneo_test glueyneo_unity glueyneo_mvs_archive glueyneo_mvs_zlib
-    ${CMAKE_DL_LIBS})
+    glueyneo_mvs_bundle ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(libretro_frontend_production_test PRIVATE /W4 /WX)
   else()
@@ -940,7 +1032,8 @@ if(GLUEYNEO_BUILD_TESTS)
     C_EXTENSIONS NO
   )
   target_link_libraries(libretro_mvs_state_safety_test PRIVATE
-    glueyneo_test glueyneo_unity glueyneo_mvs_archive ${CMAKE_DL_LIBS}
+    glueyneo_test glueyneo_unity glueyneo_mvs_archive glueyneo_mvs_bundle
+    ${CMAKE_DL_LIBS}
   )
   if(MSVC)
     target_compile_options(libretro_mvs_state_safety_test PRIVATE /W4 /WX /UNDEBUG)
@@ -1019,7 +1112,7 @@ if(GLUEYNEO_BUILD_TESTS)
     C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   target_link_libraries(mvs_observations_test PRIVATE
     glueyneo_test glueyneo_unity mvs_import_lib glueyneo_mvs_archive
-    ${CMAKE_DL_LIBS})
+    glueyneo_mvs_bundle ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(mvs_observations_test PRIVATE /W4 /WX /UNDEBUG /experimental:c11atomics)
   else()
@@ -1029,6 +1122,34 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_input_observations
     COMMAND mvs_observations_test --input-observations)
   set_tests_properties(mvs_input_observations PROPERTIES LABELS "mvs;libretro" TIMEOUT 180)
+
+  # Zero-copy parser contract: validation order, stable reason enum, borrowed
+  # pointers, role passthrough, and the mandatory no-allocation source scan.
+  add_executable(mvs_bundle_test tests/sdk/test_mvs_bundle.c)
+  target_include_directories(mvs_bundle_test PRIVATE
+    tests/sdk src include)
+  target_compile_features(mvs_bundle_test PRIVATE c_std_17)
+  set_target_properties(mvs_bundle_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  target_link_libraries(mvs_bundle_test PRIVATE
+    glueyneo_mvs_bundle glueyneo_unity)
+  target_compile_definitions(mvs_bundle_test PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+    GLUEYNEO_MVS_BUNDLE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/src/mvs/mvs_bundle.c")
+  if(MSVC)
+    target_compile_options(mvs_bundle_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(mvs_bundle_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(mvs_bundle_test)
+  add_test(NAME mvs_bundle COMMAND mvs_bundle_test)
+  set_tests_properties(mvs_bundle PROPERTIES LABELS "mvs" TIMEOUT 60)
+
   add_test(NAME mvs_synthetic_trace COMMAND mvs_test)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
     LABELS "mvs;importer;guest;libretro" TIMEOUT 60)
@@ -1482,6 +1603,719 @@ if(GLUEYNEO_BUILD_TESTS)
     target_compile_options(sdk_mutation PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
   glueyneo_apply_sdk_sanitizer(sdk_mutation)
+
+  # Compile-only contract test for the installed libfuturo provider header.
+  # It never links the provider: every declaration is checked with an
+  # unevaluated _Generic assertion, so no implementation is required yet.
+  add_executable(libfuturo_header_contract_test
+    tests/sdk/test_libfuturo_header_contract.c
+  )
+  target_include_directories(libfuturo_header_contract_test PRIVATE
+    include tests/support
+  )
+  target_compile_features(libfuturo_header_contract_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_header_contract_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_header_contract_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_header_contract_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME libfuturo_header_contract COMMAND libfuturo_header_contract_test)
+  set_tests_properties(libfuturo_header_contract PROPERTIES
+    LABELS "libfuturo"
+  )
+
+  # Always-on ABI drift test. The installed provider header, the private
+  # namespaced mirror and the committed expectations table are three
+  # independently authored artifacts asserted against each other at compile
+  # time. Nothing is generated, and no implementation is linked.
+  add_executable(libfuturo_abi_drift_test
+    tests/sdk/test_libfuturo_abi.c
+  )
+  target_include_directories(libfuturo_abi_drift_test PRIVATE
+    include tests/support
+  )
+  target_compile_features(libfuturo_abi_drift_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_abi_drift_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_abi_drift_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_abi_drift_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME libfuturo_abi_drift COMMAND libfuturo_abi_drift_test)
+  set_tests_properties(libfuturo_abi_drift PROPERTIES
+    LABELS "libfuturo"
+  )
+
+  # The provider lifecycle test links the real shared library and calls only
+  # the installed gn_lf_* surface.
+  add_executable(libfuturo_provider_test
+    tests/sdk/test_libfuturo_provider.c
+  )
+  target_include_directories(libfuturo_provider_test PRIVATE
+    include tests/sdk
+  )
+  target_compile_features(libfuturo_provider_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_provider_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(libfuturo_provider_test PRIVATE
+    glueyneo_libfuturo glueyneo_unity
+  )
+  target_compile_definitions(libfuturo_provider_test PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_provider_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_provider_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_provider_test)
+  add_test(NAME libfuturo_lifecycle COMMAND libfuturo_provider_test)
+  set_tests_properties(libfuturo_lifecycle PROPERTIES
+    LABELS "libfuturo"
+  )
+
+  # Synthetic stored-ZIP32 builder for the provider load tests. It is compiled
+  # exactly once, uses the pinned zlib CRC helper, and is never linked into the
+  # installed provider.
+  add_library(glueyneo_synthetic_zip_test STATIC
+    tests/fixture/synthetic_zip.c
+  )
+  target_include_directories(glueyneo_synthetic_zip_test PRIVATE
+    tests/fixture
+  )
+  target_compile_features(glueyneo_synthetic_zip_test PRIVATE c_std_17)
+  set_target_properties(glueyneo_synthetic_zip_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_link_libraries(glueyneo_synthetic_zip_test PRIVATE glueyneo_mvs_zlib)
+  if(MSVC)
+    target_compile_options(glueyneo_synthetic_zip_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(glueyneo_synthetic_zip_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(glueyneo_synthetic_zip_test)
+
+  # Provider load routes. The adapter is compiled into the test with the
+  # private native hooks so the preservation suite can inspect the live image,
+  # and it links the instrumented archive normalizer for the two-span route.
+  add_executable(libfuturo_load_test
+    tests/sdk/test_libfuturo_load.c
+    tests/sdk/save_fixture.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libfuturo/adapter.c
+  )
+  target_include_directories(libfuturo_load_test PRIVATE
+    src tests/sdk tests/fixture include
+  )
+  target_compile_features(libfuturo_load_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_load_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(libfuturo_load_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  target_link_libraries(libfuturo_load_test PRIVATE
+    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test
+    glueyneo_synthetic_zip_test glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_load_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_load_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_load_test)
+  add_test(NAME libfuturo_load_contract COMMAND libfuturo_load_test load)
+  set_tests_properties(libfuturo_load_contract PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_load_multi COMMAND libfuturo_load_test load-multi)
+  set_tests_properties(libfuturo_load_multi PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_failed_load_preservation
+    COMMAND libfuturo_load_test preservation)
+  set_tests_properties(libfuturo_failed_load_preservation PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+
+  # Provider play path. The adapter and the public fixture are compiled into
+  # the test; the native core is the instrumented glueyneo_test library so the
+  # play suites can capture native state and prove no guest advance on a
+  # rejected call.
+  add_executable(libfuturo_play_test
+    tests/sdk/test_libfuturo_play.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libfuturo/adapter.c
+  )
+  target_include_directories(libfuturo_play_test PRIVATE
+    src tests/sdk tests/fixture include
+  )
+  target_compile_features(libfuturo_play_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_play_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(libfuturo_play_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  target_link_libraries(libfuturo_play_test PRIVATE
+    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_play_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_play_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_play_test)
+  add_test(NAME libfuturo_play_smoke COMMAND libfuturo_play_test smoke)
+  set_tests_properties(libfuturo_play_smoke PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_play_input COMMAND libfuturo_play_test input)
+  set_tests_properties(libfuturo_play_input PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_play_advance_limits
+    COMMAND libfuturo_play_test advance-limits)
+  set_tests_properties(libfuturo_play_advance_limits PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_play_video COMMAND libfuturo_play_test video)
+  set_tests_properties(libfuturo_play_video PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_play_audio COMMAND libfuturo_play_test audio)
+  set_tests_properties(libfuturo_play_audio PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_play_time COMMAND libfuturo_play_test time)
+  set_tests_properties(libfuturo_play_time PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_play_status COMMAND libfuturo_play_test status)
+  set_tests_properties(libfuturo_play_status PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+
+  # Provider save topology. The adapter, the public save fixture and the shared
+  # fixture helpers are compiled into the test with the private native hooks so
+  # the snapshot suites can compare against the native capacity and identity.
+  add_executable(libfuturo_save_test
+    tests/sdk/test_libfuturo_save.c
+    tests/sdk/save_fixture.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+    src/libfuturo/adapter.c
+  )
+  target_include_directories(libfuturo_save_test PRIVATE
+    src tests/sdk tests/fixture include
+  )
+  target_compile_features(libfuturo_save_test PRIVATE c_std_17)
+  set_target_properties(libfuturo_save_test PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(libfuturo_save_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+  )
+  target_link_libraries(libfuturo_save_test PRIVATE
+    glueyneo_test glueyneo_mvs_bundle glueyneo_mvs_archive_test glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(libfuturo_save_test PRIVATE /W4 /WX)
+  else()
+    target_compile_options(libfuturo_save_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(libfuturo_save_test)
+  add_test(NAME libfuturo_save_snapshot
+    COMMAND libfuturo_save_test snapshot)
+  set_tests_properties(libfuturo_save_snapshot PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_save_topology
+    COMMAND libfuturo_save_test topology)
+  set_tests_properties(libfuturo_save_topology PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_save_lifecycle
+    COMMAND libfuturo_save_test lifecycle)
+  set_tests_properties(libfuturo_save_lifecycle PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+  add_test(NAME libfuturo_save_stock
+    COMMAND libfuturo_save_test stock)
+  set_tests_properties(libfuturo_save_stock PROPERTIES
+    LABELS "libfuturo" TIMEOUT 300
+  )
+
+  # Always-on shared-parser audit. It requires the one target-neutral GNMV
+  # module in the parser source, a call in libretro and the adapter, no second
+  # parser, and the parser target in both link lines.
+  add_test(NAME libfuturo_parser_shared
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_parser_shared.py)
+  set_tests_properties(libfuturo_parser_shared PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 60
+    PROCESSORS 1
+  )
+
+  # Always-on provider host closure. The source half rejects filesystem, clock,
+  # device, network and environment calls; the symbol half rejects a forbidden
+  # undefined import in the linked provider. Windows or a missing nm skips the
+  # symbol half with code 77.
+  add_test(NAME libfuturo_host_closure
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_host_closure.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --library $<TARGET_FILE:glueyneo_libfuturo>
+            --nm "${CMAKE_NM}")
+  set_tests_properties(libfuturo_host_closure PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo"
+    TIMEOUT 60
+    PROCESSORS 1
+  )
+
+  # Writable-global audit on an uninstrumented copy of the provider translation
+  # units, so sanitizer registration metadata cannot mask or fake a result.
+  add_library(glueyneo_libfuturo_storage_audit STATIC
+    src/libfuturo/adapter.c
+    src/mvs/mvs_bundle.c
+  )
+  target_compile_features(glueyneo_libfuturo_storage_audit PRIVATE c_std_17)
+  target_include_directories(glueyneo_libfuturo_storage_audit PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+  )
+  target_compile_definitions(glueyneo_libfuturo_storage_audit PRIVATE
+    GLUEYNEO_LF_SHARED
+    GLUEYNEO_LF_BUILDING
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+  )
+  set_target_properties(glueyneo_libfuturo_storage_audit PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+    POSITION_INDEPENDENT_CODE ON
+    C_VISIBILITY_PRESET hidden
+  )
+  if(MSVC)
+    target_compile_options(glueyneo_libfuturo_storage_audit PRIVATE /W4 /WX)
+  else()
+    target_compile_options(glueyneo_libfuturo_storage_audit PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -fno-sanitize=all)
+  endif()
+  add_test(NAME libfuturo_writable_storage
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_runtime_storage.py
+            --nm "${CMAKE_NM}"
+            "$<TARGET_FILE:glueyneo_libfuturo_storage_audit>")
+  set_tests_properties(libfuturo_writable_storage PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo"
+    TIMEOUT 120
+  )
+
+  # Opt-in conformance test. The driver reads GLUEYNEO_LIBFUTURO_PIN at run
+  # time and exits 77 when it is unset, so CI never needs a libfuturo
+  # checkout. When set, the path must be the exact pin and pristine.
+  add_test(NAME libfuturo_pin_conformance
+    COMMAND ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_pin_conformance.py"
+            --compiler "${CMAKE_C_COMPILER}"
+            --mirror "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/libfuturo_abi_mirror.h"
+            --work-dir "${CMAKE_CURRENT_BINARY_DIR}/libfuturo-pin-conformance")
+  set_tests_properties(libfuturo_pin_conformance PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo;opt-in"
+    TIMEOUT 120
+  )
+
+  # Opt-in contract conformance run. The driver reads
+  # GLUEYNEO_LIBFUTURO_PIN at run time and exits 77 when it is unset, so the
+  # CMake configure step never bakes a local path into the generated command
+  # and CI never needs a libfuturo checkout. When set, the driver copies the
+  # pristine pin, applies the committed contract diff, configures the default
+  # profile, builds and runs the pin's full CTest suite within the time boxes.
+  add_test(NAME libfuturo_contract_conformance
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_contract_conformance.py
+            --diff ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/glueyneo-contract.diff
+            --work-dir ${CMAKE_CURRENT_BINARY_DIR}/libfuturo-contract-conformance
+            --receipt ${CMAKE_CURRENT_BINARY_DIR}/libfuturo-contract-conformance/receipt.json)
+  set_tests_properties(libfuturo_contract_conformance PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo;opt-in"
+    TIMEOUT 3000
+    PROCESSORS 1
+  )
+
+  # Documentation and header contract for the frozen provider profile and the
+  # patch-ready eight-gap extension proposal.
+  add_test(NAME libfuturo_contract
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_libfuturo_contract.py)
+  set_tests_properties(libfuturo_contract PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 60
+  )
+
+  # Always-on pinned-handoff contract. The module's optional checkout check
+  # skips when LIBFUTURO_ROOT is unset, so CI needs no external checkout.
+  add_test(NAME libfuturo_handoff
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_libfuturo_handoff.py)
+  set_tests_properties(libfuturo_handoff PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 60
+  )
+
+  # Always-on structural check of the committed contract diff. This test never
+  # needs a libfuturo checkout: it proves the patch is a non-empty unified diff
+  # against the pinned header and carries all eight extension markers.
+  add_test(NAME libfuturo_contract_diff
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_contract_diff.py
+            --diff ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/glueyneo-contract.diff
+            --json ${CMAKE_CURRENT_BINARY_DIR}/lf-results/contract-diff.json)
+  set_tests_properties(libfuturo_contract_diff PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 60
+    PROCESSORS 1
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  # Phase 20 public harness. The harness links the installed provider and calls
+  # only its own test-only lf_* dispatcher; it compiles no adapter source and
+  # includes no provider-private directory. The native reference links only the
+  # native Glueyneo::glueyneo surface and never the provider. A Python driver
+  # owns the bounded temporary directory and compares the trace files.
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lf-results")
+  add_executable(lf_harness
+    tests/libfuturo/lf_harness.c
+    tests/libfuturo/lf_dispatch.c
+    tests/libfuturo/lf_host.c
+    tests/libfuturo/lf_trace.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(lf_harness PRIVATE
+    include tests/libfuturo tests/sdk
+  )
+  target_compile_features(lf_harness PRIVATE c_std_17)
+  set_target_properties(lf_harness PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(lf_harness PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+    GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+    GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+    GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+    GLUEYNEO_LF_SHARED
+  )
+  target_link_libraries(lf_harness PRIVATE
+    glueyneo_libfuturo glueyneo_unity
+  )
+  if(MSVC)
+    target_compile_options(lf_harness PRIVATE /W4 /WX)
+  else()
+    target_compile_options(lf_harness PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(lf_harness)
+
+  add_executable(lf_native_reference
+    tests/libfuturo/lf_native_reference.c
+    tests/libfuturo/lf_bundle.c
+    tests/libfuturo/lf_trace.c
+    tests/fixture/public_save_guest.c
+    tests/fixture/public_sound_guest.c
+  )
+  target_include_directories(lf_native_reference PRIVATE
+    include tests/libfuturo
+  )
+  target_compile_features(lf_native_reference PRIVATE c_std_17)
+  set_target_properties(lf_native_reference PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+  target_compile_definitions(lf_native_reference PRIVATE
+    GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+  )
+  target_link_libraries(lf_native_reference PRIVATE Glueyneo::glueyneo)
+  if(MSVC)
+    target_compile_options(lf_native_reference PRIVATE /W4 /WX)
+  else()
+    target_compile_options(lf_native_reference PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  glueyneo_apply_sdk_sanitizer(lf_native_reference)
+
+  # Test-only harness mutants. Each target compiles the same harness sources
+  # with adapter.c and one GN_LF_MUTANT_* macro; the installed provider target
+  # defines none of them. The exact-failure supervisor requires one named
+  # assertion, not merely a nonzero exit.
+  function(glueyneo_add_lf_harness_mutant name macro)
+    add_executable(${name}
+      tests/libfuturo/lf_harness.c
+      tests/libfuturo/lf_dispatch.c
+      tests/libfuturo/lf_host.c
+      tests/libfuturo/lf_trace.c
+      tests/fixture/public_save_guest.c
+      tests/fixture/public_sound_guest.c
+      src/libfuturo/adapter.c
+    )
+    target_include_directories(${name} PRIVATE
+      src tests/libfuturo tests/sdk tests/fixture include
+    )
+    target_compile_features(${name} PRIVATE c_std_17)
+    set_target_properties(${name} PROPERTIES
+      C_STANDARD 17
+      C_STANDARD_REQUIRED YES
+      C_EXTENSIONS NO
+    )
+    target_compile_definitions(${name} PRIVATE
+      ${macro}
+      GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+      GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+      GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+      GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+      GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+    )
+    if(MSVC)
+      target_compile_options(${name} PRIVATE /W4 /WX)
+    else()
+      target_compile_options(${name} PRIVATE
+        -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    glueyneo_apply_sdk_sanitizer(${name})
+  endfunction()
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_swap_rb
+                                 GN_LF_MUTANT_SWAP_RB)
+  target_link_libraries(lf_harness_mutant_swap_rb PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_capacity_samples
+                                 GN_LF_MUTANT_CAPACITY_SAMPLES)
+  target_link_libraries(lf_harness_mutant_capacity_samples PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_ack_inside_copy
+                                 GN_LF_MUTANT_ACK_INSIDE_COPY)
+  target_link_libraries(lf_harness_mutant_ack_inside_copy PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_ignored_stride
+                                 GN_LF_MUTANT_IGNORED_STRIDE)
+  target_link_libraries(lf_harness_mutant_ignored_stride PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
+
+  add_test(NAME lf_harness_sequence
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness.py
+            sequence
+            --harness $<TARGET_FILE:lf_harness>
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/sequence.json")
+  set_tests_properties(lf_harness_sequence PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  add_test(NAME lf_harness_native_reference
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness.py
+            native-reference
+            --harness $<TARGET_FILE:lf_harness>
+            --native $<TARGET_FILE:lf_native_reference>
+            --comparator ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/lf_compare.py
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/native-reference.json")
+  set_tests_properties(lf_harness_native_reference PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  add_test(NAME lf_harness_process
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_process.py
+            --harness $<TARGET_FILE:lf_harness>
+            --channels gnst,gnsv
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/process.json")
+  set_tests_properties(lf_harness_process PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  add_test(NAME lf_harness_two_instance
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness.py
+            two-instance
+            --harness $<TARGET_FILE:lf_harness>
+            --comparator ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/lf_compare.py
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/two-instance.json")
+  set_tests_properties(lf_harness_two_instance PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  add_test(NAME lf_harness_mutants
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_controls.py
+            --harness $<TARGET_FILE:lf_harness>
+            --mutant swap_rb=$<TARGET_FILE:lf_harness_mutant_swap_rb>
+            --mutant capacity_samples=$<TARGET_FILE:lf_harness_mutant_capacity_samples>
+            --mutant ack_inside_copy=$<TARGET_FILE:lf_harness_mutant_ack_inside_copy>
+            --mutant ignored_stride=$<TARGET_FILE:lf_harness_mutant_ignored_stride>
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/mutants.json")
+  set_tests_properties(lf_harness_mutants PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  add_test(NAME libfuturo_link_audit
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_link_audit.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --library $<TARGET_FILE:glueyneo_libfuturo>
+            --harness $<TARGET_FILE:lf_harness>
+            --native-reference $<TARGET_FILE:lf_native_reference>
+            --nm "${CMAKE_NM}"
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/link-audit.json")
+  set_tests_properties(libfuturo_link_audit PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  # Tracked libfuturo harness evidence. The collector composes a canonical
+  # receipt from the lane's existing --json result files; FIXTURES_REQUIRED
+  # runs every lf_harness_results setup test first, so the collector never
+  # duplicates a driver run. The timeout is measured from the collector's
+  # aggregate runtime over the populated result files.
+  add_test(NAME libfuturo_harness_evidence
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/collect_lf_evidence.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+            --results-dir ${CMAKE_CURRENT_BINARY_DIR}/lf-results
+            --output ${CMAKE_CURRENT_BINARY_DIR}/lf-evidence-fresh.json)
+  set_tests_properties(libfuturo_harness_evidence PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_REQUIRED "lf_harness_results"
+  )
+
+  # Always-on controls for the opt-in private wrapper. These run without any
+  # private media and prove refusal, permission, redaction and path-free
+  # console behavior. The wrapper itself is never a CI dependency.
+  add_test(NAME libfuturo_harness_private
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_private.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(libfuturo_harness_private PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+  )
+
+  # Validate the tracked point-in-time harness receipt without current build
+  # artifacts. The receipt binds the source revision, harness source rows,
+  # artifacts, fixtures, traces and configuration; the validator verifies the
+  # recorded revision strictly when it is an ancestor and falls back to
+  # checked-head bytes with an unverifiable history note on a depth-1 clone or
+  # squash merge.
+  add_test(NAME libfuturo_harness_receipt
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/collect_lf_evidence.py
+            --check
+            --receipt ${CMAKE_CURRENT_SOURCE_DIR}/evidence/sdk/libfuturo-harness.json)
+  set_tests_properties(libfuturo_harness_receipt PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)
@@ -1646,6 +2480,14 @@ if(GLUEYNEO_BUILD_TESTS)
     COMMAND sdk_save_lifecycle_test lifecycle
   )
   set_tests_properties(sdk_save_lifecycle PROPERTIES
+    LABELS "sdk-save"
+    TIMEOUT ${SDK_SAVE_CONTROL_TEST_TIMEOUT_SECONDS}
+    PROCESSORS 1
+  )
+  add_test(NAME sdk_save_restore_modes
+    COMMAND sdk_save_lifecycle_test restore-modes
+  )
+  set_tests_properties(sdk_save_restore_modes PROPERTIES
     LABELS "sdk-save"
     TIMEOUT ${SDK_SAVE_CONTROL_TEST_TIMEOUT_SECONDS}
     PROCESSORS 1
