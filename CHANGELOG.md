@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/szTheory/glueyneo/compare/v0.4.0...v0.5.0) (2026-12-19)
+
+
+### Features
+
+* release the v0.5 libfuturo-ready provider adapter ([#32](https://github.com/szTheory/glueyneo/issues/32)) ([259d510](https://github.com/szTheory/glueyneo/commit/259d510ab85416a0ba23cc1fe866f12acf974268))
+
 ## [0.4.0](https://github.com/szTheory/glueyneo/compare/v0.2.3...v0.4.0) (2026-12-17)
 
 
