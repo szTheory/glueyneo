@@ -456,6 +456,7 @@ CTEST_CASES = {
         "libfuturo_failed_load_preservation", "libfuturo_header_contract",
         "libfuturo_harness_evidence",
         "libfuturo_harness_private",
+        "libfuturo_harness_receipt",
         "libfuturo_host_closure", "libfuturo_lifecycle",
         "libfuturo_link_audit",
         "libfuturo_load_contract", "libfuturo_load_multi",

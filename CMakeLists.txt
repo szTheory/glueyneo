@@ -2281,6 +2281,24 @@ if(GLUEYNEO_BUILD_TESTS)
     RESOURCE_LOCK "lf_harness_exec"
   )
 
+  # Validate the tracked point-in-time harness receipt without current build
+  # artifacts. The receipt binds the source revision, harness source rows,
+  # artifacts, fixtures, traces and configuration; the validator verifies the
+  # recorded revision strictly when it is an ancestor and falls back to
+  # checked-head bytes with an unverifiable history note on a depth-1 clone or
+  # squash merge.
+  add_test(NAME libfuturo_harness_receipt
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/collect_lf_evidence.py
+            --check
+            --receipt ${CMAKE_CURRENT_SOURCE_DIR}/evidence/sdk/libfuturo-harness.json)
+  set_tests_properties(libfuturo_harness_receipt PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)

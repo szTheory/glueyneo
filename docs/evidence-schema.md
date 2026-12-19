@@ -82,6 +82,15 @@ The receipt is point-in-time. A later phase that changes any recorded source
 path must regenerate the receipt or record an explicit supersession, because
 the receipt CTest fails closed on a checked-head byte mismatch.
 
+```sh
+python3 tests/sdk/collect_lf_evidence.py --check \
+  --receipt evidence/sdk/libfuturo-harness.json
+ctest --preset sdk-debug -R '^libfuturo_harness_receipt$' --output-on-failure
+```
+
+`libfuturo_harness_receipt` is in the always-on `libfuturo` lane and never needs
+a private checkout or build artifact.
+
 ## Identity and result records
 
 Schema version 1 uses canonical UTF-8 JSON: object keys sorted lexically,

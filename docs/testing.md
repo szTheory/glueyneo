@@ -506,6 +506,44 @@ console behavior:
 ctest --preset sdk-debug -R '^libfuturo_harness_private$' --output-on-failure
 ```
 
+### Evidence receipt
+
+`libfuturo_harness_evidence` composes `evidence/sdk/libfuturo-harness.json`
+from the lane's existing `--json` result files through the `lf_harness_results`
+CTest fixture; it never re-runs a driver. `libfuturo_harness_receipt` validates
+the tracked receipt without current build artifacts. It verifies the recorded
+source revision strictly when that revision is an ancestor of the checked head,
+and falls back to checked-head byte verification with an `unverifiable` history
+note on a depth-1 clone or a squash-merged branch. A byte mismatch fails closed.
+The receipt is point-in-time: a later phase that changes a recorded source path
+must regenerate it or record an explicit supersession.
+
+```sh
+python3 tests/sdk/collect_lf_evidence.py --root . --build-dir build/sdk-debug \
+  --results-dir build/sdk-debug/lf-results \
+  --output evidence/sdk/libfuturo-harness.json
+python3 tests/sdk/collect_lf_evidence.py --check \
+  --receipt evidence/sdk/libfuturo-harness.json
+ctest --preset sdk-debug -R '^libfuturo_harness_(evidence|receipt)$' --output-on-failure
+```
+
+The always-on `libfuturo` lane is exactly 31 tests: `libfuturo_abi_drift`,
+`libfuturo_contract`, `libfuturo_contract_diff`,
+`libfuturo_failed_load_preservation`, `libfuturo_harness_evidence`,
+`libfuturo_harness_private`, `libfuturo_harness_receipt`,
+`libfuturo_header_contract`, `libfuturo_host_closure`, `libfuturo_lifecycle`,
+`libfuturo_link_audit`, `libfuturo_load_contract`, `libfuturo_load_multi`,
+`libfuturo_parser_shared`, `libfuturo_play_advance_limits`,
+`libfuturo_play_audio`, `libfuturo_play_input`, `libfuturo_play_smoke`,
+`libfuturo_play_status`, `libfuturo_play_time`, `libfuturo_play_video`,
+`libfuturo_save_lifecycle`, `libfuturo_save_snapshot`,
+`libfuturo_save_stock`, `libfuturo_save_topology`,
+`libfuturo_writable_storage`, `lf_harness_mutants`,
+`lf_harness_native_reference`, `lf_harness_process`, `lf_harness_sequence` and
+`lf_harness_two_instance`. `libfuturo_pin_conformance` and
+`libfuturo_contract_conformance` keep the `opt-in` label and are excluded with
+`-LE opt-in`.
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:
