@@ -36,6 +36,7 @@ instance remain single-threaded and non-reentrant.
 | `gn_state_capacity_v1` | Requires a loaded diagnostic or MVS image and a naturally aligned writable `size_t`. Diagnostic capacity is 4,336 bytes. MVS capacity is derived once from its loaded memory extents and the checked Z80/YM payload sizes. Run, reset, capture, and restore do not change that loaded-image capacity. |
 | `gn_state_capture_v1` | Requires a loaded supported image, a non-null caller buffer with the profile's exact capacity or more, a naturally aligned writable count, and either no detail (`NULL`, size 0) or an aligned v1 detail record of exactly `sizeof(gn_state_detail_v1)`. Success writes exactly the profile capacity; extra bytes stay untouched. A failed capture sets a safe non-overlapping count to zero. |
 | `gn_state_restore_v1` | Requires a loaded supported image, a readable caller byte range whose length exactly matches that image's envelope, and an optional detail record using the same exact-size rule. The input is fully validated and staged before live guest state changes. |
+| `gn_state_restore_v2` | Additive restore entry point taking a `gn_state_restore_mode_v1` mode. It performs the same exact-length envelope, identity, section, staging, and detail-record validation as v1 and differs only in whether the historical backup-RAM slice is copied. `GN_STATE_RESTORE_HISTORICAL_SRAM` (1) copies it; `GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM` (2) leaves the current live backup-RAM bytes unchanged. Both modes dirty the save lineage, advance `restore_branch`, and invalidate the prior receipt. An unknown mode is rejected with `GN_STATE_REASON_INVALID_ARGUMENT` before any live state changes. |
 | `gn_state_compatibility_v1` | Requires a loaded supported image and an aligned writable `gn_state_compatibility_info_v1` buffer whose size equals `sizeof` that record. Failure leaves the output record untouched. |
 | `gn_state_reason_string` | Returns static fixed text for a reason value; unknown values return `unknown state reason`. The strings contain no guest input, host pointer, or path. |
 
@@ -155,6 +156,16 @@ capacity; a non-null short buffer is `CAPACITY`; an oversized capture writes
 only the exact envelope; and restore rejects short/trailing input before
 mutation. Known caller/live-storage aliases are rejected before writing
 through the alias.
+
+`gn_state_restore_v2` shares the entire v1 validation, staging, callback
+rebind, and allocation path. The mode reaches exactly one behavior: the
+backup-RAM copy. The memory cursor still advances past the historical SRAM
+slice, and the commit still dirties the lineage, advances `restore_branch`,
+and invalidates the prior receipt, so preserve-current cannot silently skip
+lineage or misalign later sections. Both modes leave the caller's GNST bytes
+unchanged; preserve-current is a hybrid machine continuation, not an exact
+historical whole-machine restore. The diagnostic profile has no backup-RAM
+section, so both modes behave identically there.
 
 The resource bounds below account for C/C++ requested objects and stack guest
 staging separately from the 224,113-byte envelope. The private MVS transaction

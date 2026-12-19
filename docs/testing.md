@@ -23,6 +23,10 @@ Both in-tree lanes compiled and linked with lane-private flags. Instrumented
 static package exports carry only the selected sanitizer runtime link option;
 compile instrumentation and warning, frame-pointer, and recovery policy remain
 private. Ordinary `NONE` static and shared exports carry no sanitizer usage.
+The C++ ymfm objects compile with `-fno-sanitize=vptr`: the combined ASan
+runtime linked by C consumers does not export the C++ vptr cache, so vptr
+checks would leave the sanitizer-built shared provider unresolved from a C
+linker on ELF platforms. All other ASan and UBSan checks remain enabled.
 
 | Lane | Startup probe | Runtime suite | SDK cases / assertions | Runtime wall time |
 | --- | --- | --- | ---: | ---: |
@@ -180,11 +184,386 @@ coverage.
 
 The [libfuturo provider handoff](libfuturo-handoff.md) maps the native MVS SDK
 onto the pinned libfuturo `lf_*` interface at revision
-`3986194fecd41c8e45f7cf0e6d9f2b618898d567`. It is docs-only: no libfuturo
-adapter, registration, or paired launch/play/return route is implemented or
-qualified here, and libretro remains the working near-term path. The handoff
-names the required libfuturo-side extensions and keeps the native provider
-contract separate from the Libretro core/info package.
+`3986194fecd41c8e45f7cf0e6d9f2b618898d567`. The Phase 17 adapter foundation
+(opaque create/query/destroy and both load routes) and the Phase 18 provider
+play operations (`lf_set_input` and `lf_advance`) are implemented and tested in
+this tree; libfuturo registration and the paired launch/play/return route
+remain unimplemented, and no libfuturo compatibility claim is made beyond the
+frozen profile and extension contract. libretro remains the working near-term
+path. The handoff names the required libfuturo-side extensions and keeps the
+native provider contract separate from the Libretro core/info package.
+
+For installed adoption, start from the
+[libfuturo integration guide](libfuturo-integration.md). It covers linking
+`Glueyneo::libfuturo`, applying `tests/libfuturo/glueyneo-contract.diff`,
+choosing `glueyneo-mvs-v1` or `glueyneo-mvs-v1-rgb24`, and building the
+packaged provider consumer shipped from `tests/consumers/libfuturo_consumer.c`.
+The guide and the linked libfuturo documents ship in the SDK archive `docs/`
+directory alongside the consumer under `consumer-example/source/`.
+
+## Provider contract freeze
+
+The frozen provider contract is enforced by `libfuturo_header_contract`,
+`libfuturo_abi_drift`, `libfuturo_contract` and `libfuturo_handoff`, which run
+on every build with tests enabled. `libfuturo_pin_conformance` is opt-in: set
+`GLUEYNEO_LIBFUTURO_PIN` to a pristine checkout or `git archive` extraction of
+the pinned libfuturo revision, and it compiles probes against the actual pin.
+When the variable is unset the lane is reported as skipped, so CI never needs a
+libfuturo checkout. The effective configuration and postcondition table are in
+[`docs/libfuturo-profile.md`](libfuturo-profile.md); the patch-ready
+libfuturo-side changes are in
+[`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md).
+
+`libfuturo_contract_diff` runs on every build with tests enabled and checks the
+committed machine-applicable diff at
+`tests/libfuturo/glueyneo-contract.diff`: it must be a non-empty unified diff
+against `include/libfuturo/libfuturo.h` at the pin, with no absolute or
+parent-relative path, at least one hunk and all eight extension markers.
+
+### Opt-in contract conformance run
+
+`libfuturo_contract_conformance` is opt-in and carries the `opt-in` label, so
+`ctest -L libfuturo -LE opt-in` never selects it and CI never depends on a
+libfuturo checkout. Set `GLUEYNEO_LIBFUTURO_PIN` to a pristine checkout or
+`git archive` extraction of the pinned revision and run:
+
+```sh
+GLUEYNEO_LIBFUTURO_PIN=/path/to/pristine/pin \
+  ctest --preset sdk-debug -R '^libfuturo_contract_conformance$' --output-on-failure
+```
+
+The driver copies the pin into a per-run 0o700 temporary directory (a Git
+checkout is exported with `git archive`; an extraction is copied with
+`symlinks=False`), applies `tests/libfuturo/glueyneo-contract.diff` with
+`git apply --check` before `git apply`, configures the default profile with
+`-DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug -DLIBFUTURO_ENABLE_MUHTARI=OFF
+-DLIBFUTURO_ENABLE_GABBABOY=OFF`, builds with two jobs and runs the pin's full
+CTest suite. The time boxes are 600 seconds for configure, 1200 seconds for
+build and 900 seconds for CTest (CTest timeout 3000). Bounded network is
+permitted only for the pin's own `FetchContent`; the driver never runs
+`scripts/check.sh`.
+
+The run never writes into the supplied pin: it verifies the pin header size and
+SHA-256 before and after, refuses symlinks anywhere in the pin tree, and refuses
+a work directory inside the pin. It writes a canonical receipt to
+`build/sdk-debug/libfuturo-contract-conformance/receipt.json` with the pin
+revision, diff SHA-256, copied-tree digest, stage durations and outcomes, the
+observed test inventory, the exact failed test names and a redacted excerpt.
+
+The outcome vocabulary is exact: `pass` only when configure, build and CTest all
+succeed with a positive test inventory; every other result is
+`blocked_or_unknown` with the exact stage, reason and preserved output. A
+missing or invalid pin exits 77 and is a skip, never a pass. Without the
+variable the CTest reports skipped.
+
+## Phase 17 provider lane
+
+The installed `Glueyneo::libfuturo` target provides the Phase 17 adapter
+foundation: an opaque create/query/destroy lifecycle, the shared GNMV parser
+also used by the libretro core, and both load routes (one self-contained GNMV v3
+span through `gn_lf_load`, and a game ZIP plus BIOS ZIP through
+`gn_lf_load_multi`). The tree makes no libfuturo compatibility claim beyond the
+frozen profile and extension contract.
+
+These CTests run on every build with tests enabled: `libfuturo_lifecycle`,
+`libfuturo_load_contract`, `libfuturo_load_multi`,
+`libfuturo_failed_load_preservation`, `libfuturo_parser_shared`,
+`libfuturo_host_closure` and `libfuturo_writable_storage`. The shared parser
+contract `mvs_bundle` belongs to the `mvs` lane, not the provider lane.
+`libfuturo_parser_shared` requires the one parser
+definition in `src/mvs/mvs_bundle.c`, both consumer call sites and both target
+link lines. `libfuturo_host_closure` rejects filesystem, clock, device, network
+and environment calls in the provider source and in the linked library;
+`libfuturo_writable_storage` rejects any writable or zero-initialized provider
+global.
+
+### Provider CTest lane
+
+Every always-on provider test carries the dedicated `libfuturo` label and no
+longer carries `sdk-contract`. The `sdk-contract` label is exactly the five SDK
+contract tests: `sdk_diagnostic`, `sdk_lifecycle`, `sdk_media`, `sdk_faults` and
+`sdk_run`. Select the always-on provider lane with:
+
+```sh
+ctest --preset sdk-debug -L libfuturo -LE opt-in
+```
+
+`libfuturo_pin_conformance`, and any later opt-in conformance run, carries the
+`opt-in` label and is excluded by `-LE opt-in`, so the always-on lane never
+needs an external checkout. `mvs_bundle` runs in the `mvs` lane.
+
+## Phase 18 play lane
+
+The installed provider implements the Phase 18 play path: `lf_set_input` holds
+the exact 20-bit mask, and `lf_advance` produces one frame for the default
+`glueyneo-mvs-v1` XRGB8888 configuration and the opt-in
+`glueyneo-mvs-v1-rgb24` configuration, with scalar `int16_t` audio and guest
+time summed from the native elapsed cycles. Snapshot capture, media copy and
+durable-save operations are implemented by Phase 19; both configurations are
+documented in [`docs/libfuturo-profile.md`](libfuturo-profile.md).
+
+The play CTests are `libfuturo_play_smoke`, `libfuturo_play_input`,
+`libfuturo_play_advance_limits`, `libfuturo_play_video`,
+`libfuturo_play_audio`, `libfuturo_play_time` and `libfuturo_play_status`.
+They cover the completed-frame record, the held-mask lifecycle, every advance
+preflight rejection, the RGB24 conversion against a native XRGB reference, the
+scalar audio and discard paths, exact guest time including a partial fault
+frame, and the exhaustive status/reason mapping with the guest-halt result.
+`libfuturo_contract` additionally enforces that the profile names both
+configurations and the corrected `max_guest_units` value.
+
+## Phase 19 provider save lane
+
+The installed provider implements the Phase 19 snapshot and save topology:
+stock snapshot size/capture/restore as raw GNST pass-through, stock media
+copy/import with the `glueyneo-mvs-sram-v1` identity, the save-topology
+export/ack/baseline-import calls over the native receipt lineage, and the
+checked destroy/unload lifecycle. All twelve stock mappings are functional, and
+the capability and extension queries advertise exactly that surface with
+`behavior_revision` still 1.
+
+The provider save CTests are `libfuturo_save_snapshot`,
+`libfuturo_save_topology`, `libfuturo_save_lifecycle` and
+`libfuturo_save_stock`. `libfuturo_save_stock` calls every stock mapping with a
+valid request, proves the media identity, the 65,632-byte extent and the
+payload-change `guest_generation` rule including its saturation, and proves that
+a stock copy supersedes a pre-copy receipt. `libfuturo_lifecycle` asserts the
+Phase 19 capability and extension tables and the implemented-call argument
+contracts.
+
+## Phase 20 harness lane
+
+The Phase 20 public harness is a headless C17 executable, `lf_harness`, linked
+against the installed `Glueyneo::libfuturo` provider. It owns a test-only
+proposed `lf_*` dispatcher over the installed `gn_lf_*` surface, a deterministic
+host model and a canonical `LFTRACE 1` trace. It compiles no adapter source,
+includes no provider-private header and calls no provider test hook. One
+`lf_harness_sequence` run covers the default `glueyneo-mvs-v1` XRGB8888
+configuration and the `glueyneo-mvs-v1-rgb24` configuration: profile and load,
+held inputs, six bounded frames, video/audio checks, snapshot capture/restore,
+save export/stage/ack and the checked-destroy refusal and discard. The RGB24
+instance uses a 992-byte caller stride with 960-byte visible rows and proves
+every padding and tail canary byte is untouched; its visible digest is compared
+with a harness-local conversion of the XRGB frame, not the adapter's converter.
+
+`lf_native_reference` is a separate executable that links only the native
+`Glueyneo::glueyneo` surface. It runs the same six-frame schedule through
+`gn_load_mvs_v3`, `gn_set_mvs_inputs` and `gn_mvs_advance_frame_v1` and writes
+the same trace schema. `lf_compare.py` parses both files strictly, requires
+contiguous records and a positive advance count, and compares the shared guest
+visible fields, the XRGB and RGB24 visible digests, the delivered audio digest,
+the cumulative elapsed cycles and the SRAM record exactly.
+
+Run the lane with:
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_sequence$' --output-on-failure
+ctest --preset sdk-debug -R '^lf_harness_native_reference$' --output-on-failure
+```
+
+Both CTests carry the `libfuturo` label and serialize on the `lf_harness_exec`
+resource lock. The native reference proves the adapter does not distort native
+guest-visible output; it is not a second emulator and it is not a hardware
+oracle. It shares the native core by design, so it does not establish hardware
+truth.
+
+### Fresh-process continuation
+
+`lf_harness_process` runs a bounded Python supervisor over three distinct child
+processes and never treats a same-process comparison as continuation evidence.
+
+For the GNST snapshot channel the exporter loads the public fixture, holds
+`P1 A` for two prefix frames and writes `snapshot.bin`; the control runs the
+full six-frame schedule into `witness.trace`; the importer loads the fixture,
+restores the snapshot before any continuation frame and writes `resumed.trace`.
+The supervisor requires distinct PIDs, an importer start at or after the
+exporter finish, the exact snapshot size from `meta.json`, and exact equality
+of the four resumed advance records against witness records 2-5 on status,
+requested/actual/overshoot work units, sampled buttons, video and audio
+validity, video extent, audio samples, stop reason and both digests. The
+provider resets `units`, `core_ticks` and `core_ticks_valid` on restore, so
+those three progress counters are excluded from the projection. The GNST
+comparison includes audio continuation.
+
+For the GNSV durable-save channel the exporter holds `P1 A` for one frame,
+exports the exact 65,632-byte `GNSV v1` envelope to `save.bin`, stages and reads
+it back, acks it and destroys; the control holds `P1 A` for one frame and writes
+the four continuation records; the importer calls `lf_save_import` (the native
+baseline import) before any guest execution, releases the input and writes the
+four continuation records. The supervisor compares only status,
+requested/actual/overshoot work units, sampled buttons, stop reason and the six
+SRAM bytes observed from the imported payload, the control's export and the
+resumed instance. The video digest is recorded as a static-fixture invariant,
+not a continuation claim, and audio is never compared for this channel. The
+durable save restores the SRAM payload; it does not restore converter history or
+a full continuation state.
+
+Every process mode destroys through `gn_lf_destroy_checked_v1` with
+`GN_LF_LIFECYCLE_ALLOW_DISCARD` and `host_work_resolved=1`, asserts `LF_OK` and
+records `discarded_pending` in `meta.json`. The GNST exporter, control and
+importer each write guest SRAM and never ack, so all three report
+`discarded_pending == 1`. For GNSV the exporter acks before destroy and reports
+`0`, the control writes guest SRAM and reports `1`, and the importer's baseline
+import plus zero-input continuation frames report `0`.
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_process$' --output-on-failure
+```
+
+The child processes run without a shell under wall, CPU and output limits with
+`start_new_session` and process-group kill on timeout. The supervisor owns a
+`0o700` temporary directory; snapshot, save and trace files are created
+exclusively with `O_CREAT|O_EXCL|O_NOFOLLOW` and mode `0o600`, and a non-regular
+or symlinked file is rejected before it is read.
+
+### Two-instance isolation
+
+`lf_harness_two_instance` creates two provider instances in one process. Each
+runs three zero-input solo frames; then two fresh instances repeat the first two
+frames interleaved, and the driver requires each interleaved trace to equal the
+corresponding solo records exactly, including the progress counters, video and
+audio digests. The first interleaved instance is destroyed after the shared
+prefix, and the surviving instance must still advance and match its solo third
+record. Zero input keeps the guest from dirtying SRAM, so the stock destroy is
+the correct lifecycle call.
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_two_instance$' --output-on-failure
+```
+
+Both CTests carry the `libfuturo` label and serialize on the `lf_harness_exec`
+resource lock.
+
+### Exact-failure mutants
+
+`lf_harness_mutants` runs the unmutated harness and four test-only mutant
+executables. Each mutant compiles the same harness sources with `adapter.c` and
+one `GN_LF_MUTANT_*` macro; the installed provider compiles none of them and is
+behaviorally unchanged. The supervisor requires exit 1, exactly one failed
+assertion at the named ID, an expected/observed pair that differs, exactly one
+`1 Tests 1 Failures 0 Ignored` summary and a positive assertion denominator. A
+nonzero exit or `WILL_FAIL` alone is not accepted.
+
+| Mutant | Macro | Required failing assertion |
+|--------|-------|----------------------------|
+| `swap_rb` | `GN_LF_MUTANT_SWAP_RB` | `lf_harness.rgb24.video-digest` |
+| `capacity_samples` | `GN_LF_MUTANT_CAPACITY_SAMPLES` | `lf_harness.advance.short-audio-capacity` |
+| `ack_inside_copy` | `GN_LF_MUTANT_ACK_INSIDE_COPY` | `lf_harness.save.pending-after-copy` |
+| `ignored_stride` | `GN_LF_MUTANT_IGNORED_STRIDE` | `lf_harness.rgb24.stride-padding` |
+
+The public save fixture renders an all-black frame, so a pure red/blue channel
+swap would be unobservable. The `swap_rb` mutant target therefore compiles the
+fixture with a mutant-only red palette landmark; the unmutated public bundle
+bytes and their recorded identity are unchanged. Run the mutant supervisor with:
+
+```sh
+ctest --preset sdk-debug -R '^lf_harness_mutants$' --output-on-failure
+```
+
+### Link audit
+
+`libfuturo_link_audit` inspects the built provider library and both harness
+executables. It requires the provider's exported symbol set to be exactly the
+frozen `gn_lf_*` names, rejects every bare `lf_*`, native `gn_*`, zlib
+(`inflate`/`deflate`/`crc32`), `gn_mvs_archive_*`, `gn_test_*` and `owned_cpu_*`
+export, and runs synthetic leak sets through the same `check_provider_names`
+helper as negative controls. It also requires the harness executable's
+undefined `gn_*` imports to be only `gn_lf_*`, and the native reference to
+import no `gn_lf_*` name. A comment- and literal-aware source audit rejects
+`adapter_private.h`, provider test hooks and `GLUEYNEO_SDK_TEST_HOOKS` in
+`tests/libfuturo`, and rejects `gn_lf_` references in the native-reference
+sources. When `nm` is unavailable (including Windows), the source half still
+runs and the symbol half is recorded as unsupported; the CTest then exits 77.
+
+```sh
+ctest --preset sdk-debug -R '^libfuturo_link_audit$' --output-on-failure
+```
+
+### Opt-in private Last Blade 2 wrapper
+
+`tests/sdk/run_lf_harness_private.py` is the only route for private Last Blade 2
+evidence. It is never a CI dependency and no CI job supplies private media. Both
+input ZIP spans must resolve inside the ignored `<root>/local` tree; a symlink,
+non-regular file, missing file or file above 64 MiB is refused. The wrapper
+creates `<root>/local/qualification/20-lf-harness-<run-id>/` at `0o700` and every
+file at `0o600` with exclusive creation and `O_NOFOLLOW` where the platform
+provides it. Child output is redacted with `tools/private_paths.py` and scanned
+before any write; a surviving private path refuses the write.
+
+The wrapper runs the built `lf_harness` `private-zip` mode, which loads a BIOS
+span and a PROGRAM span through the proposed `lf_load_v2` dispatcher (the
+installed `gn_lf_load_multi` route), runs a deterministic eight-frame
+Coin1/P1 Start/P1 A schedule, captures and restores a snapshot, exports and acks
+a save through the host model, and destroys through the checked lifecycle. The
+console prints only `lf-harness-private` and `pass`, `fail` or
+`blocked_or_unknown`.
+
+The local receipt records the outcome, case inventory, assertion count, source
+revision, provider and harness SHA-256, trace SHA-256 and the unadmitted booleans
+from `git check-ignore` (must succeed), `git ls-files --error-unmatch` (must
+fail) and the bounded
+`python3 tools/public_content.py --root . --history-base <compiled revision>`
+scan (must pass). The scan is bounded to commits new since the compiled source
+revision, matching the lane invocation; the unbounded full-history scan exceeds
+the frozen history budget on a full clone. If the compiled revision cannot be
+resolved, the history proof is recorded as `blocked_or_unknown` rather than
+promoted to a pass. No private path, media hash or media byte enters a tracked
+file.
+
+```sh
+python3 tests/sdk/run_lf_harness_private.py \
+  --root . --run-id local-check \
+  --game local/lastblad.zip --bios local/neogeo.zip
+```
+
+`libfuturo_harness_private` is the always-on control. It runs without any
+private media and proves the refusal, permission, redaction and path-free
+console behavior. Windows does not model POSIX group/other permission bits, so
+the exact `0o700`/`0o600` assertions and the POSIX symlink control are gated to
+hosts that enforce them; exclusive creation is still asserted everywhere and
+the private receipt records `posix_mode_bits`.
+
+```sh
+ctest --preset sdk-debug -R '^libfuturo_harness_private$' --output-on-failure
+```
+
+### Evidence receipt
+
+`libfuturo_harness_evidence` composes `evidence/sdk/libfuturo-harness.json`
+from the lane's existing `--json` result files through the `lf_harness_results`
+CTest fixture; it never re-runs a driver. `libfuturo_harness_receipt` validates
+the tracked receipt without current build artifacts. It verifies the recorded
+source revision strictly when that revision is an ancestor of the checked head,
+and falls back to checked-head byte verification with an `unverifiable` history
+note on a depth-1 clone or a squash-merged branch. A byte mismatch fails closed.
+The receipt is point-in-time: a later phase that changes a recorded source path
+must regenerate it or record an explicit supersession.
+
+```sh
+python3 tests/sdk/collect_lf_evidence.py --root . --build-dir build/sdk-debug \
+  --results-dir build/sdk-debug/lf-results \
+  --output evidence/sdk/libfuturo-harness.json
+python3 tests/sdk/collect_lf_evidence.py --check \
+  --receipt evidence/sdk/libfuturo-harness.json
+ctest --preset sdk-debug -R '^libfuturo_harness_(evidence|receipt)$' --output-on-failure
+```
+
+The always-on `libfuturo` lane is exactly 31 tests: `libfuturo_abi_drift`,
+`libfuturo_contract`, `libfuturo_contract_diff`,
+`libfuturo_failed_load_preservation`, `libfuturo_harness_evidence`,
+`libfuturo_harness_private`, `libfuturo_harness_receipt`,
+`libfuturo_header_contract`, `libfuturo_host_closure`, `libfuturo_lifecycle`,
+`libfuturo_link_audit`, `libfuturo_load_contract`, `libfuturo_load_multi`,
+`libfuturo_parser_shared`, `libfuturo_play_advance_limits`,
+`libfuturo_play_audio`, `libfuturo_play_input`, `libfuturo_play_smoke`,
+`libfuturo_play_status`, `libfuturo_play_time`, `libfuturo_play_video`,
+`libfuturo_save_lifecycle`, `libfuturo_save_snapshot`,
+`libfuturo_save_stock`, `libfuturo_save_topology`,
+`libfuturo_writable_storage`, `lf_harness_mutants`,
+`lf_harness_native_reference`, `lf_harness_process`, `lf_harness_sequence` and
+`lf_harness_two_instance`. `libfuturo_pin_conformance` and
+`libfuturo_contract_conformance` keep the `opt-in` label and are excluded with
+`-LE opt-in`.
 
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
@@ -195,10 +574,10 @@ python3 tools/verify_sdk.py --suite save
 ```
 
 The route selects exactly `sdk_save_api`, `sdk_save_receipts`,
-`sdk_save_lifecycle`, and `sdk_save_registration` on every supported native
-build. Darwin additionally runs `sdk_save_process`, `sdk_save_host_faults`,
-and `sdk_save_recovery`. A missing, extra, duplicate, skipped-on-Darwin, or
-zero-assertion case fails. The route binds its result to the source/build
+`sdk_save_lifecycle`, `sdk_save_restore_modes`, and `sdk_save_registration`
+on every supported native build. Darwin additionally runs `sdk_save_process`,
+`sdk_save_host_faults`, and `sdk_save_recovery`. A missing, extra, duplicate,
+skipped-on-Darwin, or zero-assertion case fails. The route binds its result to the source/build
 identity, records the observed host qualification, and runs the existing
 four-document checker with measured values plus omission/contradiction
 controls. The shared portable and Darwin contract checks cover 13 table

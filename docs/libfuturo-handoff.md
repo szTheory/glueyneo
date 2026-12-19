@@ -15,6 +15,14 @@ playing Glueyneo. This handoff is provider-facing documentation for the native C
 API; it is not a replacement for the Libretro adapter and does not qualify
 libfuturo gameplay.
 
+**Supersession:** this handoff remains the pinned contract description of the
+libfuturo interface and the provider mapping. For the installed-adoption path,
+read [libfuturo-integration.md](libfuturo-integration.md); it covers linking
+`Glueyneo::libfuturo`, applying `tests/libfuturo/glueyneo-contract.diff`,
+choosing a configuration and starting from the shipped consumer example. For
+the explicit supported, tested, unimplemented and unqualified capabilities,
+read the claims matrix in [libfuturo-profile.md](libfuturo-profile.md). This handoff does not claim that libfuturo supports Glueyneo.
+
 ## 1. Pinned libfuturo interface
 
 `libfuturo@3986194fecd41c8e45f7cf0e6d9f2b618898d567:include/libfuturo/libfuturo.h`
@@ -186,11 +194,17 @@ acknowledgments.
 | `lf_get_snapshot_size` | `gn_state_capacity_v1`. | Snapshot compatibility identity. |
 | `lf_capture_snapshot` | `gn_state_capture_v1`. | Snapshot compatibility identity. |
 | `lf_restore_snapshot` | `gn_state_restore_v1`. | Snapshot compatibility identity. |
-| `lf_copy_media` | `gn_mvs_save_export_v1`; the exported span is the 65,632-byte GNSV v1 envelope (96-byte header plus 65,536-byte battery SRAM payload) with the provider-defined span identity `glueyneo-mvs-sram-v1` (the native query exposes only the 32-byte `media_identity_sha256`, not that string); derive a profile-defined `guest_generation` from `gn_mvs_save_query_v1`'s `save_id` and the `load_generation` returned in `gn_mvs_save_receipt_v1` by `gn_mvs_save_export_v1`. | **Save topology**. |
+| `lf_copy_media` | `gn_mvs_save_export_v1`; the exported span is the 65,632-byte GNSV v1 envelope (96-byte header plus 65,536-byte battery SRAM payload) with the provider-defined span identity `glueyneo-mvs-sram-v1` (the native query exposes only the 32-byte `media_identity_sha256`, not that string). Because the stock copy is a native export, it advances export lineage and supersedes an unconsumed extension receipt; a host must not interleave it with the extension export/ack flow. The provider's `guest_generation` is a per-load payload-change counter, not a native identity: it starts at 1 after each load, the first observation after load establishes the mirror without incrementing, it increments by exactly one when the observed 65,536-byte SRAM payload differs from the retained per-instance mirror, stays unchanged when the bytes are identical, and saturates at `UINT64_MAX`. It is independent of the native `save_id` and the receipt's `load_generation`. | **Save topology**. |
 | `lf_import_media` | `gn_mvs_save_import_baseline_v1`. | **Save topology**. |
 | `lf_create` | `gn_create`. | None. |
 | `lf_destroy` | `gn_destroy_checked_v1` with a host work-resolution policy. | **Lifecycle policy**. |
 | `lf_status` | `gn_status`, `gn_mvs_save_reason`, `gn_state_reason`. | **Error detail**. |
+
+The frozen effective configuration, the `(operation, status, reason)`
+postcondition table and the save-topology rules are in
+[`docs/libfuturo-profile.md`](libfuturo-profile.md). The exact header, struct
+and constant changes for the eight extensions are in
+[`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md).
 
 ## 10. Required libfuturo-side extensions
 
@@ -211,6 +225,12 @@ Name these explicitly in any libfuturo plan:
 7. **Error detail**: the coarse `lf_status` cannot carry save and state reasons.
 8. **Lifecycle policy**: checked unload/destroy host-work resolution has no
    `lf_*` equivalent.
+
+The patch-ready form of all eight changes, including valid ranges, failure
+behavior and postconditions, is in
+[`docs/libfuturo-extension-proposal.md`](libfuturo-extension-proposal.md). The
+provider profile and postcondition table are in
+[`docs/libfuturo-profile.md`](libfuturo-profile.md).
 
 ## 11. Out of scope
 

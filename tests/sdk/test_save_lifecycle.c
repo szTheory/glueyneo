@@ -88,6 +88,249 @@ static int lifecycle_pending(const gn_instance *instance) {
         info.dirty != 0u;
 }
 
+/* GNST MVS layout: 72-byte file header, 8-byte CPU section header, 152-byte
+ * CPU payload, 8-byte memory section header, then work RAM, backup RAM,
+ * palette RAM and video RAM words. The public fixture has 65,536-byte work
+ * RAM, so the backup-RAM slice is [65776, 131312). */
+enum {
+    RESTORE_MODES_MEMORY_HEADER_OFFSET = 232u,
+    RESTORE_MODES_MEMORY_SECTION_ID = 2u,
+    RESTORE_MODES_WORK_RAM_BYTES = 65536u,
+    RESTORE_MODES_SRAM_OFFSET = 65776u,
+    RESTORE_MODES_SRAM_END = 131312u
+};
+
+static uint32_t restore_modes_read_u32(const uint8_t *bytes) {
+    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |
+           ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
+}
+
+static void restore_modes_v1_equivalence(void) {
+    SDK_CASE("save.restore-modes.v1-equivalence");
+    gn_instance *producer = NULL;
+    gn_instance *v1_peer = NULL;
+    gn_instance *v2_peer = NULL;
+    uint8_t *state_a = NULL;
+    size_t state_a_size = 0u;
+    uint8_t *saved_input = NULL;
+    uint8_t *v1_state = NULL;
+    size_t v1_size = 0u;
+    uint8_t *v2_state = NULL;
+    size_t v2_size = 0u;
+    uint8_t sram[SAVE_FIXTURE_OUTPUT_COUNT];
+    gn_state_detail_v1 detail;
+
+    SDK_CHECK_TRUE("save.restore-modes.producer-load",
+                   save_fixture_load(&producer));
+    SDK_CHECK_TRUE("save.restore-modes.v1-peer-load",
+                   save_fixture_load(&v1_peer));
+    SDK_CHECK_TRUE("save.restore-modes.v2-peer-load",
+                   save_fixture_load(&v2_peer));
+    if (producer == NULL || v1_peer == NULL || v2_peer == NULL) goto cleanup;
+    SDK_CHECK_TRUE("save.restore-modes.guest-a",
+                   save_fixture_run_guest(producer, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_TRUE("save.restore-modes.sram-a",
+                   save_fixture_read_sram(producer, sram) &&
+                   memcmp(sram, saved_a, sizeof(saved_a)) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.capture-a",
+                   save_fixture_capture(producer, &state_a, &state_a_size));
+    if (state_a == NULL || state_a_size == 0u) goto cleanup;
+    saved_input = (uint8_t *)malloc(state_a_size);
+    SDK_CHECK_TRUE("save.restore-modes.input-copy", saved_input != NULL);
+    if (saved_input == NULL) goto cleanup;
+    memcpy(saved_input, state_a, state_a_size);
+
+    SDK_CHECK_STATUS("save.restore-modes.v1-restore", GN_STATUS_OK,
+                     gn_state_restore_v1(v1_peer, state_a, state_a_size,
+                         &detail, sizeof(detail)));
+    SDK_CHECK_TRUE("save.restore-modes.v1-capture",
+                   save_fixture_capture(v1_peer, &v1_state, &v1_size));
+    SDK_CHECK_TRUE("save.restore-modes.v1-equal-a",
+                   v1_state != NULL && v1_size == state_a_size &&
+                   memcmp(v1_state, state_a, state_a_size) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.v1-sram-a",
+                   save_fixture_read_sram(v1_peer, sram) &&
+                   memcmp(sram, saved_a, sizeof(saved_a)) == 0);
+
+    SDK_CHECK_STATUS("save.restore-modes.v2-historical-restore", GN_STATUS_OK,
+                     gn_state_restore_v2(v2_peer, state_a, state_a_size,
+                         GN_STATE_RESTORE_HISTORICAL_SRAM, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_TRUE("save.restore-modes.v2-historical-capture",
+                   save_fixture_capture(v2_peer, &v2_state, &v2_size));
+    SDK_CHECK_TRUE("save.restore-modes.v2-historical-equal-a",
+                   v2_state != NULL && v2_size == state_a_size &&
+                   memcmp(v2_state, state_a, state_a_size) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.v2-historical-sram-a",
+                   save_fixture_read_sram(v2_peer, sram) &&
+                   memcmp(sram, saved_a, sizeof(saved_a)) == 0);
+
+    SDK_CHECK_STATUS("save.restore-modes.unknown-mode-rejected",
+                     GN_STATUS_INVALID_ARGUMENT,
+                     gn_state_restore_v2(v2_peer, state_a, state_a_size,
+                         (gn_state_restore_mode_v1)3, &detail,
+                         sizeof(detail)));
+    SDK_CHECK_U64("save.restore-modes.unknown-mode-reason",
+                  GN_STATE_REASON_INVALID_ARGUMENT, detail.reason);
+    SDK_CHECK_TRUE("save.restore-modes.unknown-mode-preserves-state",
+                   lifecycle_state_equal(v2_peer, v2_state, v2_size));
+    SDK_CHECK_TRUE("save.restore-modes.input-unchanged",
+                   memcmp(state_a, saved_input, state_a_size) == 0);
+cleanup:
+    free(state_a);
+    free(saved_input);
+    free(v1_state);
+    free(v2_state);
+    gn_destroy(producer);
+    gn_destroy(v1_peer);
+    gn_destroy(v2_peer);
+}
+
+static void restore_modes_preserve_current_distinctness(void) {
+    SDK_CASE("save.restore-modes.preserve-current-distinct");
+    gn_instance *instance = NULL;
+    uint8_t *state_a = NULL;
+    size_t state_a_size = 0u;
+    uint8_t *state_b = NULL;
+    size_t state_b_size = 0u;
+    uint8_t *saved_input = NULL;
+    uint8_t *captured = NULL;
+    size_t captured_size = 0u;
+    uint8_t sram[SAVE_FIXTURE_OUTPUT_COUNT];
+    gn_mvs_save_detail_v1 save_detail;
+    gn_state_detail_v1 state_detail;
+    gn_mvs_save_receipt_v1 receipt_before;
+    gn_mvs_save_receipt_v1 receipt_after;
+    gn_mvs_save_info_v1 info;
+
+    SDK_CHECK_TRUE("save.restore-modes.preserve.load",
+                   save_fixture_load(&instance));
+    if (instance == NULL) goto cleanup;
+    SDK_CHECK_STATUS("save.restore-modes.preserve.scope", GN_STATUS_OK,
+                     save_fixture_scope(instance, 95u, &save_detail));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.guest-a",
+                   save_fixture_run_guest(instance, GN_MVS_INPUT_P1_A));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.sram-a",
+                   save_fixture_read_sram(instance, sram) &&
+                   memcmp(sram, saved_a, sizeof(saved_a)) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.preserve.capture-a",
+                   save_fixture_capture(instance, &state_a, &state_a_size));
+    SDK_CHECK_STATUS("save.restore-modes.preserve.reset-before-b", GN_STATUS_OK,
+                     gn_reset(instance));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.guest-b",
+                   save_fixture_run_guest(instance, GN_MVS_INPUT_P1_B));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.sram-b",
+                   save_fixture_read_sram(instance, sram) &&
+                   memcmp(sram, saved_b, sizeof(saved_b)) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.preserve.capture-b",
+                   save_fixture_capture(instance, &state_b, &state_b_size));
+    if (state_a == NULL || state_b == NULL || state_a_size == 0u ||
+        state_b_size != state_a_size)
+        goto cleanup;
+    saved_input = (uint8_t *)malloc(state_a_size);
+    SDK_CHECK_TRUE("save.restore-modes.preserve.input-copy",
+                   saved_input != NULL);
+    if (saved_input == NULL) goto cleanup;
+    memcpy(saved_input, state_a, state_a_size);
+
+    SDK_CHECK_U64("save.restore-modes.preserve.memory-section-id",
+                  RESTORE_MODES_MEMORY_SECTION_ID,
+                  restore_modes_read_u32(
+                      state_a + RESTORE_MODES_MEMORY_HEADER_OFFSET));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.capacity-covers-sram",
+                   state_a_size >= RESTORE_MODES_SRAM_END &&
+                   restore_modes_read_u32(
+                       state_a + RESTORE_MODES_MEMORY_HEADER_OFFSET + 4u) >=
+                       RESTORE_MODES_WORK_RAM_BYTES +
+                           (RESTORE_MODES_SRAM_END - RESTORE_MODES_SRAM_OFFSET));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.sram-slice-is-b",
+                   memcmp(state_b + RESTORE_MODES_SRAM_OFFSET,
+                          state_a + RESTORE_MODES_SRAM_OFFSET,
+                          RESTORE_MODES_SRAM_END - RESTORE_MODES_SRAM_OFFSET) != 0);
+
+    SDK_CHECK_STATUS("save.restore-modes.preserve.export-before", GN_STATUS_OK,
+                     lifecycle_export(instance, &receipt_before));
+    SDK_CHECK_STATUS("save.restore-modes.preserve.restore", GN_STATUS_OK,
+                     gn_state_restore_v2(instance, state_a, state_a_size,
+                         GN_STATE_RESTORE_PRESERVE_CURRENT_SRAM,
+                         &state_detail, sizeof(state_detail)));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.sram-still-b",
+                   save_fixture_read_sram(instance, sram) &&
+                   memcmp(sram, saved_b, sizeof(saved_b)) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.preserve.capture",
+                   save_fixture_capture(instance, &captured, &captured_size));
+    SDK_CHECK_TRUE("save.restore-modes.preserve.non-sram-prefix",
+                   captured != NULL && captured_size == state_a_size &&
+                   memcmp(captured, state_a, RESTORE_MODES_SRAM_OFFSET) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.preserve.non-sram-suffix",
+                   captured != NULL && captured_size == state_a_size &&
+                   memcmp(captured + RESTORE_MODES_SRAM_END,
+                          state_a + RESTORE_MODES_SRAM_END,
+                          state_a_size - RESTORE_MODES_SRAM_END) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.preserve.sram-slice-unchanged",
+                   captured != NULL && captured_size == state_b_size &&
+                   memcmp(captured + RESTORE_MODES_SRAM_OFFSET,
+                          state_b + RESTORE_MODES_SRAM_OFFSET,
+                          RESTORE_MODES_SRAM_END -
+                              RESTORE_MODES_SRAM_OFFSET) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.preserve.input-unchanged",
+                   memcmp(state_a, saved_input, state_a_size) == 0);
+    SDK_CHECK_STATUS("save.restore-modes.preserve.old-receipt-rejected",
+                     GN_STATUS_INVALID_STATE,
+                     gn_mvs_save_ack_v1(instance, &receipt_before,
+                         sizeof(receipt_before), &save_detail,
+                         sizeof(save_detail)));
+    SDK_CHECK_U64("save.restore-modes.preserve.stale-reason",
+                  GN_MVS_SAVE_REASON_STALE_RECEIPT, save_detail.reason);
+    SDK_CHECK_STATUS("save.restore-modes.preserve.query", GN_STATUS_OK,
+                     save_fixture_query(instance, &info, &save_detail));
+    SDK_CHECK_U64("save.restore-modes.preserve.dirty", 1u, info.dirty);
+    SDK_CHECK_STATUS("save.restore-modes.preserve.export-after", GN_STATUS_OK,
+                     lifecycle_export(instance, &receipt_after));
+    SDK_CHECK_U64("save.restore-modes.preserve.branch-advanced",
+                  receipt_before.restore_branch + 1u,
+                  receipt_after.restore_branch);
+
+    free(captured);
+    captured = NULL;
+    captured_size = 0u;
+    SDK_CHECK_STATUS("save.restore-modes.historical.export-before",
+                     GN_STATUS_OK,
+                     lifecycle_export(instance, &receipt_before));
+    SDK_CHECK_STATUS("save.restore-modes.historical.restore", GN_STATUS_OK,
+                     gn_state_restore_v2(instance, state_a, state_a_size,
+                         GN_STATE_RESTORE_HISTORICAL_SRAM, &state_detail,
+                         sizeof(state_detail)));
+    SDK_CHECK_TRUE("save.restore-modes.historical.sram-a",
+                   save_fixture_read_sram(instance, sram) &&
+                   memcmp(sram, saved_a, sizeof(saved_a)) == 0);
+    SDK_CHECK_TRUE("save.restore-modes.historical.full-equal-a",
+                   lifecycle_state_equal(instance, state_a, state_a_size));
+    SDK_CHECK_TRUE("save.restore-modes.historical.input-unchanged",
+                   memcmp(state_a, saved_input, state_a_size) == 0);
+    SDK_CHECK_STATUS("save.restore-modes.historical.old-receipt-rejected",
+                     GN_STATUS_INVALID_STATE,
+                     gn_mvs_save_ack_v1(instance, &receipt_before,
+                         sizeof(receipt_before), &save_detail,
+                         sizeof(save_detail)));
+    SDK_CHECK_U64("save.restore-modes.historical.stale-reason",
+                  GN_MVS_SAVE_REASON_STALE_RECEIPT, save_detail.reason);
+    SDK_CHECK_STATUS("save.restore-modes.historical.query", GN_STATUS_OK,
+                     save_fixture_query(instance, &info, &save_detail));
+    SDK_CHECK_U64("save.restore-modes.historical.dirty", 1u, info.dirty);
+    SDK_CHECK_STATUS("save.restore-modes.historical.export-after", GN_STATUS_OK,
+                     lifecycle_export(instance, &receipt_after));
+    SDK_CHECK_U64("save.restore-modes.historical.branch-advanced",
+                  receipt_before.restore_branch + 1u,
+                  receipt_after.restore_branch);
+cleanup:
+    free(state_a);
+    free(state_b);
+    free(saved_input);
+    free(captured);
+    gn_destroy(instance);
+}
+
 static void lifecycle_repeated_baseline_import_before_guest(void) {
     SDK_CASE("save.lifecycle.repeated-baseline-import-before-guest");
     gn_instance *target = NULL;
@@ -978,6 +1221,9 @@ static void run_suite(const char *suite) {
             RUN_TEST(lifecycle_restore_rollback_and_staging_oom);
             RUN_TEST(lifecycle_checked_barriers_and_input_aliases);
         }
+    } else if (strcmp(suite, "restore-modes") == 0) {
+        RUN_TEST(restore_modes_v1_equivalence);
+        RUN_TEST(restore_modes_preserve_current_distinctness);
     } else {
         (void)fprintf(stderr, "unknown sdk save lifecycle suite: %s\n", suite);
         invalid_suite = 1;
@@ -993,7 +1239,7 @@ static void run_suite(const char *suite) {
 int main(int argc, char **argv) {
     if (argc != 2) {
         (void)fprintf(stderr,
-                      "usage: sdk_save_lifecycle_test <repeat-import|lifecycle>\n");
+                      "usage: sdk_save_lifecycle_test <repeat-import|lifecycle|restore-modes>\n");
         return 2;
     }
     run_suite(argv[1]);

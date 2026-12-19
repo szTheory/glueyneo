@@ -82,7 +82,8 @@ class ConsumerVersionTest(unittest.TestCase):
             (source / ".release-please-manifest.json").write_text('{".":"9.8.7"}\n')
             for name in (
                 "tests/consumers/CMakeLists.txt", "tests/consumers/header.cpp",
-                "tests/consumers/sound_consumer.c", "examples/diagnostic.c",
+                "tests/consumers/sound_consumer.c", "tests/consumers/libfuturo_consumer.c",
+                "examples/diagnostic.c",
                 "examples/continuation.c", "examples/persistence.c",
                 "examples/persistence_host.c", "examples/persistence_host.h",
                 "tests/fixture/public_sound_guest.c",
@@ -98,7 +99,8 @@ class ConsumerVersionTest(unittest.TestCase):
             package = work / "package"
             package.mkdir()
             (package / "GlueyneoConfig.cmake").write_text(
-                "add_library(Glueyneo::glueyneo INTERFACE IMPORTED)\n")
+                "add_library(Glueyneo::glueyneo INTERFACE IMPORTED)\n"
+                "add_library(Glueyneo::libfuturo INTERFACE IMPORTED)\n")
             for version, succeeds in (("9.8.7", True), ("9.8.8", False)):
                 with self.subTest(installed_version=version):
                     version_script = work / "version.cmake"

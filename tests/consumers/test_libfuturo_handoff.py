@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import private_paths  # noqa: E402
 
 HANDOFF = ROOT / "docs/libfuturo-handoff.md"
+INTEGRATION = ROOT / "docs/libfuturo-integration.md"
 README = ROOT / "README.md"
 TESTING = ROOT / "docs/testing.md"
 PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
@@ -36,6 +37,7 @@ FORBIDDEN_URL_FORMS = ("http://", "https://", "git@", "ssh://", "git://")
 class LibfuturoHandoffTests(unittest.TestCase):
     def setUp(self) -> None:
         self.text = HANDOFF.read_text(encoding="utf-8")
+        self.integration = INTEGRATION.read_text(encoding="utf-8")
 
     def test_pins_exact_libfuturo_revision(self) -> None:
         self.assertIn(PIN, self.text)
@@ -79,11 +81,22 @@ class LibfuturoHandoffTests(unittest.TestCase):
     def test_handoff_has_no_private_paths(self) -> None:
         private_paths.scan_public(self.text, (ROOT,))
         with self.assertRaises(private_paths.PrivatePathError):
-            private_paths.scan_public("owner path " + str(ROOT) + "/private.zip")
+            private_paths.scan_public("owner path " + str(ROOT) + "/private.zip",
+                                      (ROOT,))
 
     def test_readme_and_testing_link_handoff(self) -> None:
         self.assertIn("libfuturo-handoff", README.read_text(encoding="utf-8"))
         self.assertIn("libfuturo-handoff", TESTING.read_text(encoding="utf-8"))
+
+    def test_handoff_and_testing_point_to_the_integration_guide(self) -> None:
+        self.assertIn("libfuturo-integration.md", self.text)
+        self.assertIn("libfuturo-integration.md", TESTING.read_text(encoding="utf-8"))
+
+    def test_integration_guide_has_no_private_url_or_path(self) -> None:
+        for form in FORBIDDEN_URL_FORMS:
+            with self.subTest(form=form):
+                self.assertNotIn(form, self.integration)
+        private_paths.scan_public(self.integration, (ROOT,))
 
     def test_optional_libfuturo_checkout_matches_pin(self) -> None:
         root = os.environ.get("LIBFUTURO_ROOT")

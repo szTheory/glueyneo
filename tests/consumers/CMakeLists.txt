@@ -35,6 +35,19 @@ set_target_properties(glueyneo-installed-cxx PROPERTIES
   CXX_EXTENSIONS NO
 )
 
+# The relocated provider consumer is staged only by the package consumer case,
+# so guard it like the sanitizer runtime and keep the header smoke usable alone.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libfuturo_consumer.c")
+  add_executable(glueyneo-installed-libfuturo libfuturo_consumer.c)
+  target_link_libraries(glueyneo-installed-libfuturo PRIVATE Glueyneo::libfuturo)
+  target_compile_features(glueyneo-installed-libfuturo PRIVATE c_std_17)
+  set_target_properties(glueyneo-installed-libfuturo PROPERTIES
+    C_STANDARD 17
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+  )
+endif()
+
 # The sanitizer export control stages this separate C++17 loaded-media
 # consumer; generic package/docs projects may stage only the header smoke.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/sanitizer_runtime.cpp")

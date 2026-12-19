@@ -77,6 +77,16 @@ def sanitizer_failure_controls() -> None:
     colored_failure = ("The following tests FAILED:\r\n"
                        "\t\x1b[0;31m  1 - sdk_save_receipts (Failed)\x1b[0;0m\r\n")
     assert controls.sanitizer_failed_test_names(colored_failure, "") == ["sdk_save_receipts"]
+    aligned = ("Test project build\r\n"
+               "      Start  81: sdk_diagnostic\r\n"
+               " 1/13 Test  #81: sdk_diagnostic ...   Passed    0.02 sec\r\n"
+               "13/13 Test #101: sdk_save_lifecycle ...   Passed    0.03 sec\r\n")
+    assert controls.ctest_started_tests(aligned) == {"sdk_diagnostic", "sdk_save_lifecycle"}
+    assert [name for name, _ in controls.ctest_completed_tests(aligned)] == [
+        "sdk_diagnostic", "sdk_save_lifecycle"]
+    two_digit_failure = ("Test project build\r\n"
+                         " 1/13 Test  #81: sdk_diagnostic ... ***Failed 0.02 sec\r\n")
+    assert controls.sanitizer_failed_test_names(two_digit_failure, "") == ["sdk_diagnostic"]
     ansi_split_path = "/ho\x1b[31mme/synthetic-review-account/file.c\x1b[0m"
     assert verify_sdk.redacted_failure_diagnostic(ansi_split_path) == "[private-path-redacted]"
     assert controls._redacted_ctest_excerpt(ansi_split_path) == "[private-path-redacted]"
@@ -913,7 +923,7 @@ def mvs_lane_controls() -> None:
             return lane
 
     lane = collect(output_for(names))
-    assert (lane["ctest_cases"] == len(names) == 36
+    assert (lane["ctest_cases"] == len(names) == 37
             and lane["named_tests"] == names)
     assert lane["source_revision"] == identity["source_revision"]
     verify_sdk.validate_mvs_lane(lane, identity)
@@ -1124,7 +1134,7 @@ class MvsLaneTests(unittest.TestCase):
             "mvs_import_mutation", "mvs_callback_contract", "mvs_boot_checkpoint",
             "mvs_attract_predicate", "mvs_board_behavior",
             "mvs_board_io", "mvs_board_calendar", "mvs_board_sound",
-            "mvs_board_cartridge", "mvs_board_video",
+            "mvs_board_cartridge", "mvs_board_video", "mvs_bundle",
             "mvs_import_fuzz_corpus", "mvs_failure_diagnostics",
             "mvs_import_max_horizon", "mvs_input_observations", "public_sound_fixture",
             "sdk_sound_reference", "libretro_audio_contract",

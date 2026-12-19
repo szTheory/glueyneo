@@ -1,1247 +1,269 @@
 {
-  "base_revision": "d030ad1125610fb80ed829bdb3157e589289b53b",
+  "base_revision": "68a4558850544a95ead770ef5c6bc1e5312cea17",
   "rows": [
     {
-      "key": "source_revision",
-      "kind": "frontend_receipt",
-      "pin": "71dc4e77f0ddb72ddf0fdc5e9690971c987bfffdb69b895f23cc3c9b6237d7f3",
-      "revision": "cbcd28b763914144eaad15f554b022816ae269f6"
-    },
-    {
-      "key": "CR-01",
-      "kind": "review_citation",
-      "pin": "347ecdaaaac51452d85f2dfbdaeb4b744830d43df7c36583368eb849129b1f01",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "CR-02",
-      "kind": "review_citation",
-      "pin": "7e1455974b167c0e30759820ba76facf0adb7904779e826ed5869462495a711a",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "CR-03",
-      "kind": "review_citation",
-      "pin": "30f54324ed956270888d7f57b0a53b4ccab9fc269934ad8e6b8a527090354707",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "CR-04",
-      "kind": "review_citation",
-      "pin": "e63eaada502c38f9ddd561c0f2c3a44313a3e18602c4b409bcf09236464cf70d",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "CR-05",
-      "kind": "review_citation",
-      "pin": "d3e27fd49290800d6500415a99074c9c71aa712af6350d02971a92ab79f99621",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "CR-06",
-      "kind": "review_citation",
-      "pin": "896c59d71133d97359298fd584c72070c33a2eb5806f4baa8d785ed9f1619b4e",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "CR-07",
-      "kind": "review_citation",
-      "pin": "ccfedc746b3660dc7f0abd2c9563ad986267501126b865201d6974d033659b0e",
-      "revision": "45952598202a"
-    },
-    {
-      "key": "CR-08",
-      "kind": "review_citation",
-      "pin": "15b2cde39a1008cf3e19cabcd8c71f30fc5f6468a1aa4752e6392f957bb54519",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "CR-09",
-      "kind": "review_citation",
-      "pin": "e9bad20a1b83af3ea13b1957a0095c43ac058db952f3fd40eb205985a1b5375f",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "G10IN-01",
-      "kind": "review_citation",
-      "pin": "9d782a3e59e5c96689d2ed5f9662ae7388d9fefaaed11c76cf6451932db33999",
-      "revision": "f80ad8bbf104b9df6ada981b992c5f84a1f69f1e"
-    },
-    {
-      "key": "G10IN-02",
-      "kind": "review_citation",
-      "pin": "dea194fdc84718b442f66b6327b87fc4174c69f75af4c956270e225a74487e2a",
-      "revision": "f80ad8bbf104b9df6ada981b992c5f84a1f69f1e"
-    },
-    {
-      "key": "G10IN-03",
-      "kind": "review_citation",
-      "pin": "9253a4cdc481cea20ee6e1d3eb46d95be3dc8f7624c9d63e9a81340ef4e5eb26",
-      "revision": "f80ad8bbf104b9df6ada981b992c5f84a1f69f1e"
-    },
-    {
-      "key": "G11IN-01",
-      "kind": "review_citation",
-      "pin": "7867cd13a334f9a2f508e541fb14d7cbe0fdb3d6db6f265afcdad442d53a8099",
-      "revision": "e1274c28f8dab69ee1d0b8cb784ade1d092f3163"
-    },
-    {
-      "key": "G11IN-02",
-      "kind": "review_citation",
-      "pin": "4e4fe78894df8d8cacec02e1ed276e699aaebae0966fdc3412e75c4226dff12b",
-      "revision": "e1274c28f8dab69ee1d0b8cb784ade1d092f3163"
-    },
-    {
-      "key": "G11IN-03",
-      "kind": "review_citation",
-      "pin": "3de82542744d58a27e3d2c3f4e7997eb8e15f826fe56d03dd2606e7fb0a54899",
-      "revision": "e1274c28f8dab69ee1d0b8cb784ade1d092f3163"
-    },
-    {
-      "key": "G2CR-01",
-      "kind": "review_citation",
-      "pin": "be37b23ba5a5728c582fabf947810444a53cc728362d6c45df1d93d42e1641bc",
-      "revision": "3c5255e286b3f593b2c0cbc8aeaf36e0ea69263c"
-    },
-    {
-      "key": "G2CR-01",
-      "kind": "review_citation",
-      "pin": "be37b23ba5a5728c582fabf947810444a53cc728362d6c45df1d93d42e1641bc",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "G2CR-02",
-      "kind": "review_citation",
-      "pin": "bb6d645a2eb4dfdffe71de496293e187e036d222c5de028e67e5bba2a6b56094",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "G2CR-02",
-      "kind": "review_citation",
-      "pin": "bb6d645a2eb4dfdffe71de496293e187e036d222c5de028e67e5bba2a6b56094",
-      "revision": "8446d8d16705e3a47e56909603354379f1275daa"
-    },
-    {
-      "key": "G2IN-01",
-      "kind": "review_citation",
-      "pin": "9a11d09e30fcef9e26c7d0140737be4e8196293fd05acbc979336239e59c7fa0",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "G2IN-01",
-      "kind": "review_citation",
-      "pin": "9a11d09e30fcef9e26c7d0140737be4e8196293fd05acbc979336239e59c7fa0",
-      "revision": "c33c7c0cbbb5b61777eaad98dbcb371a3e67287d"
-    },
-    {
-      "key": "G2IN-02",
-      "kind": "review_citation",
-      "pin": "bd79aa248829b011db5c980e01f544cb565437b399a007beaac9afdd4bb61abe",
-      "revision": "013cd58cacaa9767948ddd6f269a901e5ce127d0"
-    },
-    {
-      "key": "G2IN-02",
-      "kind": "review_citation",
-      "pin": "bd79aa248829b011db5c980e01f544cb565437b399a007beaac9afdd4bb61abe",
-      "revision": "f783c73668b2cea08108d390b44025e9cfeb858c"
-    },
-    {
-      "key": "G2IN-03",
-      "kind": "review_citation",
-      "pin": "7da39b218bf6d204763fd58ed5eaa2249626e6ec09f278e09910a6c026a52260",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "G2IN-03",
-      "kind": "review_citation",
-      "pin": "7da39b218bf6d204763fd58ed5eaa2249626e6ec09f278e09910a6c026a52260",
-      "revision": "8446d8d16705e3a47e56909603354379f1275daa"
-    },
-    {
-      "key": "G2WR-01",
-      "kind": "review_citation",
-      "pin": "2e57f15cc0a633218c88ae822f44c52b46e40578453e8ec7fed47d65d253bbfd",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G2WR-01",
-      "kind": "review_citation",
-      "pin": "2e57f15cc0a633218c88ae822f44c52b46e40578453e8ec7fed47d65d253bbfd",
-      "revision": "97fbbdaa75120c27845b24679c3948e6206ec42f"
-    },
-    {
-      "key": "G2WR-02",
-      "kind": "review_citation",
-      "pin": "0ed3464421dc69d2b210611e9e2ceecafb2a1f933fbaf0a3b677e402666b1154",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "G2WR-02",
-      "kind": "review_citation",
-      "pin": "0ed3464421dc69d2b210611e9e2ceecafb2a1f933fbaf0a3b677e402666b1154",
-      "revision": "97fbbdaa75120c27845b24679c3948e6206ec42f"
-    },
-    {
-      "key": "G2WR-03",
-      "kind": "review_citation",
-      "pin": "aaacfd70d9292e913839ea8add6ac3c645c5d971591a58842329a4e32a042eb6",
-      "revision": "3c5255e286b3f593b2c0cbc8aeaf36e0ea69263c"
-    },
-    {
-      "key": "G2WR-03",
-      "kind": "review_citation",
-      "pin": "aaacfd70d9292e913839ea8add6ac3c645c5d971591a58842329a4e32a042eb6",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "G2WR-04",
-      "kind": "review_citation",
-      "pin": "cf588ab4d7ff373686e5b9ef37efba4d4c70e6e2798c8a82d0918ce17f2e47ba",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "G2WR-04",
-      "kind": "review_citation",
-      "pin": "cf588ab4d7ff373686e5b9ef37efba4d4c70e6e2798c8a82d0918ce17f2e47ba",
-      "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
-    },
-    {
-      "key": "G2WR-04",
-      "kind": "review_citation",
-      "pin": "cf588ab4d7ff373686e5b9ef37efba4d4c70e6e2798c8a82d0918ce17f2e47ba",
-      "revision": "c33c7c0cbbb5b61777eaad98dbcb371a3e67287d"
-    },
-    {
-      "key": "G2WR-05",
-      "kind": "review_citation",
-      "pin": "20f5184470aba8cf596ff5d37075771dc86278a4173343f0b6da6b66ad7286aa",
-      "revision": "15df7bc5d985f0d4d3e98628cb2307a66cabac98"
-    },
-    {
-      "key": "G2WR-05",
-      "kind": "review_citation",
-      "pin": "20f5184470aba8cf596ff5d37075771dc86278a4173343f0b6da6b66ad7286aa",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G2WR-06",
-      "kind": "review_citation",
-      "pin": "5add0156224287d40eb4b53c71c037170aee729e050603ed57764a8a3ede4e37",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G2WR-06",
-      "kind": "review_citation",
-      "pin": "5add0156224287d40eb4b53c71c037170aee729e050603ed57764a8a3ede4e37",
-      "revision": "f866fa49277abffad5ab2b811fc2d5d57934730f"
-    },
-    {
-      "key": "G3IN-01",
-      "kind": "review_citation",
-      "pin": "4cd204da6f0692596f9d125d724a39b73f3a0f088c5bd918a58508e82bf44e05",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G3IN-01",
-      "kind": "review_citation",
-      "pin": "4cd204da6f0692596f9d125d724a39b73f3a0f088c5bd918a58508e82bf44e05",
-      "revision": "c44cb0bd7ff459fca457c8f93c1e4be853c84803"
-    },
-    {
-      "key": "G3IN-02",
-      "kind": "review_citation",
-      "pin": "e49900eb277521601addbfccee5277812053f1cd67eb3c21aa229c16df890db5",
-      "revision": "3093ff80037ddef9ba6c9d05dc334296ed9a09f5"
-    },
-    {
-      "key": "G3IN-02",
-      "kind": "review_citation",
-      "pin": "e49900eb277521601addbfccee5277812053f1cd67eb3c21aa229c16df890db5",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G3IN-03",
-      "kind": "review_citation",
-      "pin": "6cf0f00b460a6502d999aa7aacd8b39ea2c74897ae50b828d8b0e1fa159be7f6",
-      "revision": "2587c6ea4704aba8312cff3b4a4c5f62c576224c"
-    },
-    {
-      "key": "G3IN-03",
-      "kind": "review_citation",
-      "pin": "6cf0f00b460a6502d999aa7aacd8b39ea2c74897ae50b828d8b0e1fa159be7f6",
-      "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
-    },
-    {
-      "key": "G3WR-01",
-      "kind": "review_citation",
-      "pin": "bc01634fee47b910a3ead4aa4c5e27b4774b958deac3f88ba2407732f3d32485",
-      "revision": "930be6b489dd71d48d7e2cbbbd4dc008b0f9267f"
-    },
-    {
-      "key": "G3WR-01",
-      "kind": "review_citation",
-      "pin": "bc01634fee47b910a3ead4aa4c5e27b4774b958deac3f88ba2407732f3d32485",
-      "revision": "f783c73668b2cea08108d390b44025e9cfeb858c"
-    },
-    {
-      "key": "G3WR-02",
-      "kind": "review_citation",
-      "pin": "87a9cba169d88e85d9e3c10d0005b17a9195f8fa1c2b755dd37c3e849e006f60",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G3WR-02",
-      "kind": "review_citation",
-      "pin": "87a9cba169d88e85d9e3c10d0005b17a9195f8fa1c2b755dd37c3e849e006f60",
-      "revision": "c44cb0bd7ff459fca457c8f93c1e4be853c84803"
-    },
-    {
-      "key": "G3WR-03",
-      "kind": "review_citation",
-      "pin": "4549da36a49947c072b042d2828c50c3af633dbfc803fbfe7b6ed365cf52b470",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G3WR-03",
-      "kind": "review_citation",
-      "pin": "4549da36a49947c072b042d2828c50c3af633dbfc803fbfe7b6ed365cf52b470",
-      "revision": "fa55fc2ffdb933a5d3a47e6ca74eeaad9ab0256c"
-    },
-    {
-      "key": "G3WR-04",
-      "kind": "review_citation",
-      "pin": "27a160f01c9bfc6a5ba4a0cd07c087ad647c637d969a93c63e3acbbd7b8fa589",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G3WR-04",
-      "kind": "review_citation",
-      "pin": "27a160f01c9bfc6a5ba4a0cd07c087ad647c637d969a93c63e3acbbd7b8fa589",
-      "revision": "930be6b489dd71d48d7e2cbbbd4dc008b0f9267f"
-    },
-    {
-      "key": "G3WR-05",
-      "kind": "review_citation",
-      "pin": "a24c7d63cf0cf4b946fe2315c3fa80e8e161323b7b2cc2070d119969de976545",
-      "revision": "492ec02dd46bee14dba19b9c142d6bfc9de8f5ef"
-    },
-    {
-      "key": "G3WR-05",
-      "kind": "review_citation",
-      "pin": "a24c7d63cf0cf4b946fe2315c3fa80e8e161323b7b2cc2070d119969de976545",
-      "revision": "58a3ba86a76cf85372f6499ac2e826890a61544a"
-    },
-    {
-      "key": "G4IN-01",
-      "kind": "review_citation",
-      "pin": "8505f57c133abdc4baeaf3d0dd200540a0498ec2a3d15564af7845e3d0617e28",
-      "revision": "856592e5ae89"
-    },
-    {
-      "key": "G4IN-01",
-      "kind": "review_citation",
-      "pin": "8505f57c133abdc4baeaf3d0dd200540a0498ec2a3d15564af7845e3d0617e28",
-      "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
-    },
-    {
-      "key": "G4IN-02",
-      "kind": "review_citation",
-      "pin": "30cf4584393f418d39f8f2e38118717b3cff54e1e0ab58a02eb1316de5216279",
-      "revision": "856592e5ae89"
-    },
-    {
-      "key": "G4IN-02",
-      "kind": "review_citation",
-      "pin": "30cf4584393f418d39f8f2e38118717b3cff54e1e0ab58a02eb1316de5216279",
-      "revision": "f783c73668b2cea08108d390b44025e9cfeb858c"
-    },
-    {
-      "key": "G4IN-03",
-      "kind": "review_citation",
-      "pin": "9926f1f5cd2e7840dd881935226162d9fd953d5f4a0a46bbd5935d874a2b0b71",
-      "revision": "856592e5ae89"
-    },
-    {
-      "key": "G4IN-03",
-      "kind": "review_citation",
-      "pin": "9926f1f5cd2e7840dd881935226162d9fd953d5f4a0a46bbd5935d874a2b0b71",
-      "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
-    },
-    {
-      "key": "G4WR-01",
-      "kind": "review_citation",
-      "pin": "2559d205a9245e35da50d5abf3e45ecee3dcea072f37f5626657c1bea9d3e42d",
-      "revision": "856592e5ae89"
-    },
-    {
-      "key": "G4WR-01",
-      "kind": "review_citation",
-      "pin": "2559d205a9245e35da50d5abf3e45ecee3dcea072f37f5626657c1bea9d3e42d",
-      "revision": "f783c73668b2cea08108d390b44025e9cfeb858c"
-    },
-    {
-      "key": "G4WR-02",
-      "kind": "review_citation",
-      "pin": "ef1328a71a644c29652faac6e0c955a1c04c50f526ac1c8c8598d2f98e1a35c0",
-      "revision": "856592e5ae89"
-    },
-    {
-      "key": "G4WR-02",
-      "kind": "review_citation",
-      "pin": "ef1328a71a644c29652faac6e0c955a1c04c50f526ac1c8c8598d2f98e1a35c0",
-      "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
-    },
-    {
-      "key": "G4WR-03",
-      "kind": "review_citation",
-      "pin": "751fd3bc395718435c1286fb37390effa2c2d91d77054e98dca1d86c56b8621f",
-      "revision": "856592e5ae89"
-    },
-    {
-      "key": "G4WR-03",
-      "kind": "review_citation",
-      "pin": "751fd3bc395718435c1286fb37390effa2c2d91d77054e98dca1d86c56b8621f",
-      "revision": "f783c73668b2cea08108d390b44025e9cfeb858c"
-    },
-    {
-      "key": "G4WR-04",
-      "kind": "review_citation",
-      "pin": "fea8e6c643a974cfef83a01425edf79a7e8ac6c9ca6cb1acaa104c9e676a6606",
-      "revision": "856592e5ae89"
-    },
-    {
-      "key": "G4WR-04",
-      "kind": "review_citation",
-      "pin": "fea8e6c643a974cfef83a01425edf79a7e8ac6c9ca6cb1acaa104c9e676a6606",
-      "revision": "9a0d02b7c7de62ba07c2d07058f424ab92209306"
-    },
-    {
-      "key": "G5IN-01",
-      "kind": "review_citation",
-      "pin": "c1f57bddf4693f41df78472f156df1b37b9bc908740ad22c0039e16df1884262",
-      "revision": "a10c8c8ae2b7f362220c477742bc28084aea66eb"
-    },
-    {
-      "key": "G5WR-01",
-      "kind": "review_citation",
-      "pin": "8ed8b6dba76a394206e836224c47e7893f01ab101542f9b6779ae89c70b56679",
-      "revision": "0031bb09410d742b035147f439bad53cbd870c88"
-    },
-    {
-      "key": "G5WR-01",
-      "kind": "review_citation",
-      "pin": "8ed8b6dba76a394206e836224c47e7893f01ab101542f9b6779ae89c70b56679",
-      "revision": "019e25d58f1f0c36b2616486c3eb307ac9ad0a76"
-    },
-    {
-      "key": "G5WR-01",
-      "kind": "review_citation",
-      "pin": "8ed8b6dba76a394206e836224c47e7893f01ab101542f9b6779ae89c70b56679",
-      "revision": "18d86dede92015374d41251245bc5e939d81a839"
-    },
-    {
-      "key": "G5WR-01",
-      "kind": "review_citation",
-      "pin": "8ed8b6dba76a394206e836224c47e7893f01ab101542f9b6779ae89c70b56679",
-      "revision": "2481154c0b8e3cd4d9c4c61090d9393b6b5cab13"
-    },
-    {
-      "key": "G5WR-01",
-      "kind": "review_citation",
-      "pin": "8ed8b6dba76a394206e836224c47e7893f01ab101542f9b6779ae89c70b56679",
-      "revision": "7ad8eef0d10a3f0c97a5bdec64f6c33c0ccedcbb"
-    },
-    {
-      "key": "G5WR-01",
-      "kind": "review_citation",
-      "pin": "8ed8b6dba76a394206e836224c47e7893f01ab101542f9b6779ae89c70b56679",
-      "revision": "ad43068224e968d56e3158b8b2386b06c2e9cf38"
-    },
-    {
-      "key": "G5WR-01",
-      "kind": "review_citation",
-      "pin": "8ed8b6dba76a394206e836224c47e7893f01ab101542f9b6779ae89c70b56679",
-      "revision": "c43b9bbe94f58d5ed177a3350c5028bda6b695c3"
-    },
-    {
-      "key": "G5WR-02",
-      "kind": "review_citation",
-      "pin": "8942883f18924b919bacccaf35a3a289e70de81fd88e8f1314e508754b81c696",
-      "revision": "a10c8c8ae2b7f362220c477742bc28084aea66eb"
-    },
-    {
-      "key": "G6IN-01",
-      "kind": "review_citation",
-      "pin": "6a990e110a227bf989f43c07f7a2c25109bdd965d6f441c3ea643fca26f39052",
-      "revision": "932c1297d020d506f3bb45ed2db02bcf9de0976d"
-    },
-    {
-      "key": "G6IN-02",
-      "kind": "review_citation",
-      "pin": "531eb0a8c1e19ec14ac446904fe28d4e2a7e618edeb194975b2b5187670b3764",
-      "revision": "932c1297d020d506f3bb45ed2db02bcf9de0976d"
-    },
-    {
-      "key": "G6IN-03",
-      "kind": "review_citation",
-      "pin": "41eac188518fbc9154a0feef811d3e13159338123744203b848517569e3e9d9d",
-      "revision": "932c1297d020d506f3bb45ed2db02bcf9de0976d"
-    },
-    {
-      "key": "G6WR-01",
-      "kind": "review_citation",
-      "pin": "8bc7f7627142d41bc055cdeb88f250798ac04409cba50031d4767a448f65b012",
-      "revision": "6a7f287ef7a81d1574efb190668d63a3ea84770c"
-    },
-    {
-      "key": "G6WR-01",
-      "kind": "review_citation",
-      "pin": "8bc7f7627142d41bc055cdeb88f250798ac04409cba50031d4767a448f65b012",
-      "revision": "e2845e66ab2b3d17a1d0bbe5068ad9704651d242"
-    },
-    {
-      "key": "G6WR-02",
-      "kind": "review_citation",
-      "pin": "a604f4672b62ecf3b090687d9720b63fef416d2a6803d248b085ef19a8ba77cf",
-      "revision": "49dcb76e246a000c3d35b0959a045551073d6fdd"
-    },
-    {
-      "key": "G6WR-03",
-      "kind": "review_citation",
-      "pin": "12873955bc35b5dedaf1aa09cca6565f76fc903fa6e0f4181a43fbda943d0714",
-      "revision": "6ed52935aded48db2150e2f80aae5fa7574f742a"
-    },
-    {
-      "key": "G7CR-01",
-      "kind": "review_citation",
-      "pin": "b0863c2a9a6a9fa6abcb5f4cd42fe45b21e2c842ee5142d3de392d1f1cc22d0f",
-      "revision": "1b7c72680093ce3e08001704e6dc3e81e6e314bb"
-    },
-    {
-      "key": "G7CR-01",
-      "kind": "review_citation",
-      "pin": "b0863c2a9a6a9fa6abcb5f4cd42fe45b21e2c842ee5142d3de392d1f1cc22d0f",
-      "revision": "91f51ac02c136a1188d0d99025a4050f0f75a80f"
-    },
-    {
-      "key": "G7CR-01",
-      "kind": "review_citation",
-      "pin": "b0863c2a9a6a9fa6abcb5f4cd42fe45b21e2c842ee5142d3de392d1f1cc22d0f",
-      "revision": "b4c6f197e26d26b3704352838b993e0484652924"
-    },
-    {
-      "key": "G7CR-01",
-      "kind": "review_citation",
-      "pin": "b0863c2a9a6a9fa6abcb5f4cd42fe45b21e2c842ee5142d3de392d1f1cc22d0f",
-      "revision": "e71e283b9cb7abe868f4dcec35d4cfded9092242"
-    },
-    {
-      "key": "G7CR-02",
-      "kind": "review_citation",
-      "pin": "dd6000b4b2dc6101e9efc52ef1527133e389a51c9ba54cf5a35fb566d0b98562",
-      "revision": "1b7c72680093ce3e08001704e6dc3e81e6e314bb"
-    },
-    {
-      "key": "G7CR-02",
-      "kind": "review_citation",
-      "pin": "dd6000b4b2dc6101e9efc52ef1527133e389a51c9ba54cf5a35fb566d0b98562",
-      "revision": "6103b9ed1cc647b06bec1a36c5e76ea332f27414"
-    },
-    {
-      "key": "G7IN-01",
-      "kind": "review_citation",
-      "pin": "13d5fc0169a5d21013afd262afda473a5924064a3f82465599b6b826ac6bc6e6",
-      "revision": "9dcff1e591f4bc467908537662af2b62c674cdea"
-    },
-    {
-      "key": "G7IN-01",
-      "kind": "review_citation",
-      "pin": "13d5fc0169a5d21013afd262afda473a5924064a3f82465599b6b826ac6bc6e6",
-      "revision": "c5eb9e380335ff9fddc823d6f5b17f4f643be7e4"
-    },
-    {
-      "key": "G7WR-01",
-      "kind": "review_citation",
-      "pin": "ec6a4093695ffb596ac535da24c4ad107ca6b35544636c0f0667863d94afe5e5",
-      "revision": "04dd69cc4bf4b5cc30a4f75f64d976e6b4ce5ff7"
-    },
-    {
-      "key": "G7WR-01",
-      "kind": "review_citation",
-      "pin": "ec6a4093695ffb596ac535da24c4ad107ca6b35544636c0f0667863d94afe5e5",
-      "revision": "e71e283b9cb7abe868f4dcec35d4cfded9092242"
-    },
-    {
-      "key": "G7WR-02",
-      "kind": "review_citation",
-      "pin": "7c5beee683bac8a55059695a32c664eda4f424c0a29cf1c04a274abfe30e1514",
-      "revision": "13c7a379e4189a97a9c65a3fbf6365fa25d48230"
-    },
-    {
-      "key": "G7WR-03",
-      "kind": "review_citation",
-      "pin": "2ca314493aa1da39884adebe7cda6504f4db5f8e186fc98d69a8cd0428994373",
-      "revision": "727935882640b3d434e3e0123303064d7e18624a"
-    },
-    {
-      "key": "G8IN-01",
-      "kind": "review_citation",
-      "pin": "695a3e369280116907cdbf633b037094dc3a0f64edff0612ea89effc405a5ccf",
-      "revision": "065cdeeab6728a158b82e04928aa949cb51c983e"
-    },
-    {
-      "key": "G9IN-01",
-      "kind": "review_citation",
-      "pin": "ce14ac6a7108f05001fb95235a4bb8911d7e6283fb594a30bdc35574f51582ed",
-      "revision": "060ce42429c4e167a76309cc9a3e7405ba149920"
-    },
-    {
-      "key": "G9IN-02",
-      "kind": "review_citation",
-      "pin": "812eecc7e8e149edcae285e870c4f451c75cb19093c3dd45bc69a2013ace933f",
-      "revision": "060ce42429c4e167a76309cc9a3e7405ba149920"
-    },
-    {
-      "key": "G9WR-01",
-      "kind": "review_citation",
-      "pin": "dae2846e99e9414dcf0c8b5d5acf8a41551be61146d18147dd92cebc71203e8f",
-      "revision": "060ce42429c4e167a76309cc9a3e7405ba149920"
-    },
-    {
-      "key": "GIN-01",
-      "kind": "review_citation",
-      "pin": "a1be7c52fe7fac8282af23eec45ddbeb98be0bfcf95fff011a37aa0ecec1fd0a",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GIN-02",
-      "kind": "review_citation",
-      "pin": "c829f96d06e8d400ffe3af01d117e297ac199bdf957b25f3a4b3ba135c1930b3",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GIN-03",
-      "kind": "review_citation",
-      "pin": "f1766a23b2b58de115e8ec1331d28841f764de7bec7bc457a58f7fdeedf13aa7",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GIN-04",
-      "kind": "review_citation",
-      "pin": "7cfa9505206b9b708f7bbf154b77739e8b25956b72fc89d53189807ecce03bb7",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GWR-01",
-      "kind": "review_citation",
-      "pin": "e03514f804dc381da8963a5c69b96876ff5ac11019fb238c47616337272546f5",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GWR-02",
-      "kind": "review_citation",
-      "pin": "43b89e8ada8546f47bd0e20f070b891bd1ff49d7ac47ade2b2f1900e6c1c4323",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GWR-03",
-      "kind": "review_citation",
-      "pin": "3e340b48c5ccb83c69f759967ecb438c3f572209779bd0c26f89376f04d770c4",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GWR-04",
-      "kind": "review_citation",
-      "pin": "bc1a073a2e01932526d7011605ca216e017a5c8db62f99effa8c17c6355f4cf9",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GWR-05",
-      "kind": "review_citation",
-      "pin": "6a288660c0191b79b59d49ce18bfd296c00aeacf3955eb2183c2ead343df6a78",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "GWR-06",
-      "kind": "review_citation",
-      "pin": "0d2040912b27ca5b9eb329cd98288a19ea904a17a23ba7caada067507c832dd5",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "IN-01",
-      "kind": "review_citation",
-      "pin": "f82d54f1e19f982ded757998a698a6f81f3bfc0c9a9028e29b2f9858561f9cba",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "IN-02",
-      "kind": "review_citation",
-      "pin": "ab033def0243ad2d2cb090dbdcd8911c736d30fe1101b9af4e4b8e2e8abda9ba",
-      "revision": "45952598202a"
-    },
-    {
-      "key": "IN-03",
-      "kind": "review_citation",
-      "pin": "9e32fc0c68fb95efaf5f3b492cec1f36b1d46f9139c9376144e1fdf06258d35d",
-      "revision": "45952598202a"
-    },
-    {
-      "key": "IN-04",
-      "kind": "review_citation",
-      "pin": "08759a6f30f171733fa4432535d6233ab9d02d838cee193f0ac1ce1d36fae0c4",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-01",
-      "kind": "review_citation",
-      "pin": "24a19fc0a778eef1d87d94e2c6bf6f7291fa2bfa43bc1f26f502ed664aea7999",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-02",
-      "kind": "review_citation",
-      "pin": "273884df4de00bacdf3f2b923f92e48b8420b1f5f0eb13c17615da22d347d788",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-03",
-      "kind": "review_citation",
-      "pin": "e5b71581e909402053eef6bdf46965a37d1ff476934a530af346b83af891ebb4",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-04",
-      "kind": "review_citation",
-      "pin": "6eb14c67bf587f0fb88521776b0f97d6a6e03ab79c544359627725e19cec7258",
-      "revision": "45952598202a"
-    },
-    {
-      "key": "WR-05",
-      "kind": "review_citation",
-      "pin": "241fee2eb440039d23081af8a491ec4d29be9bebda11f5ac2fa4dbd6ffcb8b19",
-      "revision": "45952598202a"
-    },
-    {
-      "key": "WR-06",
-      "kind": "review_citation",
-      "pin": "64f52b44469a99b9fe3ebda83fb4232cbcb27daec7b2780838ee7c6f40ca1b5a",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-07",
-      "kind": "review_citation",
-      "pin": "76ade2483d26d1698ee6fdced0268e54cc3d9cc1168e6144cbea4477c0ab8ef2",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-08",
-      "kind": "review_citation",
-      "pin": "432d955087acfad354b3c2cdeb4f018ff00e2d4ced627dd8eb611631a09ba90f",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-09",
-      "kind": "review_citation",
-      "pin": "0faeb4b29446ab0030c16cabed6e6d8740c39ed90f08cad7181c014214535a10",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-10",
-      "kind": "review_citation",
-      "pin": "ca5543ffd1bb8c606ec1879bbf4ca49bd750be897fd45a318540819b4741577e",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-11",
-      "kind": "review_citation",
-      "pin": "92aab5cec78471dc11a4e595ab25e0bd119173bc3a5867297ace162d2da930e6",
-      "revision": "323fa1453329"
-    },
-    {
-      "key": "WR-11",
-      "kind": "review_citation",
-      "pin": "92aab5cec78471dc11a4e595ab25e0bd119173bc3a5867297ace162d2da930e6",
-      "revision": "77d5159ee5b77980b6b83bbde5ea5d34709cda34"
-    },
-    {
-      "key": "WR-11",
-      "kind": "review_citation",
-      "pin": "92aab5cec78471dc11a4e595ab25e0bd119173bc3a5867297ace162d2da930e6",
-      "revision": "97fbbdaa75120c27845b24679c3948e6206ec42f"
-    },
-    {
-      "key": "04-REVIEW.md",
-      "kind": "reviewed_revision",
-      "pin": "be7516ed3e7fb7f5092f541e9784b1f5cd56d8668ffb882cac23135cbe6da2b5",
-      "revision": "867f31775c6daebd06b4fa53e06679e753b57e79"
-    },
-    {
-      "key": "fixtures/diagnostic/manifest.json",
+      "key": "tests/consumers/libfuturo_consumer.c",
       "kind": "rights",
-      "pin": "2fcef6126005e9d3c46185c637ca08693a998f10ce3b7c61c03393e4d0b67a44",
-      "revision": "9e2be4ce4bbf987f599a97199cfc1917b63ee782"
-    },
-    {
-      "key": "tests/audio/test_design_mvs_pcm.py",
-      "kind": "rights",
-      "pin": "bd156d0e52f5f922584744001d4d434c9043a2f7a53427c6fe946c41f54d6c7e",
-      "revision": "33ed84cb2e8c8b42ed29ac3386977731d6db6650"
-    },
-    {
-      "key": "tests/chips/Z80-ADMISSION.md",
-      "kind": "rights",
-      "pin": "99578267c04469f838b4e88ecb994872be17079fa8306c31043ae8fed97b0a78",
-      "revision": "d9400b6152a1c08ed3a98f6f8c023e6283f36ca7"
-    },
-    {
-      "key": "tests/chips/check_ym2610.py",
-      "kind": "rights",
-      "pin": "7f87e1956f02f0e994a446a7b392d8aacfa7849f7ff18dd301eec39b0bc5c66e",
-      "revision": "aa8deb65a24ae49da6ea2b1bf176d241336b80cd"
-    },
-    {
-      "key": "tests/chips/check_z80_source.py",
-      "kind": "rights",
-      "pin": "7811d1d7acb2324c55201aa77084df2055d21578e9d495250a77525f55e64de2",
-      "revision": "4319f727fbd0284b0004957b19d0c2cbc5dc073a"
-    },
-    {
-      "key": "tests/chips/test_ym2610.c",
-      "kind": "rights",
-      "pin": "0dc67a2810c163c8c39b9f229e6668a6a48e4b3511942b57e5c03069f06c11b3",
-      "revision": "aa8deb65a24ae49da6ea2b1bf176d241336b80cd"
-    },
-    {
-      "key": "tests/chips/test_z80.c",
-      "kind": "rights",
-      "pin": "f4d5262cd2f8c1ec245f063dc4d0178668df35ccec371ffb006080dcce6dcdde",
-      "revision": "cf24209e33f6eb05fdcaa467a8f1d8c80a37ec04"
-    },
-    {
-      "key": "tests/consumers/sanitizer_runtime.cpp",
-      "kind": "rights",
-      "pin": "f9654b5945f8e93f076c2704c2850189ea183554e16dca516444bef588109bea",
-      "revision": "9941e0e8cc4bfd445f9d83a0d7d395c2c9618808"
-    },
-    {
-      "key": "tests/consumers/sound_consumer.c",
-      "kind": "rights",
-      "pin": "4236906778a58c4ea5e229db66c52c02a5aa853bc8d0136c00ec208bbd4e2ced",
-      "revision": "3ee98902e2e9d4f2fb3298cd80f7908ea4584dee"
+      "pin": "73a20ecafeaee63204948f75321e3c796ed7a9d52b4d0464dedbd6b4bed0ffeb",
+      "revision": "6b8a60ce759a31549c3153e9c8371099a74990ca"
     },
     {
       "key": "tests/consumers/test_check_package.py",
       "kind": "rights",
-      "pin": "c1ddcec096368f9bb53ce119f01bfbb0d369503e014ab59963446c8d1a594810",
-      "revision": "9ff772f79c0bb80afb6d4e2936282472422d48c7"
-    },
-    {
-      "key": "tests/consumers/test_continuation_install.py",
-      "kind": "rights",
-      "pin": "54cd99158c2fc2ea663347958900bc10bc4ab4f28e97bfbb4144cd1238e81ae5",
-      "revision": "3cbf4cf141e7a8ad27f395204b97ad7b8a165bd8"
+      "pin": "f9c5f2792f7332821d932e92875d5662d089362913cabe76e44bc3e953d375f6",
+      "revision": "93268eb56dea3bf7c0622672eae93e2dac89d98a"
     },
     {
       "key": "tests/consumers/test_delivery_contract.py",
       "kind": "rights",
-      "pin": "73f52a53dc66a8671b6ae1b785ad3a358bd96646e1327607db07f8d72a8b5ea2",
-      "revision": "2b23fe4b0d6fa9d70672249072ccb453c3c52687"
+      "pin": "1ebdf7f88fe4ad75768c481e149dadec8ea929c0695af3f8aac3ba77a526af65",
+      "revision": "fd9d73e92a305ef1fdddcbdc3f7131dbc79410c0"
     },
     {
-      "key": "tests/consumers/test_example_docs.py",
+      "key": "tests/consumers/test_libfuturo_contract.py",
       "kind": "rights",
-      "pin": "ff6cd581c3d53f198a0e3d520b1853779f18546aee5e886541b2f88852295084",
-      "revision": "899cc4ca09aa23f5731a5709165dc288f4d2ca43"
-    },
-    {
-      "key": "tests/consumers/test_persistence_install.py",
-      "kind": "rights",
-      "pin": "5743484a3f8062b65d4a3d4b3f3385b125c075b50ff1792193410e207977a18e",
-      "revision": "3cbf4cf141e7a8ad27f395204b97ad7b8a165bd8"
-    },
-    {
-      "key": "tests/consumers/test_playable_install.py",
-      "kind": "rights",
-      "pin": "2359e2e5d3166e8658d9cff65ec83378bb2f82d4d460bc482db04c4806093d4f",
-      "revision": "1c6fa1a743939dd28d1ed543d5930106ee648e0a"
-    },
-    {
-      "key": "tests/fixture/ORACLE.md",
-      "kind": "rights",
-      "pin": "78e405e95739589f5c906c40231ff8ca1f29f3e032be56360e77a07af68b388b",
-      "revision": "dea230a6d84910a7f96e5a88c35bcc949a5d85c4"
-    },
-    {
-      "key": "tests/fixture/check_fixture.py",
-      "kind": "rights",
-      "pin": "3ed2b9a84dc9038a17d0d9d7d11abfc479565b91d6b44404d4d9b2bef65a9434",
-      "revision": "4c55ac2e9b764a2b9f8251c61f6f450e29fe3569"
-    },
-    {
-      "key": "tests/fixture/msx-state-parent-ae4a3f9.gnst",
-      "kind": "rights",
-      "pin": "287596d1cb979af3b83b549aa29a84cdd44bf7df19353a90ae679a989720d822",
-      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
-    },
-    {
-      "key": "tests/fixture/parent_msx_state/CMakeLists.txt",
-      "kind": "rights",
-      "pin": "b2471440822a0caac358ffe2be2f8de3a2fe2021012d2b2a42c6325ae6bc2027",
-      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
-    },
-    {
-      "key": "tests/fixture/parent_msx_state/generate_parent_msx_state.c",
-      "kind": "rights",
-      "pin": "6fe6232ce482638b946e2ee6bac406e4dc09f7bbfac2eee4cfe4b50f72eb0286",
-      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
-    },
-    {
-      "key": "tests/fixture/public_guest.c",
-      "kind": "rights",
-      "pin": "e798a882726f7724d64890fbca86e1f9db2839315929990b46dae1751c2847bb",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
-    },
-    {
-      "key": "tests/fixture/public_persistence_guest.c",
-      "kind": "rights",
-      "pin": "50dcf70adb9758e0c3f39b3a8a30b68c9c835bb1a7d49aa6f008388aea091b9d",
-      "revision": "ff2a136bc9226580bd4476272ca902555de8ac1d"
+      "pin": "1078ced89f3957efb6978b28314d799359c4effd2c17673e5300b10544de27a1",
+      "revision": "3778775820f2da3fead144376eb06957bf805ad2"
     },
     {
       "key": "tests/fixture/public_save_guest.c",
       "kind": "rights",
-      "pin": "0d708a553d5c21bc3db19bb9cdc43725159084973bd6331ddde4235cd0626a15",
-      "revision": "70c302daa25b7db0cb2851bd86c111092f76dcb4"
-    },
-    {
-      "key": "tests/fixture/public_sound_guest.c",
-      "kind": "rights",
-      "pin": "f09ae3d224740064561877c9ac201a8922a66587aab7b15e42153cc506f76918",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "28fb740fc7249182bc6987d91166dcb45f3647375bde012ec99f7171c645d1e8",
+      "revision": "86750d773edd22dbfb44f3e538bd653e33c24b6b"
     },
     {
       "key": "tests/fixture/rights-manifest.json",
       "kind": "rights",
-      "pin": "32880b7bae561c0a81c0421577c43355d4a1d96874f3576e6e34e160f28db72a",
-      "revision": "d72230e48c0404d31575e61a372c8b2817c5f3ad"
+      "pin": "1886541df42f53bcd7455efd524cf0e2184580117b29cdd4c0f58d0df5b002af",
+      "revision": "2472cd97c69ce7cb1f5ec0126bb0d6720666bd03"
     },
     {
-      "key": "tests/fixture/test_public_guest.c",
+      "key": "tests/fixture/synthetic_zip.c",
       "kind": "rights",
-      "pin": "6438d6f23450a7df2acf4862741d050069965829c5ac163782802c3b6535c154",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "4a651b9935337d6f1d4613dccfb19dcc2e884bf1ff116b502619f61b02153acc",
+      "revision": "529c61e27af81e1eda771a9aeeb171439c5c5713"
     },
     {
-      "key": "tests/fixture/test_public_sound_guest.c",
+      "key": "tests/fixture/synthetic_zip.h",
       "kind": "rights",
-      "pin": "d7ea26042ea8f2f4e1939deeec370ef43505d24f4387b113da50955479409bbb",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "95db76bd687f323559c28eb0e1abaaf94e77c23389c1ad7e8878cdc268eb6b1f",
+      "revision": "3f8aff4f26208c5513613ac4577a32ab35ca3506"
     },
     {
-      "key": "tests/fuzz/state_regressions.json",
+      "key": "tests/libfuturo/glueyneo-contract.diff",
       "kind": "rights",
-      "pin": "2039dba3e30725fca24bc3851bdca1ab83be1a29d97bf22a2140a0ba3aa9c2ad",
-      "revision": "186754aae34a134df4f924d2291556ec6b9ef980"
+      "pin": "c4cf9d43d21d0c3f99778e890419a8b7027bb5596e5ff38fc16dc9a9f23e05b7",
+      "revision": "edbfa9e5ffd2e7034a4d8c385cf52b10e5c22e43"
     },
     {
-      "key": "tests/fuzz/test_state_controls.py",
+      "key": "tests/libfuturo/lf_bundle.c",
       "kind": "rights",
-      "pin": "9711e6d215f7c9c574405b26d1cb16095d27f1e3f086e24c850e1d118bf37792",
-      "revision": "06c29b5d953d356967927d078f1c5307d798e363"
+      "pin": "176fd8f444ddf6841710a995e46212f75fe21b3baeb707e30b4b9f2ee00af26c",
+      "revision": "41b08e3ef8894c43a877f6755f76445af2843b48"
     },
     {
-      "key": "tests/libretro/callback_harness.c",
+      "key": "tests/libfuturo/lf_bundle.h",
       "kind": "rights",
-      "pin": "3d73b8e1a2894372ecbb0d92f6e072e6a37560908b14303049e2e4f8ec20b689",
-      "revision": "c9106adea239e70bc958757431a2f3bac5e17250"
+      "pin": "d12a7b0259e7147d387e1972db11a8e4794f9c08a38e1e6882bb81f9668028d2",
+      "revision": "41b08e3ef8894c43a877f6755f76445af2843b48"
     },
     {
-      "key": "tests/libretro/frontend_observer_test.py",
+      "key": "tests/libfuturo/lf_compare.py",
       "kind": "rights",
-      "pin": "766d7b3201cdd97e7be7e0f223614bd7297f35f8d3ff61601e93c4be257c7d13",
-      "revision": "60a711ed48b1808039fb7a474ee2d929ed8456ce"
+      "pin": "86c90bd761027b3a876f3fb838262f980b2968fc2c96a36a80f022e4d652bd81",
+      "revision": "c86e54796d6fd1aac1bd0bb3faf531e3d1f8dc7c"
     },
     {
-      "key": "tests/libretro/retroarch_smoke.py",
+      "key": "tests/libfuturo/lf_dispatch.c",
       "kind": "rights",
-      "pin": "058b841720a38aa3e1ebf4f9ec3472d15b593d4971a3ba4f823517bf299d88d5",
-      "revision": "5672166261c1d05f895ae262f4123a762c6e1a61"
+      "pin": "401ff3be892573ba300d24776ab1f06a2aa02f428f607edf7d202a1ce92e18c5",
+      "revision": "33c3cfe6215a91b1956df1769672c467632234b9"
     },
     {
-      "key": "tests/libretro/state_safety.c",
+      "key": "tests/libfuturo/lf_dispatch.h",
       "kind": "rights",
-      "pin": "ffddc912f762c62ca455ebb316144caf4ecb527b5a117257069310799c00a1fb",
-      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
+      "pin": "dc10ab63c7ecb6f55391c89a2a2cc2061d96c7838f6d9df0c4dfb0536e1567f0",
+      "revision": "33c3cfe6215a91b1956df1769672c467632234b9"
     },
     {
-      "key": "tests/libretro/test_frontend_registration.py",
+      "key": "tests/libfuturo/lf_harness.c",
       "kind": "rights",
-      "pin": "35733ff81e1487acb7b493a17fbc2d9c0ab3a8f24e4fe2c9db3d1f7204920a66",
-      "revision": "1166afd1c5af43a9a6dab6acae19f658cd62bdb0"
+      "pin": "125cebb38f6e31829b04a66136de2645d7301aeceb10821fcbf284d21fe86766",
+      "revision": "2dbd67995a5259eab8338705277067ae8ae5b294"
     },
     {
-      "key": "tests/libretro/test_frontend_replay.py",
+      "key": "tests/libfuturo/lf_host.c",
       "kind": "rights",
-      "pin": "9def079724967877ebde13d552d23410c58e8efa99c04b99ab5e6b4b6c07e7f0",
-      "revision": "27df7ffec909479622319155ca0e658e082e3bac"
+      "pin": "9cd5184c8ad4fc95d683f5f6abf3e349c05c7c0e988e69b81856b39c93e9c1f4",
+      "revision": "261515f9dd76a8bd96c1945b0219b6d4c4cc7c68"
     },
     {
-      "key": "tests/libretro/test_lb2_frontend.py",
+      "key": "tests/libfuturo/lf_host.h",
       "kind": "rights",
-      "pin": "4b71b835144f0917eee543ef3de98fd1a237b14d405887cea123f12834ac1b60",
-      "revision": "5672166261c1d05f895ae262f4123a762c6e1a61"
+      "pin": "38ccce98547c299b72be78ad462558e2d477e9688a7c1b5702b89ee705a3640b",
+      "revision": "261515f9dd76a8bd96c1945b0219b6d4c4cc7c68"
     },
     {
-      "key": "tests/libretro/test_manual_gameplay.py",
+      "key": "tests/libfuturo/lf_native_reference.c",
       "kind": "rights",
-      "pin": "20f98b385c1394453887ee280c01a804d12237d5b7288c1028ceaff2f9e4d5b0",
-      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
+      "pin": "9efabd582f6d7ad57c4bebfc5fc6691e8c93ded35aeb51b50b21cc62e6212404",
+      "revision": "41b08e3ef8894c43a877f6755f76445af2843b48"
     },
     {
-      "key": "tests/libretro/test_retroarch_smoke.py",
+      "key": "tests/libfuturo/lf_trace.c",
       "kind": "rights",
-      "pin": "7ae0c0387506ce30c76527268d115016d35a1070052b283f06203f0d16ecab78",
-      "revision": "abf2dca966097faceee65cbf584493e5a21ec4df"
+      "pin": "9e2a199f7dda4946c94632ff84c4f3639a28bbc0341184b5c281cd321f484928",
+      "revision": "c86e54796d6fd1aac1bd0bb3faf531e3d1f8dc7c"
     },
     {
-      "key": "tests/mvs/fuzz_import.c",
+      "key": "tests/libfuturo/lf_trace.h",
       "kind": "rights",
-      "pin": "8e8b1b5da729c1d91852dc698d917d5af7cb8c5ce347358bf96f6370810aad9e",
-      "revision": "62e50dc89774e4e3270a8b440b2d4de4ef81a67a"
+      "pin": "dc134d1a157fdcccac251f54148c227c4ce173642f73bae3330852697c30d789",
+      "revision": "8f3791162b931709357895e5e274890799e11685"
     },
     {
-      "key": "tests/mvs/qualification_failure_driver.c",
+      "key": "tests/sdk/collect_lf_evidence.py",
       "kind": "rights",
-      "pin": "1125a8cce0299ccd98a7b392150297bffe2705b40419cb06c5ccd2e1d52861b3",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "d8dc5031ed59212642c1c81204fe1aa6a8d233191b540537b57e72ad3dc25108",
+      "revision": "c86e54796d6fd1aac1bd0bb3faf531e3d1f8dc7c"
     },
     {
-      "key": "tests/mvs/test_hybrid_acceptance.py",
+      "key": "tests/sdk/run_lf_harness_private.py",
       "kind": "rights",
-      "pin": "440db7b4493d39ad95fe580d206dbbe5bff5d0397e7899245ee9b9078478d106",
-      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
+      "pin": "6d6bc841f8dd30a532e8adcac18f970a8d8d37927f56250f499ad8f8b5357ad0",
+      "revision": "1c649c2c3a2d306d08457d6a9116a3bb65ea34fc"
     },
     {
-      "key": "tests/mvs/test_hybrid_qualification.py",
+      "key": "tests/sdk/test_lf_harness.py",
       "kind": "rights",
-      "pin": "8fe19c7724039096f2f4e6631e97a25b224cc1872750445f9093df644fa2c303",
-      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
+      "pin": "7ca7b90ac85b258f6c3afe63570ecb393bc2748f096448150da78f6d04d1e568",
+      "revision": "c86e54796d6fd1aac1bd0bb3faf531e3d1f8dc7c"
     },
     {
-      "key": "tests/mvs/test_hybrid_revalidation.py",
+      "key": "tests/sdk/test_lf_harness_controls.py",
       "kind": "rights",
-      "pin": "d78a4b64a099b75bbc6aab82c72c064065d4360ec1d976a5147a20ab57cbbea8",
-      "revision": "48d431b3571a93186b7026191e7d57310db7d598"
+      "pin": "d269c6a89c84181a4962f2f2bd9676fcbcb039890b79c45c8257322296b82f25",
+      "revision": "3778775820f2da3fead144376eb06957bf805ad2"
     },
     {
-      "key": "tests/mvs/test_mvs.c",
+      "key": "tests/sdk/test_lf_harness_private.py",
       "kind": "rights",
-      "pin": "68dd693ab0d2600aa18444b5e7e79a833749333f10d3fc025333b59d53e00213",
-      "revision": "a899acf368294b9fafdff5e2a2ae761f80c378dc"
+      "pin": "69adf217874f7d5b8501b841f23bb68d7f1b1bc177e66653a48c1d1c8692c927",
+      "revision": "1c649c2c3a2d306d08457d6a9116a3bb65ea34fc"
     },
     {
-      "key": "tests/mvs/test_mvs_qualification.py",
+      "key": "tests/sdk/test_lf_harness_process.py",
       "kind": "rights",
-      "pin": "7223f63a83f244b8d5d43ca5b1b88e66733ed372a0b5aeb380f80a11766a0516",
-      "revision": "d9cda4f1364fdbcdb90f86134b0f049534ad524b"
+      "pin": "d0eb5e1d9fa5166f274694b00a5645c4229cc62d448ab35c9641d5a6009f9bb8",
+      "revision": "3778775820f2da3fead144376eb06957bf805ad2"
     },
     {
-      "key": "tests/mvs/test_qualify_local_lastblad.py",
+      "key": "tests/sdk/test_libfuturo_abi.c",
       "kind": "rights",
-      "pin": "491dba57eee4884b2f56924249a28a80a12c41f8055592b03c10750c0f980ee5",
-      "revision": "36cb89ea364744a43a3b6a5fe81933a95155ee08"
+      "pin": "78c6e96ec4166de2ffa0454612b0d648bb8b8fac97712fcb16886e863baed311",
+      "revision": "b8727c6a5ba2e8ac511b25565cca00ee7d6b378a"
     },
     {
-      "key": "tests/mvs/test_qualify_local_lastresort.py",
+      "key": "tests/sdk/test_libfuturo_contract_conformance.py",
       "kind": "rights",
-      "pin": "7cf71edee6cea120b345b1dc012ffa525d81ddbec543c45c1e847508ec9f32b9",
-      "revision": "8fdde265622e7aedcb38761a66ecd4bbbdd4c59f"
+      "pin": "9fad1baacd54059fd7e913913bf4ee95454f073247ac70cb396ec46a08881311",
+      "revision": "431ef40f0d99df6ff28bf8c5cd875293741b6f85"
     },
     {
-      "key": "tests/mvs/test_qualify_local_neobomberman.py",
+      "key": "tests/sdk/test_libfuturo_contract_diff.py",
       "kind": "rights",
-      "pin": "857fe0143082dc25ad3bcfce0fc17226d759401c32b7c0d43bb7b5645710342c",
-      "revision": "8fdde265622e7aedcb38761a66ecd4bbbdd4c59f"
+      "pin": "c73daa745a461725dc8489bddddc9ce07fe1d1c1785c56f3356919c068fec14e",
+      "revision": "0175d7326d0fa653ceac635a4c9032c671efe5b4"
     },
     {
-      "key": "tests/mvs/test_replay_route.py",
+      "key": "tests/sdk/test_libfuturo_header_contract.c",
       "kind": "rights",
-      "pin": "871517471b433ea6b0e90e19a2c616059e00c23980d92e18b2ff5f022f68254a",
-      "revision": "b369d1ac892a6d9c21180fc1fc8b904cfc28cf6c"
+      "pin": "11c663612ccbbbef857ca7aadcf2085b52465bc6cd78db57fc3f83643ab59215",
+      "revision": "89018a02e760ca911c9d552f5b7e6d847184e021"
     },
     {
-      "key": "tests/mvs/test_strict_producer_proof.py",
+      "key": "tests/sdk/test_libfuturo_host_closure.py",
       "kind": "rights",
-      "pin": "e6bdf2bb98146756c5ca5d8009f7045670e592a442a0fb8af6fb7ca968a723c3",
-      "revision": "4af01f91033379c9f4040f39ce4f84ed32d6808b"
+      "pin": "3889d4ad1b36c80bcc54c2ef0c9aff7641cd6d8504cd36d98a64d9df55e35545",
+      "revision": "949e968f0a0334b3eabd57bcf5e9a61ba7aecdb7"
     },
     {
-      "key": "tests/mvs/test_strict_receipt.py",
+      "key": "tests/sdk/test_libfuturo_link_audit.py",
       "kind": "rights",
-      "pin": "96138ba7d24a4c8f5218487f4f8f75d6352aa985f4ec01c766fcd9b9027ad5ed",
-      "revision": "4af01f91033379c9f4040f39ce4f84ed32d6808b"
+      "pin": "c2b2b1ff2fac0f0ec26ee6ca8a27ad4a8b08f5ec741fd81aba2a3cef22028a68",
+      "revision": "11303e05edc33f038c3cbe213befeee274ba6417"
     },
     {
-      "key": "tests/owned_cpu/ORACLE.md",
+      "key": "tests/sdk/test_libfuturo_load.c",
       "kind": "rights",
-      "pin": "a702e104585e4e60a4fb2719f544b66c464d4c6326d46136730151405d24b915",
-      "revision": "39c92b9f04ebbcf5dbc47b07859d3f71bf27d6d7"
+      "pin": "dfe09c4f32e0aaf745753655e864681600625088fa481f68a5ed5bb6345fb00e",
+      "revision": "eb7c92cf46d181f213010737b25d046ad956cb86"
     },
     {
-      "key": "tests/owned_cpu/isolation_fixture.h",
+      "key": "tests/sdk/test_libfuturo_parser_shared.py",
       "kind": "rights",
-      "pin": "eae75dd9efdbc9fe16875070c7bec16d2e771289e1e27a1e56a3a3b7305bc728",
-      "revision": "6dee7250da17a958f504608f907dafa4c06df97b"
+      "pin": "795c5c30a6b1d50d305cb97d011da5883d88fa8bb731f09229b6ffab421e47a5",
+      "revision": "0d248b27574e45e6b238151120e31b1922f2263d"
     },
     {
-      "key": "tests/sdk/ORACLE.md",
+      "key": "tests/sdk/test_libfuturo_pin_conformance.py",
       "kind": "rights",
-      "pin": "9a6596a76debb0b2ef3f94e239924bde2cb769952fc1411557690fef8931db5a",
-      "revision": "9e2be4ce4bbf987f599a97199cfc1917b63ee782"
+      "pin": "ce2df5b193151f55d74caaee1634fbfafb666410a36e2ccdfa72119854e8b69e",
+      "revision": "e04ac7e31797d4bfa092550de8cee883a3b9c23b"
     },
     {
-      "key": "tests/sdk/save_controls.py",
+      "key": "tests/sdk/test_libfuturo_play.c",
       "kind": "rights",
-      "pin": "7ab1a04613d009195ddc3ec5bb0d878ffcc88f1bf858572010fd8d54afc4ed0d",
-      "revision": "18a57d7e7a7eb1794c9ab80cb4fd7defb8111010"
+      "pin": "85c5b8f7f7f527a07d986b885fa45d3136d65409d6a8e9d926f09068c4db9832",
+      "revision": "eb7c92cf46d181f213010737b25d046ad956cb86"
     },
     {
-      "key": "tests/sdk/save_fixture.c",
+      "key": "tests/sdk/test_libfuturo_provider.c",
       "kind": "rights",
-      "pin": "ce54ec1e70b0da36687e56374e537e2ae23f1ad14d705ae235c191fcd1ae306e",
-      "revision": "971028a1f8550b486489a696ca0a13cecbecfb5e"
+      "pin": "b381a4c82f8115e60250017c1c4a02afdf6ea0c2aea398b668621fa1c84ab6b2",
+      "revision": "66c48e5a067390861c44e56b7ae3a33df6adaa91"
     },
     {
-      "key": "tests/sdk/save_fixture.h",
+      "key": "tests/sdk/test_libfuturo_save.c",
       "kind": "rights",
-      "pin": "7ea2cc32e5c2de1acf401cc3892b117e0f34fc9f1e013b65299f04c1723b4bb4",
-      "revision": "971028a1f8550b486489a696ca0a13cecbecfb5e"
+      "pin": "461f4132990eaf39dc6de69b08c032afdfc7484b474f8ea8e9c7d1bcd274d127",
+      "revision": "2f145dfcd8d2482f4cf59bcd7fd9a925735f8a51"
     },
     {
-      "key": "tests/sdk/save_host.c",
+      "key": "tests/sdk/test_mvs_bundle.c",
       "kind": "rights",
-      "pin": "ab81a2cfcc92fda793dafda838dc2828b3630cf84d5f2df937a312af2eb82d15",
-      "revision": "4ebe84eebb5442a53832abd439ed27c19667452b"
-    },
-    {
-      "key": "tests/sdk/save_host.h",
-      "kind": "rights",
-      "pin": "05469cf12786dc17ce9601ca25a743d9bc91121912398cbe1c9ed6983190bbce",
-      "revision": "a73a9f543d8743896a5e4b7d2b28d0189f3e94c8"
-    },
-    {
-      "key": "tests/sdk/save_process.c",
-      "kind": "rights",
-      "pin": "3ff9a7ccd3dbe0f83fcffbf6a7e108afe33e289a35180752d5c00a7ee7af8c43",
-      "revision": "4ebe84eebb5442a53832abd439ed27c19667452b"
-    },
-    {
-      "key": "tests/sdk/state_fixture.h",
-      "kind": "rights",
-      "pin": "176f138d3c0de9a0bf9fba1de15377776ab8742181e22c3049e92d56d67bff90",
-      "revision": "5a5b41dbd3a96a8073646b1ae943379abdca7444"
-    },
-    {
-      "key": "tests/sdk/test_save.c",
-      "kind": "rights",
-      "pin": "e47049bc9d49ffc3a92b6cc81b518c783259b5f272f319bda63fdb6f20cd7b8a",
-      "revision": "cd26dd4dc0249bc5c00a645b8b6c51794def7728"
+      "pin": "7575bbecf6aa190220c6e2da13d8acf147e04a626c2846a48e1fa9ccc61763c7",
+      "revision": "a04957e1e2051800831643973d77058a279985dd"
     },
     {
       "key": "tests/sdk/test_save_lifecycle.c",
       "kind": "rights",
-      "pin": "05eaadcbb16bd4adbd4486a6ccafce6fc423180827ac196ad629e18decadf0b3",
-      "revision": "46e6242b6915187f287d01d7e4c43e0cf6606fe0"
+      "pin": "fd29549da2f4586f9b232d06c29c0d60f28494ac49af89a3533ec15b78b69300",
+      "revision": "d35df8940452060f408033b08185e6d559738804"
     },
     {
       "key": "tests/sdk/test_save_process.py",
       "kind": "rights",
-      "pin": "078efb06a8ec17868a6ca385b95b9741ccc9ada8d4565d72cc19ce135ccb9ecd",
-      "revision": "ebf4658e44b3e3687a41d768a57bf37388119042"
+      "pin": "c8c7422b3764226a663b9c46a81fa30d36805fba93b5ab10d648379a3ea95e00",
+      "revision": "989eb9be40a855870d859e00ef29ba7d0d366cfb"
     },
     {
       "key": "tests/sdk/test_save_registration.py",
       "kind": "rights",
-      "pin": "b961ed1f8e0ae18e4f85f46671af3aaff34c42c9a9d718ebaf9dc57a4685d531",
-      "revision": "4ebe84eebb5442a53832abd439ed27c19667452b"
+      "pin": "a520f5fe5bda42e626fa7cd8b975ed3332cd782d16348e4e706a0a8e9502a744",
+      "revision": "65fdd5c7d6f9054ac3dd2bc334e2af346996fc7a"
     },
     {
-      "key": "tests/support/portable_stdio.h",
+      "key": "tests/support/libfuturo_abi_expectations.h",
       "kind": "rights",
-      "pin": "b89180cc9337309cccb5a57fef6b9e130088562dc12a87ab5fd4f990ca7e3fb7",
-      "revision": "918ee84c064c58be10e88f424fcf0657a877a0b1"
+      "pin": "c6176062825624584187124657346501e8c9a62a76810452268968cb95457d7c",
+      "revision": "b8727c6a5ba2e8ac511b25565cca00ee7d6b378a"
     },
     {
-      "key": "tests/tools/check_runtime_host.py",
+      "key": "tests/support/libfuturo_abi_mirror.h",
       "kind": "rights",
-      "pin": "51efafe55fec6e4efef8f5f2188590f31970611305bcbbdb084b948868383b8f",
-      "revision": "2a642ed75bfdf8e6809cad14b9f0e537cbb6b401"
-    },
-    {
-      "key": "tests/tools/check_runtime_storage.py",
-      "kind": "rights",
-      "pin": "ff27dbf58d28387e465b54bb13be2d4f6a63ff5414dabba9330b89654c4206a8",
-      "revision": "4c99656605781aea7eedec72502d495c3567d136"
-    },
-    {
-      "key": "tests/tools/check_security_register.py",
-      "kind": "rights",
-      "pin": "0c974af38b22c664715b3a366da9e7e87289293cc7b285b2454c786019673516",
-      "revision": "856592e5ae89c9ec2a56c6651c59ffacc778e836"
-    },
-    {
-      "key": "tests/tools/test_check_runtime_host.py",
-      "kind": "rights",
-      "pin": "978d167eaa0fc9168b7af691fd1dd1c85639fbc26aa8e6392be40cc8935e90e3",
-      "revision": "2a642ed75bfdf8e6809cad14b9f0e537cbb6b401"
-    },
-    {
-      "key": "tests/tools/test_check_runtime_storage.py",
-      "kind": "rights",
-      "pin": "c34f12ae9eb08c4f7cf4fab61a755a973348693b4d20064cd0a0053ef61ed035",
-      "revision": "4c99656605781aea7eedec72502d495c3567d136"
-    },
-    {
-      "key": "tests/tools/test_check_security_register.py",
-      "kind": "rights",
-      "pin": "12aa057ea7fde4b5918e3dd127ab23bf663c7b9b948ac135304306f3c294bde0",
-      "revision": "138a8676471f16333c2118c017c616e9a0e587dd"
-    },
-    {
-      "key": "tests/tools/test_g3_source.py",
-      "kind": "rights",
-      "pin": "645cfb4177d635ce55644d14a80115cbd0c04621294383cf3c73c21061302141",
-      "revision": "411df7505394592cef0e497658fc2d78b2f34622"
-    },
-    {
-      "key": "tests/tools/test_independent_review.py",
-      "kind": "rights",
-      "pin": "4fa017595fdd64ce71f832dca1d01b36fe80ff12e8f80f1ecd96a5f02142c063",
-      "revision": "d5a41a4f0b9fc36c56869c4961d7d88cdd571fe4"
-    },
-    {
-      "key": "tests/tools/test_private_paths.py",
-      "kind": "rights",
-      "pin": "8300aa2fd82944f1f2432e5b2086bd78ff24f2c7a512dbede591b66b1fe16a9e",
-      "revision": "060ce42429c4e167a76309cc9a3e7405ba149920"
-    },
-    {
-      "key": "tests/tools/test_verify_playable.py",
-      "kind": "rights",
-      "pin": "72bfec292bc0c18ce4b71c4508b8e1be189199dd8f534db3b172d6ff9dc20027",
-      "revision": "899cc4ca09aa23f5731a5709165dc288f4d2ca43"
-    },
-    {
-      "key": "tests/workflow/fixtures/phase08-prohibitions-clean.json",
-      "kind": "rights",
-      "pin": "1092d3ad5751a1aff450ca246e3e585990376070bb4aedf01c2d626e5663e9e3",
-      "revision": "0c93ddbc0f0255739b38286e3c127f09939e866c"
-    },
-    {
-      "key": "tests/workflow/fixtures/phase08-prohibitions-violation.json",
-      "kind": "rights",
-      "pin": "3eb91844b7733cd62d62821bf881035e2d94059d650b0a29acd2fb4aef08ef2f",
-      "revision": "0c93ddbc0f0255739b38286e3c127f09939e866c"
+      "pin": "db5ef8889c35771b7fd8a40df61421ea98e6c0b2d8a46592cdddce7802e2006c",
+      "revision": "163674914978442757a06f786902a6a4b4133cb5"
     }
   ],
   "schema": 1,

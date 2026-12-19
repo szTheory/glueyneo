@@ -55,6 +55,7 @@ SUITE_LABELS = {
     "package-docs": "sdk-package-docs",
     "package-capabilities": "sdk-package-capabilities",
     "mvs": "mvs",
+    "libfuturo": "libfuturo",
     "state": "sdk-state",
     "save": "sdk-save",
     "examples": "sdk-example-continuation|sdk-example-persistence",
@@ -68,7 +69,8 @@ STATE_REQUIRED_CASES = {
 }
 STATE_OPTIONAL_CASES = {"sdk_state_exchange"}
 SAVE_NATIVE_REQUIRED_CASES = {
-    "sdk_save_api", "sdk_save_receipts", "sdk_save_lifecycle", "sdk_save_registration",
+    "sdk_save_api", "sdk_save_receipts", "sdk_save_lifecycle",
+    "sdk_save_restore_modes", "sdk_save_registration",
 }
 SAVE_DARWIN_REQUIRED_CASES = {
     "sdk_save_process", "sdk_save_host_faults", "sdk_save_recovery",
@@ -392,11 +394,25 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     '"$<$<LINK_LANGUAGE:C>:c++>"', '"$<$<LINK_LANGUAGE:C>:stdc++>"',
     "${CMAKE_DL_LIBS}", "${target}", "Glueyneo::glueyneo", "Threads::Threads",
     "glueyneo", "glueyneo-diagnostic", "glueyneo_libretro", "glueyneo_libretro_observed",
+    "glueyneo_libfuturo",
     "glueyneo_mvs_zlib", "glueyneo_runtime_static", "glueyneo_test", "glueyneo_unity",
     "glueyneo_ym2610_candidate", "glueyneo_mvs_archive", "glueyneo_mvs_archive_test",
+    "glueyneo_mvs_bundle",
     "libretro_callback_test", "libretro_frontend_observer_test",
     "libretro_frontend_production_test", "libretro_mvs_state_safety_test", "mvs_failure_driver",
     "libretro_zip_adapter_test", "mvs_import_fuzz", "mvs_import_lib", "mvs_importer", "mvs_observations_test",
+    "mvs_bundle_test",
+    "libfuturo_provider_test",
+    "libfuturo_load_test",
+    "libfuturo_play_test",
+    "libfuturo_save_test",
+    "lf_harness",
+    "lf_harness_mutant_ack_inside_copy",
+    "lf_harness_mutant_capacity_samples",
+    "lf_harness_mutant_ignored_stride",
+    "lf_harness_mutant_swap_rb",
+    "lf_native_reference",
+    "glueyneo_synthetic_zip_test",
     "mvs_qualify", "mvs_test", "public_guest_test", "public_sound_test", "sdk_diagnostic",
     "sdk_mutation", "sdk_save_lifecycle_test", "sdk_save_process", "sdk_save_test",
     "sdk_state_mutation", "sdk_state_process", "sdk_state_test", "sound_consumer_reference",
@@ -425,7 +441,7 @@ CTEST_CASES = {
             "libretro_mvs_state_rejection", "mvs_attract_predicate",
             "mvs_audio_call_corpus", "mvs_board_behavior", "mvs_board_calendar",
             "mvs_board_cartridge", "mvs_board_io", "mvs_board_sound",
-            "mvs_board_video", "mvs_boot_checkpoint", "mvs_callback_contract",
+            "mvs_board_video", "mvs_boot_checkpoint", "mvs_bundle", "mvs_callback_contract",
             "mvs_failure_diagnostics", "mvs_generic_profile_contract",
             "mvs_import_contract", "mvs_import_fuzz_corpus", "mvs_import_max_horizon",
             "mvs_import_mutation", "mvs_input_observations", "mvs_lb2_import_contract",
@@ -434,6 +450,26 @@ CTEST_CASES = {
             "mvs_qualify_local_lastblad", "mvs_qualify_local_lastresort",
             "mvs_qualify_local_neobomberman", "mvs_replay_route",
             "mvs_synthetic_trace", "public_sound_fixture", "sdk_sound_reference"},
+    "libfuturo": {
+        "libfuturo_abi_drift", "libfuturo_contract",
+        "libfuturo_contract_diff",
+        "libfuturo_failed_load_preservation", "libfuturo_handoff",
+        "libfuturo_header_contract",
+        "libfuturo_harness_evidence",
+        "libfuturo_harness_private",
+        "libfuturo_harness_receipt",
+        "libfuturo_host_closure", "libfuturo_lifecycle",
+        "libfuturo_link_audit",
+        "libfuturo_load_contract", "libfuturo_load_multi",
+        "libfuturo_parser_shared", "libfuturo_play_advance_limits",
+        "libfuturo_play_audio", "libfuturo_play_input", "libfuturo_play_smoke",
+        "libfuturo_play_status", "libfuturo_play_time", "libfuturo_play_video",
+        "libfuturo_save_lifecycle", "libfuturo_save_snapshot",
+        "libfuturo_save_stock", "libfuturo_save_topology",
+        "libfuturo_writable_storage",
+        "lf_harness_mutants", "lf_harness_native_reference", "lf_harness_process",
+        "lf_harness_sequence", "lf_harness_two_instance",
+    },
     "examples": set(EXAMPLE_CTEST_CASES),
 }
 
@@ -1176,9 +1212,22 @@ def validate_frontend_ctest_registration(document: Any) -> dict[str, Any]:
         for token in command:
             normalized.add(token)
             normalized.add(token.replace("\\", "/").rsplit("/", 1)[-1])
-        if any(token not in normalized and
-               token.replace("\\", "/").rsplit("/", 1)[-1] not in normalized
-               for token in expected):
+        build_directories = {
+            candidate.replace("\\", "/")
+            for flag, candidate in zip(command, command[1:])
+            if flag == "--build-dir"
+        }
+
+        def source_backed(token: str) -> bool:
+            if token in normalized or token.replace("\\", "/").rsplit("/", 1)[-1] in normalized:
+                return True
+            # The registration records the preset's own build directory, so the
+            # frozen expectation pins only the `build/<preset>` shape.
+            return (re.fullmatch(r"build/[A-Za-z0-9._-]+", token) is not None and
+                    any(re.search(r"(?:^|/)build/[A-Za-z0-9._-]+$", candidate)
+                        for candidate in build_directories))
+
+        if any(not source_backed(token) for token in expected):
             raise VerificationError(f"frontend CTest command is not source-backed: {name}")
         if any(token in " ".join(command) for token in
                ("--private-contract", "--continuation-route", "GLUEYNEO_FRONTEND_WORK",
@@ -2017,7 +2066,7 @@ def validate_save_ctest_output(
             rf"(?m)^\s*{re.escape(test_id)}:\s?(.*)$", output))
         host_case = name in SAVE_DARWIN_REQUIRED_CASES
         summary = re.search(
-            rf"(?m)^\s*\d+/\d+\s+Test #{re.escape(test_id)}:\s*{re.escape(name)}\b([^\n]*)$",
+            rf"(?m)^\s*\d+/\d+\s+Test\s+#{re.escape(test_id)}:\s*{re.escape(name)}\b([^\n]*)$",
             output)
         skipped = bool(summary and re.search(r"(?i)(?:\*\*\*Skipped|Test not available|exit code 77)", summary.group(1)))
         if host_case and not host_supported:
@@ -2029,7 +2078,7 @@ def validate_save_ctest_output(
         if host_case and skipped:
             raise VerificationError(f"{name} was skipped on a host that must qualify the protocol")
 
-        if name in {"sdk_save_api", "sdk_save_lifecycle"}:
+        if name in {"sdk_save_api", "sdk_save_lifecycle", "sdk_save_restore_modes"}:
             records = marker_records(block, "SDK_RESULT")
             if len(records) != 1:
                 raise VerificationError(f"{name} omitted or duplicated its SDK_RESULT assertion record")
@@ -2079,9 +2128,13 @@ def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
     # CTest timeout (including the corpus's 180-second normal bound) stays
     # unchanged. Other lanes keep the 600-second bound.
     lane_timeout = 900 if lane == "mvs" else 600
-    result = run(["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
-                  "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label],
-                 timeout=lane_timeout)
+    arguments = ["ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
+                 "--no-tests=error", "--parallel", str(MAX_WORKERS), "-L", label]
+    if lane == "libfuturo":
+        # The pin conformance test shares the libfuturo label but is opt-in:
+        # it needs an external checkout and must never join the always-on lane.
+        arguments.extend(["-LE", "opt-in"])
+    result = run(arguments, timeout=lane_timeout)
     output = result.stdout
     total = ctest_denominator(output)
     if total is None:
@@ -2630,7 +2683,9 @@ def suite_baseline() -> dict[str, Any]:
 
 
 def suite_package(name: str) -> tuple[dict[str, Any], str]:
-    result = run([sys.executable, "tests/consumers/check_package.py", "--suite", name], timeout=900)
+    # check_package's suite wrapper now outlasts the 360 s per-case consumer
+    # bounds; the outer bound covers its configure, build and suite run.
+    result = run([sys.executable, "tests/consumers/check_package.py", "--suite", name], timeout=1800)
     output = result.stdout
     expected_tests = PACKAGE_CASES[name]
     total = ctest_denominator(output)
@@ -2830,7 +2885,7 @@ def sanitizer_summary(identity: dict[str, Any], *,
             if wall:
                 row["ctest_wall_seconds"] = float(wall.group(1))
             test_walls = re.findall(
-                r"(?m)^\s*\d+/\d+\s+Test #\d+:\s+\S+.*?\bPassed\s+([\d.]+)\s+sec$",
+                r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:\s+\S+.*?\bPassed\s+([\d.]+)\s+sec$",
                 log_text)
             if test_walls:
                 row["per_test_wall_seconds"] = [float(value) for value in test_walls]
@@ -2887,8 +2942,8 @@ def sanitizer_summary(identity: dict[str, Any], *,
                 failures = sorted(set(failures) | set(re.findall(
                     r"(?m)^\s*\d+\s+-\s+(sdk_\w+)\s+\([^\n]+\)\s*$", log_text)))
                 completed = re.findall(
-                    r"(?m)^\s*\d+/\d+\s+Test #\d+:\s+(sdk_\w+)\s+([^\n]*?)\s+([\d.]+)\s+sec\s*$", log_text)
-                started = set(re.findall(r"(?m)^\s*Start \d+:\s+(sdk_\w+)\s*$", log_text))
+                    r"(?m)^\s*\d+/\d+\s+Test\s+#\d+:\s+(sdk_\w+)\s+([^\n]*?)\s+([\d.]+)\s+sec\s*$", log_text)
+                started = set(re.findall(r"(?m)^\s*Start\s+\d+:\s+(sdk_\w+)\s*$", log_text))
                 observed_attempts = len(started | {test_name for test_name, _, _ in completed})
                 attempts = row.get("tests_attempted", observed_attempts)
                 if not isinstance(attempts, int) or isinstance(attempts, bool) or not 0 <= attempts <= expected[name]:
@@ -3114,7 +3169,7 @@ def suite_matrix() -> dict[str, Any]:
     identity = evidence.current_identity(ROOT)
     focused = {}
     for name in ("contract", "diagnostic", "run", "controls", "isolation", "provenance",
-                 "capabilities", "mvs", "examples"):
+                 "capabilities", "mvs", "libfuturo", "examples"):
         focused[name], _ = collect_ctest_lane(name, identity)
     consumers, _ = suite_package("consumers")
     final_identity = evidence.current_identity(ROOT)
@@ -3315,7 +3370,7 @@ def suite_save() -> dict[str, Any]:
     result = run([
         "ctest", "--preset", "sdk-debug", "--verbose", "--output-on-failure",
         "--no-tests=error", "--parallel", str(SAVE_CTEST_WORKERS),
-        "-R", "^sdk_save_(api|receipts|lifecycle|registration|process|host_faults|recovery)$",
+        "-R", "^sdk_save_(api|receipts|lifecycle|restore_modes|registration|process|host_faults|recovery)$",
     ], timeout=900)
     observed = validate_save_ctest_output(
         result.stdout, host_supported=host_supported, identity=identity)

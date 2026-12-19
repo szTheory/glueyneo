@@ -42,11 +42,13 @@ CASE_IDS = (
     "guide-command-closure",
     "static-diagnostic",
     "static-c-consumer",
+    "static-libfuturo-consumer",
     "static-continuation",
     "static-portable-persistence",
     "static-host-persistence",
     "shared-diagnostic",
     "shared-c-consumer",
+    "shared-libfuturo-consumer",
     "shared-continuation",
     "shared-portable-persistence",
     "shared-host-persistence",
@@ -1527,6 +1529,27 @@ class DeliveryReceiptTests(unittest.TestCase):
     def test_valid_source_bound_delivery_receipt_passes(self) -> None:
         self.assertEqual(validate_receipt(_valid_receipt())["status"], "pass")
 
+    def test_variant_prefixed_provider_consumer_cases_are_required(self) -> None:
+        provider_cases = ("static-libfuturo-consumer", "shared-libfuturo-consumer")
+        for case_id in provider_cases:
+            self.assertIn(case_id, CASE_IDS)
+        result = _valid_platform_result()
+        _validate_consumer_result(
+            result, commit="a" * 40, version="1.2.3",
+            profile="linux-x86_64", source_sha="1" * 64, sdk_sha="2" * 64,
+        )
+        for case_id in provider_cases:
+            with self.subTest(missing=case_id):
+                omitted = copy.deepcopy(result)
+                omitted["cases"] = [row for row in omitted["cases"]
+                                    if row["id"] != case_id]
+                with self.assertRaisesRegex(DeliveryContractError,
+                                            "membership|incomplete"):
+                    _validate_consumer_result(
+                        omitted, commit="a" * 40, version="1.2.3",
+                        profile="linux-x86_64", source_sha="1" * 64,
+                        sdk_sha="2" * 64,
+                    )
 
     def test_actual_platform_matrix_names_bind_all_profiles_and_runners(self) -> None:
         expected_names = {

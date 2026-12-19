@@ -22,6 +22,75 @@ actual RetroArch acceptance. Current-source actual acceptance passed at the
 settled source with privately retained receipts; the public schema still
 carries only the fixed outcome.
 
+## Libfuturo harness receipt
+
+`evidence/sdk/libfuturo-harness.json` is a tracked, point-in-time receipt for
+the Phase 20 public harness lane. It is separate from the aggregate
+`evidence/sdk/verification.json` and from the ignored `local/` receipts. It
+composes only from the lane's existing `--json` result files through the
+`lf_harness_results` CTest fixture; it never re-runs a driver and never needs
+the private Last Blade 2 media.
+
+Schema version 1 uses the same canonical UTF-8 JSON rules as the rest of this
+document: sorted keys, compact separators, no duplicate keys and one final
+newline. The receipt binds:
+
+- `identity`: the canonical public source identity for `build/sdk-debug`,
+  including the full source revision, sorted relevant source rows and their
+  digest, the dirty flag and the measured build identity.
+- `harness_source`: sorted `path`, `bytes` and SHA-256 rows for the harness,
+  native reference, drivers, fixture guests, the provider adapter, the
+  installed provider header, `CMakeLists.txt`, `tools/verify_sdk.py` and the
+  contract diff, plus their canonical digest and a working-tree dirty flag.
+- `artifacts`: the provider basename, SHA-256, ABI version and SOVERSION; the
+  harness and native-reference basenames and SHA-256; the public fixture
+  generator paths and digests and the built bundle digest and byte count; the
+  provider XRGB/RGB24 and native trace SHA-256 values; and the contract-diff
+  identity.
+- `cases`: the exact required inventory (sequence, native reference, mutants,
+  link audit, GNST process, GNSV process, two-instance and configurations),
+  each with its case and assertion counts.
+- `mutants`: the four test-only mutant names and their expected assertion IDs.
+- `process_controls`: the distinct-PID and exporter-before-importer booleans.
+- `configuration`: both harness configurations and the measured build
+  configuration.
+- `unknown` and `unsupported`: explicit empty arrays; a non-empty entry would
+  require a reason and could not contribute passing assertions.
+
+A passing receipt requires every required case to pass with a positive case
+count and a positive assertion count. An all-skipped, zero-assertion, missing,
+malformed or non-canonical result fails closed with a named reason; `pass` is
+never inferred from a summary.
+
+`tests/sdk/collect_lf_evidence.py --check --receipt
+evidence/sdk/libfuturo-harness.json` validates the receipt without current
+build artifacts. It binds the recorded `source_revision` in one of two modes:
+
+- **Ancestor history.** When the recorded revision resolves and is an ancestor
+  of the checked head, every `identity.relevant_source_files` and
+  `harness_source.files` row is verified against `<source_revision>:<path>`
+  with `git ls-tree` and `git cat-file`; the byte count and SHA-256 must match
+  and the binding records `ancestor`/`verified`.
+- **Checked-head fallback.** When the recorded revision is unavailable (a
+  depth-limited CI clone or a squash-merged branch) or resolves but is not an
+  ancestor of the checked head, the same recorded paths are verified at the
+  checked head and the binding records `checked-head`/`unverifiable` with the
+  exact reason. Ancestry and the original commit's contents are never claimed
+  in this mode. A missing path or a byte mismatch fails closed.
+
+The receipt is point-in-time. A later phase that changes any recorded source
+path must regenerate the receipt or record an explicit supersession, because
+the receipt CTest fails closed on a checked-head byte mismatch.
+
+```sh
+python3 tests/sdk/collect_lf_evidence.py --check \
+  --receipt evidence/sdk/libfuturo-harness.json
+ctest --preset sdk-debug -R '^libfuturo_harness_receipt$' --output-on-failure
+```
+
+`libfuturo_harness_receipt` is in the always-on `libfuturo` lane and never needs
+a private checkout or build artifact.
+
 ## Identity and result records
 
 Schema version 1 uses canonical UTF-8 JSON: object keys sorted lexically,

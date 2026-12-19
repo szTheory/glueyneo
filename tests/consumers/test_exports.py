@@ -58,6 +58,7 @@ File Type: DLL
          29   28 000011c0 gn_load_mvs_v3_checked_v1
          30   29 000011d0 gn_unload_checked_v1
          31   30 000011e0 gn_destroy_checked_v1
+         32   31 000011f0 gn_state_restore_v2
 """
 
 WINDOWS_SYMBOLS = """
@@ -351,6 +352,33 @@ class InstalledSanitizerInventoryTests(unittest.TestCase):
              mock.patch.object(check_package.shutil, "which", return_value=None):
             with self.assertRaisesRegex(check_package.CheckError, "dumpbin"):
                 check_package.shared_exports(Path("glueyneo.dll"))
+
+
+class ProviderNameTests(unittest.TestCase):
+    def test_exact_provider_set_passes(self) -> None:
+        checker = check_package.check_provider_names
+        self.assertEqual(checker(check_package.EXPECTED_PROVIDER_EXPORTS),
+                         sorted(check_package.EXPECTED_PROVIDER_EXPORTS))
+
+    def test_provider_checker_rejects_leaks_and_missing_names(self) -> None:
+        checker = check_package.check_provider_names
+        expected = set(check_package.EXPECTED_PROVIDER_EXPORTS)
+        cases = {
+            "bare lf_": expected | {"lf_create"},
+            "native gn_": expected | {"gn_create"},
+            "zlib inflate": expected | {"inflate"},
+            "zlib deflate": expected | {"deflate"},
+            "zlib crc32": expected | {"crc32"},
+            "test hook": expected | {"gn_test_x"},
+            "private owner": expected | {"owned_cpu_x"},
+            "archive private": expected | {"gn_mvs_archive_x"},
+            "missing": expected - {"gn_lf_create"},
+            "extra": expected | {"gn_lf_extra"},
+        }
+        for label, names in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaises(check_package.CheckError):
+                    checker(names)
 
 
 if __name__ == "__main__":
