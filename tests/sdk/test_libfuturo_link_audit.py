@@ -210,20 +210,46 @@ def main(argv: list[str] | None = None) -> int:
     }
     try:
         check_package = _check_package(root)
-        provider = check_package.provider_exports(args.library.resolve())
+        # Resolve the undefined-symbol inspector availability first, before the
+        # export inspector is required. A missing nm is the documented
+        # unsupported class, not a traceback.
+        unsupported = None
+        if sys.platform == "win32":
+            unsupported = "undefined-symbol audit needs nm on a POSIX host"
+        elif not args.nm.strip() or shutil.which(args.nm) is None:
+            unsupported = "no nm configured"
         controls = negative_controls(check_package)
         source_audit = audit_sources(root)
+        try:
+            provider = check_package.provider_exports(args.library.resolve())
+        except check_package.CheckError as error:
+            message = str(error)
+            if ("is required to inspect" in message
+                    or "not implemented for" in message):
+                payload.update({
+                    "provider_exports": [],
+                    "provider_export_count": 0,
+                    "source_audit": source_audit,
+                    "negative_controls": controls,
+                })
+                payload["outcome"] = "unsupported"
+                payload["unsupported_reason"] = (
+                    f"provider export inspector unavailable: {message}")
+                payload["harness"] = {"status": "unsupported",
+                                      "reason": message}
+                payload["native_reference"] = {"status": "unsupported",
+                                               "reason": message}
+                write_canonical(Path(args.json) if args.json else None, payload)
+                print("SKIP: provider export inspector unavailable; "
+                      "source half passed")
+                return SKIP
+            raise AuditError(message) from error
         payload.update({
             "provider_exports": provider,
             "provider_export_count": len(provider),
             "source_audit": source_audit,
             "negative_controls": controls,
         })
-        unsupported = None
-        if sys.platform == "win32":
-            unsupported = "undefined-symbol audit needs nm on a POSIX host"
-        elif not args.nm.strip() or shutil.which(args.nm) is None:
-            unsupported = "no nm configured"
         if unsupported is not None:
             payload["outcome"] = "unsupported"
             payload["unsupported_reason"] = unsupported

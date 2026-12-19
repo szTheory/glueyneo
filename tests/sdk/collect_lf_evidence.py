@@ -557,7 +557,16 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
             "mutant result inventory differs from the four required mutants")
 
     provider_exports = link_audit.get("provider_export_count")
-    positive_int(provider_exports, "link audit provider exports")
+    if link_audit.get("outcome") == "unsupported" and provider_exports == 0:
+        # The export inspector itself was unavailable; the source half still
+        # passed and the reason is recorded. This is the same narrow
+        # unsupported class as a missing nm, never a positive export claim.
+        require("provider export inspector unavailable"
+                in str(link_audit.get("unsupported_reason", "")),
+                "link audit provider exports",
+                "unsupported link audit records no export inspector reason")
+    else:
+        positive_int(provider_exports, "link audit provider exports")
     controls = link_audit.get("negative_controls")
     require(isinstance(controls, list) and controls, "link audit controls",
             "link audit negative controls are missing")
