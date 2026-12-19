@@ -2245,6 +2245,27 @@ if(GLUEYNEO_BUILD_TESTS)
     FIXTURES_SETUP "lf_harness_results"
   )
 
+  # Tracked libfuturo harness evidence. The collector composes a canonical
+  # receipt from the lane's existing --json result files; FIXTURES_REQUIRED
+  # runs every lf_harness_results setup test first, so the collector never
+  # duplicates a driver run. The timeout is measured from the collector's
+  # aggregate runtime over the populated result files.
+  add_test(NAME libfuturo_harness_evidence
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/collect_lf_evidence.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+            --results-dir ${CMAKE_CURRENT_BINARY_DIR}/lf-results
+            --output ${CMAKE_CURRENT_BINARY_DIR}/lf-evidence-fresh.json)
+  set_tests_properties(libfuturo_harness_evidence PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_REQUIRED "lf_harness_results"
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)
