@@ -44,13 +44,13 @@ MAX_CHILD_OUTPUT_BYTES = 1_048_576
 XRGB_CONFIGURATION = "glueyneo-mvs-v1"
 RGB24_CONFIGURATION = "glueyneo-mvs-v1-rgb24"
 FRAME_COUNT = 6
-EXPECTED_CASES = {"lf.harness.xrgb", "lf.harness.rgb24"}
+EXPECTED_CASES = {"lf.harness.sequence"}
 
 REQUIRED_ASSERTIONS = {
     "lf.harness.profile.input-mask",
     "lf.harness.profile.max-guest-units",
     "lf.harness.profile.max-work-units",
-    "lf.harness.short-audio.status",
+    "lf_harness.advance.short-audio-capacity",
     "lf.harness.short-audio.rejected-record",
     "lf.harness.zero-units.status",
     "lf.harness.zero-units.rejected-record",
@@ -58,7 +58,7 @@ REQUIRED_ASSERTIONS = {
     "lf.harness.export-b.advances-sequence",
     "lf.harness.media-copy.identity",
     "lf.harness.media-copy.sram",
-    "lf.harness.checked-destroy.require-refused",
+    "lf_harness.save.pending-after-copy",
     "lf.harness.checked-destroy.require-kept",
     "lf.harness.checked-destroy.require-untouched",
     "lf.harness.checked-destroy.discard",
@@ -66,14 +66,14 @@ REQUIRED_ASSERTIONS = {
     "lf.harness.checked-destroy.discard-pending",
     "lf.harness.trace.sram",
     "lf.harness.xrgb.expected-rgb24-positive",
+    "lf_harness.rgb24.stride-padding",
+    "lf_harness.rgb24.video-digest",
 }
 for _tag in ("xrgb", "rgb24"):
     for _frame in range(FRAME_COUNT):
         REQUIRED_ASSERTIONS.add(f"lf.harness.{_tag}.frame-{_frame}.padding")
         REQUIRED_ASSERTIONS.add(f"lf.harness.{_tag}.frame-{_frame}.tail")
         REQUIRED_ASSERTIONS.add(f"lf.harness.{_tag}.frame-{_frame}.audio-canary")
-for _frame in range(FRAME_COUNT):
-    REQUIRED_ASSERTIONS.add(f"lf.harness.rgb24.frame-{_frame}.rgb24-expectation")
 
 
 class DriverError(Exception):
@@ -280,6 +280,8 @@ def sequence_mode(args: argparse.Namespace) -> int:
         if meta.get("configurations") != [XRGB_CONFIGURATION,
                                            RGB24_CONFIGURATION]:
             raise DriverError("sequence-meta configurations differ")
+        if meta.get("sub_cases") != ["lf.harness.xrgb", "lf.harness.rgb24"]:
+            raise DriverError("sequence-meta sub-case inventory differs")
         if meta.get("instances") != 2:
             raise DriverError("sequence-meta instance count is not two")
         if meta.get("bundle_bytes") != fixture["bundle_bytes"]:

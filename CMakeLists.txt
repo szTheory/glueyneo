@@ -2055,6 +2055,51 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(lf_native_reference)
 
+  # Test-only harness mutants. Each target compiles the same harness sources
+  # with adapter.c and one GN_LF_MUTANT_* macro; the installed provider target
+  # defines none of them. The exact-failure supervisor requires one named
+  # assertion, not merely a nonzero exit.
+  function(glueyneo_add_lf_harness_mutant name macro)
+    add_executable(${name}
+      tests/libfuturo/lf_harness.c
+      tests/libfuturo/lf_dispatch.c
+      tests/libfuturo/lf_host.c
+      tests/libfuturo/lf_trace.c
+      tests/fixture/public_save_guest.c
+      tests/fixture/public_sound_guest.c
+      src/libfuturo/adapter.c
+    )
+    target_include_directories(${name} PRIVATE
+      src tests/libfuturo tests/sdk tests/fixture include
+    )
+    target_compile_features(${name} PRIVATE c_std_17)
+    set_target_properties(${name} PROPERTIES
+      C_STANDARD 17
+      C_STANDARD_REQUIRED YES
+      C_EXTENSIONS NO
+    )
+    target_compile_definitions(${name} PRIVATE
+      ${macro}
+      GLUEYNEO_SOURCE_REVISION="${GLUEYNEO_SOURCE_REVISION}"
+      GLUEYNEO_CONFIGURATION="${CMAKE_BUILD_TYPE}"
+      GLUEYNEO_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+      GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
+      GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
+    )
+    target_link_libraries(${name} PRIVATE
+      glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity
+    )
+    if(MSVC)
+      target_compile_options(${name} PRIVATE /W4 /WX)
+    else()
+      target_compile_options(${name} PRIVATE
+        -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    glueyneo_apply_sdk_sanitizer(${name})
+  endfunction()
+  glueyneo_add_lf_harness_mutant(lf_harness_mutant_swap_rb
+                                 GN_LF_MUTANT_SWAP_RB)
+
   add_test(NAME lf_harness_sequence
     COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness.py
@@ -2079,6 +2124,21 @@ if(GLUEYNEO_BUILD_TESTS)
             --comparator ${CMAKE_CURRENT_SOURCE_DIR}/tests/libfuturo/lf_compare.py
             --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/native-reference.json")
   set_tests_properties(lf_harness_native_reference PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 300
+    PROCESSORS 1
+    RESOURCE_LOCK "lf_harness_exec"
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
+  add_test(NAME lf_harness_mutants
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_lf_harness_controls.py
+            --harness $<TARGET_FILE:lf_harness>
+            --mutant swap_rb=$<TARGET_FILE:lf_harness_mutant_swap_rb>
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/mutants.json")
+  set_tests_properties(lf_harness_mutants PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     LABELS "libfuturo"
     TIMEOUT 300

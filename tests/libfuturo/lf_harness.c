@@ -150,9 +150,6 @@ static void lf_harness_run_configuration(
     const char *configuration_id, size_t stride, size_t row_bytes,
     uint32_t bytes_per_pixel, uint64_t *expected_rgb24,
     const char *trace_path, const char *tag) {
-    char case_id[64];
-    (void)snprintf(case_id, sizeof(case_id), "lf.harness.%s", tag);
-    SDK_CASE(case_id);
     lf_instance *instance = NULL;
     uint8_t *bundle = NULL;
     size_t bundle_size = 0u;
@@ -211,14 +208,16 @@ static void lf_harness_run_configuration(
     SDK_CHECK_TRUE("lf.harness.trace.config",
                    lf_trace_config(&trace, configuration_id));
 
-    /* A short audio capacity is rejected before any guest advance. */
+    /* A short audio capacity is rejected before any guest advance. This exact
+     * stable assertion ID is the capacity mutant's intended failure site. */
     lf_run_request short_request;
     lf_host_frame_request(&buffers, 1u, &short_request);
     short_request.audio_capacity_samples = LF_HOST_AUDIO_SAMPLES - 2u;
     lf_run_result rejected;
     memset(&rejected, 0xcc, sizeof(rejected));
     rejected.struct_size = sizeof(rejected);
-    SDK_CHECK_STATUS("lf.harness.short-audio.status", LF_BUFFER_TOO_SMALL,
+    SDK_CHECK_STATUS("lf_harness.advance.short-audio-capacity",
+                     LF_BUFFER_TOO_SMALL,
                      lf_advance(instance, &short_request, &rejected));
     SDK_CHECK_TRUE("lf.harness.short-audio.rejected-record",
                    lf_harness_rejected_record(&rejected,
@@ -245,6 +244,15 @@ static void lf_harness_run_configuration(
         result.struct_size = sizeof(result);
         SDK_CHECK_STATUS("lf.harness.advance", LF_OK,
                          lf_advance(instance, &request, &result));
+
+        /* The RGB24 caller stride has padding and a tail canary. Check them
+         * before any visible-byte digest so the stride mutant fails at this
+         * exact stable assertion ID. */
+        if (stride != row_bytes) {
+            SDK_CHECK_TRUE("lf_harness.rgb24.stride-padding",
+                           lf_host_padding_intact(&buffers) &&
+                               lf_host_tail_intact(&buffers));
+        }
 
         SDK_CHECK_U64("lf.harness.result.struct-size", sizeof(result),
                       result.struct_size);
@@ -304,10 +312,10 @@ static void lf_harness_run_configuration(
             SDK_CHECK_TRUE("lf.harness.xrgb.expected-rgb24-positive",
                            expected_rgb24[frame] != 0u);
         } else {
-            char id[96];
-            lf_harness_make_id(id, sizeof(id), tag, frame,
-                               "rgb24-expectation");
-            SDK_CHECK_U64(id, expected_rgb24[frame], video_digest);
+            /* The visible-byte digest is the swapped-channel mutant's exact
+             * stable failure site. */
+            SDK_CHECK_U64("lf_harness.rgb24.video-digest",
+                          expected_rgb24[frame], video_digest);
         }
 
         lf_trace_record record;
@@ -429,7 +437,7 @@ static void lf_harness_run_configuration(
     lifecycle.struct_size = (uint32_t)sizeof(lifecycle);
     lifecycle.discarded_pending = UINT32_C(0xffffffff);
     memset(&detail, 0, sizeof(detail));
-    SDK_CHECK_STATUS("lf.harness.checked-destroy.require-refused",
+    SDK_CHECK_STATUS("lf_harness.save.pending-after-copy",
                      LF_INVALID_ARGUMENT,
                      lf_destroy_v2(&instance,
                                    GN_LF_LIFECYCLE_REQUIRE_RESOLVED, 1u,
@@ -475,7 +483,8 @@ static int lf_harness_write_meta(const char *path, size_t bundle_bytes) {
         file,
         "{\"schema_version\":1,\"mode\":\"sequence\","
         "\"configurations\":[\"" LF_HARNESS_XRGB_ID "\",\"" LF_HARNESS_RGB24_ID
-        "\"],\"instances\":2,\"cases\":%llu,\"assertions\":%llu,"
+        "\"],\"sub_cases\":[\"lf.harness.xrgb\",\"lf.harness.rgb24\"],"
+        "\"instances\":2,\"cases\":%llu,\"assertions\":%llu,"
         "\"bundle_bytes\":%llu,\"traces\":[\"provider-xrgb.trace\","
         "\"provider-rgb24.trace\"]}\n",
         (unsigned long long)sdk_cases, (unsigned long long)sdk_assertions,
@@ -497,6 +506,9 @@ static void lf_harness_sequence(void) {
     (void)snprintf(path_meta, sizeof(path_meta), "%s/sequence-meta.json",
                    lf_harness_output_dir);
 
+    /* One SDK_CASE keeps the exact-failure supervisor's single-case contract.
+     * The per-configuration sub-case inventory lives in sequence-meta.json. */
+    SDK_CASE("lf.harness.sequence");
     lf_harness_run_configuration(LF_HARNESS_XRGB_ID, LF_HOST_XRGB_STRIDE,
                                  LF_HOST_XRGB_STRIDE, 4u, expected_rgb24,
                                  path_xrgb, "xrgb");

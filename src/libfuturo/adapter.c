@@ -485,16 +485,32 @@ static void gn_lf_convert_xrgb_to_rgb24(const uint8_t *source,
     for (uint32_t y = 0u; y < GN_LF_VIDEO_HEIGHT; ++y) {
         const uint8_t *source_row = source + (size_t)y * source_stride;
         uint8_t *destination_row = destination + (size_t)y * destination_stride;
+#if defined(GN_LF_MUTANT_IGNORED_STRIDE)
+        /* Test-only mutation: ignore the caller's destination stride and use
+         * the visible row byte count. The installed provider never defines
+         * this macro. */
+        destination_row = destination +
+            (size_t)y * ((size_t)GN_LF_VIDEO_WIDTH * 3u);
+#endif
         for (uint32_t x = 0u; x < GN_LF_VIDEO_WIDTH; ++x) {
             uint32_t pixel = 0u;
             memcpy(&pixel, source_row + (size_t)x * sizeof(pixel),
                    sizeof(pixel));
-            destination_row[(size_t)x * 3u] =
-                (uint8_t)((pixel >> 16) & UINT32_C(0xff));
-            destination_row[(size_t)x * 3u + 1u] =
-                (uint8_t)((pixel >> 8) & UINT32_C(0xff));
-            destination_row[(size_t)x * 3u + 2u] =
-                (uint8_t)(pixel & UINT32_C(0xff));
+            uint8_t red = (uint8_t)((pixel >> 16) & UINT32_C(0xff));
+            uint8_t green = (uint8_t)((pixel >> 8) & UINT32_C(0xff));
+            uint8_t blue = (uint8_t)(pixel & UINT32_C(0xff));
+#if defined(GN_LF_MUTANT_SWAP_RB)
+            /* Test-only mutation: swap the computed red and blue channels.
+             * The installed provider never defines this macro. */
+            {
+                uint8_t swap = red;
+                red = blue;
+                blue = swap;
+            }
+#endif
+            destination_row[(size_t)x * 3u] = red;
+            destination_row[(size_t)x * 3u + 1u] = green;
+            destination_row[(size_t)x * 3u + 2u] = blue;
         }
     }
 }
@@ -1308,10 +1324,18 @@ GN_LF_API lf_status gn_lf_advance(lf_instance *instance,
                                                 audio_capacity_samples));
             return LF_INVALID_ARGUMENT;
         }
+#if defined(GN_LF_MUTANT_CAPACITY_SAMPLES)
+        /* Test-only mutation: compare the scalar sample capacity with the
+         * native frame count instead of twice the frame count. The installed
+         * provider never defines this macro. */
+        const size_t required_audio_samples =
+            instance->audio_capacity_frames;
+#else
         const size_t required_audio_samples =
             instance->audio_capacity_frames > SIZE_MAX / 2u
                 ? SIZE_MAX
                 : instance->audio_capacity_frames * 2u;
+#endif
         if (request->audio_capacity_samples < required_audio_samples) {
             gn_lf_set_detail(instance, GN_LF_OPERATION_ADVANCE,
                              gn_lf_map_state_reason(GN_STATE_REASON_CAPACITY),
@@ -1540,6 +1564,18 @@ GN_LF_API lf_status gn_lf_copy_media(lf_instance *instance,
                          native_detail.offset);
         return status;
     }
+#if defined(GN_LF_MUTANT_ACK_INSIDE_COPY)
+    /* Test-only mutation: acknowledge the internal native receipt immediately
+     * after the stock export and ignore its status. The installed provider
+     * never defines this macro. */
+    {
+        gn_mvs_save_detail_v1 mutant_detail;
+        memset(&mutant_detail, 0, sizeof(mutant_detail));
+        (void)gn_mvs_save_ack_v1(instance->native, &native_receipt,
+                                 sizeof(native_receipt), &mutant_detail,
+                                 sizeof(mutant_detail));
+    }
+#endif
     if (destination != NULL &&
         native_written >= GN_MVS_SAVE_ENVELOPE_V1_BYTES)
         gn_lf_observe_media_payload(
