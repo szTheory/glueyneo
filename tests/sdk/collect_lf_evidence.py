@@ -292,6 +292,11 @@ def validate_schema(receipt: dict) -> None:
             "receipt unknown must be an array")
     require(isinstance(receipt["unsupported"], list), "receipt-schema",
             "receipt unsupported must be an array")
+    for entry in receipt["unsupported"]:
+        require(isinstance(entry, dict)
+                and isinstance(entry.get("case_id"), str) and entry["case_id"]
+                and isinstance(entry.get("reason"), str) and entry["reason"],
+                "receipt-schema", "receipt unsupported entry is malformed")
 
     identity = receipt["identity"]
     require(isinstance(identity, dict), "identity-malformed",
@@ -448,8 +453,30 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
     two_instance = results["two-instance.json"]
     link_audit = results["link-audit.json"]
     contract_diff = results["contract-diff.json"]
+    # The link audit's symbol half is explicitly allowed to be unsupported on a
+    # host without nm. That narrow result is recorded, never promoted to a
+    # failure, but every other result file stays fail-closed.
+    unsupported_entries = []
     for name, value in results.items():
+        if name == "link-audit.json":
+            continue
         require_pass(value, name)
+    require(link_audit.get("outcome") in (OUTCOME, "unsupported"),
+            "result-not-pass",
+            "link audit outcome is neither pass nor unsupported")
+    if link_audit.get("outcome") == "unsupported":
+        reason = link_audit.get("unsupported_reason")
+        require(isinstance(reason, str) and reason, "result-not-pass",
+                "unsupported link audit does not record a reason")
+        require(link_audit.get("harness", {}).get("status") == "unsupported"
+                and link_audit.get("native_reference", {}).get("status")
+                == "unsupported",
+                "result-not-pass",
+                "unsupported link audit does not mark both symbol halves")
+        unsupported_entries.append({
+            "case_id": "libfuturo_link_audit.symbols",
+            "reason": reason,
+        })
 
     require(sequence.get("configurations") == [XRGB_CONFIGURATION,
                                                RGB24_CONFIGURATION],
@@ -668,7 +695,7 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
             "build_configuration": identity["configuration"],
         },
         "unknown": [],
-        "unsupported": [],
+        "unsupported": unsupported_entries,
     }
 
 
