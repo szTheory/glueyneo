@@ -77,10 +77,12 @@ int lf_host_snapshot_capture(lf_instance *instance, uint8_t **out_snapshot,
                              size_t *out_size);
 void lf_host_snapshot_free(uint8_t *snapshot);
 
-/* Export into the caller buffer, copy it into the host staging buffer, compare
- * the payload digests, and only then let the caller ack. */
+/* Export into the caller buffer, publish the envelope through a bounded
+ * staging file, read it back, compare the read-back bytes and only then let
+ * the caller ack. A failed or short store/read fails the commit. */
 int lf_host_save_export(lf_instance *instance, lf_host_buffers *buffers,
-                        gn_lf_save_receipt *receipt, size_t *out_extent);
+                        gn_lf_save_receipt *receipt, size_t *out_extent,
+                        const char *stage_path);
 int lf_host_save_ack(lf_instance *instance,
                      const gn_lf_save_receipt *receipt);
 int lf_host_save_read_sram(const uint8_t *envelope, size_t extent,

@@ -56,6 +56,21 @@ static char lf_harness_channel[16] = "gnst";
 static char lf_harness_witness_path[1100];
 static char lf_harness_game_path[1100];
 static char lf_harness_bios_path[1100];
+static unsigned lf_harness_stage_sequence;
+
+/* Publish each exported save through its own bounded staging file so the
+ * host commit model performs a real store/readback. */
+static int lf_harness_save_export(lf_instance *instance,
+                                  lf_host_buffers *buffers,
+                                  gn_lf_save_receipt *receipt,
+                                  size_t *out_extent) {
+    char path[1100];
+    const unsigned sequence = ++lf_harness_stage_sequence;
+    const int length = snprintf(path, sizeof(path), "%s/save-stage-%u.bin",
+                                lf_harness_output_dir, sequence);
+    if (length < 0 || (size_t)length >= sizeof(path)) return 0;
+    return lf_host_save_export(instance, buffers, receipt, out_extent, path);
+}
 
 /* The opt-in private route accepts two caller-supplied ZIP spans. Both inputs
  * are bounded to 64 MiB, must be regular files and are never printed. */
@@ -236,7 +251,7 @@ static int lf_harness_export_sram(lf_instance *instance,
                                   uint8_t sram[LF_HOST_SRAM_COUNT]) {
     gn_lf_save_receipt receipt;
     size_t extent = 0u;
-    if (!lf_host_save_export(instance, buffers, &receipt, &extent)) return 0;
+    if (!lf_harness_save_export(instance, buffers, &receipt, &extent)) return 0;
     return lf_host_save_read_sram(buffers->save_envelope, extent, sram);
 }
 
@@ -590,7 +605,7 @@ static void lf_harness_run_configuration(
     gn_lf_save_receipt receipt_a;
     size_t export_extent = 0u;
     SDK_CHECK_TRUE("lf.harness.export-a",
-                   lf_host_save_export(instance, &buffers, &receipt_a,
+                   lf_harness_save_export(instance, &buffers, &receipt_a,
                                        &export_extent));
     SDK_CHECK_U64("lf.harness.export-a.extent", LF_HOST_SAVE_CAPACITY,
                   export_extent);
@@ -606,7 +621,7 @@ static void lf_harness_run_configuration(
 
     gn_lf_save_receipt receipt_b;
     SDK_CHECK_TRUE("lf.harness.export-b",
-                   lf_host_save_export(instance, &buffers, &receipt_b,
+                   lf_harness_save_export(instance, &buffers, &receipt_b,
                                        &export_extent));
     SDK_CHECK_TRUE("lf.harness.export-b.advances-sequence",
                    receipt_b.export_sequence > receipt_a.export_sequence);
@@ -785,7 +800,7 @@ static void lf_harness_process_export(void) {
         size_t extent = 0u;
         memset(&receipt, 0, sizeof(receipt));
         SDK_CHECK_TRUE("lf.harness.process.export.gnsv.export",
-                       lf_host_save_export(fixture.instance, &fixture.buffers,
+                       lf_harness_save_export(fixture.instance, &fixture.buffers,
                                            &receipt, &extent));
         if (extent == LF_HOST_SAVE_CAPACITY) {
             SDK_CHECK_TRUE("lf.harness.process.export.gnsv.save-write",
@@ -1502,7 +1517,7 @@ static void lf_harness_private_zip(void) {
 
     gn_lf_save_receipt receipt;
     SDK_CHECK_TRUE("lf.harness.private-zip.save.export",
-                   lf_host_save_export(instance, &buffers, &receipt,
+                   lf_harness_save_export(instance, &buffers, &receipt,
                                        &save_extent));
     SDK_CHECK_U64("lf.harness.private-zip.save.extent", LF_HOST_SAVE_CAPACITY,
                   save_extent);

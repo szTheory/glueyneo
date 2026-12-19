@@ -204,8 +204,11 @@ void lf_host_snapshot_free(uint8_t *snapshot) {
 }
 
 int lf_host_save_export(lf_instance *instance, lf_host_buffers *buffers,
-                        gn_lf_save_receipt *receipt, size_t *out_extent) {
-    if (buffers == NULL || receipt == NULL || out_extent == NULL) return 0;
+                        gn_lf_save_receipt *receipt, size_t *out_extent,
+                        const char *stage_path) {
+    if (buffers == NULL || receipt == NULL || out_extent == NULL ||
+        stage_path == NULL)
+        return 0;
     size_t extent = 0u;
     gn_lf_error_detail detail;
     memset(&detail, 0, sizeof(detail));
@@ -215,10 +218,17 @@ int lf_host_save_export(lf_instance *instance, lf_host_buffers *buffers,
                        sizeof(detail)) != LF_OK)
         return 0;
     if (extent != LF_HOST_SAVE_CAPACITY) return 0;
-    /* Host commit model: publish into the staging buffer and read it back
-     * before acking. The digest comparison binds the exported bytes to the
-     * bytes the host would have durably committed. */
-    memcpy(buffers->save_stage, buffers->save_envelope, extent);
+    /* Host commit model: publish the exported envelope through a bounded
+     * staging store and read it back before acking. The digest comparison
+     * binds the exported bytes to the bytes the store returned, so a short,
+     * truncated or corrupt read fails the commit. */
+    if (!lf_host_write_file(stage_path, buffers->save_envelope, extent))
+        return 0;
+    size_t staged = 0u;
+    if (!lf_host_read_file(stage_path, buffers->save_stage,
+                           LF_HOST_SAVE_CAPACITY, LF_HOST_SAVE_CAPACITY,
+                           &staged) || staged != extent)
+        return 0;
     if (lf_trace_fnv1a64(buffers->save_envelope, extent) !=
         lf_trace_fnv1a64(buffers->save_stage, extent))
         return 0;
