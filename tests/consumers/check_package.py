@@ -1285,8 +1285,17 @@ def case_consumers(variant: str, sound_reference: Path | None = None) -> None:
             libfuturo_executable, [], layout, library=layout["provider"]
         )
     else:
+        # The provider stays a shared library even in the static package
+        # variant. Windows has no rpath, so put the relocated provider's
+        # directory first on PATH; otherwise the loader cannot find it.
+        libfuturo_env = dict(runner_env)
+        if sys.platform == "win32":
+            libfuturo_env["PATH"] = (
+                str(layout["provider"].resolve().parent)
+                + os.pathsep + libfuturo_env.get("PATH", "")
+            )
         libfuturo_output = run(
-            [str(libfuturo_executable)], env=runner_env
+            [str(libfuturo_executable)], env=libfuturo_env
         ).stdout
     libfuturo_record = parse_consumer_record(libfuturo_output, "SDK_LIBFUTURO ")
     if (libfuturo_record.get("profile") != "glueyneo-mvs-v1"
