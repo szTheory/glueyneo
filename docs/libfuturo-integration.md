@@ -40,9 +40,10 @@ checkout; it is not in the installed SDK archive. Apply it against the pinned
 libfuturo checkout:
 
 ```sh
-# <glueyneo-source> is the extracted Glueyneo source archive or a checkout.
-git -C /path/to/libfuturo apply --check <glueyneo-source>/tests/libfuturo/glueyneo-contract.diff
-git -C /path/to/libfuturo apply         <glueyneo-source>/tests/libfuturo/glueyneo-contract.diff
+# GLUEYNEO_SOURCE is the extracted Glueyneo source archive or a checkout.
+GLUEYNEO_SOURCE=/path/to/glueyneo
+git -C /path/to/libfuturo apply --check "$GLUEYNEO_SOURCE/tests/libfuturo/glueyneo-contract.diff"
+git -C /path/to/libfuturo apply         "$GLUEYNEO_SOURCE/tests/libfuturo/glueyneo-contract.diff"
 ```
 
 The diff applies to `include/libfuturo/libfuturo.h` at the pin. It adds the
