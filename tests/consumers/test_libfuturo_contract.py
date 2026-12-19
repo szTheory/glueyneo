@@ -339,6 +339,7 @@ class LibfuturoContractTests(unittest.TestCase):
         # libfuturo checkout, so the guide must name the `git -C` form and the
         # source-archive origin rather than a command that cannot run from
         # either tree.
+        self.assertIn(PIN, self.integration)
         self.assertIn("git -C", self.integration)
         self.assertIn("Glueyneo source archive", self.integration)
         self.assertIn("not in the installed SDK archive", self.integration)
