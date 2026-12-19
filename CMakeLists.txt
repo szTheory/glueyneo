@@ -2161,6 +2161,24 @@ if(GLUEYNEO_BUILD_TESTS)
     FIXTURES_SETUP "lf_harness_results"
   )
 
+  add_test(NAME libfuturo_link_audit
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/test_libfuturo_link_audit.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --library $<TARGET_FILE:glueyneo_libfuturo>
+            --harness $<TARGET_FILE:lf_harness>
+            --native-reference $<TARGET_FILE:lf_native_reference>
+            --nm "${CMAKE_NM}"
+            --json "${CMAKE_CURRENT_BINARY_DIR}/lf-results/link-audit.json")
+  set_tests_properties(libfuturo_link_audit PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    SKIP_RETURN_CODE 77
+    LABELS "libfuturo"
+    TIMEOUT 120
+    PROCESSORS 1
+    FIXTURES_SETUP "lf_harness_results"
+  )
+
   add_test(NAME sdk_diagnostic COMMAND sdk_diagnostic diagnostic)
   set_tests_properties(sdk_diagnostic PROPERTIES LABELS "sdk-contract;sdk-diagnostic")
   add_test(NAME sdk_state_tracer COMMAND sdk_diagnostic state-tracer)

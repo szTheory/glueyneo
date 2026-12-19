@@ -719,6 +719,32 @@ def shared_exports(library: Path) -> list[str]:
     return check_export_contract(names)
 
 
+def check_provider_names(names: set[str] | list[str]) -> list[str]:
+    """Require exactly the frozen gn_lf_* surface and reject every other export.
+
+    ``names`` is the symbol set already normalized by the platform export
+    inspector (no leading underscore). The same helper backs the installed
+    provider audit and the link-audit negative controls.
+    """
+    observed = {entry[1:] if entry.startswith("_") else entry for entry in names}
+    provider = {entry for entry in observed if entry.startswith("gn_lf_")}
+    if provider != EXPECTED_PROVIDER_EXPORTS:
+        raise CheckError(
+            f"Provider export contract differs: missing={sorted(EXPECTED_PROVIDER_EXPORTS - provider)}, "
+            f"extra={sorted(provider - EXPECTED_PROVIDER_EXPORTS)}"
+        )
+    leaked = sorted(
+        entry for entry in observed
+        if (entry.startswith("lf_") and not entry.startswith("gn_lf_"))
+        or (entry.startswith("gn_") and not entry.startswith("gn_lf_"))
+        or entry in {"inflate", "crc32", "deflate"}
+        or entry.startswith(("gn_mvs_archive_", "gn_test_", "owned_cpu_"))
+    )
+    if leaked:
+        raise CheckError(f"Provider exports private or native symbols: {leaked}")
+    return sorted(provider)
+
+
 def provider_exports(library: Path) -> list[str]:
     """Require exactly the frozen gn_lf_* surface and reject every other export."""
     name, executable = export_inspector()
@@ -735,23 +761,7 @@ def provider_exports(library: Path) -> list[str]:
                     and re.fullmatch(r"[0-9A-Fa-f]+", fields[0]) is not None
                     and re.fullmatch(r"[A-Za-z]", fields[1]) is not None):
                 observed.add(fields[2])
-    names = {entry[1:] if entry.startswith("_") else entry for entry in observed}
-    provider = {entry for entry in names if entry.startswith("gn_lf_")}
-    if provider != EXPECTED_PROVIDER_EXPORTS:
-        raise CheckError(
-            f"Provider export contract differs: missing={sorted(EXPECTED_PROVIDER_EXPORTS - provider)}, "
-            f"extra={sorted(provider - EXPECTED_PROVIDER_EXPORTS)}"
-        )
-    leaked = sorted(
-        entry for entry in names
-        if (entry.startswith("lf_") and not entry.startswith("gn_lf_"))
-        or (entry.startswith("gn_") and not entry.startswith("gn_lf_"))
-        or entry in {"inflate", "crc32", "deflate"}
-        or entry.startswith(("gn_mvs_archive_", "gn_test_", "owned_cpu_"))
-    )
-    if leaked:
-        raise CheckError(f"Provider exports private or native symbols: {leaked}")
-    return sorted(provider)
+    return check_provider_names(observed)
 
 
 def compiler_identity(build_dir: Path) -> dict[str, str]:

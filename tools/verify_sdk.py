@@ -454,6 +454,7 @@ CTEST_CASES = {
         "libfuturo_abi_drift", "libfuturo_contract",
         "libfuturo_failed_load_preservation", "libfuturo_header_contract",
         "libfuturo_host_closure", "libfuturo_lifecycle",
+        "libfuturo_link_audit",
         "libfuturo_load_contract", "libfuturo_load_multi",
         "libfuturo_parser_shared", "libfuturo_play_advance_limits",
         "libfuturo_play_audio", "libfuturo_play_input", "libfuturo_play_smoke",

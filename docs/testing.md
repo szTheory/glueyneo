@@ -339,6 +339,25 @@ bytes and their recorded identity are unchanged. Run the mutant supervisor with:
 ctest --preset sdk-debug -R '^lf_harness_mutants$' --output-on-failure
 ```
 
+### Link audit
+
+`libfuturo_link_audit` inspects the built provider library and both harness
+executables. It requires the provider's exported symbol set to be exactly the
+frozen `gn_lf_*` names, rejects every bare `lf_*`, native `gn_*`, zlib
+(`inflate`/`deflate`/`crc32`), `gn_mvs_archive_*`, `gn_test_*` and `owned_cpu_*`
+export, and runs synthetic leak sets through the same `check_provider_names`
+helper as negative controls. It also requires the harness executable's
+undefined `gn_*` imports to be only `gn_lf_*`, and the native reference to
+import no `gn_lf_*` name. A comment- and literal-aware source audit rejects
+`adapter_private.h`, provider test hooks and `GLUEYNEO_SDK_TEST_HOOKS` in
+`tests/libfuturo`, and rejects `gn_lf_` references in the native-reference
+sources. When `nm` is unavailable (including Windows), the source half still
+runs and the symbol half is recorded as unsupported; the CTest then exits 77.
+
+```sh
+ctest --preset sdk-debug -R '^libfuturo_link_audit$' --output-on-failure
+```
+
 ## Native MVS durable backup-RAM save suite (2026-10-26)
 
 Run the current focused save checks with:
