@@ -716,12 +716,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 99700,
-        "sha256": "dc59746fa4680bd93b99e557286ce3e6b9c069c96feb4b9c68cbb6f4811e0961",
+        "bytes": 100332,
+        "sha256": "667fdea388ba48f3edae54257a2f556d41d9e47187f188e31422b02fd95236d2",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "788e9849f775ae1b22b9bc7f258ddec24adc2601"
+        "source_revision": "df8cca39f5a65794c6132eadc106e2120a49219d"
       },
       {
         "path": "src/host/mvs_archive.c",
