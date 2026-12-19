@@ -126,6 +126,7 @@ int lf_trace_config(lf_trace *trace, const char *configuration_id) {
     char line[128];
     const int length = snprintf(line, sizeof(line), "CONFIG %s\n",
                                 configuration_id);
+    if (length < 0 || (size_t)length >= sizeof(line)) return 0;
     return lf_trace_append(trace, line, length);
 }
 
@@ -165,6 +166,7 @@ int lf_trace_write(lf_trace *trace, const lf_trace_record *record) {
         record->audio_samples, record->units, record->core_ticks,
         record->core_ticks_valid, record->stop, video_xrgb, video_rgb24,
         audio);
+    if (length < 0 || (size_t)length >= sizeof(line)) return 0;
     if (!lf_trace_append(trace, line, length)) return 0;
     ++trace->next_index;
     return 1;
@@ -177,6 +179,7 @@ int lf_trace_sram(lf_trace *trace, const uint8_t bytes[6]) {
                                 "SRAM %02x%02x%02x%02x%02x%02x\n", bytes[0],
                                 bytes[1], bytes[2], bytes[3], bytes[4],
                                 bytes[5]);
+    if (length < 0 || (size_t)length >= sizeof(line)) return 0;
     return lf_trace_append(trace, line, length);
 }
 

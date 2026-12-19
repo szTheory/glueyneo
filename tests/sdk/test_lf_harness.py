@@ -315,6 +315,10 @@ def sequence_mode(args: argparse.Namespace) -> int:
             raise DriverError("sequence-meta instance count is not two")
         if meta.get("bundle_bytes") != fixture["bundle_bytes"]:
             raise DriverError("the harness built a different fixture byte count")
+        bundle_digest = meta.get("bundle_fnv1a64")
+        if (not isinstance(bundle_digest, str)
+                or re.fullmatch(r"[0-9a-f]{16}", bundle_digest) is None):
+            raise DriverError("sequence-meta bundle digest is missing or malformed")
 
         payload = {
             "schema_version": 1,
@@ -334,6 +338,7 @@ def sequence_mode(args: argparse.Namespace) -> int:
             "fixture": {
                 **fixture,
                 "bundle_bytes_observed": meta["bundle_bytes"],
+                "bundle_fnv1a64_observed": bundle_digest,
             },
             "seconds": round(child["seconds"], 3),
         }

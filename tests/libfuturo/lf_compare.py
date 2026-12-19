@@ -381,7 +381,9 @@ def main(argv: list[str] | None = None) -> int:
             parse_trace(args.native),
         )
     except (OSError, TraceError) as error:
-        print(f"COMPARE_RESULT {{\"outcome\":\"fail\",\"error\":\"{error}\"}}")
+        failure = {"outcome": "fail", "error": str(error)}
+        print("COMPARE_RESULT "
+              + json.dumps(failure, sort_keys=True, separators=(",", ":")))
         return 1
     payload = json.dumps(result, sort_keys=True, separators=(",", ":"))
     print(f"COMPARE_RESULT {payload}")

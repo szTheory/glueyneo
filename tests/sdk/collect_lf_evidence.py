@@ -117,6 +117,7 @@ PRIVATE_WRAPPER_SOURCES = (
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX16 = re.compile(r"^[0-9a-f]{16}$")
 
 
 class ReceiptError(RuntimeError):
@@ -415,6 +416,14 @@ def validate_schema(receipt: dict) -> None:
         digest = traces.get(name)
         require(isinstance(digest, str) and HEX64.fullmatch(digest) is not None,
                 "receipt-schema", f"receipt trace identity is malformed: {name}")
+    fixture_artifact = artifacts.get("fixture")
+    bundle_artifact = (fixture_artifact.get("bundle")
+                       if isinstance(fixture_artifact, dict) else None)
+    require(isinstance(bundle_artifact, dict)
+            and isinstance(bundle_artifact.get("fnv1a64_observed"), str)
+            and HEX16.fullmatch(bundle_artifact["fnv1a64_observed"]) is not None,
+            "receipt-schema",
+            "receipt fixture bundle digest is missing or malformed")
 
 
 def check_receipt(root: Path, receipt_path: Path) -> dict:
@@ -623,6 +632,11 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
             "sequence result has no fixture identity")
     require(bundle.get("bundle_bytes_observed") == bundle.get("bundle_bytes"),
             "result-fixture", "the harness built a different fixture byte count")
+    bundle_digest = bundle.get("bundle_fnv1a64_observed")
+    require(isinstance(bundle_digest, str)
+            and HEX16.fullmatch(bundle_digest) is not None,
+            "result-fixture",
+            "the harness did not report an observed bundle digest")
 
     provider_names = ("libglueyneo_libfuturo.dylib",
                       "libglueyneo_libfuturo.so",
@@ -652,10 +666,17 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
     contract_path = root / "tests/libfuturo/glueyneo-contract.diff"
     contract_bytes = contract_path.read_bytes()
 
+    observed_configurations = sequence["configurations"]
+    profile_assertions = sum(
+        1 for name in sequence.get("assertion_inventory", [])
+        if isinstance(name, str) and name.startswith("lf.harness.profile."))
+    require(profile_assertions > 0, "zero-denominator",
+            "sequence result carries no profile assertions")
     cases = [
-        {"case_id": "configurations", "outcome": OUTCOME, "cases": 2,
-         "assertions": 2,
-         "configurations": [XRGB_CONFIGURATION, RGB24_CONFIGURATION]},
+        {"case_id": "configurations", "outcome": OUTCOME,
+         "cases": len(observed_configurations),
+         "assertions": profile_assertions,
+         "configurations": observed_configurations},
         {"case_id": "lf_harness_mutants", "outcome": OUTCOME, "cases": 5,
          "assertions": (mutants["harness"]["assertions"]
                         + mutants["self_controls"]
@@ -716,7 +737,8 @@ def compose(root: Path, build_dir: Path, results_dir: Path) -> dict:
                 "base": {"path": base["path"], "sha256": base["sha256"],
                          "bytes": base["bytes"]},
                 "bundle": {"sha256": bundle["bundle_sha256"],
-                           "bytes": bundle["bundle_bytes"]},
+                           "bytes": bundle["bundle_bytes"],
+                           "fnv1a64_observed": bundle_digest},
             },
             "traces": {
                 "provider_xrgb_sha256": trace_digest(

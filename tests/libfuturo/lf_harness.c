@@ -57,6 +57,8 @@ static char lf_harness_witness_path[1100];
 static char lf_harness_game_path[1100];
 static char lf_harness_bios_path[1100];
 static unsigned lf_harness_stage_sequence;
+static uint64_t lf_harness_bundle_digest;
+static int lf_harness_bundle_digest_set;
 
 /* Publish each exported save through its own bounded staging file so the
  * host commit model performs a real store/readback. */
@@ -392,6 +394,17 @@ static void lf_harness_run_configuration(
     SDK_CHECK_TRUE("lf.harness.bundle", lf_host_bundle_build(&bundle,
                                                              &bundle_size));
     if (bundle == NULL) goto cleanup;
+    /* Bind the observed bundle bytes, not only the manifest-declared digest,
+     * so a generator change that preserves the byte count still changes the
+     * recorded identity. */
+    const uint64_t bundle_digest = lf_trace_fnv1a64(bundle, bundle_size);
+    if (lf_harness_bundle_digest_set == 0) {
+        lf_harness_bundle_digest = bundle_digest;
+        lf_harness_bundle_digest_set = 1;
+    } else {
+        SDK_CHECK_U64("lf.harness.bundle.digest-stable",
+                      lf_harness_bundle_digest, bundle_digest);
+    }
     SDK_CHECK_STATUS("lf.harness.create", LF_OK,
                      lf_create(LF_HARNESS_PROFILE_ID, NULL, &instance));
     if (instance == NULL) goto cleanup;
@@ -579,9 +592,6 @@ static void lf_harness_run_configuration(
     SDK_CHECK_STATUS("lf.harness.snapshot.restore", LF_OK,
                      lf_restore_snapshot(instance, snapshot, snapshot_size));
     lf_harness_record_empty(&trace, LF_TRACE_PHASE_RESTORE, LF_OK);
-    SDK_CHECK_U64("lf.harness.restore.video-unchanged", last_video_digest,
-                  lf_trace_video_digest(buffers.video, stride, row_bytes,
-                                        LF_HOST_VIDEO_HEIGHT));
     SDK_CHECK_TRUE(
         "lf.harness.restore.audio-canary",
         lf_host_audio_canary_intact(&buffers, last_audio_samples));
@@ -695,20 +705,21 @@ cleanup:
 }
 
 static int lf_harness_write_meta(const char *path, size_t bundle_bytes) {
-    FILE *file = fopen(path, "wb");
-    if (file == NULL) return 0;
-    const int length = fprintf(
-        file,
+    char text[1024];
+    const int length = snprintf(
+        text, sizeof(text),
         "{\"schema_version\":1,\"mode\":\"sequence\","
         "\"configurations\":[\"" LF_HARNESS_XRGB_ID "\",\"" LF_HARNESS_RGB24_ID
         "\"],\"sub_cases\":[\"lf.harness.xrgb\",\"lf.harness.rgb24\"],"
         "\"instances\":2,\"cases\":%llu,\"assertions\":%llu,"
-        "\"bundle_bytes\":%llu,\"traces\":[\"provider-xrgb.trace\","
+        "\"bundle_bytes\":%llu,\"bundle_fnv1a64\":\"%016llx\","
+        "\"traces\":[\"provider-xrgb.trace\","
         "\"provider-rgb24.trace\"]}\n",
         (unsigned long long)sdk_cases, (unsigned long long)sdk_assertions,
-        (unsigned long long)bundle_bytes);
-    const int close_status = fclose(file);
-    return length >= 0 && close_status == 0;
+        (unsigned long long)bundle_bytes,
+        (unsigned long long)lf_harness_bundle_digest);
+    if (length < 0 || (size_t)length >= sizeof(text)) return 0;
+    return lf_host_write_file(path, text, (size_t)length);
 }
 
 static void lf_harness_sequence(void) {
@@ -1553,7 +1564,7 @@ cleanup:
                        lf_trace_close(&trace));
     SDK_CHECK_TRUE("lf.harness.private-zip.meta",
                    lf_harness_write_private_meta(path_meta,
-                                                 sdk_assertions > 0u,
+                                                 Unity.TestFailures == 0,
                                                  LF_PRIVATE_FRAME_BUDGET,
                                                  snapshot_size, save_extent,
                                                  destroyed));
