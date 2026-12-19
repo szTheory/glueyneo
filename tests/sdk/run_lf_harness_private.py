@@ -13,9 +13,9 @@ write. The console prints only one fixed label and ``pass``, ``fail`` or
 
 The local receipt records the outcome, case inventory, assertion count, source
 revision, provider and harness SHA-256, trace SHA-256 and the unadmitted
-booleans from ``git check-ignore``, ``git ls-files`` and
-``tools/public_content.py``. No private path, media hash or media byte enters a
-tracked file.
+booleans from ``git check-ignore``, ``git ls-files`` and the bounded
+``tools/public_content.py --history-base <compiled revision>`` scan. No private
+path, media hash or media byte enters a tracked file.
 """
 
 from __future__ import annotations
@@ -222,19 +222,59 @@ def provider_library(build_dir: Path) -> Path | None:
     return None
 
 
-def unadmitted_proofs(root: Path, path: Path) -> dict:
-    """Prove the private evidence path is ignored, untracked and public-clean."""
+def resolve_revision(root: Path, revision: object) -> str | None:
+    """Resolve a recorded (possibly short) revision to a full commit ID."""
+    if not isinstance(revision, str) or not revision:
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet",
+             f"{revision}^{{commit}}"],
+            cwd=root, capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    resolved = result.stdout.strip()
+    if result.returncode != 0 or re.fullmatch(r"[0-9a-f]{40,64}", resolved) is None:
+        return None
+    return resolved
+
+
+def unadmitted_proofs(root: Path, path: Path,
+                      source_revision: object) -> dict:
+    """Prove the private evidence path is ignored, untracked and public-clean.
+
+    The public-content scan is bounded to commits new since the compiled source
+    revision, matching the lane's ``--history-base`` invocation. Scanning the
+    full reachable history exceeds the frozen history budget on a full clone and
+    would report a successful private run as ``fail``. When the revision cannot
+    be resolved the bounded proof is recorded as blocked, never promoted to a
+    pass.
+    """
     ignored = subprocess.run(["git", "check-ignore", "-q", "--", str(path)],
                              cwd=root, capture_output=True, timeout=60,
                              check=False).returncode == 0
     untracked = subprocess.run(
         ["git", "ls-files", "--error-unmatch", "--", str(path)],
         cwd=root, capture_output=True, timeout=60, check=False).returncode != 0
-    public_clean = subprocess.run(
-        [sys.executable, "tools/public_content.py", "--root", "."],
-        cwd=root, capture_output=True, timeout=600, check=False).returncode == 0
+    base = resolve_revision(root, source_revision)
+    command = [sys.executable, "tools/public_content.py", "--root", "."]
+    if base is not None:
+        command.extend(["--history-base", base])
+    completed = subprocess.run(command, cwd=root, capture_output=True,
+                               timeout=600, check=False)
+    public_clean = completed.returncode == 0
+    reason = None
+    if not public_clean:
+        match = re.search(r'"reason":"([^"]+)"',
+                          completed.stdout.decode("utf-8", "replace"))
+        reason = match.group(1) if match else None
+    blocked = (not public_clean and base is None
+               and reason == "history-total-limit")
     return {"git_check_ignore": ignored, "git_ls_files_absent": untracked,
-            "public_content_clean": public_clean}
+            "public_content_clean": public_clean,
+            "public_content_history_base": base,
+            "public_content_reason": reason,
+            "public_content_blocked": blocked}
 
 
 def canonical(value: object) -> bytes:
@@ -298,9 +338,15 @@ def main(argv: list[str] | None = None) -> int:
             info = path.lstat()
             if not stat.S_ISREG(info.st_mode):
                 raise WrapperError("fail", "private evidence is not a regular file")
-        proofs = unadmitted_proofs(root, output_dir)
-        if not all(proofs.values()):
+        proofs = unadmitted_proofs(
+            root, output_dir, sdk.get("identity", {}).get("source_revision"))
+        if not (proofs["git_check_ignore"] and proofs["git_ls_files_absent"]):
             raise WrapperError("fail", "private evidence is not provably unadmitted")
+        if not proofs["public_content_clean"]:
+            if proofs["public_content_blocked"]:
+                raise WrapperError("blocked_or_unknown",
+                                   "public-content history proof is blocked")
+            raise WrapperError("fail", "public content scan found a survivor")
 
         receipt = {
             "schema_version": 1,

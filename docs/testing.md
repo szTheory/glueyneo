@@ -489,8 +489,14 @@ console prints only `lf-harness-private` and `pass`, `fail` or
 The local receipt records the outcome, case inventory, assertion count, source
 revision, provider and harness SHA-256, trace SHA-256 and the unadmitted booleans
 from `git check-ignore` (must succeed), `git ls-files --error-unmatch` (must
-fail) and `python3 tools/public_content.py --root .` (must pass). No private
-path, media hash or media byte enters a tracked file.
+fail) and the bounded
+`python3 tools/public_content.py --root . --history-base <compiled revision>`
+scan (must pass). The scan is bounded to commits new since the compiled source
+revision, matching the lane invocation; the unbounded full-history scan exceeds
+the frozen history budget on a full clone. If the compiled revision cannot be
+resolved, the history proof is recorded as `blocked_or_unknown` rather than
+promoted to a pass. No private path, media hash or media byte enters a tracked
+file.
 
 ```sh
 python3 tests/sdk/run_lf_harness_private.py \
@@ -500,7 +506,10 @@ python3 tests/sdk/run_lf_harness_private.py \
 
 `libfuturo_harness_private` is the always-on control. It runs without any
 private media and proves the refusal, permission, redaction and path-free
-console behavior:
+console behavior. Windows does not model POSIX group/other permission bits, so
+the exact `0o700`/`0o600` assertions and the POSIX symlink control are gated to
+hosts that enforce them; exclusive creation is still asserted everywhere and
+the private receipt records `posix_mode_bits`.
 
 ```sh
 ctest --preset sdk-debug -R '^libfuturo_harness_private$' --output-on-failure
