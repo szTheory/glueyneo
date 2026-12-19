@@ -140,12 +140,13 @@ class SaveRegistrationTests(unittest.TestCase):
                 PYTHON_TEST_FIXTURES["sdk_save_registration"], 25)),
         ]
         host = []
+        total_rows = len(native) + len(VERIFY.SAVE_DARWIN_REQUIRED_CASES)
         for name in sorted(VERIFY.SAVE_DARWIN_REQUIRED_CASES):
             if host_supported:
                 body = SaveRegistrationTests.python_output(
                     PYTHON_TEST_FIXTURES[name], 40)
             else:
-                body = f"{len(native) + len(host) + 1}/7 Test #{len(native) + len(host) + 1}: {name} ***Skipped 0.01 sec"
+                body = f"{len(native) + len(host) + 1}/{total_rows} Test #{len(native) + len(host) + 1}: {name} ***Skipped 0.01 sec"
             host.append((name, body))
         rows = native + host
         blocks = []
