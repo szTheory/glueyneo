@@ -377,25 +377,31 @@ class LibfuturoContractTests(unittest.TestCase):
                 self.assertIn("libfuturo-integration.md", text)
 
     def test_profile_states_the_claims_matrix(self) -> None:
-        self.assertIn("## Claims matrix", self.profile)
-        for token in ("Supported", "Tested", "Unimplemented", "Unqualified"):
-            with self.subTest(token=token):
-                self.assertIn(token, self.profile)
-        for label in (
-            "Provider library",
-            "Installed",
-            "libfuturo registration",
-            "Broad",
-            "Hardware",
-            "Performance",
-            "Concurrency",
-            "durability",
-        ):
-            with self.subTest(label=label):
-                self.assertIn(label, self.profile)
+        self.assertIn("## 5. Claims matrix", self.profile)
+        section = self.profile.split("## 5. Claims matrix", 1)[1].split(
+            "## 6. Out of scope", 1)[0]
+        rows = dict(re.findall(
+            r"(?m)^\| ([^|]+?) \| "
+            r"(Supported|Tested|Unimplemented|Unqualified) \|",
+            section,
+        ))
+        # Bind every capability to its status so a swapped status fails even
+        # when all four status tokens remain present elsewhere.
+        self.assertEqual(rows, {
+            "Provider library and `gn_lf_*` surface": "Supported",
+            "Installed relocated consumers": "Tested",
+            "The twelve stock `lf_*` mappings": "Supported",
+            "libfuturo registration and paired play": "Unimplemented",
+            "Broad commercial titles": "Unqualified",
+            "Hardware fidelity": "Unqualified",
+            "Performance": "Unqualified",
+            "Concurrency / multi-thread use": "Unqualified",
+            "Stable snapshot format, crash durability and cross-build portability":
+                "Unqualified",
+        })
         self.assertIn(
             "This matrix does not claim that libfuturo supports Glueyneo.",
-            self.profile,
+            section,
         )
 
     def test_documents_do_not_make_a_positive_support_claim(self) -> None:

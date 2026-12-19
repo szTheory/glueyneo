@@ -315,7 +315,7 @@ The current calls are the stock `gn_lf_set_input` 20-bit mask,
 declared so adapter and host code can name the intended shapes before the
 consuming calls exist; they add no exported symbol by themselves.
 
-## Claims matrix
+## 5. Claims matrix
 
 The provider's delivered status is separated from the capabilities that remain
 outside this delivery. `Supported` means implemented and covered by an
@@ -337,7 +337,7 @@ means no claim is made beyond the stated evidence.
 
 This matrix does not claim that libfuturo supports Glueyneo.
 
-## 5. Out of scope
+## 6. Out of scope
 
 This profile does not include and does not authorize:
 
