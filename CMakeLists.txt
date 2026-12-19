@@ -2004,6 +2004,17 @@ if(GLUEYNEO_BUILD_TESTS)
     TIMEOUT 60
   )
 
+  # Always-on pinned-handoff contract. The module's optional checkout check
+  # skips when LIBFUTURO_ROOT is unset, so CI needs no external checkout.
+  add_test(NAME libfuturo_handoff
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/consumers/test_libfuturo_handoff.py)
+  set_tests_properties(libfuturo_handoff PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    LABELS "libfuturo"
+    TIMEOUT 60
+  )
+
   # Always-on structural check of the committed contract diff. This test never
   # needs a libfuturo checkout: it proves the patch is a non-empty unified diff
   # against the pinned header and carries all eight extension markers.

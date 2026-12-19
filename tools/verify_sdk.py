@@ -453,7 +453,8 @@ CTEST_CASES = {
     "libfuturo": {
         "libfuturo_abi_drift", "libfuturo_contract",
         "libfuturo_contract_diff",
-        "libfuturo_failed_load_preservation", "libfuturo_header_contract",
+        "libfuturo_failed_load_preservation", "libfuturo_handoff",
+        "libfuturo_header_contract",
         "libfuturo_harness_evidence",
         "libfuturo_harness_private",
         "libfuturo_harness_receipt",

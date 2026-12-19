@@ -200,8 +200,8 @@ directory alongside the consumer under `consumer-example/source/`.
 ## Provider contract freeze
 
 The frozen provider contract is enforced by `libfuturo_header_contract`,
-`libfuturo_abi_drift` and `libfuturo_contract`, which run on every build with
-tests enabled. `libfuturo_pin_conformance` is opt-in: set
+`libfuturo_abi_drift`, `libfuturo_contract` and `libfuturo_handoff`, which run
+on every build with tests enabled. `libfuturo_pin_conformance` is opt-in: set
 `GLUEYNEO_LIBFUTURO_PIN` to a pristine checkout or `git archive` extraction of
 the pinned libfuturo revision, and it compiles probes against the actual pin.
 When the variable is unset the lane is reported as skipped, so CI never needs a
