@@ -45,6 +45,24 @@ SOURCE_PATHS = (
 MAX_MEMBERS = 50_000
 MAX_MEMBER_BYTES = 128 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+# The single packaged-example mapping. Each key is the archive filename and
+# each value is the repository-relative source. Adding a second copy of a
+# shipped example would make the archive drift from its tested source.
+SDK_EXAMPLE_SOURCES = {
+    ".release-please-manifest.json": ".release-please-manifest.json",
+    "CMakeLists.txt": "tests/consumers/CMakeLists.txt",
+    "header.cpp": "tests/consumers/header.cpp",
+    "diagnostic.c": "examples/diagnostic.c",
+    "continuation.c": "examples/continuation.c",
+    "persistence.c": "examples/persistence.c",
+    "persistence_host.c": "examples/persistence_host.c",
+    "persistence_host.h": "examples/persistence_host.h",
+    "sound_consumer.c": "tests/consumers/sound_consumer.c",
+    "public_sound_guest.c": "tests/fixture/public_sound_guest.c",
+    "public_persistence_guest.c": "tests/fixture/public_persistence_guest.c",
+    "public_save_guest.c": "tests/fixture/public_save_guest.c",
+    "libfuturo_consumer.c": "tests/consumers/libfuturo_consumer.c",
+}
 
 
 class ReleaseError(RuntimeError):
@@ -452,6 +470,13 @@ def build_source_archive(repo: Path, commit: str, output_dir: Path,
     return source_archive
 
 
+def stage_sdk_example_sources(source_root: Path, destination: Path) -> None:
+    """Copy the single tracked example mapping into an SDK archive tree."""
+    destination.mkdir(parents=True, exist_ok=True)
+    for packaged, original in SDK_EXAMPLE_SOURCES.items():
+        shutil.copy2(source_root / original, destination / packaged)
+
+
 def build_archives(repo: Path, commit: str, output_dir: Path,
                    workspace_dir: Path | None = None,
                    source_archive: Path | None = None) -> dict[str, object]:
@@ -518,23 +543,7 @@ def build_archives(repo: Path, commit: str, output_dir: Path,
         (sdk_root / "licenses").mkdir()
         shutil.copy2(source_root / "third_party/unity/LICENSE.txt", sdk_root / "licenses/Unity-LICENSE.txt")
         example = sdk_root / "consumer-example"
-        (example / "source").mkdir(parents=True)
-        example_sources = {
-            ".release-please-manifest.json": ".release-please-manifest.json",
-            "CMakeLists.txt": "tests/consumers/CMakeLists.txt",
-            "header.cpp": "tests/consumers/header.cpp",
-            "diagnostic.c": "examples/diagnostic.c",
-            "continuation.c": "examples/continuation.c",
-            "persistence.c": "examples/persistence.c",
-            "persistence_host.c": "examples/persistence_host.c",
-            "persistence_host.h": "examples/persistence_host.h",
-            "sound_consumer.c": "tests/consumers/sound_consumer.c",
-            "public_sound_guest.c": "tests/fixture/public_sound_guest.c",
-            "public_persistence_guest.c": "tests/fixture/public_persistence_guest.c",
-            "public_save_guest.c": "tests/fixture/public_save_guest.c",
-        }
-        for packaged, original in example_sources.items():
-            shutil.copy2(source_root / original, example / "source" / packaged)
+        stage_sdk_example_sources(source_root, example / "source")
         player_name, player_sha256 = build_player_archive(
             repo, sdk_root / "static", output_dir, work / "player-tree", commit=commit,
             version=version, source_archive=shared_source,

@@ -149,6 +149,39 @@ class ReleaseFixtureTests(unittest.TestCase):
             self.assertEqual((copied / "src/owned.c").read_text(), "int current;\n")
 
 
+class ReleaseManifestExampleSourcesTests(unittest.TestCase):
+    def test_provider_consumer_is_the_single_packaged_example(self) -> None:
+        mapping = release_manifest.SDK_EXAMPLE_SOURCES
+        self.assertEqual(
+            mapping["libfuturo_consumer.c"],
+            "tests/consumers/libfuturo_consumer.c",
+        )
+        for packaged, original in mapping.items():
+            source = ROOT / original
+            self.assertTrue(source.is_file(), f"missing packaged example source: {original}")
+            self.assertTrue(
+                source.resolve().is_relative_to(ROOT),
+                f"packaged example source escapes the repository: {original}",
+            )
+        self.assertEqual(
+            [original for original in mapping.values() if original.endswith("libfuturo_consumer.c")],
+            ["tests/consumers/libfuturo_consumer.c"],
+            "the provider consumer example must have exactly one tracked source",
+        )
+        with tempfile.TemporaryDirectory(prefix="glueyneo-sdk-example-sources-") as temporary:
+            destination = Path(temporary) / "source"
+            release_manifest.stage_sdk_example_sources(ROOT, destination)
+            self.assertEqual(
+                (destination / "libfuturo_consumer.c").read_bytes(),
+                (ROOT / "tests/consumers/libfuturo_consumer.c").read_bytes(),
+            )
+        tracked = subprocess.run(
+            ["git", "ls-files", "--", "*libfuturo_consumer.c"], cwd=ROOT,
+            check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        ).stdout.splitlines()
+        self.assertEqual(tracked, ["tests/consumers/libfuturo_consumer.c"])
+
+
 class ReleaseWorkspaceTests(unittest.TestCase):
     def test_explicit_parent_precedes_runner_temp_and_runner_precedes_default(self):
         with tempfile.TemporaryDirectory(prefix="glueyneo-workspace-test-") as temp:

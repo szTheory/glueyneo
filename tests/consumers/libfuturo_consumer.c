@@ -52,7 +52,8 @@ int main(void) {
         goto done;
     }
 
-    printf("SDK_LIBFUTURO {\"outcome\":\"pass\",\"profile\":\"%s\","
+    printf("SDK_LIBFUTURO {\"schema_version\":1,\"case_id\":\"sdk.libfuturo.consumer\","
+           "\"outcome\":\"pass\",\"profile\":\"%s\","
            "\"capability\":%u,\"extension\":%u}\n",
            profile.profile_id, (unsigned)supported, (unsigned)info.supported);
     return 0;
