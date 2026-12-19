@@ -20,6 +20,7 @@ PROFILE = ROOT / "docs/libfuturo-profile.md"
 PROPOSAL = ROOT / "docs/libfuturo-extension-proposal.md"
 HANDOFF = ROOT / "docs/libfuturo-handoff.md"
 TESTING = ROOT / "docs/testing.md"
+SDK_EXAMPLES = ROOT / "docs/sdk-examples.md"
 INTEGRATION = ROOT / "docs/libfuturo-integration.md"
 PIN = "3986194fecd41c8e45f7cf0e6d9f2b618898d567"
 INCLUDE_DIRECTIVE = re.compile(
@@ -144,6 +145,7 @@ class LibfuturoContractTests(unittest.TestCase):
         self.proposal = PROPOSAL.read_text(encoding="utf-8")
         self.handoff = HANDOFF.read_text(encoding="utf-8")
         self.testing = TESTING.read_text(encoding="utf-8")
+        self.sdk_examples = SDK_EXAMPLES.read_text(encoding="utf-8")
         self.integration = INTEGRATION.read_text(encoding="utf-8")
 
     def test_header_declares_provider_abi_version(self) -> None:
@@ -398,15 +400,22 @@ class LibfuturoContractTests(unittest.TestCase):
 
     def test_documents_do_not_make_a_positive_support_claim(self) -> None:
         negation = "does not claim that libfuturo supports Glueyneo"
-        for name, text in (
-            ("integration", self.integration),
-            ("profile", self.profile),
-            ("handoff", self.handoff),
+        positive = re.compile(
+            r"(?i)libfuturo\s+(?:now\s+)?supports\s+Glueyneo"
+            r"|Glueyneo\s+is\s+supported\s+by\s+libfuturo"
+        )
+        for name, text, requires_negation in (
+            ("integration", self.integration, True),
+            ("profile", self.profile, True),
+            ("handoff", self.handoff, True),
+            ("testing", self.testing, False),
+            ("sdk-examples", self.sdk_examples, False),
         ):
             with self.subTest(document=name):
-                self.assertIn(negation, text)
+                if requires_negation:
+                    self.assertIn(negation, text)
                 residual = text.replace(negation, "")
-                self.assertNotIn("libfuturo supports Glueyneo.", residual)
+                self.assertIsNone(positive.search(residual), name)
 
     def test_documents_have_no_private_repository_url(self) -> None:
         for name, text in (
