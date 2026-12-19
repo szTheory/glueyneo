@@ -407,6 +407,7 @@ FRONTEND_CMAKE_LINK_SURFACE = frozenset({
     "libfuturo_play_test",
     "libfuturo_save_test",
     "lf_harness",
+    "lf_harness_mutant_swap_rb",
     "lf_native_reference",
     "glueyneo_synthetic_zip_test",
     "mvs_qualify", "mvs_test", "public_guest_test", "public_sound_test", "sdk_diagnostic",

@@ -2086,9 +2086,6 @@ if(GLUEYNEO_BUILD_TESTS)
       GLUEYNEO_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}"
       GLUEYNEO_SANITIZER="${GLUEYNEO_SDK_SANITIZER}"
     )
-    target_link_libraries(${name} PRIVATE
-      glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity
-    )
     if(MSVC)
       target_compile_options(${name} PRIVATE /W4 /WX)
     else()
@@ -2099,6 +2096,8 @@ if(GLUEYNEO_BUILD_TESTS)
   endfunction()
   glueyneo_add_lf_harness_mutant(lf_harness_mutant_swap_rb
                                  GN_LF_MUTANT_SWAP_RB)
+  target_link_libraries(lf_harness_mutant_swap_rb PRIVATE
+    glueyneo glueyneo_mvs_bundle glueyneo_mvs_archive glueyneo_unity)
 
   add_test(NAME lf_harness_sequence
     COMMAND ${Python3_EXECUTABLE}
