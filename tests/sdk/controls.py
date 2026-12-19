@@ -683,7 +683,7 @@ def run_installed_sanitizers(mode: str) -> int:
                 f"none-{linkage}-producer-build", [
                     shutil.which("cmake") or "cmake", "--build", str(producer_build_none),
                     "--target", "glueyneo", "glueyneo-diagnostic", "glueyneo_libretro",
-                    "glueyneo-original-fixture",
+                    "glueyneo_libfuturo", "glueyneo-original-fixture",
                     "--parallel", "2",
                 ], timeout=900.0)
             if build_status_none != 0:
@@ -853,7 +853,8 @@ def run_installed_sanitizers(mode: str) -> int:
 
         build_argv = [shutil.which("cmake") or "cmake", "--build", str(producer),
                       "--target", "glueyneo", "glueyneo-diagnostic",
-                      "glueyneo_libretro", "glueyneo-original-fixture", "--parallel", "2"]
+                      "glueyneo_libretro", "glueyneo_libfuturo",
+                      "glueyneo-original-fixture", "--parallel", "2"]
         build_status, build_output = command("producer-build", build_argv, timeout=900.0)
         if build_status != 0:
             return finish("failed", "instrumented static SDK build failed: " +
