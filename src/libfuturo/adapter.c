@@ -104,8 +104,9 @@ _Static_assert((uint32_t)GN_LF_LIFECYCLE_ALLOW_DISCARD ==
  * the explicitly little-endian bytes of the provider record address and the
  * load epoch produce sixteen nonzero bytes. The scope is bound once per load
  * through the native scope-renew call; no static counter participates, so the
- * writable-global audit sees no new mutable storage. The second pass uses the
- * byte-reversed tag and the byte-reversed FNV-1a offset basis. */
+ * writable-global audit sees no new mutable storage. The second pass walks the
+ * tag in reverse and starts from a second distinct 64-bit basis: the 32-bit
+ * halves of the FNV-1a offset basis swapped (not a byte reversal). */
 #define GN_LF_SCOPE_TAG "glueyneo-lf-save-scope-v1"
 #define GN_LF_SCOPE_FNV_BASIS UINT64_C(14695981039346656037)
 #define GN_LF_SCOPE_FNV_BASIS_REVERSED UINT64_C(0x84222325cbf29ce4)

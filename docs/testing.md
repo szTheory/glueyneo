@@ -229,9 +229,8 @@ the exact 20-bit mask, and `lf_advance` produces one frame for the default
 `glueyneo-mvs-v1` XRGB8888 configuration and the opt-in
 `glueyneo-mvs-v1-rgb24` configuration, with scalar `int16_t` audio and guest
 time summed from the native elapsed cycles. Snapshot capture, media copy and
-durable-save operations are implemented by Phase 19 and documented in the
-profile. The profile and its both configurations are documented in
-[`docs/libfuturo-profile.md`](libfuturo-profile.md).
+durable-save operations are implemented by Phase 19; both configurations are
+documented in [`docs/libfuturo-profile.md`](libfuturo-profile.md).
 
 The play CTests are `libfuturo_play_smoke`, `libfuturo_play_input`,
 `libfuturo_play_advance_limits`, `libfuturo_play_video`,

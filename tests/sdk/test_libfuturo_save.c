@@ -443,7 +443,8 @@ static void save_topology(void) {
     SDK_CHECK_TRUE("libfuturo.save.topology.stage-dirty",
                    save_native_dirty(instance, &info.dirty));
     SDK_CHECK_U64("libfuturo.save.topology.stage-dirty-value", 1u, info.dirty);
-    const int commit_complete = 1;
+    const int commit_complete =
+        memcmp(staging, envelope, GN_MVS_SAVE_ENVELOPE_V1_BYTES) == 0;
     SDK_CHECK_U64("libfuturo.save.topology.commit-flag", 1, commit_complete);
     SDK_CHECK_TRUE("libfuturo.save.topology.commit-dirty",
                    save_native_dirty(instance, &info.dirty));

@@ -244,6 +244,15 @@ durable identity: a reload derives a different scope, so a pre-reload receipt
 cannot match. The scope lives only for the provider instance lifetime; a host
 that recreates the instance must re-export.
 
+The provider binds its derived scope lazily, on the first export, import or copy
+after a successful load. Binding renews the native scope and resets
+`restore_branch`, `mutation_sequence` and `export_sequence` to zero. Those
+lineage counters are therefore relative to the first save operation after load,
+not to the load itself: a restore or guest mutation that happens between load
+and the first save operation is not reflected in the first receipt's counters.
+The receipt stays internally consistent and stale-receipt detection is
+unaffected, because no receipt can exist before the scope is bound.
+
 Stock `lf_copy_media` maps to the native `gn_mvs_save_export_v1`, not to a
 separate read-only copy. It therefore advances `export_sequence` and supersedes
 an unconsumed extension receipt. A host must not interleave stock copy with the
