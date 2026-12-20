@@ -126,7 +126,7 @@ class DocumentationClosureTest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         source = Path(self.temporary.name) / "source"
         for relative in (
-            "cmake", "include", "src", "experiments/owned_cpu",
+            "cmake", "corpus/generated", "include", "src", "experiments/owned_cpu",
             "third_party/libretro", "third_party/zlib", "third_party/chips",
             "third_party/ymfm", "third_party/unity",
         ):
