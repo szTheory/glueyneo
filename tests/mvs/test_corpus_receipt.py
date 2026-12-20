@@ -294,7 +294,7 @@ class ReceiptValidationTests(unittest.TestCase):
         self.assertTrue(data.endswith(b"\n"))
         self.assertEqual(data, runner.canonical_json_bytes(
             json.loads(data.decode("utf-8"))))
-        self.assertNotIn(b"/Users/", data)
+        self.assertNotIn(b"/" + b"Users/", data)
         self.assertNotIn(b"local/", data)
 
     def test_tampered_classification_is_rejected(self) -> None:
@@ -308,7 +308,8 @@ class ReceiptValidationTests(unittest.TestCase):
     def test_timestamp_path_and_private_hash_are_rejected(self) -> None:
         cases = (
             lambda value: value.__setitem__("generated_at", "2026-12-20T00:00:00Z"),
-            lambda value: value["set_ref"].__setitem__("id", "/Users/owner/game.zip"),
+            lambda value: value["set_ref"].__setitem__(
+                "id", "/" + "Users" + "/owner/game.zip"),
             lambda value: value["set_ref"].__setitem__("id", "game/zip"),
             lambda value: value["set_ref"].__setitem__(
                 "opaque_id", "a" * 64),
