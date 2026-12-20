@@ -342,6 +342,19 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
     }
 
     const gn_mvs_catalog_set *shared = &file->sets[shared_index];
+    for (size_t index = 0u; index < set_count; ++index) {
+        if (index == shared_index) continue;
+        /* The resolver writes the shared BIOS/audio/zoom members into the
+         * selected game set's output regions, so every game set must provide
+         * at least the shared set's role 1/7/8 capacity. */
+        static const size_t shared_roles[3] = {0u, 6u, 7u};
+        for (size_t role_index = 0u; role_index < 3u; ++role_index) {
+            const size_t role = shared_roles[role_index];
+            if (file->sets[index].region_size[role] <
+                shared->region_size[role])
+                goto malformed;
+        }
+    }
     for (size_t index = 0u; index < 3u; ++index) {
         file->bios_members[index] = &file->members[shared->first_member + index];
         if (file->bios_members[index]->role !=
