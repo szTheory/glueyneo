@@ -35,6 +35,10 @@ MAX_WORKERS = 2
 # cases delayed its first output and exceeded the limit on the measured host.
 SAVE_CTEST_WORKERS = 1
 CHILD_TIMEOUT_SECONDS = 600
+# The ci-policy controls run the full public-content suite through the
+# producer handoff (37 cases; measured ~45-105s locally depending on git
+# object cache warmth). Keep a measured bound above the cold cost.
+CI_POLICY_TIMEOUT_SECONDS = 300
 FILTERED_ENVIRONMENT = {
     "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "CMAKE_PREFIX_PATH",
     "CMAKE_MODULE_PATH", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PROJECT_INCLUDE",
@@ -3709,7 +3713,8 @@ def suite_frontend() -> dict[str, Any]:
 def suite_ci_policy() -> dict[str, Any]:
     results = []
     for test in ("tests/workflow/test_ci_policy.py", "tests/sdk/test_matrix_evidence.py"):
-        output = run([sys.executable, test], timeout=60).stdout
+        output = run([sys.executable, test],
+                     timeout=CI_POLICY_TIMEOUT_SECONDS).stdout
         if "PASS:" not in output:
             raise VerificationError(f"CI policy control omitted positive marker: {Path(test).name}")
         results.append({"test": test, "outcome": "pass"})
