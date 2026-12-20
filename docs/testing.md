@@ -139,14 +139,16 @@ python3 tools/verify_sdk.py --suite frontend
 ```
 
 This entrypoint configures and builds `owned-debug`, checks the live CTest JSON
-for the nine required callback, state, save-RAM, observer, frontend-smoke, and
+for the 14 required callback, state, save-RAM, observer, frontend-smoke, and
 registration tests, runs the named registration mutations, selects only those
-nine CTests, and verifies the installed public exports. It rejects an empty,
+14 CTests, and verifies the installed public exports. It rejects an empty,
 partial, skipped, widened, or failed selection and binds the result to the
 current source/build identity. It does not run the broader native campaigns.
-The suite runs in the existing `linux-clang` matrix lane and uses its fail-safe
+The suite runs in the `linux-clang-fuzz` matrix lane and uses its fail-safe
 changed-path classifier; it adds no frontend app,
-private scene, local qualification input, or GUI action to public CI.
+private scene, local qualification input, or GUI action to public CI. The
+deterministic import corpus is owned by the fuzz suite in that lane, so the
+frontend selection no longer includes `mvs_import_fuzz_corpus`.
 
 The selected private MVS continuation route is a separate local macOS check.
 It requires the already-authorized local content and scene contract and keeps
@@ -179,6 +181,18 @@ other work that rebuilds or uses the same adapter artifacts. A missing local
 input or unsupported host is reported as a narrow blocked/unknown outcome; it
 does not substitute a public fixture or turn the private route into CI
 coverage.
+
+## Corpus ownership
+
+The normal deterministic import corpus `mvs_import_fuzz_corpus` has exactly one
+owner: the `linux-clang-fuzz` matrix lane, which runs it through `suite fuzz`.
+The `linux-clang-sanitizer` lane runs the same corpus through `suite sanitizer`
+as a separate instrumented execution; that run is not a second normal payment.
+Pull-request matrix `mvs` lanes (`linux-clang`, `linux-gcc`) exclude the corpus
+through the PR-only `GLUEYNEO_CI_EXCLUDE_CORPUS` flag, which `suite_matrix` reads
+only for the `mvs` lane. Release and platform-regression never set that flag, so
+they keep the complete 37-case `mvs` inventory, and the verifier still requires
+exact set equality against that inventory when the flag is absent.
 
 ## Provider handoff for libfuturo
 
@@ -881,9 +895,15 @@ design, and a voided row is strict, so `--check-docs` is the gate there). No
 history-independent staleness check was added (G8IN-01): after the squash an
 unrefreshed edit to a listed rights file already fails the tolerated branch's
 digest check, a refreshed row cites a main commit and is evaluated strictly, and
-an orphaned allowlist row is inert. The allowlist cannot be edited after the
-squash because `ci` mode refuses on squashed history, so a gate that failed on
-orphaned rows could never be satisfied. In the sanitized public checkout,
+an orphaned allowlist row is inert. After the squash `ci` mode tolerates exactly
+one pin-only edit, the `rights` row for `tests/fixture/rights-manifest.json`: the
+refreshed row must name the current rights-inventory item's `source_revision`,
+carry that item's canonical digest as its pin, and the committed manifest bytes
+at the checked head must hash to the item's `sha256` (CR-01). Every other delta
+still fails closed, and `check` and `write` stay strict. Apart from that one
+pin-only row, the allowlist cannot be edited after the squash because `ci` mode
+refuses on squashed history, so a gate that failed on orphaned rows could never
+be satisfied. In the sanitized public checkout,
 the private review, disposition and frontend receipt records are absent from
 both the checked commit and the working tree. There the generator omits those
 unavailable records, but still verifies every rights row strictly and emits
@@ -1433,6 +1453,47 @@ those observed lane commands only.
 Public-content scanning is detector coverage, not proof
 that every private value is absent, and it cannot establish redistribution
 rights.
+
+## Phase 22 measured CI throughput
+
+Measured 2026-12-20 from real hosted GitHub Actions runs. Three bases are
+recorded and are never interchanged:
+
+- **workflow wall clock** — the run's API `created_at` to `updated_at`,
+  including checkout, setup, and queue time.
+- **runner-minutes** — the sum of each job's API `started_at` to `completed_at`,
+  divided by 60; it includes job setup and checkout and is not a cost figure.
+- **verifier command durations** — the per-lane `duration_seconds` and
+  `critical_path_seconds` recorded inside each lane receipt; they exclude
+  checkout/upload and describe only the observed verification commands.
+
+| Event | Phase | Run | Date | Source revision | Workflow wall clock | Pole lane | Pole lane duration | Summed runner-minutes |
+|-------|-------|-----|------|-----------------|---------------------|-----------|--------------------|-----------------------|
+| pull_request | before | 50112657121 | 2026-12-17 | `d0dba9af9324` | 1258 s (recorded baseline) | linux-clang | 1221 s | 48.98 |
+| pull_request | after | 50576116903 | 2026-12-20 | `d04c83982c61` | 783 s | linux-gcc | 729 s | 46.3 |
+| release | before | 50127904851 | 2026-12-17 | `0f8fdc5e8b4c` | 1809 s | Windows queue wait 780 s | — | 43.45 |
+| release | after | pending at milestone close | — | — | pending at milestone close | — | — | — |
+
+The after pull-request per-lane workflow wall times were linux-gcc 729 s,
+linux-clang-sanitizer 701 s, linux-clang-fuzz 644 s, and linux-clang 627 s;
+classify 8 s, public-content 30 s, and ci-policy 39 s. The pull-request pole
+moved from linux-clang (1221 s before) to linux-gcc (729 s after), and
+linux-clang fell from 1221 s to 627 s once the frontend callback/registration
+suite moved to the fuzz lane. The release after row is pending at milestone
+close because the Release workflow only runs from `main`; its first measured
+run waits for Phase 22 to merge. The release before row carries the recorded
+~13-minute (780 s) Windows queue wait; the exact `started_at` delta for that run
+was 792 s.
+
+The measured after pull-request matrix lanes were all green. Its required
+`ci-policy` aggregate initially failed only because the post-squash history
+allowlist freshness check applies when the rights manifest changes and cannot
+regenerate on a squashed history. CR-01 is resolved by a CI-only tolerance that
+accepts exactly one pin-only rebind of the rights-manifest row when its revision
+and pin match the current rights inventory item and the checked-head manifest
+bytes hash to that item's `sha256`; every other delta still fails closed, and
+`check` and `write` stay strict. Exact numbers are in the private
+`22-CI-THROUGHPUT.json` receipt.
 
 ## Phase 05 Plan 05-32 inventory self-test repair
 

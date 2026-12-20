@@ -93,6 +93,7 @@ jobs:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
           GLUEYNEO_CI_LANE: ${{ matrix.lane }}
+          GLUEYNEO_CI_EXCLUDE_CORPUS: '1'
           MATRIX_SUITE: ${{ matrix.suite }}
           MATRIX_LANE: ${{ matrix.lane }}
         run: |
@@ -117,7 +118,7 @@ jobs:
         shell: bash
         run: python3 tools/verify_sdk.py --suite save
       - name: Verify frontend callback boundary and recurring public registration
-        if: matrix.lane == 'linux-clang'
+        if: matrix.lane == 'linux-clang-fuzz'
         shell: bash
         env:
           CC: ${{ matrix.cc }}

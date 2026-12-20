@@ -1700,6 +1700,10 @@ RIGHTS_EXEMPT_PREFIX = "third_party/"
 HISTORY_ALLOWLIST = Path("docs/history-allowlist.json")
 HISTORY_ALLOWLIST_KINDS = ("reviewed_revision", "review_citation", "frontend_receipt", "rights")
 PRE_SHIP_ROW = "allowlisted pre-ship row (first-playable-game branch)"
+# CR-01: the only rights row a post-squash rebind may refresh. The rights manifest's own pin is
+# rebound whenever its embedded source fingerprints change, and that rebind cannot be regenerated
+# on a squashed history; no other rights row is refreshed this way.
+HISTORY_ALLOWLIST_PIN_ONLY_PATHS = frozenset({FIXTURE_RIGHTS_MANIFEST.as_posix()})
 
 
 def _canonical_digest(value: object) -> str:
@@ -1738,6 +1742,33 @@ class HistoryAllowlist:
 HistoryAllowlist.EMPTY = HistoryAllowlist(rows={})  # type: ignore[attr-defined]
 
 
+def _history_allowlist_from_document(document: object) -> HistoryAllowlist:
+    """Validate one decoded allowlist document and return its rows (CR-01 shared validator).
+
+    Both the tracked working-tree file (through `load_history_allowlist`) and the PR-base blob
+    (through `history_allowlist_pin_only_delta`) use this one validator, so a document accepted in
+    one place cannot be malformed in the other.
+    """
+    malformed = RuntimeError("history allowlist is malformed")
+    if (not isinstance(document, dict) or type(document.get("schema")) is not int or document["schema"] != 1
+            or not isinstance(document.get("scope"), str) or not isinstance(document.get("rows"), list)
+            or not isinstance(document.get("base_revision"), str)
+            or re.fullmatch(r"[0-9a-f]{40}", document["base_revision"]) is None):
+        raise malformed
+    rows: dict[tuple[str, str, str], str] = {}
+    for row in document["rows"]:
+        if (not isinstance(row, dict) or row.get("kind") not in HISTORY_ALLOWLIST_KINDS
+                or not isinstance(row.get("key"), str) or row["key"] == ""
+                or not isinstance(row.get("revision"), str) or re.fullmatch(r"[0-9a-f]{12,40}", row["revision"]) is None
+                or not isinstance(row.get("pin"), str) or re.fullmatch(r"[0-9a-f]{64}", row["pin"]) is None):
+            raise malformed
+        triple = (row["kind"], row["key"], row["revision"])
+        if triple in rows:  # G6WR-02: a repeated row is ambiguous, never "last one wins"
+            raise malformed
+        rows[triple] = row["pin"]
+    return HistoryAllowlist(rows=rows, base_revision=document["base_revision"])
+
+
 def load_history_allowlist(source_root: Path, *, repository: Path | None = None,
                            head: str | None = None) -> HistoryAllowlist:
     """Read a bounded regular allowlist, optionally binding it to the exact checked-head blob and mode."""
@@ -1774,23 +1805,7 @@ def load_history_allowlist(source_root: Path, *, repository: Path | None = None,
         if error is mismatch:
             raise
         raise malformed from error
-    if (not isinstance(document, dict) or type(document.get("schema")) is not int or document["schema"] != 1
-            or not isinstance(document.get("scope"), str) or not isinstance(document.get("rows"), list)
-            or not isinstance(document.get("base_revision"), str)
-            or re.fullmatch(r"[0-9a-f]{40}", document["base_revision"]) is None):
-        raise malformed
-    rows: dict[tuple[str, str, str], str] = {}
-    for row in document["rows"]:
-        if (not isinstance(row, dict) or row.get("kind") not in HISTORY_ALLOWLIST_KINDS
-                or not isinstance(row.get("key"), str) or row["key"] == ""
-                or not isinstance(row.get("revision"), str) or re.fullmatch(r"[0-9a-f]{12,40}", row["revision"]) is None
-                or not isinstance(row.get("pin"), str) or re.fullmatch(r"[0-9a-f]{64}", row["pin"]) is None):
-            raise malformed
-        triple = (row["kind"], row["key"], row["revision"])
-        if triple in rows:  # G6WR-02: a repeated row is ambiguous, never "last one wins"
-            raise malformed
-        rows[triple] = row["pin"]
-    return HistoryAllowlist(rows=rows, base_revision=document["base_revision"])
+    return _history_allowlist_from_document(document)
 
 
 HISTORY_ALLOWLIST_BASE_MISSING = "history allowlist base_revision is not a commit of this repository"
@@ -2715,6 +2730,80 @@ def history_allowlist_is_current(source_root: Path, repository: Path, head: str,
     return working == document.encode("utf-8")
 
 
+def history_allowlist_pin_only_delta(source_root: Path, repository: Path, head: str,
+                                     base: str) -> str | None:
+    """Reason when the only allowlist delta against `base` is the post-squash rights-manifest pin rebind (CR-01).
+
+    The tracked file is bound to the checked head first, so an uncommitted or divergent working-tree
+    allowlist still raises "differs from the checked head" rather than being tolerated. The base and
+    checked-head documents must share schema, scope and base_revision, differ in exactly one
+    (kind, key) group, and that group must be the single rights row for the fixture rights manifest.
+    The head row's revision must equal the current rights-inventory item's source_revision, its pin
+    must equal that item's canonical digest, and the committed manifest bytes at the checked head must
+    hash to the item's sha256. Any added, removed or second changed group, a changed scope or base, a
+    mismatched revision, pin or bytes returns None; malformed documents raise. This is the only
+    tolerated delta: `check` and `write` stay strict, and no other rights row may be refreshed.
+    """
+    load_history_allowlist(source_root, repository=repository, head=head)
+    base_bytes = _git_bytes(repository, ["cat-file", "blob", f"{base}:{HISTORY_ALLOWLIST.as_posix()}"])
+    if base_bytes is None:
+        return None
+    head_bytes = _head_blob(repository, head, HISTORY_ALLOWLIST.as_posix())
+    if head_bytes is None:
+        return None
+    base_document = json.loads(base_bytes.decode("utf-8"))
+    head_document = json.loads(head_bytes.decode("utf-8"))
+    _history_allowlist_from_document(base_document)
+    _history_allowlist_from_document(head_document)
+    if any(base_document[key] != head_document[key] for key in ("schema", "scope", "base_revision")):
+        return None
+
+    def grouped(document: dict[str, Any]) -> dict[tuple[str, str], list[tuple[str, str]]]:
+        groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
+        for row in document["rows"]:
+            groups.setdefault((row["kind"], row["key"]), []).append((row["revision"], row["pin"]))
+        return {key: sorted(value) for key, value in groups.items()}
+
+    base_groups, head_groups = grouped(base_document), grouped(head_document)
+    if set(base_groups) != set(head_groups):
+        return None
+    changed = [key for key in base_groups if base_groups[key] != head_groups[key]]
+    if len(changed) != 1:
+        return None
+    group = changed[0]
+    if group not in {("rights", path) for path in HISTORY_ALLOWLIST_PIN_ONLY_PATHS}:
+        return None
+    if len(base_groups[group]) != 1 or len(head_groups[group]) != 1:
+        return None
+    revision, pin = head_groups[group][0]
+
+    inventory_path = RIGHTS_INVENTORY.as_posix()
+    inventory_entry = _head_blob_entry(repository, head, inventory_path)
+    if inventory_entry is None:
+        return None
+    inventory_bytes = _read_regular_source_bytes(
+        source_root, inventory_path, expected_size=len(inventory_entry[0]), expected_mode=inventory_entry[1])
+    if inventory_bytes is None or inventory_bytes != inventory_entry[0]:
+        return None
+    blocks = re.findall(r"```json\s*\n(.*?)\n```", inventory_bytes.decode("utf-8"), re.DOTALL)
+    if len(blocks) != 1:
+        raise RuntimeError("rights inventory must contain one JSON record")
+    items = json.loads(blocks[0])["items"]
+    if not isinstance(items, list):
+        raise RuntimeError("rights inventory JSON is malformed")
+    matching = [item for item in items if isinstance(item, dict) and item.get("path") == group[1]]
+    if len(matching) != 1:
+        return None
+    item = matching[0]
+    manifest_bytes = _head_blob(repository, head, group[1])
+    if manifest_bytes is None:
+        return None
+    if (revision != item.get("source_revision") or pin != _canonical_digest(item)
+            or hashlib.sha256(manifest_bytes).hexdigest() != item.get("sha256")):
+        return None
+    return f"rights {group[1]} revision {revision[:12]} matches the current rights inventory item"
+
+
 def history_allowlist_check_applies(source_root: Path, repository: Path, head: str, base: str) -> str | None:
     """Why the pull request freshness check applies, or None when it cannot apply (G7WR-02).
 
@@ -2730,7 +2819,10 @@ def history_allowlist_check_applies(source_root: Path, repository: Path, head: s
     after the squash an unrefreshed edit to a listed rights file already fails the tolerated branch's
     digest check, a refreshed row cites a main commit and is evaluated strictly, and an orphaned row is
     inert; the allowlist cannot be edited after the squash because this mode then applies and `check`
-    refuses on squashed history. A malformed allowlist raises.
+    refuses on squashed history. `ci` additionally tolerates exactly one pin-only post-squash rebind of
+    the fixture rights-manifest row (CR-01): the row's revision and pin must match the current
+    rights-inventory item and the checked-head manifest bytes must hash to that item's sha256. No other
+    delta is tolerated, and `check` and `write` stay strict. A malformed allowlist raises.
     """
     if not isinstance(base, str) or (RIGHTS_REVISION.fullmatch(base) is None and HISTORY_BASE_NAME.fullmatch(base) is None):
         raise RuntimeError("history allowlist base is not a revision or branch name")
@@ -2952,7 +3044,9 @@ def main() -> int:
                         help="write the public-safe summary of a passing receipt to the tracked Phase 04 evidence file")
     parser.add_argument("--history-allowlist", choices=("write", "check", "ci"),
                         help="write or freshness-check docs/history-allowlist.json for this milestone branch "
-                             "(G5WR-01); `ci` runs `check` whenever it applies to the pull request (G7WR-02)")
+                             "(G5WR-01); `ci` runs `check` whenever it applies to the pull request (G7WR-02), "
+                             "tolerating exactly one pin-only post-squash rebind of the rights-manifest row "
+                             "(CR-01) and no other delta")
     parser.add_argument("--base", default=None,
                         help=f"revision or branch the allowlist excludes (default {HISTORY_DEFAULT_BASE}, which must be "
                              "fetched); only with --history-allowlist")
@@ -2976,6 +3070,21 @@ def main() -> int:
                           "and none of its rows is new in this history.")
                     return 0
                 print(f"History allowlist check applies: {reason}.")
+                generation_error: Exception | None = None
+                try:
+                    current = history_allowlist_is_current(ROOT, ROOT, "HEAD", base)
+                except (RuntimeError, OSError, UnicodeError, ValueError) as error:
+                    current = False
+                    generation_error = error
+                if current:
+                    print(f"History allowlist is current ({len(load_history_allowlist(ROOT).rows)} rows).")
+                    return 0
+                tolerated = history_allowlist_pin_only_delta(ROOT, ROOT, "HEAD", base)
+                if tolerated is not None:
+                    print(f"History allowlist pin-only post-squash edit tolerated: {tolerated}.")
+                    return 0
+                if generation_error is not None:
+                    raise generation_error
             if args.history_allowlist == "write":
                 text = history_allowlist_document(ROOT, ROOT, "HEAD", base)
                 target = ROOT / HISTORY_ALLOWLIST

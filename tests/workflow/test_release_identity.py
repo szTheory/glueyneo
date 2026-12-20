@@ -220,6 +220,31 @@ class ReleaseIdentityTests(unittest.TestCase):
                 if overrides.get('SHOULD_BUILD') == 'false':
                     self.assertIsNone(report['source_commit'])
 
+    def test_release_builds_run_concurrently_and_publication_stays_serialized(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        build = workflow.split('\n  build-release:\n', 1)[1].split('\n  stage-release:\n', 1)[0]
+        self.assertIn('max-parallel: 3', build)
+        for platform in ('linux-x86_64', 'macos-arm64', 'windows-x86_64'):
+            self.assertIn(f'name: {platform}', build)
+
+        stage = workflow.split('\n  stage-release:\n', 1)[1].split(
+            '\n  verify-downloaded-release:\n', 1)[0]
+        self.assertIn('needs: [release-control, build-release]', stage)
+        self.assertIn("needs.build-release.result == 'success'", stage)
+
+        publish = workflow.split('\n  publish-release:\n', 1)[1].split(
+            '\n  verify-published-release:\n', 1)[0]
+        self.assertIn('needs: [release-control, stage-release, verify-downloaded-release]', publish)
+        self.assertIn("needs.stage-release.result == 'success'", publish)
+        self.assertIn("needs.verify-downloaded-release.result == 'success'", publish)
+        self.assertNotIn('strategy:', publish)
+
+        policy = workflow.split('\n  release-policy:\n', 1)[1]
+        self.assertIn(
+            'needs: [release-control, build-release, stage-release, verify-downloaded-release, '
+            'publish-release, verify-published-release]', policy)
+        self.assertIn('if: always()', policy)
+
     def test_workflow_uses_trusted_helpers_but_builds_and_consumes_tagged_source(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
         for job in ('release-control', 'stage-release', 'publish-release'):

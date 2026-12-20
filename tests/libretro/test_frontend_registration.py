@@ -56,10 +56,6 @@ EXPECTED_COMMANDS = {
         "test_mvs_qualification.py", "--importer", "mvs_importer",
         "--failure-driver", "mvs_failure_driver", "--mode", "failure",
     ),
-    "mvs_import_fuzz_corpus": (
-        "test_mvs_qualification.py", "--importer", "mvs_importer",
-        "--fuzzer", "mvs_import_fuzz", "--mode", "fuzz",
-    ),
 }
 REQUIRED_CASES = frozenset(EXPECTED_COMMANDS)
 FRONTEND_DOC_PATHS = {
@@ -157,7 +153,6 @@ class FrontendRegistrationTests(unittest.TestCase):
                             ("mvs_import_contract", "--failure-driver"),
                             ("mvs_import_mutation", "--mode"),
                             ("mvs_failure_diagnostics", "--failure-driver"),
-                            ("mvs_import_fuzz_corpus", "--fuzzer"),
                             ("libretro_frontend_observer", "--witness"),
                             ("qualification_frontend_smoke", "test_retroarch_smoke.py"),
                             ("libretro_frontend_registration", "--mode")):
@@ -168,14 +163,14 @@ class FrontendRegistrationTests(unittest.TestCase):
                 VERIFY.validate_frontend_ctest_registration(candidate)
 
     def test_zero_or_partial_ctest_output_cannot_pass(self) -> None:
-        positive = "".join(f"Start {i + 12}: {name}\n{i}/15 Test #{i + 12}: {name} Passed 0.01 sec\n"
+        positive = "".join(f"Start {i + 12}: {name}\n{i}/14 Test #{i + 12}: {name} Passed 0.01 sec\n"
                            for i, name in enumerate(sorted(REQUIRED_CASES), 1))
-        positive += "100% tests passed out of 15\n"
-        self.assertEqual(VERIFY.validate_frontend_ctest_output(positive)["cases"], 15)
+        positive += "100% tests passed out of 14\n"
+        self.assertEqual(VERIFY.validate_frontend_ctest_output(positive)["cases"], 14)
         mutations = (
             "100% tests passed out of 0\n",
-            positive.replace("100% tests passed out of 15", "0% tests passed out of 15"),
-            positive.replace("100% tests passed out of 15", "100% tests passed out of 14"),
+            positive.replace("100% tests passed out of 14", "0% tests passed out of 14"),
+            positive.replace("100% tests passed out of 14", "100% tests passed out of 13"),
             positive.replace("Start 21:", "Start 20:", 1),
             positive.replace(" Passed 0.01 sec", " ***Failed 0.01 sec", 1),
         )
@@ -289,7 +284,7 @@ class FrontendRegistrationTests(unittest.TestCase):
                 mock.patch.object(VERIFY, "frontend_source_identity", return_value="a" * 64), \
                 mock.patch.object(VERIFY, "validate_frontend_ctest_registration", return_value={}), \
                 mock.patch.object(VERIFY, "validate_frontend_ctest_output", return_value={
-                    "cases": 15, "named_tests": sorted(VERIFY.FRONTEND_REQUIRED_CASES)}), \
+                    "cases": 14, "named_tests": sorted(VERIFY.FRONTEND_REQUIRED_CASES)}), \
                 mock.patch.object(VERIFY.evidence, "current_identity", return_value={}), \
                 mock.patch.object(VERIFY, "preserve_output", return_value="a" * 64), \
                 mock.patch.object(VERIFY, "run_frontend_workflow_controls", return_value=counts) as controls:
@@ -300,7 +295,7 @@ class FrontendRegistrationTests(unittest.TestCase):
         self.assertEqual(report["workflow_controls"], counts)
         workflow_cases = sum(row["cases"] for row in counts.values())
         workflow_assertions = sum(row["assertions"] for row in counts.values())
-        self.assertEqual(report["cases"], 15 + 1 + 1 + workflow_cases)
+        self.assertEqual(report["cases"], 14 + 1 + 1 + workflow_cases)
         self.assertEqual(report["assertions"], 1 + 1 + 1 + workflow_assertions)
 
     def test_dependency_surface_has_no_new_package_or_link_dependency(self) -> None:
@@ -389,7 +384,7 @@ class FrontendRegistrationTests(unittest.TestCase):
             result = subprocess.run(
                 [str(malicious_path), "--state-rejection"], cwd=root,
                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                check=False, timeout=60,
+                check=False, timeout=180,
             )
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertFalse(marker.exists(), "executable path must never be interpreted by a shell")

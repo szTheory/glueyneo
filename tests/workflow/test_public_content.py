@@ -7,11 +7,13 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 import sys
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -125,6 +127,255 @@ class PublicContentTests(unittest.TestCase):
         self.assertGreater(result["source_files"], 0)
         self.assertGreater(result["mutation_controls"], 0)
         self.assertGreater(result["assertions"], result["source_files"])
+
+    # ---- CR-01: pin-only post-squash allowlist tolerance ----
+
+    @staticmethod
+    def _git(cwd: Path, *arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *arguments],
+            check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.strip()
+
+    def _commit(self, repo: Path, message: str, *paths: str) -> str:
+        self._git(repo, "add", "--", *paths)
+        self._git(repo, "commit", "-q", "-m", message)
+        return self._git(repo, "rev-parse", "HEAD")
+
+    @staticmethod
+    def _read_inventory(root: Path) -> list[dict[str, object]]:
+        text = (root / playable.RIGHTS_INVENTORY).read_text(encoding="utf-8")
+        return json.loads(re.search(r"```json\s*\n(.*?)\n```", text, re.DOTALL).group(1))["items"]
+
+    def _write_inventory(self, root: Path, items: list[dict[str, object]]) -> None:
+        (root / "docs").mkdir(exist_ok=True)
+        (root / playable.RIGHTS_INVENTORY).write_text(
+            "# Inventory\n\n```json\n" + json.dumps({"schema": 1, "items": items}) + "\n```\n",
+            encoding="utf-8")
+
+    @staticmethod
+    def _write_allowlist(root: Path, rows: list[dict[str, str]], base: str) -> None:
+        (root / "docs").mkdir(exist_ok=True)
+        (root / playable.HISTORY_ALLOWLIST).write_text(json.dumps({
+            "schema": 1, "scope": playable.HISTORY_ALLOWLIST_SCOPE, "base_revision": base,
+            "rows": rows}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    @staticmethod
+    def _set_allowlist_row(root: Path, key: str, **fields: str) -> None:
+        path = root / playable.HISTORY_ALLOWLIST
+        document = json.loads(path.read_text(encoding="utf-8"))
+        row = next(row for row in document["rows"] if row["key"] == key)
+        row.update(fields)
+        path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def _pin_only_fixture(self) -> SimpleNamespace:
+        """A squashed single-branch clone whose only allowlist delta is the rights-manifest pin rebind."""
+        temporary = tempfile.TemporaryDirectory(prefix="public-content-pin-only-")
+        self.addCleanup(temporary.cleanup)
+        base_dir = Path(temporary.name)
+        repo = base_dir / "repo"
+        repo.mkdir()
+        self._git(repo, "init", "-q", "-b", "main")
+        (repo / "base.txt").write_text("base\n", encoding="utf-8")
+        base = self._commit(repo, "base", "base.txt")
+        self._git(repo, "checkout", "-q", "-b", "feature")
+
+        source_path = "tests/source.c"
+        source_bytes = b"source bytes\n"
+        (repo / source_path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / source_path).write_bytes(source_bytes)
+        recipe = repo / playable.HISTORICAL_RECIPE_ORIGIN_PATH
+        recipe.parent.mkdir(parents=True, exist_ok=True)
+        recipe.write_text("historical recipe\n", encoding="utf-8")
+        helpers = sorted(playable.HISTORICAL_SAMPLE_ORIGIN_PATHS)
+        for helper in helpers:
+            (repo / helper).write_bytes(f"helper {helper}\n".encode())
+        source_revision = self._commit(
+            repo, "source", source_path, playable.HISTORICAL_RECIPE_ORIGIN_PATH, *helpers)
+
+        manifest_path = playable.FIXTURE_RIGHTS_MANIFEST.as_posix()
+        manifest = {
+            "mvs_save_fixture": {
+                "generator_source": {
+                    "path": source_path, "source_revision": source_revision,
+                    "sha256": hashlib.sha256(source_bytes).hexdigest(), "bytes": len(source_bytes),
+                    "license": "MIT", "notice": "LICENSE", "provenance": "fixture source",
+                },
+                "recipe_origin": {
+                    "path": playable.HISTORICAL_RECIPE_ORIGIN_PATH, "source_revision": base,
+                    "description": "Immutable historical recipe origin, not a current source fingerprint.",
+                },
+            },
+            "frontend_continuation": {"public_fixture_ancestry": {"recipe_origin_revision": base}},
+            "sample_owned_helper": {"origin_sources": [
+                {"path": path, "source_revision": source_revision,
+                 "sha256": hashlib.sha256((repo / path).read_bytes()).hexdigest(),
+                 "bytes": (repo / path).stat().st_size}
+                for path in helpers]},
+        }
+        manifest_file = repo / manifest_path
+        manifest_file.parent.mkdir(parents=True)
+        manifest_file.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        manifest_revision = self._commit(repo, "manifest", manifest_path)
+
+        outer = {
+            "path": manifest_path, "sha256": hashlib.sha256(manifest_file.read_bytes()).hexdigest(),
+            "kind": "fixture-rights-manifest", "license": "MIT", "rights": "affirmative",
+            "source_revision": manifest_revision, "provenance": "fixture manifest", "notice": "LICENSE",
+        }
+        source_item = {
+            "path": source_path, "sha256": hashlib.sha256(source_bytes).hexdigest(), "kind": "test",
+            "license": "MIT", "rights": "original", "source_revision": source_revision,
+            "provenance": "fixture source", "notice": "LICENSE",
+        }
+        self._write_inventory(repo, [outer, source_item])
+        self._commit(repo, "inventory", playable.RIGHTS_INVENTORY.as_posix())
+        self._write_allowlist(repo, [
+            {"kind": "rights", "key": manifest_path, "revision": manifest_revision,
+             "pin": playable._canonical_digest(outer)},
+            {"kind": "rights", "key": source_path, "revision": source_revision,
+             "pin": playable._canonical_digest(source_item)},
+        ], base)
+        self._commit(repo, "allowlist", playable.HISTORY_ALLOWLIST.as_posix())
+
+        self._git(repo, "checkout", "-q", "main")
+        self._git(repo, "merge", "--squash", "feature")
+        self._git(repo, "commit", "-q", "-m", "squash feature")
+        clone = base_dir / "clone"
+        self._git(base_dir, "clone", "-q", "--no-local", "--single-branch", "--branch", "main",
+                  str(repo), str(clone))
+        return SimpleNamespace(clone=clone, base=base, manifest_path=manifest_path, source_path=source_path)
+
+    def _pin_only_rebind(self, root: Path, fixture: SimpleNamespace) -> str:
+        """Rebind the manifest, inventory item and allowlist row to one new commit (the tolerated delta)."""
+        manifest_file = root / fixture.manifest_path
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        manifest["mvs_save_fixture"]["generator_source"]["provenance"] = "rebound provenance"
+        manifest_file.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        manifest_commit = self._commit(root, "rebind manifest", fixture.manifest_path)
+        items = self._read_inventory(root)
+        outer = next(item for item in items if item["path"] == fixture.manifest_path)
+        outer["sha256"] = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
+        outer["bytes"] = manifest_file.stat().st_size
+        outer["source_revision"] = manifest_commit
+        self._write_inventory(root, items)
+        self._commit(root, "update inventory", playable.RIGHTS_INVENTORY.as_posix())
+        self._set_allowlist_row(root, fixture.manifest_path,
+                                revision=manifest_commit, pin=playable._canonical_digest(outer))
+        self._commit(root, "update allowlist", playable.HISTORY_ALLOWLIST.as_posix())
+        return manifest_commit
+
+    @staticmethod
+    def _run_playable_cli(root: Path, *arguments: str) -> tuple[int, str, str]:
+        with mock.patch.object(playable, "ROOT", root), \
+                mock.patch.object(sys, "argv", ["verify_playable.py", *arguments]), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as stdout, \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            status = playable.main()
+        return status, stdout.getvalue(), stderr.getvalue()
+
+    def test_pin_only_post_squash_allowlist_edit_is_tolerated_and_other_deltas_fail(self) -> None:
+        fixture = self._pin_only_fixture()
+        clone = fixture.clone
+        allowlist_path = clone / playable.HISTORY_ALLOWLIST
+        self._git(clone, "checkout", "-q", "-b", "later")
+
+        def reset() -> None:
+            self._git(clone, "checkout", "-q", "-B", "later", "main")
+
+        def run(*arguments: str) -> tuple[int, str, str]:
+            return self._run_playable_cli(clone, *arguments)
+
+        def assert_fails(label: str) -> None:
+            status, out, err = run("--history-allowlist", "ci", "--base", "main")
+            self.assertEqual(status, 1, f"{label}: {out}\n{err}")
+
+        def rewrite_allowlist(document: dict[str, object]) -> None:
+            allowlist_path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        # The legitimate pin-only rebind is tolerated by `ci` but rejected by strict `check`.
+        self._pin_only_rebind(clone, fixture)
+        status, out, err = run("--history-allowlist", "ci", "--base", "main")
+        self.assertEqual(status, 0, f"{out}\n{err}")
+        self.assertIn("pin-only post-squash edit tolerated", out)
+        status, _out, _err = run("--history-allowlist", "check", "--base", "main")
+        self.assertEqual(status, 1, "strict check must stay strict after the squash")
+
+        # Wrong 64-hex pin on the manifest row.
+        reset()
+        self._pin_only_rebind(clone, fixture)
+        self._set_allowlist_row(clone, fixture.manifest_path, pin="0" * 64)
+        self._commit(clone, "wrong pin", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("wrong pin")
+
+        # Manifest-row revision that differs from the item source_revision.
+        reset()
+        self._pin_only_rebind(clone, fixture)
+        self._set_allowlist_row(clone, fixture.manifest_path, revision=fixture.base)
+        self._commit(clone, "wrong revision", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("wrong revision")
+
+        # An added extra row makes the delta more than one (kind, key) group.
+        reset()
+        self._pin_only_rebind(clone, fixture)
+        document = json.loads(allowlist_path.read_text(encoding="utf-8"))
+        document["rows"].append({"kind": "rights", "key": "tests/extra.c",
+                                 "revision": fixture.base, "pin": "0" * 64})
+        rewrite_allowlist(document)
+        self._commit(clone, "add extra row", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("added extra row")
+
+        # A single changed group whose key is not the manifest path.
+        reset()
+        self._set_allowlist_row(clone, fixture.source_path, pin="0" * 64)
+        self._commit(clone, "change another rights row", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("single changed different rights row")
+
+        # A changed document scope.
+        reset()
+        document = json.loads(allowlist_path.read_text(encoding="utf-8"))
+        document["scope"] = str(document["scope"]) + " changed"
+        rewrite_allowlist(document)
+        self._commit(clone, "change scope", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("changed scope")
+
+        # A changed base_revision naming another valid commit.
+        reset()
+        document = json.loads(allowlist_path.read_text(encoding="utf-8"))
+        document["base_revision"] = self._git(clone, "rev-parse", "main")
+        rewrite_allowlist(document)
+        self._commit(clone, "change base revision", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("changed base_revision")
+
+        # Checked-head manifest bytes changed without updating the item sha256.
+        reset()
+        manifest_file = clone / fixture.manifest_path
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        manifest["mvs_save_fixture"]["generator_source"]["provenance"] = "drifted provenance"
+        manifest_file.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        drift_commit = self._commit(clone, "drift manifest", fixture.manifest_path)
+        items = self._read_inventory(clone)
+        outer = next(item for item in items if item["path"] == fixture.manifest_path)
+        outer["bytes"] = manifest_file.stat().st_size
+        outer["source_revision"] = drift_commit
+        self._write_inventory(clone, items)
+        self._commit(clone, "update inventory without digest", playable.RIGHTS_INVENTORY.as_posix())
+        self._set_allowlist_row(clone, fixture.manifest_path,
+                                revision=drift_commit, pin=playable._canonical_digest(outer))
+        self._commit(clone, "update allowlist after drift", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("manifest content drift")
+
+        # A 63-hex malformed pin.
+        reset()
+        self._pin_only_rebind(clone, fixture)
+        self._set_allowlist_row(clone, fixture.manifest_path, pin="a" * 63)
+        self._commit(clone, "malformed pin", playable.HISTORY_ALLOWLIST.as_posix())
+        assert_fails("malformed pin")
+
+        # An uncommitted working-tree allowlist edit.
+        reset()
+        self._pin_only_rebind(clone, fixture)
+        allowlist_path.write_bytes(allowlist_path.read_bytes() + b"\n")
+        assert_fails("uncommitted allowlist edit")
 
     def test_private_identity_bytes_in_an_archive_are_found_without_echoing_values(self) -> None:
         private_path = "/".join(("", "Us" + "ers", "synthetic-person", "MVS", "rom.zip"))
