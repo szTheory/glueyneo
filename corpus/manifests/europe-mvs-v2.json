@@ -1,0 +1,66 @@
+{
+  "display_name": "Europe MVS (Ver. 2)",
+  "kind": "bios",
+  "members": [
+    {
+      "crc32": "9036d879",
+      "destination": 0,
+      "name": "sp-s2.sp1",
+      "role": "bios",
+      "sha1": "4f5ed7105b7128794654ce82b51723e16e389543",
+      "size": 131072,
+      "transform": "word_swap"
+    },
+    {
+      "crc32": "94416d67",
+      "destination": 0,
+      "name": "sm1.sm1",
+      "role": "audio_bios",
+      "sha1": "42f9d7ddd6c0931fd64226a60dc73602b2819dcf",
+      "size": 131072,
+      "transform": "copy"
+    },
+    {
+      "crc32": "5a86cff2",
+      "destination": 0,
+      "name": "000-lo.lo",
+      "role": "y_zoom",
+      "sha1": "5992277debadeb64d1c1c64b0a92d9293eaf7e4a",
+      "size": 131072,
+      "transform": "copy"
+    }
+  ],
+  "profile": "shared",
+  "provenance": {
+    "declaration": "NEOGEO_BIOS / NEO_BIOS_AUDIO_128K / ROM_Y_ZOOM",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "bios",
+      "size": 524288
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v1",
+  "schema_version": 1,
+  "set_id": "europe-mvs-v2"
+}

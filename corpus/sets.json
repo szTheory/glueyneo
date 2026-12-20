@@ -1,0 +1,17 @@
+{
+  "schema": "mvs-corpus-sets/v1",
+  "bios": {
+    "set_id": "europe-mvs-v2",
+    "display_name": "Europe MVS (Ver. 2)"
+  },
+  "sets": [
+    {
+      "set_id": "lresort",
+      "software": "lresort",
+      "display_name": "Last Resort",
+      "profile": "generic",
+      "declaration": "lresort",
+      "c_table": "selected_lresort_sources"
+    }
+  ]
+}

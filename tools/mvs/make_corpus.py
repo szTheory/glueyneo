@@ -1,0 +1,584 @@
+#!/usr/bin/env python3
+"""Deterministic offline MVS corpus generator.
+
+This tool is the single source of truth for the versioned, path-free set
+manifests, the generated C compatibility tables and the compact ``GNSET`` v1
+catalog descriptor. It reads only the pinned public MAME metadata vendored
+under ``corpus/source/`` and the hand-authored ``corpus/sets.json`` mapping.
+
+No network access, no third-party package and no runtime JSON parser is
+involved. ``verify`` regenerates every artifact into a temporary directory and
+compares bytes, so any hand edit or non-determinism fails closed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import struct
+import sys
+import tempfile
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+
+PIN_REVISION = "31e52312c59e4d60d70235118bcbccd220f5232e"
+XML_RELATIVE = "hash/neogeo.xml"
+CPP_RELATIVE = "src/mame/snk/neogeo.cpp"
+XML_BYTES = 861653
+XML_SHA256 = "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402"
+CPP_BYTES = 795545
+CPP_SHA256 = "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97"
+SHARED_ROWS_RELATIVE = "neogeo-shared-rows.txt"
+
+# Verbatim declaration ranges in the pinned neogeo.cpp. Kept here so the
+# extraction is reproducible and reviewable.
+NEOGEO_BIOS_LINES = (2253, 2293)
+NEO_BIOS_AUDIO_128K_LINES = (2304, 2310)
+ROM_Y_ZOOM_LINES = (2368, 2370)
+
+SHARED_ROW_NAMES = ("sp-s2.sp1", "sm1.sm1", "000-lo.lo")
+
+# The five existing public C tables are the compatibility oracle. This fixed
+# order is also the global candidate numbering used by the test-only identity
+# seam: MSX 0, LB2 13, lresort 27, neobombe 36, lastblad 45.
+SET_ORDER = ("mslugx", "lastbld2", "lresort", "neobombe", "lastblad")
+
+ROLE_BY_DATAAREA = {
+    "maincpu": "program",
+    "fixed": "fixed",
+    "audiocpu": "audio_program",
+    "ymsnd:adpcma": "samples",
+    "sprites": "sprites",
+    "audiobios": "audio_bios",
+    "spritegen:zoomy": "y_zoom",
+}
+ROLE_NUMBER = {
+    "bios": 1,
+    "program": 2,
+    "fixed": 3,
+    "audio_program": 4,
+    "samples": 5,
+    "sprites": 6,
+    "audio_bios": 7,
+    "y_zoom": 8,
+}
+TRANSFORM_NUMBER = {"copy": 0, "word_swap": 1, "even": 2, "odd": 3}
+TRANSFORM_C_NAME = {"copy": "COPY", "word_swap": "WORD_SWAP", "even": "EVEN", "odd": "ODD"}
+PROFILE_NUMBER = {"shared": 0, "msx": 1, "lb2": 2, "generic": 3}
+# The BIOS region is a fixed board capacity, not a member sum.
+BIOS_REGION_BYTES = 0x80000
+SHARED_REGION_BYTES = 0x20000
+
+GNSET_MAGIC = b"GNSET\0"
+GNSET_VERSION = 1
+GNSET_HEADER_BYTES = 64
+GNSET_PROBE_BUDGET = 256
+GNSET_SET_RECORD_BYTES = 44
+GNSET_MEMBER_RECORD_BYTES = 44
+GNSET_INDEX_RECORD_BYTES = 12
+
+SCHEMA_NAME = "mvs-set-manifest/v1"
+
+
+class CorpusError(RuntimeError):
+    """A deterministic generation or verification failure."""
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def canonical_json_bytes(value: object) -> bytes:
+    return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
+
+
+def _hex(value: str) -> int:
+    return int(value, 16)
+
+
+def transform_for(loadflag: str | None, offset: int) -> str:
+    if loadflag == "load16_word_swap":
+        return "word_swap"
+    if loadflag == "load16_byte":
+        return "even" if offset % 2 == 0 else "odd"
+    return "copy"
+
+
+def destination_for(offset: int, transform: str) -> int:
+    # Even/odd byte lanes write to the even base address; every other transform
+    # writes at the declared offset.
+    return offset & ~1 if transform in ("even", "odd") else offset
+
+
+def _member(name: str, size: int, crc: str, sha1: str, role: str,
+            destination: int, transform: str) -> dict[str, object]:
+    if re.fullmatch(r"[0-9a-f]{8}", crc) is None:
+        raise CorpusError(f"member {name} has a malformed CRC-32")
+    if re.fullmatch(r"[0-9a-f]{40}", sha1) is None:
+        raise CorpusError(f"member {name} has a malformed SHA-1")
+    return {
+        "name": name,
+        "size": size,
+        "crc32": crc,
+        "sha1": sha1,
+        "role": role,
+        "destination": destination,
+        "transform": transform,
+    }
+
+
+def parse_xml(xml_path: Path, wanted: set[str]) -> dict[str, list[dict[str, object]]]:
+    root = ElementTree.parse(xml_path).getroot()
+    if root.tag != "softwarelist":
+        raise CorpusError("pinned metadata root is not a softwarelist")
+    result: dict[str, list[dict[str, object]]] = {}
+    for software in root.findall("software"):
+        name = software.get("name")
+        if name is None or name not in wanted:
+            continue
+        members: list[dict[str, object]] = []
+        for part in software.findall("part"):
+            for dataarea in part.findall("dataarea"):
+                area = dataarea.get("name")
+                role = ROLE_BY_DATAAREA.get(area)
+                if role is None:
+                    raise CorpusError(f"set {name} has an unmapped dataarea {area!r}")
+                for rom in dataarea.findall("rom"):
+                    offset = _hex(rom.get("offset", "0x0"))
+                    transform = transform_for(rom.get("loadflag"), offset)
+                    members.append(_member(
+                        rom.get("name", ""),
+                        _hex(rom.get("size", "0x0")),
+                        rom.get("crc", ""),
+                        rom.get("sha1", ""),
+                        role,
+                        destination_for(offset, transform),
+                        transform,
+                    ))
+        result[name] = members
+    return result
+
+
+def parse_shared_rows(shared_path: Path) -> list[dict[str, object]]:
+    text = shared_path.read_text(encoding="utf-8")
+    rows: list[dict[str, object]] = []
+    for name in SHARED_ROW_NAMES:
+        match = re.search(
+            r'"' + re.escape(name) + r'"[^\n]*?CRC\(([0-9a-f]{8})\)\s*SHA1\(([0-9a-f]{40})\)',
+            text)
+        if match is None:
+            raise CorpusError(f"shared row {name} is absent from the pinned extraction")
+        size_match = re.search(
+            r'"' + re.escape(name) + r'"[^\n]*?0x[0-9a-fA-F]+,\s*(0x[0-9a-fA-F]+),',
+            text)
+        if size_match is None:
+            raise CorpusError(f"shared row {name} has no declared size")
+        if name == "sp-s2.sp1":
+            role, transform = "bios", "word_swap"
+        elif name == "sm1.sm1":
+            role, transform = "audio_bios", "copy"
+        else:
+            role, transform = "y_zoom", "copy"
+        rows.append(_member(name, _hex(size_match.group(1)), match.group(1), match.group(2),
+                            role, 0, transform))
+    return rows
+
+
+def _region_sizes(members: list[dict[str, object]]) -> dict[str, int]:
+    sizes = {
+        "program": 0,
+        "fixed": SHARED_REGION_BYTES,
+        "audio_program": SHARED_REGION_BYTES,
+        "samples": 0,
+        "sprites": 0,
+        "audio_bios": SHARED_REGION_BYTES,
+        "y_zoom": SHARED_REGION_BYTES,
+    }
+    for member in members:
+        role = str(member["role"])
+        if role in ("program", "samples", "sprites"):
+            sizes[role] += int(member["size"])
+    return sizes
+
+
+def _provenance(declaration: str) -> dict[str, object]:
+    return {
+        "source": "mame",
+        "revision": PIN_REVISION,
+        "hash_file": XML_RELATIVE,
+        "hash_file_bytes": XML_BYTES,
+        "hash_file_sha256": XML_SHA256,
+        "declaration": declaration,
+        "declaration_file": CPP_RELATIVE,
+        "declaration_file_bytes": CPP_BYTES,
+        "declaration_file_sha256": CPP_SHA256,
+        "licenses": ["CC0-1.0 (hash/neogeo.xml)", "BSD-3-Clause (src/mame/snk/neogeo.cpp)"],
+    }
+
+
+def load_config(config_path: Path) -> dict[str, object]:
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise CorpusError("corpus set config is unreadable or malformed") from error
+    if config.get("schema") != "mvs-corpus-sets/v1":
+        raise CorpusError("corpus set config schema is not mvs-corpus-sets/v1")
+    return config
+
+
+def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
+    xml_path = source_dir / XML_RELATIVE
+    shared_path = source_dir / SHARED_ROWS_RELATIVE
+    if sha256_file(xml_path) != XML_SHA256 or xml_path.stat().st_size != XML_BYTES:
+        raise CorpusError("pinned hash/neogeo.xml does not match its recorded identity")
+    if not shared_path.is_file():
+        raise CorpusError("pinned shared-row extraction is unreadable")
+
+    config = load_config(config_path)
+    bios_config = config.get("bios")
+    if not isinstance(bios_config, dict):
+        raise CorpusError("corpus set config has no bios block")
+    sets_config = config.get("sets")
+    if not isinstance(sets_config, list):
+        raise CorpusError("corpus set config has no sets list")
+    wanted = {str(entry.get("software", entry.get("set_id")))
+              for entry in sets_config if isinstance(entry, dict)}
+    software = parse_xml(xml_path, wanted)
+    shared = parse_shared_rows(shared_path)
+
+    by_id: dict[str, dict[str, object]] = {}
+    for entry in sets_config:
+        if not isinstance(entry, dict):
+            raise CorpusError("corpus set config entry is malformed")
+        set_id = str(entry.get("set_id"))
+        if set_id in by_id:
+            raise CorpusError(f"corpus set config repeats set {set_id}")
+        by_id[set_id] = entry
+    configured = [str(entry["set_id"]) for entry in sets_config]
+    if configured != [set_id for set_id in SET_ORDER if set_id in by_id]:
+        raise CorpusError("corpus set config must list oracle sets in the fixed global order")
+    if not configured:
+        raise CorpusError("corpus set config lists no sets")
+
+    sets: list[dict[str, object]] = []
+    for set_id in configured:
+        entry = by_id[set_id]
+        software_name = str(entry.get("software", set_id))
+        if software_name not in software:
+            raise CorpusError(f"pinned metadata is missing set {software_name}")
+        members = software[software_name]
+        sizes = _region_sizes(members)
+        regions = [{"role": role, "size": sizes[role]} for role in
+                   ("program", "fixed", "audio_program", "samples", "sprites",
+                    "audio_bios", "y_zoom")]
+        sets.append({
+            "kind": "set",
+            "set_id": set_id,
+            "display_name": str(entry["display_name"]),
+            "profile": str(entry["profile"]),
+            "c_table": str(entry["c_table"]),
+            "declaration": str(entry["declaration"]),
+            "bios_ref": str(bios_config["set_id"]),
+            "regions": regions,
+            "members": members,
+        })
+
+    bios_sizes = {"bios": BIOS_REGION_BYTES, "audio_bios": SHARED_REGION_BYTES,
+                  "y_zoom": SHARED_REGION_BYTES}
+    bios = {
+        "kind": "bios",
+        "set_id": str(bios_config["set_id"]),
+        "display_name": str(bios_config["display_name"]),
+        "profile": "shared",
+        "c_table": None,
+        "declaration": "NEOGEO_BIOS / NEO_BIOS_AUDIO_128K / ROM_Y_ZOOM",
+        "bios_ref": None,
+        "regions": [{"role": role, "size": bios_sizes[role]}
+                    for role in ("bios", "audio_bios", "y_zoom")],
+        "members": shared,
+    }
+    return {"sets": sets, "bios": bios}
+
+
+def manifest_for(entry: dict[str, object]) -> dict[str, object]:
+    manifest: dict[str, object] = {
+        "schema": SCHEMA_NAME,
+        "schema_version": 1,
+        "kind": entry["kind"],
+        "set_id": entry["set_id"],
+        "display_name": entry["display_name"],
+        "profile": entry["profile"],
+        "provenance": _provenance(str(entry["declaration"])),
+        "regions": entry["regions"],
+        "members": entry["members"],
+    }
+    if entry["kind"] == "set":
+        manifest["bios_ref"] = entry["bios_ref"]
+    return manifest
+
+
+def generate_manifests(model: dict[str, object]) -> dict[str, bytes]:
+    outputs: dict[str, bytes] = {}
+    for entry in list(model["sets"]) + [model["bios"]]:
+        outputs[f"{entry['set_id']}.json"] = canonical_json_bytes(manifest_for(entry))
+    return outputs
+
+
+def _c_member(member: dict[str, object]) -> str:
+    role = ROLE_NUMBER[str(member["role"])]
+    transform = TRANSFORM_C_NAME[str(member["transform"])]
+    return (f'    {{"{member["name"]}", 0x{int(member["size"]):08x}u, {role}u, '
+            f'0x{int(member["destination"]):08x}u, TRANSFORM_{transform}, '
+            f'0x{member["crc32"]}u, "{member["sha1"]}"}}')
+
+
+def generate_table_include(model: dict[str, object]) -> bytes:
+    lines = [
+        "/* Generated by tools/mvs/make_corpus.py from pinned MAME metadata.",
+        " * Do not edit; regenerate with `python3 tools/mvs/make_corpus.py generate-catalog`.",
+        " * Field order matches the host `source_member` struct. */",
+        "",
+    ]
+    for entry in model["sets"]:
+        name = f"gn_generated_{entry['c_table']}"
+        lines.append(f"static const source_member {name}[] = {{")
+        for member in entry["members"]:
+            lines.append(_c_member(member) + ",")
+        lines.append("};")
+        lines.append("")
+    shared = {str(member["role"]): member for member in model["bios"]["members"]}
+    for role, name in (("bios", "gn_generated_selected_bios"),
+                       ("audio_bios", "gn_generated_selected_audio_bios"),
+                       ("y_zoom", "gn_generated_selected_y_zoom")):
+        member = shared[role]
+        role_number = ROLE_NUMBER[role]
+        transform = TRANSFORM_C_NAME[str(member["transform"])]
+        lines.append(f"static const source_member {name} = {{")
+        lines.append(f'    "{member["name"]}", 0x{int(member["size"]):08x}u, {role_number}u, '
+                     f'0x{int(member["destination"]):08x}u, TRANSFORM_{transform}, '
+                     f'0x{member["crc32"]}u, "{member["sha1"]}"}};')
+        lines.append("")
+    return ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8")
+
+
+def _string_blob(values: list[str]) -> tuple[bytes, dict[str, tuple[int, int]]]:
+    unique = sorted(set(values))
+    blob = bytearray()
+    offsets: dict[str, tuple[int, int]] = {}
+    for value in unique:
+        encoded = value.encode("utf-8")
+        offsets[value] = (len(blob), len(encoded))
+        blob.extend(encoded)
+        blob.append(0)
+    return bytes(blob), offsets
+
+
+def generate_catalog(model: dict[str, object]) -> bytes:
+    catalog_sets = list(model["sets"]) + [model["bios"]]
+    names: list[str] = [str(entry["set_id"]) for entry in catalog_sets]
+    members_flat: list[tuple[int, dict[str, object]]] = []
+    for set_index, entry in enumerate(catalog_sets):
+        for member in entry["members"]:
+            names.append(str(member["name"]))
+            members_flat.append((set_index, member))
+    blob, offsets = _string_blob(names)
+
+    set_records = bytearray()
+    member_offset = 0
+    for entry in catalog_sets:
+        set_id = str(entry["set_id"])
+        id_off, id_len = offsets[set_id]
+        region_sizes = [0] * 8
+        if entry["kind"] == "set":
+            region_sizes[ROLE_NUMBER["bios"] - 1] = BIOS_REGION_BYTES
+        for region in entry["regions"]:
+            region_sizes[ROLE_NUMBER[str(region["role"])] - 1] = int(region["size"])
+        set_records.extend(struct.pack(
+            "<HHBBH8II", id_off, id_len, PROFILE_NUMBER[str(entry["profile"])],
+            len(entry["members"]), member_offset, *region_sizes, 0))
+        member_offset += len(entry["members"])
+
+    member_records = bytearray()
+    for set_index, member in members_flat:
+        name = str(member["name"])
+        name_off, name_len = offsets[name]
+        sha1 = bytes.fromhex(str(member["sha1"]))
+        member_records.extend(struct.pack(
+            "<HHII20sBBHII", name_off, name_len, int(member["size"]),
+            int(str(member["crc32"]), 16), sha1, ROLE_NUMBER[str(member["role"])],
+            TRANSFORM_NUMBER[str(member["transform"])], set_index,
+            int(member["destination"]), 0))
+
+    index_rows = sorted(
+        (int(member["size"]), int(str(member["crc32"]), 16), index)
+        for index, (_, member) in enumerate(members_flat))
+    index_records = bytearray()
+    for size, crc, member_index in index_rows:
+        index_records.extend(struct.pack("<IIHH", size, crc, member_index, 0))
+
+    body = bytes(set_records + member_records + index_records + blob)
+    header = struct.pack(
+        "<6sHHIIIIIH32s", GNSET_MAGIC, GNSET_VERSION, 0, GNSET_HEADER_BYTES,
+        len(catalog_sets), len(members_flat), len(index_rows), len(blob),
+        GNSET_PROBE_BUDGET, hashlib.sha256(body).digest())
+    return header + body
+
+
+def generate_all(source_dir: Path, config_path: Path) -> tuple[dict[str, bytes], bytes, bytes]:
+    model = build_model(source_dir, config_path)
+    return generate_manifests(model), generate_table_include(model), generate_catalog(model)
+
+
+def _write_outputs(manifests: dict[str, bytes], table: bytes, catalog: bytes,
+                   manifests_dir: Path, tables_path: Path, catalog_path: Path) -> None:
+    manifests_dir.mkdir(parents=True, exist_ok=True)
+    for name, data in manifests.items():
+        (manifests_dir / name).write_bytes(data)
+    tables_path.parent.mkdir(parents=True, exist_ok=True)
+    tables_path.write_bytes(table)
+    catalog_path.parent.mkdir(parents=True, exist_ok=True)
+    catalog_path.write_bytes(catalog)
+
+
+def command_generate(args: argparse.Namespace) -> int:
+    manifests, table, catalog = generate_all(args.source, args.config)
+    _write_outputs(manifests, table, catalog, args.manifests, args.tables, args.catalog)
+    print(json.dumps({"outcome": "pass", "manifests": sorted(manifests),
+                      "catalog_sha256": sha256_bytes(catalog)}, sort_keys=True))
+    return 0
+
+
+def command_verify(args: argparse.Namespace) -> int:
+    manifests, table, catalog = generate_all(args.source, args.config)
+    failures: list[str] = []
+    for name, expected in sorted(manifests.items()):
+        path = args.manifests / name
+        if not path.is_file():
+            failures.append(f"manifest missing: {name}")
+        elif path.read_bytes() != expected:
+            failures.append(f"manifest drift: {name}")
+    if not args.tables.is_file():
+        failures.append("table include missing")
+    elif args.tables.read_bytes() != table:
+        failures.append("table include drift")
+    if not args.catalog.is_file():
+        failures.append("catalog missing")
+    elif args.catalog.read_bytes() != catalog:
+        failures.append("catalog drift")
+    if failures:
+        for failure in failures:
+            print(f"DRIFT {failure}", file=sys.stderr)
+        return 1
+    print(json.dumps({"outcome": "pass", "manifests": sorted(manifests),
+                      "catalog_sha256": sha256_bytes(catalog)}, sort_keys=True))
+    return 0
+
+
+def _extract_declaration(cpp_lines: list[str], line_range: tuple[int, int]) -> str:
+    start, end = line_range
+    return "\n".join(cpp_lines[start - 1:end]) + "\n"
+
+
+def command_extract_source(args: argparse.Namespace) -> int:
+    if args.from_upstream is not None:
+        xml_path = args.from_upstream / XML_RELATIVE
+        cpp_path = args.from_upstream / CPP_RELATIVE
+    else:
+        if args.xml is None or args.cpp is None:
+            raise CorpusError("extract-source needs --from-upstream or both --xml and --cpp")
+        xml_path = args.xml
+        cpp_path = args.cpp
+    if sha256_file(xml_path) != XML_SHA256 or xml_path.stat().st_size != XML_BYTES:
+        raise CorpusError("source hash/neogeo.xml does not match the recorded pin")
+    if sha256_file(cpp_path) != CPP_SHA256 or cpp_path.stat().st_size != CPP_BYTES:
+        raise CorpusError("source neogeo.cpp does not match the recorded pin")
+
+    out = args.out
+    (out / "hash").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(xml_path, out / XML_RELATIVE)
+    cpp_lines = cpp_path.read_text(encoding="utf-8").splitlines()
+    blocks = [
+        ("NEOGEO_BIOS", NEOGEO_BIOS_LINES),
+        ("NEO_BIOS_AUDIO_128K", NEO_BIOS_AUDIO_128K_LINES),
+        ("ROM_Y_ZOOM", ROM_Y_ZOOM_LINES),
+    ]
+    header = [
+        "Pinned MAME shared BIOS/audio-BIOS/Y-zoom declaration extraction.",
+        f"Upstream: {CPP_RELATIVE} at {PIN_REVISION}",
+        f"Full-file bytes: {CPP_BYTES}",
+        f"Full-file SHA-256: {CPP_SHA256}",
+        "License: BSD-3-Clause (MAME)",
+        "Source line ranges: " + ", ".join(
+            f"{name} {start}-{end}" for name, (start, end) in blocks),
+        "This is a verbatim declaration extraction. It is public metadata, not a",
+        "redistribution grant for game media or BIOS images.",
+        "",
+    ]
+    parts = ["\n".join(header)]
+    for name, line_range in blocks:
+        parts.append(f"/* {name} */")
+        parts.append(_extract_declaration(cpp_lines, line_range))
+    (out / SHARED_ROWS_RELATIVE).write_text("\n".join(parts), encoding="utf-8")
+    print(json.dumps({"outcome": "pass", "xml_sha256": XML_SHA256,
+                      "cpp_sha256": CPP_SHA256}, sort_keys=True))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    extract = subparsers.add_parser("extract-source",
+                                    help="vendor the pinned public MAME metadata")
+    extract.add_argument("--from-upstream", type=Path,
+                         help="local MAME source root containing hash/neogeo.xml and src/mame/snk/neogeo.cpp")
+    extract.add_argument("--xml", type=Path)
+    extract.add_argument("--cpp", type=Path)
+    extract.add_argument("--out", type=Path, required=True)
+    extract.set_defaults(func=command_extract_source)
+
+    for name, func in (("generate-manifests", command_generate),
+                       ("generate-catalog", command_generate),
+                       ("generate", command_generate)):
+        sub = subparsers.add_parser(name)
+        sub.add_argument("--source", type=Path, default=Path("corpus/source/mame-31e52312"))
+        sub.add_argument("--config", type=Path, default=Path("corpus/sets.json"))
+        sub.add_argument("--manifests", type=Path, default=Path("corpus/manifests"))
+        sub.add_argument("--tables", type=Path, default=Path("corpus/generated/mvs_set_tables_v1.inc"))
+        sub.add_argument("--catalog", type=Path, default=Path("corpus/generated/gnset-v1.bin"))
+        sub.set_defaults(func=func)
+
+    verify = subparsers.add_parser("verify", help="regenerate and compare every artifact")
+    verify.add_argument("--source", type=Path, default=Path("corpus/source/mame-31e52312"))
+    verify.add_argument("--config", type=Path, default=Path("corpus/sets.json"))
+    verify.add_argument("--manifests", type=Path, default=Path("corpus/manifests"))
+    verify.add_argument("--tables", type=Path, default=Path("corpus/generated/mvs_set_tables_v1.inc"))
+    verify.add_argument("--catalog", type=Path, default=Path("corpus/generated/gnset-v1.bin"))
+    verify.set_defaults(func=command_verify)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except CorpusError as error:
+        print(f"CORPUS_ERROR {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

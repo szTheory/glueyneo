@@ -1,0 +1,137 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "display_name": "Last Resort",
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "89c4ab97",
+      "destination": 0,
+      "name": "024-p1.p1",
+      "role": "program",
+      "sha1": "3a1817c427185ea1b44fe52f009c00b0a9007c85",
+      "size": 524288,
+      "transform": "word_swap"
+    },
+    {
+      "crc32": "5cef5cc6",
+      "destination": 0,
+      "name": "024-s1.s1",
+      "role": "fixed",
+      "sha1": "9ec305007bdb356e9f8f279beae5e2bcb3f2cf7b",
+      "size": 131072,
+      "transform": "copy"
+    },
+    {
+      "crc32": "cec19742",
+      "destination": 0,
+      "name": "024-m1.m1",
+      "role": "audio_program",
+      "sha1": "ab6c6ba7737e68d2420a0617719c6d4c89039c45",
+      "size": 131072,
+      "transform": "copy"
+    },
+    {
+      "crc32": "efdfa063",
+      "destination": 0,
+      "name": "024-v1.v1",
+      "role": "samples",
+      "sha1": "e4609ecbcc1c820758f229da5145f51285b50555",
+      "size": 1048576,
+      "transform": "copy"
+    },
+    {
+      "crc32": "3c7997c0",
+      "destination": 1048576,
+      "name": "024-v2.v2",
+      "role": "samples",
+      "sha1": "8cb7e8e69892b19d318978370dbc510d51b06a69",
+      "size": 1048576,
+      "transform": "copy"
+    },
+    {
+      "crc32": "3617c2dc",
+      "destination": 0,
+      "name": "024-c1.c1",
+      "role": "sprites",
+      "sha1": "8de2643a618272f8aa1c705363edb007f4a5f5b7",
+      "size": 1048576,
+      "transform": "even"
+    },
+    {
+      "crc32": "3f0a7fd8",
+      "destination": 0,
+      "name": "024-c2.c2",
+      "role": "sprites",
+      "sha1": "d0c9c7a9dde9ce175fb243d33ec11fa719d0158c",
+      "size": 1048576,
+      "transform": "odd"
+    },
+    {
+      "crc32": "e9f745f8",
+      "destination": 2097152,
+      "name": "024-c3.c3",
+      "role": "sprites",
+      "sha1": "bbe6141da28b0db7bf5cf321d69b7e613e2414d7",
+      "size": 524288,
+      "transform": "even"
+    },
+    {
+      "crc32": "7382fefb",
+      "destination": 2097152,
+      "name": "024-c4.c4",
+      "role": "sprites",
+      "sha1": "e916dec5bb5462eb9ae9711f08c7388937abb980",
+      "size": 524288,
+      "transform": "odd"
+    }
+  ],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "lresort",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 524288
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 2097152
+    },
+    {
+      "role": "sprites",
+      "size": 3145728
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v1",
+  "schema_version": 1,
+  "set_id": "lresort"
+}
