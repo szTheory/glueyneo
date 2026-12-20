@@ -728,6 +728,28 @@ def check_public_content_handoff() -> tuple[int, int]:
     return actual_cases, actual_assertions
 
 
+def check_frontend_lane_contract() -> None:
+    """Require the frontend suite in the fuzz lane and the corpus owned only by the mvs inventory."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    verify_sdk.validate_frontend_ci_contract(workflow)
+    expect(workflow.count("python3 tools/verify_sdk.py --suite frontend") == 1,
+           "frontend callback suite must run exactly once")
+    restored = workflow.replace("if: matrix.lane == 'linux-clang-fuzz'",
+                                "if: matrix.lane == 'linux-clang'", 1)
+    try:
+        verify_sdk.validate_frontend_ci_contract(restored)
+    except verify_sdk.VerificationError:
+        pass
+    else:
+        raise AssertionError("restoring the old linux-clang frontend lane must fail the CI contract")
+    expect("mvs_import_fuzz_corpus" not in verify_sdk.FRONTEND_REQUIRED_CASES,
+           "the frontend inventory must not own the deterministic corpus")
+    expect("import_fuzz_corpus" not in verify_sdk.FRONTEND_CTEST_REGEX,
+           "the frontend CTest regex must not select the deterministic corpus")
+    expect("mvs_import_fuzz_corpus" in verify_sdk.CTEST_CASES["mvs"],
+           "the mvs lane must retain the deterministic corpus")
+
+
 def main() -> int:
     hosted = sys.argv[1:] == ["--hosted"]
     if sys.argv[1:] and not hosted:
@@ -1054,6 +1076,7 @@ def main() -> int:
         }
         expect(policy.assemble_aggregate(docs_only, docs_plan, matrix_dir)["outcome"] == "pass",
                "documented classifier skip must pass only with positive docs evidence")
+    check_frontend_lane_contract()
     print("PASS: hosted CI policy contracts" if hosted else
           "PASS: conservative CI classification and aggregate controls")
     return 0
