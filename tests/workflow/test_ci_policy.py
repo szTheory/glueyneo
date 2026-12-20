@@ -750,6 +750,42 @@ def check_frontend_lane_contract() -> None:
            "the mvs lane must retain the deterministic corpus")
 
 
+def check_corpus_ownership_and_lane_inventory() -> None:
+    """Require one normal corpus owner while release and platform keep the full inventory."""
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    platform = (ROOT / ".github/workflows/platform-regression.yml").read_text(encoding="utf-8")
+    expect(ci.count("GLUEYNEO_CI_EXCLUDE_CORPUS") == 1,
+           "the pull-request matrix must set the corpus-exclusion flag exactly once")
+    expect("GLUEYNEO_CI_EXCLUDE_CORPUS" not in release,
+           "release workflow must never set the PR-only corpus exclusion")
+    expect("GLUEYNEO_CI_EXCLUDE_CORPUS" not in platform,
+           "platform-regression workflow must never set the PR-only corpus exclusion")
+    expect(len(verify_sdk.FRONTEND_REQUIRED_CASES) == 14 and
+           "mvs_import_fuzz_corpus" not in verify_sdk.FRONTEND_REQUIRED_CASES,
+           "the frontend inventory must be 14 cases and must not own the corpus")
+    expect(len(verify_sdk.CTEST_CASES["mvs"]) == 37 and
+           "mvs_import_fuzz_corpus" in verify_sdk.CTEST_CASES["mvs"],
+           "the mvs inventory must keep all 37 names including the corpus")
+    expect(evidence.PULL_REQUEST_MATRIX_LANES ==
+           ("linux-clang", "linux-gcc", "linux-clang-sanitizer", "linux-clang-fuzz"),
+           "pull-request matrix lanes must stay the four documented Linux lanes")
+    for lane in evidence.PULL_REQUEST_MATRIX_LANES:
+        expect(f"lane: {lane}" in ci, f"ci.yml must name the {lane} matrix lane")
+    testing = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
+    for required in (
+        "Corpus ownership",
+        "suite fuzz",
+        "suite sanitizer",
+        "separate instrumented execution",
+        "not a second normal payment",
+        "GLUEYNEO_CI_EXCLUDE_CORPUS",
+        "Release and platform-regression never set that flag",
+        "exact set equality",
+    ):
+        expect(required in testing, f"corpus ownership documentation omitted: {required}")
+
+
 def main() -> int:
     hosted = sys.argv[1:] == ["--hosted"]
     if sys.argv[1:] and not hosted:
@@ -1077,6 +1113,7 @@ def main() -> int:
         expect(policy.assemble_aggregate(docs_only, docs_plan, matrix_dir)["outcome"] == "pass",
                "documented classifier skip must pass only with positive docs evidence")
     check_frontend_lane_contract()
+    check_corpus_ownership_and_lane_inventory()
     print("PASS: hosted CI policy contracts" if hosted else
           "PASS: conservative CI classification and aggregate controls")
     return 0

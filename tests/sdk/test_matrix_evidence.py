@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import contextlib
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -80,6 +81,7 @@ def sanitizer_failure_controls() -> None:
     aligned = ("Test project build\r\n"
                "      Start  81: sdk_diagnostic\r\n"
                " 1/13 Test  #81: sdk_diagnostic ...   Passed    0.02 sec\r\n"
+               "      Start 101: sdk_save_lifecycle\r\n"
                "13/13 Test #101: sdk_save_lifecycle ...   Passed    0.03 sec\r\n")
     assert controls.ctest_started_tests(aligned) == {"sdk_diagnostic", "sdk_save_lifecycle"}
     assert [name for name, _ in controls.ctest_completed_tests(aligned)] == [
@@ -1001,6 +1003,77 @@ class CtestLabelContractTests(unittest.TestCase):
             (build / "CTestTestfile.cmake").write_text("\n".join(lines[:-1]), encoding="utf-8")
             with self.assertRaisesRegex(verify_sdk.VerificationError, "missing named registrations"):
                 verify_sdk.configured_mvs_importer_path(build)
+
+    @staticmethod
+    def _mvs_ctest_stream(names: list[str]) -> str:
+        return "\n".join([*(f"Start {index}: {name}"
+                             for index, name in enumerate(names, 1)),
+                          f"100% tests passed out of {len(names)}"]) + "\n"
+
+    def test_pr_matrix_exclusion_removes_only_the_corpus_from_the_mvs_lane(self) -> None:
+        excluded = frozenset({"mvs_import_fuzz_corpus"})
+        names = sorted(verify_sdk.CTEST_CASES["mvs"] - excluded)
+        captured: dict[str, list[str]] = {}
+
+        def fake_run(arguments, **_kwargs):
+            captured["arguments"] = arguments
+            return subprocess.CompletedProcess(arguments, 0, self._mvs_ctest_stream(names), "")
+
+        with mock.patch.object(verify_sdk, "run", side_effect=fake_run):
+            total, _ = verify_sdk.run_existing_ctest("mvs", "mvs", exclude=excluded)
+        self.assertEqual(total, len(names))
+        arguments = captured["arguments"]
+        self.assertIn("-E", arguments)
+        self.assertEqual(arguments[arguments.index("-E") + 1], "mvs_import_fuzz_corpus")
+        self.assertIn("mvs_import_fuzz_corpus", verify_sdk.CTEST_CASES["mvs"])
+        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 37)
+
+    def test_mvs_lane_receipt_accepts_the_pr_only_exclusion(self) -> None:
+        excluded = frozenset({"mvs_import_fuzz_corpus"})
+        names = sorted(verify_sdk.CTEST_CASES["mvs"] - excluded)
+        proof = {"basename": "mvs_importer", "sha256": "c" * 64,
+                 "source_sha256": "d" * 64, "working_tree_dirty": False,
+                 "source_files": []}
+        identity = {"source_revision": "a" * 40,
+                    "relevant_source_sha256": "b" * 64,
+                    "mvs_importer": proof}
+        with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
+                [], 0, self._mvs_ctest_stream(names), "")), \
+                mock.patch.object(verify_sdk, "current_mvs_importer_identity",
+                                  return_value=proof), \
+                mock.patch.object(verify_sdk, "preserve_output", return_value="e" * 64):
+            lane, _ = verify_sdk.collect_ctest_lane("mvs", identity, exclude=excluded)
+        self.assertEqual(lane["ctest_cases"], 36)
+        self.assertEqual(lane["named_tests"], names)
+        verify_sdk.validate_mvs_lane(lane, identity, exclude=excluded)
+        with self.assertRaises(verify_sdk.VerificationError):
+            verify_sdk.validate_mvs_lane(lane, identity)
+
+    def test_without_exclusion_the_mvs_lane_requires_the_full_inventory(self) -> None:
+        names = sorted(verify_sdk.CTEST_CASES["mvs"])
+        with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
+                [], 0, self._mvs_ctest_stream(names), "")):
+            total, _ = verify_sdk.run_existing_ctest("mvs", "mvs")
+        self.assertEqual(total, 37)
+        short = [name for name in names if name != "mvs_import_fuzz_corpus"]
+        with mock.patch.object(verify_sdk, "run", return_value=subprocess.CompletedProcess(
+                [], 0, self._mvs_ctest_stream(short), "")):
+            with self.assertRaises(verify_sdk.VerificationError):
+                verify_sdk.run_existing_ctest("mvs", "mvs")
+
+    def test_corpus_normal_owner_is_the_fuzz_suite(self) -> None:
+        source = Path(verify_sdk.__file__).read_text(encoding="utf-8")
+        self.assertEqual(source.count("GLUEYNEO_CI_EXCLUDE_CORPUS"), 1)
+        matrix_source = inspect.getsource(verify_sdk.suite_matrix)
+        self.assertIn("GLUEYNEO_CI_EXCLUDE_CORPUS", matrix_source)
+        self.assertIn('name == "mvs"', matrix_source)
+        fuzz_source = inspect.getsource(verify_sdk.suite_fuzz)
+        self.assertIn('collect_audio_call_lane("sdk-debug")', fuzz_source)
+        sanitized_source = inspect.getsource(verify_sdk.collect_sanitized_audio_calls)
+        self.assertIn('collect_audio_call_lane("sdk-asan-ubsan")', sanitized_source)
+        main_source = inspect.getsource(verify_sdk.main)
+        self.assertIn("sanitizer_summary", main_source)
+        self.assertIn("collect_sanitized_audio_calls", main_source)
 
 
 class CtestFailureDiagnosticLimitTests(unittest.TestCase):

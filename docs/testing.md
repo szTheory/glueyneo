@@ -182,6 +182,18 @@ input or unsupported host is reported as a narrow blocked/unknown outcome; it
 does not substitute a public fixture or turn the private route into CI
 coverage.
 
+## Corpus ownership
+
+The normal deterministic import corpus `mvs_import_fuzz_corpus` has exactly one
+owner: the `linux-clang-fuzz` matrix lane, which runs it through `suite fuzz`.
+The `linux-clang-sanitizer` lane runs the same corpus through `suite sanitizer`
+as a separate instrumented execution; that run is not a second normal payment.
+Pull-request matrix `mvs` lanes (`linux-clang`, `linux-gcc`) exclude the corpus
+through the PR-only `GLUEYNEO_CI_EXCLUDE_CORPUS` flag, which `suite_matrix` reads
+only for the `mvs` lane. Release and platform-regression never set that flag, so
+they keep the complete 37-case `mvs` inventory, and the verifier still requires
+exact set equality against that inventory when the flag is absent.
+
 ## Provider handoff for libfuturo
 
 The [libfuturo provider handoff](libfuturo-handoff.md) maps the native MVS SDK
