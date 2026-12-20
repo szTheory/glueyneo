@@ -716,12 +716,12 @@
       },
       {
         "path": "docs/testing.md",
-        "bytes": 104418,
-        "sha256": "56599a8896200cfcf6969509935dbc162a67b3881b4a10d69edc93b723fd6d4d",
+        "bytes": 105163,
+        "sha256": "a8c839e9c4d6944f7374bd9906c0c4a607325f1a6571038e9f0e083182c74504",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "f57b893d7f3f2ccb3b19b322dac61e54eedc72da"
+        "source_revision": "a1094cd2e8977318b4fcd7f8082cf09d858303a3"
       },
       {
         "path": "src/host/mvs_archive.c",
@@ -1067,12 +1067,12 @@
       },
       {
         "path": "tests/workflow/test_public_content.py",
-        "bytes": 44252,
-        "sha256": "22775093a206d3e8a6f0ccb0568802a547885e3db21401adfed7d926a205ff7d",
+        "bytes": 57749,
+        "sha256": "31185d757c91c4f9134fd5184c2db23da878508980da36e8888c973f5182f730",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "a17c74fecbeee4ed560790269aa9af8645b6d2c4"
+        "source_revision": "a1094cd2e8977318b4fcd7f8082cf09d858303a3"
       },
       {
         "path": "tests/workflow/test_release_identity.py",
@@ -1166,12 +1166,12 @@
       },
       {
         "path": "tools/verify_playable.py",
-        "bytes": 181957,
-        "sha256": "b7ea9c23f57884c45edfb14bb6f2a08549b0c8b50cb908ef86669c1b28344847",
+        "bytes": 188267,
+        "sha256": "9ddcd986aaf2d9058c6a5274fd9fde13592e08e7a3524df7f71246b6493714d0",
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "f7e2071d621a56dbdd138e1ac09db523e8c11d77"
+        "source_revision": "a1094cd2e8977318b4fcd7f8082cf09d858303a3"
       },
       {
         "path": "tools/verify_sdk.py",
