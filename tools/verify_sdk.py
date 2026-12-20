@@ -2118,7 +2118,8 @@ def validate_save_ctest_output(
             "unsupported_host_cases": sorted(unsupported)}
 
 
-def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
+def run_existing_ctest(label: str, lane: str, *,
+                       exclude: frozenset[str] = frozenset()) -> tuple[int, str]:
     # The hosted macOS mvs lane has a known slow mvs_import_fuzz_corpus run.
     # Give that lane a bounded 900-second allowance while every individual
     # CTest timeout (including the corpus's 180-second normal bound) stays
@@ -2130,6 +2131,11 @@ def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
         # The pin conformance test shares the libfuturo label but is opt-in:
         # it needs an external checkout and must never join the always-on lane.
         arguments.extend(["-LE", "opt-in"])
+    if exclude:
+        # PR-only corpus ownership: select the lane label but omit the named
+        # tests owned by another lane. Release and platform runs pass no
+        # exclusion, so their inventories stay complete.
+        arguments.extend(["-E", "|".join(sorted(exclude))])
     result = run(arguments, timeout=lane_timeout)
     output = result.stdout
     total = ctest_denominator(output)
@@ -2138,6 +2144,8 @@ def run_existing_ctest(label: str, lane: str) -> tuple[int, str]:
     if total <= 0:
         raise VerificationError(f"{lane} CTest result was not all passing with a positive denominator")
     expected = CTEST_CASES.get(lane)
+    if expected is not None:
+        expected = expected - exclude
     observed = ctest_names(output)
     if lane == "examples":
         validate_example_inventory(total, observed)
@@ -2269,16 +2277,17 @@ def validate_sdk_result_records(output: str, expected_suites: set[str], identity
     return records
 
 
-def collect_ctest_lane(name: str, identity: dict[str, Any]) -> tuple[dict[str, Any], str]:
+def collect_ctest_lane(name: str, identity: dict[str, Any], *,
+                       exclude: frozenset[str] = frozenset()) -> tuple[dict[str, Any], str]:
     label = SUITE_LABELS[name]
     importer_before = current_mvs_importer_identity(identity) if name == "mvs" else None
-    count, output = run_existing_ctest(label, name)
+    count, output = run_existing_ctest(label, name, exclude=exclude)
     importer_after = current_mvs_importer_identity(identity) if name == "mvs" else None
     if name == "mvs" and importer_after != importer_before:
         raise VerificationError("MVS importer changed during the configured CTest run")
     lane: dict[str, Any] = {
         "outcome": "pass", "label": label, "ctest_cases": count,
-        "named_tests": sorted(CTEST_CASES[name]),
+        "named_tests": sorted(CTEST_CASES[name] - exclude),
     }
     if name == "mvs":
         lane["output_sha256"] = preserve_output("ctest-mvs", output)
@@ -2287,7 +2296,7 @@ def collect_ctest_lane(name: str, identity: dict[str, Any]) -> tuple[dict[str, A
         lane["importer_basename"] = importer_before["basename"]
         lane["importer_sha256"] = importer_before["sha256"]
         lane["importer_source_sha256"] = importer_before["source_sha256"]
-        validate_mvs_lane(lane, identity)
+        validate_mvs_lane(lane, identity, exclude=exclude)
     elif name in {"contract", "diagnostic", "run"}:
         suites = {"contract": {"diagnostic", "lifecycle", "media", "faults", "run"},
                   "diagnostic": {"diagnostic"}, "run": {"run"}}[name]
@@ -2383,8 +2392,9 @@ def collect_ctest_lane(name: str, identity: dict[str, Any]) -> tuple[dict[str, A
     return lane, output
 
 
-def validate_mvs_lane(lane: dict[str, Any], identity: dict[str, Any]) -> None:
-    expected = sorted(CTEST_CASES["mvs"])
+def validate_mvs_lane(lane: dict[str, Any], identity: dict[str, Any], *,
+                      exclude: frozenset[str] = frozenset()) -> None:
+    expected = sorted(CTEST_CASES["mvs"] - exclude)
     importer = identity.get("mvs_importer")
     importer_valid = (isinstance(importer, dict) and
                       importer.get("basename") in {"mvs_importer", "mvs_importer.exe"} and
@@ -3163,10 +3173,17 @@ def suite_matrix() -> dict[str, Any]:
     started = time.monotonic()
     cold_build_seconds = ensure_debug_build()
     identity = evidence.current_identity(ROOT)
+    # The deterministic corpus has one normal owner, the fuzz suite. Pull-request
+    # matrix mvs lanes opt out through a PR-only workflow flag so the corpus is
+    # not paid a second normal time; release and platform-regression never set
+    # it and keep the complete mvs inventory.
+    exclude_corpus = os.environ.get("GLUEYNEO_CI_EXCLUDE_CORPUS") == "1"
     focused = {}
     for name in ("contract", "diagnostic", "run", "controls", "isolation", "provenance",
                  "capabilities", "mvs", "libfuturo", "examples"):
-        focused[name], _ = collect_ctest_lane(name, identity)
+        exclude = (frozenset({"mvs_import_fuzz_corpus"})
+                   if exclude_corpus and name == "mvs" else frozenset())
+        focused[name], _ = collect_ctest_lane(name, identity, exclude=exclude)
     consumers, _ = suite_package("consumers")
     final_identity = evidence.current_identity(ROOT)
     if any(identity.get(field) != final_identity.get(field) for field in
