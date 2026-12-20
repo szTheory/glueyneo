@@ -267,7 +267,10 @@ file, in addition to fixture recipes with separate provenance.
     {"path":"tests/mvs/golden_set_tables_v1.h","sha256":"16a3737d4d8078f6d6b1f3e76faa259ea77531b9d0def1220013bbdc5378fef9","bytes":8158,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"2d9d3b60db43f704ce223bd6ecd79fd2283d84a9","provenance":"original Glueyneo corpus compatibility golden capture","notice":"LICENSE"},
     {"path":"tests/mvs/test_corpus_tables.c","sha256":"757aa56c53568e46d3d5b6d3eb4b7b4494cfa88b941f8192bc7ed5e1c048987c","bytes":6533,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"2d9d3b60db43f704ce223bd6ecd79fd2283d84a9","provenance":"original Glueyneo test work","notice":"LICENSE"},
     {"path":"tests/mvs/test_corpus_manifest.py","sha256":"19e980627d737f370c85139e9b3477c72cdb3011305d6998d8f17caa3d81ab84","bytes":17397,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"2d9d3b60db43f704ce223bd6ecd79fd2283d84a9","provenance":"original Glueyneo test work","notice":"LICENSE"},
-    {"path":"tests/mvs/test_corpus_receipt.py","sha256":"743baf8095ceb6df4bb7833f89f66da90274e28e2b20d19ea4d50d87c6ba1429","bytes":32563,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"d895fe17148657550298132d591606757b107864","provenance":"original Glueyneo test work","notice":"LICENSE"}
+    {"path":"tests/mvs/test_corpus_receipt.py","sha256":"743baf8095ceb6df4bb7833f89f66da90274e28e2b20d19ea4d50d87c6ba1429","bytes":32563,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"d895fe17148657550298132d591606757b107864","provenance":"original Glueyneo test work","notice":"LICENSE"},
+    {"path":"tests/mvs/test_corpus_run.py","sha256":"e2899afd27f0f773eacaa491ee6f3346f365b86b5154237c5d3a60d7bb88f063","bytes":22939,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"76aeedc4c163a62a672c101beefc8f8ff9befb31","provenance":"original Glueyneo test work","notice":"LICENSE"},
+    {"path":"tests/mvs/fixtures/corpus-inventory-synthetic.json","sha256":"76d6c1b3d564103b8cac02bd6bd2b10599d1fa204ce2d5bf0bf04a8b8d89d03c","bytes":339,"kind":"fixture","license":"MIT","rights":"affirmative","source_revision":"af9895272b256278b90a72db43d5db049f2d3073","provenance":"original Glueyneo corpus test fixture","notice":"LICENSE"},
+    {"path":"tests/mvs/fixtures/corpus-overlay-synthetic.json","sha256":"7543ccbbef531e522f41a3bf8e335aa2288a694988f1b04682d18ecef0e1cfe8","bytes":346,"kind":"fixture","license":"MIT","rights":"affirmative","source_revision":"af9895272b256278b90a72db43d5db049f2d3073","provenance":"original Glueyneo corpus test fixture","notice":"LICENSE"}
   ]
 }
 ```
@@ -286,7 +289,7 @@ a redistribution grant for game or BIOS media. The generated manifests and
 catalog contain only public member identities (name, size, CRC-32, SHA-1) and
 the pinned source digests; they contain no private paths, archive bytes or
 private media hashes. `corpus/source` is scanned for publication but excluded
-from the release source archive; the generated outputs are shipped. The four
+from the release source archive; the generated outputs are shipped. The seven
 new `tests/mvs/` files are original Glueyneo work under the repository MIT
 license and are recorded in the inventory below.
 
