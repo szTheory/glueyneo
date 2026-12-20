@@ -824,7 +824,8 @@ The per-row rule: a row is tolerated only when its revision is history-absent,
 the row is listed in `docs/history-allowlist.json` with a matching per-record
 pin, and, for a rights row, the committed file at its path in the checked head
 (a regular file, read with `git cat-file`, never the working tree) hashes to the
-recorded `sha256` (G7WR-03), so untracked, ignored, dirty or hard-linked
+recorded `sha256` and, when the item records `bytes`, has that exact size
+(G7WR-03), so untracked, ignored, dirty or hard-linked
 working-tree content cannot pass or fail a row differently than a fresh clone.
 The result is the same function of the records, the
 allowlist and the history on full history, on the squashed main and on any
@@ -895,13 +896,16 @@ design, and a voided row is strict, so `--check-docs` is the gate there). No
 history-independent staleness check was added (G8IN-01): after the squash an
 unrefreshed edit to a listed rights file already fails the tolerated branch's
 digest check, a refreshed row cites a main commit and is evaluated strictly, and
-an orphaned allowlist row is inert. After the squash `ci` mode tolerates exactly
-one pin-only edit, the `rights` row for `tests/fixture/rights-manifest.json`: the
-refreshed row must name the current rights-inventory item's `source_revision`,
-carry that item's canonical digest as its pin, and the committed manifest bytes
-at the checked head must hash to the item's `sha256` (CR-01). Every other delta
-still fails closed, and `check` and `write` stay strict. Apart from that one
-pin-only row, the allowlist cannot be edited after the squash because `ci` mode
+an orphaned allowlist row is inert. After the squash `ci` mode tolerates
+post-squash rebinds of `rights` rows: every changed or added row must name the
+current rights-inventory item's `source_revision`, carry that item's canonical
+digest as its pin, and the committed bytes at the checked head must hash to the
+item's `sha256` and, when recorded, match its `bytes` (CR-01). This covers both
+the refreshed rights-manifest row and a listed outer rights row whose cited
+branch commit was squashed away. A removed row, a non-rights row, a second row
+in one group, a changed scope or `base_revision`, or any revision, pin, digest
+or size mismatch still fails closed, and `check` and `write` stay strict. Apart from
+those rebinds, the allowlist cannot be edited after the squash because `ci` mode
 refuses on squashed history, so a gate that failed on orphaned rows could never
 be satisfied. In the sanitized public checkout,
 the private review, disposition and frontend receipt records are absent from
@@ -1489,10 +1493,10 @@ The measured after pull-request matrix lanes were all green. Its required
 `ci-policy` aggregate initially failed only because the post-squash history
 allowlist freshness check applies when the rights manifest changes and cannot
 regenerate on a squashed history. CR-01 is resolved by a CI-only tolerance that
-accepts exactly one pin-only rebind of the rights-manifest row when its revision
-and pin match the current rights inventory item and the checked-head manifest
-bytes hash to that item's `sha256`; every other delta still fails closed, and
-`check` and `write` stay strict. Exact numbers are in the private
+accepts post-squash rebinds of `rights` rows when the row revision and pin match
+the current rights inventory item and the checked-head bytes hash to that item's
+`sha256` and, when recorded, match its `bytes`; every other delta still fails
+closed, and `check` and `write` stay strict. Exact numbers are in the private
 `22-CI-THROUGHPUT.json` receipt.
 
 ## Phase 05 Plan 05-32 inventory self-test repair
