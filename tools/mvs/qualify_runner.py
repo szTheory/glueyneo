@@ -764,8 +764,13 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
             for window in windows:
                 if not isinstance(window, dict):
                     raise RunnerError("qualifier sound window is malformed")
-                generated += window.get("audio_frames_generated", 0)
-                delivered += window.get("audio_frames_delivered", 0)
+                window_generated = window.get("audio_frames_generated")
+                window_delivered = window.get("audio_frames_delivered")
+                if (not _is_int(window_generated) or window_generated < 0 or
+                        not _is_int(window_delivered) or window_delivered < 0):
+                    raise RunnerError("qualifier audio counters are malformed")
+                generated += window_generated
+                delivered += window_delivered
             observations["audio_frames_generated"] = generated
             observations["audio_frames_delivered"] = delivered
 
@@ -816,7 +821,7 @@ def main(argv: list[str] | None = None) -> int:
             core=Path(arguments.core) if arguments.core else None,
             repo_root=Path(arguments.repo_root))
         write_receipt(receipt, Path(arguments.out))
-    except RunnerError as error:
+    except (RunnerError, OSError) as error:
         print(f"qualify_runner: {error}", file=sys.stderr)
         return 1
     return 0
