@@ -4,6 +4,7 @@
 #endif
 #include "../../tests/support/portable_stdio.h"
 #include "../../src/host/mvs_archive.h"
+#include "../../src/host/mvs_set_catalog.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -33,6 +34,15 @@
 #define IMPORT_BIOS_INCOMPATIBLE GN_MVS_ARCHIVE_BIOS_INCOMPATIBLE
 #define IMPORT_OUTPUT GN_MVS_ARCHIVE_OUTPUT
 #define IMPORT_ZOOM_INCOMPATIBLE GN_MVS_ARCHIVE_ZOOM_INCOMPATIBLE
+#define IMPORT_PROBE_BUDGET GN_MVS_ARCHIVE_PROBE_BUDGET
+
+int mvs_import_selected_catalog_memory(const uint8_t *game_zip,
+                                       size_t game_size,
+                                       const uint8_t *bios_zip,
+                                       size_t bios_size,
+                                       const gn_mvs_set_catalog *catalog,
+                                       const char *set_id,
+                                       uint8_t **out_bundle, size_t *out_size);
 #define ZIP_INPUT_MAX (64u * 1024u * 1024u)
 #define SOURCE_ZIP_MAX (96u * 1024u * 1024u)
 
@@ -60,13 +70,26 @@ int mvs_import_memory(const uint8_t *zip, size_t zip_size,
 int mvs_import_selected_memory(const uint8_t *game_zip, size_t game_size,
                                const uint8_t *bios_zip, size_t bios_size,
                                uint8_t **out_bundle, size_t *out_size) {
+    return mvs_import_selected_catalog_memory(game_zip, game_size, bios_zip,
+                                               bios_size, NULL, NULL,
+                                               out_bundle, out_size);
+}
+
+int mvs_import_selected_catalog_memory(const uint8_t *game_zip,
+                                       size_t game_size,
+                                       const uint8_t *bios_zip,
+                                       size_t bios_size,
+                                       const gn_mvs_set_catalog *catalog,
+                                       const char *set_id,
+                                       uint8_t **out_bundle, size_t *out_size) {
     if (out_bundle == NULL || out_size == NULL) return IMPORT_MALFORMED;
     *out_bundle = NULL;
     *out_size = 0u;
     const gn_mvs_archive_input input = {
         GN_MVS_ARCHIVE_SELECTED, game_zip, game_size, bios_zip, bios_size
     };
-    gn_mvs_archive_result result = gn_mvs_archive_normalize(&input);
+    gn_mvs_archive_result result = gn_mvs_archive_normalize_with_catalog_set(
+        &input, catalog, set_id);
     const int status = result.status;
     if (status == IMPORT_OK) {
         *out_bundle = result.bytes;
@@ -142,20 +165,80 @@ static int write_atomic(const char *path, const uint8_t *bytes, size_t length) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 5 && strcmp(argv[1], "--selected") == 0) {
+    if (argc >= 5 && strcmp(argv[1], "--selected") == 0) {
+        const char *catalog_path = NULL;
+        const char *set_id = NULL;
+        int argument = 2;
+        while (argument < argc && strncmp(argv[argument], "--", 2u) == 0) {
+            if (strcmp(argv[argument], "--catalog") == 0 &&
+                argument + 1 < argc) {
+                catalog_path = argv[argument + 1];
+                argument += 2;
+            } else if (strcmp(argv[argument], "--set") == 0 &&
+                       argument + 1 < argc) {
+                set_id = argv[argument + 1];
+                argument += 2;
+            } else {
+                fputs("usage: mvs_importer --selected [--catalog <path>] "
+                      "[--set <id>] game.zip bios.zip output.gnmv\n", stderr);
+                return 2;
+            }
+        }
+        if (argc - argument != 3) {
+            fputs("usage: mvs_importer --selected [--catalog <path>] "
+                  "[--set <id>] game.zip bios.zip output.gnmv\n", stderr);
+            return 2;
+        }
+        gn_mvs_catalog_file *catalog_file = NULL;
+        const gn_mvs_set_catalog *catalog = NULL;
+        if (catalog_path != NULL) {
+            uint8_t *catalog_bytes = NULL;
+            size_t catalog_size = 0u;
+            int status = read_bounded(catalog_path, &catalog_bytes,
+                                      &catalog_size);
+            if (status != IMPORT_OK) {
+                fprintf(stderr, "%s\n", status_message(status));
+                return status;
+            }
+            status = gn_mvs_set_catalog_file_load(catalog_bytes,
+                                                  catalog_size,
+                                                  &catalog_file);
+            free(catalog_bytes);
+            if (status != IMPORT_OK) {
+                const int mapped = status == IMPORT_MEMORY
+                                       ? status : IMPORT_MALFORMED;
+                fprintf(stderr, "%s\n", status_message(mapped));
+                return mapped;
+            }
+            catalog = gn_mvs_set_catalog_file_view(catalog_file);
+        }
         uint8_t *game = NULL, *bios = NULL, *bundle = NULL;
         size_t game_size = 0u, bios_size = 0u, bundle_size = 0u;
-        int status = read_bounded(argv[2], &game, &game_size);
-        if (status == IMPORT_OK) status = read_bounded(argv[3], &bios, &bios_size);
+        int status = read_bounded(argv[argument], &game, &game_size);
+        if (status == IMPORT_OK)
+            status = read_bounded(argv[argument + 1], &bios, &bios_size);
         if (status != IMPORT_OK) {
-            free(game); free(bios); fprintf(stderr, "%s\n", status_message(status)); return status;
+            free(game); free(bios);
+            gn_mvs_set_catalog_file_dispose(catalog_file);
+            fprintf(stderr, "%s\n", status_message(status));
+            return status;
         }
-        status = mvs_import_selected_memory(game, game_size, bios, bios_size, &bundle, &bundle_size);
+        status = mvs_import_selected_catalog_memory(
+            game, game_size, bios, bios_size, catalog, set_id, &bundle,
+            &bundle_size);
         free(game); free(bios);
-        if (status != IMPORT_OK) { fprintf(stderr, "%s\n", status_message(status)); return status; }
-        const int written = write_atomic(argv[4], bundle, bundle_size);
+        gn_mvs_set_catalog_file_dispose(catalog_file);
+        if (status != IMPORT_OK) {
+            fprintf(stderr, "%s\n", status_message(status));
+            return status;
+        }
+        const int written = write_atomic(argv[argument + 2], bundle,
+                                         bundle_size);
         free(bundle);
-        if (!written) { fprintf(stderr, "%s\n", status_message(IMPORT_OUTPUT)); return IMPORT_OUTPUT; }
+        if (!written) {
+            fprintf(stderr, "%s\n", status_message(IMPORT_OUTPUT));
+            return IMPORT_OUTPUT;
+        }
         return 0;
     }
     if (argc != 3) { fputs("usage: mvs_importer input.zip output.gnmv\n", stderr); return 2; }

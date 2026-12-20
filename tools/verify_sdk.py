@@ -439,6 +439,7 @@ CTEST_CASES = {
             "mvs_audio_call_corpus", "mvs_board_behavior", "mvs_board_calendar",
             "mvs_board_cartridge", "mvs_board_io", "mvs_board_sound",
             "mvs_board_video", "mvs_boot_checkpoint", "mvs_bundle", "mvs_callback_contract",
+            "mvs_catalog_contract", "mvs_catalog_loader",
             "mvs_failure_diagnostics", "mvs_generic_profile_contract",
             "mvs_import_contract", "mvs_import_fuzz_corpus", "mvs_import_max_horizon",
             "mvs_import_mutation", "mvs_input_observations", "mvs_lb2_import_contract",

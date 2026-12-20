@@ -924,7 +924,7 @@ IMPORT_EXIT = {
     "decompress_failed": 5, "memory": 6, "ambiguous": 7,
     "missing_input": 8, "unsupported_set": 9, "bios_missing": 10,
     "bios_incompatible": 11, "output_failed": 12,
-    "zoom_incompatible": 13,
+    "zoom_incompatible": 13, "probe_budget": 14,
 }
 IMPORT_MESSAGE = {
     "malformed": "malformed ZIP32 media archive",
@@ -939,6 +939,7 @@ IMPORT_MESSAGE = {
     "bios_incompatible": "BIOS member does not match the required BIOS; supply the Europe MVS v2 BIOS archive",
     "output_failed": "normalized media could not be published atomically",
     "zoom_incompatible": "board zoom lookup does not match the required MVS data",
+    "probe_budget": "media set catalog probe budget exceeded",
 }
 
 
@@ -1177,6 +1178,106 @@ def make_lb2_archives(*, game_extras: tuple[tuple[str, bytes], ...] = (),
                 payload[-8:] = b"GNTEST" + bytes((index, 0xA5))
             archive.writestr(name, payload)
     return game.getvalue(), bios.getvalue()
+
+
+LRESORT_GAME_MEMBERS = (
+    ("024-p1.p1", 0x80000), ("024-s1.s1", 0x20000),
+    ("024-m1.m1", 0x20000), ("024-v1.v1", 0x100000),
+    ("024-v2.v2", 0x100000), ("024-c1.c1", 0x100000),
+    ("024-c2.c2", 0x100000), ("024-c3.c3", 0x80000),
+    ("024-c4.c4", 0x80000),
+)
+LRESORT_FIXTURE_IDENTITY_OFFSET = 27
+
+
+def make_lresort_archives(*, identity_markers: bool = False) -> tuple[bytes, bytes]:
+    """Build public synthetic members for the pinned Last Resort identity table."""
+    game, bios = io.BytesIO(), io.BytesIO()
+    with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
+                         allowZip64=False) as archive:
+        for index, (name, size) in enumerate(LRESORT_GAME_MEMBERS):
+            payload = bytearray([0x31 + index]) * size
+            if identity_markers:
+                payload[-8:] = b"GNTEST" + bytes((
+                    LRESORT_FIXTURE_IDENTITY_OFFSET + index, 0xA5))
+            archive.writestr(name, payload)
+    with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
+                         allowZip64=False) as archive:
+        for index, (name, size) in enumerate((
+                (BIOS_MEMBER, 0x20000), ("sm1.sm1", AUDIO_BIOS_SIZE),
+                (Y_ZOOM_NAME, Y_ZOOM_SIZE))):
+            payload = bytearray([0x81 + index]) * size
+            if identity_markers:
+                payload[-8:] = b"GNTEST" + bytes((index, 0xA5))
+            archive.writestr(name, payload)
+    return game.getvalue(), bios.getvalue()
+
+
+def make_probe_budget_gnset(game_payload: bytes, bios_payloads: tuple[bytes, ...],
+                            *, probe_budget: int) -> bytes:
+    """Build a valid GNSET v1 descriptor whose game aliases exhaust the budget."""
+    names: list[str] = ["mslugx", "shared", "alias0", "alias1",
+                        "sp-s2.sp1", "sm1.sm1", "000-lo.lo"]
+    blob = bytearray()
+    offsets: dict[str, tuple[int, int]] = {}
+    for name in names:
+        encoded = name.encode("utf-8")
+        offsets[name] = (len(blob), len(encoded))
+        blob.extend(encoded)
+        blob.append(0)
+
+    def crc(data: bytes) -> int:
+        return zlib.crc32(data) & 0xffffffff
+
+    alias_size = len(game_payload)
+    alias_crc = crc(game_payload)
+    alias_sha1 = hashlib.sha1(game_payload).digest()
+    bios_sizes = (0x20000, 0x20000, 0x20000)
+    bios_roles = (1, 7, 8)
+    bios_transforms = (1, 0, 0)
+    bios_crcs = tuple(crc(payload) for payload in bios_payloads)
+    bios_sha1s = tuple(hashlib.sha1(payload).digest() for payload in bios_payloads)
+
+    set_records = bytearray()
+    for set_id, profile, member_count, first_member, regions in (
+            ("mslugx", 1, 2, 0,
+             (0x20000, 0x1000, 0, 0, 0, 0, 0x20000, 0x20000)),
+            ("shared", 0, 3, 2,
+             (0x20000, 0, 0, 0, 0, 0, 0x20000, 0x20000))):
+        id_off, id_len = offsets[set_id]
+        set_records.extend(struct.pack(
+            "<HHBBH8II", id_off, id_len, profile, member_count, first_member,
+            *regions, 0))
+
+    member_records = bytearray()
+    for name, size, crc_value, sha1, role, transform, set_index, destination in (
+            ("alias0", alias_size, alias_crc, alias_sha1, 2, 0, 0, 0),
+            ("alias1", alias_size, alias_crc, alias_sha1, 2, 0, 0, 0),
+            ("sp-s2.sp1", bios_sizes[0], bios_crcs[0], bios_sha1s[0],
+             bios_roles[0], bios_transforms[0], 1, 0),
+            ("sm1.sm1", bios_sizes[1], bios_crcs[1], bios_sha1s[1],
+             bios_roles[1], bios_transforms[1], 1, 0),
+            ("000-lo.lo", bios_sizes[2], bios_crcs[2], bios_sha1s[2],
+             bios_roles[2], bios_transforms[2], 1, 0)):
+        name_off, name_len = offsets[name]
+        member_records.extend(struct.pack(
+            "<HHII20sBBHII", name_off, name_len, size, crc_value, sha1,
+            role, transform, set_index, destination, 0))
+
+    index_rows = sorted([
+        (alias_size, alias_crc, 0), (alias_size, alias_crc, 1),
+        (bios_sizes[0], bios_crcs[0], 2),
+        (bios_sizes[1], bios_crcs[1], 3),
+        (bios_sizes[2], bios_crcs[2], 4),
+    ])
+    index_records = bytearray()
+    for size, crc_value, member_index in index_rows:
+        index_records.extend(struct.pack("<IIHH", size, crc_value,
+                                         member_index, 0))
+    body = bytes(set_records + member_records + index_records + blob)
+    return struct.pack(
+        "<6sHHIIIIIH32s", b"GNSET\0", 1, 0, 64, 2, 5, 5, len(blob),
+        probe_budget, hashlib.sha256(body).digest()) + body
 
 
 def merge_game_archives(*archives: bytes, reverse: bool = False) -> bytes:
@@ -1467,7 +1568,9 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    "/DMVS_IMPORT_TEST_IDENTITIES", "/DGLUEYNEO_SDK_TEST_HOOKS",
                    f"/I{root / 'include'}",
                    f"/I{root / 'third_party/zlib'}", str(root / "tools/mvs/mvs_import.c"),
-                   str(root / "src/host/mvs_archive.c"), str(library),
+                   str(root / "src/host/mvs_archive.c"),
+                   str(root / "src/host/mvs_set_catalog.c"),
+                   str(root / "src/host/mvs_set_catalog_file.c"), str(library),
                    f"/Fo:{temporary.name}\\", f"/Fe:{binary}"]
     else:
         library = build_dir / "libglueyneo_mvs_zlib.a"
@@ -1484,7 +1587,9 @@ def test_identity_importer(importer: str) -> tuple[str, tempfile.TemporaryDirect
                    "-DMVS_IMPORT_TEST_IDENTITIES", "-DGLUEYNEO_SDK_TEST_HOOKS",
                    "-I", str(root / "include"),
                    "-I", str(root / "third_party/zlib"), str(root / "tools/mvs/mvs_import.c"),
-                   str(root / "src/host/mvs_archive.c"), str(library),
+                   str(root / "src/host/mvs_archive.c"),
+                   str(root / "src/host/mvs_set_catalog.c"),
+                   str(root / "src/host/mvs_set_catalog_file.c"), str(library),
                    *sanitizer_flags, "-o", str(binary)]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     if result.returncode != 0:
@@ -4684,6 +4789,136 @@ class ImporterTests(unittest.TestCase):
                 stats = json.loads(reports[0])
                 self.assertLessEqual(stats["candidate_attempts"], 1920)
                 self.assertEqual(stats["live_bytes"], 0)
+
+    def test_selected_catalog_matches_builtin_and_set_filter(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        catalog_path = root / "corpus/generated/gnset-v1.bin"
+        game, bios = make_split_archives(identity_markers=True)
+        environment = private_fixture_identity_environment(game, bios)
+        with tempfile.TemporaryDirectory(prefix="mvs-catalog-equivalence-") as directory:
+            root_dir = Path(directory)
+            game_path, bios_path = root_dir / "game.zip", root_dir / "bios.zip"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            outputs: dict[str, bytes] = {}
+            for label, extra in (
+                    ("builtin", []),
+                    ("catalog", ["--catalog", str(catalog_path)]),
+                    ("set", ["--catalog", str(catalog_path), "--set", "mslugx"])):
+                output = root_dir / f"{label}.gnmv"
+                imported = subprocess.run(
+                    [self.importer, "--selected", *extra, str(game_path),
+                     str(bios_path), str(output)],
+                    capture_output=True, text=True, check=False, env=environment)
+                self.assertEqual(imported.returncode, 0, imported.stderr)
+                outputs[label] = output.read_bytes()
+            self.assertEqual(outputs["builtin"], outputs["catalog"])
+            self.assertEqual(outputs["builtin"], outputs["set"])
+            for set_id in ("lresort", "unknown-set"):
+                output = root_dir / f"reject-{set_id}.gnmv"
+                imported = subprocess.run(
+                    [self.importer, "--selected", "--catalog", str(catalog_path),
+                     "--set", set_id, str(game_path), str(bios_path), str(output)],
+                    capture_output=True, text=True, check=False, env=environment)
+                self.assertEqual(imported.returncode,
+                                 IMPORT_EXIT["unsupported_set"], imported.stderr)
+                self.assertFalse(output.exists())
+                self.assertNotIn("/", imported.stderr)
+                self.assertNotIn(".p1", imported.stderr)
+
+    def test_selected_catalog_ambiguity_and_set_filter_independent_of_order(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        catalog_path = root / "corpus/generated/gnset-v1.bin"
+        msx_game, bios = make_split_archives(identity_markers=True)
+        lresort_game, _lresort_bios = make_lresort_archives(identity_markers=True)
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse), tempfile.TemporaryDirectory(
+                    prefix="mvs-catalog-ambiguity-") as directory:
+                root_dir = Path(directory)
+                merged = merge_game_archives(msx_game, lresort_game,
+                                             reverse=reverse)
+                environment = private_fixture_identity_environment(merged, bios)
+                game_path, bios_path = root_dir / "game.zip", root_dir / "bios.zip"
+                game_path.write_bytes(merged)
+                bios_path.write_bytes(bios)
+                ambiguous = subprocess.run(
+                    [self.importer, "--selected", "--catalog", str(catalog_path),
+                     str(game_path), str(bios_path),
+                     str(root_dir / "ambiguous.gnmv")],
+                    capture_output=True, text=True, check=False, env=environment)
+                self.assertEqual(ambiguous.returncode, IMPORT_EXIT["ambiguous"],
+                                 ambiguous.stderr)
+                self.assertFalse((root_dir / "ambiguous.gnmv").exists())
+                for set_id in ("mslugx", "lresort"):
+                    output = root_dir / f"{set_id}.gnmv"
+                    imported = subprocess.run(
+                        [self.importer, "--selected", "--catalog",
+                         str(catalog_path), "--set", set_id, str(game_path),
+                         str(bios_path), str(output)],
+                        capture_output=True, text=True, check=False,
+                        env=environment)
+                    self.assertEqual(imported.returncode, 0, imported.stderr)
+                    self.assertEqual(output.read_bytes()[:4], b"GNMV")
+
+    def test_selected_catalog_rejects_corrupt_and_missing_descriptor(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "corpus/generated/gnset-v1.bin").read_bytes()
+        game, bios = make_split_archives(identity_markers=True)
+        environment = private_fixture_identity_environment(game, bios)
+        with tempfile.TemporaryDirectory(prefix="mvs-catalog-rejection-") as directory:
+            root_dir = Path(directory)
+            game_path, bios_path = root_dir / "game.zip", root_dir / "bios.zip"
+            game_path.write_bytes(game)
+            bios_path.write_bytes(bios)
+            corrupt = bytearray(source)
+            corrupt[64] ^= 0x01
+            corrupt_path = root_dir / "corrupt.gnset"
+            corrupt_path.write_bytes(corrupt)
+            for label, catalog_path, expected in (
+                    ("corrupt", corrupt_path, IMPORT_EXIT["malformed"]),
+                    ("missing", root_dir / "missing.gnset",
+                     IMPORT_EXIT["missing_input"])):
+                output = root_dir / f"{label}.gnmv"
+                imported = subprocess.run(
+                    [self.importer, "--selected", "--catalog", str(catalog_path),
+                     str(game_path), str(bios_path), str(output)],
+                    capture_output=True, text=True, check=False, env=environment)
+                self.assertEqual(imported.returncode, expected, imported.stderr)
+                self.assertFalse(output.exists())
+                self.assertNotIn("/", imported.stderr)
+
+    def test_selected_catalog_probe_budget_is_distinct(self) -> None:
+        game_payload = bytes((index * 7 + 3) & 0xff for index in range(0x1000))
+        bios_payloads = (bytes([0x91]) * 0x20000, bytes([0x92]) * 0x20000,
+                         bytes([0x93]) * 0x20000)
+        descriptor = make_probe_budget_gnset(game_payload, bios_payloads,
+                                             probe_budget=4)
+        game = io.BytesIO()
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            archive.writestr("alias0", game_payload)
+        bios = io.BytesIO()
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            for name, payload in zip(("sp-s2.sp1", "sm1.sm1", "000-lo.lo"),
+                                     bios_payloads):
+                archive.writestr(name, payload)
+        with tempfile.TemporaryDirectory(prefix="mvs-catalog-probe-") as directory:
+            root_dir = Path(directory)
+            game_path, bios_path = root_dir / "game.zip", root_dir / "bios.zip"
+            game_path.write_bytes(game.getvalue())
+            bios_path.write_bytes(bios.getvalue())
+            catalog_path = root_dir / "probe.gnset"
+            catalog_path.write_bytes(descriptor)
+            output = root_dir / "probe.gnmv"
+            imported = subprocess.run(
+                [self.production_importer, "--selected", "--catalog",
+                 str(catalog_path), str(game_path), str(bios_path), str(output)],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 14, imported.stderr)
+            self.assertEqual(imported.stderr.strip(),
+                             IMPORT_MESSAGE["probe_budget"])
+            self.assertFalse(output.exists())
 
     def test_selected_lb2_renamed_reordered_deflated_archive_is_identical(self) -> None:
         game, bios = make_lb2_archives(identity_markers=True)
@@ -9722,6 +9957,10 @@ def main() -> int:
             ImporterTests("test_selected_acceptance_keeps_independent_predicates_and_publicly_projects_tokens"),
             ImporterTests("test_manual_visual_title_review_resolves_only_bound_unknown"),
             ImporterTests("test_sound_io_bus_failure_reports_coarse_native_diagnosis"),
+            ImporterTests("test_selected_catalog_matches_builtin_and_set_filter"),
+            ImporterTests("test_selected_catalog_ambiguity_and_set_filter_independent_of_order"),
+            ImporterTests("test_selected_catalog_rejects_corrupt_and_missing_descriptor"),
+            ImporterTests("test_selected_catalog_probe_budget_is_distinct"),
             ImporterTests("test_selected_split_archives_normalize_exact_mslugx_map"),
             ImporterTests("test_selected_audio_bios_and_zoom_emit_v3_bundle_and_load"),
             ImporterTests("test_selected_mode_requires_main_bios_sm1_and_zoom"),
