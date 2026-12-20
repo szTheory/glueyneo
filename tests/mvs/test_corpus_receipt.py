@@ -502,6 +502,39 @@ class SchemaAgreementTests(unittest.TestCase):
                          runner.PLAN_SCHEMA)
 
 
+class DocsTests(unittest.TestCase):
+    """The receipt, taxonomy and lane contract stay documented."""
+
+    def test_evidence_schema_documents_every_class_and_token(self) -> None:
+        text = (ROOT / "docs/evidence-schema.md").read_text(encoding="utf-8")
+        for name in ("mvs-qualification-receipt/v1",
+                     "mvs-qualification-plan/v1", "MVS qualification receipt",
+                     "Total classification"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+        for class_name in sorted(runner.CLASSES):
+            with self.subTest(class_name=class_name):
+                self.assertIn(f"`{class_name}`", text)
+        for token in sorted(runner.KNOWN_IMPORT_STATUSES | runner.LOAD_STATUSES
+                            | runner.RUN_STATUSES):
+            with self.subTest(token=token):
+                self.assertIn(f"`{token}`", text)
+
+    def test_runner_and_lane_are_documented(self) -> None:
+        testing = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
+        media = (ROOT / "docs/mvs-media.md").read_text(encoding="utf-8")
+        self.assertIn("`corpus_receipt`", testing)
+        self.assertIn("tools/mvs/qualify_runner.py", testing)
+        self.assertIn("### Generic qualification runner", media)
+        self.assertIn("tools/mvs/qualify_runner.py", media)
+
+    def test_lane_inventory_names_the_case(self) -> None:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import verify_sdk  # noqa: E402
+
+        self.assertIn("corpus_receipt", verify_sdk.CTEST_CASES["mvs"])
+
+
 class EndToEndReceiptTests(unittest.TestCase):
     """The one runner over the existing importer and qualifier processes."""
 

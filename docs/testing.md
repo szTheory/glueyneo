@@ -1651,8 +1651,8 @@ closeout separately; the earlier executed plan receipts remain immutable.
 
 ## Corpus data lane
 
-Phase 23 adds two CTests to the `mvs` lane, both labelled `mvs;corpus` with a
-180-second bound:
+Phase 23 adds the corpus CTests to the `mvs` lane. The data cases are labelled
+`mvs;corpus` with a 180-second bound:
 
 - `corpus_tables` compiles `tests/mvs/test_corpus_tables.c` against the verbatim
   golden capture and the generated `corpus/generated/mvs_set_tables_v1.inc`,
@@ -1676,8 +1676,19 @@ Phase 23 adds two CTests to the `mvs` lane, both labelled `mvs;corpus` with a
   sorted index, and proves the probe budget boundary and the distinct
   `probe_budget` (exit 14) rejection.
 
-The sanitizer lanes select an explicit `sdk_*` regex and do not collect either
-case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
+`corpus_receipt` (label `mvs;corpus`, 300-second bound) runs
+`tests/mvs/test_corpus_receipt.py`. The test compiles the existing synthetic
+identity importer, drives the built `mvs_qualify` over public synthetic MSX
+archives through `tools/mvs/qualify_runner.py`, and asserts one valid canonical
+receipt with `import`, `load`, `run`, `observations` and a recomputed
+classification. It also proves byte-identical receipts across two runs, rejects
+unknown fields, paths, timestamps, private hashes, tampered classifications and
+malformed plans, and exercises the one total classifier over every known import,
+load and run token with mutation controls. No private media, capture bytes or
+rich qualifier report enters the receipt.
+
+The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
+corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
 tracked pinned snapshot. `corpus/source` is scanned for publication but is
 excluded from the release source archive; the generated outputs are shipped.

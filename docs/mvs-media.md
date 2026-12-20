@@ -2247,3 +2247,30 @@ member records (44 bytes each), a sorted `(size, CRC-32, member_index)` index
 (12 bytes each) and a deduplicated NUL-terminated string blob. The drift test
 pins the file digest and verifies the header bounds and body digest. The loader
 added by plan 23-02 rejects any magic, version, size, offset or digest mismatch.
+
+### Generic qualification runner
+
+`tools/mvs/qualify_runner.py` is the one headless runner for a title. It reads
+a path-free `mvs-qualification-plan/v1` plan (`active_frames`, `frame_inputs`,
+`capture_frames`, `sound_windows`, `video_advance_frames`, `video_required`,
+`audio_required`), invokes the existing `mvs_importer --selected` process
+(adding `--catalog`/`--set` only when supplied), then invokes `mvs_qualify`
+with the plan's flags and parses the single JSON object on stdout. The
+importer and qualifier remain separate processes with every existing flag;
+the runner does not reimplement import, loading or execution.
+
+The runner publishes one canonical, path-free `mvs-qualification-receipt/v1`
+record under the per-task temporary directory. The receipt carries the raw
+import/load/run statuses, the bounded frame counters, the first-fault tuple,
+the video/audio observation counters and one total classification; it carries
+no path, timestamp, private set name or private media hash. `set_ref` is a
+public set id or a non-hash opaque local id. The classification is recomputed
+from the raw tuple by the one table-driven function in the runner during
+validation, and a mismatch is rejected. See `docs/evidence-schema.md` "MVS
+qualification receipt" for the field and taxonomy tables.
+
+A bounded run requests the documented coin-then-start schedule inside the plan
+horizon; a video predicate requires a captured frame witness, and an audio
+predicate requires declared sound windows. The plan and receipt schemas live
+in `corpus/schema/`. `corpus_receipt` is the lane case; plan 23-04 consumes
+the receipt for the private matrix and the path-free aggregate.

@@ -431,7 +431,7 @@ CTEST_CASES = {
                 "sdk_state_minimizer"},
     "provenance": {"sdk_fixture_write", "sdk_provenance"},
     "capabilities": {"sdk_host_closure"},
-    "mvs": {"corpus_manifest", "corpus_tables",
+    "mvs": {"corpus_manifest", "corpus_receipt", "corpus_tables",
             "libretro_audio_contract", "libretro_lb2_fresh_process_contract",
             "libretro_lb2_route_contract", "libretro_mvs_retention",
             "libretro_mvs_save_ram_contract", "libretro_mvs_state_contract",
