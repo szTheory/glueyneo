@@ -1,0 +1,769 @@
+#!/usr/bin/env python3
+"""Private corpus orchestrator and path-free aggregate projector.
+
+The private corpus is described by two documents:
+
+* a tracked, path-free ``mvs-corpus-inventory/v1`` index of opaque title ids
+  and, only for the five already-public sets, a public set id; and
+* an ignored ``mvs-corpus-overlay/v1`` file that maps each opaque id to its
+  local archive, BIOS and optional plan.
+
+This orchestrator runs every indexed title through
+``tools/mvs/qualify_runner.py`` inside a bounded per-task
+``tempfile.TemporaryDirectory(prefix="glueyneo-corpus-")``, keeps only the
+receipt in the private matrix, removes the scratch directory on success and on
+failure, deduplicates faults by decode cell, and projects an allow-listed,
+scanned aggregate for tracked publication.
+
+The aggregate never contains a local path, archive name or bytes, per-title
+result, private set name or private media hash. Every value is passed through
+``tools/private_paths.py:scan_public_value`` before the file is written.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parents[2]
+for _path in (ROOT / "tools", ROOT / "tools/mvs"):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+import private_paths  # noqa: E402
+import qualify_runner  # noqa: E402
+
+INVENTORY_SCHEMA = "mvs-corpus-inventory/v1"
+OVERLAY_SCHEMA = "mvs-corpus-overlay/v1"
+AGGREGATE_SCHEMA = "mvs-corpus-aggregate/v1"
+MATRIX_SCHEMA = "mvs-corpus-matrix/v1"
+INVENTORY_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-inventory-v1.schema.json"
+OVERLAY_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-overlay-v1.schema.json"
+AGGREGATE_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-aggregate-v1.schema.json"
+
+# The only set ids whose per-title rows may enter the tracked aggregate. Every
+# other title is anonymous there.
+PUBLIC_SET_IDS = frozenset({"lastblad", "lastbld2", "lresort", "mslugx",
+                            "neobombe"})
+BASELINE_CLASSES = ("load_rejected", "media_rejected", "run_outcome")
+FAMILY_UNKNOWN = "unknown"
+
+DEFAULT_WORKERS = 2
+MAX_WORKERS = 8
+MAX_OVERLAY_PATH_BYTES = 4096
+MAX_TITLES = 100_000
+
+OPAQUE_ID_PATTERN = re.compile(r"^t-[0-9]{4,6}$")
+HEX40_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+HEX64_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+CELL_PATTERN = re.compile(r"^[0-9]{1,2}:[0-9]:[0-9]$")
+TOKEN_PATTERN = qualify_runner.TOKEN_PATTERN
+
+# The aggregate is an explicit allow-list. These keys are named here so a
+# projection bug or a hostile caller fails closed even if the schema is skipped.
+FORBIDDEN_FIELDS = frozenset({
+    "local_path", "path", "archive", "archive_path", "zip_sha256",
+    "media_identity_sha256", "media_sha256", "sha256", "per_title", "pc",
+    "opcode", "capture", "pcm", "save", "opaque_id", "game", "bios",
+})
+AGGREGATE_KEYS = frozenset({
+    "schema", "inventory_id", "source_revision", "catalog_sha256",
+    "plan_sha256", "run_id", "denominator", "covered", "missing", "counts",
+    "by_classification", "decode_cells", "public_titles", "anonymous_count",
+})
+DECODE_CELL_KEYS = frozenset({
+    "classification", "component", "stage", "reason", "site", "device_cause",
+    "underlying_status", "operation", "width", "cell", "ea_class", "family",
+    "count", "public_set_ids", "anonymous_count",
+})
+PUBLIC_TITLE_KEYS = frozenset({"set_id", "classification", "frames_completed"})
+FAULT_GROUP_TOKENS = ("component", "stage", "reason", "site", "device_cause",
+                      "underlying_status", "operation")
+
+# A conservative bounded plan used when an overlay entry names no plan. A
+# real inventory should supply a per-title plan; this default keeps the
+# orchestrator total without inventing a free-form script.
+DEFAULT_PLAN = {
+    "schema": qualify_runner.PLAN_SCHEMA,
+    "active_frames": 2,
+    "frame_inputs": "0:0x20,1:0x0",
+    "capture_frames": [0, 1],
+    "sound_windows": None,
+    "video_advance_frames": 0,
+    "video_required": True,
+    "audio_required": False,
+}
+
+
+class CorpusError(Exception):
+    """A corpus orchestration or projection failure."""
+
+
+class InventoryError(CorpusError):
+    """The tracked index is not a valid ``mvs-corpus-inventory/v1`` document."""
+
+
+class OverlayError(CorpusError):
+    """The private overlay does not bind exactly to the frozen index."""
+
+
+class AggregateError(CorpusError):
+    """The projected aggregate is not a path-free allow-listed document."""
+
+
+@dataclass
+class CorpusResult:
+    """The validated aggregate, the private matrix and the used scratch paths."""
+
+    aggregate: dict[str, Any]
+    matrix: dict[str, Any]
+    scratch_paths: list[Path] = field(default_factory=list)
+
+
+Qualify = Callable[..., dict[str, Any]]
+
+
+# --- Canonical bytes and small validators --------------------------------
+
+def canonical_json_bytes(value: Any) -> bytes:
+    return qualify_runner.canonical_json_bytes(value)
+
+
+def inventory_digest(titles: list[dict[str, Any]]) -> str:
+    """SHA-256 of the canonical ``titles`` array, including its newline."""
+    return hashlib.sha256(canonical_json_bytes(titles)).hexdigest()
+
+
+def plan_identity(plan_digests: list[str]) -> str:
+    """SHA-256 of the canonical sorted per-title plan digest multiset."""
+    return hashlib.sha256(canonical_json_bytes(sorted(plan_digests))).hexdigest()
+
+
+def run_identity(inventory_id: str, catalog_sha256: str) -> str:
+    """Deterministic run id from the inventory and catalog identities."""
+    return hashlib.sha256(canonical_json_bytes({
+        "inventory_id": inventory_id,
+        "catalog_sha256": catalog_sha256,
+    })).hexdigest()
+
+
+def decode_cell(opcode: int) -> str:
+    """One pure decode cell: ``top_nibble:size_bits:ea_mode``.
+
+    Phase 23 uses this provisional cell key; Phase 25 maps cells to the
+    authoritative instruction-family registry without changing this schema.
+    """
+    if type(opcode) is not int or not 0 <= opcode <= 0xFFFF:
+        raise CorpusError("opcode must be an integer in [0, 0xFFFF]")
+    return f"{opcode >> 12}:{(opcode >> 6) & 3}:{(opcode >> 3) & 7}"
+
+
+def resolve_workers(explicit: int | None) -> int:
+    """Default to two workers; accept a bounded explicit override.
+
+    Concurrency is never inferred from the host CPU count.
+    """
+    if explicit is None:
+        return DEFAULT_WORKERS
+    if type(explicit) is not int or not 1 <= explicit <= MAX_WORKERS:
+        raise CorpusError(
+            f"workers must be an integer in [1, {MAX_WORKERS}]")
+    return explicit
+
+
+def _is_int(value: Any) -> bool:
+    return type(value) is int
+
+
+def _require(condition: bool, message: str, error: type[CorpusError]) -> None:
+    if not condition:
+        raise error(message)
+
+
+# --- Frozen index --------------------------------------------------------
+
+def _assert_index_path_free(value: Any, location: str, *,
+                            top_key: str | None = None) -> None:
+    if isinstance(value, str):
+        if top_key == "inventory_id":
+            return
+        if "/" in value or "\\" in value:
+            raise InventoryError(f"path-like value at {location}")
+        if re.fullmatch(r"[0-9a-f]{32,}", value):
+            raise InventoryError(f"private digest at {location}")
+        return
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            _assert_index_path_free(item, f"{location}[{index}]")
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _assert_index_path_free(item, f"{location}.{key}", top_key=key)
+
+
+def validate_inventory(inventory: dict[str, Any]) -> None:
+    """Validate the frozen, path-free title index."""
+    _require(isinstance(inventory, dict), "inventory must be an object",
+             InventoryError)
+    _require(set(inventory) == {"schema", "inventory_id", "frozen_at",
+                                "denominator", "titles"},
+             "inventory fields differ", InventoryError)
+    _require(inventory["schema"] == INVENTORY_SCHEMA,
+             "inventory schema is not v1", InventoryError)
+    _require(isinstance(inventory["inventory_id"], str) and
+             HEX64_PATTERN.fullmatch(inventory["inventory_id"]) is not None,
+             "inventory_id must be 64 lowercase hex", InventoryError)
+    _require(isinstance(inventory["frozen_at"], str) and
+             DATE_PATTERN.fullmatch(inventory["frozen_at"]) is not None,
+             "frozen_at must be an ISO date", InventoryError)
+    _require(_is_int(inventory["denominator"]) and
+             1 <= inventory["denominator"] <= MAX_TITLES,
+             "denominator is out of bounds", InventoryError)
+    titles = inventory["titles"]
+    _require(isinstance(titles, list) and 1 <= len(titles) <= MAX_TITLES,
+             "titles must be a non-empty bounded list", InventoryError)
+    opaque_ids: set[str] = set()
+    public_ids: set[str] = set()
+    for index, title in enumerate(titles):
+        _require(isinstance(title, dict) and
+                 set(title) == {"opaque_id", "public_set_id"},
+                 f"title {index} fields differ", InventoryError)
+        opaque = title["opaque_id"]
+        _require(isinstance(opaque, str) and
+                 OPAQUE_ID_PATTERN.fullmatch(opaque) is not None,
+                 f"title {index} opaque_id is not a stable non-hash label",
+                 InventoryError)
+        _require(opaque not in opaque_ids,
+                 f"duplicate opaque_id {opaque!r}", InventoryError)
+        opaque_ids.add(opaque)
+        public = title["public_set_id"]
+        if public is not None:
+            _require(isinstance(public, str) and public in PUBLIC_SET_IDS,
+                     f"title {index} public_set_id is not a public set id",
+                     InventoryError)
+            _require(public not in public_ids,
+                     f"duplicate public_set_id {public!r}", InventoryError)
+            public_ids.add(public)
+    _require(inventory["denominator"] == len(titles),
+             "denominator does not match the frozen titles", InventoryError)
+    _require(inventory["inventory_id"] == inventory_digest(titles),
+             "inventory_id does not bind the canonical titles", InventoryError)
+    _assert_index_path_free(titles, "titles")
+
+
+def load_inventory(path: Path) -> dict[str, Any]:
+    inventory = qualify_runner.load_json_object(path.read_bytes(),
+                                                label="inventory")
+    validate_inventory(inventory)
+    return inventory
+
+
+# --- Private overlay -----------------------------------------------------
+
+def _validate_overlay_entry(entry: Any, opaque: str) -> None:
+    _require(isinstance(entry, dict) and
+             set(entry) == {"game", "bios", "plan"},
+             f"overlay entry {opaque!r} fields differ", OverlayError)
+    for key in ("game", "bios"):
+        value = entry[key]
+        _require(isinstance(value, str) and value and
+                 len(value.encode("utf-8")) <= MAX_OVERLAY_PATH_BYTES,
+                 f"overlay entry {opaque!r} {key} is not a bounded path",
+                 OverlayError)
+    plan = entry["plan"]
+    _require(plan is None or (isinstance(plan, str) and plan and
+                              len(plan.encode("utf-8")) <= MAX_OVERLAY_PATH_BYTES),
+             f"overlay entry {opaque!r} plan is not a bounded path",
+             OverlayError)
+
+
+def validate_overlay(overlay: dict[str, Any], inventory: dict[str, Any]) -> None:
+    """Require exactly one overlay entry per indexed title and no others."""
+    _require(isinstance(overlay, dict), "overlay must be an object", OverlayError)
+    _require(set(overlay) == {"schema", "inventory_id", "titles"},
+             "overlay fields differ", OverlayError)
+    _require(overlay["schema"] == OVERLAY_SCHEMA,
+             "overlay schema is not v1", OverlayError)
+    _require(overlay["inventory_id"] == inventory["inventory_id"],
+             "overlay inventory_id does not match the frozen index", OverlayError)
+    entries = overlay["titles"]
+    _require(isinstance(entries, dict), "overlay titles must be an object",
+             OverlayError)
+    indexed = {title["opaque_id"] for title in inventory["titles"]}
+    _require(set(entries) == indexed,
+             "overlay must name exactly every indexed title",
+             OverlayError)
+    for opaque, entry in entries.items():
+        _require(OPAQUE_ID_PATTERN.fullmatch(opaque) is not None,
+                 "overlay key is not an opaque id", OverlayError)
+        _validate_overlay_entry(entry, opaque)
+
+
+def load_overlay(path: Path) -> dict[str, Any]:
+    return qualify_runner.load_json_object(path.read_bytes(), label="overlay")
+
+
+# --- Per-title execution -------------------------------------------------
+
+def _resolve(base: Path, value: str) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else base / path
+
+
+def _set_ref(title: dict[str, Any]) -> dict[str, str]:
+    if title["public_set_id"] is not None:
+        return {"kind": "public", "id": title["public_set_id"]}
+    return {"kind": "local", "opaque_id": title["opaque_id"]}
+
+
+def run_title(title: dict[str, Any], entry: dict[str, Any], overlay_dir: Path,
+              *, importer: Path, qualifier: Path, core: Path,
+              catalog: Path | None, repo_root: Path,
+              scratch_parent: Path | None, scratch_paths: list[Path],
+              qualify: Qualify | None = None) -> dict[str, Any]:
+    """Run one title in a bounded per-task directory and return its receipt.
+
+    Only the validated receipt leaves the scratch directory; the normalized
+    bundle and any captures are removed when the ``with`` block exits, on
+    success and on failure.
+    """
+    plan_path = (None if entry["plan"] is None
+                 else _resolve(overlay_dir, entry["plan"]))
+    if plan_path is None:
+        plan = dict(DEFAULT_PLAN)
+        digest = qualify_runner.plan_sha256(plan)
+    else:
+        _require(plan_path.is_file(),
+                 f"overlay plan for {title['opaque_id']!r} is not a file",
+                 CorpusError)
+        plan, digest = qualify_runner.load_plan(plan_path)
+    game = _resolve(overlay_dir, entry["game"])
+    bios = _resolve(overlay_dir, entry["bios"])
+    for label, path in (("game", game), ("bios", bios)):
+        _require(path.is_file(),
+                 f"overlay {label} for {title['opaque_id']!r} is not a file",
+                 CorpusError)
+    set_ref = _set_ref(title)
+    with tempfile.TemporaryDirectory(prefix="glueyneo-corpus-",
+                                     dir=scratch_parent) as temporary:
+        scratch_paths.append(Path(temporary))
+        if qualify is None:
+            receipt = qualify_runner.run_qualification(
+                plan, plan_digest=digest, importer=importer,
+                qualifier=qualifier, game=game, bios=bios, set_ref=set_ref,
+                catalog=catalog, core=core, repo_root=repo_root)
+        else:
+            receipt = qualify(plan, plan_digest=digest, game=game, bios=bios,
+                              set_ref=set_ref)
+    qualify_runner.validate_receipt(receipt, plan)
+    return {
+        "opaque_id": title["opaque_id"],
+        "public_set_id": title["public_set_id"],
+        "plan": plan,
+        "plan_sha256": digest,
+        "receipt": receipt,
+    }
+
+
+# --- Private matrix and path-free aggregate ------------------------------
+
+def _baseline_class(receipt: dict[str, Any]) -> str:
+    if receipt["import"]["status"] != "ok":
+        return "media_rejected"
+    if receipt["load"]["status"] != "ok":
+        return "load_rejected"
+    return "run_outcome"
+
+
+def _fault_group_key(fault: dict[str, Any]) -> tuple[tuple[Any, ...], str]:
+    cell = decode_cell(fault["opcode"])
+    key = (fault["component"], fault["stage"], fault["reason"], fault["site"],
+           fault["device_cause"], fault["underlying_status"],
+           fault["operation"], fault["width"], cell, FAMILY_UNKNOWN)
+    return key, cell
+
+
+def build_matrix(inventory: dict[str, Any], records: dict[str, dict[str, Any]],
+                 errors: list[dict[str, str]]) -> dict[str, Any]:
+    """The private per-title matrix; it may carry exact PCs and opcodes."""
+    titles = []
+    for opaque in sorted(records):
+        record = records[opaque]
+        titles.append({
+            "opaque_id": record["opaque_id"],
+            "public_set_id": record["public_set_id"],
+            "plan_sha256": record["plan_sha256"],
+            "receipt": record["receipt"],
+        })
+    return {
+        "schema": MATRIX_SCHEMA,
+        "inventory_id": inventory["inventory_id"],
+        "titles": titles,
+        "errors": errors,
+    }
+
+
+def build_aggregate(inventory: dict[str, Any],
+                    records: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Project the validated receipts into the path-free tracked aggregate."""
+    ordered = [records[opaque] for opaque in sorted(records)]
+    _require(bool(ordered), "a corpus aggregate needs at least one receipt",
+             AggregateError)
+    identities = ordered[0]["receipt"]["identities"]
+    for record in ordered[1:]:
+        _require(record["receipt"]["identities"] == identities,
+                 "every title must share one source/catalog identity",
+                 AggregateError)
+    counts = {name: 0 for name in BASELINE_CLASSES}
+    by_classification: dict[str, int] = {}
+    groups: dict[tuple[Any, ...], dict[str, Any]] = {}
+    public_titles: list[dict[str, Any]] = []
+    anonymous_count = 0
+    for record in ordered:
+        receipt = record["receipt"]
+        classification = receipt["classification"]
+        counts[_baseline_class(receipt)] += 1
+        by_classification[classification] = (
+            by_classification.get(classification, 0) + 1)
+        public = record["public_set_id"]
+        if public is None:
+            anonymous_count += 1
+        else:
+            public_titles.append({
+                "set_id": public,
+                "classification": classification,
+                "frames_completed": receipt["observations"]["frames_completed"],
+            })
+        fault = receipt["fault"]
+        if fault is None:
+            continue
+        key, cell = _fault_group_key(fault)
+        row = groups.get(key)
+        if row is None:
+            row = {
+                "classification": classification,
+                "component": fault["component"],
+                "stage": fault["stage"],
+                "reason": fault["reason"],
+                "site": fault["site"],
+                "device_cause": fault["device_cause"],
+                "underlying_status": fault["underlying_status"],
+                "operation": fault["operation"],
+                "width": fault["width"],
+                "cell": cell,
+                "ea_class": int(cell.rsplit(":", 1)[1]),
+                "family": FAMILY_UNKNOWN,
+                "count": 0,
+                "public_set_ids": [],
+                "anonymous_count": 0,
+            }
+            groups[key] = row
+        _require(row["classification"] == classification,
+                 "one fault tuple produced two classifications", AggregateError)
+        row["count"] += 1
+        if public is None:
+            row["anonymous_count"] += 1
+        elif public not in row["public_set_ids"]:
+            row["public_set_ids"].append(public)
+    for row in groups.values():
+        row["public_set_ids"].sort()
+    decode_cells = sorted(
+        groups.values(),
+        key=lambda row: (row["classification"], row["family"], row["cell"],
+                         row["width"], row["ea_class"], row["public_set_ids"],
+                         row["anonymous_count"]))
+    public_titles.sort(key=lambda row: row["set_id"])
+    plan_sha256 = plan_identity([record["plan_sha256"] for record in ordered])
+    aggregate = {
+        "schema": AGGREGATE_SCHEMA,
+        "inventory_id": inventory["inventory_id"],
+        "source_revision": identities["source_revision"],
+        "catalog_sha256": identities["catalog_sha256"],
+        "plan_sha256": plan_sha256,
+        "run_id": run_identity(inventory["inventory_id"],
+                               identities["catalog_sha256"]),
+        "denominator": inventory["denominator"],
+        "covered": len(ordered),
+        "missing": inventory["denominator"] - len(ordered),
+        "counts": counts,
+        "by_classification": by_classification,
+        "decode_cells": decode_cells,
+        "public_titles": public_titles,
+        "anonymous_count": anonymous_count,
+    }
+    validate_aggregate(aggregate)
+    return aggregate
+
+
+def _walk_keys(value: Any, location: str = "aggregate") -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(key, str) and key in FORBIDDEN_FIELDS:
+                raise AggregateError(f"forbidden aggregate field at {location}")
+            _walk_keys(item, f"{location}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _walk_keys(item, f"{location}[{index}]")
+
+
+def _walk_digests(value: Any, location: str = "aggregate", *,
+                  top_key: str | None = None) -> None:
+    allowed = {"inventory_id", "catalog_sha256", "plan_sha256", "run_id"}
+    if isinstance(value, str):
+        if top_key == "source_revision" and HEX40_PATTERN.fullmatch(value):
+            return
+        if top_key in allowed and HEX64_PATTERN.fullmatch(value):
+            return
+        if re.fullmatch(r"[0-9a-f]{32,}", value):
+            raise AggregateError(f"bare digest at {location}")
+        return
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            _walk_digests(item, f"{location}[{index}]")
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _walk_digests(item, f"{location}.{key}", top_key=key)
+
+
+def validate_aggregate(aggregate: dict[str, Any]) -> None:
+    """Strictly validate the allow-listed, path-free tracked aggregate."""
+    _require(isinstance(aggregate, dict), "aggregate must be an object",
+             AggregateError)
+    _require(set(aggregate) == AGGREGATE_KEYS,
+             "aggregate fields differ", AggregateError)
+    _require(aggregate["schema"] == AGGREGATE_SCHEMA,
+             "aggregate schema is not v1", AggregateError)
+    _require(isinstance(aggregate["inventory_id"], str) and
+             HEX64_PATTERN.fullmatch(aggregate["inventory_id"]) is not None,
+             "inventory_id must be 64 lowercase hex", AggregateError)
+    _require(isinstance(aggregate["source_revision"], str) and
+             HEX40_PATTERN.fullmatch(aggregate["source_revision"]) is not None,
+             "source_revision must be 40 lowercase hex", AggregateError)
+    for key in ("catalog_sha256", "plan_sha256", "run_id"):
+        _require(isinstance(aggregate[key], str) and
+                 HEX64_PATTERN.fullmatch(aggregate[key]) is not None,
+                 f"{key} must be 64 lowercase hex", AggregateError)
+    denominator = aggregate["denominator"]
+    covered = aggregate["covered"]
+    missing = aggregate["missing"]
+    _require(_is_int(denominator) and 1 <= denominator <= MAX_TITLES,
+             "denominator is out of bounds", AggregateError)
+    _require(_is_int(covered) and 0 <= covered <= denominator,
+             "covered is out of bounds", AggregateError)
+    _require(_is_int(missing) and missing == denominator - covered,
+             "missing must equal denominator - covered", AggregateError)
+    counts = aggregate["counts"]
+    _require(isinstance(counts, dict) and set(counts) == set(BASELINE_CLASSES),
+             "counts fields differ", AggregateError)
+    for name in BASELINE_CLASSES:
+        _require(_is_int(counts[name]) and counts[name] >= 0,
+                 f"counts.{name} is out of bounds", AggregateError)
+    _require(sum(counts.values()) == covered,
+             "baseline counts must sum to covered", AggregateError)
+    by_classification = aggregate["by_classification"]
+    _require(isinstance(by_classification, dict), "by_classification must be an object",
+             AggregateError)
+    for name, count in by_classification.items():
+        _require(name in qualify_runner.CLASSES,
+                 "by_classification has an unknown class", AggregateError)
+        _require(_is_int(count) and count > 0,
+                 "by_classification counts must be positive integers",
+                 AggregateError)
+    _require(sum(by_classification.values()) == covered,
+             "classification counts must sum to covered", AggregateError)
+    decode_cells = aggregate["decode_cells"]
+    _require(isinstance(decode_cells, list), "decode_cells must be a list",
+             AggregateError)
+    for index, row in enumerate(decode_cells):
+        _require(isinstance(row, dict) and set(row) == DECODE_CELL_KEYS,
+                 f"decode_cells[{index}] fields differ", AggregateError)
+        _require(row["classification"] in qualify_runner.CLASSES,
+                 "decode cell classification is unknown", AggregateError)
+        for key in FAULT_GROUP_TOKENS:
+            _require(isinstance(row[key], str) and
+                     TOKEN_PATTERN.fullmatch(row[key]) is not None,
+                     f"decode cell {key} is not a token", AggregateError)
+        _require(_is_int(row["width"]) and 0 <= row["width"] <= 2,
+                 "decode cell width is out of bounds", AggregateError)
+        _require(isinstance(row["cell"], str) and
+                 CELL_PATTERN.fullmatch(row["cell"]) is not None,
+                 "decode cell is malformed", AggregateError)
+        _require(row["ea_class"] == int(row["cell"].rsplit(":", 1)[1]),
+                 "ea_class disagrees with the decode cell", AggregateError)
+        _require(row["family"] == FAMILY_UNKNOWN,
+                 "family is reserved as unknown in Phase 23", AggregateError)
+        _require(_is_int(row["count"]) and row["count"] >= 1,
+                 "decode cell count is out of bounds", AggregateError)
+        public = row["public_set_ids"]
+        _require(isinstance(public, list) and public == sorted(set(public)) and
+                 all(item in PUBLIC_SET_IDS for item in public),
+                 "decode cell public_set_ids are not sorted public set ids",
+                 AggregateError)
+        _require(_is_int(row["anonymous_count"]) and row["anonymous_count"] >= 0,
+                 "decode cell anonymous_count is out of bounds", AggregateError)
+        _require(row["count"] == len(public) + row["anonymous_count"],
+                 "decode cell count disagrees with its grouping", AggregateError)
+    public_titles = aggregate["public_titles"]
+    _require(isinstance(public_titles, list), "public_titles must be a list",
+             AggregateError)
+    seen_sets: set[str] = set()
+    for index, row in enumerate(public_titles):
+        _require(isinstance(row, dict) and set(row) == PUBLIC_TITLE_KEYS,
+                 f"public_titles[{index}] fields differ", AggregateError)
+        _require(isinstance(row["set_id"], str) and
+                 row["set_id"] in PUBLIC_SET_IDS,
+                 "a public title row must use one of the five public set ids",
+                 AggregateError)
+        _require(row["set_id"] not in seen_sets,
+                 "a public set id may appear at most once", AggregateError)
+        seen_sets.add(row["set_id"])
+        _require(row["classification"] in qualify_runner.CLASSES,
+                 "public title classification is unknown", AggregateError)
+        frames = row["frames_completed"]
+        _require(frames is None or (_is_int(frames) and
+                                    0 <= frames <= qualify_runner.MAX_ACTIVE_FRAMES),
+                 "public title frames_completed is out of bounds", AggregateError)
+    _require(_is_int(aggregate["anonymous_count"]) and
+             aggregate["anonymous_count"] >= 0,
+             "anonymous_count is out of bounds", AggregateError)
+    _require(aggregate["anonymous_count"] + len(public_titles) == covered,
+             "anonymous_count and public_titles must cover the run",
+             AggregateError)
+    _walk_keys(aggregate)
+    _walk_digests(aggregate)
+    try:
+        private_paths.scan_public_value(aggregate)
+    except private_paths.PrivatePathError as error:
+        raise AggregateError("a private value survived the aggregate scan") from error
+
+
+def _write_json(value: dict[str, Any], path: Path) -> None:
+    data = canonical_json_bytes(value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + f".tmp-{os.getpid()}")
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
+
+
+def write_matrix(matrix: dict[str, Any], matrix_dir: Path) -> Path:
+    path = matrix_dir / "matrix.json"
+    _write_json(matrix, path)
+    return path
+
+
+def write_aggregate(aggregate: dict[str, Any], path: Path) -> None:
+    validate_aggregate(aggregate)
+    _write_json(aggregate, path)
+
+
+# --- Orchestration -------------------------------------------------------
+
+def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
+               overlay_dir: Path, *, importer: Path, qualifier: Path,
+               core: Path, catalog: Path | None, repo_root: Path = ROOT,
+               workers: int | None = None,
+               scratch_parent: Path | None = None,
+               matrix_dir: Path,
+               aggregate_path: Path | None = None,
+               qualify: Qualify | None = None) -> CorpusResult:
+    """Run every indexed title, write the private matrix and the aggregate."""
+    validate_inventory(inventory)
+    validate_overlay(overlay, inventory)
+    worker_count = resolve_workers(workers)
+    titles = {title["opaque_id"]: title for title in inventory["titles"]}
+    entries = overlay["titles"]
+    scratch_paths: list[Path] = []
+    records: dict[str, dict[str, Any]] = {}
+    errors: list[dict[str, str]] = []
+
+    pool = ThreadPoolExecutor(max_workers=worker_count)
+    try:
+        futures = {
+            pool.submit(run_title, titles[opaque], entries[opaque],
+                        overlay_dir, importer=importer, qualifier=qualifier,
+                        core=core, catalog=catalog, repo_root=repo_root,
+                        scratch_parent=scratch_parent,
+                        scratch_paths=scratch_paths, qualify=qualify): opaque
+            for opaque in sorted(titles)
+        }
+        for future in as_completed(futures):
+            opaque = futures[future]
+            try:
+                records[opaque] = future.result()
+            except Exception as error:  # noqa: BLE001 - fail closed on any worker error
+                errors.append({"opaque_id": opaque, "error": str(error)})
+                for pending in futures:
+                    pending.cancel()
+                break
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+    matrix = build_matrix(inventory, records, errors)
+    if errors:
+        write_matrix(matrix, matrix_dir)
+        raise CorpusError(
+            "corpus run failed: " + "; ".join(
+                f"{item['opaque_id']}: {item['error']}" for item in errors))
+    write_matrix(matrix, matrix_dir)
+    aggregate = build_aggregate(inventory, records)
+    if aggregate_path is not None:
+        write_aggregate(aggregate, aggregate_path)
+    return CorpusResult(aggregate=aggregate, matrix=matrix,
+                        scratch_paths=scratch_paths)
+
+
+# --- CLI -----------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inventory", required=True)
+    parser.add_argument("--overlay", required=True)
+    parser.add_argument("--importer", required=True)
+    parser.add_argument("--qualifier", required=True)
+    parser.add_argument("--core", required=True)
+    parser.add_argument("--catalog")
+    parser.add_argument("--matrix-dir", required=True)
+    parser.add_argument("--aggregate", required=True)
+    parser.add_argument("--workers", type=int)
+    parser.add_argument("--scratch-parent")
+    parser.add_argument("--repo-root", default=str(ROOT))
+    arguments = parser.parse_args(argv)
+    try:
+        inventory_path = Path(arguments.inventory)
+        overlay_path = Path(arguments.overlay)
+        inventory = load_inventory(inventory_path)
+        overlay = load_overlay(overlay_path)
+        result = run_corpus(
+            inventory, overlay, overlay_path.resolve().parent,
+            importer=Path(arguments.importer),
+            qualifier=Path(arguments.qualifier),
+            core=Path(arguments.core),
+            catalog=Path(arguments.catalog) if arguments.catalog else None,
+            repo_root=Path(arguments.repo_root),
+            workers=arguments.workers,
+            scratch_parent=(Path(arguments.scratch_parent)
+                            if arguments.scratch_parent else None),
+            matrix_dir=Path(arguments.matrix_dir),
+            aggregate_path=Path(arguments.aggregate))
+    except (CorpusError, OSError) as error:
+        print(f"corpus_run: {error}", file=sys.stderr)
+        return 1
+    print(result.aggregate["run_id"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

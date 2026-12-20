@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mvs-corpus-overlay-v1.schema.json",
+  "title": "MVS corpus overlay v1",
+  "description": "Private, ignored overlay mapping every opaque title id to its local archive, BIOS and optional plan. The schema is tracked; the content stays under ignored local/ and is never scanned by CI.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "inventory_id", "titles"],
+  "properties": {
+    "schema": {"const": "mvs-corpus-overlay/v1"},
+    "inventory_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "titles": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 100000,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^t-[0-9]{4,6}$": {"$ref": "#/$defs/entry"}
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "bios", "plan"],
+      "properties": {
+        "game": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "bios": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "plan": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      }
+    }
+  }
+}

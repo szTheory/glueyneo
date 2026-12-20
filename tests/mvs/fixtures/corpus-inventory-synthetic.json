@@ -1,0 +1,12 @@
+{
+  "schema": "mvs-corpus-inventory/v1",
+  "inventory_id": "0fc6b3731c384e1d77b2a5dae72e6b05aa952a4564e3dc5950cd8b38e3ab643c",
+  "frozen_at": "2026-12-20",
+  "denominator": 1,
+  "titles": [
+    {
+      "opaque_id": "t-0001",
+      "public_set_id": "mslugx"
+    }
+  ]
+}
