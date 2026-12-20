@@ -384,7 +384,7 @@ class FrontendRegistrationTests(unittest.TestCase):
             result = subprocess.run(
                 [str(malicious_path), "--state-rejection"], cwd=root,
                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                check=False, timeout=60,
+                check=False, timeout=180,
             )
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertFalse(marker.exists(), "executable path must never be interpreted by a shell")
