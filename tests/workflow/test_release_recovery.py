@@ -325,6 +325,12 @@ class ReleaseRecoveryTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("verify-downloaded-release", workflow)
         self.assertIn("needs: [release-control, stage-release, verify-downloaded-release]", workflow)
+        downloaded = workflow.split("\n  verify-downloaded-release:\n", 1)[1].split(
+            "\n  publish-release:\n", 1)[0]
+        published = workflow.split("\n  verify-published-release:\n", 1)[1].split(
+            "\n  release-policy:\n", 1)[0]
+        for section in (downloaded, published):
+            self.assertIn("max-parallel: 3", section)
         self.assertIn(
             "publish:\n        description: Publish the verified draft after all staging and downloaded-consumer checks pass\n        required: false\n        default: false\n        type: boolean",
             workflow,
