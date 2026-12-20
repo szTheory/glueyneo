@@ -184,7 +184,10 @@ glueyneo_apply_sdk_sanitizer(glueyneo_mvs_zlib)
 
 # Buffer-only archive parsing and normalization stays on the host side. Native
 # runtime targets must not inherit ZIP, filesystem, or zlib dependencies.
-add_library(glueyneo_mvs_archive STATIC src/host/mvs_archive.c)
+add_library(glueyneo_mvs_archive STATIC
+  src/host/mvs_archive.c
+  src/host/mvs_set_catalog.c
+  src/host/mvs_set_catalog_file.c)
 target_compile_features(glueyneo_mvs_archive PRIVATE c_std_17)
 target_include_directories(glueyneo_mvs_archive PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
@@ -873,7 +876,10 @@ if(GLUEYNEO_BUILD_TESTS)
   # The ZIP adapter contract uses synthetic member identities compiled only
   # into this private test target. The installed core continues to link the
   # production archive library with immutable payload digests.
-  add_library(glueyneo_mvs_archive_test STATIC src/host/mvs_archive.c)
+  add_library(glueyneo_mvs_archive_test STATIC
+    src/host/mvs_archive.c
+    src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
   target_include_directories(glueyneo_mvs_archive_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -1079,7 +1085,8 @@ if(GLUEYNEO_BUILD_TESTS)
   # The parser lifecycle contracts need private allocation hooks and synthetic
   # identities. Compile a test-only copy into mvs_test; tools and installed
   # targets continue to link the production archive library above.
-  target_sources(mvs_test PRIVATE src/host/mvs_archive.c)
+  target_sources(mvs_test PRIVATE src/host/mvs_archive.c
+    src/host/mvs_set_catalog.c src/host/mvs_set_catalog_file.c)
   target_sources(mvs_test PRIVATE tests/fixture/public_guest.c)
   target_include_directories(mvs_test PRIVATE
     src third_party/libretro third_party/zlib third_party/chips)
@@ -1173,6 +1180,50 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(corpus_tables corpus_manifest PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 180)
 
+  # Catalog contract and bounded GNSET loader. The contract target keeps the
+  # synthetic identity seam so it can normalize a public fixture through both
+  # entry points; the loader target compiles the production resolver path and
+  # proves the sorted index, probe budget and fail-closed parser.
+  add_executable(mvs_catalog_contract_test tests/mvs/test_mvs_catalog.c
+    src/host/mvs_archive.c src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
+  target_include_directories(mvs_catalog_contract_test PRIVATE
+    src src/host include third_party/zlib)
+  target_compile_features(mvs_catalog_contract_test PRIVATE c_std_17)
+  target_compile_definitions(mvs_catalog_contract_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS MVS_IMPORT_TEST_IDENTITIES)
+  target_link_libraries(mvs_catalog_contract_test PRIVATE glueyneo_mvs_zlib)
+  set_target_properties(mvs_catalog_contract_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_executable(mvs_catalog_loader_test tests/mvs/test_mvs_catalog.c
+    src/host/mvs_archive.c src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
+  target_include_directories(mvs_catalog_loader_test PRIVATE
+    src src/host include third_party/zlib)
+  target_compile_features(mvs_catalog_loader_test PRIVATE c_std_17)
+  target_compile_definitions(mvs_catalog_loader_test PRIVATE
+    GLUEYNEO_SDK_TEST_HOOKS)
+  target_link_libraries(mvs_catalog_loader_test PRIVATE glueyneo_mvs_zlib)
+  set_target_properties(mvs_catalog_loader_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(MSVC)
+    target_compile_options(mvs_catalog_contract_test PRIVATE
+      /W4 /WX /UNDEBUG /experimental:c11atomics)
+    target_compile_options(mvs_catalog_loader_test PRIVATE
+      /W4 /WX /UNDEBUG /experimental:c11atomics)
+  else()
+    target_compile_options(mvs_catalog_contract_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    target_compile_options(mvs_catalog_loader_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+  endif()
+  add_test(NAME mvs_catalog_contract COMMAND mvs_catalog_contract_test --contract)
+  add_test(NAME mvs_catalog_loader
+    COMMAND mvs_catalog_loader_test --loader
+            ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated/gnset-v1.bin)
+  set_tests_properties(mvs_catalog_contract mvs_catalog_loader PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 180)
+
   add_test(NAME mvs_synthetic_trace COMMAND mvs_test)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
     LABELS "mvs;importer;guest;libretro" TIMEOUT 60)
@@ -1253,7 +1304,8 @@ if(GLUEYNEO_BUILD_TESTS)
     PROPERTIES LABELS "mvs" TIMEOUT 180)
 
   add_executable(mvs_import_fuzz tests/mvs/fuzz_import.c tools/mvs/mvs_import.c
-    src/host/mvs_archive.c)
+    src/host/mvs_archive.c src/host/mvs_set_catalog.c
+    src/host/mvs_set_catalog_file.c)
   target_compile_features(mvs_import_fuzz PRIVATE c_std_17)
   target_compile_definitions(mvs_import_fuzz PRIVATE MVS_IMPORT_NO_MAIN
     MVS_IMPORT_TEST_IDENTITIES GLUEYNEO_SDK_TEST_HOOKS)
