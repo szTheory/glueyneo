@@ -25,6 +25,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -48,10 +49,13 @@ import qualify_runner  # noqa: E402
 INVENTORY_SCHEMA = "mvs-corpus-inventory/v1"
 OVERLAY_SCHEMA = "mvs-corpus-overlay/v1"
 AGGREGATE_SCHEMA = "mvs-corpus-aggregate/v1"
+BASELINE_SCHEMA = "mvs-corpus-baseline/v1"
 MATRIX_SCHEMA = "mvs-corpus-matrix/v1"
 INVENTORY_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-inventory-v1.schema.json"
 OVERLAY_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-overlay-v1.schema.json"
 AGGREGATE_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-aggregate-v1.schema.json"
+BASELINE_SCHEMA_PATH = ROOT / "corpus/schema/mvs-corpus-baseline-v1.schema.json"
+MEDIA_CAPS_HEADER = ROOT / "include/glueyneo/glueyneo.h"
 
 # The only set ids whose per-title rows may enter the tracked aggregate. Every
 # other title is anonymous there.
@@ -93,6 +97,38 @@ PUBLIC_TITLE_KEYS = frozenset({"set_id", "classification", "frames_completed"})
 FAULT_GROUP_TOKENS = ("component", "stage", "reason", "site", "device_cause",
                       "underlying_status", "operation")
 
+# The tracked baseline binds the exact current media caps. Each field is read
+# from the one C header that owns the values; there is no second hand-written
+# cap table to drift.
+MEDIA_CAP_CONSTANTS = {
+    "max_region_bytes": "GN_MVS_MAX_REGION_BYTES",
+    "max_media_bytes": "GN_MVS_MAX_MEDIA_BYTES",
+    "lb2_max_media_bytes": "GN_MVS_LB2_MAX_MEDIA_BYTES",
+    "bios_bytes": "GN_MVS_BIOS_BYTES",
+    "program_bytes": "GN_MVS_PROGRAM_BYTES",
+    "fixed_bytes": "GN_MVS_FIXED_BYTES",
+    "audio_program_bytes": "GN_MVS_AUDIO_PROGRAM_BYTES",
+    "audio_bios_bytes": "GN_MVS_AUDIO_BIOS_BYTES",
+    "y_zoom_bytes": "GN_MVS_Y_ZOOM_BYTES",
+    "samples_bytes": "GN_MVS_SAMPLES_BYTES",
+    "lb2_samples_bytes": "GN_MVS_LB2_SAMPLES_BYTES",
+    "sprites_bytes": "GN_MVS_SPRITES_BYTES",
+}
+MEDIA_CAPS_KEYS = frozenset(MEDIA_CAP_CONSTANTS)
+BASELINE_KEYS = frozenset({
+    "schema", "inventory_id", "source_revision", "catalog_sha256",
+    "plan_sha256", "media_caps", "denominator", "covered", "missing",
+    "partial", "counts", "by_classification", "public_titles",
+    "anonymous_count", "media_rejection_semantics", "measurement",
+})
+MISSING_KEYS = frozenset({"count", "reason"})
+MEASUREMENT_KEYS = frozenset({"run_id", "command"})
+BASELINE_COMMAND = "corpus_run.py --baseline"
+BASELINE_MEDIA_SEMANTICS = (
+    "media_rejected is a media-capacity or identity result, not an emulation "
+    "failure")
+MAX_MISSING_REASON_BYTES = 200
+
 # A conservative bounded plan used when an overlay entry names no plan. A
 # real inventory should supply a per-title plan; this default keeps the
 # orchestrator total without inventing a free-form script.
@@ -122,6 +158,10 @@ class OverlayError(CorpusError):
 
 class AggregateError(CorpusError):
     """The projected aggregate is not a path-free allow-listed document."""
+
+
+class BaselineError(CorpusError):
+    """The baseline is not a path-free, identity-bound measurement."""
 
 
 @dataclass
@@ -158,6 +198,45 @@ def run_identity(inventory_id: str, catalog_sha256: str) -> str:
         "inventory_id": inventory_id,
         "catalog_sha256": catalog_sha256,
     })).hexdigest()
+
+
+# --- Current media caps from the C header --------------------------------
+
+def _evaluate_c_integer(expression: str, *, macro: str) -> int:
+    """Evaluate one bounded integer C constant without executing arbitrary code."""
+    cleaned = re.sub(r"\(\s*size_t\s*\)", "", expression)
+    cleaned = re.sub(r"(?<=\d)[uUlL]+\b", "", cleaned)
+    try:
+        tree = ast.parse(cleaned.strip(), mode="eval")
+    except SyntaxError as error:
+        raise CorpusError(f"media cap {macro} is not a constant expression") from error
+    allowed = (ast.Expression, ast.BinOp, ast.Mult, ast.Add, ast.Sub,
+               ast.Constant, ast.UnaryOp, ast.UAdd, ast.USub)
+    for node in ast.walk(tree):
+        if not isinstance(node, allowed):
+            raise CorpusError(f"media cap {macro} is not a plain integer expression")
+        if isinstance(node, ast.Constant) and type(node.value) is not int:
+            raise CorpusError(f"media cap {macro} is not a plain integer expression")
+    value = eval(compile(tree, "<media-cap>", "eval"), {"__builtins__": {}}, {})
+    if type(value) is not int or value <= 0:
+        raise CorpusError(f"media cap {macro} is not a positive integer")
+    return value
+
+
+def current_media_caps(header: Path = MEDIA_CAPS_HEADER) -> dict[str, int]:
+    """Read every bound media cap from ``include/glueyneo/glueyneo.h``."""
+    try:
+        text = header.read_text(encoding="utf-8")
+    except OSError as error:
+        raise CorpusError(f"media cap header is unreadable: {error}") from error
+    caps: dict[str, int] = {}
+    for field, macro in MEDIA_CAP_CONSTANTS.items():
+        match = re.search(
+            rf"^#define\s+{re.escape(macro)}\s+(.+?)\s*$", text, re.MULTILINE)
+        if match is None:
+            raise CorpusError(f"media cap {macro} is not defined")
+        caps[field] = _evaluate_c_integer(match.group(1), macro=macro)
+    return caps
 
 
 def decode_cell(opcode: int) -> str:
@@ -651,6 +730,188 @@ def validate_aggregate(aggregate: dict[str, Any]) -> None:
         raise AggregateError("a private value survived the aggregate scan") from error
 
 
+# --- Tracked 3-way baseline ----------------------------------------------
+
+def _validate_missing_reason(reason: Any) -> None:
+    _require(isinstance(reason, str) and reason.strip() == reason and reason,
+             "a partial baseline needs a non-empty missing reason", BaselineError)
+    _require(len(reason.encode("utf-8")) <= MAX_MISSING_REASON_BYTES,
+             "the missing reason is too long", BaselineError)
+    _require("/" not in reason and "\\" not in reason,
+             "the missing reason must not be path-like", BaselineError)
+    _require(re.fullmatch(r"[0-9a-f]{32,}", reason) is None,
+             "the missing reason must not be a bare digest", BaselineError)
+
+
+def build_baseline(inventory: dict[str, Any], aggregate: dict[str, Any], *,
+                   missing_reason: str | None = None,
+                   command: str = BASELINE_COMMAND) -> dict[str, Any]:
+    """Project the aggregate into the tracked 3-way baseline measurement.
+
+    The baseline separates a media-capacity/identity result from an emulation
+    outcome and records the denominator explicitly. A partial run carries a
+    nonzero ``missing.count``, a reason and ``partial: true``; it is never
+    presented as the full baseline.
+    """
+    validate_inventory(inventory)
+    validate_aggregate(aggregate)
+    _require(aggregate["inventory_id"] == inventory["inventory_id"],
+             "the aggregate does not bind the frozen inventory", BaselineError)
+    _require(aggregate["denominator"] == inventory["denominator"],
+             "the aggregate denominator differs from the frozen index",
+             BaselineError)
+    denominator = inventory["denominator"]
+    covered = aggregate["covered"]
+    missing_count = denominator - covered
+    if missing_count > 0:
+        _require(missing_reason is not None,
+                 "a partial run must record its missing reason", BaselineError)
+        _validate_missing_reason(missing_reason)
+    else:
+        _require(missing_reason is None,
+                 "a full run must not carry a missing reason", BaselineError)
+    baseline = {
+        "schema": BASELINE_SCHEMA,
+        "inventory_id": inventory["inventory_id"],
+        "source_revision": aggregate["source_revision"],
+        "catalog_sha256": aggregate["catalog_sha256"],
+        "plan_sha256": aggregate["plan_sha256"],
+        "media_caps": current_media_caps(),
+        "denominator": denominator,
+        "covered": covered,
+        "missing": {"count": missing_count,
+                    "reason": missing_reason if missing_count else None},
+        "partial": missing_count > 0,
+        "counts": dict(aggregate["counts"]),
+        "by_classification": dict(aggregate["by_classification"]),
+        "public_titles": [dict(row) for row in aggregate["public_titles"]],
+        "anonymous_count": aggregate["anonymous_count"],
+        "media_rejection_semantics": BASELINE_MEDIA_SEMANTICS,
+        "measurement": {"run_id": aggregate["run_id"], "command": command},
+    }
+    validate_baseline(baseline)
+    return baseline
+
+
+def validate_baseline(baseline: dict[str, Any]) -> None:
+    """Strictly validate the tracked, path-free, identity-bound baseline."""
+    _require(isinstance(baseline, dict), "baseline must be an object",
+             BaselineError)
+    _require(set(baseline) == BASELINE_KEYS, "baseline fields differ",
+             BaselineError)
+    _require(baseline["schema"] == BASELINE_SCHEMA,
+             "baseline schema is not v1", BaselineError)
+    _require(isinstance(baseline["inventory_id"], str) and
+             HEX64_PATTERN.fullmatch(baseline["inventory_id"]) is not None,
+             "inventory_id must be 64 lowercase hex", BaselineError)
+    _require(isinstance(baseline["source_revision"], str) and
+             HEX40_PATTERN.fullmatch(baseline["source_revision"]) is not None,
+             "source_revision must be 40 lowercase hex", BaselineError)
+    for key in ("catalog_sha256", "plan_sha256"):
+        _require(isinstance(baseline[key], str) and
+                 HEX64_PATTERN.fullmatch(baseline[key]) is not None,
+                 f"{key} must be 64 lowercase hex", BaselineError)
+    caps = baseline["media_caps"]
+    _require(isinstance(caps, dict) and set(caps) == MEDIA_CAPS_KEYS,
+             "media_caps fields differ", BaselineError)
+    for field in MEDIA_CAPS_KEYS:
+        _require(_is_int(caps[field]) and caps[field] > 0,
+                 f"media_caps.{field} is not a positive integer", BaselineError)
+    denominator = baseline["denominator"]
+    covered = baseline["covered"]
+    _require(_is_int(denominator) and 1 <= denominator <= MAX_TITLES,
+             "denominator is out of bounds", BaselineError)
+    _require(_is_int(covered) and 0 <= covered <= denominator,
+             "covered is out of bounds", BaselineError)
+    missing = baseline["missing"]
+    _require(isinstance(missing, dict) and set(missing) == MISSING_KEYS,
+             "missing fields differ", BaselineError)
+    _require(_is_int(missing["count"]) and missing["count"] >= 0,
+             "missing.count is out of bounds", BaselineError)
+    _require(missing["count"] == denominator - covered,
+             "missing.count must equal denominator - covered", BaselineError)
+    _require(isinstance(baseline["partial"], bool),
+             "partial must be a boolean", BaselineError)
+    _require(baseline["partial"] == (missing["count"] > 0),
+             "partial must be true exactly when titles are missing",
+             BaselineError)
+    if baseline["partial"]:
+        _validate_missing_reason(missing["reason"])
+    else:
+        _require(missing["reason"] is None,
+                 "a full baseline must have a null missing reason", BaselineError)
+    counts = baseline["counts"]
+    _require(isinstance(counts, dict) and set(counts) == set(BASELINE_CLASSES),
+             "counts fields differ", BaselineError)
+    for name in BASELINE_CLASSES:
+        _require(_is_int(counts[name]) and counts[name] >= 0,
+                 f"counts.{name} is out of bounds", BaselineError)
+    _require(sum(counts.values()) == covered,
+             "baseline counts must sum to covered", BaselineError)
+    by_classification = baseline["by_classification"]
+    _require(isinstance(by_classification, dict),
+             "by_classification must be an object", BaselineError)
+    for name, count in by_classification.items():
+        _require(name in qualify_runner.CLASSES,
+                 "by_classification has an unknown class", BaselineError)
+        _require(_is_int(count) and count > 0,
+                 "by_classification counts must be positive integers",
+                 BaselineError)
+    _require(sum(by_classification.values()) == covered,
+             "classification counts must sum to covered", BaselineError)
+    public_titles = baseline["public_titles"]
+    _require(isinstance(public_titles, list), "public_titles must be a list",
+             BaselineError)
+    seen_sets: set[str] = set()
+    for index, row in enumerate(public_titles):
+        _require(isinstance(row, dict) and set(row) == PUBLIC_TITLE_KEYS,
+                 f"public_titles[{index}] fields differ", BaselineError)
+        _require(isinstance(row["set_id"], str) and
+                 row["set_id"] in PUBLIC_SET_IDS,
+                 "a public title row must use one of the five public set ids",
+                 BaselineError)
+        _require(row["set_id"] not in seen_sets,
+                 "a public set id may appear at most once", BaselineError)
+        seen_sets.add(row["set_id"])
+        _require(row["classification"] in qualify_runner.CLASSES,
+                 "public title classification is unknown", BaselineError)
+        frames = row["frames_completed"]
+        _require(frames is None or (_is_int(frames) and
+                                    0 <= frames <= qualify_runner.MAX_ACTIVE_FRAMES),
+                 "public title frames_completed is out of bounds", BaselineError)
+    anonymous_count = baseline["anonymous_count"]
+    _require(_is_int(anonymous_count) and anonymous_count >= 0,
+             "anonymous_count is out of bounds", BaselineError)
+    _require(anonymous_count + len(public_titles) == covered,
+             "anonymous_count and public_titles must cover the run",
+             BaselineError)
+    _require(baseline["media_rejection_semantics"] ==
+             BASELINE_MEDIA_SEMANTICS,
+             "the baseline must state the media-rejection semantics",
+             BaselineError)
+    measurement = baseline["measurement"]
+    _require(isinstance(measurement, dict) and
+             set(measurement) == MEASUREMENT_KEYS,
+             "measurement fields differ", BaselineError)
+    _require(isinstance(measurement["run_id"], str) and
+             HEX64_PATTERN.fullmatch(measurement["run_id"]) is not None,
+             "measurement.run_id must be 64 lowercase hex", BaselineError)
+    _require(measurement["command"] == BASELINE_COMMAND,
+             "measurement.command is not the documented baseline command",
+             BaselineError)
+    _walk_keys(baseline)
+    _walk_digests(baseline)
+    try:
+        private_paths.scan_public_value(baseline)
+    except private_paths.PrivatePathError as error:
+        raise BaselineError("a private value survived the baseline scan") from error
+
+
+def write_baseline(baseline: dict[str, Any], path: Path) -> None:
+    validate_baseline(baseline)
+    _write_json(baseline, path)
+
+
 def _write_json(value: dict[str, Any], path: Path) -> None:
     data = canonical_json_bytes(value)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -679,8 +940,15 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
                scratch_parent: Path | None = None,
                matrix_dir: Path,
                aggregate_path: Path | None = None,
-               qualify: Qualify | None = None) -> CorpusResult:
-    """Run every indexed title, write the private matrix and the aggregate."""
+               qualify: Qualify | None = None,
+               allow_partial: bool = False) -> CorpusResult:
+    """Run every indexed title, write the private matrix and the aggregate.
+
+    By default any worker failure cancels the run and raises. With
+    ``allow_partial`` a failed title stays in the private matrix errors and is
+    excluded from ``covered``, so the caller can record an explicit partial
+    baseline instead of presenting a full one.
+    """
     validate_inventory(inventory)
     validate_overlay(overlay, inventory)
     worker_count = resolve_workers(workers)
@@ -703,7 +971,8 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
                 scratch_parent=scratch_parent, scratch_paths=scratch_paths,
                 qualify=qualify)
         except BaseException:
-            cancelled.set()
+            if not allow_partial:
+                cancelled.set()
             raise
 
     pool = ThreadPoolExecutor(max_workers=worker_count)
@@ -716,6 +985,8 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
                 records[opaque] = future.result()
             except Exception as error:  # noqa: BLE001 - fail closed on any worker error
                 errors.append({"opaque_id": opaque, "error": str(error)})
+                if allow_partial:
+                    continue
                 cancelled.set()
                 for pending in futures:
                     pending.cancel()
@@ -724,7 +995,7 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
         pool.shutdown(wait=True, cancel_futures=True)
 
     matrix = build_matrix(inventory, records, errors)
-    if errors:
+    if errors and not allow_partial:
         write_matrix(matrix, matrix_dir)
         raise CorpusError(
             "corpus run failed: " + "; ".join(
@@ -749,6 +1020,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--catalog")
     parser.add_argument("--matrix-dir", required=True)
     parser.add_argument("--aggregate", required=True)
+    parser.add_argument("--baseline")
+    parser.add_argument("--allow-partial", action="store_true")
+    parser.add_argument("--missing-reason")
     parser.add_argument("--workers", type=int)
     parser.add_argument("--scratch-parent")
     parser.add_argument("--repo-root", default=str(ROOT))
@@ -769,7 +1043,18 @@ def main(argv: list[str] | None = None) -> int:
             scratch_parent=(Path(arguments.scratch_parent)
                             if arguments.scratch_parent else None),
             matrix_dir=Path(arguments.matrix_dir),
-            aggregate_path=Path(arguments.aggregate))
+            aggregate_path=Path(arguments.aggregate),
+            allow_partial=arguments.allow_partial)
+        if arguments.baseline:
+            baseline = build_baseline(
+                inventory, result.aggregate,
+                missing_reason=arguments.missing_reason)
+            write_baseline(baseline, Path(arguments.baseline))
+            if baseline["partial"]:
+                print("corpus_run: partial run: "
+                      f"{baseline['missing']['count']} of "
+                      f"{baseline['denominator']} titles missing "
+                      f"({baseline['missing']['reason']})", file=sys.stderr)
     except (CorpusError, OSError) as error:
         print(f"corpus_run: {error}", file=sys.stderr)
         return 1

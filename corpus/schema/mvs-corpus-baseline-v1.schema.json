@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mvs-corpus-baseline-v1.schema.json",
+  "title": "MVS corpus baseline v1",
+  "description": "Path-free, identity-bound 3-way baseline measurement. Every corpus title is media_rejected, load_rejected or a run_outcome against a frozen inventory id and denominator. media_rejected is a media-capacity or identity result, not an emulation failure. A partial run records missing.count and missing.reason and is never presented as the full baseline.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "inventory_id", "source_revision", "catalog_sha256",
+    "plan_sha256", "media_caps", "denominator", "covered", "missing",
+    "partial", "counts", "by_classification", "public_titles",
+    "anonymous_count", "media_rejection_semantics", "measurement"
+  ],
+  "properties": {
+    "schema": {"const": "mvs-corpus-baseline/v1"},
+    "inventory_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "catalog_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "plan_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the canonical sorted per-title plan digest list."
+    },
+    "media_caps": {"$ref": "#/$defs/media_caps"},
+    "denominator": {"type": "integer", "minimum": 1, "maximum": 100000},
+    "covered": {"type": "integer", "minimum": 0, "maximum": 100000},
+    "missing": {"$ref": "#/$defs/missing"},
+    "partial": {"type": "boolean"},
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["load_rejected", "media_rejected", "run_outcome"],
+      "properties": {
+        "load_rejected": {"type": "integer", "minimum": 0},
+        "media_rejected": {"type": "integer", "minimum": 0},
+        "run_outcome": {"type": "integer", "minimum": 0}
+      }
+    },
+    "by_classification": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "pass", "media_set_mismatch", "load_rejected",
+          "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
+          "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+        ]
+      },
+      "additionalProperties": {"type": "integer", "minimum": 1}
+    },
+    "public_titles": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/public_title"}
+    },
+    "anonymous_count": {"type": "integer", "minimum": 0},
+    "media_rejection_semantics": {
+      "const": "media_rejected is a media-capacity or identity result, not an emulation failure"
+    },
+    "measurement": {"$ref": "#/$defs/measurement"}
+  },
+  "$defs": {
+    "media_caps": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Derived from include/glueyneo/glueyneo.h; never a second hand-written table.",
+      "required": [
+        "max_region_bytes", "max_media_bytes", "lb2_max_media_bytes",
+        "bios_bytes", "program_bytes", "fixed_bytes", "audio_program_bytes",
+        "audio_bios_bytes", "y_zoom_bytes", "samples_bytes",
+        "lb2_samples_bytes", "sprites_bytes"
+      ],
+      "properties": {
+        "max_region_bytes": {"type": "integer", "minimum": 1},
+        "max_media_bytes": {"type": "integer", "minimum": 1},
+        "lb2_max_media_bytes": {"type": "integer", "minimum": 1},
+        "bios_bytes": {"type": "integer", "minimum": 1},
+        "program_bytes": {"type": "integer", "minimum": 1},
+        "fixed_bytes": {"type": "integer", "minimum": 1},
+        "audio_program_bytes": {"type": "integer", "minimum": 1},
+        "audio_bios_bytes": {"type": "integer", "minimum": 1},
+        "y_zoom_bytes": {"type": "integer", "minimum": 1},
+        "samples_bytes": {"type": "integer", "minimum": 1},
+        "lb2_samples_bytes": {"type": "integer", "minimum": 1},
+        "sprites_bytes": {"type": "integer", "minimum": 1}
+      }
+    },
+    "missing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "reason"],
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "reason": {"type": ["string", "null"], "minLength": 1, "maxLength": 200}
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "command"],
+      "properties": {
+        "run_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "command": {"const": "corpus_run.py --baseline"}
+      }
+    },
+    "public_title": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set_id", "classification", "frames_completed"],
+      "properties": {
+        "set_id": {
+          "enum": ["lastblad", "lastbld2", "lresort", "mslugx", "neobombe"]
+        },
+        "classification": {
+          "enum": [
+            "pass", "media_set_mismatch", "load_rejected",
+            "unsupported_cpu_encoding", "board_fault", "bios_mismatch",
+            "video_gap", "audio_gap", "host_fault", "budget_exhausted", "unknown"
+          ]
+        },
+        "frames_completed": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 3600
+        }
+      }
+    }
+  }
+}

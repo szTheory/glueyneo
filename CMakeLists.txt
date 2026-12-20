@@ -1399,6 +1399,18 @@ if(GLUEYNEO_BUILD_TESTS)
   set_tests_properties(corpus_run PROPERTIES
     LABELS "mvs;corpus" TIMEOUT 300)
 
+  # The tracked baseline is a 3-way measurement over the frozen inventory:
+  # media-rejected, load-rejected or a run outcome against an explicit
+  # denominator. The test proves the class mapping, the denominator
+  # invariants, the exact caps and the partial-run contract.
+  add_test(NAME corpus_baseline
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_baseline.py
+            --importer $<TARGET_FILE:mvs_importer>
+            --qualifier $<TARGET_FILE:mvs_qualify>
+            --core $<TARGET_FILE:glueyneo_runtime_static>)
+  set_tests_properties(corpus_baseline PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 300)
+
   add_executable(sdk_diagnostic tests/sdk/test_sdk.c tests/sdk/guest_fixture.c)
   target_include_directories(sdk_diagnostic PRIVATE tests/sdk src)
   target_compile_features(sdk_diagnostic PRIVATE c_std_17)
