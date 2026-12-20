@@ -1506,7 +1506,7 @@ def stage_documentation_project(destination: Path, source_root: Path | None = No
     for file in ("CMakeLists.txt", "LICENSE", ".release-please-manifest.json"):
         shutil.copy2(source_root / file, destination / file)
     for directory in (
-        "cmake", "include", "src", "experiments/owned_cpu",
+        "cmake", "corpus/generated", "include", "src", "experiments/owned_cpu",
         "third_party/libretro", "third_party/zlib", "third_party/chips", "third_party/ymfm",
     ):
         shutil.copytree(source_root / directory, destination / directory)
