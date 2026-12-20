@@ -1687,6 +1687,28 @@ malformed plans, and exercises the one total classifier over every known import,
 load and run token with mutation controls. No private media, capture bytes or
 rich qualifier report enters the receipt.
 
+`corpus_run` (label `mvs;corpus`, 300-second bound) runs
+`tests/mvs/test_corpus_run.py`. The test validates the tracked
+`mvs-corpus-inventory/v1` fixture and the private `mvs-corpus-overlay/v1`
+fixture, then drives the built `mvs_qualify` and the synthetic identity
+importer through `tools/mvs/corpus_run.py`. It asserts one path-free aggregate,
+a private matrix receipt for every indexed title, and that every per-task
+temporary directory is removed. It also proves that a missing, extra, duplicate
+or unknown overlay entry and a changed denominator are rejected, that workers
+default to two and never read the host CPU count, that faults collapse by the
+full decode-cell key with counts and deterministic ordering, and that a
+simulated child failure cancels the remaining work and leaves no scratch
+behind.
+
+The aggregate allow-list is proven by negative controls. A valid synthetic
+aggregate passes both `tools/public_content.py` and
+`tools/private_paths.py:scan_public_value`; a local path, a private set name, an
+archive SHA-256 and a per-title row for an anonymous title are each rejected,
+as are the named private fields at the top level and inside a decode cell. A
+tracked index containing a path-like opaque id, a private hash or a `local_path`
+field is rejected. `public_titles` accepts rows only for the five public set
+ids, and every fault row carries only tokens, the decode cell and counts.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the

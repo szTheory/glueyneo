@@ -2274,3 +2274,52 @@ horizon; a video predicate requires a captured frame witness, and an audio
 predicate requires declared sound windows. The plan and receipt schemas live
 in `corpus/schema/`. `corpus_receipt` is the lane case; plan 23-04 consumes
 the receipt for the private matrix and the path-free aggregate.
+
+### Corpus inventory, private overlay and path-free aggregate
+
+The private corpus has two documents and two sinks:
+
+- `corpus/inventory/<inventory-id>.json` is the tracked, path-free
+  `mvs-corpus-inventory/v1` index. Each title is a stable opaque label
+  (`t-NNNN`, never a media hash) plus `public_set_id`, which is non-null only
+  for the five already-public sets (`mslugx`, `lastbld2`, `lresort`,
+  `neobombe`, `lastblad`). `inventory_id` is the SHA-256 of the canonical
+  `titles` array, including its trailing newline; `denominator` must equal the
+  title count. Any membership change creates a new id and invalidates
+  comparisons.
+- `local/corpus/index.json` is the ignored `mvs-corpus-overlay/v1` mapping from
+  every opaque id to its local `game`, `bios` and optional `plan`. The schema
+  is tracked; the content is private and is never scanned by CI. The
+  orchestrator rejects a missing, extra, duplicate or unknown entry and an
+  overlay whose `inventory_id` does not match the frozen index.
+
+`tools/mvs/corpus_run.py` runs every indexed title through
+`tools/mvs/qualify_runner.py` in a bounded
+`tempfile.TemporaryDirectory(prefix="glueyneo-corpus-")`. It keeps only the
+validated receipt in the private matrix (`local/qualification/corpus/<run>/matrix.json`,
+which may carry exact PCs and opcodes) and removes the normalized bundle and
+any captures when the per-task directory exits, on success and on failure. The
+worker pool defaults to two and accepts a bounded `--workers`; concurrency is
+never inferred from the host CPU count. On any worker failure the remaining
+work is cancelled and the failed entry is kept in the matrix.
+
+Faults are deduplicated by the full key `(component, stage, reason, site,
+device_cause, underlying_status, operation, width, decode cell, family)`, with
+the first occurrence, a count, the public set ids and the anonymous title
+count. The **decode cell** is one pure function of the exact opcode:
+`(opcode >> 12, (opcode >> 6) & 3, (opcode >> 3) & 7)`, written
+`top_nibble:size_bits:ea_mode`. Phase 23 reserves `family = "unknown"`; Phase
+25 maps cells to the authoritative instruction-family registry without changing
+the aggregate schema.
+
+The tracked aggregate (`corpus/coverage/<run-id>.json`) is the explicit
+`mvs-corpus-aggregate/v1` allow-list: counts by baseline class and total
+classification, decode cells, public set ids, the anonymous count, and the
+exact source, catalog, plan and inventory identities. It contains no local
+path, archive name or bytes, per-title result, private set name, opaque id or
+private media hash. Every value passes
+`tools/private_paths.py:scan_public_value` before the file is written, and
+`public_titles` rows are permitted only for the five public set ids. The
+`corpus_run` test proves the boundary with negative controls for a local path,
+a private set name, an archive SHA-256 and a per-title row for an anonymous
+title.

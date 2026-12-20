@@ -343,6 +343,150 @@ class DedupTests(unittest.TestCase):
             self.assertEqual(matrix["errors"][0]["opaque_id"], "t-0001")
 
 
+def _valid_aggregate() -> dict:
+    return {
+        "schema": corpus.AGGREGATE_SCHEMA,
+        "inventory_id": "1" * 64,
+        "source_revision": "2" * 40,
+        "catalog_sha256": "3" * 64,
+        "plan_sha256": "4" * 64,
+        "run_id": "5" * 64,
+        "denominator": 2,
+        "covered": 2,
+        "missing": 0,
+        "counts": {"load_rejected": 0, "media_rejected": 0, "run_outcome": 2},
+        "by_classification": {"pass": 1, "unsupported_cpu_encoding": 1},
+        "decode_cells": [{
+            "classification": "unsupported_cpu_encoding",
+            "component": "main_cpu", "stage": "execute",
+            "reason": "internal_failure", "site": "main_execution",
+            "device_cause": "owned_cpu",
+            "underlying_status": "owned_cpu_unsupported_opcode",
+            "operation": "unknown", "width": 0, "cell": "4:1:6",
+            "ea_class": 6, "family": "unknown", "count": 1,
+            "public_set_ids": ["mslugx"], "anonymous_count": 0,
+        }],
+        "public_titles": [{
+            "set_id": "mslugx", "classification": "pass",
+            "frames_completed": 2,
+        }],
+        "anonymous_count": 1,
+    }
+
+
+class AggregatePrivacyTests(unittest.TestCase):
+    """The tracked aggregate is an allow-list proven by negative controls."""
+
+    @staticmethod
+    def _mutated(mutate) -> dict:
+        value = json.loads(json.dumps(_valid_aggregate()))
+        mutate(value)
+        return value
+
+    def test_valid_synthetic_aggregate_passes_both_scanners(self) -> None:
+        aggregate = _valid_aggregate()
+        corpus.validate_aggregate(aggregate)
+        private_paths.scan_public_value(aggregate)
+        data = corpus.canonical_json_bytes(aggregate)
+        self.assertEqual(public_content.scan_bytes(
+            data, "corpus/coverage/synthetic.json")["findings"], [])
+
+    def test_negative_canaries_are_rejected(self) -> None:
+        cases = (
+            ("local path", lambda value: value["public_titles"][0].__setitem__(
+                "set_id", "/" + "Users" + "/private/game.zip")),
+            ("private set name", lambda value: value["public_titles"][0].__setitem__(
+                "set_id", "private-title")),
+            ("archive sha256", lambda value: value["decode_cells"][0].__setitem__(
+                "zip_sha256", "a" * 64)),
+            ("anonymous title row", lambda value: value["public_titles"].append(
+                {"set_id": "t-0002", "classification": "pass",
+                 "frames_completed": 2})),
+        )
+        for label, mutate in cases:
+            with self.subTest(label=label):
+                with self.assertRaises(corpus.AggregateError):
+                    corpus.validate_aggregate(self._mutated(mutate))
+
+    def test_private_fields_are_rejected_at_every_level(self) -> None:
+        fields = ("local_path", "archive", "zip_sha256",
+                  "media_identity_sha256", "per_title", "pc", "opcode")
+        for field in fields:
+            with self.subTest(field=field, level="top"):
+                with self.assertRaises(corpus.AggregateError):
+                    corpus.validate_aggregate(self._mutated(
+                        lambda value, name=field: value.__setitem__(name, "x")))
+            with self.subTest(field=field, level="cell"):
+                with self.assertRaises(corpus.AggregateError):
+                    corpus.validate_aggregate(self._mutated(
+                        lambda value, name=field:
+                        value["decode_cells"][0].__setitem__(name, 0x100)))
+
+    def test_bare_digest_and_unknown_fields_are_rejected(self) -> None:
+        with self.assertRaises(corpus.AggregateError):
+            corpus.validate_aggregate(self._mutated(
+                lambda value: value["public_titles"][0].__setitem__(
+                    "set_id", "a" * 64)))
+        with self.assertRaises(corpus.AggregateError):
+            corpus.validate_aggregate(self._mutated(
+                lambda value: value.__setitem__("extra", 1)))
+        with self.assertRaises(corpus.AggregateError):
+            corpus.validate_aggregate(self._mutated(
+                lambda value: value["decode_cells"][0].__setitem__("extra", 1)))
+
+
+class InventoryPrivacyTests(unittest.TestCase):
+    """The tracked index rejects path-like strings and private hashes."""
+
+    @staticmethod
+    def _mutated(mutate) -> dict:
+        inventory = json.loads(INVENTORY_FIXTURE.read_text(encoding="utf-8"))
+        mutate(inventory)
+        inventory["inventory_id"] = corpus.inventory_digest(inventory["titles"])
+        return inventory
+
+    def test_tracked_index_rejects_paths_and_private_hashes(self) -> None:
+        path_like = "/" + "Users" + "/private/game.zip"
+        cases = (
+            lambda value: value["titles"][0].__setitem__("opaque_id", path_like),
+            lambda value: value["titles"][0].__setitem__(
+                "public_set_id", "a" * 64),
+            lambda value: value["titles"][0].__setitem__(
+                "public_set_id", "private-title"),
+            lambda value: value["titles"][0].__setitem__(
+                "local_path", "local/game.zip"),
+        )
+        for mutate in cases:
+            with self.subTest(case=mutate):
+                with self.assertRaises(corpus.InventoryError):
+                    corpus.validate_inventory(self._mutated(mutate))
+
+
+class DocsTests(unittest.TestCase):
+    """The corpus contract, lane case and privacy controls stay documented."""
+
+    def test_media_doc_documents_the_contract(self) -> None:
+        text = (ROOT / "docs/mvs-media.md").read_text(encoding="utf-8")
+        for name in ("mvs-corpus-inventory/v1", "mvs-corpus-overlay/v1",
+                     "mvs-corpus-aggregate/v1", "tools/mvs/corpus_run.py",
+                     "decode cell"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+
+    def test_testing_doc_documents_the_lane_and_controls(self) -> None:
+        text = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
+        for name in ("`corpus_run`", "tools/mvs/corpus_run.py",
+                     "scan_public_value"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+
+    def test_lane_inventory_names_the_case(self) -> None:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import verify_sdk  # noqa: E402
+
+        self.assertIn("corpus_run", verify_sdk.CTEST_CASES["mvs"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--importer")
