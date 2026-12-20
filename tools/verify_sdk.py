@@ -1322,7 +1322,7 @@ def validate_frontend_source_contract(cmake_source: str, smoke_source: str,
 
 
 def validate_frontend_ci_contract(workflow_source: str) -> None:
-    """Require the public frontend suite only in the existing Linux clang job."""
+    """Require the public frontend suite only in the existing Linux clang fuzz matrix lane."""
     occurrences = list(re.finditer(r"python3 tools/verify_sdk\.py --suite frontend", workflow_source))
     if len(occurrences) != 1:
         raise VerificationError("CI must invoke the frontend suite exactly once")
@@ -1331,7 +1331,7 @@ def validate_frontend_ci_contract(workflow_source: str) -> None:
     block = workflow_source[start:end if end >= 0 else None]
     required = ("if: matrix.lane == 'linux-clang-fuzz'", "shell: bash", "python3 tools/verify_sdk.py --suite frontend")
     if any(token not in block for token in required):
-        raise VerificationError("CI frontend suite is not attached to the existing Linux clang matrix lane")
+        raise VerificationError("CI frontend suite is not attached to the existing Linux clang fuzz matrix lane")
     if any(token in block for token in
            ("GLUEYNEO_FRONTEND_WORK", "--private-contract", "--continuation-route", "local/qualification/")):
         raise VerificationError("private scene, media, or GUI inputs reached public CI")
