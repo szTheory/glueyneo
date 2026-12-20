@@ -348,6 +348,152 @@ def _aggregate_for(inventory: dict, *, covered: int) -> dict:
     return aggregate
 
 
+class PartialRunTests(unittest.TestCase):
+    """A real orchestrator partial run records the missing count and reason."""
+
+    importer = None
+    qualifier = None
+    core = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        importer, qualifier, core = (EXPLICIT["importer"], EXPLICIT["qualifier"],
+                                     EXPLICIT["core"])
+        if importer is None or qualifier is None or core is None:
+            discovered = _discover_build()
+            if discovered is None:
+                raise unittest.SkipTest("no owned build with mvs_importer, "
+                                        "mvs_qualify and the core library")
+            importer, qualifier, core = discovered
+        synthetic, owner = test_identity_importer(str(importer))
+        cls.addClassCleanup(owner.cleanup)
+        cls.importer = Path(synthetic)
+        cls.qualifier = Path(qualifier)
+        cls.core = Path(core)
+
+    def test_a_missing_title_is_recorded_as_partial(self) -> None:
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, active_input_guest=True)
+        with tempfile.TemporaryDirectory(prefix="baseline-partial-") as temp:
+            directory = Path(temp)
+            (directory / "game.zip").write_bytes(game)
+            (directory / "bios.zip").write_bytes(bios)
+            (directory / "plan.json").write_bytes(
+                runner.canonical_json_bytes(_plan()))
+            titles = [{"opaque_id": "t-0001", "public_set_id": "mslugx"},
+                      {"opaque_id": "t-0002", "public_set_id": None}]
+            inventory = {
+                "schema": corpus.INVENTORY_SCHEMA,
+                "inventory_id": corpus.inventory_digest(titles),
+                "frozen_at": "2026-12-20",
+                "denominator": len(titles),
+                "titles": titles,
+            }
+            overlay = {
+                "schema": corpus.OVERLAY_SCHEMA,
+                "inventory_id": inventory["inventory_id"],
+                "titles": {
+                    "t-0001": {"game": "game.zip", "bios": "bios.zip",
+                               "plan": "plan.json"},
+                    "t-0002": {"game": "missing.zip", "bios": "bios.zip",
+                               "plan": "plan.json"},
+                },
+            }
+            scratch = directory / "scratch"
+            scratch.mkdir()
+            result = corpus.run_corpus(
+                inventory, overlay, directory, importer=self.importer,
+                qualifier=self.qualifier, core=self.core, catalog=None,
+                repo_root=ROOT, workers=1, scratch_parent=scratch,
+                matrix_dir=directory / "matrix",
+                aggregate_path=directory / "aggregate.json",
+                allow_partial=True)
+            baseline = corpus.build_baseline(
+                inventory, result.aggregate,
+                missing_reason="one title archive was unavailable")
+            self.assertEqual(list(scratch.iterdir()), [])
+        self.assertEqual(result.aggregate["covered"], 1)
+        self.assertEqual(result.aggregate["missing"], 1)
+        self.assertEqual(len(result.matrix["errors"]), 1)
+        self.assertEqual(result.matrix["errors"][0]["opaque_id"], "t-0002")
+        self.assertTrue(baseline["partial"])
+        self.assertEqual(baseline["missing"],
+                         {"count": 1,
+                          "reason": "one title archive was unavailable"})
+        self.assertEqual(baseline["covered"], 1)
+        self.assertEqual(baseline["denominator"], 2)
+        self.assertEqual(sum(baseline["counts"].values()), baseline["covered"])
+
+
+class TrackedBaselineTests(unittest.TestCase):
+    """The tracked index, aggregate and baseline are frozen and path-free."""
+
+    INVENTORY = ROOT / "corpus/inventory/corpus-v1.json"
+    AGGREGATE = ROOT / "corpus/coverage/corpus-v1-aggregate.json"
+    BASELINE = ROOT / "corpus/baseline/corpus-v1.json"
+
+    def setUp(self) -> None:
+        self.inventory = corpus.load_inventory(self.INVENTORY)
+        self.aggregate = json.loads(self.AGGREGATE.read_text(encoding="utf-8"))
+        self.baseline = json.loads(self.BASELINE.read_text(encoding="utf-8"))
+        corpus.validate_aggregate(self.aggregate)
+        corpus.validate_baseline(self.baseline)
+
+    def test_the_tracked_identity_is_frozen(self) -> None:
+        self.assertEqual(self.inventory["denominator"], 19)
+        self.assertEqual(len(self.inventory["titles"]), 19)
+        self.assertEqual(self.inventory["inventory_id"],
+                         corpus.inventory_digest(self.inventory["titles"]))
+        public = {title["public_set_id"] for title in self.inventory["titles"]
+                  if title["public_set_id"] is not None}
+        self.assertEqual(public,
+                         {"lastblad", "lresort", "mslugx", "neobombe"})
+        self.assertNotIn("lastbld2", public)
+
+    def test_the_baseline_binds_the_tracked_identities(self) -> None:
+        self.assertEqual(self.baseline["inventory_id"],
+                         self.inventory["inventory_id"])
+        self.assertEqual(self.baseline["denominator"],
+                         self.inventory["denominator"])
+        self.assertEqual(self.baseline["source_revision"],
+                         self.aggregate["source_revision"])
+        self.assertEqual(self.baseline["catalog_sha256"],
+                         self.aggregate["catalog_sha256"])
+        self.assertEqual(self.baseline["plan_sha256"],
+                         self.aggregate["plan_sha256"])
+        self.assertEqual(self.baseline["measurement"]["run_id"],
+                         self.aggregate["run_id"])
+        self.assertEqual(self.baseline["media_caps"],
+                         corpus.current_media_caps())
+
+    def test_the_three_way_counts_are_complete(self) -> None:
+        self.assertEqual(sum(self.baseline["counts"].values()),
+                         self.baseline["covered"])
+        self.assertEqual(self.baseline["covered"] +
+                         self.baseline["missing"]["count"],
+                         self.baseline["denominator"])
+        self.assertFalse(self.baseline["partial"])
+        self.assertEqual(self.baseline["covered"],
+                         self.baseline["denominator"])
+        self.assertEqual(self.baseline["missing"]["count"], 0)
+
+    def test_the_tracked_documents_are_path_free(self) -> None:
+        for path, value in ((self.INVENTORY, self.inventory),
+                            (self.AGGREGATE, self.aggregate),
+                            (self.BASELINE, self.baseline)):
+            with self.subTest(path=path.name):
+                data = path.read_bytes()
+                self.assertNotIn(b"local/", data)
+                self.assertNotIn(b".zip", data)
+                self.assertNotIn(b"/" + b"Users/", data)
+                if path != self.INVENTORY:
+                    self.assertNotIn(b"t-0001", data)
+                self.assertEqual(public_content.scan_bytes(
+                    data, path.as_posix())["findings"], [])
+                private_paths.scan_public_value(value)
+
+
 class IdentityBindingTests(unittest.TestCase):
     """The baseline binds the exact inventory, catalog, plan and source."""
 

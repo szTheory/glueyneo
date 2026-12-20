@@ -343,6 +343,44 @@ class DedupTests(unittest.TestCase):
             self.assertEqual(matrix["errors"][0]["opaque_id"], "t-0001")
 
 
+class PartialRunTests(unittest.TestCase):
+    """An allowed partial run records the missing title instead of aborting."""
+
+    def test_a_missing_title_is_missing_not_covered(self) -> None:
+        def qualify(plan, *, plan_digest, game, bios, set_ref):
+            receipt = _receipt(plan)
+            receipt["set_ref"] = set_ref
+            receipt["classification"] = runner.classify(receipt, plan)
+            return receipt
+
+        with tempfile.TemporaryDirectory(prefix="corpus-partial-") as temp:
+            directory = Path(temp)
+            (directory / "game.zip").write_bytes(b"")
+            (directory / "bios.zip").write_bytes(b"")
+            (directory / "plan.json").write_bytes(
+                runner.canonical_json_bytes(_plan()))
+            inventory = _load_fixture(INVENTORY_FIXTURE)
+            overlay = _load_fixture(OVERLAY_FIXTURE)
+            overlay["titles"]["t-0002"]["game"] = "missing.zip"
+            scratch = directory / "scratch"
+            scratch.mkdir()
+            result = corpus.run_corpus(
+                inventory, overlay, directory, importer=Path("unused"),
+                qualifier=Path("unused"), core=Path("unused"), catalog=None,
+                repo_root=ROOT, workers=1, scratch_parent=scratch,
+                matrix_dir=directory / "matrix",
+                aggregate_path=directory / "aggregate.json",
+                qualify=qualify, allow_partial=True)
+            self.assertEqual(list(scratch.iterdir()), [])
+        self.assertEqual(result.aggregate["denominator"],
+                         inventory["denominator"])
+        self.assertEqual(result.aggregate["covered"], 1)
+        self.assertEqual(result.aggregate["missing"], 1)
+        self.assertEqual(sum(result.aggregate["counts"].values()), 1)
+        self.assertEqual(len(result.matrix["errors"]), 1)
+        self.assertEqual(result.matrix["errors"][0]["opaque_id"], "t-0002")
+
+
 def _valid_aggregate() -> dict:
     return {
         "schema": corpus.AGGREGATE_SCHEMA,
