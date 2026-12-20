@@ -2155,7 +2155,7 @@ def rights_revision_errors(source_root: Path, repository: Path, head: str, *,
                 errors.append(f"{unverifiable_label} and the file at the checked head does not hold the recorded byte count")
             else:
                 _note_once(unverifiable, f"rights {path} source_revision {revision[:12]} is unverifiable-history; "
-                                         f"{PRE_SHIP_ROW}; checked-head bytes match")
+                                         f"{PRE_SHIP_ROW}; digest at the checked head matches")
         elif _git_exit(repository, ["rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"]) != 0:
             errors.append(f"{label} does not resolve")
         else:
