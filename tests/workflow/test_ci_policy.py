@@ -729,7 +729,8 @@ def check_public_content_handoff() -> tuple[int, int]:
 
 
 def check_frontend_lane_contract() -> None:
-    """Require the frontend suite in the fuzz lane and the corpus owned only by the mvs inventory."""
+    """Require the frontend suite in the fuzz lane and the corpus not in the frontend inventory,
+    remaining in the mvs inventory."""
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     verify_sdk.validate_frontend_ci_contract(workflow)
     expect(workflow.count("python3 tools/verify_sdk.py --suite frontend") == 1,
