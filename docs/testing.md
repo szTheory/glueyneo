@@ -1448,6 +1448,43 @@ Public-content scanning is detector coverage, not proof
 that every private value is absent, and it cannot establish redistribution
 rights.
 
+## Phase 22 measured CI throughput
+
+Measured 2026-12-20 from real hosted GitHub Actions runs. Three bases are
+recorded and are never interchanged:
+
+- **workflow wall clock** — the run's API `created_at` to `updated_at`,
+  including checkout, setup, and queue time.
+- **runner-minutes** — the sum of each job's API `started_at` to `completed_at`,
+  divided by 60; it includes job setup and checkout and is not a cost figure.
+- **verifier command durations** — the per-lane `duration_seconds` and
+  `critical_path_seconds` recorded inside each lane receipt; they exclude
+  checkout/upload and describe only the observed verification commands.
+
+| Event | Phase | Run | Date | Source revision | Workflow wall clock | Pole lane | Pole lane duration | Summed runner-minutes |
+|-------|-------|-----|------|-----------------|---------------------|-----------|--------------------|-----------------------|
+| pull_request | before | 50112657121 | 2026-12-17 | `d0dba9af9324` | 1258 s (recorded baseline) | linux-clang | 1221 s | 48.98 |
+| pull_request | after | 50576116903 | 2026-12-20 | `d04c83982c61` | 783 s | linux-gcc | 729 s | 46.3 |
+| release | before | 50127904851 | 2026-12-17 | `0f8fdc5e8b4c` | 1809 s | Windows queue wait 780 s | — | 43.45 |
+| release | after | pending at milestone close | — | — | pending at milestone close | — | — | — |
+
+The after pull-request per-lane workflow wall times were linux-gcc 729 s,
+linux-clang-sanitizer 701 s, linux-clang-fuzz 644 s, and linux-clang 627 s;
+classify 8 s, public-content 30 s, and ci-policy 39 s. The pull-request pole
+moved from linux-clang (1221 s before) to linux-gcc (729 s after), and
+linux-clang fell from 1221 s to 627 s once the frontend callback/registration
+suite moved to the fuzz lane. The release after row is pending at milestone
+close because the Release workflow only runs from `main`; its first measured
+run waits for Phase 22 to merge. The release before row carries the recorded
+~13-minute (780 s) Windows queue wait; the exact `started_at` delta for that run
+was 792 s.
+
+The measured after pull-request matrix lanes were all green. Its required
+`ci-policy` aggregate failed only because the post-squash history allowlist
+freshness check applies when the rights manifest changes and cannot regenerate
+a squashed history; that gate is recorded here, not relaxed. Exact numbers are
+in the private `22-CI-THROUGHPUT.json` receipt.
+
 ## Phase 05 Plan 05-32 inventory self-test repair
 
 On 2026-10-15, before the first source or test repair, Plan 05-32 froze its
