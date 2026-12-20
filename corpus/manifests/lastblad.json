@@ -1,0 +1,182 @@
+{
+  "bios_ref": "europe-mvs-v2",
+  "display_name": "The Last Blade",
+  "kind": "set",
+  "members": [
+    {
+      "crc32": "e123a5a3",
+      "destination": 0,
+      "name": "234-p1.p1",
+      "role": "program",
+      "sha1": "a3ddabc00feeb54272b145246612ad4632b0e413",
+      "size": 1048576,
+      "transform": "word_swap"
+    },
+    {
+      "crc32": "0fdc289e",
+      "destination": 1048576,
+      "name": "234-p2.sp2",
+      "role": "program",
+      "sha1": "1ff31c0b0f4f9ddbedaf4bcf927faaae81892ec7",
+      "size": 4194304,
+      "transform": "word_swap"
+    },
+    {
+      "crc32": "95561412",
+      "destination": 0,
+      "name": "234-s1.s1",
+      "role": "fixed",
+      "sha1": "995de272f572fd08d909d3d0af4251b9957b3640",
+      "size": 131072,
+      "transform": "copy"
+    },
+    {
+      "crc32": "087628ea",
+      "destination": 0,
+      "name": "234-m1.m1",
+      "role": "audio_program",
+      "sha1": "48dcf739bb16699af4ab8ed632b7dcb25e470e06",
+      "size": 131072,
+      "transform": "copy"
+    },
+    {
+      "crc32": "ed66b76f",
+      "destination": 0,
+      "name": "234-v1.v1",
+      "role": "samples",
+      "sha1": "8a05ff06d9b6f01c6c16b3026282eaabb0e25b44",
+      "size": 4194304,
+      "transform": "copy"
+    },
+    {
+      "crc32": "a0e7f6e2",
+      "destination": 4194304,
+      "name": "234-v2.v2",
+      "role": "samples",
+      "sha1": "753ff74fa9294f695aae511ae01ead119b114a57",
+      "size": 4194304,
+      "transform": "copy"
+    },
+    {
+      "crc32": "a506e1e2",
+      "destination": 8388608,
+      "name": "234-v3.v3",
+      "role": "samples",
+      "sha1": "b3e04ba1a5cb50b77c6fbe9fe353b9b64b6f3f74",
+      "size": 4194304,
+      "transform": "copy"
+    },
+    {
+      "crc32": "0e34157f",
+      "destination": 12582912,
+      "name": "234-v4.v4",
+      "role": "samples",
+      "sha1": "20a1f4833e5e29ba0073c1712d7a17ab7a2a035c",
+      "size": 4194304,
+      "transform": "copy"
+    },
+    {
+      "crc32": "9f7e2bd3",
+      "destination": 0,
+      "name": "234-c1.c1",
+      "role": "sprites",
+      "sha1": "2828aca0c0f5802110f10453c1cf640f69736554",
+      "size": 8388608,
+      "transform": "even"
+    },
+    {
+      "crc32": "80623d3c",
+      "destination": 0,
+      "name": "234-c2.c2",
+      "role": "sprites",
+      "sha1": "ad460615115ec8fb25206f012da59ecfc8059b64",
+      "size": 8388608,
+      "transform": "odd"
+    },
+    {
+      "crc32": "91ab1a30",
+      "destination": 16777216,
+      "name": "234-c3.c3",
+      "role": "sprites",
+      "sha1": "e3cf9133784bef2c8f1bfe45f277ccf82cc6f6a1",
+      "size": 8388608,
+      "transform": "even"
+    },
+    {
+      "crc32": "3d60b037",
+      "destination": 16777216,
+      "name": "234-c4.c4",
+      "role": "sprites",
+      "sha1": "78a50233bcd19e92c7b6f7ee1a53417d9db21f6a",
+      "size": 8388608,
+      "transform": "odd"
+    },
+    {
+      "crc32": "1ba80cee",
+      "destination": 33554432,
+      "name": "234-c5.c5",
+      "role": "sprites",
+      "sha1": "0c59057183b5279b747e73213b4cd3c6d7ad9eb1",
+      "size": 4194304,
+      "transform": "even"
+    },
+    {
+      "crc32": "beafd091",
+      "destination": 33554432,
+      "name": "234-c6.c6",
+      "role": "sprites",
+      "sha1": "55df9cc128eb0f00856de3996c946e3efe8f09a5",
+      "size": 4194304,
+      "transform": "odd"
+    }
+  ],
+  "profile": "generic",
+  "provenance": {
+    "declaration": "lastblad",
+    "declaration_file": "src/mame/snk/neogeo.cpp",
+    "declaration_file_bytes": 795545,
+    "declaration_file_sha256": "77324df687d4cf49c6874a9f83d6253a69f7db59404b878a51685850207afc97",
+    "hash_file": "hash/neogeo.xml",
+    "hash_file_bytes": 861653,
+    "hash_file_sha256": "7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402",
+    "licenses": [
+      "CC0-1.0 (hash/neogeo.xml)",
+      "BSD-3-Clause (src/mame/snk/neogeo.cpp)"
+    ],
+    "revision": "31e52312c59e4d60d70235118bcbccd220f5232e",
+    "source": "mame"
+  },
+  "regions": [
+    {
+      "role": "program",
+      "size": 5242880
+    },
+    {
+      "role": "fixed",
+      "size": 131072
+    },
+    {
+      "role": "audio_program",
+      "size": 131072
+    },
+    {
+      "role": "samples",
+      "size": 16777216
+    },
+    {
+      "role": "sprites",
+      "size": 41943040
+    },
+    {
+      "role": "audio_bios",
+      "size": 131072
+    },
+    {
+      "role": "y_zoom",
+      "size": 131072
+    }
+  ],
+  "schema": "mvs-set-manifest/v1",
+  "schema_version": 1,
+  "set_id": "lastblad"
+}

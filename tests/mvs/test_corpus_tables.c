@@ -30,6 +30,8 @@ enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
 #include "golden_set_tables_v1.h"
 #include "mvs_set_tables_v1.inc"
 
+#define COUNT(table) (sizeof(table) / sizeof((table)[0]))
+
 static int failures;
 
 static void compare_row(const char *table, size_t index,
@@ -84,24 +86,72 @@ static void compare_table(const char *label, const source_member *golden,
     }
 }
 
-#define COUNT(table) (sizeof(table) / sizeof((table)[0]))
+static void expect_count(const char *label, size_t actual, size_t expected) {
+    if (actual != expected) {
+        fprintf(stderr, "%s: count %zu != %zu\n", label, actual, expected);
+        ++failures;
+    }
+}
+
+/* The test-only identity seam indexes candidates by the concatenated global
+ * table order. Pin it: MSX 0, LB2 13, lresort 27, neobombe 36, lastblad 45. */
+static void check_candidate_numbering(void) {
+    const size_t msx = COUNT(gn_generated_selected_sources);
+    const size_t lb2 = COUNT(gn_generated_selected_lb2_sources);
+    const size_t lresort = COUNT(gn_generated_selected_lresort_sources);
+    const size_t neobombe = COUNT(gn_generated_selected_neobombe_sources);
+    const size_t lastblad = COUNT(gn_generated_selected_lastblad_sources);
+    expect_count("msx", msx, 13);
+    expect_count("lb2", lb2, 14);
+    expect_count("lresort", lresort, 9);
+    expect_count("neobombe", neobombe, 9);
+    expect_count("lastblad", lastblad, 14);
+    expect_count("msx base", 0, 0);
+    expect_count("lb2 base", msx, 13);
+    expect_count("lresort base", msx + lb2, 27);
+    expect_count("neobombe base", msx + lb2 + lresort, 36);
+    expect_count("lastblad base", msx + lb2 + lresort + neobombe, 45);
+    expect_count("bios", gn_generated_selected_bios.role, 1);
+    expect_count("audio_bios", gn_generated_selected_audio_bios.role, 7);
+    expect_count("y_zoom", gn_generated_selected_y_zoom.role, 8);
+}
 
 int main(void) {
+    compare_table("msx", golden_selected_sources, COUNT(golden_selected_sources),
+                  gn_generated_selected_sources, COUNT(gn_generated_selected_sources));
+    compare_table("lb2", golden_selected_lb2_sources,
+                  COUNT(golden_selected_lb2_sources),
+                  gn_generated_selected_lb2_sources,
+                  COUNT(gn_generated_selected_lb2_sources));
     compare_table("lresort", golden_selected_lresort_sources,
                   COUNT(golden_selected_lresort_sources),
                   gn_generated_selected_lresort_sources,
                   COUNT(gn_generated_selected_lresort_sources));
+    compare_table("neobombe", golden_selected_neobombe_sources,
+                  COUNT(golden_selected_neobombe_sources),
+                  gn_generated_selected_neobombe_sources,
+                  COUNT(gn_generated_selected_neobombe_sources));
+    compare_table("lastblad", golden_selected_lastblad_sources,
+                  COUNT(golden_selected_lastblad_sources),
+                  gn_generated_selected_lastblad_sources,
+                  COUNT(gn_generated_selected_lastblad_sources));
     compare_table("bios", &golden_selected_bios, 1, &gn_generated_selected_bios, 1);
     compare_table("audio_bios", &golden_selected_audio_bios, 1,
                   &gn_generated_selected_audio_bios, 1);
     compare_table("y_zoom", &golden_selected_y_zoom, 1,
                   &gn_generated_selected_y_zoom, 1);
+    check_candidate_numbering();
 
     if (failures != 0) {
         fprintf(stderr, "%d generated-table mismatch(es)\n", failures);
         return 1;
     }
-    printf("corpus tables match: lresort=%zu shared=3\n",
-           COUNT(gn_generated_selected_lresort_sources));
+    printf("corpus tables match: msx=%zu lb2=%zu lresort=%zu neobombe=%zu "
+           "lastblad=%zu shared=3\n",
+           COUNT(gn_generated_selected_sources),
+           COUNT(gn_generated_selected_lb2_sources),
+           COUNT(gn_generated_selected_lresort_sources),
+           COUNT(gn_generated_selected_neobombe_sources),
+           COUNT(gn_generated_selected_lastblad_sources));
     return 0;
 }

@@ -331,8 +331,10 @@ def manifest_for(entry: dict[str, object]) -> dict[str, object]:
 
 def generate_manifests(model: dict[str, object]) -> dict[str, bytes]:
     outputs: dict[str, bytes] = {}
-    for entry in list(model["sets"]) + [model["bios"]]:
+    for entry in model["sets"]:
         outputs[f"{entry['set_id']}.json"] = canonical_json_bytes(manifest_for(entry))
+    bios = model["bios"]
+    outputs[f"bios-{bios['set_id']}.json"] = canonical_json_bytes(manifest_for(bios))
     return outputs
 
 
