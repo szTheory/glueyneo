@@ -191,7 +191,7 @@ as a separate instrumented execution; that run is not a second normal payment.
 Pull-request matrix `mvs` lanes (`linux-clang`, `linux-gcc`) exclude the corpus
 through the PR-only `GLUEYNEO_CI_EXCLUDE_CORPUS` flag, which `suite_matrix` reads
 only for the `mvs` lane. Release and platform-regression never set that flag, so
-they keep the complete 37-case `mvs` inventory, and the verifier still requires
+they keep the complete 44-case `mvs` inventory, and the verifier still requires
 exact set equality against that inventory when the flag is absent.
 
 ## Provider handoff for libfuturo
@@ -1709,11 +1709,49 @@ tracked index containing a path-like opaque id, a private hash or a `local_path`
 field is rejected. `public_titles` accepts rows only for the five public set
 ids, and every fault row carries only tokens, the decode cell and counts.
 
+`corpus_baseline` (label `mvs;corpus`, 300-second bound) runs
+`tests/mvs/test_corpus_baseline.py`. It drives one synthetic frozen title end
+to end, projects the 3-way baseline and asserts the denominator invariants, the
+exact caps read from `include/glueyneo/glueyneo.h`, the media/load/run class
+mapping, the partial-run contract and the identity binding. It also validates
+the tracked `corpus/inventory/corpus-v1.json`, `corpus/coverage/corpus-v1-aggregate.json`
+and `corpus/baseline/corpus-v1.json` against both privacy scanners.
+
+### Frozen index and baseline workflow
+
+The tracked index is frozen by `inventory_id`; a membership change creates a
+new `corpus-v2` index and invalidates comparisons with v1. To refresh the
+baseline, count the private game archives first: the denominator is the
+measured count, and a count that differs from the frozen index stops the run
+rather than silently changing the denominator. Time one title before the full
+run, then run the orchestrator with two workers:
+
+```sh
+python3 tools/mvs/corpus_run.py --inventory corpus/inventory/corpus-v1.json \
+  --overlay local/corpus/index.json --catalog corpus/generated/gnset-v1.bin \
+  --importer build/owned-debug-isolated/mvs_importer \
+  --qualifier build/owned-debug-isolated/mvs_qualify \
+  --core build/owned-debug-isolated/libglueyneo.a \
+  --matrix-dir local/qualification/corpus/<run-id> \
+  --aggregate corpus/coverage/corpus-v1-aggregate.json \
+  --baseline corpus/baseline/corpus-v1.json --workers 2
+```
+
+The baseline is point-in-time evidence: regenerate it when the runner, the
+catalog or a bound source changes, or record an explicit supersession. If a
+title cannot be covered, pass `--allow-partial --missing-reason <text>`; the
+baseline then records `missing.count`, `missing.reason` and `partial: true` and
+is never presented as the full baseline. `media_rejected` is a media-capacity
+or identity result, not an emulation failure, and is never counted as one.
+
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect any
 corpus case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
 itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
 tracked pinned snapshot. `corpus/source` is scanned for publication but is
 excluded from the release source archive; the generated outputs are shipped.
 
-The corpus-ownership `mvs` inventory count is unchanged in this plan. Plan
-23-05 raises it to the final 44 names after every new case is registered.
+The corpus-ownership `mvs` inventory is the final 44 names: the 37 names before
+Phase 23 plus the seven corpus and catalog cases registered by plans 23-01
+through 23-05. Both exact-inventory consumers (`tests/sdk/test_matrix_evidence.py`
+and `tests/workflow/test_ci_policy.py`) assert 44, and the PR-only exclusion
+derives its 43 from the filtered set rather than a stale literal.

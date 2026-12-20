@@ -2323,3 +2323,38 @@ private media hash. Every value passes
 `corpus_run` test proves the boundary with negative controls for a local path,
 a private set name, an archive SHA-256 and a per-title row for an anonymous
 title.
+
+### Tracked 3-way baseline
+
+`corpus/baseline/<inventory-id>.json` is the tracked
+`mvs-corpus-baseline/v1` measurement. It binds the exact `inventory_id`,
+`source_revision`, `catalog_sha256`, `plan_sha256`, the sorted per-title plan
+multiset, the frozen denominator and the current media caps, and it records
+every corpus title in exactly one class:
+
+| Class | Condition | Emulation failure? |
+|-------|-----------|--------------------|
+| `media_rejected` | import status is not `ok` | No — a media-capacity or identity result |
+| `load_rejected` | import `ok`, load is not `ok` | Yes — the loader rejected a structurally valid bundle |
+| `run_outcome` | import and load `ok` | Sub-classified by the one total classifier |
+
+**`media_rejected` is a media-capacity or identity result, not an emulation failure.**
+A title rejected before the CPU executes is reported separately and
+is never added to an emulation-failure count. The baseline document states this
+in its `media_rejection_semantics` field.
+
+The counts satisfy `sum(counts) == covered` and
+`covered + missing.count == denominator`. A full run has `missing.count == 0`,
+`partial == false` and `covered == denominator`. A partial run has a nonzero
+`missing.count`, a path-free `missing.reason` and `partial == true`; it is
+never presented as the full baseline. The `media_caps` object is derived from
+`include/glueyneo/glueyneo.h` at projection time, so there is no second
+hand-written cap table to drift.
+
+The baseline is point-in-time evidence, like every other receipt: a change to
+the runner, the catalog, the frozen inventory or a bound source requires
+regeneration or an explicit supersession. The private per-title matrix, exact
+PCs/opcodes and private archive identities stay under ignored `local/`; the
+tracked baseline contains counts, public set ids and digests of public
+identities only, and passes `tools/public_content.py` and
+`tools/private_paths.py:scan_public_value`.

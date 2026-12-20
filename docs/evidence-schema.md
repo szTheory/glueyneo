@@ -164,6 +164,35 @@ media hashes and a `local` set reference without an opaque id are rejected.
 A video predicate requires a captured frame witness; an audio predicate
 requires declared sound windows.
 
+## MVS corpus baseline
+
+`mvs-corpus-baseline/v1` is the tracked measurement over the frozen private
+corpus. `tools/mvs/corpus_run.py` projects it from the path-free aggregate and
+publishes one canonical, path-free, timestamp-free JSON record. It is
+point-in-time evidence, not a pass/fail gate.
+
+The baseline binds `inventory_id`, `source_revision`, `catalog_sha256`,
+`plan_sha256` (the sorted per-title plan multiset), `denominator` and the exact
+`media_caps` read from `include/glueyneo/glueyneo.h`. Its records are:
+
+| Record | Fields |
+|--------|--------|
+| `covered` | number of titles measured |
+| `missing` | `count` and a path-free `reason` (or `null` on a full run) |
+| `partial` | true exactly when `missing.count > 0` |
+| `counts` | `media_rejected`, `load_rejected`, `run_outcome` |
+| `by_classification` | the total-class histogram |
+| `public_titles` | rows only for the five already-public set ids |
+| `anonymous_count` | titles without a public set id |
+| `media_rejection_semantics` | the fixed statement that media rejection is not an emulation failure |
+| `measurement` | `run_id` and the documented `corpus_run.py --baseline` command |
+
+The invariants are `covered + missing.count == denominator` and
+`sum(counts) == covered`; a full run has `missing.count == 0`, `partial ==
+false` and `covered == denominator`, while a partial run carries a nonzero
+missing count and a reason. A membership change creates a new `inventory_id`
+and invalidates comparisons with the previous baseline.
+
 ## Identity and result records
 
 Schema version 1 uses canonical UTF-8 JSON: object keys sorted lexically,

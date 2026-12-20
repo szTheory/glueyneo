@@ -529,6 +529,38 @@ class IdentityBindingTests(unittest.TestCase):
         self.assertEqual(baseline["denominator"], inventory["denominator"])
 
 
+class DocsTests(unittest.TestCase):
+    """The baseline contract and the 44-name lane are documented and pinned."""
+
+    def test_media_doc_documents_the_baseline(self) -> None:
+        text = (ROOT / "docs/mvs-media.md").read_text(encoding="utf-8")
+        for name in ("mvs-corpus-baseline/v1", "media_rejected",
+                     "not an emulation failure", "partial", "media_caps"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+
+    def test_testing_doc_documents_the_frozen_workflow(self) -> None:
+        text = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
+        for name in ("corpus_baseline", "44-case", "--allow-partial",
+                     "inventory_id"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+
+    def test_evidence_schema_documents_the_baseline(self) -> None:
+        text = (ROOT / "docs/evidence-schema.md").read_text(encoding="utf-8")
+        for name in ("mvs-corpus-baseline/v1", "media_rejection_semantics",
+                     "covered + missing.count"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+
+    def test_the_lane_inventory_names_the_case(self) -> None:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import verify_sdk  # noqa: E402
+
+        self.assertIn("corpus_baseline", verify_sdk.CTEST_CASES["mvs"])
+        self.assertEqual(len(verify_sdk.CTEST_CASES["mvs"]), 44)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--importer")

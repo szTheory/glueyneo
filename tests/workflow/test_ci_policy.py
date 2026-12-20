@@ -765,9 +765,9 @@ def check_corpus_ownership_and_lane_inventory() -> None:
     expect(len(verify_sdk.FRONTEND_REQUIRED_CASES) == 14 and
            "mvs_import_fuzz_corpus" not in verify_sdk.FRONTEND_REQUIRED_CASES,
            "the frontend inventory must be 14 cases and must not own the corpus")
-    expect(len(verify_sdk.CTEST_CASES["mvs"]) == 37 and
+    expect(len(verify_sdk.CTEST_CASES["mvs"]) == 44 and
            "mvs_import_fuzz_corpus" in verify_sdk.CTEST_CASES["mvs"],
-           "the mvs inventory must keep all 37 names including the corpus")
+           "the mvs inventory must keep all 44 names including the corpus")
     expect(evidence.PULL_REQUEST_MATRIX_LANES ==
            ("linux-clang", "linux-gcc", "linux-clang-sanitizer", "linux-clang-fuzz"),
            "pull-request matrix lanes must stay the four documented Linux lanes")
