@@ -123,7 +123,14 @@ adds a selected-source mode:
 
 ```text
 mvs_importer --selected game.zip bios.zip output.gnmv
+mvs_importer --selected --catalog corpus/generated/gnset-v1.bin --set lresort game.zip bios.zip output.gnmv
 ```
+
+The no-flag form uses the compiled-in generated catalog and keeps the
+exactly-one-complete-set rule. `--catalog` loads a bounded `GNSET` v1
+descriptor and `--set` restricts resolution to one named set; an unknown set
+returns exit 9, a malformed descriptor exits 1, an unreadable descriptor exits
+8, and an over-budget catalog exits 14.
 
 Every rejection returns a distinct exit code and generic message, listed with
 the cause and the user action in
@@ -184,7 +191,8 @@ plus 112 bytes of GNMV framing. [Pinned MAME ROM definition](https://github.com/
 
 Names are diagnostic aids only. The importer verifies each member's pinned
 size, CRC-32 and SHA-1 before applying these loads; the complete source identity
-table remains in `src/host/mvs_archive.c`.
+table is generated into `corpus/generated/mvs_set_tables_v1.inc` and compiled
+into the host catalog in `src/host/mvs_set_catalog.c`.
 
 The selected source identities are:
 
@@ -255,7 +263,10 @@ with `GN_STATUS_INVALID_MEDIA` before it replaces the current image.
 The host importer currently resolves three additional verified set manifests
 from the same pinned MAME revision. This is not a general name classifier:
 selection still requires the exact member size, CRC-32 and SHA-1, and the
-finite tables live in `src/host/mvs_archive.c`.
+generated identity tables are compiled from
+`corpus/generated/mvs_set_tables_v1.inc` into the host catalog
+(`src/host/mvs_set_catalog.c`). The normalizer itself takes a
+`const gn_mvs_set_catalog *` and never consults a per-set array directly.
 
 | Set | Program | Samples | Sprites | Normalized v3 bytes |
 |---|---:|---:|---:|---:|
@@ -278,7 +289,28 @@ later complete manifest in the same archive makes the result `ambiguous`
 regardless of ZIP entry order. These maps are differential source metadata and
 do not claim boot, gameplay or physical-hardware compatibility.
 
-## Selected importer resource budget and parser isolation
+## Generated set catalog and `GNSET` loader
+
+The set identities are generated once from the pinned MAME metadata into
+`corpus/generated/mvs_set_tables_v1.inc` and `corpus/generated/gnset-v1.bin`.
+The compiled-in catalog is built from the generated include, so the five legacy
+tables and the three shared rows remain the compatibility oracle; the
+`corpus_tables` and `corpus_manifest` tests prove the bytes and pin the
+descriptor digest. The host normalizer consumes a `const gn_mvs_set_catalog *`
+through `gn_mvs_archive_normalize_with_catalog()` and the built-in catalog
+through `gn_mvs_archive_normalize()`.
+
+`GNSET` v1 is a fixed-width little-endian descriptor: a 64-byte header
+(magic, version 1, zero flags, header size, set/member/index/string counts, a
+probe budget and a body SHA-256), 44-byte set and member records, 12-byte
+sorted index records and a deduplicated string blob. The host-only loader in
+`src/host/mvs_set_catalog_file.c` validates the magic, version, flags, header
+size, every count bound, every record offset and string span, every member
+destination against its region, the index order and coverage, and the body
+SHA-256 before exposing a catalog. A malformed descriptor is rejected without
+reading past the supplied buffer. The native core and the libretro adapter do
+not link the loader or any JSON parser.
+
 
 The selected ZIP importer applies these inclusive limits to both source
 archives together:
@@ -290,7 +322,7 @@ archives together:
 | Central-directory entries per archive | 64 |
 | Expanded bytes in one entry | 8 MiB |
 | Expanded bytes across both archives | 134 MiB |
-| Candidate comparisons per import | 3,968 |
+| Candidate probes per import | catalog `probe_budget` (256 for the generated catalog) |
 | Reusable member expansion scratch | 8 MiB |
 | Complete normalized GNMV output | MSX 64 MiB + 112 bytes; LB2 70 MiB + 112 bytes; generic 64 MiB + 112 bytes |
 
@@ -308,13 +340,16 @@ extras.
 The resolver checks raw archive, combined raw input, entry-count and expanded
 limits before allocating output or scratch. Each member and safe extra is
 expanded into the same scratch buffer and CRC-checked before processing the
-next member. The shared BIOS candidates are compared once; the bounded game
-passes consider at most 13 MSX, 14 LB2, 9 Last Resort, 9 Neo Bomberman and 14
-The Last Blade identities per archive entry. The 3,968-comparison ceiling is 64
-entries times those 59 game identities plus 64 entries times three shared
-BIOS/board identities. There is no combinatorial search over role assignments.
-Each aggregate decompression, CRC or SHA-1 pass processes no more than 134 MiB
-of expanded input.
+next member. The shared BIOS candidates are compared once. Resolution uses the
+generated sorted `(size, CRC-32, member_index)` index, so each archive entry
+probes only index rows with an equal size and CRC-32 before the SHA-1 final
+check. The catalog declares an explicit probe budget (256 in the generated
+descriptor); exceeding it returns the distinct `probe_budget` class (exit 14)
+instead of conflating it with ambiguity or a resource limit. The former
+3,968-comparison ceiling described the linear scan and is superseded by the
+index. There is no combinatorial search over role assignments. Each aggregate
+decompression, CRC or SHA-1 pass processes no more than 134 MiB of expanded
+input.
 
 During normalization, the caller still owns the bounded input buffers while the
 parser owns one profile output bundle, its one 8 MiB scratch area, and transient

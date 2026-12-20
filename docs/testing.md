@@ -1663,6 +1663,18 @@ Phase 23 adds two CTests to the `mvs` lane, both labelled `mvs;corpus` with a
   byte-identical regeneration, runs the compiled table test, pins the `GNSET`
   digest and header, cross-checks the public docs tables, enforces
   `fixed = 0x20000`, and rejects path-like manifest content.
+- `mvs_catalog_contract` compiles `tests/mvs/test_mvs_catalog.c` with the
+  synthetic identity seam. It pins the built-in catalog's candidate numbering
+  and sorted index, then normalizes one public lresort fixture through
+  `gn_mvs_archive_normalize()`, `gn_mvs_archive_normalize_with_catalog()` and
+  the `--set`-equivalent filtered entry point and requires identical bytes.
+- `mvs_catalog_loader` compiles the same test with the production resolver. It
+  loads the tracked `corpus/generated/gnset-v1.bin`, rejects wrong magic,
+  version, flags, header size, each count bound, string and record overflows,
+  truncated bodies, body-digest mismatches, unsorted/duplicate index rows and
+  invalid member geometry, resolves a 307-set synthetic catalog through the
+  sorted index, and proves the probe budget boundary and the distinct
+  `probe_budget` (exit 14) rejection.
 
 The sanitizer lanes select an explicit `sdk_*` regex and do not collect either
 case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
