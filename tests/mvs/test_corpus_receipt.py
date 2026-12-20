@@ -362,6 +362,112 @@ class ReceiptValidationTests(unittest.TestCase):
                     runner.validate_receipt(tampered, self.plan)
 
 
+class HardeningTests(unittest.TestCase):
+    """Strict types, duplicate keys and the private report boundary."""
+
+    def setUp(self) -> None:
+        self.plan = _plan()
+        self.receipt = _receipt(self.plan)
+        self.receipt["classification"] = runner.classify(self.receipt, self.plan)
+        runner.validate_receipt(self.receipt, self.plan)
+
+    def test_duplicate_json_keys_are_rejected(self) -> None:
+        with self.assertRaises(runner.RunnerError):
+            runner.load_json_object(
+                '{"schema":"a","schema":"b"}', label="receipt")
+        with self.assertRaises(runner.RunnerError):
+            runner.load_json_object("[]", label="receipt")
+        with self.assertRaises(runner.RunnerError):
+            runner.load_json_object("{", label="receipt")
+
+    def test_non_string_statuses_and_wrong_types_are_rejected(self) -> None:
+        cases = (
+            lambda value: value["import"].__setitem__("status", 0),
+            lambda value: value["load"].__setitem__("status", True),
+            lambda value: value["run"].__setitem__("status", 1),
+            lambda value: value["run"].__setitem__("guest_executed", "true"),
+            lambda value: value["observations"].__setitem__("video_nonzero", 1),
+            lambda value: value["import"].__setitem__("exit_code", "0"),
+        )
+        for mutate in cases:
+            with self.subTest(case=mutate):
+                tampered = json.loads(json.dumps(self.receipt))
+                mutate(tampered)
+                with self.assertRaises(runner.ReceiptError):
+                    runner.validate_receipt(tampered, self.plan)
+
+    def test_import_exit_code_must_agree_with_status(self) -> None:
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["import"]["exit_code"] = 1
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["import"] = {"status": "malformed", "exit_code": 0}
+        tampered["load"] = {"status": None}
+        tampered["run"] = {"status": None, "frames_requested": None,
+                           "frames_completed": None, "guest_executed": None,
+                           "start_observed": None}
+        tampered["observations"] = {"frames_completed": None, "video_frames": 0,
+                                    "video_nonzero": None,
+                                    "audio_frames_generated": None,
+                                    "audio_frames_delivered": None,
+                                    "start_observed": None}
+        tampered["classification"] = "media_set_mismatch"
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+
+    def test_fault_only_on_a_run_failure(self) -> None:
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["fault"] = _fault()
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+
+    def test_video_witness_consistency(self) -> None:
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["observations"]["video_frames"] = 0
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["observations"]["video_nonzero"] = None
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+
+    def test_audio_counters_are_paired(self) -> None:
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["observations"]["audio_frames_generated"] = 3
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+
+    def test_unknown_set_kind_is_rejected(self) -> None:
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["set_ref"] = {"kind": "private", "id": "mslugx"}
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+
+    def test_private_rich_report_never_enters_the_receipt(self) -> None:
+        data = runner.canonical_json_bytes(self.receipt)
+        for forbidden in (b"native_stderr", b"native_stdout", b"native_report",
+                          b"private_video_activity", b"capture_directory",
+                          b"pcm", b".ppm", b"local/"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, data)
+        self.assertEqual(set(self.receipt), {
+            "schema", "plan_sha256", "set_ref", "identities", "import",
+            "load", "run", "fault", "observations", "classification"})
+
+    def test_plan_digest_ignores_file_formatting(self) -> None:
+        plan = _plan()
+        with tempfile.TemporaryDirectory(prefix="corpus-plan-") as temp:
+            compact = Path(temp) / "compact.json"
+            pretty = Path(temp) / "pretty.json"
+            compact.write_bytes(runner.canonical_json_bytes(plan))
+            pretty.write_text(json.dumps(plan, indent=4), encoding="utf-8")
+            _, first = runner.load_plan(compact)
+            _, second = runner.load_plan(pretty)
+        self.assertEqual(first, second)
+        self.assertEqual(first, runner.plan_sha256(plan))
+
+
 class SchemaAgreementTests(unittest.TestCase):
     def test_receipt_schema_matches_the_validator(self) -> None:
         schema = json.loads(runner.RECEIPT_SCHEMA_PATH.read_text(encoding="utf-8"))
