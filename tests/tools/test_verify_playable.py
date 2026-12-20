@@ -1535,6 +1535,26 @@ class DocumentationCopies:
         inventory_relative = playable.RIGHTS_INVENTORY.as_posix()
         write_repository_file(inventory_relative)
         commit_file(inventory_relative, "bind generated docs rights inventory")
+        # The edited outer manifest row voids its allowlist pin, exactly as in
+        # the production rebind; refresh the pin to the synthetic row so the
+        # history-absent nested rows stay pinned by their exact record.
+        manifest_relative = playable.FIXTURE_RIGHTS_MANIFEST.as_posix()
+        inventory = json.loads(re.search(
+            r"```json\s*(.*?)\s*```", inventory_path.read_text(encoding="utf-8"),
+            re.DOTALL).group(1))
+        outer = next(item for item in inventory["items"]
+                     if item.get("path") == manifest_relative)
+        allowlist_path = source_root / playable.HISTORY_ALLOWLIST
+        allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+        for row in allowlist["rows"]:
+            if row.get("kind") == "rights" and row.get("key") == manifest_relative:
+                row["revision"] = manifest_revision
+                row["pin"] = playable._canonical_digest(outer)
+        allowlist_path.write_text(json.dumps(allowlist, indent=2) + "\n",
+                                  encoding="utf-8")
+        allowlist_relative = playable.HISTORY_ALLOWLIST.as_posix()
+        write_repository_file(allowlist_relative)
+        commit_file(allowlist_relative, "bind generated fixture allowlist pin")
         return repository
 
 
