@@ -537,8 +537,8 @@ def check_public_content_summary_controls() -> None:
 def check_public_content_handoff() -> tuple[int, int]:
     """Exercise the public-content producer's serialized artifact through aggregation."""
     actual_cases, actual_assertions = policy.public_content_control_counts(ROOT)
-    expect(actual_cases == 34 and actual_assertions > actual_cases,
-           "public-content controls must report the current 34 cases and measured assertion calls")
+    expect(actual_cases == 36 and actual_assertions > actual_cases,
+           "public-content controls must report the current 36 cases and measured assertion calls")
     with tempfile.TemporaryDirectory(prefix="ci-content-handoff-") as temp:
         root = Path(temp) / "source"
         root.mkdir()

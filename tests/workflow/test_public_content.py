@@ -296,7 +296,7 @@ class PublicContentTests(unittest.TestCase):
         self._pin_only_rebind(clone, fixture)
         status, out, err = run("--history-allowlist", "ci", "--base", "main")
         self.assertEqual(status, 0, f"{out}\n{err}")
-        self.assertIn("pin-only post-squash edit tolerated", out)
+        self.assertIn("post-squash rights-row edit tolerated", out)
         status, _out, _err = run("--history-allowlist", "check", "--base", "main")
         self.assertEqual(status, 1, "strict check must stay strict after the squash")
 
@@ -376,6 +376,195 @@ class PublicContentTests(unittest.TestCase):
         self._pin_only_rebind(clone, fixture)
         allowlist_path.write_bytes(allowlist_path.read_bytes() + b"\n")
         assert_fails("uncommitted allowlist edit")
+
+    # ---- Outer rights-row checked-head fallback after a squash merge ----
+
+    def _rights_squash_fixture(self) -> SimpleNamespace:
+        """A squashed single-branch clone whose outer rights row cites a branch commit absent from main."""
+        temporary = tempfile.TemporaryDirectory(prefix="public-content-rights-squash-")
+        self.addCleanup(temporary.cleanup)
+        base_dir = Path(temporary.name)
+        repo = base_dir / "repo"
+        repo.mkdir()
+        self._git(repo, "init", "-q", "-b", "main")
+        (repo / "base.txt").write_text("base\n", encoding="utf-8")
+        base = self._commit(repo, "base", "base.txt")
+        self._git(repo, "checkout", "-q", "-b", "feature")
+
+        path = "tests/libretro/test_frontend_registration.py"
+        content = b"rights source bytes\n"
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_bytes(content)
+        source_revision = self._commit(repo, "source", path)
+        item = {
+            "path": path, "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content),
+            "kind": "test-tool", "license": "MIT", "rights": "affirmative",
+            "source_revision": source_revision, "provenance": "fixture source", "notice": "LICENSE",
+        }
+        self._write_inventory(repo, [item])
+        self._commit(repo, "inventory", playable.RIGHTS_INVENTORY.as_posix())
+        self._write_allowlist(repo, [
+            {"kind": "rights", "key": path, "revision": source_revision,
+             "pin": playable._canonical_digest(item)},
+        ], base)
+        self._commit(repo, "allowlist", playable.HISTORY_ALLOWLIST.as_posix())
+
+        self._git(repo, "checkout", "-q", "main")
+        self._git(repo, "merge", "--squash", "feature")
+        self._git(repo, "commit", "-q", "-m", "squash feature")
+        clone = base_dir / "clone"
+        self._git(base_dir, "clone", "-q", "--no-local", "--single-branch", "--branch", "main",
+                  str(repo), str(clone))
+        return SimpleNamespace(repo=repo, clone=clone, base=base, path=path,
+                               source_revision=source_revision, content=content)
+
+    def test_squash_absent_outer_rights_row_requires_checked_head_bytes_and_pin(self) -> None:
+        fixture = self._rights_squash_fixture()
+        clone = fixture.clone
+        self._git(clone, "checkout", "-q", "-b", "check")
+
+        def reset() -> None:
+            self._git(clone, "checkout", "-q", "-B", "check", "main")
+
+        def errors() -> list[str]:
+            return playable.rights_revision_errors(clone, clone, "HEAD")
+
+        # The absent revision passes only with matching checked-head bytes and a matching pin.
+        notes: list[str] = []
+        self.assertEqual(playable.rights_revision_errors(clone, clone, "HEAD", unverifiable=notes), [])
+        self.assertEqual(len(notes), 1, notes)
+        for expected in (fixture.path, fixture.source_revision[:12], "unverifiable-history"):
+            self.assertIn(expected, notes[0])
+
+        # A byte mismatch at the checked head fails.
+        reset()
+        (clone / fixture.path).write_bytes(b"changed bytes\n")
+        self._commit(clone, "drift bytes", fixture.path)
+        self.assertTrue(any("does not hold the recorded SHA-256" in error for error in errors()), errors())
+
+        # A recorded size that disagrees with the checked-head bytes fails even when the digest matches.
+        reset()
+        (clone / fixture.path).write_bytes(b"changed bytes\n")
+        items = self._read_inventory(clone)
+        items[0]["sha256"] = hashlib.sha256((clone / fixture.path).read_bytes()).hexdigest()
+        self._write_inventory(clone, items)
+        self._set_allowlist_row(clone, fixture.path, pin=playable._canonical_digest(items[0]))
+        self._commit(clone, "digest without size", fixture.path,
+                     playable.RIGHTS_INVENTORY.as_posix(), playable.HISTORY_ALLOWLIST.as_posix())
+        self.assertTrue(any("does not hold the recorded byte count" in error for error in errors()), errors())
+
+        # A digest mismatch (allowlist pin does not match the current inventory item) fails closed.
+        reset()
+        self._set_allowlist_row(clone, fixture.path, pin="0" * 64)
+        self._commit(clone, "wrong pin", playable.HISTORY_ALLOWLIST.as_posix())
+        self.assertTrue(errors())
+        self.assertIn(fixture.path, errors()[0])
+
+        # A non-allowlisted absent row fails closed.
+        reset()
+        self._write_allowlist(clone, [], fixture.base)
+        self._commit(clone, "drop allowlist row", playable.HISTORY_ALLOWLIST.as_posix())
+        self.assertTrue(errors())
+        self.assertIn(fixture.path, errors()[0])
+
+        # A malformed revision fails before any Git call.
+        reset()
+        items = self._read_inventory(clone)
+        items[0]["source_revision"] = "not-a-revision"
+        self._write_inventory(clone, items)
+        self._commit(clone, "malformed revision", playable.RIGHTS_INVENTORY.as_posix())
+        self.assertTrue(any("is not 40 hex" in error for error in errors()), errors())
+
+        # A descendant revision is never tolerated; the helper and the gate's non-ancestor path agree.
+        self._git(fixture.repo, "checkout", "-q", "-b", "future", "main")
+        (fixture.repo / "future.txt").write_text("future\n", encoding="utf-8")
+        future = self._commit(fixture.repo, "future", "future.txt")
+        self.assertEqual(playable._revision_relation(fixture.repo, future, "main"), "descendant")
+        self._git(fixture.repo, "checkout", "-q", "main")
+        items = self._read_inventory(fixture.repo)
+        items[0]["source_revision"] = future
+        self._write_inventory(fixture.repo, items)
+        self._commit(fixture.repo, "cite future", playable.RIGHTS_INVENTORY.as_posix())
+        descendant_errors = playable.rights_revision_errors(fixture.repo, fixture.repo, "HEAD")
+        self.assertTrue(any("is not an ancestor of the checked head" in error for error in descendant_errors),
+                        descendant_errors)
+
+    def test_post_squash_added_rights_row_is_tolerated_only_when_it_matches_the_inventory(self) -> None:
+        fixture = self._pin_only_fixture()
+        clone = fixture.clone
+        self._git(clone, "checkout", "-q", "-b", "later")
+
+        def reset() -> None:
+            self._git(clone, "checkout", "-q", "-B", "later", "main")
+
+        def run() -> tuple[int, str, str]:
+            return self._run_playable_cli(clone, "--history-allowlist", "ci", "--base", "main")
+
+        def add_row(text: bytes) -> str:
+            path = "tests/added.c"
+            (clone / path).write_bytes(text)
+            item = {
+                "path": path, "sha256": hashlib.sha256(text).hexdigest(), "bytes": len(text),
+                "kind": "test", "license": "MIT", "rights": "original",
+                "source_revision": "0" * 40, "provenance": "added fixture", "notice": "LICENSE",
+            }
+            items = self._read_inventory(clone)
+            items.append(item)
+            self._write_inventory(clone, items)
+            revision = self._commit(clone, "add rights file", path, playable.RIGHTS_INVENTORY.as_posix())
+            item["source_revision"] = revision
+            items[-1] = item
+            self._write_inventory(clone, items)
+            self._commit(clone, "bind added row", playable.RIGHTS_INVENTORY.as_posix())
+            document = json.loads((clone / playable.HISTORY_ALLOWLIST).read_text(encoding="utf-8"))
+            document["rows"].append({"kind": "rights", "key": path, "revision": revision,
+                                     "pin": playable._canonical_digest(item)})
+            (clone / playable.HISTORY_ALLOWLIST).write_text(
+                json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self._commit(clone, "add allowlist row", playable.HISTORY_ALLOWLIST.as_posix())
+            return revision
+
+        # The added row passes when its revision, pin and checked-head bytes match the inventory item.
+        reset()
+        add_row(b"added rights bytes\n")
+        status, out, err = run()
+        self.assertEqual(status, 0, f"{out}\n{err}")
+        self.assertIn("post-squash rights-row edit tolerated", out)
+        self.assertIn("tests/added.c", out)
+
+        # A wrong pin fails closed.
+        reset()
+        add_row(b"added rights bytes\n")
+        self._set_allowlist_row(clone, "tests/added.c", pin="0" * 64)
+        self._commit(clone, "wrong added pin", playable.HISTORY_ALLOWLIST.as_posix())
+        self.assertEqual(run()[0], 1)
+
+        # A checked-head byte mismatch fails closed.
+        reset()
+        add_row(b"added rights bytes\n")
+        (clone / "tests/added.c").write_bytes(b"drifted added bytes\n")
+        self._commit(clone, "drift added file", "tests/added.c")
+        self.assertEqual(run()[0], 1)
+
+        # A non-rights delta fails closed.
+        reset()
+        add_row(b"added rights bytes\n")
+        document = json.loads((clone / playable.HISTORY_ALLOWLIST).read_text(encoding="utf-8"))
+        document["rows"].append({"kind": "reviewed_revision", "key": "04-REVIEW.md",
+                                 "revision": fixture.base, "pin": "0" * 64})
+        (clone / playable.HISTORY_ALLOWLIST).write_text(
+            json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self._commit(clone, "non-rights delta", playable.HISTORY_ALLOWLIST.as_posix())
+        self.assertEqual(run()[0], 1)
+
+        # A removed rights row fails closed.
+        reset()
+        document = json.loads((clone / playable.HISTORY_ALLOWLIST).read_text(encoding="utf-8"))
+        document["rows"] = [row for row in document["rows"] if row["key"] != fixture.manifest_path]
+        (clone / playable.HISTORY_ALLOWLIST).write_text(
+            json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self._commit(clone, "removed rights row", playable.HISTORY_ALLOWLIST.as_posix())
+        self.assertEqual(run()[0], 1)
 
     def test_private_identity_bytes_in_an_archive_are_found_without_echoing_values(self) -> None:
         private_path = "/".join(("", "Us" + "ers", "synthetic-person", "MVS", "rom.zip"))

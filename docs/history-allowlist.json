@@ -122,6 +122,12 @@
       "revision": "8f3791162b931709357895e5e274890799e11685"
     },
     {
+      "key": "tests/libretro/test_frontend_registration.py",
+      "kind": "rights",
+      "pin": "b25942213b19a7786a67e5aa86d1ee2b50f52f4956908ca3d560dc0d01fbae88",
+      "revision": "a47cabf2c7e8628c3cc3b715b9e2538642a18e64"
+    },
+    {
       "key": "tests/sdk/collect_lf_evidence.py",
       "kind": "rights",
       "pin": "d8dc5031ed59212642c1c81204fe1aa6a8d233191b540537b57e72ad3dc25108",
