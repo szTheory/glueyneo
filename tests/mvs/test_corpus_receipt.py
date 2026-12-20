@@ -246,6 +246,9 @@ class PlanValidationTests(unittest.TestCase):
         runner.validate_plan(plan)
         self.assertEqual(runner.plan_sha256(plan),
                          runner.plan_sha256(json.loads(json.dumps(plan))))
+        runner.validate_plan(_plan(
+            sound_windows="music:0-1", audio_required=True,
+            video_required=False, capture_frames=None))
 
     def test_unknown_and_missing_fields_are_rejected(self) -> None:
         plan = _plan()
@@ -271,6 +274,8 @@ class PlanValidationTests(unittest.TestCase):
              "sound_windows": None, "capture_frames": None},
             {"frame_inputs": "0:0x"},
             {"sound_windows": "music:0"},
+            {"sound_windows": "music:2-3"},
+            {"sound_windows": "music:1-0"},
         ):
             with self.subTest(override=override):
                 with self.assertRaises(runner.PlanError):

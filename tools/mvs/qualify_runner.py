@@ -274,6 +274,11 @@ def validate_plan(plan: dict[str, Any]) -> None:
             raise PlanError("sound_windows is not a bounded window list")
         if active is None:
             raise PlanError("sound_windows requires active_frames")
+        for window in sound_windows.split(","):
+            _name, _, span = window.partition(":")
+            first, _, last = span.partition("-")
+            if not 0 <= int(first) <= int(last) < active:
+                raise PlanError("sound_windows span is outside active_frames")
     if not _is_bool(plan["video_required"]) or not _is_bool(plan["audio_required"]):
         raise PlanError("video_required and audio_required must be booleans")
     if plan["video_required"] and active is not None and not captures:
