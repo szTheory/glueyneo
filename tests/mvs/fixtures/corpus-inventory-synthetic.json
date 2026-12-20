@@ -1,12 +1,16 @@
 {
   "schema": "mvs-corpus-inventory/v1",
-  "inventory_id": "0fc6b3731c384e1d77b2a5dae72e6b05aa952a4564e3dc5950cd8b38e3ab643c",
+  "inventory_id": "d2577cf23b47c39de32e015642ea56350d00503b858a575d7a7a1cbd73b79b03",
   "frozen_at": "2026-12-20",
-  "denominator": 1,
+  "denominator": 2,
   "titles": [
     {
       "opaque_id": "t-0001",
       "public_set_id": "mslugx"
+    },
+    {
+      "opaque_id": "t-0002",
+      "public_set_id": null
     }
   ]
 }

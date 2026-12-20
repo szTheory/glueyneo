@@ -11,6 +11,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import sys
 import tempfile
@@ -117,7 +118,7 @@ class EndToEndCorpusTests(unittest.TestCase):
             aggregate_path=directory / "aggregate.json")
         return inventory, overlay, scratch, result
 
-    def test_one_title_runs_end_to_end(self) -> None:
+    def test_indexed_titles_run_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory(prefix="corpus-run-") as temp:
             directory = Path(temp)
             inventory, _overlay, scratch, result = self._run(directory)
@@ -170,6 +171,176 @@ class EndToEndCorpusTests(unittest.TestCase):
             second_result = self._run(Path(second))[3]
         self.assertEqual(corpus.canonical_json_bytes(first_result.aggregate),
                          corpus.canonical_json_bytes(second_result.aggregate))
+
+
+class BindingTests(unittest.TestCase):
+    """The overlay must bind exactly to the frozen index."""
+
+    def setUp(self) -> None:
+        self.inventory = corpus.load_inventory(INVENTORY_FIXTURE)
+        self.overlay = corpus.load_overlay(OVERLAY_FIXTURE)
+
+    @staticmethod
+    def _copy(value: dict) -> dict:
+        return json.loads(json.dumps(value))
+
+    def test_missing_and_extra_overlay_entries_are_rejected(self) -> None:
+        missing = self._copy(self.overlay)
+        del missing["titles"]["t-0001"]
+        with self.assertRaises(corpus.OverlayError):
+            corpus.validate_overlay(missing, self.inventory)
+        extra = self._copy(self.overlay)
+        extra["titles"]["t-9999"] = {"game": "game.zip", "bios": "bios.zip",
+                                     "plan": None}
+        with self.assertRaises(corpus.OverlayError):
+            corpus.validate_overlay(extra, self.inventory)
+
+    def test_overlay_inventory_id_must_match(self) -> None:
+        mismatch = self._copy(self.overlay)
+        mismatch["inventory_id"] = "0" * 64
+        with self.assertRaises(corpus.OverlayError):
+            corpus.validate_overlay(mismatch, self.inventory)
+
+    def test_overlay_entry_fields_are_exact(self) -> None:
+        broken = self._copy(self.overlay)
+        del broken["titles"]["t-0001"]["bios"]
+        with self.assertRaises(corpus.OverlayError):
+            corpus.validate_overlay(broken, self.inventory)
+
+    def test_duplicate_opaque_ids_and_changed_denominator_are_rejected(self) -> None:
+        duplicate = self._copy(self.inventory)
+        duplicate["titles"].append(dict(duplicate["titles"][0]))
+        duplicate["inventory_id"] = corpus.inventory_digest(duplicate["titles"])
+        with self.assertRaises(corpus.InventoryError):
+            corpus.validate_inventory(duplicate)
+        changed = self._copy(self.inventory)
+        changed["denominator"] += 1
+        with self.assertRaises(corpus.InventoryError):
+            corpus.validate_inventory(changed)
+        digest = self._copy(self.inventory)
+        digest["inventory_id"] = "0" * 64
+        with self.assertRaises(corpus.InventoryError):
+            corpus.validate_inventory(digest)
+
+
+class WorkerTests(unittest.TestCase):
+    """Two workers by default, a bounded override, never the CPU count."""
+
+    def test_worker_count_defaults_to_two_and_accepts_a_bounded_override(self) -> None:
+        self.assertEqual(corpus.resolve_workers(None), 2)
+        self.assertEqual(corpus.resolve_workers(1), 1)
+        self.assertEqual(corpus.resolve_workers(3), 3)
+        for bad in (0, -1, corpus.MAX_WORKERS + 1, True, 2.0, "2"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(corpus.CorpusError):
+                    corpus.resolve_workers(bad)
+
+    def test_concurrency_is_never_inferred_from_the_cpu_count(self) -> None:
+        self.assertNotIn("cpu_count", inspect.getsource(corpus))
+
+
+class DecodeCellTests(unittest.TestCase):
+    def test_decode_cell_is_one_pure_function_of_the_opcode(self) -> None:
+        self.assertEqual(corpus.decode_cell(0x4E71), "4:1:6")
+        self.assertEqual(corpus.decode_cell(0x7000), "7:0:0")
+        self.assertEqual(corpus.decode_cell(0x4E71), corpus.decode_cell(0x4E71))
+        for opcode in (0x0000, 0xFFFF):
+            with self.subTest(opcode=opcode):
+                self.assertRegex(corpus.decode_cell(opcode),
+                                 r"^[0-9]{1,2}:[0-9]:[0-9]$")
+        for bad in (-1, 0x10000, True, 1.0):
+            with self.subTest(bad=bad):
+                with self.assertRaises(corpus.CorpusError):
+                    corpus.decode_cell(bad)
+
+
+class DedupTests(unittest.TestCase):
+    """Faults collapse by the full key and stay deterministic."""
+
+    def _workspace(self, directory: Path) -> tuple[dict, dict]:
+        (directory / "game.zip").write_bytes(b"")
+        (directory / "bios.zip").write_bytes(b"")
+        (directory / "plan.json").write_bytes(
+            runner.canonical_json_bytes(_plan()))
+        return (_load_fixture(INVENTORY_FIXTURE),
+                _load_fixture(OVERLAY_FIXTURE))
+
+    def _run(self, directory: Path, opcodes: dict[str, int], *,
+             workers: int = 1):
+        inventory, overlay = self._workspace(directory)
+        scratch = directory / "scratch"
+        scratch.mkdir()
+
+        def qualify(plan, *, plan_digest, game, bios, set_ref):
+            kind = "public" if set_ref["kind"] == "public" else "local"
+            return _fault_receipt(plan, opcode=opcodes[kind], set_ref=set_ref)
+
+        return corpus.run_corpus(
+            inventory, overlay, directory, importer=Path("unused"),
+            qualifier=Path("unused"), core=Path("unused"), catalog=None,
+            repo_root=ROOT, workers=workers, scratch_parent=scratch,
+            matrix_dir=directory / "matrix", qualify=qualify)
+
+    def test_same_fault_collapses_to_one_cell_row_with_a_count(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-dedup-") as temp:
+            result = self._run(Path(temp), {"public": 0x4E71, "local": 0x4E71})
+        rows = result.aggregate["decode_cells"]
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["classification"], "unsupported_cpu_encoding")
+        self.assertEqual(row["cell"], "4:1:6")
+        self.assertEqual(row["ea_class"], 6)
+        self.assertEqual(row["family"], "unknown")
+        self.assertEqual(row["width"], 0)
+        self.assertEqual(row["count"], 2)
+        self.assertEqual(row["public_set_ids"], ["mslugx"])
+        self.assertEqual(row["anonymous_count"], 1)
+
+    def test_distinct_cells_stay_separate_and_sorted(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-dedup-") as temp:
+            result = self._run(Path(temp), {"public": 0x4E71, "local": 0x7000})
+        rows = result.aggregate["decode_cells"]
+        self.assertEqual([row["cell"] for row in rows], ["4:1:6", "7:0:0"])
+        self.assertEqual([row["count"] for row in rows], [1, 1])
+        self.assertEqual([row["public_set_ids"] for row in rows],
+                         [["mslugx"], []])
+
+    def test_ordering_is_deterministic_across_completion_order(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="corpus-dedup-a-") as first, \
+                tempfile.TemporaryDirectory(prefix="corpus-dedup-b-") as second:
+            first_result = self._run(
+                Path(first), {"public": 0x4E71, "local": 0x7000}, workers=2)
+            second_result = self._run(
+                Path(second), {"public": 0x4E71, "local": 0x7000}, workers=2)
+        self.assertEqual(corpus.canonical_json_bytes(first_result.aggregate),
+                         corpus.canonical_json_bytes(second_result.aggregate))
+
+    def test_worker_failure_cancels_and_cleans_up(self) -> None:
+        calls: list[dict] = []
+
+        def failing(plan, *, plan_digest, game, bios, set_ref):
+            calls.append(set_ref)
+            raise corpus.CorpusError("simulated child failure")
+
+        with tempfile.TemporaryDirectory(prefix="corpus-failure-") as temp:
+            directory = Path(temp)
+            inventory, overlay = self._workspace(directory)
+            scratch = directory / "scratch"
+            scratch.mkdir()
+            with self.assertRaises(corpus.CorpusError):
+                corpus.run_corpus(
+                    inventory, overlay, directory, importer=Path("unused"),
+                    qualifier=Path("unused"), core=Path("unused"),
+                    catalog=None, repo_root=ROOT, workers=1,
+                    scratch_parent=scratch,
+                    matrix_dir=directory / "matrix", qualify=failing)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(list(scratch.iterdir()), [])
+            matrix = json.loads((directory / "matrix" / "matrix.json").read_text(
+                encoding="utf-8"))
+            self.assertEqual(matrix["titles"], [])
+            self.assertEqual(len(matrix["errors"]), 1)
+            self.assertEqual(matrix["errors"][0]["opaque_id"], "t-0001")
 
 
 def main() -> int:

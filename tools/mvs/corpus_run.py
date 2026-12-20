@@ -31,6 +31,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -689,22 +690,33 @@ def run_corpus(inventory: dict[str, Any], overlay: dict[str, Any],
     records: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, str]] = []
 
+    cancelled = threading.Event()
+
+    def task(opaque: str) -> dict[str, Any]:
+        if cancelled.is_set():
+            raise CorpusError("corpus run cancelled after a worker failure")
+        try:
+            return run_title(
+                titles[opaque], entries[opaque], overlay_dir,
+                importer=importer, qualifier=qualifier, core=core,
+                catalog=catalog, repo_root=repo_root,
+                scratch_parent=scratch_parent, scratch_paths=scratch_paths,
+                qualify=qualify)
+        except BaseException:
+            cancelled.set()
+            raise
+
     pool = ThreadPoolExecutor(max_workers=worker_count)
     try:
-        futures = {
-            pool.submit(run_title, titles[opaque], entries[opaque],
-                        overlay_dir, importer=importer, qualifier=qualifier,
-                        core=core, catalog=catalog, repo_root=repo_root,
-                        scratch_parent=scratch_parent,
-                        scratch_paths=scratch_paths, qualify=qualify): opaque
-            for opaque in sorted(titles)
-        }
+        futures = {pool.submit(task, opaque): opaque
+                   for opaque in sorted(titles)}
         for future in as_completed(futures):
             opaque = futures[future]
             try:
                 records[opaque] = future.result()
             except Exception as error:  # noqa: BLE001 - fail closed on any worker error
                 errors.append({"opaque_id": opaque, "error": str(error)})
+                cancelled.set()
                 for pending in futures:
                     pending.cancel()
                 break
