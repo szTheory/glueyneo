@@ -786,6 +786,95 @@ def check_corpus_ownership_and_lane_inventory() -> None:
         expect(required in testing, f"corpus ownership documentation omitted: {required}")
 
 
+def check_synthetic_lane_aggregate(revision: str, public_content_cases: int,
+                                   public_content_assertions: int) -> None:
+    """Prove skipped, missing, and cancelled lanes fail the aggregate closed."""
+    def lane_rows():
+        rows = []
+        for lane in evidence.PULL_REQUEST_MATRIX_LANES:
+            os_name, compiler_ids, architectures = evidence.MATRIX_LANE_IDENTITY[lane]
+            rows.append({
+                "lane": lane, "compiler": {"id": next(iter(compiler_ids)), "version": "18.1"},
+                "sdk": {"name": "test-sdk", "version": "1.0"},
+                "os_image": {"Linux": "ubuntu-test", "Darwin": "macos-test",
+                             "Windows": "windows-test"}[os_name],
+                "os": os_name, "architecture": next(iter(architectures)),
+                "configuration": "Debug", "source_revision": revision,
+                "working_tree_dirty": False,
+                "build_identity": {"cmake": "3.31", "generator": "Ninja 1.13",
+                                   "fixture_sha256": "b" * 64},
+                "outcome": "pass", "assertions": 3, "duration_seconds": 6.0,
+                "cold_build_seconds": 1.0, "runner_id": f"runner-{lane}",
+                "runner_minutes": 0.1,
+            })
+        return rows
+
+    def aggregate_results():
+        return {
+            "classify": "success", "matrix": "success", "public-content": "success",
+            "source_revision": revision,
+            "public_content_receipt": {
+                "schema_version": 1, "suite": "public-content",
+                "source_revision": revision, "working_tree_dirty": False,
+                "lane_count": 1, "assertion_count": public_content_assertions,
+                "assertion_count_basis": "unittest.TestCase assertion/fail method calls",
+                "control_cases": public_content_cases,
+                "outcome": "pass", "detector_negative_only": True,
+                "artifact_verified": True, "matrix_logs_verified": True,
+                "coverage": {"logs_supplied": 6},
+            },
+        }
+
+    def aggregate(rows, results, *, drop_lane=None):
+        with tempfile.TemporaryDirectory(prefix="ci-synthetic-lanes-") as temp:
+            matrix_dir = Path(temp)
+            for row in rows:
+                if row["lane"] == drop_lane:
+                    continue
+                (matrix_dir / f"{row['lane']}.json").write_bytes(evidence.canonical_bytes(row))
+            plan = {"selected_jobs": sorted(policy.REQUIRED_JOBS)}
+            return policy.assemble_aggregate(results, plan, matrix_dir)
+
+    baseline = aggregate(lane_rows(), aggregate_results())
+    expect(baseline["outcome"] == "pass", "baseline synthetic lanes must pass")
+
+    skipped_rows = lane_rows()
+    skipped_rows[0]["outcome"] = "skipped"
+    skipped_rows[0]["reason"] = "synthetic skipped lane"
+    skipped = aggregate(skipped_rows, aggregate_results())
+    expect(skipped["outcome"] == "fail" and
+           "one or more required matrix lanes are failed or untested" in skipped["issues"],
+           "a skipped matrix lane must fail the aggregate")
+
+    missing = aggregate(lane_rows(), aggregate_results(),
+                        drop_lane=lane_rows()[0]["lane"])
+    expect(missing["outcome"] == "fail" and
+           "matrix receipts failed validation: matrix-missing-lane" in missing["issues"],
+           "a missing matrix lane artifact must fail the aggregate")
+
+    cancelled_job = aggregate_results()
+    cancelled_job["matrix"] = "cancelled"
+    job_cancelled = aggregate(lane_rows(), cancelled_job)
+    expect(job_cancelled["outcome"] == "fail" and
+           "required job did not succeed: matrix (cancelled)" in job_cancelled["issues"],
+           "a cancelled matrix job must fail the aggregate")
+
+    cancelled_rows = lane_rows()
+    cancelled_rows[0]["outcome"] = "cancelled"
+    try:
+        evidence.build_matrix_report(cancelled_rows,
+                                     required_lanes=evidence.PULL_REQUEST_MATRIX_LANES)
+    except evidence.EvidenceError as error:
+        expect(error.reason == "matrix-outcome-invalid",
+               "a lane-level cancelled outcome must be rejected as matrix-outcome-invalid")
+    else:
+        raise AssertionError("a lane-level cancelled outcome must not validate")
+    lane_cancelled = aggregate(cancelled_rows, aggregate_results())
+    expect(lane_cancelled["outcome"] == "fail" and
+           "matrix receipts failed validation: matrix-outcome-invalid" in lane_cancelled["issues"],
+           "a lane-level cancelled outcome must fail the aggregate")
+
+
 def main() -> int:
     hosted = sys.argv[1:] == ["--hosted"]
     if sys.argv[1:] and not hosted:
@@ -962,8 +1051,15 @@ def main() -> int:
         "produce-public-content", "SDK_SOURCE_REVISION", "SDK_HISTORY_BASE",
         "--history-base", "public-content-receipt.json",
         "tests/workflow/test_ci_policy.py --hosted",
+        "cancel-in-progress: true",
+        "github.event.pull_request.number || github.ref",
+        "needs: classify", "needs: [classify, matrix, public-content]",
     ):
         expect(required in workflow, f"workflow omitted required contract: {required}")
+    expect(workflow.index("\n  classify:\n") < workflow.index("\n  matrix:\n"),
+           "classify must remain ahead of the matrix early-signal job")
+    expect(workflow.index("\n  public-content:\n") < workflow.index("\n  ci-policy:\n"),
+           "public-content must remain ahead of the ci-policy aggregate")
     expect("if: matrix.lane == 'linux-clang-fuzz'" in workflow,
            "frontend callback suite must run in the fuzz lane")
     expect(workflow.count("python3 tools/verify_sdk.py --suite frontend") == 1,
@@ -1112,6 +1208,7 @@ def main() -> int:
         }
         expect(policy.assemble_aggregate(docs_only, docs_plan, matrix_dir)["outcome"] == "pass",
                "documented classifier skip must pass only with positive docs evidence")
+    check_synthetic_lane_aggregate(revision, public_content_cases, public_content_assertions)
     check_frontend_lane_contract()
     check_corpus_ownership_and_lane_inventory()
     print("PASS: hosted CI policy contracts" if hosted else
