@@ -30,7 +30,10 @@ MAX_SOURCE_FILES = 50_000
 BLOCK_SIZE = 1024 * 1024
 SOURCE_PATHS = (
     ".release-please-manifest.json", "CMakeLists.txt", "CMakePresets.json",
-    "LICENSE", "README.md", "cmake", "docs", "examples",
+    "LICENSE", "README.md", "cmake",
+    "corpus/baseline", "corpus/coverage", "corpus/generated",
+    "corpus/inventory", "corpus/manifests", "corpus/schema",
+    "docs", "examples",
     "experiments/owned_cpu", "fixtures/diagnostic", "include", "src",
     "tests", "third_party/unity", "third_party/libretro", "third_party/zlib",
     "third_party/chips", "third_party/ymfm", "tools/diagnostic", "tools/release_manifest.py",
@@ -38,7 +41,10 @@ SOURCE_PATHS = (
 )
 # Repository publication includes workflow and release configuration even
 # though the SDK source archive intentionally has a narrower file set.
-REPOSITORY_PATHS = SOURCE_PATHS + (".github/workflows", "release-please-config.json", ".gitattributes")
+# `corpus/source` is scanned for publication but excluded from the release
+# source archive; its generated outputs are tracked and shipped instead.
+REPOSITORY_PATHS = SOURCE_PATHS + (
+    ".github/workflows", "release-please-config.json", ".gitattributes", "corpus/source")
 TEST_SOURCE_PATHS = frozenset({
     "tests/cmake/test_state_test_metadata.py",
     "tests/consumers/CMakeLists.txt", "tests/consumers/check_package.py",

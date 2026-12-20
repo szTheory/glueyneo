@@ -262,10 +262,31 @@ file, in addition to fixture recipes with separate provenance.
     {"path":"tests/sdk/test_lf_harness_process.py","sha256":"3d57d9ce7b72854ad78d03123aca7437693af9fdd41b9b8e7492f12e3eb24cb3","bytes":26924,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"3778775820f2da3fead144376eb06957bf805ad2","provenance":"original Glueyneo test and harness work","notice":"LICENSE"},
     {"path":"tests/sdk/test_libfuturo_contract_conformance.py","sha256":"b143968744bcc7f67e4225a6972c12ecc60bbee42fe6e8aa89d521e433626686","bytes":22226,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"431ef40f0d99df6ff28bf8c5cd875293741b6f85","provenance":"original Glueyneo test and harness work","notice":"LICENSE"},
     {"path":"tests/sdk/test_libfuturo_contract_diff.py","sha256":"d08a27a14b8e627b353586faac79c2a6082045fbd9ddc7970cdefe0fcb66b52b","bytes":6668,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"0175d7326d0fa653ceac635a4c9032c671efe5b4","provenance":"original Glueyneo test and harness work","notice":"LICENSE"},
-    {"path":"tests/sdk/test_libfuturo_link_audit.py","sha256":"549e71e7180ada3c6b26d99895ea27d363edf89861f93c5ab3e94f900547a484","bytes":11150,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"11303e05edc33f038c3cbe213befeee274ba6417","provenance":"original Glueyneo test and harness work","notice":"LICENSE"}
+    {"path":"tests/sdk/test_libfuturo_link_audit.py","sha256":"549e71e7180ada3c6b26d99895ea27d363edf89861f93c5ab3e94f900547a484","bytes":11150,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"11303e05edc33f038c3cbe213befeee274ba6417","provenance":"original Glueyneo test and harness work","notice":"LICENSE"},
+    {"path":"tests/mvs/golden_set_tables_v1.h","sha256":"16a3737d4d8078f6d6b1f3e76faa259ea77531b9d0def1220013bbdc5378fef9","bytes":8158,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"2d9d3b60db43f704ce223bd6ecd79fd2283d84a9","provenance":"original Glueyneo corpus compatibility golden capture","notice":"LICENSE"},
+    {"path":"tests/mvs/test_corpus_tables.c","sha256":"757aa56c53568e46d3d5b6d3eb4b7b4494cfa88b941f8192bc7ed5e1c048987c","bytes":6533,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"2d9d3b60db43f704ce223bd6ecd79fd2283d84a9","provenance":"original Glueyneo test work","notice":"LICENSE"},
+    {"path":"tests/mvs/test_corpus_manifest.py","sha256":"19e980627d737f370c85139e9b3477c72cdb3011305d6998d8f17caa3d81ab84","bytes":17397,"kind":"source","license":"MIT","rights":"affirmative","source_revision":"2d9d3b60db43f704ce223bd6ecd79fd2283d84a9","provenance":"original Glueyneo test work","notice":"LICENSE"}
   ]
 }
 ```
+
+## Corpus metadata
+
+The versioned MVS corpus manifests, generated C tables and `GNSET` descriptor
+are derived from pinned public MAME metadata vendored under
+`corpus/source/mame-31e52312/`. `hash/neogeo.xml` is CC0-1.0 at revision
+`31e52312c59e4d60d70235118bcbccd220f5232e`; `neogeo-shared-rows.txt` is a
+verbatim BSD-3-Clause declaration extraction from the same revision's
+`src/mame/snk/neogeo.cpp`, with the upstream author contact removed to satisfy
+the publication rules. `corpus/source/PROVENANCE.md` records both full-file
+SHA-256 digests, the extraction commands and the statement that neither file is
+a redistribution grant for game or BIOS media. The generated manifests and
+catalog contain only public member identities (name, size, CRC-32, SHA-1) and
+the pinned source digests; they contain no private paths, archive bytes or
+private media hashes. `corpus/source` is scanned for publication but excluded
+from the release source archive; the generated outputs are shipped. The three
+new `tests/mvs/` files are original Glueyneo work under the repository MIT
+license and are recorded in the inventory below.
 
 ## Unknown and excluded material
 

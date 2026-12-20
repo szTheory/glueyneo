@@ -1150,6 +1150,29 @@ if(GLUEYNEO_BUILD_TESTS)
   add_test(NAME mvs_bundle COMMAND mvs_bundle_test)
   set_tests_properties(mvs_bundle PROPERTIES LABELS "mvs" TIMEOUT 60)
 
+  # Corpus data contract: the generated C tables must equal the golden legacy
+  # arrays field-for-field, and the manifests/GNSET must regenerate
+  # byte-identically. The compiled test is pure data comparison and is not part
+  # of the sanitizer label set.
+  add_executable(corpus_tables_test tests/mvs/test_corpus_tables.c)
+  target_include_directories(corpus_tables_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs
+    ${CMAKE_CURRENT_SOURCE_DIR}/corpus/generated)
+  target_compile_features(corpus_tables_test PRIVATE c_std_17)
+  set_target_properties(corpus_tables_test PROPERTIES
+    C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(MSVC)
+    target_compile_options(corpus_tables_test PRIVATE /W4 /WX /UNDEBUG)
+  else()
+    target_compile_options(corpus_tables_test PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+  endif()
+  add_test(NAME corpus_tables COMMAND corpus_tables_test)
+  add_test(NAME corpus_manifest
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_manifest.py)
+  set_tests_properties(corpus_tables corpus_manifest PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 180)
+
   add_test(NAME mvs_synthetic_trace COMMAND mvs_test)
   set_tests_properties(mvs_synthetic_trace PROPERTIES
     LABELS "mvs;importer;guest;libretro" TIMEOUT 60)

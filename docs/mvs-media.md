@@ -2140,3 +2140,75 @@ exact access details. Successful selected continuation, audible output and
 Phase05 acceptance remain unqualified. The former observation-permission
 protocol is retired; current development follows
 [DEVELOPMENT.md](../.planning/milestones/ws-first-playable-game-2026-10-24/DEVELOPMENT.md).
+
+## Corpus data contract: manifests, generated tables and `GNSET` v1
+
+The five public set tables above are generated from pinned public MAME
+metadata. The hand-authored mapping is `corpus/sets.json`; every manifest, the
+C table include and the `GNSET` descriptor are derived from it and from
+`corpus/source/mame-31e52312/`. No artifact is hand-edited, and no network
+access is required at test time.
+
+### Source pin and licenses
+
+- `corpus/source/mame-31e52312/hash/neogeo.xml` — verbatim CC0-1.0 MAME hash
+  file at `31e52312c59e4d60d70235118bcbccd220f5232e` (861,653 bytes, SHA-256
+  `7a5336c9d4f337f2cc41a1171ac2a5fa9464662e59b2c1d1133bdbc27fe42402`).
+- `corpus/source/mame-31e52312/neogeo-shared-rows.txt` — verbatim BSD-3-Clause
+  extraction of `NEOGEO_BIOS`, `NEO_BIOS_AUDIO_128K` and `ROM_Y_ZOOM` from the
+  same pin's `src/mame/snk/neogeo.cpp`.
+- `corpus/source/PROVENANCE.md` records both digests, the extraction commands
+  and the no-redistribution statement. These are metadata licenses, not a grant
+  for game or BIOS media.
+
+### Manifest schema
+
+One canonical, path-free JSON manifest per set plus one shared BIOS manifest
+(`corpus/manifests/bios-europe-mvs-v2.json`) validate against
+`corpus/schema/mvs-set-manifest-v1.schema.json`. Fields are `schema`,
+`schema_version`, `kind`, `set_id`, `display_name`, `profile`, `provenance`,
+`bios_ref` (sets only), `regions` and `members`. Members carry `name`, `size`,
+`crc32`, `sha1`, `role`, `destination` and `transform`. Role and transform
+strings are pinned enums mapped to the host numeric values.
+
+`regions` is explicit and comes from the loaded members, not the XML
+`dataarea` size: `fixed`, `audio_program`, `audio_bios` and `y_zoom` are
+`0x20000`, the BIOS region is `0x80000`, and program/samples/sprites are the
+member sums. In particular `fixed` is `0x20000`, never the XML dataarea
+`0x40000`.
+
+### Generator commands
+
+```sh
+python3 tools/mvs/make_corpus.py generate
+python3 tools/mvs/make_corpus.py verify
+```
+
+`generate` writes the manifests, `corpus/generated/mvs_set_tables_v1.inc` and
+`corpus/generated/gnset-v1.bin`. `verify` regenerates every artifact into a
+temporary directory and compares bytes; it exits non-zero on any drift. The
+development-only `extract-source --from-upstream <mame-root>` re-derives the
+snapshot and asserts both full-file digests; CI never fetches.
+
+### Five-table oracle
+
+The compatibility oracle is the five `source_member` arrays in
+`src/host/mvs_archive.c`, captured verbatim in
+`tests/mvs/golden_set_tables_v1.h`. `tests/mvs/test_corpus_tables.c` compiles
+the golden capture and the generated include and compares every field of every
+row for MSX, LB2, Last Resort, Neo Bomberman, The Last Blade and the three
+shared BIOS/audio-BIOS/Y-zoom rows. It also pins the legacy candidate numbering:
+MSX 0, LB2 13, Last Resort 27, Neo Bomberman 36, The Last Blade 45, and BIOS
+0/1/2. `tests/mvs/test_corpus_manifest.py` additionally cross-checks the public
+role-size and member tables above against the manifests.
+
+### `GNSET` v1 layout
+
+`corpus/generated/gnset-v1.bin` is little-endian with fixed-width fields and no
+struct serialization. The 64-byte header carries magic `GNSET\0`, version `1`,
+zero flags, header size `64`, set/member/index/string counts, a probe budget of
+256 and a SHA-256 of the body. The body is the set records (44 bytes each), the
+member records (44 bytes each), a sorted `(size, CRC-32, member_index)` index
+(12 bytes each) and a deduplicated NUL-terminated string blob. The drift test
+pins the file digest and verifies the header bounds and body digest. The loader
+added by plan 23-02 rejects any magic, version, size, offset or digest mismatch.

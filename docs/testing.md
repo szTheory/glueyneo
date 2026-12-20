@@ -1648,3 +1648,27 @@ These checks touch no selected workload. Independent re-review cleared the
 compiler-runtime linkage and nested-allocation findings. Committed rights,
 history/content/security and owning-G3 evidence is recorded by the debug
 closeout separately; the earlier executed plan receipts remain immutable.
+
+## Corpus data lane
+
+Phase 23 adds two CTests to the `mvs` lane, both labelled `mvs;corpus` with a
+180-second bound:
+
+- `corpus_tables` compiles `tests/mvs/test_corpus_tables.c` against the verbatim
+  golden capture and the generated `corpus/generated/mvs_set_tables_v1.inc`,
+  then compares every field of all five compatibility tables plus the three
+  shared BIOS rows and pins the legacy candidate numbering.
+- `corpus_manifest` runs `tests/mvs/test_corpus_manifest.py`, which validates
+  every manifest against the versioned schema, checks canonical bytes and
+  byte-identical regeneration, runs the compiled table test, pins the `GNSET`
+  digest and header, cross-checks the public docs tables, enforces
+  `fixed = 0x20000`, and rejects path-like manifest content.
+
+The sanitizer lanes select an explicit `sdk_*` regex and do not collect either
+case, so `SANITIZER_EXPECTED_TESTS` stays at its current 13/3. The generator
+itself (`python3 tools/mvs/make_corpus.py verify`) is offline and reads only the
+tracked pinned snapshot. `corpus/source` is scanned for publication but is
+excluded from the release source archive; the generated outputs are shipped.
+
+The corpus-ownership `mvs` inventory count is unchanged in this plan. Plan
+23-05 raises it to the final 44 names after every new case is registered.
