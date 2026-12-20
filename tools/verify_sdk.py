@@ -167,7 +167,7 @@ FRONTEND_REQUIRED_CASES = frozenset({
     "libretro_mvs_retention", "libretro_frontend_observer",
     "qualification_frontend_smoke", "libretro_frontend_registration",
     "libretro_zip_adapter_contract", "mvs_media_contract", "mvs_import_contract",
-    "mvs_import_mutation", "mvs_failure_diagnostics", "mvs_import_fuzz_corpus",
+    "mvs_import_mutation", "mvs_failure_diagnostics",
 })
 FRONTEND_REQUIRED_COMMANDS = {
     "libretro_callback": ("libretro_callback_test", "public-playable.bin"),
@@ -201,16 +201,12 @@ FRONTEND_REQUIRED_COMMANDS = {
         "test_mvs_qualification.py", "--importer", "mvs_importer",
         "--failure-driver", "mvs_failure_driver", "--mode", "failure",
     ),
-    "mvs_import_fuzz_corpus": (
-        "test_mvs_qualification.py", "--importer", "mvs_importer",
-        "--fuzzer", "mvs_import_fuzz", "--mode", "fuzz",
-    ),
 }
 FRONTEND_CTEST_REGEX = (
     r"^libretro_(callback|audio_contract|mvs_state_contract|mvs_save_ram_contract|"
     r"mvs_state_rejection|mvs_retention|frontend_observer|frontend_registration|"
     r"zip_adapter_contract)$|^qualification_frontend_smoke$|"
-    r"^mvs_(media_contract|import_contract|import_mutation|failure_diagnostics|import_fuzz_corpus)$"
+    r"^mvs_(media_contract|import_contract|import_mutation|failure_diagnostics)$"
 )
 FRONTEND_PHASE_SOURCE_FILES = (
     ".github/workflows/ci.yml", ".github/workflows/release.yml", "CMakeLists.txt",
@@ -1333,7 +1329,7 @@ def validate_frontend_ci_contract(workflow_source: str) -> None:
     start = workflow_source.rfind("- name:", 0, occurrences[0].start())
     end = workflow_source.find("\n      - ", occurrences[0].end())
     block = workflow_source[start:end if end >= 0 else None]
-    required = ("if: matrix.lane == 'linux-clang'", "shell: bash", "python3 tools/verify_sdk.py --suite frontend")
+    required = ("if: matrix.lane == 'linux-clang-fuzz'", "shell: bash", "python3 tools/verify_sdk.py --suite frontend")
     if any(token not in block for token in required):
         raise VerificationError("CI frontend suite is not attached to the existing Linux clang matrix lane")
     if any(token in block for token in

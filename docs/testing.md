@@ -139,14 +139,16 @@ python3 tools/verify_sdk.py --suite frontend
 ```
 
 This entrypoint configures and builds `owned-debug`, checks the live CTest JSON
-for the nine required callback, state, save-RAM, observer, frontend-smoke, and
+for the 14 required callback, state, save-RAM, observer, frontend-smoke, and
 registration tests, runs the named registration mutations, selects only those
-nine CTests, and verifies the installed public exports. It rejects an empty,
+14 CTests, and verifies the installed public exports. It rejects an empty,
 partial, skipped, widened, or failed selection and binds the result to the
 current source/build identity. It does not run the broader native campaigns.
-The suite runs in the existing `linux-clang` matrix lane and uses its fail-safe
+The suite runs in the `linux-clang-fuzz` matrix lane and uses its fail-safe
 changed-path classifier; it adds no frontend app,
-private scene, local qualification input, or GUI action to public CI.
+private scene, local qualification input, or GUI action to public CI. The
+deterministic import corpus is owned by the fuzz suite in that lane, so the
+frontend selection no longer includes `mvs_import_fuzz_corpus`.
 
 The selected private MVS continuation route is a separate local macOS check.
 It requires the already-authorized local content and scene contract and keeps

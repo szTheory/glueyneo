@@ -117,7 +117,7 @@ jobs:
         shell: bash
         run: python3 tools/verify_sdk.py --suite save
       - name: Verify frontend callback boundary and recurring public registration
-        if: matrix.lane == 'linux-clang'
+        if: matrix.lane == 'linux-clang-fuzz'
         shell: bash
         env:
           CC: ${{ matrix.cc }}

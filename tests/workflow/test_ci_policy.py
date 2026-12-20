@@ -906,6 +906,10 @@ def main() -> int:
         "tests/workflow/test_ci_policy.py --hosted",
     ):
         expect(required in workflow, f"workflow omitted required contract: {required}")
+    expect("if: matrix.lane == 'linux-clang-fuzz'" in workflow,
+           "frontend callback suite must run in the fuzz lane")
+    expect(workflow.count("python3 tools/verify_sdk.py --suite frontend") == 1,
+           "frontend callback suite must run exactly once")
     platform = (ROOT / ".github/workflows/platform-regression.yml").read_text(encoding="utf-8")
     for required in ("schedule:", "workflow_dispatch:", "windows-msvc", "macos-appleclang",
                      "--suite matrix --lane windows-msvc", "--suite matrix --lane macos-appleclang"):
@@ -973,6 +977,10 @@ def main() -> int:
         "macOS 26.6.2 / Darwin", "25.6.0 / APFS",
     ):
         expect(required in testing, f"qualification documentation omitted: {required}")
+    expect("linux-clang-fuzz" in testing,
+           "testing guide must name the frontend fuzz lane")
+    expect("14 required" in testing,
+           "testing guide must state the 14-case frontend inventory")
     # Immutable Phase03 publication baseline; source archives need not ship the
     # later local download receipts to retain this documentation regression.
     published_source = "fdc241e0f554d61c7a270cad141fd51c2aa2b334"
