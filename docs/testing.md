@@ -895,9 +895,15 @@ design, and a voided row is strict, so `--check-docs` is the gate there). No
 history-independent staleness check was added (G8IN-01): after the squash an
 unrefreshed edit to a listed rights file already fails the tolerated branch's
 digest check, a refreshed row cites a main commit and is evaluated strictly, and
-an orphaned allowlist row is inert. The allowlist cannot be edited after the
-squash because `ci` mode refuses on squashed history, so a gate that failed on
-orphaned rows could never be satisfied. In the sanitized public checkout,
+an orphaned allowlist row is inert. After the squash `ci` mode tolerates exactly
+one pin-only edit, the `rights` row for `tests/fixture/rights-manifest.json`: the
+refreshed row must name the current rights-inventory item's `source_revision`,
+carry that item's canonical digest as its pin, and the committed manifest bytes
+at the checked head must hash to the item's `sha256` (CR-01). Every other delta
+still fails closed, and `check` and `write` stay strict. Apart from that one
+pin-only row, the allowlist cannot be edited after the squash because `ci` mode
+refuses on squashed history, so a gate that failed on orphaned rows could never
+be satisfied. In the sanitized public checkout,
 the private review, disposition and frontend receipt records are absent from
 both the checked commit and the working tree. There the generator omits those
 unavailable records, but still verifies every rights row strictly and emits
@@ -1480,10 +1486,14 @@ run waits for Phase 22 to merge. The release before row carries the recorded
 was 792 s.
 
 The measured after pull-request matrix lanes were all green. Its required
-`ci-policy` aggregate failed only because the post-squash history allowlist
-freshness check applies when the rights manifest changes and cannot regenerate
-a squashed history; that gate is recorded here, not relaxed. Exact numbers are
-in the private `22-CI-THROUGHPUT.json` receipt.
+`ci-policy` aggregate initially failed only because the post-squash history
+allowlist freshness check applies when the rights manifest changes and cannot
+regenerate on a squashed history. CR-01 is resolved by a CI-only tolerance that
+accepts exactly one pin-only rebind of the rights-manifest row when its revision
+and pin match the current rights inventory item and the checked-head manifest
+bytes hash to that item's `sha256`; every other delta still fails closed, and
+`check` and `write` stay strict. Exact numbers are in the private
+`22-CI-THROUGHPUT.json` receipt.
 
 ## Phase 05 Plan 05-32 inventory self-test repair
 
