@@ -1377,6 +1377,17 @@ if(GLUEYNEO_BUILD_TESTS)
   endif()
   glueyneo_apply_sdk_sanitizer(mvs_failure_driver)
 
+  # The generic runner drives the existing importer and qualifier processes and
+  # publishes one canonical receipt. The test compiles the synthetic identity
+  # importer itself; the qualifier and linked core come from this build.
+  add_test(NAME corpus_receipt
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mvs/test_corpus_receipt.py
+            --importer $<TARGET_FILE:mvs_importer>
+            --qualifier $<TARGET_FILE:mvs_qualify>
+            --core $<TARGET_FILE:glueyneo_runtime_static>)
+  set_tests_properties(corpus_receipt PROPERTIES
+    LABELS "mvs;corpus" TIMEOUT 300)
+
   add_executable(sdk_diagnostic tests/sdk/test_sdk.c tests/sdk/guest_fixture.c)
   target_include_directories(sdk_diagnostic PRIVATE tests/sdk src)
   target_compile_features(sdk_diagnostic PRIVATE c_std_17)

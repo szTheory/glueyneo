@@ -1,0 +1,540 @@
+#!/usr/bin/env python3
+"""End-to-end, canonicalization and classifier checks for the generic runner.
+
+The test drives the real ``mvs_importer`` (through the existing synthetic
+identity seam) and ``mvs_qualify`` processes over public synthetic archives,
+validates the canonical receipt, and exercises the one total classifier with
+an exhaustive token matrix and mutation controls. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools/mvs"))
+
+import qualify_runner as runner  # noqa: E402
+from tests.mvs.test_mvs_qualification import (  # noqa: E402
+    make_split_archives, test_identity_importer,
+)
+
+BUILD_NAMES = ("owned-debug-isolated", "owned-debug")
+CORE_NAMES = ("libglueyneo.a", "libglueyneo_runtime_static.a",
+              "glueyneo.lib", "glueyneo_runtime_static.lib")
+EXPLICIT = {"importer": None, "qualifier": None, "core": None}
+
+
+def _binary(directory: Path, name: str) -> Path | None:
+    for candidate in (directory / name, directory / (name + ".exe")):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _discover_build() -> tuple[Path, Path, Path] | None:
+    for name in BUILD_NAMES:
+        directory = ROOT / "build" / name
+        importer = _binary(directory, "mvs_importer")
+        qualifier = _binary(directory, "mvs_qualify")
+        core = next((directory / candidate for candidate in CORE_NAMES
+                     if (directory / candidate).is_file()), None)
+        if importer and qualifier and core:
+            return importer, qualifier, core
+    return None
+
+
+def _plan(**overrides: object) -> dict[str, object]:
+    plan: dict[str, object] = {
+        "schema": runner.PLAN_SCHEMA,
+        "active_frames": 2,
+        "frame_inputs": "0:0x20,1:0x0",
+        "capture_frames": [0, 1],
+        "sound_windows": None,
+        "video_advance_frames": 0,
+        "video_required": True,
+        "audio_required": False,
+    }
+    plan.update(overrides)
+    return plan
+
+
+def _fault(**overrides: object) -> dict[str, object]:
+    fault: dict[str, object] = {
+        "component": "main_cpu", "stage": "execute", "reason": "internal_failure",
+        "site": "main_execution", "site_valid": True,
+        "device_cause": "owned_cpu", "device_cause_valid": True,
+        "underlying_status": "owned_cpu_unsupported_opcode",
+        "underlying_status_valid": True,
+        "emulated_cycle": 12, "emulated_cycle_valid": True,
+        "completed_main_instructions": 3, "instruction_boundary_valid": True,
+        "pc": 0x100, "pc_valid": True, "opcode": 0x4E71, "opcode_valid": True,
+        "operation": "unknown", "address": 0, "width": 0,
+        "bus_access_valid": False,
+    }
+    fault.update(overrides)
+    return fault
+
+
+def _receipt(plan: dict[str, object], *, import_status: str = "ok",
+             exit_code: int = 0, load_status: str | None = "ok",
+             run_status: str | None = "active_frames_completed",
+             fault: dict[str, object] | None = None,
+             frames_completed: int | None = 2,
+             guest_executed: bool | None = True,
+             start_observed: bool | None = True,
+             video_frames: int = 2, video_nonzero: bool | None = True,
+             audio_generated: int | None = None,
+             audio_delivered: int | None = None) -> dict[str, object]:
+    active = plan["active_frames"]
+    return {
+        "schema": runner.RECEIPT_SCHEMA,
+        "plan_sha256": runner.plan_sha256(plan),
+        "set_ref": {"kind": "public", "id": "mslugx"},
+        "identities": {
+            "source_revision": "0" * 40,
+            "core_sha256": "1" * 64,
+            "catalog_sha256": "2" * 64,
+            "importer_sha256": "3" * 64,
+            "qualifier_sha256": "4" * 64,
+        },
+        "import": {"status": import_status, "exit_code": exit_code},
+        "load": {"status": load_status},
+        "run": {
+            "status": run_status,
+            "frames_requested": active if run_status is not None else None,
+            "frames_completed": (frames_completed
+                                 if run_status is not None else None),
+            "guest_executed": guest_executed if run_status is not None else None,
+            "start_observed": start_observed if run_status is not None else None,
+        },
+        "fault": fault,
+        "observations": {
+            "frames_completed": frames_completed if run_status is not None else None,
+            "video_frames": video_frames,
+            "video_nonzero": video_nonzero,
+            "audio_frames_generated": audio_generated,
+            "audio_frames_delivered": audio_delivered,
+            "start_observed": start_observed if run_status is not None else None,
+        },
+        "classification": "unknown",
+    }
+
+
+class ClassifierTests(unittest.TestCase):
+    """One table-driven function, exhaustive over every known token."""
+
+    def test_every_import_token_has_a_specific_class(self) -> None:
+        plan = _plan()
+        for token in sorted(runner.IMPORT_STATUSES - {"ok"}):
+            with self.subTest(token=token):
+                receipt = _receipt(plan, import_status=token, exit_code=1,
+                                   load_status=None, run_status=None,
+                                   frames_completed=None, guest_executed=None,
+                                   start_observed=None, video_frames=0,
+                                   video_nonzero=None)
+                self.assertNotEqual(runner.classify(receipt, plan), "unknown")
+
+    def test_every_load_token_has_a_specific_class(self) -> None:
+        plan = _plan()
+        for token in sorted(runner.LOAD_STATUSES):
+            with self.subTest(token=token):
+                receipt = _receipt(plan, load_status=token, run_status=None,
+                                   frames_completed=None, guest_executed=None,
+                                   start_observed=None, video_frames=0,
+                                   video_nonzero=None)
+                self.assertNotEqual(runner.classify(receipt, plan), "unknown")
+
+    def test_every_run_token_has_a_specific_class(self) -> None:
+        plan = _plan()
+        for token in sorted(runner.RUN_STATUSES):
+            with self.subTest(token=token):
+                fault = _fault() if token == "unsupported_guest_event" else None
+                receipt = _receipt(plan, run_status=token, fault=fault)
+                self.assertNotEqual(runner.classify(receipt, plan), "unknown")
+
+    def test_fault_field_rules(self) -> None:
+        plan = _plan()
+        cases = (
+            (_fault(), "unsupported_cpu_encoding"),
+            (_fault(component="board", stage="watchdog_reset",
+                    reason="internal_failure", site="board_watchdog_reset",
+                    device_cause="board_reset", underlying_status="unknown",
+                    underlying_status_valid=False, bus_access_valid=False,
+                    operation="unknown"), "board_fault"),
+            (_fault(reason="bus_failure", stage="bus_access", site="main_bus_read",
+                    device_cause="main_bus_callback", underlying_status="unknown",
+                    underlying_status_valid=False, operation="read", address=0x3C0000,
+                    width=2, bus_access_valid=True), "board_fault"),
+            (_fault(underlying_status="owned_cpu_host_fault"),
+             "host_fault"),
+            (_fault(underlying_status="owned_cpu_counter_overflow"),
+             "host_fault"),
+            (_fault(underlying_status="owned_cpu_address_error"),
+             "unknown"),
+        )
+        for fault, expected in cases:
+            with self.subTest(fault=fault["underlying_status"],
+                              reason=fault["reason"]):
+                receipt = _receipt(plan, run_status="unsupported_guest_event",
+                                   fault=fault)
+                self.assertEqual(runner.classify(receipt, plan), expected)
+
+    def test_video_and_audio_predicates(self) -> None:
+        video_plan = _plan(video_required=True)
+        audio_plan = _plan(video_required=False, capture_frames=None,
+                           audio_required=True, sound_windows="music:0-1")
+        cases = (
+            (_receipt(video_plan, video_nonzero=True), video_plan, "pass"),
+            (_receipt(video_plan, video_nonzero=False), video_plan, "video_gap"),
+            (_receipt(audio_plan, video_frames=0, video_nonzero=None,
+                      audio_generated=10, audio_delivered=10),
+             audio_plan, "pass"),
+            (_receipt(audio_plan, video_frames=0, video_nonzero=None,
+                      audio_generated=10, audio_delivered=0),
+             audio_plan, "audio_gap"),
+        )
+        for receipt, plan, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(runner.classify(receipt, plan), expected)
+
+    def test_mutating_one_token_changes_the_class(self) -> None:
+        plan = _plan()
+        base = _receipt(plan, import_status="malformed", exit_code=1,
+                        load_status=None, run_status=None, frames_completed=None,
+                        guest_executed=None, start_observed=None,
+                        video_frames=0, video_nonzero=None)
+        self.assertEqual(runner.classify(base, plan), "media_set_mismatch")
+        base["import"]["status"] = "bios_missing"
+        self.assertEqual(runner.classify(base, plan), "bios_mismatch")
+        base["import"]["status"] = "memory"
+        self.assertEqual(runner.classify(base, plan), "host_fault")
+
+        run = _receipt(plan, run_status="mvs_bus_access_fault")
+        self.assertEqual(runner.classify(run, plan), "board_fault")
+        run["run"]["status"] = "native_execution_error"
+        self.assertEqual(runner.classify(run, plan), "host_fault")
+        run["run"]["status"] = "guest_instruction_budget_exhausted"
+        self.assertEqual(runner.classify(run, plan), "budget_exhausted")
+
+    def test_mutating_one_fault_field_changes_the_class(self) -> None:
+        plan = _plan()
+        receipt = _receipt(plan, run_status="unsupported_guest_event",
+                           fault=_fault())
+        self.assertEqual(runner.classify(receipt, plan),
+                         "unsupported_cpu_encoding")
+        receipt["fault"]["underlying_status"] = "owned_cpu_host_fault"
+        self.assertEqual(runner.classify(receipt, plan), "host_fault")
+        receipt["fault"] = _fault(component="board")
+        self.assertEqual(runner.classify(receipt, plan), "board_fault")
+        receipt["fault"] = _fault(reason="bus_failure",
+                                  underlying_status="unknown",
+                                  underlying_status_valid=False)
+        self.assertEqual(runner.classify(receipt, plan), "board_fault")
+
+
+class PlanValidationTests(unittest.TestCase):
+    def test_valid_plan_and_canonical_digest(self) -> None:
+        plan = _plan()
+        runner.validate_plan(plan)
+        self.assertEqual(runner.plan_sha256(plan),
+                         runner.plan_sha256(json.loads(json.dumps(plan))))
+
+    def test_unknown_and_missing_fields_are_rejected(self) -> None:
+        plan = _plan()
+        plan["local_path"] = "game.zip"
+        with self.assertRaises(runner.PlanError):
+            runner.validate_plan(plan)
+        plan = _plan()
+        del plan["active_frames"]
+        with self.assertRaises(runner.PlanError):
+            runner.validate_plan(plan)
+
+    def test_bounds_and_exclusive_modes(self) -> None:
+        for override in (
+            {"active_frames": 0}, {"active_frames": 3601},
+            {"active_frames": None, "video_advance_frames": 601},
+            {"active_frames": 2, "video_advance_frames": 10},
+            {"active_frames": 2, "capture_frames": [2]},
+            {"active_frames": 2, "capture_frames": [1, 0]},
+            {"active_frames": 2, "capture_frames": [0] * 7},
+            {"active_frames": None, "frame_inputs": "0:0x20"},
+            {"video_required": True, "capture_frames": None},
+            {"video_required": False, "audio_required": True,
+             "sound_windows": None, "capture_frames": None},
+            {"frame_inputs": "0:0x"},
+            {"sound_windows": "music:0"},
+        ):
+            with self.subTest(override=override):
+                with self.assertRaises(runner.PlanError):
+                    runner.validate_plan(_plan(**override))
+
+    def test_attract_plan_is_valid(self) -> None:
+        runner.validate_plan(_plan(
+            active_frames=None, frame_inputs=None, capture_frames=None,
+            sound_windows=None, video_advance_frames=30, video_required=False))
+
+
+class ReceiptValidationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.plan = _plan()
+        self.receipt = _receipt(self.plan)
+        self.receipt["classification"] = runner.classify(self.receipt, self.plan)
+        runner.validate_receipt(self.receipt, self.plan)
+
+    def test_receipt_is_canonical_and_path_free(self) -> None:
+        data = runner.canonical_json_bytes(self.receipt)
+        self.assertTrue(data.endswith(b"\n"))
+        self.assertEqual(data, runner.canonical_json_bytes(
+            json.loads(data.decode("utf-8"))))
+        self.assertNotIn(b"/Users/", data)
+        self.assertNotIn(b"local/", data)
+
+    def test_tampered_classification_is_rejected(self) -> None:
+        for wrong in ("host_fault", "unknown", "budget_exhausted"):
+            with self.subTest(wrong=wrong):
+                tampered = json.loads(json.dumps(self.receipt))
+                tampered["classification"] = wrong
+                with self.assertRaises(runner.ReceiptError):
+                    runner.validate_receipt(tampered, self.plan)
+
+    def test_timestamp_path_and_private_hash_are_rejected(self) -> None:
+        cases = (
+            lambda value: value.__setitem__("generated_at", "2026-12-20T00:00:00Z"),
+            lambda value: value["set_ref"].__setitem__("id", "/Users/owner/game.zip"),
+            lambda value: value["set_ref"].__setitem__("id", "game/zip"),
+            lambda value: value["set_ref"].__setitem__(
+                "opaque_id", "a" * 64),
+            lambda value: value["identities"].__setitem__(
+                "media_sha256", "5" * 64),
+            lambda value: value["observations"].__setitem__(
+                "local_path", "local/roms/game.zip"),
+            lambda value: value.__setitem__("zip_sha256", "6" * 64),
+        )
+        for mutate in cases:
+            with self.subTest(case=mutate):
+                tampered = json.loads(json.dumps(self.receipt))
+                mutate(tampered)
+                with self.assertRaises(runner.ReceiptError):
+                    runner.validate_receipt(tampered, self.plan)
+
+    def test_local_set_ref_requires_an_opaque_id(self) -> None:
+        local = json.loads(json.dumps(self.receipt))
+        local["set_ref"] = {"kind": "local", "opaque_id": "t-0007"}
+        runner.validate_receipt(local, self.plan)
+        for bad in ("t-7", "game", "a" * 64, "t-0007 "):
+            with self.subTest(bad=bad):
+                tampered = json.loads(json.dumps(local))
+                tampered["set_ref"]["opaque_id"] = bad
+                with self.assertRaises(runner.ReceiptError):
+                    runner.validate_receipt(tampered, self.plan)
+
+    def test_plan_digest_and_identity_shapes_are_enforced(self) -> None:
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["plan_sha256"] = "0" * 64
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+        tampered = json.loads(json.dumps(self.receipt))
+        tampered["identities"]["source_revision"] = "A" * 40
+        with self.assertRaises(runner.ReceiptError):
+            runner.validate_receipt(tampered, self.plan)
+
+    def test_import_load_run_consistency(self) -> None:
+        cases = (
+            lambda value: value["import"].__setitem__("status", "malformed"),
+            lambda value: value["load"].__setitem__("status", None),
+            lambda value: value["run"].__setitem__("status", "not_a_token"),
+            lambda value: value["run"].__setitem__("frames_requested", 3),
+            lambda value: value["observations"].__setitem__("video_frames", 3),
+        )
+        for mutate in cases:
+            with self.subTest(case=mutate):
+                tampered = json.loads(json.dumps(self.receipt))
+                mutate(tampered)
+                with self.assertRaises(runner.ReceiptError):
+                    runner.validate_receipt(tampered, self.plan)
+
+
+class SchemaAgreementTests(unittest.TestCase):
+    def test_receipt_schema_matches_the_validator(self) -> None:
+        schema = json.loads(runner.RECEIPT_SCHEMA_PATH.read_text(encoding="utf-8"))
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(set(schema["required"]), set(schema["properties"]))
+        definitions = schema["$defs"]
+        self.assertEqual(set(definitions["import"]["properties"]["status"]["enum"]),
+                         runner.IMPORT_STATUSES)
+        self.assertEqual(
+            set(definitions["load"]["properties"]["status"]["enum"]),
+            runner.LOAD_STATUSES | {"ok", None})
+        self.assertEqual(
+            set(definitions["run"]["properties"]["status"]["enum"]),
+            runner.RUN_STATUSES | {None})
+        self.assertEqual(set(definitions["classification"]["enum"]),
+                         runner.CLASSES)
+        self.assertEqual(set(definitions["fault"]["required"]), runner.FAULT_KEYS)
+        self.assertEqual(
+            set(definitions["identities"]["required"]),
+            {"source_revision", "core_sha256", "catalog_sha256",
+             "importer_sha256", "qualifier_sha256"})
+
+    def test_plan_schema_matches_the_validator(self) -> None:
+        schema = json.loads(runner.PLAN_SCHEMA_PATH.read_text(encoding="utf-8"))
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(set(schema["required"]),
+                         {"schema", "active_frames", "frame_inputs",
+                          "capture_frames", "sound_windows",
+                          "video_advance_frames", "video_required",
+                          "audio_required"})
+        self.assertEqual(schema["properties"]["schema"]["const"],
+                         runner.PLAN_SCHEMA)
+
+
+class EndToEndReceiptTests(unittest.TestCase):
+    """The one runner over the existing importer and qualifier processes."""
+
+    importer = None
+    qualifier = None
+    core = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        importer, qualifier, core = (EXPLICIT["importer"], EXPLICIT["qualifier"],
+                                     EXPLICIT["core"])
+        if importer is None or qualifier is None or core is None:
+            discovered = _discover_build()
+            if discovered is None:
+                raise unittest.SkipTest("no owned build with mvs_importer, "
+                                        "mvs_qualify and the core library")
+            importer, qualifier, core = discovered
+        synthetic, owner = test_identity_importer(str(importer))
+        cls.addClassCleanup(owner.cleanup)
+        cls.importer = Path(synthetic)
+        cls.qualifier = Path(qualifier)
+        cls.core = Path(core)
+
+    def _archives(self, directory: Path) -> tuple[Path, Path]:
+        game, bios = make_split_archives(
+            attract_guest=True, attract_loop=True, active_input_guest=True)
+        game_path, bios_path = directory / "game.zip", directory / "bios.zip"
+        game_path.write_bytes(game)
+        bios_path.write_bytes(bios)
+        return game_path, bios_path
+
+    def _run(self, plan: dict[str, object], directory: Path,
+             set_ref: dict[str, str] | None = None) -> dict[str, object]:
+        game, bios = self._archives(directory)
+        plan_path = directory / "plan.json"
+        plan_path.write_bytes(runner.canonical_json_bytes(plan))
+        loaded, digest = runner.load_plan(plan_path)
+        receipt = runner.run_qualification(
+            loaded, plan_digest=digest, importer=self.importer,
+            qualifier=self.qualifier, game=game, bios=bios,
+            set_ref=set_ref or {"kind": "public", "id": "mslugx"},
+            core=self.core)
+        runner.validate_receipt(receipt, loaded)
+        return receipt
+
+    def test_import_load_bounded_run_produces_a_valid_receipt(self) -> None:
+        plan = _plan()
+        with tempfile.TemporaryDirectory(prefix="corpus-receipt-") as temp:
+            receipt = self._run(plan, Path(temp))
+        self.assertEqual(receipt["schema"], runner.RECEIPT_SCHEMA)
+        self.assertEqual(receipt["import"], {"status": "ok", "exit_code": 0})
+        self.assertEqual(receipt["load"], {"status": "ok"})
+        self.assertEqual(receipt["run"]["status"], "active_frames_completed")
+        self.assertEqual(receipt["run"]["frames_requested"], 2)
+        self.assertEqual(receipt["run"]["frames_completed"], 2)
+        self.assertIs(receipt["run"]["guest_executed"], True)
+        self.assertIs(receipt["run"]["start_observed"], True)
+        self.assertEqual(receipt["observations"]["video_frames"], 2)
+        self.assertIs(receipt["observations"]["video_nonzero"], True)
+        self.assertEqual(receipt["classification"], "pass")
+        self.assertIsNone(receipt["fault"])
+        self.assertEqual(receipt["set_ref"], {"kind": "public", "id": "mslugx"})
+
+    def test_two_identical_runs_produce_byte_identical_receipts(self) -> None:
+        plan = _plan()
+        with tempfile.TemporaryDirectory(prefix="corpus-receipt-") as temp:
+            directory = Path(temp)
+            first = self._run(plan, directory)
+            second = self._run(plan, directory)
+        self.assertEqual(runner.canonical_json_bytes(first),
+                         runner.canonical_json_bytes(second))
+        self.assertEqual(first["identities"], second["identities"])
+        self.assertEqual(len(first["plan_sha256"]), 64)
+
+    def test_local_set_ref_stays_opaque(self) -> None:
+        plan = _plan()
+        with tempfile.TemporaryDirectory(prefix="corpus-receipt-") as temp:
+            receipt = self._run(plan, Path(temp),
+                                set_ref={"kind": "local", "opaque_id": "t-0007"})
+        self.assertEqual(receipt["set_ref"],
+                         {"kind": "local", "opaque_id": "t-0007"})
+        self.assertEqual(receipt["classification"], "pass")
+
+    def test_import_failure_emits_a_classified_receipt(self) -> None:
+        plan = _plan()
+        with tempfile.TemporaryDirectory(prefix="corpus-receipt-") as temp:
+            directory = Path(temp)
+            game, bios = self._archives(directory)
+            broken = directory / "broken-game.zip"
+            broken.write_bytes(b"not a zip archive")
+            plan_path = directory / "plan.json"
+            plan_path.write_bytes(runner.canonical_json_bytes(plan))
+            loaded, digest = runner.load_plan(plan_path)
+            receipt = runner.run_qualification(
+                loaded, plan_digest=digest, importer=self.importer,
+                qualifier=self.qualifier, game=broken, bios=bios,
+                set_ref={"kind": "public", "id": "mslugx"}, core=self.core)
+        runner.validate_receipt(receipt, loaded)
+        self.assertNotEqual(receipt["import"]["status"], "ok")
+        self.assertIsNone(receipt["load"]["status"])
+        self.assertIsNone(receipt["run"]["status"])
+        self.assertEqual(receipt["classification"], "media_set_mismatch")
+
+    def test_cli_writes_the_canonical_receipt(self) -> None:
+        plan = _plan()
+        with tempfile.TemporaryDirectory(prefix="corpus-receipt-") as temp:
+            directory = Path(temp)
+            game, bios = self._archives(directory)
+            plan_path, out = directory / "plan.json", directory / "receipt.json"
+            plan_path.write_bytes(runner.canonical_json_bytes(plan))
+            status = runner.main([
+                "--plan", str(plan_path), "--game", str(game),
+                "--bios", str(bios), "--importer", str(self.importer),
+                "--qualifier", str(self.qualifier), "--core", str(self.core),
+                "--set-id", "mslugx", "--out", str(out)])
+            self.assertEqual(status, 0)
+            data = out.read_bytes()
+            self.assertEqual(data, runner.canonical_json_bytes(
+                json.loads(data.decode("utf-8"))))
+            receipt = json.loads(data.decode("utf-8"))
+            self.assertEqual(receipt["classification"], "pass")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--importer")
+    parser.add_argument("--qualifier")
+    parser.add_argument("--core")
+    arguments, remaining = parser.parse_known_args()
+    if arguments.importer:
+        EXPLICIT["importer"] = Path(arguments.importer)
+    if arguments.qualifier:
+        EXPLICIT["qualifier"] = Path(arguments.qualifier)
+    if arguments.core:
+        EXPLICIT["core"] = Path(arguments.core)
+    program = unittest.main(argv=[sys.argv[0], *remaining], exit=False)
+    return 0 if program.result.wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
