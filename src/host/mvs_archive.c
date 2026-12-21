@@ -282,7 +282,13 @@ typedef struct {
     int named[3];
 } selected_bios_index;
 
-enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
+enum {
+    TRANSFORM_COPY,
+    TRANSFORM_WORD_SWAP,
+    TRANSFORM_EVEN,
+    TRANSFORM_ODD,
+    TRANSFORM_WORD32_SWAP
+};
 
 typedef struct {
     size_t used;
@@ -1023,6 +1029,13 @@ static int transform_write(uint8_t *region, uint32_t destination,
             target[index] = source[index + 1u];
             target[index + 1u] = source[index];
         }
+    } else if (transform == TRANSFORM_WORD32_SWAP) {
+        /* Each source 2-byte group is reversed at a 4-byte stride; the
+         * destination (0 or 2) selects the 16-bit half of the 32-bit word. */
+        for (size_t group = 0u; group < (size_t)size / 2u; ++group) {
+            target[group * 4u] = source[group * 2u + 1u];
+            target[group * 4u + 1u] = source[group * 2u];
+        }
     } else {
         const size_t lane = transform == TRANSFORM_ODD ? 1u : 0u;
         for (size_t index = 0u; index < size; ++index)
@@ -1043,6 +1056,12 @@ static int transform_matches(const uint8_t *region, uint32_t destination,
                 target[index + 1u] != source[index]) return 0;
         return 1;
     }
+    if (transform == TRANSFORM_WORD32_SWAP) {
+        for (size_t group = 0u; group < (size_t)size / 2u; ++group)
+            if (target[group * 4u] != source[group * 2u + 1u] ||
+                target[group * 4u + 1u] != source[group * 2u]) return 0;
+        return 1;
+    }
     const size_t lane = transform == TRANSFORM_ODD ? 1u : 0u;
     for (size_t index = 0u; index < size; ++index)
         if (target[index * 2u + lane] != source[index]) return 0;
@@ -1058,9 +1077,15 @@ static int placement_apply(const gn_mvs_catalog_placement *placement,
                            uint32_t role,
                            gn_mvs_archive_role *failure_role) {
     const int transform_state = transform_status(placement->transform);
+    const int odd_word_size =
+        (placement->transform == TRANSFORM_WORD_SWAP ||
+         placement->transform == TRANSFORM_WORD32_SWAP) &&
+        (placement->size & 1u) != 0u;
+    const int odd_word32_destination =
+        placement->transform == TRANSFORM_WORD32_SWAP &&
+        (placement->destination & 1u) != 0u;
     if (transform_state != IMPORT_OK || placement->size == 0u ||
-        (placement->transform == TRANSFORM_WORD_SWAP &&
-         (placement->size & 1u) != 0u)) {
+        odd_word_size || odd_word32_destination) {
         if (failure_role != NULL) *failure_role = (gn_mvs_archive_role)role;
         return transform_state != IMPORT_OK ? transform_state : IMPORT_MALFORMED;
     }

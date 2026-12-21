@@ -15,8 +15,8 @@ enum { TRANSFORM_COPY, TRANSFORM_WORD_SWAP, TRANSFORM_EVEN, TRANSFORM_ODD };
 #define CATALOG_COUNT(table) (sizeof(table) / sizeof((table)[0]))
 
 /* The single named transform table. Ids are append-only and match the
- * manifest `transform` names; plan 06 flips the unimplemented word32/byte32
- * entries on without changing their ids or spans. */
+ * manifest `transform` names; plan 06 implements `word32_swap` additively
+ * without changing any id or span. */
 typedef struct {
     const char *name;
     uint32_t id;
@@ -29,7 +29,7 @@ static const named_transform named_transforms[] = {
     {"word_swap", GN_MVS_TRANSFORM_WORD_SWAP, 1u, 1},
     {"even", GN_MVS_TRANSFORM_EVEN, 2u, 1},
     {"odd", GN_MVS_TRANSFORM_ODD, 2u, 1},
-    {"word32_swap", GN_MVS_TRANSFORM_WORD32_SWAP, 2u, 0},
+    {"word32_swap", GN_MVS_TRANSFORM_WORD32_SWAP, 2u, 1},
     {"word32", GN_MVS_TRANSFORM_WORD32, 2u, 0},
     {"byte32_lane0", GN_MVS_TRANSFORM_BYTE32_LANE0, 4u, 0},
     {"byte32_lane1", GN_MVS_TRANSFORM_BYTE32_LANE1, 4u, 0},

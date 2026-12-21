@@ -366,8 +366,9 @@ static void check_transforms(void) {
     CHECK(gn_mvs_transform_span(GN_MVS_TRANSFORM_UNKNOWN) == 0u);
     CHECK(gn_mvs_transform_implemented(GN_MVS_TRANSFORM_COPY));
     CHECK(gn_mvs_transform_implemented(GN_MVS_TRANSFORM_ODD));
-    /* Recognized but deferred to plan 06. */
-    CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_WORD32_SWAP));
+    CHECK(gn_mvs_transform_implemented(GN_MVS_TRANSFORM_WORD32_SWAP));
+    /* Recognized but deferred to a later phase. */
+    CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_WORD32));
     CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_BYTE32_LANE0));
     CHECK(!gn_mvs_transform_implemented(GN_MVS_TRANSFORM_UNKNOWN));
 }
@@ -508,7 +509,7 @@ static void sort_index_rows(gn_mvs_catalog_index *rows, size_t count) {
 static void make_placement_catalog(
     gn_mvs_catalog_member *game_member,
     const gn_mvs_catalog_placement *placements, size_t placement_count,
-    gn_mvs_catalog_member *bios_members,
+    uint32_t program_region, gn_mvs_catalog_member *bios_members,
     const gn_mvs_catalog_member *const *bios_ptrs,
     gn_mvs_catalog_set sets[2], gn_mvs_catalog_index index[4],
     gn_mvs_set_catalog *catalog) {
@@ -518,7 +519,7 @@ static void make_placement_catalog(
         .member_count = 1u,
         .first_member = 0u,
         .members = game_member,
-        .region_size = {0x20000u, game_member->size, 0u, 0u, 0u, 0u,
+        .region_size = {0x20000u, program_region, 0u, 0u, 0u, 0u,
                         0x20000u, 0x20000u},
         .placements = placements,
         .placement_count = placement_count,
@@ -603,7 +604,7 @@ static void check_placements(void) {
     gn_mvs_catalog_set sets[2];
     gn_mvs_catalog_index index[4];
     gn_mvs_set_catalog catalog;
-    make_placement_catalog(&game_member, placements, 2u, bios_members,
+    make_placement_catalog(&game_member, placements, 2u, PROGRAM, bios_members,
                            bios_ptrs, sets, index, &catalog);
     zip_member game_entry = {"program.bin", program, PROGRAM};
     gn_mvs_archive_result split = normalize_one(&catalog, &game_entry,
@@ -637,7 +638,7 @@ static void check_placements(void) {
     gn_mvs_catalog_member implicit_member = {
         "program.bin", BIOS_SIZE, 2u, 0u, 0u,
         crc_of(program, BIOS_SIZE), program_sha1};
-    make_placement_catalog(&implicit_member, NULL, 0u, bios_members,
+    make_placement_catalog(&implicit_member, NULL, 0u, BIOS_SIZE, bios_members,
                            bios_ptrs, sets, index, &catalog);
     zip_member implicit_entry = {"program.bin", program, BIOS_SIZE};
     gn_mvs_archive_result implicit = normalize_one(&catalog, &implicit_entry,
@@ -657,7 +658,7 @@ static void check_placements(void) {
 
     /* Case 3a: source_offset + size exceeds the member size. */
     placements[0] = (gn_mvs_catalog_placement){0u, 0x180000u, HALF, 0u, 1u};
-    make_placement_catalog(&game_member, placements, 1u, bios_members,
+    make_placement_catalog(&game_member, placements, 1u, PROGRAM, bios_members,
                            bios_ptrs, sets, index, &catalog);
     gn_mvs_archive_result source_oob = normalize_one(&catalog, &game_entry,
                                                      bios_entries);
@@ -667,13 +668,152 @@ static void check_placements(void) {
 
     /* Case 3b: the written span exceeds the region. */
     placements[0] = (gn_mvs_catalog_placement){0u, 0u, PROGRAM, 0x10000u, 0u};
-    make_placement_catalog(&game_member, placements, 1u, bios_members,
+    make_placement_catalog(&game_member, placements, 1u, PROGRAM, bios_members,
                            bios_ptrs, sets, index, &catalog);
     gn_mvs_archive_result span_oob = normalize_one(&catalog, &game_entry,
                                                    bios_entries);
     CHECK(span_oob.status == GN_MVS_ARCHIVE_MALFORMED ||
           span_oob.status == GN_MVS_ARCHIVE_LIMIT);
     gn_mvs_archive_result_dispose(&span_oob);
+}
+
+/* word32_swap is proven with an independently authored four-byte source
+ * vector: each source 2-byte group is reversed at a 4-byte stride, and the
+ * placement destination (0 or 2) selects the 16-bit half of the 32-bit word.
+ * The vector uses no private ROM bytes. */
+static void check_word32_swap(void) {
+    enum { SOURCE = 4u, SPAN_REGION = 12u, BIOS_SIZE = 0x20000u };
+    static const uint8_t source[SOURCE] = {0x00u, 0x01u, 0x02u, 0x03u};
+    static uint8_t bios_payloads[3][BIOS_SIZE];
+    for (size_t index = 0u; index < 3u; ++index)
+        fill_payload(bios_payloads[index], BIOS_SIZE,
+                     0x61u + (uint32_t)index);
+    char source_sha1[41];
+    sha1_of(source, SOURCE, source_sha1);
+    char bios_sha1[3][41];
+    for (size_t index = 0u; index < 3u; ++index)
+        sha1_of(bios_payloads[index], BIOS_SIZE, bios_sha1[index]);
+    gn_mvs_catalog_member bios_members[3] = {
+        {"sp-s2.sp1", BIOS_SIZE, 1u, 0u, 1u,
+         crc_of(bios_payloads[0], BIOS_SIZE), bios_sha1[0]},
+        {"sm1.sm1", BIOS_SIZE, 7u, 0u, 0u,
+         crc_of(bios_payloads[1], BIOS_SIZE), bios_sha1[1]},
+        {"000-lo.lo", BIOS_SIZE, 8u, 0u, 0u,
+         crc_of(bios_payloads[2], BIOS_SIZE), bios_sha1[2]},
+    };
+    const gn_mvs_catalog_member *bios_ptrs[3] = {
+        &bios_members[0], &bios_members[1], &bios_members[2]};
+    zip_member bios_entries[3] = {
+        {"sp-s2.sp1", bios_payloads[0], BIOS_SIZE},
+        {"sm1.sm1", bios_payloads[1], BIOS_SIZE},
+        {"000-lo.lo", bios_payloads[2], BIOS_SIZE}};
+    gn_mvs_catalog_member game_member = {
+        "program.bin", SOURCE, 2u, 0u, GN_MVS_TRANSFORM_WORD32_SWAP,
+        crc_of(source, SOURCE), source_sha1};
+    zip_member game_entry = {"program.bin", source, SOURCE};
+    gn_mvs_catalog_placement placements[1];
+    gn_mvs_catalog_set sets[2];
+    gn_mvs_catalog_index index[4];
+    gn_mvs_set_catalog catalog;
+
+    /* Destination 0 selects the low 16-bit half of each word. */
+    placements[0] = (gn_mvs_catalog_placement){
+        0u, 0u, SOURCE, 0u, GN_MVS_TRANSFORM_WORD32_SWAP};
+    make_placement_catalog(&game_member, placements, 1u, SPAN_REGION,
+                           bios_members, bios_ptrs, sets, index, &catalog);
+    gn_mvs_archive_result low = normalize_one(&catalog, &game_entry,
+                                              bios_entries);
+    CHECK(low.status == GN_MVS_ARCHIVE_OK);
+    if (low.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *region =
+            bundle_region(low.bytes, low.size, 2u, &region_size);
+        CHECK(region != NULL && region_size == SPAN_REGION);
+        if (region != NULL) {
+            CHECK(region[0] == 0x01u && region[1] == 0x00u);
+            CHECK(region[4] == 0x03u && region[5] == 0x02u);
+        }
+    }
+    gn_mvs_archive_result_dispose(&low);
+
+    /* Destination 2 selects the high 16-bit half of each word. */
+    placements[0] = (gn_mvs_catalog_placement){
+        0u, 0u, SOURCE, 2u, GN_MVS_TRANSFORM_WORD32_SWAP};
+    make_placement_catalog(&game_member, placements, 1u, SPAN_REGION,
+                           bios_members, bios_ptrs, sets, index, &catalog);
+    gn_mvs_archive_result high = normalize_one(&catalog, &game_entry,
+                                               bios_entries);
+    CHECK(high.status == GN_MVS_ARCHIVE_OK);
+    if (high.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *region =
+            bundle_region(high.bytes, high.size, 2u, &region_size);
+        CHECK(region != NULL && region_size == SPAN_REGION);
+        if (region != NULL) {
+            CHECK(region[2] == 0x01u && region[3] == 0x00u);
+            CHECK(region[6] == 0x03u && region[7] == 0x02u);
+        }
+    }
+    gn_mvs_archive_result_dispose(&high);
+
+    /* Mutation control: a copy placement drops the per-group reverse, so its
+     * output must not match the word32_swap vector. */
+    placements[0] = (gn_mvs_catalog_placement){
+        0u, 0u, SOURCE, 0u, GN_MVS_TRANSFORM_COPY};
+    make_placement_catalog(&game_member, placements, 1u, SPAN_REGION,
+                           bios_members, bios_ptrs, sets, index, &catalog);
+    gn_mvs_archive_result mutation = normalize_one(&catalog, &game_entry,
+                                                   bios_entries);
+    CHECK(mutation.status == GN_MVS_ARCHIVE_OK);
+    if (mutation.status == GN_MVS_ARCHIVE_OK) {
+        size_t region_size = 0u;
+        const uint8_t *region =
+            bundle_region(mutation.bytes, mutation.size, 2u, &region_size);
+        CHECK(region != NULL);
+        if (region != NULL) {
+            const int matches = region[0] == 0x01u && region[1] == 0x00u &&
+                                region[4] == 0x03u && region[5] == 0x02u;
+            CHECK(!matches);
+        }
+    }
+    gn_mvs_archive_result_dispose(&mutation);
+
+    /* The written span is 2 x size: an undersized region is a limit. */
+    placements[0] = (gn_mvs_catalog_placement){
+        0u, 0u, SOURCE, 0u, GN_MVS_TRANSFORM_WORD32_SWAP};
+    make_placement_catalog(&game_member, placements, 1u, SOURCE + 2u,
+                           bios_members, bios_ptrs, sets, index, &catalog);
+    gn_mvs_archive_result span_limit = normalize_one(&catalog, &game_entry,
+                                                     bios_entries);
+    CHECK(span_limit.status == GN_MVS_ARCHIVE_LIMIT);
+    gn_mvs_archive_result_dispose(&span_limit);
+
+    /* An odd size or an odd destination is malformed. */
+    {
+        static const uint8_t odd_source[3] = {0x10u, 0x11u, 0x12u};
+        char odd_sha1[41];
+        sha1_of(odd_source, 3u, odd_sha1);
+        gn_mvs_catalog_member odd_member = {
+            "program.bin", 3u, 2u, 0u, GN_MVS_TRANSFORM_WORD32_SWAP,
+            crc_of(odd_source, 3u), odd_sha1};
+        zip_member odd_entry = {"program.bin", odd_source, 3u};
+        placements[0] = (gn_mvs_catalog_placement){
+            0u, 0u, 3u, 0u, GN_MVS_TRANSFORM_WORD32_SWAP};
+        make_placement_catalog(&odd_member, placements, 1u, SPAN_REGION,
+                               bios_members, bios_ptrs, sets, index, &catalog);
+        gn_mvs_archive_result odd_size = normalize_one(&catalog, &odd_entry,
+                                                       bios_entries);
+        CHECK(odd_size.status == GN_MVS_ARCHIVE_MALFORMED);
+        gn_mvs_archive_result_dispose(&odd_size);
+    }
+    placements[0] = (gn_mvs_catalog_placement){
+        0u, 0u, SOURCE, 1u, GN_MVS_TRANSFORM_WORD32_SWAP};
+    make_placement_catalog(&game_member, placements, 1u, SPAN_REGION,
+                           bios_members, bios_ptrs, sets, index, &catalog);
+    gn_mvs_archive_result odd_destination = normalize_one(&catalog, &game_entry,
+                                                          bios_entries);
+    CHECK(odd_destination.status == GN_MVS_ARCHIVE_MALFORMED);
+    gn_mvs_archive_result_dispose(&odd_destination);
 }
 #endif
 
@@ -685,6 +825,19 @@ static void expect_loader_rejection(const uint8_t *bytes, size_t size,
         gn_mvs_set_catalog_file_load(bytes, size, &file);
     if (status != GN_MVS_ARCHIVE_MALFORMED) {
         (void)fprintf(stderr, "FAIL loader rejection %s: status %d\n", label,
+                      (int)status);
+        ++failures;
+    }
+    gn_mvs_set_catalog_file_dispose(file);
+}
+
+static void expect_loader_acceptance(const uint8_t *bytes, size_t size,
+                                     const char *label) {
+    gn_mvs_catalog_file *file = NULL;
+    const gn_mvs_archive_status status =
+        gn_mvs_set_catalog_file_load(bytes, size, &file);
+    if (status != GN_MVS_ARCHIVE_OK) {
+        (void)fprintf(stderr, "FAIL loader acceptance %s: status %d\n", label,
                       (int)status);
         ++failures;
     }
@@ -825,6 +978,27 @@ static void check_loader(const char *path) {
                put32le(copy + placement_records + 10u, 0xffffffffu), 1);
         MUTATE("v2-placement-transform",
                copy[placement_records + 14u] = 0xffu, 1);
+        MUTATE("v2-member-transform-unknown",
+               copy[member_records + 33u] = 10u, 1);
+        /* A recognized-but-unimplemented id stays loadable: the loader only
+         * requires a named table entry, and the importer reports exit 15. */
+        {
+            size_t even_placement = placement_count;
+            for (size_t index = 0u; index < placement_count; ++index) {
+                if (copy[placement_records + index * 18u + 14u] == 2u) {
+                    even_placement = index;
+                    break;
+                }
+            }
+            CHECK(even_placement < placement_count);
+            if (even_placement < placement_count) {
+                memcpy(copy, bytes, size);
+                copy[placement_records + even_placement * 18u + 14u] = 5u;
+                refresh_body_digest(copy, size, header_bytes);
+                expect_loader_acceptance(copy, size,
+                                         "v2-placement-transform-unimplemented");
+            }
+        }
         MUTATE("v2-fill-set-index",
                put16le(copy + fill_records, 0xffffu), 1);
         MUTATE("v2-fill-role", copy[fill_records + 2u] = 9u, 1);
@@ -1034,6 +1208,7 @@ int main(int argc, char **argv) {
         check_transforms();
         check_contract();
         check_placements();
+        check_word32_swap();
 #else
         (void)fprintf(stderr, "contract mode requires the identity seam\n");
         return 2;

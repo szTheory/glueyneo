@@ -1282,11 +1282,13 @@ def make_probe_budget_gnset(game_payload: bytes, bios_payloads: tuple[bytes, ...
         probe_budget, hashlib.sha256(body).digest()) + body
 
 
-def make_unimplemented_transform_gnset(
+def make_transform_gnset(
         game_payload: bytes, bios_payloads: tuple[bytes, ...],
         *, transform: int = 6) -> bytes:
-    """Build a GNSET v2 descriptor naming a recognized but unimplemented
-    load-time transform (default ``byte32_lane0``) on the game members."""
+    """Build a GNSET v2 descriptor naming ``transform`` on the game members.
+
+    The default ``byte32_lane0`` (id 6) is recognized but unimplemented; id 4
+    (``word32_swap``) is implemented with a span-2 geometry."""
     names: list[str] = ["mslugx", "shared", "alias0", "alias1",
                         "sp-s2.sp1", "sm1.sm1", "000-lo.lo"]
     blob = bytearray()
@@ -4998,8 +5000,8 @@ class ImporterTests(unittest.TestCase):
         game_payload = bytes((index * 11 + 5) & 0xff for index in range(0x400))
         bios_payloads = (bytes([0x91]) * 0x20000, bytes([0x92]) * 0x20000,
                          bytes([0x93]) * 0x20000)
-        descriptor = make_unimplemented_transform_gnset(game_payload,
-                                                       bios_payloads)
+        descriptor = make_transform_gnset(game_payload,
+                                          bios_payloads)
         game = io.BytesIO()
         with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
                              allowZip64=False) as archive:
@@ -5029,6 +5031,68 @@ class ImporterTests(unittest.TestCase):
             self.assertFalse(output.exists())
             for private in ("/", "alias", ".zip", ".gnset", "sp-s2"):
                 self.assertNotIn(private, imported.stderr)
+
+    def test_selected_catalog_word32_swap_transform_is_applied(self) -> None:
+        # word32_swap (id 4) reverses each source 2-byte group at a 4-byte
+        # stride. The 0x400-byte source is synthetic, and the aliased game
+        # members also exercise transform_matches on the written region.
+        game_payload = bytes((index * 7 + 3) & 0xff for index in range(0x400))
+        bios_payloads = (bytes([0xb1]) * 0x20000, bytes([0xb2]) * 0x20000,
+                         bytes([0xb3]) * 0x20000)
+        descriptor = make_transform_gnset(game_payload, bios_payloads,
+                                          transform=4)
+        game = io.BytesIO()
+        with zipfile.ZipFile(game, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            archive.writestr("alias0", game_payload)
+        bios = io.BytesIO()
+        with zipfile.ZipFile(bios, "w", compression=zipfile.ZIP_STORED,
+                             allowZip64=False) as archive:
+            for name, payload in zip(("sp-s2.sp1", "sm1.sm1", "000-lo.lo"),
+                                     bios_payloads):
+                archive.writestr(name, payload)
+        with tempfile.TemporaryDirectory(prefix="mvs-catalog-word32-") as directory:
+            root_dir = Path(directory)
+            game_path, bios_path = root_dir / "game.zip", root_dir / "bios.zip"
+            game_path.write_bytes(game.getvalue())
+            bios_path.write_bytes(bios.getvalue())
+            catalog_path = root_dir / "word32.gnset"
+            catalog_path.write_bytes(descriptor)
+            output = root_dir / "word32.gnmv"
+            imported = subprocess.run(
+                [self.production_importer, "--selected", "--catalog",
+                 str(catalog_path), str(game_path), str(bios_path), str(output)],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            bundle = output.read_bytes()
+        self.assertEqual(bundle[:4], b"GNMV")
+        _version, _board, role_count = struct.unpack_from(">III", bundle, 4)
+        cursor = 16
+        regions: dict[int, bytes] = {}
+        for _ in range(role_count):
+            role, size = struct.unpack_from(">IQ", bundle, cursor)
+            cursor += 12
+            regions[role] = bundle[cursor:cursor + size]
+            cursor += size
+        program = regions[2]
+        self.assertEqual(len(program), 0x1000)
+        self.assertEqual(program[0], game_payload[1])
+        self.assertEqual(program[1], game_payload[0])
+        self.assertEqual(program[4], game_payload[3])
+        self.assertEqual(program[5], game_payload[2])
+        # The other 16-bit half is untouched and the region is zero-filled.
+        self.assertEqual(program[2:4], b"\x00\x00")
+        self.assertEqual(program[6:8], b"\x00\x00")
+
+    def test_generator_maps_load32_word_swap_to_the_named_transform(self) -> None:
+        from tools.mvs import make_corpus
+
+        self.assertEqual(make_corpus.transform_for("load32_word_swap", 0),
+                         "word32_swap")
+        self.assertEqual(make_corpus.transform_for("load32_word_swap", 2),
+                         "word32_swap")
+        self.assertEqual(make_corpus.TRANSFORM_NUMBER["word32_swap"], 4)
+        self.assertEqual(make_corpus.SPAN_FACTOR["word32_swap"], 2)
 
     def test_selected_lb2_renamed_reordered_deflated_archive_is_identical(self) -> None:
         game, bios = make_lb2_archives(identity_markers=True)

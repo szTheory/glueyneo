@@ -485,6 +485,9 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
         if (size == 0u) goto malformed;
         if (transform == GN_MVS_TRANSFORM_WORD_SWAP && (size & 1u) != 0u)
             goto malformed;
+        if (transform == GN_MVS_TRANSFORM_WORD32_SWAP &&
+            ((size & 1u) != 0u || (destination & 1u) != 0u))
+            goto malformed;
         if (source_offset > member->size ||
             size > member->size - source_offset)
             goto malformed;
@@ -548,6 +551,10 @@ gn_mvs_archive_status gn_mvs_set_catalog_file_load(
             const uint32_t span_factor =
                 gn_mvs_transform_span(member->transform);
             if (span_factor == 0u) goto malformed;
+            if (member->transform == GN_MVS_TRANSFORM_WORD32_SWAP &&
+                ((member->size & 1u) != 0u ||
+                 (member->destination & 1u) != 0u))
+                goto malformed;
             const uint32_t region = owner->region_size[member->role - 1u];
             if (member->destination > region) goto malformed;
             const size_t span = (size_t)member->size * (size_t)span_factor;
