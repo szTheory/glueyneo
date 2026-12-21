@@ -529,6 +529,193 @@ class IdentityBindingTests(unittest.TestCase):
         self.assertEqual(baseline["denominator"], inventory["denominator"])
 
 
+def _valid_baseline_v2(*, denominator: int = 2, covered: int = 2,
+                       missing_reason: str | None = None) -> dict:
+    baseline = _valid_baseline(denominator=denominator, covered=covered,
+                               missing_reason=missing_reason)
+    baseline["schema"] = corpus.BASELINE_V2_SCHEMA
+    baseline["generic_media_caps"] = corpus.current_generic_media_caps()
+    baseline["measurement"]["command"] = corpus.BASELINE_V2_COMMAND
+    return baseline
+
+
+class V2ContractTests(unittest.TestCase):
+    """The v2 baseline carries both cap objects and the full class enum."""
+
+    def test_v2_schema_is_an_explicit_allow_list(self) -> None:
+        schema = json.loads(
+            corpus.BASELINE_V2_SCHEMA_PATH.read_text(encoding="utf-8"))
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(set(schema["required"]), set(schema["properties"]))
+        self.assertEqual(schema["properties"]["schema"]["const"],
+                         corpus.BASELINE_V2_SCHEMA)
+        self.assertEqual(
+            set(schema["$defs"]["media_caps"]["required"]),
+            set(corpus.MEDIA_CAP_CONSTANTS))
+        self.assertEqual(
+            set(schema["$defs"]["generic_media_caps"]["required"]),
+            set(corpus.GENERIC_MEDIA_CAP_CONSTANTS))
+        self.assertEqual(
+            schema["$defs"]["measurement"]["properties"]["command"]["const"],
+            corpus.BASELINE_V2_COMMAND)
+        self.assertEqual(
+            set(schema["properties"]["by_classification"]["propertyNames"]["enum"]),
+            set(runner.CLASSES))
+        self.assertEqual(
+            set(schema["$defs"]["public_title"]["properties"]["classification"]["enum"]),
+            set(runner.CLASSES))
+
+    def test_generic_media_caps_are_derived_from_the_c_header(self) -> None:
+        caps = corpus.current_generic_media_caps()
+        self.assertEqual(caps["generic_max_media_bytes"], 96 * 1024 * 1024)
+        self.assertEqual(caps["generic_max_region_bytes"], 64 * 1024 * 1024)
+        self.assertEqual(caps["generic_program_bytes"], 9 * 1024 * 1024)
+        self.assertEqual(caps["generic_fixed_bytes"], 512 * 1024)
+        self.assertEqual(caps["generic_audio_program_bytes"], 512 * 1024)
+        self.assertEqual(caps["generic_sprites_bytes"], 64 * 1024 * 1024)
+
+    def test_v2_and_v1_validators_are_distinct(self) -> None:
+        v2 = _valid_baseline_v2()
+        corpus.validate_baseline_v2(v2)
+        with self.assertRaises(corpus.BaselineError):
+            corpus.validate_baseline(v2)
+        v1 = _valid_baseline()
+        corpus.validate_baseline(v1)
+        with self.assertRaises(corpus.BaselineError):
+            corpus.validate_baseline_v2(v1)
+        frozen = json.loads(
+            (ROOT / "corpus/baseline/corpus-v1.json").read_text(encoding="utf-8"))
+        corpus.validate_baseline(frozen)
+        with self.assertRaises(corpus.BaselineError):
+            corpus.validate_baseline_v2(frozen)
+
+    def test_v2_accepts_every_classifier_class(self) -> None:
+        baseline = _valid_baseline_v2(denominator=2, covered=2)
+        baseline["counts"] = {"load_rejected": 0, "media_rejected": 0,
+                              "run_outcome": 2}
+        baseline["by_classification"] = {"transform_unsupported": 1,
+                                         "unsupported_cpu_encoding": 1}
+        corpus.validate_baseline_v2(baseline)
+
+    def test_v2_negative_controls_reject_private_values(self) -> None:
+        path = "local" + "/private/game.zip"
+        partial = _valid_baseline_v2(denominator=2, covered=1,
+                                     missing_reason="one title was unavailable")
+        cases = (
+            ("path", lambda value: value["missing"].__setitem__("reason", path)),
+            ("bare digest", lambda value: value["missing"].__setitem__(
+                "reason", "a" * 64)),
+            ("anonymous row", lambda value: value["public_titles"].append(
+                {"set_id": "t-0002", "classification": "pass",
+                 "frames_completed": 2})),
+            ("free-form field", lambda value: value.__setitem__("note", "x")),
+        )
+        for label, mutate in cases:
+            with self.subTest(label=label):
+                value = json.loads(json.dumps(partial))
+                mutate(value)
+                with self.assertRaises(corpus.BaselineError):
+                    corpus.validate_baseline_v2(value)
+
+
+class V2BuilderTests(unittest.TestCase):
+    """The v2 builder projects the measured aggregate into both cap objects."""
+
+    def test_build_baseline_v2_carries_both_cap_objects(self) -> None:
+        inventory = _one_title_inventory()
+        aggregate = _aggregate_for(inventory, covered=1)
+        baseline = corpus.build_baseline_v2(inventory, aggregate)
+        self.assertEqual(baseline["schema"], corpus.BASELINE_V2_SCHEMA)
+        self.assertEqual(set(baseline), set(corpus.BASELINE_V2_KEYS))
+        self.assertEqual(baseline["media_caps"], corpus.current_media_caps())
+        self.assertEqual(baseline["generic_media_caps"],
+                         corpus.current_generic_media_caps())
+        self.assertEqual(set(baseline["generic_media_caps"]),
+                         set(corpus.GENERIC_MEDIA_CAP_CONSTANTS))
+        self.assertEqual(baseline["inventory_id"], inventory["inventory_id"])
+        self.assertEqual(baseline["denominator"], inventory["denominator"])
+        self.assertEqual(baseline["covered"], aggregate["covered"])
+        self.assertEqual(baseline["measurement"]["command"],
+                         corpus.BASELINE_V2_COMMAND)
+        self.assertEqual(public_content.scan_bytes(
+            corpus.canonical_json_bytes(baseline),
+            "corpus/baseline/synthetic-v2.json")["findings"], [])
+        private_paths.scan_public_value(baseline)
+
+
+class DeltaTests(unittest.TestCase):
+    """The delta binds both baselines and reconciles their counts."""
+
+    @staticmethod
+    def _before() -> dict:
+        return json.loads(
+            (ROOT / "corpus/baseline/corpus-v1.json").read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _after(before: dict) -> dict:
+        denominator = before["denominator"]
+        after = _valid_baseline_v2(denominator=denominator, covered=denominator)
+        after["inventory_id"] = before["inventory_id"]
+        after["source_revision"] = "a" * 40
+        after["catalog_sha256"] = "b" * 64
+        after["plan_sha256"] = "c" * 64
+        after["counts"] = {"load_rejected": 0, "media_rejected": 0,
+                           "run_outcome": denominator}
+        after["by_classification"] = {"pass": denominator}
+        after["public_titles"] = [dict(row) for row in before["public_titles"]]
+        after["anonymous_count"] = denominator - len(after["public_titles"])
+        return after
+
+    def test_build_delta_binds_both_baselines(self) -> None:
+        before = self._before()
+        after = self._after(before)
+        delta = corpus.build_delta(before, after)
+        self.assertEqual(delta["schema"], corpus.DELTA_SCHEMA)
+        self.assertEqual(set(delta), set(corpus.DELTA_KEYS))
+        self.assertEqual(delta["before"],
+                         {key: before[key] for key in corpus.DELTA_IDENTITY_KEYS})
+        self.assertEqual(delta["after"],
+                         {key: after[key] for key in corpus.DELTA_IDENTITY_KEYS})
+        self.assertEqual(delta["counts"]["media_rejected"],
+                         {"before": 15, "after": 0})
+        self.assertEqual(delta["counts"]["run_outcome"],
+                         {"before": 4, "after": 19})
+        self.assertEqual(delta["by_classification_delta"],
+                         {"media_set_mismatch": -15, "pass": 15})
+        self.assertEqual(sum(delta["by_classification_delta"].values()),
+                         after["covered"] - before["covered"])
+        corpus.validate_delta(delta)
+        self.assertEqual(public_content.scan_bytes(
+            corpus.canonical_json_bytes(delta),
+            "corpus/coverage/synthetic-delta.json")["findings"], [])
+        private_paths.scan_public_value(delta)
+
+    def test_delta_rejects_free_form_fields_and_mismatched_identities(self) -> None:
+        before = self._before()
+        after = self._after(before)
+        delta = corpus.build_delta(before, after)
+
+        free_form = json.loads(json.dumps(delta))
+        free_form["note"] = "x"
+        with self.assertRaises(corpus.DeltaError):
+            corpus.validate_delta(free_form)
+
+        mismatched = json.loads(json.dumps(delta))
+        mismatched["before"]["inventory_id"] = "0" * 64
+        with self.assertRaises(corpus.DeltaError):
+            corpus.validate_delta(mismatched)
+
+        path_like = json.loads(json.dumps(delta))
+        path_like["before"]["source_revision"] = "local" + "/private"
+        with self.assertRaises(corpus.DeltaError):
+            corpus.validate_delta(path_like)
+
+        other = json.loads(json.dumps(after))
+        other["inventory_id"] = "0" * 64
+        with self.assertRaises(corpus.DeltaError):
+            corpus.build_delta(before, other)
+
+
 class DocsTests(unittest.TestCase):
     """The baseline contract and the 44-name lane are documented and pinned."""
 
@@ -549,7 +736,8 @@ class DocsTests(unittest.TestCase):
     def test_evidence_schema_documents_the_baseline(self) -> None:
         text = (ROOT / "docs/evidence-schema.md").read_text(encoding="utf-8")
         for name in ("mvs-corpus-baseline/v1", "media_rejection_semantics",
-                     "covered + missing.count"):
+                     "covered + missing.count", "mvs-corpus-baseline/v2",
+                     "generic_media_caps", "mvs-corpus-delta/v1"):
             with self.subTest(name=name):
                 self.assertIn(name, text)
 
