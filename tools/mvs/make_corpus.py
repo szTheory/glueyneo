@@ -86,7 +86,8 @@ GNSET_SET_RECORD_BYTES = 44
 GNSET_MEMBER_RECORD_BYTES = 44
 GNSET_INDEX_RECORD_BYTES = 12
 
-SCHEMA_NAME = "mvs-set-manifest/v1"
+SCHEMA_NAME = "mvs-set-manifest/v2"
+SCHEMA_VERSION = 2
 
 
 class CorpusError(RuntimeError):
@@ -127,21 +128,49 @@ def destination_for(offset: int, transform: str) -> int:
     return offset & ~1 if transform in ("even", "odd") else offset
 
 
+def _placement(source_offset: int, size: int, destination: int,
+               transform: str) -> dict[str, object]:
+    if source_offset < 0 or size <= 0 or destination < 0:
+        raise CorpusError("member placement is out of range")
+    if transform not in TRANSFORM_NUMBER:
+        raise CorpusError(f"member placement has an unknown transform {transform!r}")
+    return {
+        "source_offset": source_offset,
+        "size": size,
+        "destination": destination,
+        "transform": transform,
+    }
+
+
 def _member(name: str, size: int, crc: str, sha1: str, role: str,
-            destination: int, transform: str) -> dict[str, object]:
+            placements: list[dict[str, object]]) -> dict[str, object]:
     if re.fullmatch(r"[0-9a-f]{8}", crc) is None:
         raise CorpusError(f"member {name} has a malformed CRC-32")
     if re.fullmatch(r"[0-9a-f]{40}", sha1) is None:
         raise CorpusError(f"member {name} has a malformed SHA-1")
+    if not placements:
+        raise CorpusError(f"member {name} has no placements")
+    if sum(int(item["size"]) for item in placements) != size:
+        raise CorpusError(f"member {name} placements do not sum to its size")
+    cursor = 0
+    for item in sorted(placements, key=lambda entry: int(entry["source_offset"])):
+        if int(item["source_offset"]) != cursor:
+            raise CorpusError(f"member {name} placements do not cover its source")
+        cursor += int(item["size"])
+    if cursor != size:
+        raise CorpusError(f"member {name} placements do not cover its source")
     return {
         "name": name,
         "size": size,
         "crc32": crc,
         "sha1": sha1,
         "role": role,
-        "destination": destination,
-        "transform": transform,
+        "placements": placements,
     }
+
+
+def _first_placement(member: dict[str, object]) -> dict[str, object]:
+    return member["placements"][0]
 
 
 def parse_xml(xml_path: Path, wanted: set[str]) -> dict[str, list[dict[str, object]]]:
@@ -163,17 +192,27 @@ def parse_xml(xml_path: Path, wanted: set[str]) -> dict[str, list[dict[str, obje
                 for rom in dataarea.findall("rom"):
                     offset = _hex(rom.get("offset", "0x0"))
                     transform = transform_for(rom.get("loadflag"), offset)
+                    size = _hex(rom.get("size", "0x0"))
                     members.append(_member(
                         rom.get("name", ""),
-                        _hex(rom.get("size", "0x0")),
+                        size,
                         rom.get("crc", ""),
                         rom.get("sha1", ""),
                         role,
-                        destination_for(offset, transform),
-                        transform,
+                        [_placement(0, size, destination_for(offset, transform), transform)],
                     ))
         result[name] = members
     return result
+
+
+def parse_system_bios(shared_path: Path) -> dict[str, object]:
+    text = shared_path.read_text(encoding="utf-8")
+    match = re.search(
+        r'ROM_SYSTEM_BIOS\(\s*(\d+),\s*"euro",\s*"([^"]+)"\s*\)', text)
+    if match is None:
+        raise CorpusError("the pinned extraction has no Europe MVS 2 system BIOS row")
+    return {"id": "euro", "display_name": match.group(2),
+            "index": int(match.group(1))}
 
 
 def parse_shared_rows(shared_path: Path) -> list[dict[str, object]]:
@@ -197,7 +236,8 @@ def parse_shared_rows(shared_path: Path) -> list[dict[str, object]]:
         else:
             role, transform = "y_zoom", "copy"
         rows.append(_member(name, _hex(size_match.group(1)), match.group(1), match.group(2),
-                            role, 0, transform))
+                            role,
+                            [_placement(0, _hex(size_match.group(1)), 0, transform)]))
     return rows
 
 
@@ -266,6 +306,7 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
               for entry in sets_config if isinstance(entry, dict)}
     software = parse_xml(xml_path, wanted)
     shared = parse_shared_rows(shared_path)
+    system_bios = parse_system_bios(shared_path)
 
     by_id: dict[str, dict[str, object]] = {}
     for entry in sets_config:
@@ -301,6 +342,9 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
             "declaration": str(entry["declaration"]),
             "bios_ref": str(bios_config["set_id"]),
             "regions": regions,
+            "fills": [],
+            "optional_members": [],
+            "board_roles": [],
             "members": members,
         })
 
@@ -314,8 +358,12 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
         "c_table": None,
         "declaration": "NEOGEO_BIOS / NEO_BIOS_AUDIO_128K / ROM_Y_ZOOM",
         "bios_ref": None,
+        "system_bios": system_bios,
         "regions": [{"role": role, "size": bios_sizes[role]}
                     for role in ("bios", "audio_bios", "y_zoom")],
+        "fills": [],
+        "optional_members": [],
+        "board_roles": [],
         "members": shared,
     }
     return {"sets": sets, "bios": bios}
@@ -324,17 +372,25 @@ def build_model(source_dir: Path, config_path: Path) -> dict[str, object]:
 def manifest_for(entry: dict[str, object]) -> dict[str, object]:
     manifest: dict[str, object] = {
         "schema": SCHEMA_NAME,
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "kind": entry["kind"],
         "set_id": entry["set_id"],
         "display_name": entry["display_name"],
         "profile": entry["profile"],
         "provenance": _provenance(str(entry["declaration"])),
         "regions": entry["regions"],
+        "fills": entry["fills"],
+        "optional_members": entry["optional_members"],
+        "board_roles": entry["board_roles"],
         "members": entry["members"],
     }
     if entry["kind"] == "set":
         manifest["bios_ref"] = entry["bios_ref"]
+    else:
+        manifest["system_bios"] = entry["system_bios"]
+    annotations = entry.get("annotations")
+    if annotations:
+        manifest["annotations"] = annotations
     return manifest
 
 
@@ -349,9 +405,10 @@ def generate_manifests(model: dict[str, object]) -> dict[str, bytes]:
 
 def _c_member(member: dict[str, object]) -> str:
     role = ROLE_NUMBER[str(member["role"])]
-    transform = TRANSFORM_C_NAME[str(member["transform"])]
+    placement = _first_placement(member)
+    transform = TRANSFORM_C_NAME[str(placement["transform"])]
     return (f'    {{"{member["name"]}", 0x{int(member["size"]):08x}u, {role}u, '
-            f'0x{int(member["destination"]):08x}u, TRANSFORM_{transform}, '
+            f'0x{int(placement["destination"]):08x}u, TRANSFORM_{transform}, '
             f'0x{member["crc32"]}u, "{member["sha1"]}"}}')
 
 
@@ -375,10 +432,11 @@ def generate_table_include(model: dict[str, object]) -> bytes:
                        ("y_zoom", "gn_generated_selected_y_zoom")):
         member = shared[role]
         role_number = ROLE_NUMBER[role]
-        transform = TRANSFORM_C_NAME[str(member["transform"])]
+        placement = _first_placement(member)
+        transform = TRANSFORM_C_NAME[str(placement["transform"])]
         lines.append(f"static const source_member {name} = {{")
         lines.append(f'    "{member["name"]}", 0x{int(member["size"]):08x}u, {role_number}u, '
-                     f'0x{int(member["destination"]):08x}u, TRANSFORM_{transform}, '
+                     f'0x{int(placement["destination"]):08x}u, TRANSFORM_{transform}, '
                      f'0x{member["crc32"]}u, "{member["sha1"]}"}};')
         lines.append("")
     return ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8")
@@ -426,11 +484,12 @@ def generate_catalog(model: dict[str, object]) -> bytes:
         name = str(member["name"])
         name_off, name_len = offsets[name]
         sha1 = bytes.fromhex(str(member["sha1"]))
+        placement = _first_placement(member)
         member_records.extend(struct.pack(
             "<HHII20sBBHII", name_off, name_len, int(member["size"]),
             int(str(member["crc32"]), 16), sha1, ROLE_NUMBER[str(member["role"])],
-            TRANSFORM_NUMBER[str(member["transform"])], set_index,
-            int(member["destination"]), 0))
+            TRANSFORM_NUMBER[str(placement["transform"])], set_index,
+            int(placement["destination"]), 0))
 
     index_rows = sorted(
         (int(member["size"]), int(str(member["crc32"]), 16), index)

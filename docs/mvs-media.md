@@ -2200,17 +2200,27 @@ access is required at test time.
 
 One canonical, path-free JSON manifest per set plus one shared BIOS manifest
 (`corpus/manifests/bios-europe-mvs-v2.json`) validate against
-`corpus/schema/mvs-set-manifest-v1.schema.json`. Fields are `schema`,
-`schema_version`, `kind`, `set_id`, `display_name`, `profile`, `provenance`,
-`bios_ref` (sets only), `regions` and `members`. Members carry `name`, `size`,
-`crc32`, `sha1`, `role`, `destination` and `transform`. Role and transform
-strings are pinned enums mapped to the host numeric values.
+`corpus/schema/mvs-set-manifest-v2.schema.json` (`mvs-set-manifest/v2`,
+`schema_version` 2). Fields are `schema`, `schema_version`, `kind`, `set_id`,
+`display_name`, `profile`, `provenance`, `regions`, `fills`, `optional_members`,
+`board_roles`, `members`, `bios_ref` (sets only) and `system_bios` (BIOS only).
+A set must carry `bios_ref` and must not carry `system_bios`; the BIOS manifest
+is the reverse. The schema is strict (`additionalProperties: false`).
+
+A member is a whole source file: `name`, `size`, `crc32`, `sha1`, `role` and a
+non-empty `placements` array. Each placement is `source_offset`, `size`,
+`destination` and `transform`; the placements of a member cover its source
+exactly once (`source_offset` starts at 0, is contiguous, and the sizes sum to
+the member `size`). A `continue` split and a multiple-span program are therefore
+two or more placements of one whole-file identity, not duplicate members. Role
+and transform strings are pinned enums mapped to the host numeric values.
 
 `regions` is explicit and comes from the loaded members, not the XML
 `dataarea` size: `fixed`, `audio_program`, `audio_bios` and `y_zoom` are
 `0x20000`, the BIOS region is `0x80000`, and program/samples/sprites are the
 member sums. In particular `fixed` is `0x20000`, never the XML dataarea
-`0x40000`.
+`0x40000`. `fills`, `optional_members` and `board_roles` are empty for the five
+oracle sets; later descriptors populate them.
 
 ### Generator commands
 
@@ -2224,6 +2234,16 @@ python3 tools/mvs/make_corpus.py verify
 temporary directory and compares bytes; it exits non-zero on any drift. The
 development-only `extract-source --from-upstream <mame-root>` re-derives the
 snapshot and asserts both full-file digests; CI never fetches.
+
+### Two-oracle rule
+
+The frozen five-set table include and `GNSET` bytes are regenerated only from
+`corpus/sets-oracle-v1.json`, a frozen copy of the five-entry mapping. The
+extended `corpus/sets.json` may grow, but it is never compared to the frozen v1
+bytes; only the oracle config may reproduce them. `tests/mvs/test_corpus_manifest.py`
+generates manifests from `corpus/sets.json` and the legacy table include and
+`GNSET` from `corpus/sets-oracle-v1.json`, so an extended config cannot silently
+redefine the compatibility oracle.
 
 ### Five-table oracle
 

@@ -26,7 +26,8 @@ MANIFESTS = ROOT / "corpus/manifests"
 GENERATED = ROOT / "corpus/generated"
 SOURCE = ROOT / "corpus/source/mame-31e52312"
 CONFIG = ROOT / "corpus/sets.json"
-SCHEMA_PATH = ROOT / "corpus/schema/mvs-set-manifest-v1.schema.json"
+ORACLE_CONFIG = ROOT / "corpus/sets-oracle-v1.json"
+SCHEMA_PATH = ROOT / "corpus/schema/mvs-set-manifest-v2.schema.json"
 DOCS = ROOT / "docs/mvs-media.md"
 TABLES = GENERATED / "mvs_set_tables_v1.inc"
 CATALOG = GENERATED / "gnset-v1.bin"
@@ -92,6 +93,87 @@ def _expand_range(first: str, last: str) -> list[str]:
             for number in range(int(first_a), int(last_a) + 1)]
 
 
+def _json_type_matches(value: object, expected: str) -> bool:
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    raise AssertionError(f"unsupported schema type {expected!r}")
+
+
+def _schema_errors(value: object, schema: dict, root: dict, path: str = "$") -> list[str]:
+    """Validate the JSON Schema subset this project's schemas use.
+
+    The corpus tests are dependency-free, so this covers the keywords the
+    tracked schemas actually exercise rather than importing ``jsonschema``.
+    """
+    errors: list[str] = []
+    if "$ref" in schema:
+        target = root
+        for part in str(schema["$ref"])[2:].split("/"):
+            target = target[part]
+        return _schema_errors(value, target, root, path)
+    for sub in schema.get("allOf", []):
+        errors.extend(_schema_errors(value, sub, root, path))
+    if "if" in schema:
+        if not _schema_errors(value, schema["if"], root, path):
+            for key in ("then", "else"):
+                if key in schema:
+                    errors.extend(_schema_errors(value, schema[key], root, path))
+    if "not" in schema:
+        if not _schema_errors(value, schema["not"], root, path):
+            errors.append(f"{path}: matches a forbidden schema")
+    if "const" in schema and value != schema["const"]:
+        errors.append(f"{path}: expected const {schema['const']!r}")
+    if "enum" in schema and value not in schema["enum"]:
+        errors.append(f"{path}: {value!r} is not in the enum")
+    if "type" in schema and not _json_type_matches(value, str(schema["type"])):
+        errors.append(f"{path}: expected type {schema['type']!r}")
+        return errors
+    if isinstance(value, str):
+        if "pattern" in schema and re.search(str(schema["pattern"]), value) is None:
+            errors.append(f"{path}: does not match {schema['pattern']!r}")
+        if "minLength" in schema and len(value) < int(schema["minLength"]):
+            errors.append(f"{path}: shorter than minLength")
+    if isinstance(value, int) and not isinstance(value, bool):
+        if "minimum" in schema and value < int(schema["minimum"]):
+            errors.append(f"{path}: below minimum {schema['minimum']}")
+    if isinstance(value, list):
+        if "minItems" in schema and len(value) < int(schema["minItems"]):
+            errors.append(f"{path}: fewer than minItems")
+        if "maxItems" in schema and len(value) > int(schema["maxItems"]):
+            errors.append(f"{path}: more than maxItems")
+        if "items" in schema:
+            for index, item in enumerate(value):
+                errors.extend(_schema_errors(item, schema["items"], root, f"{path}[{index}]"))
+    if isinstance(value, dict):
+        for key in schema.get("required", []):
+            if key not in value:
+                errors.append(f"{path}: missing required {key!r}")
+        properties = schema.get("properties", {})
+        for key, sub in properties.items():
+            if key in value:
+                errors.extend(_schema_errors(value[key], sub, root, f"{path}.{key}"))
+        if "additionalProperties" in schema:
+            extra = schema["additionalProperties"]
+            for key in value:
+                if key in properties:
+                    continue
+                if extra is False:
+                    errors.append(f"{path}: unexpected property {key!r}")
+                elif isinstance(extra, dict):
+                    errors.extend(_schema_errors(value[key], extra, root, f"{path}.{key}"))
+    return errors
+
+
 class CorpusManifestTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -105,17 +187,26 @@ class CorpusManifestTests(unittest.TestCase):
 
     def test_schema_file_declares_the_contract(self) -> None:
         schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(schema["properties"]["schema"]["const"], make_corpus.SCHEMA_NAME)
+        self.assertEqual(schema["properties"]["schema_version"]["const"],
+                         make_corpus.SCHEMA_VERSION)
         self.assertEqual(schema["$defs"]["member"]["properties"]["role"]["enum"],
                          list(make_corpus.ROLE_NUMBER))
-        self.assertEqual(schema["$defs"]["member"]["properties"]["transform"]["enum"],
+        self.assertEqual(schema["$defs"]["placement"]["properties"]["transform"]["enum"],
                          list(make_corpus.TRANSFORM_NUMBER))
+        self.assertIn("placements", schema["$defs"]["member"]["required"])
         self.assertEqual(schema["properties"]["provenance"]["$ref"], "#/$defs/provenance")
-        self.assertIn("bios_ref", schema["properties"])
+        for key in ("fills", "optional_members", "board_roles", "system_bios"):
+            self.assertIn(key, schema["properties"])
 
     def test_every_manifest_validates(self) -> None:
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
         self.assertEqual(set(self.manifests), set(SET_ORDER) | {self.bios_id})
         for set_id, manifest in self.manifests.items():
             with self.subTest(set_id=set_id):
+                errors = _schema_errors(manifest, schema, schema)
+                self.assertEqual(errors, [], errors)
                 self._validate_manifest(manifest)
 
     def test_manifest_bytes_are_canonical(self) -> None:
@@ -125,12 +216,61 @@ class CorpusManifestTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), make_corpus.canonical_json_bytes(value))
 
     def test_regeneration_is_byte_identical(self) -> None:
-        manifests, table, catalog = make_corpus.generate_all(SOURCE, CONFIG)
+        manifests, _, _ = make_corpus.generate_all(SOURCE, CONFIG)
         for name, data in manifests.items():
             with self.subTest(manifest=name):
                 self.assertEqual((MANIFESTS / name).read_bytes(), data)
-        self.assertEqual(TABLES.read_bytes(), table)
-        self.assertEqual(CATALOG.read_bytes(), catalog)
+        # The frozen five-set oracle config, not the extended config, must
+        # regenerate the legacy table include and GNSET bytes.
+        _, oracle_table, oracle_catalog = make_corpus.generate_all(SOURCE, ORACLE_CONFIG)
+        self.assertEqual(TABLES.read_bytes(), oracle_table)
+        self.assertEqual(CATALOG.read_bytes(), oracle_catalog)
+        self.assertEqual(hashlib.sha256(oracle_catalog).hexdigest(), PINNED_GNSET_SHA256)
+
+    def test_lresort_manifest_is_the_v2_shape(self) -> None:
+        manifest = self.manifests["lresort"]
+        self.assertEqual(manifest["schema"], "mvs-set-manifest/v2")
+        self.assertEqual(manifest["schema_version"], 2)
+        expected = {
+            "024-p1.p1": (0, "word_swap"),
+            "024-s1.s1": (0, "copy"),
+            "024-m1.m1": (0, "copy"),
+            "024-v1.v1": (0, "copy"),
+            "024-v2.v2": (1048576, "copy"),
+            "024-c1.c1": (0, "even"),
+            "024-c2.c2": (0, "odd"),
+            "024-c3.c3": (2097152, "even"),
+            "024-c4.c4": (2097152, "odd"),
+        }
+        for member in manifest["members"]:
+            with self.subTest(member=member["name"]):
+                self.assertEqual(len(member["placements"]), 1)
+                placement = member["placements"][0]
+                self.assertEqual(placement["source_offset"], 0)
+                self.assertEqual(placement["size"], member["size"])
+                self.assertEqual(
+                    (placement["destination"], placement["transform"]),
+                    expected[member["name"]])
+
+    def test_schema_rejects_unknown_top_level_field(self) -> None:
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        manifest = json.loads((MANIFESTS / "lresort.json").read_text(encoding="utf-8"))
+        manifest["unexpected"] = 1
+        self.assertTrue(_schema_errors(manifest, schema, schema))
+
+    def test_schema_rejects_missing_placements(self) -> None:
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        manifest = json.loads((MANIFESTS / "lresort.json").read_text(encoding="utf-8"))
+        del manifest["members"][0]["placements"]
+        self.assertTrue(_schema_errors(manifest, schema, schema))
+
+    def test_generator_rejects_unbalanced_placements(self) -> None:
+        with self.assertRaises(make_corpus.CorpusError):
+            make_corpus._member("x.p1", 0x100, "00000000", "0" * 40, "program",
+                                [make_corpus._placement(0, 0x80, 0, "copy")])
+        with self.assertRaises(make_corpus.CorpusError):
+            make_corpus._member("x.p1", 0x100, "00000000", "0" * 40, "program",
+                                [make_corpus._placement(0x10, 0x100, 0, "copy")])
 
     def test_shared_row_extraction_is_digest_bound(self) -> None:
         tracked = SOURCE / make_corpus.SHARED_ROWS_RELATIVE
@@ -228,17 +368,21 @@ class CorpusManifestTests(unittest.TestCase):
 
     def _validate_manifest(self, manifest: dict) -> None:
         required = {"schema", "schema_version", "kind", "set_id", "display_name",
-                    "profile", "provenance", "regions", "members"}
+                    "profile", "provenance", "regions", "fills", "optional_members",
+                    "board_roles", "members"}
         self.assertTrue(required <= set(manifest))
-        self.assertEqual(manifest["schema"], "mvs-set-manifest/v1")
-        self.assertEqual(manifest["schema_version"], 1)
+        self.assertEqual(manifest["schema"], "mvs-set-manifest/v2")
+        self.assertEqual(manifest["schema_version"], 2)
         self.assertIn(manifest["kind"], ("set", "bios"))
         self.assertRegex(manifest["set_id"], r"^[a-z0-9][a-z0-9-]*$")
         self.assertIn(manifest["profile"], ("msx", "lb2", "generic", "shared"))
         if manifest["kind"] == "set":
             self.assertEqual(manifest["bios_ref"], self.bios_id)
+            self.assertNotIn("system_bios", manifest)
         else:
             self.assertNotIn("bios_ref", manifest)
+            self.assertEqual(manifest["system_bios"]["id"], "euro")
+            self.assertEqual(manifest["system_bios"]["index"], 0)
 
         provenance = manifest["provenance"]
         self.assertEqual(provenance["source"], "mame")
@@ -258,11 +402,17 @@ class CorpusManifestTests(unittest.TestCase):
         member_roles = {member["role"] for member in members}
         for member in members:
             self.assertIn(member["role"], make_corpus.ROLE_NUMBER)
-            self.assertIn(member["transform"], make_corpus.TRANSFORM_NUMBER)
             self.assertGreater(member["size"], 0)
-            self.assertGreaterEqual(member["destination"], 0)
             self.assertRegex(member["crc32"], r"^[0-9a-f]{8}$")
             self.assertRegex(member["sha1"], r"^[0-9a-f]{40}$")
+            placements = member["placements"]
+            self.assertTrue(placements, member["name"])
+            cursor = 0
+            for placement in sorted(placements, key=lambda item: item["source_offset"]):
+                self.assertIn(placement["transform"], make_corpus.TRANSFORM_NUMBER)
+                self.assertEqual(placement["source_offset"], cursor)
+                cursor += placement["size"]
+            self.assertEqual(cursor, member["size"], member["name"])
         if manifest["kind"] == "bios":
             self.assertEqual(member_roles, set(SHARED_ROLES))
             self.assertEqual(set(regions), set(SHARED_ROLES))
