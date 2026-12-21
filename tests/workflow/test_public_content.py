@@ -523,12 +523,12 @@ class PublicContentTests(unittest.TestCase):
         self.assertTrue(errors())
         self.assertIn(fixture.path, errors()[0])
 
-        # A non-allowlisted absent row fails closed.
+        # A non-allowlisted absent row is tolerated when the checked-head bytes match
+        # (the general squash-merge case); a byte mismatch is still covered above.
         reset()
         self._write_allowlist(clone, [], fixture.base)
         self._commit(clone, "drop allowlist row", playable.HISTORY_ALLOWLIST.as_posix())
-        self.assertTrue(errors())
-        self.assertIn(fixture.path, errors()[0])
+        self.assertEqual(errors(), [], errors())
 
         # A malformed revision fails before any Git call.
         reset()
