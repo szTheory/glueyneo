@@ -791,7 +791,14 @@ def run_qualification(plan: dict[str, Any], *, plan_digest: str,
 
         windows = report.get("sound_windows")
         requested_windows = _plan_sound_windows(plan)
-        if requested_windows:
+        if requested_windows and windows is None:
+            # Only the guest_stopped and active_frames_completed reports carry
+            # the sound-window array; a bounded failure that stops earlier
+            # leaves the audio counters unobserved rather than unclassified.
+            if success_status:
+                raise RunnerError(
+                    "qualifier did not report the requested sound windows")
+        elif requested_windows:
             if not isinstance(windows, list):
                 raise RunnerError(
                     "qualifier did not report the requested sound windows")

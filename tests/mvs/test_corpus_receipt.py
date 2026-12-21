@@ -832,6 +832,15 @@ class BoundedChildOutcomeTests(unittest.TestCase):
                 with self.assertRaises(runner.RunnerError):
                     self._run(self._audio_plan(), report, 0)
 
+    def test_early_stop_without_sound_windows_records_a_receipt(self) -> None:
+        report = {"status": "start_input_not_observed", "guest_executed": True,
+                  "start_observed": False, "active_frames_requested": 2,
+                  "active_frames_completed": 0}
+        receipt = self._run(self._audio_plan(), report, 0)
+        self.assertIsNone(receipt["observations"]["audio_frames_generated"])
+        self.assertIsNone(receipt["observations"]["audio_frames_delivered"])
+        self.assertEqual(receipt["classification"], "budget_exhausted")
+
     def test_unrequested_sound_windows_are_rejected(self) -> None:
         plan = _plan(video_required=False, capture_frames=None,
                      audio_required=False, sound_windows=None)
