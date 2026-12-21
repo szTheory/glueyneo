@@ -264,7 +264,7 @@
         "path": "CMakeLists.txt",
         "sha256": "1d88366e1402118c01aa156dd65259b48f5e899a8f8488ade1e5332bcabe1390",
         "bytes": 135784,
-        "source_revision": "ce0a6e95e2caf27d3d91aecf430aab38670de413",
+        "source_revision": "0aaba1406d79b50ac8ea0eb9e65b72e4eb805b42",
         "license": "MIT",
         "role": "CMake target and platform registration for the focused save witness."
       },
@@ -595,7 +595,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "ce0a6e95e2caf27d3d91aecf430aab38670de413"
+        "source_revision": "0aaba1406d79b50ac8ea0eb9e65b72e4eb805b42"
       },
       {
         "path": "README.md",
@@ -676,7 +676,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo MVS media contract covering the selected profile identities, bounded archive rules, and separate current-source acceptance status; no commercial media, BIOS payloads, or private captures.",
-        "source_revision": "caa6d38a5aa35d62bfb0e43de063f1e81086ee9c"
+        "source_revision": "1961478a429dc8a104c5d9c89e8d220774025ee0"
       },
       {
         "path": "docs/native-save.md",
@@ -685,7 +685,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo first-party source; Phase 06 frontend continuation tooling or current contract.",
-        "source_revision": "fcfb4ad9a16305bcf0b8c107f0c8f9422e025341"
+        "source_revision": "0aaba1406d79b50ac8ea0eb9e65b72e4eb805b42"
       },
       {
         "path": "docs/native-state.md",
@@ -730,7 +730,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "027f228c3c7f2cf424cfeefbc1951a6f29236d03"
+        "source_revision": "1b78339165adcadf5e714e39421a4b6edefcabbd"
       },
       {
         "path": "src/host/mvs_archive.h",
@@ -1162,7 +1162,7 @@
         "license": "MIT",
         "notice": "LICENSE",
         "provenance": "Original Glueyneo Phase 08 source, documentation, or verification input; no commercial media, production BIOS payloads, or private captures.",
-        "source_revision": "2212da1c9ffcd30728cfe7be948df391f2756000"
+        "source_revision": "0aaba1406d79b50ac8ea0eb9e65b72e4eb805b42"
       },
       {
         "path": "tools/verify_playable.py",

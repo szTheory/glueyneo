@@ -455,7 +455,7 @@ file, in addition to fixture recipes with separate provenance.
     },
     {
       "path": "tests/fixture/rights-manifest.json",
-      "sha256": "f4e4ab37e359d1d86172f2efff27e78d8427d1c1829a2462de1d2578256bf0f4",
+      "sha256": "120661b44bc932d9134ccd5a4dbe7665544507b69bd6342d4c52a7efd2273d5e",
       "bytes": 62770,
       "kind": "fixture-rights-manifest",
       "license": "MIT",
